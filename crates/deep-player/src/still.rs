@@ -129,6 +129,17 @@ pub fn still(
         .ok_or("the GPU gives no frame back")?;
     deep_gpu::surface::swap_red_blue(&mut rgba);
     straight_over(&mut rgba, &over);
+    for view in draw.laid {
+        let mut renderer = Renderer::new(&device, Default::default());
+        let casts = view.light.shadow.is_some();
+        let mut effects = Effects::new(view.light, Default::default());
+        let post = casts.then_some(&mut effects as &mut dyn Post);
+        let mut picture = draw_offscreen(&device, &mut renderer, &view.scene, &view.look, post)
+            .ok_or("the GPU gives no frame back")?;
+        deep_gpu::surface::swap_red_blue(&mut picture);
+        let [r, g, b] = view.at.border;
+        deep_canvas_scene3d::views::lay(&view.at, &picture, &mut rgba, size, [r, g, b, 255]);
+    }
     Ok(Still { rgba, on_gpu: true })
 }
 
@@ -139,7 +150,8 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_still_shows_the_light_of_a_lamp_whose_picture_only_the_lamp_names() {
+    fn a_still_and_the_view_laid_on_it_show_the_light_of_a_lamp_whose_picture_only_the_lamp_names()
+    {
         let bright_right_half = include_bytes!("../fixtures/clear-right-half-4x4.png");
         let picture = crate::play::sha256_hex(bright_right_half);
         let lit_by = |shape: Value| {
@@ -154,7 +166,8 @@ mod tests {
                 "chalk": {"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1}},
                 "wall": {"kind": "mark.box@1", "params": {"size": [2, 2, 0.02]}, "at": {"pos": [0, 0, -0.01]},
                     "material": "chalk"},
-                "lamp": {"kind": "light.area@1", "params": lamp, "at": {"pos": [0, 0, 0.4]}}
+                "lamp": {"kind": "light.area@1", "params": lamp, "at": {"pos": [0, 0, 0.4]}},
+                "lower_half": {"kind": "overlay.view@1", "params": {"camera": "cam", "size": [1, 0.5], "anchor": "s"}}
             });
             for (id, item) in items.as_object_mut().expect("items") {
                 item["id"] = json!(id);
@@ -162,7 +175,7 @@ mod tests {
                 item["order"] = json!(id);
                 item["layer"] = json!("main");
             }
-            json!({"format": 1, "profile": "scene", "size": [64, 64], "camera": "cam",
+            json!({"format": 1, "profile": "scene", "size": [64, 64], "safe": 0, "camera": "cam",
                 "transport": {"span": "1s"}, "requires": {"modules": {"scene3d": "^1"}},
                 "layers": {"main": {"order": "a0", "writer": "author", "title": "Main"}}, "items": items})
         };
@@ -170,18 +183,20 @@ mod tests {
         let halves = |doc: Value| {
             let still = still(&doc, &[], 0, [64, 64], &read, || Gpu::open(Backend::Gpu));
             let still = still.unwrap_or_else(|why| panic!("the still is drawn: {why}"));
-            let mut sum = [0.0; 2];
+            let mut above_and_in_the_view = [[0.0; 2]; 2];
             for (i, px) in still.rgba.as_chunks::<4>().0.iter().enumerate() {
-                sum[i % 64 / 32] += f64::from(px[1]);
+                above_and_in_the_view[i / 64 / 32][i % 64 / 32] += f64::from(px[1]);
             }
-            sum
+            above_and_in_the_view
         };
-        let [left, right] = halves(lit_by(json!({})));
-        assert!((left / right - 1.0).abs() < 0.02, "{left} {right}");
-        let [left, right] = halves(lit_by(json!({"emission": picture})));
-        assert!(
-            right * 1.2 < left,
-            "a picture whose right half shines lights the left of the wall: {left} {right}"
-        );
+        for [left, right] in halves(lit_by(json!({}))) {
+            assert!((left / right - 1.0).abs() < 0.02, "{left} {right}");
+        }
+        for [left, right] in halves(lit_by(json!({"emission": picture}))) {
+            assert!(
+                right * 1.2 < left,
+                "a picture whose right half shines lights the left of the wall: {left} {right}"
+            );
+        }
     }
 }

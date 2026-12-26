@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 104ebb9a9a2426d3d6e6442b32211030c30f5b02975894324e26c1c275b60a06; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set d8783a588568a7f27adba9747d3f09212ba3115edb2d92f998df8ccd6c3b4b5b; never edit by hand.
 version: 0.0.0
 ---
 
@@ -41,7 +41,7 @@ A document is one JSON object. The keys to write first:
 - packs: the packs it names, such as the pack of a piece recipe.
 - audit: {"support": {"floating": ["<item ID>"]}}: the items the geometry audit takes as held in place, such as a floor.
 
-Every key the core reads: format, id, profile, title, description, seed, transport, size, safe, aspect, look, camera, locale, light_policy, budget, requires, packs, data, assets, items, collections, assemblies, channels, drivers, constraints, clips, placements, time_remaps, transitions, shots, markers, controls, inputs, bound_values, status_bindings, variants, card, audit, script, record, source, worlds, brief, checks, strips, emitters, buses, processors, spawns, ducking, bakes, tempo_map, sounds, foley_materials, tour, rewind, ports, sources, viewer_tools, shapes, depicts, disclosure. Leave out layers and each item's layer: the hub stamps them from your connection.
+Every key the core reads: format, id, profile, title, description, seed, transport, size, safe, aspect, look, camera, locale, light_policy, budget, requires, packs, data, assets, items, collections, assemblies, channels, drivers, constraints, clips, placements, time_remaps, transitions, shots, markers, controls, inputs, bound_values, status_bindings, variants, card, audit, script, record, source, worlds, brief, checks, strips, emitters, buses, processors, spawns, ducking, bakes, tempo_map, sounds, foley_materials, tour, rewind, local, ports, sources, viewer_tools, shapes, depicts, disclosure. Leave out layers and each item's layer: the hub stamps them from your connection.
 
 An item is {"id": "<its key in items>", "kind": "name@major", "name": "a readable name", "order": "a0", "params": {…}, "at": {"pos": [x, y, z]}}. id, kind, name and order are required; order is a sort key, "a0", "a1" and so on, unique in the document. parent names an item or an assembly. Its keys: id, kind, parent, name, role, params, at, adjust, visible, pickable, order, broken_out, modifiers, materials, material, constraints, cast_shadow, receive_shadow, lod, tone, halo, relations, hidden_view, held, anchors, certainty, drivers. Its role is one of part, control, label, data, decoration.
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 104ebb9a9a2426d3d6e6442b32211030c30f5b02975894324e26c1c275b60a06)
+## Kinds (module set d8783a588568a7f27adba9747d3f09212ba3115edb2d92f998df8ccd6c3b4b5b)
 
 Each kind as name@major and its line, grouped by the module that draws it. `deep_kinds` gives a kind's fields, each with its type, unit, range and default: op field, path <name@major>.
 

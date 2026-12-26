@@ -1,4 +1,4 @@
-# 0155: A final and the live view draw the same flakes
+# 0166: A final and the live view draw the same flakes
 
 Status: accepted (#6326).
 
