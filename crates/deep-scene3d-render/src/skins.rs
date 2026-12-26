@@ -468,7 +468,10 @@ impl crate::Renderer {
                 (mesh, bytes)
             }
             None => {
-                let v = crate::mesh::vertices(s.skin.as_ref().map_or(m, |k| &k.mesh));
+                let v = match &s.skin {
+                    Some(skin) => crate::mesh::vertices_of_all_levels(&skin.mesh),
+                    None => crate::mesh::vertices(m),
+                };
                 let mesh = crate::mesh::Mesh::swaying(device, &v, &m.indices);
                 self.skins.planted = self.planted.skins;
                 self.skins.add(device, s, &v, &mesh.vertices);

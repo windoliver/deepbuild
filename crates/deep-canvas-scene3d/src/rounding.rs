@@ -83,10 +83,22 @@ impl RoundedAs {
 pub fn sharp_corners(m: &Mesh) -> Vec<bool> {
     match &m.rounded_as {
         Some(part) if part.own.len() == m.positions.len() => {
-            part.rounding().sharp_in(part.own.clone(), m, part.off)
+            part.rounding()
+                .sharp_in(part.own.clone(), (m, &m.indices), part.off)
         }
         _ => Rounding::of(&[m]).sharp,
     }
+}
+
+pub fn sharp_at_any_level(m: &Arc<Mesh>) -> Vec<bool> {
+    let part = RoundedAs::of(m);
+    let coarse = (m.lods.iter()).map(|(level, error)| (level, error * m.lod_extent));
+    let levels = std::iter::once((&m.indices, 0.0)).chain(coarse);
+    let marks =
+        levels.map(|(level, off)| (part.rounding()).sharp_in(part.own.clone(), (m, level), off));
+    marks.fold(vec![false; m.positions.len()], |held, level| {
+        held.iter().zip(level).map(|(a, b)| *a || b).collect()
+    })
 }
 
 type Point<'a> = (&'a V3, &'a V3);
@@ -142,14 +154,14 @@ impl Rounding {
         }
     }
 
-    fn sharp_in(&self, own: Range<usize>, m: &Mesh, off: f64) -> Vec<bool> {
+    fn sharp_in(&self, own: Range<usize>, (m, indices): (&Mesh, &[u32]), off: f64) -> Vec<bool> {
         let (Some(sharp), Some(bulges)) = (self.sharp.get(own.clone()), self.bulges.get(own))
         else {
             return Rounding::of(&[m]).sharp;
         };
         let mut sharp = sharp.to_vec();
         let points: Vec<Point> = points(m).collect();
-        for (p, q) in corners(&m.indices, points.len()).flat_map(sides) {
+        for (p, q) in corners(indices, points.len()).flat_map(sides) {
             let meant = off + bulges[p].max(bulges[q]);
             if bulge(points[p], points[q]) > BULGES_PAST_THE_ERROR * meant {
                 (sharp[p], sharp[q]) = (true, true);
