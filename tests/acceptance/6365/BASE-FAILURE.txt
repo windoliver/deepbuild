@@ -1,25 +1,18 @@
-# NOT RUN on the base 9c28e3f4ad (origin/main, 2026-12-25). This file is no base failure: no test here has yet been seen
-# to fail at its own assertion, and none has been typechecked (`node --check` reads each file's syntax, no more).
-#
-#   DEEP_LEASE_WAIT=10 scripts/lease sh -c 'npm ci && npm run build --workspaces && cargo build --locked -q -p deep-hook -p deep-show -p deep-evidence -p deep-js-list'
-#   INCONCLUSIVE no grant: no build grant came within 10 min
-#   exit 3
-#
-# The checkout had no node_modules, no packages/cli/dist and no target/, so without that build every test would stop at
-# BLOCKED in its setup, and no test grant was asked for. The 1-minute load was 168 to 290.
-#
-# What each test should fail on at the base, by reading its code (starts.ts asks the supervisor for no hold, and only
-# runs.ts, speed.ts and stop-judging.ts say `awake: true`), each before any planted hub is started:
-#
-# AC1 turn.test.ts     attempt 1 on #100 (run:…) was in the middle of its 60 s turn and the hub's child held no
-#                      PreventUserIdleSystemSleep at N of N pmset reads
-# AC2 gap.test.ts      the hub's child holds PreventUserIdleSystemSleep while attempt 1 on #100 (run:…) is in the middle
-#                      of its turn: no pmset read over a minute showed one of the hub's
-# AC3 idle.test.ts     the same, for the run that will wait for your answer: the base holds nothing at any time, so it
-#                      would meet "nothing is held 30 s later" without this
-# AC4 restart.test.ts  attempt 1 on #100 (run:…) is still in the middle of its turn after the restart, and the new hub
-#                      has no child that held PreventUserIdleSystemSleep for 40 s in 5 minutes
-# AC5 shared.test.ts   the hub's child holds PreventUserIdleSystemSleep while attempt 1 on #100 and attempt 1 on #101, of
-#                      two runs, are in the middle of their turns: no pmset read over a minute showed one of the hub's
-#
-# Still owed: build as the README says, typecheck, run once on the base and record each test's assertion here.
+Every test fails at its own assertion on main a584649e54, which holds nothing for a work run. The implementing job ran it on 2026-12-26 in a copy of
+that commit, with every package, deep-hook, deep-evidence and deep-js-list built, unqueued at a 1-minute load of 44 to 160. The same five failed the same
+way on 9c28e3f4ad, the commit the suite was written from.
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/6365 --no-file-parallelism --testTimeout=900000 --reporter=verbose
+
+AC1 #6365.a20e94a1 turn.test.ts (67 s)
+  attempt 1 on #100 (run:01MASY21W3767YV3NP42TZ35EZ) was in the middle of its 60 s turn and the hub's child held no PreventUserIdleSystemSleep at 43 of 43 pmset reads: 11 s in, 12 s in, 13 s in and so on to the end of the turn
+AC2 #6365.f94311a5 gap.test.ts (67 s)
+  the hub's child holds PreventUserIdleSystemSleep while attempt 1 on #100 (run:01MASY6BQ6X1W1E0WH1VTC16GR) is in the middle of its turn: no pmset read over a minute showed one of the hub's
+AC3 #6365.ff45c7d2 idle.test.ts (71 s)
+  the hub's child holds PreventUserIdleSystemSleep while attempt 1 on #100 (run:01MASY4963H78FRV53H8X8C53S) is in the middle of its turn: no pmset read over a minute showed one of the hub's
+AC4 #6365.09307692 restart.test.ts (308 s)
+  attempt 1 on #100 (run:01MASXRK0Z5TYDF55R7SB09624) is still in the middle of its turn after the restart, and the new hub (PID 8330) has no child that held PreventUserIdleSystemSleep for 40 s in 5 minutes; its last read: none
+AC5 #6365.1d50e55d shared.test.ts (71 s)
+  the hub's child holds PreventUserIdleSystemSleep while attempt 1 on #100 (run:01MASXPDEJY78QY768W48722A7) and attempt 1 on #101 (run:01MASXPHAFMMCG74THNHE36DK6), of two runs, are in the middle of their turns: no pmset read over a minute showed one of the hub's
+
+Tests  5 failed (5)
