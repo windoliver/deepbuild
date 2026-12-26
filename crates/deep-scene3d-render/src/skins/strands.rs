@@ -19,6 +19,7 @@ pub const PLANTED: [&str; 5] = [
     "strands_previous_preskin",
 ];
 const LEAST_PX: f32 = 0.75;
+pub const MOST_TRACED: usize = 8192;
 
 deep_gpu::paired! { strand_params: "skins/strands.wgsl", Params;
 #[repr(C)]
@@ -40,16 +41,22 @@ struct Root {
 }
 }
 
-struct Groom {
-    scalp: Shape,
+struct Ribbons {
     params: wgpu::Buffer,
     roots: wgpu::Buffer,
     points: wgpu::Buffer,
-    ribbons: wgpu::Buffer,
+    mesh: crate::mesh::Mesh,
     count: u32,
-    strands: u32,
+    for_each: usize,
     bind: Option<(wgpu::Buffer, bool, wgpu::BindGroup)>,
     held: Option<(Params, u64)>,
+}
+
+struct Groom {
+    scalp: Shape,
+    strands: u32,
+    drawn: Ribbons,
+    traced: Option<Ribbons>,
 }
 
 #[derive(Default)]
@@ -57,6 +64,7 @@ pub struct Grooms {
     pipelines: Option<[wgpu::ComputePipeline; 2]>,
     grooms: BTreeMap<Shape, Groom>,
     pub planted: bool,
+    pub traces: bool,
     pub drawn_times: u32,
     pub stamp: Option<super::Stamp>,
     pub rows: Vec<Row>,
@@ -65,6 +73,130 @@ pub struct Grooms {
 
 pub fn deformed(s: &Solid) -> bool {
     s.skin.is_some() || s.strands.is_some()
+}
+
+impl Ribbons {
+    fn new(device: &Device, st: &Strands, for_each: usize, times: u32) -> Ribbons {
+        let d = &device.device;
+        let b = &st.bound;
+        let rays = crate::rays::input_usage(device);
+        let kept = || (0..b.count()).step_by(for_each);
+        let (mut indices, mut roots) = (Vec::new(), Vec::with_capacity(kept().count()));
+        let mut points: Vec<[f32; 4]> = Vec::new();
+        for (k, strand) in kept().enumerate() {
+            let [from, to] = [b.offsets[strand], b.offsets[strand + 1]].map(|o| o as usize);
+            let (first, own) = (points.len() as u32, (to - from) as u32);
+            for i in first..first + own.saturating_sub(1) {
+                let v = 2 * i;
+                indices.extend([v, v + 1, v + 2, v + 1, v + 3, v + 2]);
+            }
+            let [t0, t1, t2] = b.tris[strand];
+            let w = b.bary[strand].map(|x| x as f32);
+            roots.push(Root {
+                tri: [t0, t1, t2, first],
+                bary: [w[0], w[1], w[2], own as f32],
+            });
+            for p in &b.local[from..to] {
+                points.push([p[0] as f32, p[1] as f32, p[2] as f32, k as f32]);
+            }
+        }
+        let once = indices.len();
+        for _ in 1..times {
+            indices.extend_from_within(..once);
+        }
+        let count = points.len() as u32;
+        let vertices = d.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scene3d strand ribbons"),
+            size: (u64::from(count) * 2 * crate::mesh::FLOATS as u64 * 4).max(4),
+            usage: wgpu::BufferUsages::VERTEX
+                | wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC
+                | rays,
+            mapped_at_creation: false,
+        });
+        let made = |label, contents: &[u8], usage| {
+            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents,
+                usage,
+            })
+        };
+        let storage = wgpu::BufferUsages::STORAGE;
+        Ribbons {
+            params: d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("scene3d strand params"),
+                size: std::mem::size_of::<Params>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            roots: made(
+                "scene3d strand roots",
+                bytemuck::cast_slice(&roots),
+                storage,
+            ),
+            points: made(
+                "scene3d strand points",
+                bytemuck::cast_slice(&points),
+                storage,
+            ),
+            mesh: crate::mesh::Mesh {
+                vertices,
+                indices: made(
+                    "scene3d strand ribbon indices",
+                    bytemuck::cast_slice(&indices),
+                    wgpu::BufferUsages::INDEX | rays,
+                ),
+                count: indices.len() as u32,
+                chunk: None,
+                cycle: None,
+            },
+            count,
+            for_each,
+            bind: None,
+            held: None,
+        }
+    }
+
+    fn bound(
+        &mut self,
+        d: &deep_gpu::counted::Wgpu,
+        pipeline: &wgpu::ComputePipeline,
+        scalp: &wgpu::Buffer,
+        skinner: Option<&Skinner>,
+    ) -> bool {
+        let stale = (self.bind.as_ref())
+            .is_none_or(|(buffer, twin, _)| buffer != scalp || *twin != skinner.is_some());
+        if stale {
+            let mut entries = vec![
+                (0, &self.params),
+                (1, &self.roots),
+                (2, &self.points),
+                (3, &self.mesh.vertices),
+            ];
+            match skinner {
+                Some(k) => entries.extend([
+                    (5, &k.bind_pose),
+                    (6, &k.joints),
+                    (7, &k.weights),
+                    (8, &k.palette),
+                ]),
+                None => entries.push((4, scalp)),
+            }
+            let entries: Vec<_> = (entries.iter())
+                .map(|(binding, b)| wgpu::BindGroupEntry {
+                    binding: *binding,
+                    resource: b.as_entire_binding(),
+                })
+                .collect();
+            let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("scene3d strands"),
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &entries,
+            });
+            self.bind = Some((scalp.clone(), skinner.is_some(), bind));
+        }
+        stale
+    }
 }
 
 impl Grooms {
@@ -76,84 +208,23 @@ impl Grooms {
         self.grooms.contains_key(shape)
     }
 
+    pub fn traced(&self, shape: &Shape) -> Option<&crate::mesh::Mesh> {
+        Some(&self.grooms.get(shape)?.traced.as_ref()?.mesh)
+    }
+
     pub fn upload(&mut self, device: &Device, s: &Solid, st: &Strands) -> crate::mesh::Mesh {
-        let d = &device.device;
-        let b = &st.bound;
-        let count = b.points() as u32;
-        let rays = crate::rays::input_usage(device);
-        let ribbons = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene3d strand ribbons"),
-            size: (u64::from(count) * 2 * crate::mesh::FLOATS as u64 * 4).max(4),
-            usage: wgpu::BufferUsages::VERTEX
-                | wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_SRC
-                | rays,
-            mapped_at_creation: false,
-        });
-        let mut indices = Vec::with_capacity(6 * b.points() * self.drawn_times.max(1) as usize);
-        let mut roots = Vec::with_capacity(b.count());
-        let mut points = Vec::with_capacity(b.points());
-        for k in 0..b.count() {
-            let (first, end) = (b.offsets[k], b.offsets[k + 1]);
-            for i in first..end.saturating_sub(1) {
-                let v = 2 * i;
-                indices.extend([v, v + 1, v + 2, v + 1, v + 3, v + 2]);
-            }
-            let [t0, t1, t2] = b.tris[k];
-            let w = b.bary[k].map(|x| x as f32);
-            roots.push(Root {
-                tri: [t0, t1, t2, first],
-                bary: [w[0], w[1], w[2], (end - first) as f32],
-            });
-            for p in &b.local[first as usize..end as usize] {
-                points.push([p[0] as f32, p[1] as f32, p[2] as f32, k as f32]);
-            }
-        }
-        let once = indices.len();
-        for _ in 1..self.drawn_times {
-            indices.extend_from_within(..once);
-        }
-        let storage = |label, contents: &[u8]| {
-            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage: wgpu::BufferUsages::STORAGE,
-            })
-        };
-        let roots = storage("scene3d strand roots", bytemuck::cast_slice(&roots));
-        let points = storage("scene3d strand points", bytemuck::cast_slice(&points));
-        let params = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene3d strand params"),
-            size: std::mem::size_of::<Params>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let index = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("scene3d strand ribbon indices"),
-            contents: bytemuck::cast_slice(&indices),
-            usage: wgpu::BufferUsages::INDEX | rays,
-        });
+        let drawn = Ribbons::new(device, st, 1, self.drawn_times.max(1));
+        let mesh = drawn.mesh.clone();
         self.grooms.insert(
             s.shape,
             Groom {
                 scalp: st.scalp,
-                params,
-                roots,
-                points,
-                ribbons: ribbons.clone(),
-                count,
-                strands: b.count() as u32,
-                bind: None,
-                held: None,
+                strands: st.bound.count() as u32,
+                drawn,
+                traced: None,
             },
         );
-        crate::mesh::Mesh {
-            vertices: ribbons,
-            indices: index,
-            count: indices.len() as u32,
-            chunk: None,
-            cycle: None,
-        }
+        mesh
     }
 
     pub(super) fn pose(
@@ -195,40 +266,15 @@ impl Grooms {
                 continue;
             };
             let skinner = skinners.get(&g.scalp).filter(|_| self.planted);
-            let stale = g.bind.as_ref().is_none_or(|(buffer, twin, _)| {
-                *buffer != scalp.vertices || *twin != skinner.is_some()
-            });
-            if stale {
-                let pipeline = &pipelines[usize::from(skinner.is_some())];
-                let mut entries = vec![
-                    (0, &g.params),
-                    (1, &g.roots),
-                    (2, &g.points),
-                    (3, &g.ribbons),
-                ];
-                match skinner {
-                    Some(k) => entries.extend([
-                        (5, &k.bind_pose),
-                        (6, &k.joints),
-                        (7, &k.weights),
-                        (8, &k.palette),
-                    ]),
-                    None => entries.push((4, &scalp.vertices)),
-                }
-                let entries: Vec<_> = (entries.iter())
-                    .map(|(binding, b)| wgpu::BindGroupEntry {
-                        binding: *binding,
-                        resource: b.as_entire_binding(),
-                    })
-                    .collect();
-                let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("scene3d strands"),
-                    layout: &pipeline.get_bind_group_layout(0),
-                    entries: &entries,
-                });
-                g.bind = Some((scalp.vertices.clone(), skinner.is_some(), bind));
+            let strands = st.bound.count();
+            if self.traces && g.traced.is_none() && strands > MOST_TRACED {
+                let for_each = strands.div_ceil(MOST_TRACED);
+                g.traced = Some(deep_gpu::alloc::outside(|| {
+                    Ribbons::new(device, st, for_each, 1)
+                }));
+            } else if !self.traces {
+                g.traced = None;
             }
-            let p = params(camera, s, st, g.count);
             if let Some(k) = skinner {
                 self.rows.push(Row {
                     pass: PASS.to_string(),
@@ -236,18 +282,28 @@ impl Grooms {
                     vertices: 3 * g.strands,
                 });
             }
-            if !stale && g.held == Some((p, st.moved)) {
-                continue;
+            let pipeline = &pipelines[usize::from(skinner.is_some())];
+            let traced = g.traced.as_mut();
+            for (r, drawn) in
+                std::iter::once((&mut g.drawn, true)).chain(traced.map(|r| (r, false)))
+            {
+                let stale = r.bound(d, pipeline, &scalp.vertices, skinner);
+                let p = params(camera, s, st, r);
+                if !stale && r.held == Some((p, st.moved)) {
+                    continue;
+                }
+                r.held = Some((p, st.moved));
+                deep_gpu::alloc::outside(|| {
+                    device
+                        .queue
+                        .write_buffer(&r.params, 0, bytemuck::bytes_of(&p));
+                });
+                let bind = r.bind.as_ref().map(|(_, _, b)| b.clone());
+                work.push((usize::from(skinner.is_some()), bind, r.count));
+                if drawn {
+                    self.posed += r.count;
+                }
             }
-            g.held = Some((p, st.moved));
-            deep_gpu::alloc::outside(|| {
-                device
-                    .queue
-                    .write_buffer(&g.params, 0, bytemuck::bytes_of(&p));
-            });
-            let bind = g.bind.as_ref().map(|(_, _, b)| b.clone());
-            work.push((usize::from(skinner.is_some()), bind, g.count));
-            self.posed += g.count;
         }
         if work.is_empty() {
             empty_pass(device, MARK, &given);
@@ -291,7 +347,8 @@ pub(super) fn empty_pass(device: &Device, label: &'static str, given: &Option<su
     });
 }
 
-fn params(camera: &Camera, s: &Solid, st: &Strands, count: u32) -> Params {
+fn params(camera: &Camera, s: &Solid, st: &Strands, ribbons: &Ribbons) -> Params {
+    let wider = ribbons.for_each as f32;
     let inv = deep_canvas_scene3d::cut::inverse(&s.model);
     let m = &s.model;
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
@@ -309,7 +366,7 @@ fn params(camera: &Camera, s: &Solid, st: &Strands, count: u32) -> Params {
         false => camera.scale * scale,
     };
     Params {
-        counts: [count, 0, 0, 0],
+        counts: [ribbons.count, 0, 0, 0],
         eye: [
             eye[0] as f32,
             eye[1] as f32,
@@ -320,8 +377,8 @@ fn params(camera: &Camera, s: &Solid, st: &Strands, count: u32) -> Params {
             (f[0] / len) as f32,
             (f[1] / len) as f32,
             (f[2] / len) as f32,
-            (st.asked.width / scale) as f32,
+            (st.asked.width / scale) as f32 * wider,
         ],
-        px: [focal as f32, LEAST_PX, 0.0, 0.0],
+        px: [focal as f32, LEAST_PX * wider, 0.0, 0.0],
     }
 }

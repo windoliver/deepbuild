@@ -166,6 +166,42 @@ fn drawn_by_the_view(device: &Device, args: &Args) -> Vec<u8> {
     view.pixels().expect("the frame's pixels")
 }
 
+#[test]
+fn a_view_that_draws_below_full_size_opens_with_no_target_at_full_size() {
+    let device = device();
+    let folder = Folder::new("opened");
+    let args = parse(&mirror_and_flare_call(&folder, None, json!(false))).expect("a call");
+    let plants = Plants::of(None);
+    let mut labels = Labels::new();
+    let mut admitted = admitted(&args, &mut labels);
+    admitted.fit.scale = 0.5;
+    let mut kit = Kit::new(&device);
+    let looks = BTreeMap::new();
+    let view = opened(
+        &device,
+        &mut kit,
+        &args.look,
+        &looks,
+        admitted,
+        &mut labels,
+        &plants,
+        None,
+    )
+    .unwrap_or_else(|refusal| panic!("the view opens: {refusal}"));
+    let sizes: Vec<_> = (view.renderer().target_rows().iter())
+        .map(|(name, texture, _)| (*name, [texture.width(), texture.height()]))
+        .collect();
+    assert!(
+        !sizes.is_empty(),
+        "the view opens with its first scene prepared"
+    );
+    let half = SIZE.map(|px| px / 2);
+    assert!(
+        sizes.iter().all(|(_, size)| *size == half),
+        "a view that draws {half:?} opens holding {sizes:?}"
+    );
+}
+
 fn drawn_as_the_app_draws(device: &Device, args: &Args) -> Vec<u8> {
     let mut labels = Labels::new();
     let doc = admitted(args, &mut labels).doc;

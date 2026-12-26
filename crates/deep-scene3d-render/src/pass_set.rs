@@ -18,7 +18,8 @@ impl PassSet {
     pub const LOCAL_TONE: PassSet = PassSet(1 << 8);
     pub const VIEWS: PassSet = PassSet(1 << 9);
     pub const HELD: PassSet = PassSet(1 << 10);
-    pub const ALL: PassSet = PassSet((1 << 11) - 1);
+    pub const LIGHT_SUM: PassSet = PassSet(1 << 11);
+    pub const ALL: PassSet = PassSet((1 << 12) - 1);
 
     pub const fn has(self, pass: PassSet) -> bool {
         self.0 & pass.0 == pass.0

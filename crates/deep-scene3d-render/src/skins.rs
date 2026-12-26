@@ -447,6 +447,7 @@ impl crate::Renderer {
 
     pub(crate) fn preskin(&mut self, device: &Device, scene: &Scene) {
         self.skins.timed = self.profiler.is_some();
+        self.skins.grooms.traces = self.traces(device, scene);
         self.skins.planted = self.planted.skins;
         let previous = self.planted.skins.previous_pose;
         let layers: Vec<Drawn> = (scene.layers.iter().map(|l| (&scene.camera, l)))

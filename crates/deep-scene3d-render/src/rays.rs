@@ -653,9 +653,13 @@ impl Rays {
 }
 
 impl Renderer {
+    pub(crate) fn traces(&self, device: &Device, scene: &Scene) -> bool {
+        allowed(device) && !self.volumes_off && scene.shadowing.rays.asked()
+    }
+
     pub(crate) fn rays_wanted(&mut self, device: &Device, scene: &Scene) -> bool {
         let r = &scene.shadowing.rays;
-        let on = allowed(device) && !self.volumes_off && r.asked();
+        let on = self.traces(device, scene);
         if on != self.rays.on {
             self.rays.tlas = None;
         }
@@ -731,7 +735,8 @@ impl Renderer {
             if mask == 0 {
                 continue;
             }
-            let Some(mesh) = self.meshes.peek(&s.shape) else {
+            let thinned = self.skins.grooms.traced(&s.shape);
+            let Some(mesh) = thinned.or_else(|| self.meshes.peek(&s.shape)) else {
                 continue;
             };
             let inv = match finite(&s.model) {
@@ -901,6 +906,10 @@ impl Renderer {
             .and_then(|(depth, normal, _, _)| self.rays_frame(device, depth, normal));
     }
 
+    fn traced_mesh(&self, shape: &Shape) -> Option<&crate::mesh::Mesh> {
+        (self.skins.grooms.traced(shape)).or_else(|| self.meshes.peek(shape))
+    }
+
     fn pack_rays(&mut self, device: &Device, shapes: &BTreeSet<Shape>) {
         let same = self
             .rays
@@ -913,7 +922,7 @@ impl Renderer {
         let mut at = BTreeMap::new();
         let (mut v, mut x) = (0u64, 0u64);
         for shape in shapes {
-            let Some(mesh) = self.meshes.peek(shape) else {
+            let Some(mesh) = self.traced_mesh(shape) else {
                 continue;
             };
             at.insert(*shape, (v as u32, x as u32));
@@ -1270,7 +1279,7 @@ impl Renderer {
         let blas: Vec<Build> = (built_now.iter())
             .filter_map(|s| {
                 let (b, size, done) = r.blas.get(s)?;
-                let mesh = self.meshes.peek(s)?;
+                let mesh = self.traced_mesh(s)?;
                 Some((
                     b.clone(),
                     size.clone(),
@@ -1286,7 +1295,7 @@ impl Renderer {
             } else {
                 (packed.at.iter())
                     .filter_map(|(s, &(v, x))| {
-                        let mesh = self.meshes.peek(s)?;
+                        let mesh = self.traced_mesh(s)?;
                         Some((
                             mesh.vertices.clone(),
                             mesh.indices.clone(),

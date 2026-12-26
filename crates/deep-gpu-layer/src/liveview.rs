@@ -612,6 +612,8 @@ impl View {
         let mut renderer = Renderer::new(device, planted);
         renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
         renderer.warm_shadows = warm_shadows;
+        renderer.surface.scale = scale.min(1.0);
+        renderer.history = scale < 1.0;
         // The view opens at check: what its first scene compiles is the warm-up's (#432).
         renderer.log.warming = true;
         let mut frames = frames;

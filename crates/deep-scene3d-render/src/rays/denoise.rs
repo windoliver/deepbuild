@@ -2,7 +2,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::light::FORMAT;
-use crate::{pipeline, target, texture2d, Renderer};
+use crate::{pipeline, target, texture2d, PassSet, Renderer};
 
 type Reading<'a> = (usize, &'a wgpu::Texture, u32, [u32; 2], Option<f64>);
 
@@ -214,7 +214,7 @@ impl Renderer {
         };
         let size = [reflect.width, reflect.height];
         let (filtering, keeps, window, closes) = (lit.filtering, lit.keeps, lit.window, lit.closes);
-        let gi = lit.gathers();
+        let gi = lit.gathers() && self.recorded.has(PassSet::LIGHT_SUM);
         let d = &device.device;
         let den = &mut self.rays.lit.denoise;
         if den.kit.is_none() && (filtering || keeps.is_some() || gi) {
@@ -261,7 +261,7 @@ impl Renderer {
             }
         }
         if !gi {
-            den.readout = None;
+            (den.readout, den.sum) = (None, None);
             return;
         }
         if !same(&den.sum, size, 1) {
