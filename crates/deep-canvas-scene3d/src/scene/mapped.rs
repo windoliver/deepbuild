@@ -20,8 +20,10 @@ use crate::geom::{triangulate, Mesh, V2};
 use crate::pointer::Ray;
 
 mod furnished;
+mod surveyed;
 
 pub use furnished::furnished;
+pub use surveyed::{surveyed, surveys, Surveyed};
 
 const SAG_PX: f64 = 0.25;
 const PROUD_PX: f64 = 0.5;

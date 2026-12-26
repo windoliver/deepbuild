@@ -7,11 +7,12 @@
 //! lies within `snap` px. All of it is session state: nothing here writes a document, an input
 //! entry or a hash.
 
-use deep_canvas::ops::{hypot, sqrt};
+use deep_canvas::ops::{atan, atan2, deg, hypot, sqrt};
 use serde_json::{json, Value};
 
 use crate::cut::Cutaway;
 use crate::hit::{along, cross, dot, meet, ray, sub};
+use crate::scene::mapped::{self, Surveyed};
 use crate::scene::Scene;
 
 type V3 = [f64; 3];
@@ -21,6 +22,12 @@ type V3 = [f64; 3];
 pub struct Point {
     pub item: String,
     pub point: V3,
+    pub geo: Option<Result<Surveyed, String>>,
+}
+
+pub fn surveyed(doc: &Value, t: i64, p: Point) -> Point {
+    let geo = mapped::surveyed(doc, &p.item, t, p.point);
+    Point { geo, ..p }
 }
 
 /// Where a pick at view px `at` places a point on pick target `target` (`item[#sub]`, as the
@@ -64,7 +71,11 @@ pub fn place(scene: &Scene, at: [f64; 2], target: &str, snap: f64) -> Option<Poi
     let item = target.split('#').next().unwrap_or(target).to_string();
     let capped = cut.filter(|c| back && c.cap.is_some());
     if let Some(point) = capped.and_then(|c| cap(c, o, d, dist)) {
-        return Some(Point { item, point });
+        return Some(Point {
+            item,
+            point,
+            geo: None,
+        });
     }
     let mid = |a: V3, b: V3| -> V3 { std::array::from_fn(|k| (a[k] + b[k]) / 2.0) };
     let [a, b, c] = tri;
@@ -78,7 +89,11 @@ pub fn place(scene: &Scene, at: [f64; 2], target: &str, snap: f64) -> Option<Poi
         .filter(|(px, _)| *px <= snap)
         .min_by(|x, y| x.0.total_cmp(&y.0));
     let point = snapped.map_or_else(|| along(o, d, dist), |(_, q)| q);
-    Some(Point { item, point })
+    Some(Point {
+        item,
+        point,
+        geo: None,
+    })
 }
 
 /// The cut face a back face `dist` along the ray shows through: where the ray enters what `c`
@@ -143,8 +158,17 @@ pub const IGNORES_SHOWN_AT: &str = "measure_ignores_shown_at";
 /// The planted tool whose every placed point also appends an entry to the document's input
 /// track (#1217 criterion 4); the host that holds the track writes it.
 pub const WRITES_ENTRY: &str = "measure_writes_entry";
+pub const DOCUMENT_UNITS: &str = "measure_document_units";
+pub const RISE_KEEPS: &str = "rise_keeps_exaggeration";
+pub const SLOPE_KEEPS: &str = "slope_keeps_exaggeration";
 /// The planted twins of the tool, each chosen only by a proof scenario's `planted`.
-pub const PLANTED: [&str; 2] = [IGNORES_SHOWN_AT, WRITES_ENTRY];
+pub const PLANTED: [&str; 5] = [
+    IGNORES_SHOWN_AT,
+    WRITES_ENTRY,
+    DOCUMENT_UNITS,
+    RISE_KEEPS,
+    SLOPE_KEEPS,
+];
 
 /// How far from the pointer a pick still names an item, px (Selection: `hit.margin`).
 pub const MARGIN: u32 = 3;
@@ -160,6 +184,7 @@ pub struct Tool {
     pub precision: u8,
     /// The part's anchor keyboard focus is on, `item#anchor`.
     pub focus: Option<String>,
+    pub hover: Option<Point>,
 }
 
 impl Default for Tool {
@@ -171,6 +196,7 @@ impl Default for Tool {
             snap: 8.0,
             precision: 2,
             focus: None,
+            hover: None,
         }
     }
 }
@@ -228,6 +254,7 @@ impl Tool {
         self.put(Point {
             item,
             point: *point,
+            geo: None,
         });
         true
     }
@@ -236,6 +263,9 @@ impl Tool {
     /// parts are drawn at two scales, no length and why. `None` with fewer than two points.
     pub fn readout(&self, doc: &Value, planted: Option<&str>) -> Option<Value> {
         let (a, b) = (self.a.as_ref()?, self.b.as_ref()?);
+        if a.geo.is_some() || b.geo.is_some() {
+            return None;
+        }
         let scale = |p: &Point| match planted {
             Some(IGNORES_SHOWN_AT) => 1.0,
             _ => deep_canvas::lengths::shown_at(doc, &p.item).1,
@@ -265,9 +295,93 @@ impl Tool {
             p.as_ref()
                 .map(|p| json!({"item": p.item, "point": p.point}))
         };
-        json!({"on": self.on, "a": point(&self.a), "b": point(&self.b), "snap": self.snap,
-               "precision": self.precision, "readout": self.readout(doc, planted)})
+        let mut out = json!({"on": self.on, "a": point(&self.a), "b": point(&self.b), "snap": self.snap,
+               "precision": self.precision, "readout": self.readout(doc, planted)});
+        if let Some(reading) = self.reading(planted) {
+            out["reading"] = reading;
+        }
+        out
     }
+
+    pub fn reading(&self, planted: Option<&str>) -> Option<Value> {
+        fn geo(p: &Option<Point>) -> Option<&Result<Surveyed, String>> {
+            p.as_ref().and_then(|p| p.geo.as_ref())
+        }
+        let (a, b, hover) = (geo(&self.a), geo(&self.b), geo(&self.hover));
+        if a.is_none() && b.is_none() && hover.is_none() {
+            return None;
+        }
+        let mut why: Vec<&str> = [a, b, hover]
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r.as_ref().err().map(String::as_str))
+            .collect();
+        why.dedup();
+        let (mut km, mut rise) = (None, None);
+        if let (Some(Ok(sa)), Some(Ok(sb)), Some(pa), Some(pb)) = (a, b, &self.a, &self.b) {
+            km = Some(match planted {
+                Some(DOCUMENT_UNITS) => {
+                    let d = sub(pb.point, pa.point);
+                    sqrt(dot(d, d)) / 1000.0
+                }
+                _ => deep_canvas::sphere::km([sa.lon, sa.lat], [sb.lon, sb.lat]),
+            });
+            let drawn = if planted == Some(RISE_KEEPS) {
+                sa.exaggerate
+            } else {
+                1.0
+            };
+            rise = Some((sb.elevation_m - sa.elevation_m) * drawn);
+        }
+        let geo = match hover {
+            Some(Ok(s)) => {
+                let k = if planted == Some(SLOPE_KEEPS) {
+                    s.exaggerate
+                } else {
+                    1.0
+                };
+                let [east, north] = s.gradient.map(|g| g * k);
+                let steep = hypot(east, north);
+                let aspect = (steep > 0.0).then(|| (deg(atan2(-east, -north)) + 360.0) % 360.0);
+                json!({"lon": s.lon, "lat": s.lat, "elevation_m": s.elevation_m,
+                       "slope_deg": deg(atan(steep)), "aspect_deg": aspect})
+            }
+            _ => Value::Null,
+        };
+        let why = (!why.is_empty()).then(|| why.join("; "));
+        Some(json!({"km": km, "rise_m": rise, "geo": geo, "why": why}))
+    }
+}
+
+const EARTH: &str = "great circle on a sphere of radius 6,371.0088 km";
+
+pub fn geo_label(reading: &Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let (Some(km), Some(rise)) = (reading["km"].as_f64(), reading["rise_m"].as_f64()) {
+        lines.push(format!("{km:.1} km ({EARTH}), rise {rise:.0} m"));
+    }
+    let g = &reading["geo"];
+    if let (Some(lon), Some(lat)) = (g["lon"].as_f64(), g["lat"].as_f64()) {
+        let (ns, ew) = (
+            if lat < 0.0 { 'S' } else { 'N' },
+            if lon < 0.0 { 'W' } else { 'E' },
+        );
+        let num = |k: &str| g[k].as_f64().unwrap_or(f64::NAN);
+        let aspect = g["aspect_deg"]
+            .as_f64()
+            .map_or_else(|| "level".to_string(), |a| format!("aspect {a:.0}°"));
+        lines.push(format!(
+            "{:.3}°{ns} {:.3}°{ew}, {:.0} m, slope {:.1}°, {aspect}",
+            lat.abs(),
+            lon.abs(),
+            num("elevation_m"),
+            num("slope_deg")
+        ));
+    }
+    if let Some(why) = reading["why"].as_str() {
+        lines.push(why.to_string());
+    }
+    lines
 }
 
 /// A readout ([`Tool::readout`]) as the one line the overlay writes beside the measure.
@@ -418,6 +532,7 @@ mod tests {
         let at = |item: &str, x: f64| Point {
             item: item.into(),
             point: [x, 0.0, 0.0],
+            geo: None,
         };
         let mut tool = Tool::default();
         tool.set(&json!({}), true);
@@ -508,6 +623,7 @@ mod tests {
         let a = Point {
             item: "plinth".into(),
             point: [-2.0, 0.0, 0.0],
+            geo: None,
         };
         assert_eq!(tool.a, Some(a));
     }

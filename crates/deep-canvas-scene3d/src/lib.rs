@@ -122,7 +122,7 @@ pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
 /// module's operators, each reachable only through a proof surface's `planted`.
-pub const PLANTED: [&str; 109] = [
+pub const PLANTED: [&str; 112] = [
     road::PLANTED[0],
     road::PLANTED[1],
     road::PLANTED[2],
@@ -236,6 +236,9 @@ pub const PLANTED: [&str; 109] = [
     // #1217: the measure tool that ignores `shown_at`, and the one that writes an input entry.
     measure::PLANTED[0],
     measure::PLANTED[1],
+    measure::PLANTED[2],
+    measure::PLANTED[3],
+    measure::PLANTED[4],
     // #1219: a bay frame that spaces its columns evenly, a folded roof built straight, an eave
     // whose rise falls back before the corner, and a bracket set built a step short.
     building::timber::PLANTED[0],

@@ -1,0 +1,29 @@
+The suite at base 658b8cd641: NOT RUN.
+
+The blind job's brief forbids timed, GPU or screen runs on this Mac outside the Mac line, and every file builds
+deep-show (full features) and picks on the 3D object-ID target, so no base run was made. What the base answers instead
+was read from its source with no build:
+
+- The base's measure state (crates/deep-canvas-scene3d/src/measure.rs, Tool::to_json, the object every input reply
+  carries as state.measure) is exactly {"on", "a", "b", "snap", "precision", "readout"}; its readout holds only the
+  texts distance, run and rise in document metres divided by shown_at. No `reading`, `km`, `rise_m`, `geo`,
+  `elevation_m`, `slope_deg`, `aspect_deg` or `why` appears in crates/deep-show/src, crates/deep-canvas-scene3d/src or
+  crates/deep-canvas-geo/src (grep at 658b8cd641: no match).
+- A `move` event with the tool on is not the tool's (Hub::measure_input returns None for a move with no press), so a
+  hover sets nothing in state.measure.
+- None of measure_document_units, rise_keeps_exaggeration or slope_keeps_exaggeration is named anywhere in crates/ or
+  packages/; deep-show's scenario reader (crates/deep-show/src/main.rs, module_planted) drops a planted name it doesn't
+  list, so a planted run is the base's own program.
+
+So, where the base presents the fixtures and places the points (#1217 and #898 are on main), each test fails at its
+first assertion on the new reading:
+
+- AC1 (3 tests): "the reading's km is a number" / "the planted reader reads a number": state.measure has no reading.
+- AC2 (2 tests): "the reading's rise_m is a number".
+- AC3 (2 tests): "the hover on the north flank ... reads a slope".
+- AC4 (1 test): "each flank faces its compass direction": both flanks read no aspect.
+- AC5 (2 tests): "a hover on the plate reads longitude, latitude, elevation, slope and aspect" ([] read) and "two
+  points on the plate read km and rise_m" (both undefined).
+- AC6 (1 test): off macOS INCONCLUSIVE; on macOS "the picture shows a measure of 368.7 km" fails before any picture.
+
+Not shown: that the base presents each fixture document; a run on the Mac line would show it.
