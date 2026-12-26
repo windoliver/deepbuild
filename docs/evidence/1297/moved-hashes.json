@@ -20,7 +20,7 @@
     },
     "422/golden/castle-t2": {
       "recorded": "5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a",
-      "drawn": "871dbd862e02544e79ce058f09228f1d066a29e9bb8f8416ef081422b0a3b3be",
+      "drawn": "551ecea851cbdd89b238c6fb724e4709604335216b0042962b0cb93e8c1de29f",
       "moved": true
     },
     "422/golden/castle-t3": {
@@ -30,7 +30,7 @@
     },
     "422/taste/castle-orbit.apng": {
       "recorded": "1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7",
-      "drawn": "b370b9eee16e67e93afa771d7a6b6e56d6d68ea2bc84d49e805bc62c3d1a5c04",
+      "drawn": "65f75b8e63a0c258004c81009d4ff9a25bbc7f71121d7205f3ca49a0b19e1d50",
       "moved": true
     },
     "422/taste/castle-t0.png": {
@@ -45,7 +45,7 @@
     },
     "422/taste/castle-t2.png": {
       "recorded": "2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b",
-      "drawn": "871dbd862e02544e79ce058f09228f1d066a29e9bb8f8416ef081422b0a3b3be",
+      "drawn": "551ecea851cbdd89b238c6fb724e4709604335216b0042962b0cb93e8c1de29f",
       "moved": true
     },
     "422/taste/castle-t3.png": {
@@ -85,7 +85,7 @@
     },
     "425/taste/band-blend.png": {
       "recorded": "b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494",
-      "drawn": "4a788a62122d367c38d00e02981ae505ca1d3461e21fa6c15a0a9822880d6741",
+      "drawn": "4fc47a033482813ce06a31f15d86d48f90c39197a4346ad59acddd17fd85d934",
       "moved": true
     },
     "425/taste/ladder-climb.png": {
@@ -95,12 +95,12 @@
     },
     "425/taste/mesh-levels.png": {
       "recorded": "685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1",
-      "drawn": "9a343e6556a4f4deda3454a35d96b20592746364d0d910133407a77307d0482d",
+      "drawn": "5f4414ff28f5863949bc91a73e984baa2a07bc9a3d3290a8904a380b5096309c",
       "moved": true
     },
     "425/taste/orbit-zoom.apng": {
       "recorded": "230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa",
-      "drawn": "7df0d9d5ed75dad0453d559c083a1a61a8c730282425381552969fd4f9bb54a3",
+      "drawn": "d4955571ac40122c680210818d6669607353067eb8b746964b6d4dbaf5bd5600",
       "moved": true
     }
   }
