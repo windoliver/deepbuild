@@ -27,7 +27,6 @@ use crate::{effects, refused, App, Planted};
 
 const SAMPLE_FAILS: &str = "sample_fails_on_the_gpu";
 pub(crate) const PLANTED: [&str; 65] = [
-    SAMPLE_FAILS,
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -92,6 +91,7 @@ pub(crate) const PLANTED: [&str; 65] = [
     Held::NAMED[2].0,
     Held::NAMED[3].0,
     Held::NAMED[4].0,
+    SAMPLE_FAILS,
 ];
 
 pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
@@ -384,12 +384,12 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
             previous_pose: previous_pose(p),
             drawn_16: p == Some(Planted::Named(PLANTED[21])),
             uploads_every_item: p == Some(Planted::Named(PLANTED[37])),
-            steps_per_pass: p == Some(Planted::Named(PLANTED[39])),
-            invalid_written: p == Some(Planted::Named(PLANTED[40])),
-            unscaled: p == Some(Planted::Named(PLANTED[41])),
-            after_skin: p == Some(Planted::Named(PLANTED[42])),
-            unturned: p == Some(Planted::Named(PLANTED[43])),
-            posed_bind: p == Some(Planted::Named(PLANTED[44])),
+            steps_per_pass: p == Some(Planted::Named(PLANTED[46])),
+            invalid_written: p == Some(Planted::Named(PLANTED[47])),
+            unscaled: p == Some(Planted::Named(PLANTED[48])),
+            after_skin: p == Some(Planted::Named(PLANTED[49])),
+            unturned: p == Some(Planted::Named(PLANTED[50])),
+            posed_bind: p == Some(Planted::Named(PLANTED[51])),
         },
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
@@ -1495,3 +1495,6 @@ pub fn passes(app: &App, slot: usize) -> Vec<String> {
         (state.scene3d.as_ref()).map_or_else(Vec::new, |s| s.view.passes(slot).to_vec())
     })
 }
+
+#[cfg(test)]
+mod tests;
