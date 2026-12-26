@@ -1,21 +1,21 @@
 [
   {
     "name": "bends.apng",
-    "bytes": 8439568,
-    "sha256": "408c329197ec10e1ae72cc92cbd28d6975521a09b181d269e573f2cad20e4b9c",
-    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
+    "bytes": 8441680,
+    "sha256": "1734dab57b673ffc1200ea76f5ed28a6975696967dcf17db5225e30a04e0bf74",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
   },
   {
     "name": "bike-rides.mp4",
-    "bytes": 2486839,
-    "sha256": "ccc4694e7d5c3348d8aac01e68386e3c8159fca75e4720cc0d585186066b61e4",
-    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
+    "bytes": 2489376,
+    "sha256": "81d594dd0dd51a7053831515e7f48e2d40ec68670c536b5d0526b87929038dc2",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
   },
   {
     "name": "fall-at-rest.apng",
-    "bytes": 2298575,
-    "sha256": "6546a42632a39bf8301510d7e4a5e07701e7f16314412817f3d5d74ec27e6559",
-    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
+    "bytes": 2298414,
+    "sha256": "69ab3d68d6e74e27d8ac92fdb1f6b4e8cdc130bbdcbc77e708de5f8ac59b31d1",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
   },
   {
     "name": "web-page-main-player.png",
@@ -25,14 +25,14 @@
   },
   {
     "name": "web-page-rebuilt-player.png",
-    "bytes": 74612,
-    "sha256": "9f8b8ac4cedabd7a8d5aaf47656aafa33e8f8d52ccb2cc3103c9ae965bb87c06",
-    "commit": "e3fd9dc64bca6158d5aabac82b73576a603545d5"
+    "bytes": 74520,
+    "sha256": "58ed48879dfece5c68755ddb3d968be776b97f185a81edbc4eab3bf0597fa151",
+    "commit": "dd444e2823a1db8c93c58610c7c3857ab9741f48"
   },
   {
     "name": "wheelie.apng",
-    "bytes": 3345884,
-    "sha256": "cf167b769b72b83c5fbc847d68748169d522381ea181395edafca45d3217800d",
-    "commit": "4010a98cc0e2845cae42c6941c6ea918485ed90e"
+    "bytes": 3345983,
+    "sha256": "45aa06db40f8a2b8c2dcb8002c8115b2dd2b368deb1d364690362ddcdd7ffefa",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
   }
 ]
