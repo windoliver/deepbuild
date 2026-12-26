@@ -204,7 +204,7 @@ fn steers(v: &doc::Vehicle, steer: f64, plant: Plant) -> Vec<f64> {
 }
 
 /// What a wheel's ray of `chassis` meets: a shape on any body but its own, dynamic bodies'
-/// included, within the collision groups of the chassis's shape uses taken together.
+/// included, within the collision groups of the chassis's shape uses taken together; no sensor.
 fn meets(world: &PhysicsWorld, chassis: RigidBodyHandle) -> QueryFilter<'static> {
     let none = InteractionGroups::new(Group::empty(), Group::empty(), InteractionTestMode::And);
     let groups = world.bodies[chassis].colliders().iter().fold(none, |g, h| {
@@ -217,6 +217,7 @@ fn meets(world: &PhysicsWorld, chassis: RigidBodyHandle) -> QueryFilter<'static>
     });
     QueryFilter::default()
         .exclude_rigid_body(chassis)
+        .exclude_sensors()
         .groups(groups)
 }
 
