@@ -7,7 +7,7 @@ mod common;
 
 use common::{run, scratch};
 use deep_canvas_marks::key::sha256_hex;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 fn look() -> Value {
     json!({"light": {"ground": [255, 255, 255], "ink": [0, 0, 0]}})
@@ -506,4 +506,145 @@ fn an_occluding_path_shadows_what_is_behind_it_and_stays_lit() {
             );
         }
     }
+}
+
+type Town = (String, usize, [f64; 2]);
+
+fn counted(towns: &[Town], text: &str) -> Value {
+    let rows: Vec<(String, [f64; 2])> = (towns.iter())
+        .flat_map(|(name, count, at)| (0..*count).map(move |i| (format!("{name}{i:03}"), *at)))
+        .collect();
+    let floats = |axis: usize| {
+        let along: Vec<f32> = rows.iter().map(|r| r.1[axis] as f32).collect();
+        json!({"dtype": "f32", "len": rows.len(), "data": f32_base64(&along)})
+    };
+    let keys: Vec<&String> = rows.iter().map(|r| &r.0).collect();
+    let columns = json!({"key": {"dtype": "str", "len": rows.len(), "data": keys},
+        "x": floats(0), "y": floats(1)});
+    let set = json!({"id": "towns", "kind": "marks@1", "name": "towns", "layer": "main", "order": "a0",
+        "params": {"n": rows.len(), "mark": "point", "key": "key", "columns": columns,
+            "transforms": [{"cluster": {}}], "paint": {"fill": {"role": "ink"}},
+            "encode": {"x": {"column": "x"}, "y": {"column": "y"}, "size": 24}}});
+    let counts = json!({"id": "counts", "kind": "label@1", "name": "counts", "layer": "main", "order": "a1",
+        "params": {"target": "towns#*", "text": text}});
+    let mut doc = figure(json!({"towns": set, "counts": counts}));
+    doc["size"] = json!([480, 300]);
+    doc
+}
+
+fn said(doc: &Value, zooms: &[f64]) -> Vec<Map<String, Value>> {
+    let path: Vec<Value> = zooms.iter().map(|z| json!({"zoom": z})).collect();
+    let answer = run("labels", &json!({"doc": doc, "look": look(), "path": path}));
+    let steps = answer["steps"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer}"));
+    let labels = |s: &Value| s["labels"].as_object().expect("labels").clone();
+    steps.iter().map(labels).collect()
+}
+
+#[test]
+fn a_count_shows_once_its_dot_has_arrived_and_stays_where_no_dot_moves() {
+    let towns = [("a", 120, 100.0), ("b", 80, 130.0), ("c", 40, 300.0)];
+    let towns = towns.map(|(name, count, x)| (name.to_string(), count, [x, 150.0]));
+    let seen = said(&counted(&towns, "{count} fires"), &[2.0, 2.4, 2.9]);
+    let shown = |i: usize, key: &str| seen[i][&format!("counts#{key}")]["opacity"].as_f64();
+    for split in ["a000", "b000"] {
+        assert_eq!(shown(0, split), Some(0.0), "{split} as its dot sets out");
+        assert_eq!(shown(1, split), Some(0.0), "{split} on its dot's way");
+        assert_eq!(shown(2, split), Some(1.0), "{split} once its dot is there");
+    }
+    for i in 0..3 {
+        assert_eq!(
+            shown(i, "c000"),
+            Some(1.0),
+            "a dot that never moves, step {i}"
+        );
+    }
+}
+
+#[test]
+fn a_count_stands_nearest_its_own_dot() {
+    let zoom = 1.5;
+    let town = |i: usize| {
+        let at = [40.0 + 45.0 * (i % 8) as f64, 60.0 + 45.0 * (i / 8) as f64];
+        (format!("t{i:02}-"), 2 + i, at)
+    };
+    let towns: Vec<Town> = (0..40).map(town).collect();
+    let seen = &said(&counted(&towns, "{count} fires today"), &[zoom])[0];
+    let mut placed = 0;
+    for (name, _, own) in &towns {
+        let label = &seen[&format!("counts#{name}000")];
+        if label["state"] != "placed" {
+            continue;
+        }
+        let sides = label["box"].as_array().expect("a box").iter();
+        let sides: Vec<f64> = sides.map(|v| v.as_f64().expect("a number")).collect();
+        let to = |at: &[f64; 2]| {
+            let past = |i: usize| {
+                let v = at[i] * zoom;
+                (sides[i] - v).max(v - sides[i] - sides[i + 2]).max(0.0)
+            };
+            past(0).hypot(past(1))
+        };
+        let nearest = towns.iter().map(|t| to(&t.2)).fold(f64::MAX, f64::min);
+        assert_eq!(
+            to(own),
+            nearest,
+            "{name} stands nearer another dot: {label}"
+        );
+        placed += 1;
+    }
+    assert!(placed > 5, "{placed} placed");
+}
+
+#[test]
+fn a_count_is_centered_over_its_dot() {
+    let dir = scratch("deep-raster", "count");
+    let out = dir.join("count.png");
+    let doc = counted(&[("a".to_string(), 12, [240.0, 150.0])], "{count} fires");
+    let answer = run("raster", &json!({"out": out, "doc": doc, "look": look()}));
+    assert_eq!(answer["ok"], true, "{answer}");
+    let image = image::open(&out).unwrap().to_rgb8();
+    let dark = |x: &u32| (100..136).any(|y| image.get_pixel(*x, y)[0] < 128);
+    let (first, last) = (
+        (0..480).find(dark).expect("a label"),
+        (0..480).rev().find(dark).expect("a label"),
+    );
+    let middle = f64::from(first + last + 1) / 2.0;
+    assert!(last - first > 30, "{first} to {last}");
+    assert!((middle - 240.0).abs() <= 1.0, "centered on {middle}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_count_the_views_edge_would_cut_is_left_out() {
+    let dir = scratch("deep-raster", "cut-count");
+    let out = dir.join("count.png");
+    let doc = counted(&[("a".to_string(), 519, [240.0, 150.0])], "{count} fires");
+    let drawn = |left: f64, top: f64| {
+        let view = json!({"zoom": 1.5, "rect": [left, top, 200, 100]});
+        let line = json!({"out": out, "doc": doc, "look": look(), "view": view});
+        let answer = run("raster", &line);
+        assert_eq!(answer["ok"], true, "{answer}");
+        let image = image::open(&out).unwrap().to_rgb8();
+        let (x, y) = ((240.0 - left) * 1.5, (150.0 - top) * 1.5);
+        let dot = image.get_pixel(x as u32, y as u32).0 != [255, 255, 255];
+        let above = (0..y as u32 - 14).any(|y| {
+            let mut row = (0..image.width()).map(|x| image.get_pixel(x, y).0);
+            row.any(|p| p != [255, 255, 255])
+        });
+        (dot, above)
+    };
+    assert_eq!(
+        drawn(180.0, 100.0),
+        (true, true),
+        "the dot and its whole count"
+    );
+    assert_eq!(
+        drawn(225.0, 100.0),
+        (true, false),
+        "a count cut at the left"
+    );
+    assert_eq!(drawn(180.0, 135.0), (true, false), "a count cut at the top");
+    std::fs::remove_dir_all(&dir).ok();
 }

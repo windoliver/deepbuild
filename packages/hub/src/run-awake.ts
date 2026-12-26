@@ -1,13 +1,14 @@
+import type { Raw } from './goal.js';
 import type { Plant } from './plant.js';
 import type { Starts } from './starts.js';
-import { turnEnded } from './turn-ended.js';
+import { turnEnded, wakeAt, wakes, type Stop } from './turn-end.js';
 
 const SOON_MS = 5 * 60_000;
 
 export interface Pass { busy: boolean; read: boolean }
 
 interface RunAwakeOptions {
-  raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
+  raw: Raw;
   starts(): Pick<Starts, 'sessionOfRun'>;
   awake?(run: string, on: boolean): void;
   now(): number;
@@ -17,6 +18,7 @@ interface RunAwakeOptions {
 export class RunAwake {
   private readonly held = new Set<string>();
   private readonly busyAt = new Map<string, number>();
+  private readonly resting = new Map<string, string>();
   constructor(private readonly o: RunAwakeOptions) {}
 
   get holds(): boolean {
@@ -31,13 +33,21 @@ export class RunAwake {
     for (const a of attempts) {
       if (a.ended) continue;
       const session = this.o.starts().sessionOfRun(a.run);
-      const stop = session ? await turnEnded(this.o.raw, session) : undefined;
+      const stop = session ? await turnEnded(this.o, session) : undefined;
       if (stop?.blocked && !this.soon(stop.resets)) continue;
+      if (stop && this.resting.get(a.run) === stop.id && !this.soon(await wakeAt(this.o, session!, stop))) continue;
       this.keep(ask, true);
       return true;
     }
     return false;
   }
+
+  async rests(run: string, session: string, stop: Stop): Promise<boolean> {
+    const rests = await wakes(this.o, session, stop);
+    if (rests) this.resting.set(run, stop.id);
+    return rests;
+  }
+  delete(run: string): void { this.resting.delete(run); }
 
   async during(ask: string, pass: (seen: Pass) => Promise<void>): Promise<void> {
     const seen: Pass = { busy: false, read: false };

@@ -1376,7 +1376,7 @@ fn evaluate_one(
 
     let mut layers = Vec::new();
     let mut held: Vec<crate::held::Held> = Vec::new();
-    let mut aside = Vec::new();
+    let (mut aside, mut heated) = (Vec::new(), Vec::new());
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
@@ -1577,7 +1577,7 @@ fn evaluate_one(
                     layer.lines.push(l);
                 }
                 "marks@1" if mapped::draws(item, map) => {
-                    let into = (&mut *bounds, &mut *layer);
+                    let into = (&mut *bounds, &mut *layer, &mut heated);
                     mapped::draw(map, &items, (id, item), size, look, labels, into)?
                 }
                 "mesh.logic@1" | crate::flow3d::KIND => {
@@ -2398,8 +2398,8 @@ fn evaluate_one(
         look,
         &mut layers,
     )?;
-    let pictured = crate::contributed::pictures(pictured, (&camera, look), &mut layers, &mut held);
-    insets.pictures.extend(pictured);
+    let drawn = crate::contributed::pictures(pictured, (&camera, look), &mut layers, &mut held);
+    insets.pictures.extend(heated.into_iter().chain(drawn));
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).
