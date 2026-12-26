@@ -79,32 +79,44 @@
   },
   {
     "name": "redraft3-after.png",
-    "bytes": 54000,
-    "sha256": "d3ff550080e1fae24742b83bb0f4d9708c4a06f9b15eeebf1b90e6cffbc1d0cb",
-    "commit": "6fa1164f7520521f6927a873bf61299a96a8098e"
+    "bytes": 54010,
+    "sha256": "fbb0a5aebb0dc8ad5bcaeee096125f2d359a13bf34a9ca1d755afd878e1acafc",
+    "commit": "3200a3b6cacaf2fd0a077261152efc09f5e9190a"
   },
   {
     "name": "redraft3-before.png",
-    "bytes": 56259,
-    "sha256": "b418c8b036184a45f2fbe6a7bab3a700696897d5bd169add1faed99563b4558b",
-    "commit": "6fa1164f7520521f6927a873bf61299a96a8098e"
+    "bytes": 56253,
+    "sha256": "e9695d9cc7fce2a910171f2d722769c5331d8534e845966fb0b98c2c57675a1d",
+    "commit": "3200a3b6cacaf2fd0a077261152efc09f5e9190a"
   },
   {
     "name": "redraft3-knock.apng",
-    "bytes": 3243061,
-    "sha256": "db7fe5ad48966cf095c2da63ef04bdab532e49c54764bb4e6add4e7dae7d62ec",
-    "commit": "6fa1164f7520521f6927a873bf61299a96a8098e"
+    "bytes": 3243172,
+    "sha256": "2c00348a51560ada208559f81e90209e0e7b7a597c998738359e153a60436345",
+    "commit": "3200a3b6cacaf2fd0a077261152efc09f5e9190a"
   },
   {
     "name": "redraft3-knock.mp4",
-    "bytes": 151369,
-    "sha256": "d2aff1aec25313d05e71a7a83799556b41943781576b90a730fac4cf6573020a",
-    "commit": "6fa1164f7520521f6927a873bf61299a96a8098e"
+    "bytes": 195617,
+    "sha256": "9f1ef108e55974343df15766af14a331ec35144697ce3b1d46f7f2e84dbdd6c0",
+    "commit": "3200a3b6cacaf2fd0a077261152efc09f5e9190a"
   },
   {
     "name": "redraft3-knock.png",
-    "bytes": 54908,
-    "sha256": "7ef12625e78b813d1dafe5889443e6883d25e5fc5d2f108f239694a084d68df7",
-    "commit": "6fa1164f7520521f6927a873bf61299a96a8098e"
+    "bytes": 54904,
+    "sha256": "6701e388fbecd73f9118102f4227cf51268fd635a666aaf2628a7d6edca321e5",
+    "commit": "3200a3b6cacaf2fd0a077261152efc09f5e9190a"
+  },
+  {
+    "name": "shadows-before-after.mp4",
+    "bytes": 462259,
+    "sha256": "a8007d1a3558d331f24b032450fabb41dde11e2981e94e58f132bc3e318874e6",
+    "commit": "3200a3b6cacaf2fd0a077261152efc09f5e9190a"
+  },
+  {
+    "name": "shadows-before-after.png",
+    "bytes": 156894,
+    "sha256": "82b4c9daadfa65a79bc5b776f6a549fa9110d936e50c38745c0f584b3e12e46d",
+    "commit": "3200a3b6cacaf2fd0a077261152efc09f5e9190a"
   }
 ]
