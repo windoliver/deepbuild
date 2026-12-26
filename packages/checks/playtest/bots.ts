@@ -16,13 +16,14 @@ const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.
 
 /** The bot's own name in messages: its kind. */
 export function kindOf(bot: Bot): string {
+  if ('local' in bot) return `local players ${bot.local.map(kindOf).join(' and ')}`;
   return FIRST_PARTY.find((k) => k in bot) ?? ('policy' in bot ? 'policy' : 'model' in bot ? 'model' : 'logic');
 }
 
 /** The bot as a replica runs it: without the input's bands, expectations and authorship. */
 export function lower(bot: Bot): Lowered {
   const { by: _by, share: _share, expect: _expect, laps: _laps, ...run } = bot;
-  return run as Lowered;
+  return 'local' in run ? { local: run.local.map((b) => lower(b) as Bot) } : (run as Lowered);
 }
 
 /**
@@ -30,6 +31,12 @@ export function lower(bot: Bot): Lowered {
  * model bot that can't ask as the design spells it, or a descender's `action` the interface doesn't declare.
  */
 export function refusal(bot: Bot, play: PlayIface | undefined): string | undefined {
+  if ('local' in bot) {
+    if (!Array.isArray(bot.local) || bot.local.length === 0) return 'local names the bots that play as local players, one each, and lists none';
+    const alone = bot.local.find((b) => 'model' in b || 'local' in b || ('logic' in b && 'program' in b.logic));
+    if (alone) return `the ${kindOf(alone)} bot takes no local seat; it plays a piece alone`;
+    return bot.local.map((b) => refusal(b, play)).find((why) => why !== undefined);
+  }
   if ((['grid', 'space', 'vehicle', 'craft', 'team'] as const).filter((k) => play?.[k]).length > 1) return undefined;
   const gated = play?.vehicle ? 'vehicle' : play?.craft ? 'craft' : play?.team ? 'team' : undefined;
   const onGated = gated && NOT_GATED.find((k) => k in bot);

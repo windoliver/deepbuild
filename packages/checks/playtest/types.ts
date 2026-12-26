@@ -27,7 +27,8 @@ export interface RoamerParams {
 export type ModelBot = { model: { provider: string; every?: number; sees?: 'values' | 'frame'; budget?: { calls?: number; tokens?: number } } };
 export interface SeenFrame { step: number; sha256: string; size: [number, number]; machine: Record<string, unknown> }
 /** What a replica's play runs: a policy, a logic bot or a first-party bot. */
-export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | ModelBot;
+export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | ModelBot | LocalBots;
+export type LocalBots = { local: Bot[] };
 /**
  * A bot as the check's input names it, `by: "agent"` when the working agent wrote it rather than the brief or
  * definition; `share` holds the share of its runs that reach each goal it names inside a band, and `expect: miss` a

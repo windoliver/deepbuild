@@ -106,13 +106,15 @@ fn refusal(e: Value) -> Fail {
 
 fn shaped_sticks(call: &Value, piece: &Value, plant: Option<Plant>) -> Result<Value, Fail> {
     let mut call = call.clone();
-    let Some(keys) = call
-        .pointer_mut("/bot/policy/keys")
-        .and_then(Value::as_object_mut)
-    else {
-        return Ok(call);
+    let bots = match call.pointer_mut("/bot/local") {
+        Some(Value::Array(bots)) => bots.iter_mut().collect(),
+        _ => Vec::from_iter(call.get_mut("bot")),
     };
-    for (control, pairs) in keys.iter_mut() {
+    let keys = bots.into_iter().filter_map(|bot| {
+        let keys = bot.pointer_mut("/policy/keys")?;
+        keys.as_object_mut()
+    });
+    for (control, pairs) in keys.flat_map(|keys| keys.iter_mut()) {
         for v in pairs
             .as_array_mut()
             .into_iter()
@@ -292,10 +294,15 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if let Some(p) = &mut physics {
         p.step_in_scene(beside.take());
     }
+    let local = call.pointer("/bot/local").and_then(Value::as_array);
+    let bot = |kind: &str| match local {
+        Some(bots) => bots.iter().find(|bot| bot.get(kind).is_some()),
+        None => call.get("bot"),
+    };
     let bound = Bound {
         course: match (document, vehicle) {
             (Some(d), Some(_)) => {
-                super::vehicle::course(d, &call["play"], call.get("bot")).map_err(refusal)?
+                super::vehicle::course(d, &call["play"], bot("driver")).map_err(refusal)?
             }
             _ => None,
         },
@@ -303,12 +310,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             document,
             call.pointer("/play/craft").filter(|c| !c.is_null()),
         ) {
-            (Some(d), Some(_)) => super::vehicle::path(d, call.get("bot")).map_err(refusal)?,
+            (Some(d), Some(_)) => super::vehicle::path(d, bot("pilot")).map_err(refusal)?,
             _ => None,
         },
         rides: match (document, ride) {
             (Some(d), Some(_)) => {
-                super::vehicle::rides(d, &call["play"], call.get("bot")).map_err(refusal)?
+                super::vehicle::rides(d, &call["play"], bot("walker")).map_err(refusal)?
             }
             _ => Default::default(),
         },

@@ -68,14 +68,14 @@ fn posts(form: &Value, defends: i64) -> Result<[V2; 2], Value> {
 
 impl Playmaker {
     pub fn of(
-        bot: Option<&Value>,
+        bot: &Value,
         iface: Option<&Iface>,
         play: Option<&Value>,
         piece: &Piece,
         seed: u64,
         plants: Plants,
     ) -> Result<Option<Playmaker>, Value> {
-        let Some(params) = bot.and_then(|b| b.get("playmaker")) else {
+        let Some(params) = bot.get("playmaker") else {
             return Ok(None);
         };
         let (Some(iface), Some(form)) = (iface, play.and_then(|p| p.get("team"))) else {

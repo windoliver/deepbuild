@@ -32,6 +32,7 @@
 //! on its own keeps any palette.
 
 mod color;
+mod drawing;
 mod drawn;
 mod increased;
 mod lit;
@@ -42,6 +43,7 @@ mod unguarded;
 
 pub use color::{contrast, deuteranopia_distance, distance, nearest_vision};
 use color::{delta, encode, lab, luminance, ratio};
+use drawing::{drawing_of, drawn_fields};
 use increased::increased;
 pub use increased::{increased_contrast, ink_pairs};
 pub use lit::{Lamp, Lit};
@@ -49,6 +51,7 @@ pub use pairs::status_pairs;
 pub use unguarded::{light_type, unguarded};
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
@@ -254,6 +257,7 @@ pub struct Look {
     /// #1592: the status marks as the chrome draws them, when the look gives them.
     pub marks: Option<Marks>,
     pub increased: Option<Increased>,
+    pub drawing: Option<Arc<Value>>,
 }
 
 pub fn document_theme(doc: &Map<String, Value>) -> &'static str {
@@ -1127,19 +1131,6 @@ pub fn resolve(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
     resolve_in(def, bundled, Distance::Everywhere)
 }
 
-fn drawn_fields(def: &Map<String, Value>) -> Result<(), Refusal> {
-    // #149: a look's drawn fields, at any frame: the frame only gives their `fw` and `fh` a size.
-    let mut drawn = Value::Object(def.clone());
-    deep_canvas::grammar::lower_frame_literals(&mut drawn, (1920, 1080));
-    match &drawn {
-        Value::Object(drawn) => deep_canvas_drawn::spec::check(drawn).map_err(|r| match r.code {
-            "out_of_range" => Refusal::Range(r.path),
-            _ => Refusal::Bad(r.path),
-        }),
-        _ => Ok(()),
-    }
-}
-
 /// [`resolve`], with the status distance held `where` the look is shown (#417).
 pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, Refusal> {
     let Value::Object(def) = def else {
@@ -1245,6 +1236,7 @@ pub fn resolve_in(def: &Value, bundled: &[&str], at: Distance) -> Result<Look, R
         sizes,
         marks,
         increased,
+        drawing: drawing_of(def),
     };
     // Data colors keep the look's distance from every status color where status shows; the
     // ground sits behind them.
