@@ -488,6 +488,11 @@ impl CanvasPanel {
         self.shown.iter().any(|p| of(p, session))
     }
 
+    pub fn takes(&self, window: &Window) -> (Option<String>, bool, bool) {
+        let keys = self.focus.as_ref().is_some_and(|f| f.is_focused(window));
+        (self.session.clone(), keys, self.viewer.locked())
+    }
+
     /// The session whose page draws the panel.
     pub fn show_session(&mut self, session: &str) -> &mut Self {
         self.viewer.again();

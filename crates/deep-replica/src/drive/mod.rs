@@ -33,6 +33,7 @@ mod play;
 mod png_file;
 mod race;
 mod record_copy;
+mod routed;
 mod said;
 mod see;
 mod vehicle;
@@ -1148,7 +1149,7 @@ impl Replica {
         if locator.is_null() && matches!(kind.as_str(), "click" | "double_click" | "drag" | "hover")
         {
             if let Some(p) = xy(&act["point"]) {
-                self.input_at(self.clock.t);
+                self.input_routed(&kind, act, locator);
                 match kind.as_str() {
                     "click" => self.click(at(p), 1, modifiers),
                     "double_click" => self.click(at(p), 2, modifiers),
@@ -1277,8 +1278,7 @@ impl Replica {
                 .with("box", json!(target.bounds)));
             }
         }
-        let when = self.clock.t;
-        self.input_at(when);
+        let when = self.input_routed(&kind, act, locator);
         match kind.as_str() {
             "click" | "double_click" => {
                 let count = if kind == "click" { 1 } else { 2 };

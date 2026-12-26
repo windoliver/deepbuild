@@ -17,7 +17,7 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 9] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
@@ -26,6 +26,7 @@ pub const PLANTED: [&str; 8] = [
     "stick_radial_zeroes_each_axis",
     "stick_fine_writes_each_frame",
     "look_backend_marks_accelerated_raw",
+    "router_logs_every_key",
 ];
 const COARSE_TO_FINE: i32 = 512;
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
@@ -1068,7 +1069,15 @@ impl Live {
                     .max_by_key(|(_, by)| keys(by))?;
                 Some((control, action, by))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        if pressed.is_empty() && self.planted == Some(PLANTED[8]) {
+            out.extend(self.specs.first().map(|spec| Wrote {
+                t,
+                control: spec.id.clone(),
+                value: json!({"key": code}),
+                serial,
+            }));
+        }
         out.extend(self.press(doc, pressed, 0, t, serial));
         out
     }

@@ -1,0 +1,320 @@
+use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::show::Writer;
+use deep_canvas_input::track::Track;
+use std::collections::BTreeMap;
+
+use serde_json::{json, Map, Value};
+
+use crate::hub::{Hub, Planted};
+use crate::physics::{Bake, Series};
+use crate::query::{fitted, reply_room, Query};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Twin {
+    AppliesEveryEntry,
+    FromLiveSession,
+    RouterLogsEveryKey,
+}
+
+pub fn twin(name: &str) -> Option<Twin> {
+    match name {
+        "input_read_applies_every_entry" => Some(Twin::AppliesEveryEntry),
+        "input_read_from_live_session" => Some(Twin::FromLiveSession),
+        "router_logs_every_key" => Some(Twin::RouterLogsEveryKey),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Asked {
+    pub of: String,
+    pub step: u64,
+    pub seq: u64,
+}
+
+pub fn asked(c: &Map<String, Value>) -> Option<Asked> {
+    let of = c.get("of")?.as_str()?;
+    let entry = c.get("entry")?;
+    Some(Asked {
+        of: of.to_string(),
+        step: entry.get("step")?.as_u64()?,
+        seq: entry.get("seq")?.as_u64()?,
+    })
+}
+
+const STEP: i64 = FLICKS_PER_SECOND / 60;
+
+fn stamped(t: i64, h: i64) -> u64 {
+    ((t.max(0) + h - 1) / h.max(1)) as u64
+}
+
+fn world_step(world: &Value) -> i64 {
+    let hz = world
+        .get("step_rate")
+        .and_then(Value::as_f64)
+        .unwrap_or(60.0);
+    (FLICKS_PER_SECOND as f64 / hz).round() as i64
+}
+
+fn logic_step(item: &Value) -> i64 {
+    let hz = item
+        .pointer("/params/step_rate")
+        .and_then(Value::as_f64)
+        .unwrap_or(60.0);
+    (FLICKS_PER_SECOND as f64 / hz).round() as i64
+}
+
+fn grid(form: &Value) -> i64 {
+    let worlds = form.get("worlds").and_then(Value::as_object);
+    match worlds.and_then(|w| w.values().next()) {
+        Some(w) => world_step(w),
+        None => logic_items(form)
+            .first()
+            .map_or(STEP, |(_, i)| logic_step(i)),
+    }
+}
+
+fn logic_items(form: &Value) -> Vec<(String, Value)> {
+    let items = form
+        .get("items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
+    items
+        .filter(|(_, i)| i["kind"].as_str().is_some_and(|k| k.starts_with("logic")))
+        .map(|(id, i)| (id.clone(), i.clone()))
+        .collect()
+}
+
+fn reads_control(item: &Value, control: &str) -> bool {
+    let reads = item.pointer("/params/reads").and_then(Value::as_array);
+    reads
+        .into_iter()
+        .flatten()
+        .any(|r| r.as_str() == Some(control))
+}
+
+fn worlds_on(form: &Value, control: &str) -> Vec<String> {
+    let worlds = form
+        .get("worlds")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten();
+    let takes = |w: &Value| {
+        let inputs = w
+            .get("inputs")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten();
+        inputs
+            .into_iter()
+            .any(|(_, i)| i.pointer("/on/control").and_then(Value::as_str) == Some(control))
+    };
+    worlds
+        .filter(|(_, w)| takes(w))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+const FIELD_NAMES: [(&str, &str); 4] = [
+    ("linear", "velocity"),
+    ("pos", "position"),
+    ("rot", "rotation"),
+    ("angular", "angular_velocity"),
+];
+
+fn field_name(field: &str) -> &str {
+    FIELD_NAMES
+        .iter()
+        .find(|(f, _)| *f == field)
+        .map_or(field, |(_, n)| n)
+}
+
+fn body_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out: &mut Vec<Value>) {
+    for (body, series) in with["bodies"].as_object().into_iter().flatten() {
+        for step in steps {
+            let at = |s: &Value| s.get(step as usize + 1).cloned().unwrap_or(Value::Null);
+            let (a, b) = (at(series), at(&without["bodies"][body]));
+            let fields = a.as_object().into_iter().flatten();
+            for (field, _) in fields.filter(|(f, v)| b.get(f.as_str()) != Some(*v)) {
+                out.push(
+                    json!({"path": format!("{world}.{body}.{}", field_name(field)), "step": step}),
+                );
+            }
+        }
+    }
+}
+
+impl Hub<'_> {
+    fn stamped_as_read(&self, doc: &str, step: u64, h: i64) -> u64 {
+        match self.scenario.planted {
+            Some(Planted::InputRead(Twin::FromLiveSession)) => {
+                let playhead = self.sessions.get(doc).map_or(0, |s| s.t());
+                stamped(playhead, h)
+            }
+            _ => step,
+        }
+    }
+
+    fn baked_series(&self, doc: &str, world: &str, track: Vec<Value>) -> Value {
+        let bake = Bake {
+            doc: doc.into(),
+            world: world.into(),
+            track,
+        };
+        self.physics_bake_read(&bake, Series::All)
+    }
+
+    pub(crate) fn input_read(
+        &mut self,
+        q: &Query,
+        rev: u64,
+        form: &Value,
+        reader: &Writer,
+        hidden: &BTreeMap<String, String>,
+    ) -> Value {
+        let Some(asked) = q.input.clone() else {
+            return json!({"code": "bad_input", "what": "input: of and entry {step, seq}"});
+        };
+        let rows = self.revisions.get(&q.doc).into_iter().flatten();
+        let shown =
+            rows.into_iter().any(|r| r.writer == *reader) || self.shared.contains_key(&q.doc);
+        if !shown {
+            return json!({"rev": rev, "code": "not_shown", "doc": q.doc});
+        }
+        let track = self.track_read(&q.doc);
+        let hash = self
+            .tracks
+            .get(&q.doc)
+            .map_or_else(|| Track::default().hash(), Track::hash);
+        if asked.of != hash {
+            return json!({"rev": rev, "code": "track_unknown", "of": asked.of, "held": hash});
+        }
+        let h = grid(form);
+        let found = track.iter().position(|e| {
+            e["control"].is_string()
+                && stamped(e["t"].as_i64().unwrap_or(0), h) == asked.step
+                && e["seq"].as_u64() == Some(asked.seq)
+        });
+        let Some(at) = found else {
+            return json!({"rev": rev, "code": "no_entry", "entry": {"step": asked.step, "seq": asked.seq}});
+        };
+        let entry = track[at].clone();
+        let control = entry["control"].as_str().unwrap_or_default().to_string();
+        let mut without = track.clone();
+        without.remove(at);
+        let mut inputs = Vec::new();
+        let mut changed = Vec::new();
+        for world in worlds_on(form, &control) {
+            let with = self.baked_series(&q.doc, &world, track.clone());
+            let wo = self.baked_series(&q.doc, &world, without.clone());
+            if let Some(r) = [&with, &wo].into_iter().find(|r| r["ok"] == false) {
+                return json!({"rev": rev, "code": r.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": r["issues"]});
+            }
+            let at = stamped(
+                entry["t"].as_i64().unwrap_or(0),
+                world_step(&form["worlds"][&world]),
+            );
+            let from = format!("control:{control}");
+            let ours = |r: &Value| -> Vec<Value> {
+                let rows = r["inputs"].as_array().into_iter().flatten();
+                let rows =
+                    rows.filter(|v| v["from"] == from.as_str() && v["step"].as_u64() == Some(at));
+                rows.map(|v| {
+                    let mut v = v.clone();
+                    v.as_object_mut().map(|o| o.remove("written"));
+                    v
+                })
+                .collect()
+            };
+            let mut kept_without = ours(&wo);
+            let derived: Vec<Value> = ours(&with)
+                .into_iter()
+                .filter(|v| match kept_without.iter().position(|w| w == v) {
+                    Some(n) => {
+                        kept_without.remove(n);
+                        false
+                    }
+                    None => true,
+                })
+                .collect();
+            for d in derived {
+                let target = d["target"].as_str().unwrap_or_default();
+                let step = d["step"].as_u64().unwrap_or(asked.step);
+                let moved = with["bodies"][target] != wo["bodies"][target];
+                let applied = moved
+                    || self.scenario.planted == Some(Planted::InputRead(Twin::AppliesEveryEntry));
+                let why = match (
+                    applied,
+                    with["bodies"].get(target).is_some(),
+                    d["kind"].as_str(),
+                ) {
+                    (true, _, _) => Value::Null,
+                    (false, false, _) => {
+                        json!({"kind": "not_applied", "why": "no_target", "step": step, "body": target})
+                    }
+                    (false, true, Some("jump")) => {
+                        json!({"kind": "not_applied", "why": "not_grounded", "step": step, "body": target})
+                    }
+                    (false, true, _) => {
+                        json!({"kind": "not_applied", "why": "replaced", "step": step, "body": target})
+                    }
+                };
+                inputs.push(json!({"input": d["input"], "target": target, "step": step, "applied": applied, "why": why}));
+            }
+            body_changes(&world, &with, &wo, [at, at + 1], &mut changed);
+        }
+        let readers: Vec<(String, Value)> = logic_items(form)
+            .into_iter()
+            .filter(|(id, i)| reads_control(i, &control) && !hidden.contains_key(id))
+            .collect();
+        for (id, item) in &readers {
+            let k = stamped(entry["t"].as_i64().unwrap_or(0), logic_step(item)) as i64;
+            let ids = [id.clone()];
+            let with = self.logic_read(form, &ids, &[k, k + 1], &track);
+            let wo = self.logic_read(form, &ids, &[k, k + 1], &without);
+            if let Some(r) = [&with, &wo].into_iter().find(|r| r.get("code").is_some()) {
+                return json!({"rev": rev, "code": r["code"], "item": id, "issues": r["issues"]});
+            }
+            let rows = |r: &Value| {
+                r["logic"][id]["steps"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            for (a, b) in rows(&with).iter().zip(rows(&wo).iter()) {
+                let arrays = a["arrays"].as_object().into_iter().flatten();
+                for (path, _) in arrays.filter(|(p, v)| b["arrays"].get(p.as_str()) != Some(*v)) {
+                    changed.push(json!({"path": path, "step": a["step"]}));
+                }
+            }
+        }
+        let read_by: Vec<&String> = readers.iter().map(|(id, _)| id).collect();
+        let applied = inputs.iter().any(|i| i["applied"] == true);
+        let logic_changed = changed.iter().any(|c| {
+            let p = c["path"].as_str().unwrap_or_default();
+            readers
+                .iter()
+                .any(|(id, _)| p.starts_with(&format!("{id}.")))
+        });
+        let (dropped, why) = match (inputs.first(), read_by.first()) {
+            _ if applied || logic_changed => ("none", Value::Null),
+            (Some(first), _) => ("world_input", first["why"].clone()),
+            (None, Some(item)) => ("logic", json!({"kind": "read_no_change", "item": item})),
+            (None, None) => ("logic", json!({"kind": "not_read"})),
+        };
+        changed.sort_by_key(|c| (c["step"].as_u64(), c["path"].as_str().map(String::from)));
+        changed.dedup();
+        let mut reply = json!({"rev": rev, "of": hash, "entry": {"step": asked.step, "seq": asked.seq, "control": control, "value": entry["value"]},
+            "stamped": self.stamped_as_read(&q.doc, asked.step, h), "inputs": inputs, "read_by": read_by, "changed": [], "dropped": dropped, "why": why});
+        let end = changed.len().min(q.cursor.saturating_add(q.cap.max(1)));
+        let room = reply_room(&reply);
+        let (page, next) = fitted(&changed[..end], q.cursor, room);
+        let next = next.or((end < changed.len()).then_some(end));
+        reply["changed"] = json!(page);
+        if let Some(n) = next {
+            reply["cursor"] = json!(n.to_string());
+        }
+        reply
+    }
+}

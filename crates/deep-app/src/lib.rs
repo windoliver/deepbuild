@@ -117,6 +117,7 @@ pub mod states;
 pub mod text;
 pub mod title_bar;
 mod viewer;
+pub use viewer::code as key_code;
 pub mod views;
 pub mod welcome;
 pub mod words;

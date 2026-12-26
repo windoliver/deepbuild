@@ -565,7 +565,8 @@ impl Hub<'_> {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let core = if b.track.is_empty() {
+        let held = self.tracks.get(&b.doc).is_some_and(|t| !t.is_empty());
+        let core = if b.track.is_empty() && !held {
             &own[..]
         } else {
             &b.track[..]

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-drive in cargo's target and drives a replica window, which renders on macOS only", "timed": [], "slow": ["router.test.ts"] }

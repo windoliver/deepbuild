@@ -44,7 +44,6 @@ pub enum Planted {
     CreateOverwrites,
     /// #1801: a refusal of a removal lists only the first row that names the removed item.
     RefusalNamesFirstRef,
-    /// #1801: `refs_to` walks only items' parents.
     RefsParentsOnly,
     /// #1801: `refs_to` reads the caller's layer alone and answers as if it read the document.
     RefsReadOneLayer,
@@ -125,6 +124,7 @@ pub enum Planted {
     /// #379: the check estimates with coefficients for the machine it runs on, not the reference Mac's.
     EstimatesOnThisMachine,
     FrameCost(crate::frame_cost::Twin),
+    InputRead(crate::query::input_read::Twin),
     /// #138: the incremental check after a patch skips the items that refer to what it touched.
     IncrementalCheckSkipsReferrers,
     /// #138: a stale patch rebases when no path it writes changed since its base.

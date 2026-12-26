@@ -249,7 +249,12 @@ impl Hub<'_> {
         act: impl FnOnce(&mut Players, &Value, i64) -> Vec<Wrote>,
     ) -> Vec<Wrote> {
         let now = self.now;
-        let planted = self.scenario.module_planted.as_deref();
+        let router =
+            crate::hub::Planted::InputRead(crate::query::input_read::Twin::RouterLogsEveryKey);
+        let planted = match self.scenario.planted == Some(router) {
+            true => Some(deep_canvas_input::actions::PLANTED[8]),
+            false => self.scenario.module_planted.as_deref(),
+        };
         let (Some(form), Some(scope)) = (self.forms.get(doc), self.scopes.get_mut(panel)) else {
             return Vec::new();
         };
