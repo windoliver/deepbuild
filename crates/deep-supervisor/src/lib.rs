@@ -201,6 +201,25 @@ pub fn group_members(pgid: i32) -> io::Result<Vec<i32>> {
     }
 }
 
+pub fn spent(pids: &[i32]) -> io::Result<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::spent(pids)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::spent(pids)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = pids;
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "unsupported platform",
+        ))
+    }
+}
+
 pub fn group_cpu(pgid: i32) -> io::Result<String> {
     #[cfg(target_os = "macos")]
     {
@@ -607,6 +626,15 @@ pub fn serve_loop<R: BufRead, W: Write>(reader: R, writer: W) -> io::Result<()> 
                 },
                 None => writeln!(out, "ERR invalid pgid")?,
             },
+            "spent" => match parts
+                .map(str::parse)
+                .collect::<Result<Vec<i32>, _>>()
+                .map_err(io::Error::other)
+                .and_then(|pids| spent(&pids))
+            {
+                Ok(ns) => writeln!(out, "OK 1\n{}", ns)?,
+                Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
+            },
             "token" => match parts.next().and_then(|s| s.parse::<i32>().ok()) {
                 Some(pid) => match token_of(pid) {
                     TokenRead::Present(hash) => writeln!(out, "OK 1\nP {}", hash)?,
@@ -824,6 +852,20 @@ mod tests {
         assert!(members.contains(&(std::process::id() as i32)));
         let cpu = group_cpu(pgid).unwrap();
         assert!(cpu.chars().any(|c| c.is_ascii_digit()));
+    }
+
+    #[test]
+    fn spent_keeps_what_an_ended_child_used() {
+        let me = std::process::id() as i32;
+        let before = spent(&[me]).unwrap();
+        let burn = "i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done; times";
+        let ran = std::process::Command::new("/bin/sh")
+            .args(["-c", burn])
+            .output()
+            .unwrap();
+        assert!(ran.status.success());
+        let after = spent(&[me, 999_999_999]).unwrap();
+        assert!(after - before > 20_000_000, "{} ns", after - before);
     }
 
     #[test]
