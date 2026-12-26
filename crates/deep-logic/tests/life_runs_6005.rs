@@ -33,6 +33,7 @@ fn program(units: u32, kinds: u32, trap_at: Option<u32>) -> String {
         r#"(module (memory (export "memory") 1 1)
   (global (export "reads_at") i32 (i32.const 0))
   (global (export "writes_at") i32 (i32.const 1024))
+  (global (export "assets_at") i32 (i32.const 16384))
   (global $k (mut i32) (i32.const 0))
   (func (export "init") (param i64)
     {init})
@@ -191,22 +192,23 @@ fn the_life_checks_refuse_a_table_life_table_at_1_refuses() {
 
 #[test]
 fn life_bound_and_life_apart_refuse_ill_typed_or_negative_params() {
-    let mut bad = vec![
-        json!({"runs": "20"}),
-        json!({"runs": 0}),
-        json!({"seed": -1}),
+    let runs = [
+        (json!({"runs": "20"}), "runs is 1 or more"),
+        (json!({"runs": 0}), "runs is 1 or more"),
+        (json!({"seed": -1}), "seed is a u64"),
     ];
-    for (rule, params) in [("life.apart", &bad), ("life.bound", &bad)] {
-        for p in params {
-            refused(&WHOLE, rule, p.clone());
+    for rule in ["life.apart", "life.bound"] {
+        for (params, reason) in &runs {
+            let why = refused(&WHOLE, rule, params.clone());
+            assert!(why.contains(reason), "{rule} {params}: {why}");
         }
     }
-    bad = vec![
-        json!({"below": "20"}),
-        json!({"for": "1"}),
-        json!({"for": -1}),
-    ];
-    for p in bad {
-        refused(&WHOLE, "life.bound", p);
+    for (params, reason) in [
+        (json!({"below": "20"}), "life.bound.below is a number"),
+        (json!({"for": "1"}), "life.bound.for is a number"),
+        (json!({"for": -1}), "life.bound.for is 0 or more"),
+    ] {
+        let why = refused(&WHOLE, "life.bound", params.clone());
+        assert!(why.contains(reason), "{params}: {why}");
     }
 }
