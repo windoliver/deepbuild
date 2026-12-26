@@ -372,6 +372,7 @@ impl Rapier {
                     if self.vehicles.plant != crate::VehiclePlant::PlaceKeepsAngular {
                         rb.set_angvel(Vector::ZERO, true);
                     }
+                    self.vehicles.settle(&i.target, &self.world);
                     self.placed.push(i.target.clone());
                 }
                 "repair" => {

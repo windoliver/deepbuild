@@ -1,0 +1,18 @@
+{
+  "issue": 289,
+  "criterion": "#289.2fe7d8fb",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #289)",
+  "when": "2026-12-26T05:09:52Z",
+  "screenshots": {
+    "mid-swing-aware-left-ignore-right.png": "ed7521be4218804be0a4476e5a6f52b72e3b0813b25449a39a3e7bb9f1d27986",
+    "toe-off-aware-left-ignore-right.png": "a960e2b0bea49cbc572fb16c2699214967c173a5e48e040ada8aced107aba1fb"
+  },
+  "note": "Both figures hold 870 of the person's 173,918 triangles and are drawn close up, not at the distance that picks this level. On the left (aware, posed error 2.3% of the height, at the spine) the knees and elbows bend as the full person's do. On the right (ignore, 8.9%, at the left shin) the bent knee is webbed: a flap runs from the thigh to the shin at mid-swing, and the rear knee is pinched and stretched at toe-off. A first viewer who was given neutral file names and no word of the change said the left figure's knees bend more like a person's and the right knee reads as pinched and web-like, and would use the left one at 40 pixels. They also found the left hem ragged, flecks of skin in its hair and no nose, and the right head and hem better. Those stay: the sweater and the hair lie closer to the body than this level's error, so what is under them shows through, and at the distance that draws this level they are about a pixel. Judged again after #6299 changed how a shadow is looked up: 2,708 and 5,070 of 921,600 pixels moved, none by more than 32 of 255, and the shapes and bends are the same.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  }
+}
