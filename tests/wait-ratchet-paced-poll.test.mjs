@@ -54,6 +54,23 @@ test('a marked sleep in a loop that reads no clock is a fixed wait', (t) => {
   failsAt(waits(t, { [FILE]: poll(MARK, 'end > 0') }), FILE, 6);
 });
 
+test('a marked sleep in a loop that reads a clock and compares nothing with it is a fixed wait', (t) => {
+  const text = `declare function sleep(ms: number): void;\nexport function forever(): void {\n  while (true) {\n    ${MARK}\n    sleep(2000);\n    console.log(Date.now());\n  }\n}\n`;
+  failsAt(waits(t, { [FILE]: text }), FILE, 5);
+});
+
+test('marked sleeps pass in a for-of over a destructured row, a do-while and a for whose body checks elapsed time', (t) => {
+  const rows = `declare function sleep(ms: number): void;\nexport function each(rows: { a: number }[], end: number): void {\n  for (const { a } of rows) {\n    if (Date.now() > end) break;\n    ${MARK}\n    sleep(a);\n  }\n}\n`;
+  const twice = `declare function sleep(ms: number): void;\nexport function again(end: number): void {\n  do {\n    ${MARK}\n    sleep(5);\n  } while (Date.now() < end);\n}\n`;
+  const since = `declare function sleep(ms: number): void;\nexport function since(start: number): void {\n  for (;;) {\n    if (Date.now() - start > 180_000) throw new Error('late');\n    ${MARK}\n    sleep(2000);\n  }\n}\n`;
+  passes(waits(t, { [FILE]: rows, 'tests/acceptance/999/twice.ts': twice, 'tests/acceptance/999/since.ts': since }));
+});
+
+test('a marked sleep in an object the loop header holds is a fixed wait', (t) => {
+  const text = `declare function sleep(ms: number): void;\nexport function held(end: number): void {\n  ${MARK}\n  for (const c of [{ run() { sleep(500); }, late: Date.now() > end }]) {\n    c.run();\n  }\n}\n`;
+  failsAt(waits(t, { [FILE]: text }), FILE, 4);
+});
+
 test('a marked sleep outside any loop is a fixed wait, though the file reads a clock', (t) => {
   const text = `declare function sleep(ms: number): void;\nexport function settle(): number {\n  ${MARK}\n  sleep(2000);\n  return Date.now();\n}\n`;
   failsAt(waits(t, { [FILE]: text }), FILE, 4);
@@ -69,6 +86,18 @@ test('the marked Atomics.wait that sleep is made of passes, in braces or as an a
   const braces = `export function sleep(ms: number): void {\n  ${made}\n  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);\n}\n`;
   const arrow = `${made}\nexport const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);\n`;
   passes(waits(t, { [FILE]: braces, 'tests/acceptance/999/arrow.ts': arrow }));
+});
+
+test('the Atomics.wait that sleep is made of is a fixed wait with no marker', (t) => {
+  const text = `export function sleep(ms: number): void {\n  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);\n}\n`;
+  failsAt(waits(t, { [FILE]: text }), FILE, 2);
+});
+
+test('a marked Atomics.wait is a fixed wait in a loop that compares a clock and after a sleep that is no function', (t) => {
+  const looped = `export function hold(end: number): void {\n  while (Date.now() < end) {\n    ${MARK}\n    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);\n  }\n}\n`;
+  failsAt(waits(t, { [FILE]: looped }), FILE, 4);
+  const number = `const sleep = 5\n${MARK}\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sleep);\n`;
+  failsAt(waits(t, { [FILE]: number }), FILE, 3);
 });
 
 test('a marked Atomics.wait in a function of another name is a fixed wait', (t) => {

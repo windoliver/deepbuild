@@ -5,7 +5,7 @@
 // start`, `process.hrtime`, Rust's `.elapsed()`, `.duration_since(…)` or `Instant::now() - start`), or a name bound to
 // one, inside an assertion's parentheses (`assert…(`, `expect(`, `ok(`). A timer or clock check that only bounds a wait,
 // so all it can do is turn a hang into a failure, is allowed with its reason: a `// deadline: <why>` comment on its line
-// or in the `//` lines just above, one marker for one finding. So is a pause that only paces a bounded poll (the owner's rule, 2026-12-26, #5876): a `sleep(…)` in the braces of a loop that reads a clock, and the `Atomics.wait` a function named `sleep` is made of. Strings and comments are not code.
+// or in the `//` lines just above, one marker for one finding. So is a pause that only paces a bounded poll (the owner's rule, 2026-12-26, #5876): a `sleep(…)` call in the braces of a loop that compares a clock (`Date.now() < end`, `start.elapsed() > limit`), and the `Atomics.wait` that a function declared as `sleep`, or an arrow bound to that name, is made of. Strings and comments are not code.
 // scripts/wait-ceilings.json, and a package's or crate's own wait-ceilings.json (#3937), list the files with their counts. A count may drop, and its ceiling drops with it in
 // the same change; it never rises above its ceiling, a ceiling never rises above the merge base's with origin/main, and
 // a file the merge base doesn't list starts at zero, so a suite drafted after this landed has none.
@@ -33,9 +33,13 @@ const CLOCK = /\b(?:Date|performance)\s*\.\s*now\s*\(\s*\)\s*-|\bprocess\s*\.\s*
 const CLOCKED = 'an assertion on a clock difference judges how busy the machine is, unless it only bounds a wait, marked // deadline: <why>';
 const ASSERT = /(?<![\w$])(?:\w*assert\w*(?:\s*\.\s*\w+)?\s*!?|(?<!\.\s*)(?:expect|ok))\s*\(/g;
 const DEADLINE = /\/\/\s*deadline:\s*\S/;
-const LOOP = /^\s*(?:(?:'\w+|[\w$]+)\s*:\s*)?(?:while|for|loop|do)\b/;
-const READS_CLOCK = /\b(?:Date|performance)\s*\.\s*now\s*\(|\bInstant\s*::\s*now\s*\(|\.\s*elapsed\s*\(/;
-const PAUSE = /\b(?:function|fn)\s+sleep\s*[(<]|\b(?:const|let|var)\s+sleep\s*(?::[^=]*)?=/;
+const LOOP = /^\s*(?:[\w$]+\s*:\s*)?(?:while|for)\s*(?:await\s*)?\(/;
+const RUST_LOOP = /^\s*(?:'\w+\s*:\s*)?(?:while|for)\s+(?!await\b)[^(\s]|(?:^|[\s=(:])loop\s*$/;
+const DO = /^\s*(?:[\w$]+\s*:\s*)?do\s*$/;
+const NOW = String.raw`(?:(?:Date|performance)\s*\.\s*now\s*\(\s*\)|Instant\s*::\s*now\s*\(\s*\)|\.\s*elapsed\s*\(\s*\))`;
+const BOUNDED = new RegExp(String.raw`${NOW}\s*(?:-\s*[\w$.]+\s*)?[<>]|[<>]=?\s*${NOW}`);
+const PAUSE = /\b(?:function|fn)\s+sleep\s*[(<]/;
+const ARROW = /^\s*(?:export\s+)?(?:const|let|var)\s+sleep\s*(?::[^=]*)?=\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*(?::[^=]*)?=>\s*(?:void\s+)?$/;
 const BLIND = 'tests/acceptance/';
 const TWIN = /^tests\/acceptance\/(?:[^/]+\/)*twins\//;
 // Character tests by code, not by RegExp: the stripper runs them on every character of every test file.
@@ -159,29 +163,44 @@ function pacesABoundedPoll(code) {
   const loops = [];
   const pauses = [];
   const open = [];
-  const heads = [0];
-  let parens = 0;
+  const heads = [[0, 0]];
+  let head = 0;
+  let nested = 0;
+  const starts = (at) => { head = at; heads.push([at, at]); };
+  const closes = (from) => {
+    let depth = 0;
+    for (let i = from; i < code.length; i++) {
+      if (code[i] === '(') depth++;
+      else if (code[i] === ')' && !--depth) return i;
+    }
+    return -1;
+  };
   for (let i = 0; i < code.length; i++) {
     const c = code[i];
-    if (c === '(') parens++;
-    else if (c === ')') parens--;
-    else if (c === ';' && parens <= 0) heads.push(i + 1);
+    if (c === '(' || c === '[') nested++;
+    else if (c === ')' || c === ']') nested--;
+    else if (c === ';' && nested <= 0) starts(i + 1);
     else if (c === '{' && code[i - 1] !== '$') {
-      open.push({ from: heads.at(-1), head: code.slice(heads.at(-1), i), parens });
-      parens = 0;
-      heads.push(i + 1);
+      open.push({ from: head, head: code.slice(head, i), nested });
+      nested = 0;
+      starts(i + 1);
     } else if (c === '}' && open.length) {
       const block = open.pop();
-      parens = block.parens;
-      heads.push(i + 1);
-      const rest = code.indexOf(';', i);
-      const to = /^\s*(?:(?:'\w+|[\w$]+)\s*:\s*)?do\b/.test(block.head) && rest >= 0 ? rest : i;
-      if (LOOP.test(block.head) && READS_CLOCK.test(code.slice(block.from, to + 1))) loops.push([block.from, i]);
+      nested = block.nested;
+      if (nested > 0) { head = block.from; heads.push([i + 1, head]); } else starts(i + 1);
+      if (nested > 0) continue;
+      let to = i;
+      if (DO.test(block.head)) {
+        const tail = /^\s*while\s*\(/.exec(code.slice(i + 1));
+        to = tail ? closes(i + tail[0].length) : -1;
+      }
+      const loop = DO.test(block.head) || RUST_LOOP.test(block.head) || (LOOP.test(block.head) && /\)\s*$/.test(block.head));
+      if (loop && to >= 0 && BOUNDED.test(code.slice(block.from, to + 1))) loops.push([block.from + block.head.length, i]);
       if (PAUSE.test(block.head)) pauses.push([block.from, i]);
     }
   }
   const within = (spans, at) => spans.some(([from, to]) => from <= at && at <= to);
-  const defines = (at) => PAUSE.test(code.slice(heads.findLast((head) => head <= at) ?? 0, at));
+  const defines = (at) => ARROW.test(code.slice(heads.findLast(([from]) => from <= at)[1], at));
   return (at, atomics) => (atomics ? within(pauses, at) || defines(at) : within(loops, at));
 }
 
@@ -265,7 +284,7 @@ function findings(path, text) {
   if (waits) code.forEach((line, index) => {
     const at = new Set(); // where each call's `(` is: a call through an alias named sleep matches twice
     for (const [pattern, why] of [...(alias ? [alias] : []), SLEEP, ATOMICS])
-      for (const match of line.matchAll(pattern)) if (!at.has(match.index + match[0].length)) { at.add(match.index + match[0].length); if (!markedBy(absent, index) && !paced(index, match.index, pattern === ATOMICS[0])) add(index, match.index, why); }
+      for (const match of line.matchAll(pattern)) if (!at.has(match.index + match[0].length)) { at.add(match.index + match[0].length); if (!markedBy(absent, index) && !(pattern !== alias?.[0] && paced(index, match.index, pattern === ATOMICS[0]))) add(index, match.index, why); }
     for (const match of line.matchAll(TIMER[0])) if (!marked(index)) add(index, match.index, TIMER[1]);
   });
   for (const [index, from, to, start] of spans) {
