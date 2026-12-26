@@ -17,7 +17,7 @@ export const NODE = process.execPath;
 export const UNWRAP = join(REPO, 'packages/jobs/unwrap');
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 export const KIND = 'unwrap';
-export const TOOL = 'planar-unwrap@1.0.0';
+export const TOOL = 'planar-unwrap@1.0.1';
 export const CHECK = 'unwrap.charts';
 
 export type Line = { [key: string]: any };
@@ -193,7 +193,7 @@ async function toolsOf(w: World): Promise<string[]> {
 
 export interface World { home: string; hub: Hub; mcp: Mcp; project: string; confirm: string; tmp: string }
 function present(): void {
-  if (!existsSync(join(UNWRAP, 'deepbuild.json'))) throw Error('packages/jobs/unwrap is missing (no deepbuild.json there), so no plug-in registers the job kind unwrap, its tool planar-unwrap@1.0.0 or its check unwrap.charts');
+  if (!existsSync(join(UNWRAP, 'deepbuild.json'))) throw Error('packages/jobs/unwrap is missing (no deepbuild.json there), so no plug-in registers the job kind unwrap, its tool planar-unwrap@1.0.1 or its check unwrap.charts');
 }
 async function install(w: World, folder: string): Promise<void> {
   const ran = await run(['install', folder], w);

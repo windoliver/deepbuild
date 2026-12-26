@@ -249,17 +249,18 @@ impl Player {
         // #549: the match the piece declares, on the logic items this player checked.
         #[cfg(feature = "full")]
         {
-            let piece =
-                deep_play::logic::logic_piece(self.sealed, played.document(), &track, &read, false);
+            let form = played.document();
+            let piece = deep_play::logic::logic_piece(self.sealed, form, &track, &read, false);
             let piece = piece.ok().flatten();
+            let from: (&_, &_, deep_physics_rapier::source::Assets<'_>) = (&doc, form, &read);
             match deep_net::server::item(&doc) {
                 Some(_) => {
                     self.hosted =
-                        crate::net::Hosted::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Hosted::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
                 None => {
                     self.net =
-                        crate::net::Match::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Match::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
             }
         }

@@ -1552,7 +1552,7 @@ impl Renderer {
         };
         let frame_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d frame"),
-            entries: &[uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT)],
+            entries: &[uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT)].map(rays::seen_by_compute),
         });
         let mask_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d label"),
@@ -1732,7 +1732,8 @@ impl Renderer {
                     count: None,
                 },
                 uniform(24, wgpu::ShaderStages::FRAGMENT),
-            ],
+            ]
+            .map(rays::seen_by_compute),
         });
         let oit = oit::Oit::new(d);
         let glass_stub = texture2d(
@@ -3097,6 +3098,10 @@ impl Renderer {
             self.ensure_rows(device, scene);
         }
         self.see_held(scene);
+        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421).
+        if !self.planted.ties_by_submission {
+            self.ties.rank(&scene.layers, None);
+        }
         self.prepare_frame(device, scene, look);
         let from = device.device.counts().read();
         self.prepare_views(device, scene, look);
@@ -3196,11 +3201,6 @@ impl Renderer {
         }
         let resolve = ("scene3d.resolve", PassSet::PER_PIXEL);
         self.spent(device, resolve, wants_per_pixel, from);
-        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421),
-        // ranked from where the solids stand this frame, so seeking equals playing (#149, #450).
-        if !self.planted.ties_by_submission {
-            self.ties.rank(&scene.layers, None);
-        }
         self.flip = !self.flip;
         self.adjusts.clear();
         self.lobe_table.clear();
