@@ -43,7 +43,8 @@ const CHECKED = new RegExp(String.raw`\bif\b[^{};]*?(?:${BOUNDED.source})`);
 const PLAIN = /^\s*(?:(?:else\s+)?if\b|else\s*$|try\s*$|catch\b|finally\s*$)/;
 const PAUSE = /\b(?:function|fn)\s+sleep\s*[(<]|\bsleep\s*(?::[^=]*)?=\s*(?:async\s+)?(?:function\b[^{]*|\([^()]*\)\s*(?::[^=]*)?=>\s*)$/;
 const ARROW = /^\s*(?:export\s+)?(?:const|let|var)\s+sleep\s*(?::[^=]*)?=\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*(?::[^=]*)?=>\s*\(?\s*(?:void\s+)?$/;
-
+const BLIND = 'tests/acceptance/';
+const TWIN = /^tests\/acceptance\/(?:[^/]+\/)*twins\//;
 // Character tests by code, not by RegExp: the stripper runs them on every character of every test file.
 const isWord = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_' || c === '$';
 const isSpace = (c) => c === ' ' || c === '\n' || c === '\t' || c === '\r';
