@@ -18,7 +18,6 @@
 // published page; its issue stays open naming the calls, and their answers close it, revert it or start an attempt.
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { hostname } from 'node:os';
 import type { Asks } from '@deepbuild/asks';
 import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { gitEnv } from '@deepbuild/gate';
@@ -43,6 +42,8 @@ import { Differences, type DifferencesOptions } from './differences.js';
 import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
+import { dependsOn, plannedIn, unserved } from './issue-body.js';
+import { sharedWith, UNREAD, type Cover } from './planned-paths.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -77,11 +78,6 @@ const YES = 'yes';
 const SEND_BACK = 'send_back';
 /** The verdict words a landing records that are state words too. */
 const WORDS = new Set(['BLOCKED', 'INVALID', 'INCONCLUSIVE']);
-/** The machines a `Runs on:` line names, as docs/parallel-proof.md does, and what serves each. */
-const MACHINES: Record<string, () => boolean> = {
-  mac: () => process.platform === 'darwin', macos: () => process.platform === 'darwin',
-  spark: () => process.platform === 'linux' && process.arch === 'arm64', linux: () => process.platform === 'linux',
-};
 
 /** One issue's row: its state word, on every surface the same, and what it waits for. */
 interface Row { issue: number; word: string; waits_on: string | null; why: string }
@@ -120,6 +116,7 @@ interface WorkOptions {
   asks(): Asks;
   sized(session: string): Promise<Set<string>>;
   goesOn(session: string, stop: Stop): boolean;
+  changed?(session: string): string[];
   yours(): string[];
   now(): number;
   plant: Plant | undefined;
@@ -913,6 +910,7 @@ export class Work {
     };
     const rows = new Map<number, Row>();
     const ready: number[] = [];
+    const joined = new Set<number>(), plans = new Map<number, string[] | undefined>();
     const answered = new Map<string, Round>();
     let looked: ReturnType<Look> | undefined;
     const look: Look = () => looked ??= this.o.landing().work(approval.repo, set, on ? this.raiser(repo) : undefined).catch(() => undefined);
@@ -1020,6 +1018,7 @@ export class Work {
         }
         const now = this.judged.get(other.pr);
         const why = now?.held ?? now?.unread;
+        if (!waited && login && other.login === login && !now?.held) joined.add(n);
         if (waited) row(...waited);
         else if (login && other.login === login) row('working', `PR #${other.pr} to land`, why ?? `PR #${other.pr}, from before the run, is its attempt`);
         else row('queued', `PR #${other.pr} from ${other.login || 'another account'}`, why ?? 'an open PR from another account links it');
@@ -1032,9 +1031,10 @@ export class Work {
         row('needs you', 'you', `${replaced} attempts were replaced`);
         continue;
       }
+      plans.set(n, plannedIn(i.body));
       const going = list.filter((a) => !a.ended);
       if (going.length) row('working', 'a free slot', `${going.map((a) => `attempt ${a.attempt} in ${a.agent}`).join(' and ')} working; its race has room for another`);
-      else row(last?.ended?.cause === 'sent back past its rounds' ? 'sent back' : 'queued', 'a free slot', 'ready');
+      else row(last?.ended?.cause === 'sent back past its rounds' ? 'sent back' : 'queued', 'a free slot', `ready${plans.get(n) ? '' : `; ${UNREAD}`}`);
       ready.push(n);
     }
     // The order: a standing run's earliest milestone first (#1335), then the ready issue that unblocks most in the set,
@@ -1051,6 +1051,9 @@ export class Work {
     const goals = approval.reference && ready.length ? (await goalsOf(this.o.raw)).get(run.ask) ?? [] : [];
     const unlanded = goals.filter((c) => !landed.has(numberOf(c.task)));
     const main = unlanded.length ? this.differences.onMain({ ask: run.ask, repo: approval.repo, space }, unlanded, [goals.length, ...[...landed.values()].map((l) => l.pr || l.at)].join()) : undefined;
+    const through = this.o.plant === 'planned-paths-held-through-ask';
+    const covering = (m: number): Attempt[] => { const word = rows.get(m)?.word; return word === 'needs you' && !through ? [] : (attempts.get(m) ?? []).filter((a) => !a.ended || (a.ended.cause === RACED && word === 'working') || (through && a.ended.cause === 'gave up its slot')); };
+    const covers = [...new Set([...attempts.keys(), ...joined])].sort((a, b) => a - b).flatMap((m) => { const on = covering(m); return on.length || joined.has(m) ? this.covered(m, issues.get(m), on) : []; });
     for (const n of ready) {
       if (this.closed) return;
       const goal = unlanded.find((c) => numberOf(c.task) === n);
@@ -1062,6 +1065,9 @@ export class Work {
         rows.set(n, { issue: n, word: 'closed', waits_on: null, why });
         continue;
       }
+      const planned = plans.get(n);
+      const shared = stopped || covering(n).length || this.o.plant === 'planned-paths-unread' ? undefined : sharedWith(planned ?? [], covers, this.o.plant === 'planned-globs-as-text' ? (a, b) => a === b : undefined);
+      if (shared) { rows.set(n, { issue: n, word: 'queued', ...shared }); continue; }
       if (stopped || free <= 0) { rows.set(n, { ...rows.get(n)!, waits_on: stopped ?? this.unsent(attempts.get(n) ?? [], pulls) ?? 'a free slot' }); continue; }
       // At its plan share a run starts nothing until the next window, and asks nothing (#1335).
       const list = attempts.get(n) ?? [];
@@ -1069,11 +1075,11 @@ export class Work {
       if (held ?? queued) { rows.set(n, { ...rows.get(n)!, waits_on: held ?? queued! }); continue; }
       const blocked = unblocks(n);
       const milestone = milestones.get(n);
-      const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number`;
+      const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number${planned ? '' : `; ${UNREAD}`}`;
       // A standing run's issue joins on the record before it starts: its start is checked against that.
       if (rule && !before.has(n)) { const r = rows.get(n)!; await this.o.appendCore('work.state', { ask: run.ask, issue: n, word: r.word, waits_on: r.waits_on, why: r.why }, { subject: run.ask }); before.set(n, r); }
       const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1));
-      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; }
+      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; covers.push(...this.covered(n, issues.get(n), [])); }
       else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
     }
     // Each row whose word or wait changed is recorded.
@@ -1100,6 +1106,10 @@ export class Work {
     }
   }
 
+  private covered(issue: number, of: Issue | undefined, on: Attempt[]): Cover[] {
+    const files = this.o.plant === 'planned-lines-only' ? [] : this.sessionsOf(on).flatMap((session) => this.o.changed?.(session) ?? []);
+    return [...(plannedIn(of?.body ?? '') ?? []).map((glob) => ({ issue, glob, changed: false })), ...files.map((glob) => ({ issue, glob, changed: true }))];
+  }
   private async checksHeld(approval: Approval): Promise<string | undefined> {
     if (this.o.plant === 'starts-past-check-queue') return undefined;
     const bound = approval.check_wait_ms ?? CHECK_WAIT_MS;
@@ -1449,22 +1459,6 @@ const pullChange = (pr: Pull): HeldChange => ({ name: `PR #${pr.pr}`, head: pr.h
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');
 
 /** An agent by the name people know it by. */
-
-/** The issues a body's `### Depends on` list names, one `- #<n>` a line. */
-function dependsOn(body: string): number[] {
-  const m = /^#+\s*depends on\s*$([\s\S]*?)(?=^#+\s|(?![\s\S]))/im.exec(body);
-  return m ? [...m[1]!.matchAll(/^\s*[-*]\s*#(\d+)\b/gm)].map((x) => Number(x[1])) : [];
-}
-
-/** The machines an issue's `Runs on:` line names that this host can't serve, or undefined when it names none or serves one. */
-function unserved(body: string): string | undefined {
-  const line = /^\s*\**Runs on:?\**:?\s*(.+)$/im.exec(body)?.[1];
-  if (!line) return undefined;
-  const names = line.split(/,|;|\bor\b|\band\b|\bboth\b/i).map((s) => s.trim().replace(/^the\s+/i, '').replace(/[`*.]/g, '')).filter(Boolean);
-  const host = hostname().toLowerCase();
-  const serves = (m: string): boolean => MACHINES[m.toLowerCase()]?.() ?? (m.toLowerCase() === host || m.toLowerCase() === host.split('.')[0]);
-  return names.some(serves) ? undefined : names.join(', ');
-}
 
 /**
  * A scope's words as #1330's bounds: the issues it names by number (`#12`, `#12-#15`), the agents in the order it names

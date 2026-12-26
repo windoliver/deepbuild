@@ -132,7 +132,20 @@ function meeting(a: readonly string[], b: readonly string[], both: (x: string, y
 }
 const named = (x: string, y: string): boolean => x === y || (x.includes('*') || y.includes('*')) && meeting([...x], [...y], (c, d) => c === d, '*');
 const globs = (a: string[], b: string[]): boolean => meeting(a, b, named, '**');
-function settle(key: string): string {
+const STAR = 42;
+function apart(a: string, b: string): boolean {
+  const shorter = Math.min(a.length, b.length);
+  for (const back of [false, true]) {
+    for (let i = 0; i < shorter; i++) {
+      const x = a.charCodeAt(back ? a.length - 1 - i : i);
+      const y = b.charCodeAt(back ? b.length - 1 - i : i);
+      if (x === STAR || y === STAR) break;
+      if (x !== y) return true;
+    }
+  }
+  return false;
+}
+export function settle(key: string): string {
   const refuse = (why: string): never => { throw Error(`the glob key ${key} ${why}`); };
   if (key.startsWith('/')) refuse('starts at /: a path key is relative to its repo root');
   const settled: string[] = [];
@@ -149,7 +162,7 @@ function settle(key: string): string {
 }
 export const overlap: Overlap = (form, a, b) => (form === 'prefix'
   ? prefixes(a.split('.'), b.split('.')) || prefixes(b.split('.'), a.split('.'))
-  : globs(a.split('/'), b.split('/')));
+  : !apart(a, b) && globs(a.split('/'), b.split('/')));
 /** The planted wrong program of AC11; tests only: tests A against B but not B against A. */
 export const plantedOverlap: { 'one-way': Overlap } = {
   'one-way': (form, a, b) => (form === 'prefix' ? prefixes(a.split('.'), b.split('.')) : globs(a.split('/'), b.split('/'))),

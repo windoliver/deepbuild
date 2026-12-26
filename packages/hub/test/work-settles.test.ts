@@ -42,6 +42,7 @@ let asked: string[];
 let scores: Record<string, number>;
 let named: string[];
 let prompts: string[];
+let planned: Record<number, string>;
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -105,13 +106,14 @@ const request = async (_api: string, path: string): Promise<Response> => {
   }
   if (path.endsWith('/blocked_by')) return Response.json([]);
   const issue = /\/issues\/(\d+)$/.exec(path)?.[1];
-  return Response.json(issue ? { number: Number(issue), title: 'Save the totals', body: '', state: shut.has(Number(issue)) ? 'closed' : 'open' } : { login: 'maya' });
+  return Response.json(issue ? { number: Number(issue), title: 'Save the totals', body: planned[Number(issue)] ?? '', state: shut.has(Number(issue)) ? 'closed' : 'open' } : { login: 'maya' });
 };
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-work-settles-'));
   shop = join(dir, 'shop');
   now = Date.now();
+  planned = {};
   [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined];
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(dir, 'init', '-q', '-b', 'main', 'shop');
@@ -880,4 +882,46 @@ it("a race's best change lands once the account it waits for is named", async ()
   await pass();
   await pass();
   expect(await row(7)).toMatchObject({ word: 'PASS' });
+});
+
+const TRIED = { waits_on: expect.stringContaining('this test starts no other attempt') };
+
+it("a race's best change holds the paths its issue plans until it lands", async () => {
+  Object.assign(approval, { attempts: 2, issues: [7, 8] });
+  planned = { 7: 'Planned paths: src/cart/**', 8: 'Planned paths: docs/a.md, src/cart/total.ts' };
+  const both = [await attempt(7), await attempt(7, undefined, 2)];
+  both.forEach(opens);
+  scores = { 'claim:1': 9, 'claim:2': 4 };
+  const open = async (): Promise<Round> => ({ ...NOTHING, held: both.map((a) => ({ ...prOf(a), reason: 'its race is open' })) });
+  rounds = [async () => {
+    await judge(both[0]!, 'claim:1');
+    await judge(both[1]!, 'claim:2');
+    return open();
+  }, open];
+  await pass();
+  await pass();
+  expect(await rows()).toMatchObject([{ word: 'working', waits_on: 'PR #101 to land' }, { word: 'queued', waits_on: '#7, which covers src/cart/total.ts' }]);
+  await lands(both[1]!);
+  await pass(31 * SECOND);
+  await pass();
+  expect(await rows()).toMatchObject([{ word: 'PASS' }, TRIED]);
+});
+
+it('your own pull request from before the run holds the paths its issue plans while it can land, and no longer once it is held', async () => {
+  approval.issues = [7, 8];
+  planned = { 7: 'Planned paths: src/cart/**', 8: 'Planned paths: src/cart/total.ts' };
+  const mine = outside('mine');
+  rounds = [() => Promise.reject(Error('the network is down')), async () => ({ ...NOTHING, held: [{ ...prOf(mine), reason: 'FAIL: R1 FAIL' }] })];
+  await pass();
+  expect(await row(8)).toMatchObject({ word: 'queued', waits_on: '#7, which covers src/cart/total.ts' });
+  await pass(31 * SECOND);
+  expect(await row(8)).toMatchObject(TRIED);
+});
+
+it("a Planned paths line that can't be read as globs holds nothing back, and its issue's row says so", async () => {
+  approval.issues = [7, 8];
+  planned = { 7: 'Planned paths: src/cart/**', 8: 'Planned paths: the cart and its tests' };
+  await attempt(7);
+  await pass();
+  expect(await row(8)).toMatchObject({ ...TRIED, why: expect.stringContaining("its `Planned paths:` line can't be read as globs") });
 });
