@@ -120,6 +120,7 @@ pub(super) fn draw(
         sway: None,
         skin: None,
         strands: None,
+        dent: None,
     };
     bounds.extend(corners_of(&solid));
     layer.solids.push(solid);

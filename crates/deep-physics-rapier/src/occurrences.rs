@@ -452,7 +452,7 @@ impl Rapier {
             let Some(j) = self.world.impulse_joints.get_mut(h, false) else {
                 continue;
             };
-            j.data.user_data = joints::packed(next, joints::turns(u));
+            j.data.user_data = joints::packed(u, next, joints::turns(u));
             if next >= b.over_steps {
                 j.data.set_enabled(false);
                 let payload = Payload::Break { force, torque };
