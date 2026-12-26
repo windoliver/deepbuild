@@ -1,20 +1,23 @@
 # KISS and modularity audit, 2026-12-22
 
-Base: main at `658b8cd641`, with main at `a25c0f3dad` merged in after the work. Asked for: audit package by package,
+Base: main at `658b8cd641`, with main at `9ffc117ffb` merged in after the work. Asked for: audit package by package,
 apply KISS, hill-climb modularity and extensibility, reduce lines, remove unnecessary tests, no regression. Then, on
-December 22: close the gaps, and show it. And on December 24: draw documents that hold an animation layer.
+December 22: close the gaps, and show it. On December 24: draw documents that hold an animation layer. And on
+December 25: fix four faults this report had listed and left.
 
-**The change stands at 36,177 lines of code fewer across 2,254 files**, this report left out. Main's programs and these
+**The change stands at 28,832 lines of code fewer across 2,340 files**, this report left out. Main's programs and these
 gave the same answers wherever both were asked, app walks, exports and the Linux sandbox included, but for the three
 edges under "What behaves differently". Every package, crate and test program builds. Of 1,065 test files and programs
 that touch the change, 966 pass, 73 fail in tests main's own record lists by name, 22 more fail on main too, and 4 need
 something this run lacks. None fails only here.
 
-**94 of main's bugs are fixed**, each named with its commit under "Fixed on the way". Thirty-nine of them came with
-one last request, on December 24: drawing documents that hold an animation layer. The last seven showed when main's
-newest changes were checked.
+**145 of main's bugs are fixed**, each named with its commit under "Fixed on the way". Thirty-nine of them came with
+the request of December 24, drawing documents that hold an animation layer. Seven showed when main's newest changes
+were checked. The last fifty-one came with four requests of December 25: flat pages that play in the app, a press that
+reaches the page under it, stills whose GPU work failed, and a flash check that sees 3D films. They cost lines: the
+count stood at 36,177 before them.
 
-The comparisons and tests above were made before main's twenty-nine newest pull requests came in. What was asked again
+The comparisons and tests above were made before main's sixty-two newest pull requests came in. What was asked again
 since is under "Checked again, with all of main in it".
 
 A first session did most of this on December 21 and was cut off before it could report. Its work was moved onto today's
@@ -749,6 +752,136 @@ The suites pass with the new records. On main the one of `1977` is the owner's o
 `PASS` for it. It takes mine for a reading that waits for the owner's word, as it does for the two others on main as
 well.
 
+**Four faults this report had listed as "found and not fixed"**, December 25, on the owner's word, with forty-seven
+more that showed on the way. [0166](../docs/adr/0166-a-flat-page-plays-in-the-panel-and-a-press-reaches-it.md),
+[0167](../docs/adr/0167-the-flash-check-draws-the-scene.md) and the end of
+[0092](../docs/adr/0092-a-failed-command-buffer-reads-through-a-carried-hal-patch.md) hold the decisions.
+
+| What went wrong on main | Now | Commit |
+|---|---|---|
+| **A press landed beside what it was meant for.** The app draws a page from its panel's top left, and the core measured the pointer from the panel's middle. So a card on a page of another shape than the panel answered beside its picture | A point of the panel is the point of the page drawn there. One rectangle serves the press, the drag, the wheel, the lasso, the lens and the axis markers | `7a6976c6d2` |
+| **With two pages in one hub a press went to the older one**, wherever it was made, because every page has the one panel | The app names the page under the pointer, and the core turns the panel to it first. Each page keeps its own camera, selection and focus. An app from before this change is answered as it was | `7a6976c6d2` |
+| **The app drew the pages of two sessions on top of each other.** Every page has the one panel, and a revision lists the layers of all of them | A session's page is drawn alone | `7a6976c6d2` |
+| **A controller played the oldest page of the hub**, whichever was in front, and its players' seats belonged to the panel (#6342) | It plays the page in front. Each page keeps its own seats; one that goes behind lets go of buttons and sticks, and still knows when a controller is unplugged | `ceb6bf4a65`, `a81762d814` |
+| **A flat page took no press at all outside a session's own page** | It takes one wherever it is drawn | `7a6976c6d2` |
+| **A press and a question took the card written last, not the card on top**, where a card lies lower by its `z` or in a group drawn below | Both stack cards as the painter does | `7a6976c6d2` |
+| **A page shown again in another size was pressed at its old size**, and one that turned from flat to 3D took no press at all | A new revision keeps your view and takes its own size and camera | `7a6976c6d2` |
+| **A page whose camera jumps to a place, or pans at the edge, was drawn at one place and pressed at another** (#543, #900). The window drew it twice as far from its corner as it belongs, without its camera's zoom, and left the outline of the focus where the row had been. The app's own picture never followed the camera at all | It fills the panel with its frame in the middle, as the pictures approved for #900 show it. The picture, a press and the outline follow the camera | `90f614860c` |
+| **On a page seen nearer or aside every answer named the wrong place for an item**: `deep_show`'s, the window's, the accessibility tree's, and the click areas of an exported web page, so a click on a card there did nothing | An item's box is where the picture shows the item | `90f614860c` |
+| **A shot on a flat page moved the pointer and not the picture**, and so did the shot of a stage: the gallery's greenhouse stayed where it was when its summer began. Only an `eval` and an exported film showed the move | The page's picture, its press and the export look through the shot's camera, and the app and an exported web page play the move | `edf386c12c` |
+| **A choice or a switch changed nothing in the panel**, on a flat page or in a scene, not even what it starts with. Only an `eval` and an export showed it | The panel and `view` show the page as its choices and switches stand. The pointer reads the same page: a press goes by the camera they set and passes through a card that one takes away | `1baa1e180d`, `edf386c12c` |
+| **A press on a map or a board was entered as another place than the one you see**, once a choice, a switch, a channel or a group had moved it: one map read 29° beside the pointer | It is entered as the place the picture shows there | `edf386c12c` |
+| **A row was picked where the frame on screen didn't have it**, and a click on a row didn't count while a shot moved the page under it | Rows are picked where the frame shows them, and the click counts | `edf386c12c` |
+| **An exported film of a flat page left out the shots of every camera but the page's own** | The picture, the press and the export show the camera whose shot is on | `edf386c12c` |
+| **An item that a choice adds was drawn nowhere.** The panel left it out, an `eval` and an export came out blank, and `view` refused the page with `bad_doc` | It lies in the page's lowest layer, unless it names one, and takes a press. An option that can't be drawn leaves the page's written picture standing | `edf386c12c` |
+| **An exported web page showed neither a choice nor a switch on a flat page**, not even what the choice starts with, and on a scene a switch bound to a field did nothing | The player draws the page as its choices and switches stand | `edf386c12c` |
+| **On a page whose camera names no view, a zoom, a drag or a jump moved the pointer and not the picture** | Both start from the page as it lies | `edf386c12c` |
+| **A flat page with a camera made for a scene took no press**: one in perspective or isometric, one with an eye point, or one with a `fit` beside its view width. The picture leaves out what doesn't belong to a flat page. The pointer went through it, or refused every press with `out_of_range` | The pointer leaves out the same, so it sees the page as the picture does | `edf386c12c` |
+| **A card over a 3D scene missed its press when the scene's camera has no eye point** and looks at a part of the page, or once the page was dragged. Such a camera shows nothing in 3D, and the card stays where the page puts it | It is pressed where it stays | `edf386c12c` |
+| **After a drag over such a scene `view` refused it** with `out_of_range` | It answers, and what the camera doesn't show stays where it lies | `edf386c12c` |
+| **A drag on the empty part of a flat page moved the core's view and not the picture** | The picture turns with it | `7a6976c6d2` |
+| **What a press started came late**, by as much as the core's clock had run ahead of the page: 83 ms more with every call | An entry is stamped with the page's own time | `7a6976c6d2` |
+| **A shot over a camera that frames an item was refused**, picture and press alike | The shot's own pose counts | `7a6976c6d2` |
+| **Pointing at a drawing over a 3D scene to ask about it named the wrong one** in a panel of another shape | It names the one under the pointer | `7a6976c6d2` |
+| **A flat page stood still in the app**: channels, clips, cues and layers moved nothing, and the playhead changed nothing | The app plays it, with the code the web player draws with. It draws a frame only when the last one says that the next differs. A page the app can't play itself keeps its picture | `7a6976c6d2` |
+| **Reduce Motion didn't reach the canvas**: scenes, tours and camera moves played on in the app | A page or a scene stands where its motion ends and runs no tour. A film plays on with its camera cutting in the middle of a move, as the player shows it | `7a6976c6d2` |
+| **The flash check judged a 3D film by its flat items alone**, so a sun that goes on and off four times a second passed | It draws the scene, in both renditions. What can't be drawn is `BLOCKED` by name | `a6c11a6c07` |
+| **A flat film whose program strobes it passed** | The check runs the program | `a6c11a6c07` |
+| **A page that holds still under reduced motion failed for drawing from a new seed each time**, which it doesn't | The frame drawn again is drawn in its own rendition | `a6c11a6c07` |
+| **A still whose GPU work failed was kept as evidence**, or judged by a pixel check, with parts missing and without a word | It is refused with `gpu_failed` and the label of the work, nothing of it is kept, and a check on it reads `BLOCKED` | `16e2d8e232` |
+| **What a world moves in an instancer stood still in stills, exports and web pages**, and a ragdoll that goes limp stayed standing. A lone body fell in all of them, and only an `eval` showed the rest | One function writes what a world moves for whoever draws from the document | `b7f71f6d94` |
+| **A 3D film that changes shots by a pass of its own went black for the length of the change.** The pass also ran as an effect over each side, with no sides to read | A pass that a transition names is left out of the page's own effects | `b7f71f6d94` |
+| **Under reduced motion such a change ran in full in 3D** | It is a cross-fade, as in a flat film | `b7f71f6d94` |
+| **A second notebook page had no paper in the app**, neither its color nor its rules. The hub gave the new paper (#6337) to the lowest layer of the panel, and all pages share one | Each page's lowest layer carries its own paper, and a page you drag takes its rules along | `ceb6bf4a65` |
+| **An `eval`'s picture of a scene showed arranged items where they were written** | It shows them where the arrangement puts them, as a still does | `b7f71f6d94` |
+| **The time `frame_cost` gave for a frame of such a scene** was taken with the items where they were written (#6351) | It times the frame that is drawn | `068a7ec09d` |
+| **An `eval` of a page that another writer had shown again came out empty.** Each item is refused as the first writer's, and the refusal hid the first writer's item too | A refused copy hides nothing | `9eab36db43` |
+| **A button you let go in the middle of a click was held for good.** The click counts from its press, and pushed out what came after it | Both entries stand, in their order | `99273ec4ac` |
+| **A page shown again with more seats kept its old number of players**, so a second controller could never join | It takes the new number, and whoever still has a seat keeps it | `99273ec4ac` |
+| **A controller unplugged while the page in front plays nothing stayed a player** of the page behind | Every page that has taken input is told | `99273ec4ac` |
+| **The mouse pointer stayed hidden after you left a page that had locked it** by the keyboard | It is free as soon as another page shows | `99273ec4ac` |
+| **A scene that turns by itself spun on while you worked on another page**, and the app still drew it as it stood, so the next press on it missed | Its camera rests until you come back to it | `99273ec4ac` |
+| **A page in a look without rules had no ground in the app.** `chalk` writes in white on a dark board, and its writing stood on the panel's own light ground | Every page that names a look lies on that look's ground | `99273ec4ac` |
+| **A ruled page lost its sheet, color and all**, when you came so near that no rule was in view | The sheet stays | `99273ec4ac` |
+| **A page in the dark theme lay on a white ground** in stills, evals and exports, its pale ink hardly to be seen. In the app it had no ground at all, and a web export drew it in the light theme | Every picture lies on the ground of the page's own theme. A 3D scene has no dark theme yet | `99273ec4ac` |
+| **In dark mode the app showed a page's dark ink on a nearly black panel.** A page is drawn for a light ground, and its picture has none. A scene's axis markers were pale on the scene's light ground there | The panel lays the light ground under a page in a dark window, and what the app draws over a page takes the light colors too | `99273ec4ac` |
+| **A text in a font that only its look names was refused**, or set in the standard font where the name is a standard one | It is set in the look's font | `edf386c12c` |
+| **Every view of a split page read its stored meshes again** in the web player. One of main's own tests (#6278) asks for one mesh and failed | The views share the page's | `edf386c12c` |
+| **A question about a small picture could end the canvas core**, and every agent's page with it: an image of 16 units or less at a place that doesn't round evenly, such as 8 wide at 4.2 | The question goes out with the image and the place on it | `edf386c12c` |
+| **Exporting a film whose caption is taller than its frame ended the core too**, where the film's look designs its captions | The caption starts at the frame's margin | `edf386c12c` |
+| **One of main's own tests didn't compile** (`stored_file_kept.rs`, #6278), so `cargo test -p deep-canvas-scene3d` ran none at all there | It reads the scene in a way that compiles and asks the same | `a9d1f7a766` |
+
+**Four faults were this change's own, and they had been on GitHub since December 24.**
+
+- The refusal that emptied an `eval` on main emptied every picture here, once all of them drew what the check expands: a
+  page that you showed again came out blank in the app. The tests had passed. The acceptance suite `4213` failed on both
+  sides, on main for a reason of its own, and only its messages told them apart. Since then the suites are compared by
+  what their failures say, not by name alone.
+- A text in a font that its look sets under a standard name was set in the standard font in the panel. A drag over it
+  copied other letters than the ones it marked. On main only `deep_show`'s picture did that. One of main's own tests
+  asks for it (`a_document_beside_one_in_another_look_keeps_its_own`), and it hadn't been run again when the panel's
+  pictures took their new path. Every test of the crates that changed has been run since.
+- A page whose choice adds an item came without a picture. Main's panel shows no choice at all, so it shows such a page
+  as written. Here the panel had learned to show choices, and its check of the page's layers refused the added item,
+  which names none. Presses on made-up pages with choices found it: fewer of those pages had a picture here than on main.
+- The pointer still read such a page as written, so a press missed a card that the choice on screen had moved. On main
+  the picture and the pointer agree there, since neither follows a choice.
+
+**Five more were slips of this branch's merges, and none of them left this Mac.** The bots' look-ahead (clippy found it),
+the canvas's color format in the web player's full set (the browser check), a dark page's paper (a look at a page in
+each theme), a sun's map laid too wide for a flat view of a large place (the long Rust run), and one function of the
+browser's sandbox that didn't compile (the train tool's build). Two of the five are code that only a browser build
+compiles. Every program here that ships for a browser has since been checked from the final sources.
+
+**137 tests hold these fixes.** 95 of them fail on main's own code, at the line they were written for: 50 of presses and
+pages in the core, 18 of the app's window, 13 of the flash check, ten of stills whose GPU work failed, three of 3D
+frames and one of a limp ragdoll. The other 42 ask code that main doesn't have, such as when a page needs its next
+frame, or hold what main does right. Each of those was seen failing on a planted mistake, or on this change's own code
+before its last repair.
+
+
+**Presses against the picture itself.** 6,264 presses on 420 made-up pages were held against the picture in the panel.
+Each reached what was drawn under the pointer, or nothing where nothing was drawn. The pages are flat and 3D, in panels
+of another shape, seen nearer, aside and turned, and moved by shots, choices and switches. Some were dragged first, and
+some have a camera that moves by itself. On main's newest code 2,503 of 3,420 such presses miss, without any drag. Of
+1,858 presses on solids in 120 random scenes each reached the solid that an `eval` draws there.
+
+**The app's window against the core's pictures.** 142 pages that move and 195 pages in another look were opened in the
+app's own window, and each frame was compared at five moments with the picture the core makes of that moment. The app
+draws 138 of them itself, and 137 of these are the same to the last pixel at every moment. The other one is a hand-
+drawn page whose film is over. Its lines rest in the drawing they ended with, by design, and the core's picture of a
+later moment shows the next drawing. 148 flat pages keep the core's picture, because the app can't draw them itself.
+38 are scenes, to which the comparison doesn't apply, and 13 are refused in that look. Three chart pages had differed,
+each at the end of its timeline: the window stopped one tick earlier, so a race that runs to 2001 stood at 2000. That
+was this change's own fault, was never pushed, and is mended.
+
+
+**The flash check on every film here.** 244 documents with a timeline were checked: 201 pass, 34 read `BLOCKED` with
+the cause, and none fails. Nine gave no answer within 150 seconds in a debug build. Six of these are one-minute films,
+and they pass in a release build.
+
+**Flat films beside main's own answer.** The first eight seconds of 127 flat films were checked by both programs. 87
+get the same answer. 16 pages that hold still under reduced motion failed on main as if each frame came from a new
+seed, and pass here. The other 24 can't be drawn as they stand in the sample: 20 name a color or a picture that their
+suite brings along, and four have a program that is refused. Main draws them as blank frames and passes them. Here
+they read `BLOCKED` with the cause.
+
+**What the flash check costs.** It draws every frame twice, as made and under reduced motion, and a 3D film's frames
+whole. A one-minute film at 60 frames a second is 7,200 frames. In a release build that takes 7 seconds for one
+sliding box, 39 for the gallery's breakout (20 items) and 55 for a page of 22 items at 3456 × 2234, with the Mac under
+a load of 17 to 20. With five times that load it took up to two and a half times as long. On a flat page that a
+program moves, a frame costs up to twice what it did, because that program now runs in the check. The core has 60
+seconds for a call. A film that needs more reads `BLOCKED` with `canvas_unavailable`, never `PASS`. The gallery's
+`energy-book`, 28 seconds with 189 items, does, and on a Mac that busy so would the last two of these.
+
+**What a drag over a big board costs.** Each move is held against the page as its choices, switches and channels stand
+now. On a board of 2,000 cards a move takes the core 24 ms, where it took 17 before the last fixes, and on one of 300
+cards 3.5.
+
+**What a board at rest costs.** 10,000 cards take the core 1.4 to 1.6 seconds to show and 1.2 to 1.4 to show again.
+Main takes 1.5 to 1.6 for each. A press on the board takes 1.1 to 1.3 seconds, and 1.6 on main (all in debug builds).
+
+
 ## Found and not fixed
 
 Met on the way, and left as they are:
@@ -771,40 +904,76 @@ Met on the way, and left as they are:
 7. `deep_kinds` hands an agent an example of every kind: one item with the kind's defaults. 44 of the 100 are refused
    as they stand, on main alike, because a field the kind needs has no default, such as the two ends of a wall. What to
    put there is a choice about each kind.
-8. **With several documents in one hub, or a page shown again in another size or as a 3D scene, a press can land in
-   the wrong place, or nowhere.**
-   The app sends a press with its panel and its session, and all documents of a hub share the panel `main`. The core
-   hands it to the oldest document there. It reads the place with the camera and the size of the first page it was
-   shown. And a page is drawn from the panel's top left, while a press is read from its middle, so the two differ
-   unless the panel has the page's shape. All of it is so on main. Setting it right changes the app, the hub and the
-   core together, and 53 acceptance suites send presses, so it is a change of its own.
-9. **The app sends no key to a flat page**, on main alike: a key goes to the core only when a 3D scene is on the page.
-   So a flat game that reads keys can't be played in the app. A press on one works.
-10. **The app shows a flat page as a still picture**, on main alike: the page as it stands at your last input. Moving the
-    playhead doesn't change it, and only 3D scenes play there. A film, a web page and a playable page of it do play. The
-    design wants the app to move a page's parts at every frame, so this is a part of the app that isn't built yet.
-11. **The sprite sheet of a page whose picture needs a game's numbers is blank**, on main alike. A sheet is made before
+8. **The app sends no key to a flat page**, on main alike: a key goes to the core only when a 3D scene is on the page.
+   So a flat game that reads keys can't be played in the app. A press on one works. The app sends no hover either.
+9. **A camera's `fit` is never framed**, on main alike. The field asks the camera to frame an item. A page that gives it
+   alone is drawn as if there were nothing to frame. A scene that gives it beside an orbit's distance or a position
+   passes the check and then can't be drawn: a still and the app's panel say `out_of_range` and name the field. No issue
+   names it. #1613, which is open, brings a fit to a still.
+10. **A label that hangs on a point of a 3D scene is half as large in the app on a Retina screen** as in `deep_show`'s
+    picture and in an export, on main alike. Its sizes are in pixels of the screen (`overlay.frame@1`), and the app
+    counts the screen's own dots, two to a pixel there. By reading, outlines and leader lines are counted in the same
+    dots. The scene would have to know how many of them a pixel has.
+11. **An unknown field on a channel's key, a driver or a shot is taken without a word**, on main alike, where an unknown
+    field anywhere else is refused. A key that says `"ease": "hold"`, which should be `interp`, slides instead of
+    holding. None of the 519 documents tried has such a field.
+12. **The sprite sheet of a page whose picture needs a game's numbers is blank**, on main alike. A sheet is made before
     the export puts in the page's inputs, tables and recorded picks. Putting it after them changes what every sheet
     shows of a tour and of a film that waits, so it needs a look of its own. And the sheet of a solid that names a
     material is refused, `ref_unresolved`, as on main: a sheet takes the page's lights out, and in their absence the
     material would be black.
-12. On a page without materials, a long low shape, a wall more than four times as long as it is high, still throws
+13. On a page without materials, a long low shape, a wall more than four times as long as it is high, still throws
     only the part of its shadow that main draws. Its true size would blur the shadows of what stands beside it.
-13. **The flash check doesn't see a 3D scene**, on main alike. `film.flicker` draws a film's flat items alone, so a scene
-    whose sun goes on and off four times a second passes, and a flat page that strobes the same way fails. Drawing each
-    frame in 3D for the check, twice for every film, is work of its own.
 14. With materials under a flat camera, a shadow that falls on ground below height 0 is cut short, on main alike. The
     scene's own filter takes everything behind the shadow map's far side for lit.
-15. **A still that `deep-show` draws outside an export doesn't notice failed GPU work**, on main alike: the pictures kept as
-    evidence, a frame read back, the pixel check, probes and measures. Exports and `deep-gpu` do. It shows by reading the
-    code and wasn't seen. After such a failure the renderer has to be made anew as well, which is work of its own. In a
-    view, too, what a failed frame uploaded (glyphs, meshes, kept textures) isn't sent again before three frames in a row
+15. In a view, what a failed frame uploaded (glyphs, meshes, kept textures) isn't sent again before three frames in a row
     have failed, which is #1552's rule. And the `live` call of `deep-gpu`, which times frames for tests, still notes a
     frame's beginning after its layers are made, as the view did.
 16. **Main's `deep-gpu` made the GPU fault itself, twice**, on December 25 at 15:13 and 15:14 UTC, while suites ran on it:
     a shader read from address 0, then from address 128. The GPU was overloaded, and another session's program faulted in
     the same way in those minutes. This change's program ran the same suites and has no such entry in the system's
     reports. The cause isn't known. To provoke the fault would throw away the work of the other sessions on this Mac.
+17. **What a physics world moves stands still in the app's panel**, on main alike. The app's own scene view holds no
+    physics module, and the page comes to it without the world's baked motion. A page that asks for the module by name
+    says so in the panel instead. `deep_show`'s picture, an export and the web player show the motion.
+18. **Under Reduce Motion the lines of a hand-drawn page can still shift when you press it**, on main alike, if the app
+    can't play the page itself. The core draws its picture then, and nobody tells the core of the setting. Each press
+    shows another of the three drawings of a line, at most 0.6 of a pixel apart.
+19. **The app draws a flat page from its panel's top left**, on main alike. The design puts a page whose shape isn't the
+    panel's in the middle, with bars or more of the page on both sides ("Document envelope" in `docs/canvas-primitives.md`).
+    [0042](../docs/adr/0042-a-reading-lens-on-text-in-an-inset.md) has the rule the app follows. A press goes by the
+    picture either way. To centre the pages would move every page a person sees, so it is the owner's call.
+20. **A flat film seen straight on through a perspective camera shows its shots only in an export** (#142), on main
+    alike. Its picture and its pointer show the page as it lies. No document here is one.
+21. In the canvas core's own window, `deep-show screen`, the picture of the webcam you try your hands on is stretched
+    when the panel has another shape than the page, on main alike. The app doesn't draw that window.
+22. When you ask about a point of a 3D page that a flat camera sees nearer or aside, a vector drawing laid over the
+    scene is looked for where it was written, on main alike, not where it is drawn. So the question can name it, or one
+    of its parts, beside its place. No document here is one.
+23. **A jump to a row or a place that you press can stop short of it**, on main alike. The camera is held to what the page
+    draws as written, and a channel may have carried the row beyond that. The jump looks the row up at the clock's time,
+    not at the frame's, and so does a key that sends the camera somewhere.
+24. **A row of a chart drawn over a 3D scene can't be picked** while the scene's camera has an eye point, on main alike.
+25. **A question about words alone is refused** (`nothing_selected`), words over a 3D scene can't be chosen, and a
+    question about a page that plays reads it as it stands at rest, on main alike. The app sends no questions yet.
+26. **`deep_show`'s `view` refuses a 3D scene that names no camera** (`ref_unresolved`), on main alike, though its picture
+    and the app show it. And on a scene that only a flat camera sees, the region the core names as in view follows a
+    drag that the picture doesn't.
+27. A page whose timeline runs to and fro is drawn at every frame of the screen, also where nothing on it changes. The
+    evaluator says of every such page that it may change at once (#157), on main alike.
+28. A point control whose `on` is written wrongly, such as `{"set": "board"}`, is taken for one on a ground plane, on main
+    alike, and isn't refused.
+29. **An outlined box with round corners can show a small dark speck** where a corner's arc meets the straight side, on
+    main alike, in the app, in stills and in exports. It is four pixels wide and four to eight high. At two pixels a
+    unit, as on a Retina screen, 22 of 96 made-up boxes had one. The outside library that draws flat pages cuts them
+    into tiles of four pixels, and on a line that lies on a tile's edge it fills a part of the tile beside it. A repair
+    may move many approved pictures, so it is proposed as a task of its own.
+30. **An online match can end when a player comes back to a hidden tab** (#277), on main alike. The other player's copy
+    stops with `past_window`. There are two ways to it. A copy that was waiting for the other player when its tab was
+    hidden takes the whole absence for waiting time, thinks it has caught up and comes back at a step long gone by. And
+    a copy that did catch up comes back at the next step, which the other copy has left too far behind when the message
+    needs longer than about 90 ms. `277-redraft-4688` showed it four times out of four on this loaded Mac, once of them
+    on main's own programs. It is another part of the product, so it is proposed as a task of its own.
 
 ## Yours to decide
 
@@ -842,7 +1011,7 @@ Met on the way, and left as they are:
 
 ## Merging
 
-**Main moved by twenty-nine pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays
+**Main moved by sixty-two pull requests** after this change's base: #6295 (road traffic), #6270 (a bot that plays
 from the picture), #6282 (instant replay), #6288 (stacks of slabs), #6275 (the differences a reference shows), #6289
 (a camera leaves items out of its own picture), #6287 (finals go to the GPU a tile at a time), #6324 with #6285 inside
 it (groups of steps in a material, and a final's glass, patterns and brushed metal), #6315 (a sparse volume), #6312 (a
@@ -852,8 +1021,20 @@ race judged on the canvas), #6334 (the audit of the interface and of how agents 
 and ground), #6321 (a long game's frame costs one step), #6319 (a joint named twice), #6339 (a coat dims the glow
 under it), #6320 (a view turned over a moving camera), #6327 (fog covers what stands behind it), #6332 (the story
 kit), #6330 (roads, and ground cut to meet them), #6338 (a view's memory is counted at the size it draws), #6340 (a
-final of a cloud is held to live's own count of its light) and #6333 (what a camera holds draws in a depth of its
-own). They are merged in, the later ones in merges of their own:
+final of a cloud is held to live's own count of its light), #6333 (what a camera holds draws in a depth of its own),
+#6349 (a match's frames cross the relay as datagrams), #6344 (wings that lift and stall), #6299 (finals that stop a tile
+once it is clean, and 3D exports with blur and samples), #6248 (an importer that hangs is ended), #6265 (the geo kit's
+grid codes), #6342 (two to four players at one machine), #6337 (a look's ruled paper and pencil lines), #6267 (a web
+export names each effect its page doesn't draw), #6367 (checks that had gone red on main), #6329 (a car that knocks a
+person down), #6278 (vehicles ready for a game), #6341 (brushed glass that stretches light), #6354 (bounce light on a
+screen grid), #6360 (a team sport kit), #6322 (water's clean edges), #6336 (a web page that copies only the memory a step
+wrote), #6372 (test lanes), #6254 (planted programs for #1465), #6346 (panels that dent and latches that give) and #6348
+(particles on a web page), #6350 to #6353 (`frame_cost` times the frames a play draws), #6368 (a forwarded hub's time
+in `deep-hook`), #6370 (release checks on an older git), #6371 (a redraft of #2067's release tests), #6377 (two tests that
+wait for what they need), #6379 (a design proposal), #6384 (a poll in a test may pause where its deadline is named), #6387
+(ten minutes for each unit test), #6266 (a blind redraft of #1988's planted tests) and #6345 (a bike that balances by
+steering). They are merged in, the later ones in merges of their own, but the three before the last in one, the two
+before them in one, the seven before those in one, the ten before those in one, and the six before #6329 in one:
 
 | Merge | Main's files | Conflicts |
 |---|---:|---|
@@ -874,6 +1055,30 @@ own). They are merged in, the later ones in merges of their own:
 | #6330 | 85 | 24 in 19 |
 | #6338, #6340 | 33 | 1 in 1 |
 | #6333 | 138 | 22 in 18 |
+| #6349 | 44 | 10 in 6 |
+| #6344 | 71 | 14 in 13 |
+| #6299 | 298 | 48 in 30 |
+| #6248 | 4 | none |
+| #6265 | 9 | none |
+| #6342 | 84 | 19 in 10 |
+| #6337 | 50 | 16 in 9 |
+| #6267, #6367 | 16 | 2 in 1 |
+| #6329 | 82 | 9 in 8 |
+| #6278 | 247 | 19 in 14 |
+| #6341 | 29 | none |
+| #6354 | 41 | 2 in 2 |
+| #6360 | 135 | 6 in 5 |
+| #6322 | 31 | 2 in 2 |
+| #6336 | 52 | 5 in 3 |
+| #6372, #6254 | 17 | none |
+| #6346 | 89 | 6 in 5 |
+| #6348 | 12 | 2 in 1 |
+| #6350 to #6353 | 14 | 3 in 3 |
+| #6368 | 3 | 1 in 1 |
+| #6370, #6371 | 9 | none |
+| #6377, #6379 | 3 | 1 in 1 |
+| #6384, #6387, #6266 | 19 | none |
+| #6345 | 68 | 9 in 9 |
 
 Most were both sides adding to one list or one struct. Four calls no longer fitted, which git can't see: three in
 main's new code, to a function this change had renamed or removed, and one in a file only this change has, to a
@@ -918,6 +1123,69 @@ change shares the checked form, or the document the live session holds, and copi
 what it shows. After this merge all 2,008 lines of code that main had added were looked up in the merged tree: 29 are
 written otherwise there, each for a reason, and none of the lines main had taken out is left.
 
+**#6299 and this change had both found that a film stopped when a channel turned a camera that a keyed shot had posed.**
+Main's fix remembers the one camera the shot posed. This change poses every camera a page draws through, one in each
+view of a page among them, and remembers all of them. Its rule was taken, and main's tests of its own fix stay as they
+are. An export drew a 3D film's blur and samples in neither tree before; main's way is taken as it is, and the flash
+check draws a 3D film the way the app does, without either.
+
+**#6342 seats local players, and this change gives each page its own place in the panel.** Main keeps the seats with the
+panel. Here they belong to the page, as its camera and focus do, so a controller plays the page that is in front and no
+other page's piece takes its seats. A page that goes behind lets go of the buttons and sticks it held. Main had moved
+the bots' turns into a file of their own (`play/seated.rs`). It's kept, written with the shorter helpers of this change.
+
+**#6337 draws a look's pencil lines and its ruled paper in one last step, which every way of drawing a page has to take.**
+Main put that step into each of its own paths. Three of them are one here, so it stands in that one, and a page the app
+plays by itself takes it too: its lines are drawn by hand, it lies on its paper, and the lines wobble while the page
+plays and rest with it. One fault of the new paper came to light and is mended here. The hub gave it to the lowest layer
+of the whole panel, and every session's page shares one panel in the hub, so only the first page had any. A second
+notebook page lay on nothing in the app. Now the lowest layer of each page carries its own, and a page you drag takes its
+rules along.
+
+**#6267 and #6367** brought two spots, both in the list of an export's planted faults, which this change had written
+shorter. Git also kept both versions of one line in `packages/pi/test/tool-replies.test.ts`, mended by #6367 and by this
+change in two ways; main's stands.
+
+**#6278 reached main with its job tools still to be built.** Its own text says so. The check that ships with
+`asset.game` therefore lacked that pull request's own fixes for hulls: a car with its wheels merged into its body ended in
+a trap, and five of the seven tests of `6272` that ask the shipped module failed on main. The checker, the fit job's module and the
+train job's tool are built here from the sources they ship with.
+
+**#6329 lets a hinge turn toward a pose**, and its motor then stands beside the hinge and not in it. Main asks for that
+in the hinge's own lines. This change sets a hinge's and a slider's motor in one place, so it's asked there. The other
+conflicts were a list of names this change keeps elsewhere, an import, and files that a script writes.
+
+**#6278 hands a world the meshes of stored files wherever one is stepped, and keeps a file it has read.** Both had to
+meet this change's one way of drawing what a document plays. Every place here that steps a world was read again: each
+passes the files on. A part's color was asked in two ways, by main from the kept file and here for a page whose colors
+play, and both are asked now.
+
+**#6360 brings a bot that plays one side of a team sport.** It takes its seat as the other bots do here, and asks for its
+play form and its legal moves with their words. **#6336 keeps a world's state as pages of memory instead of text**, and
+this change had folded the two places that start a world from such a state. Main's is taken, in the folded place.
+
+**#6346 lets a car's panels dent and its latches give.** Five spots met this change's shorter forms. The planted mistakes
+of the physics runner have one table here, so main's two new ones stand in it. An input that doesn't fit what it aims at
+is refused in one place, so the new `repair` input is refused there. A skin is drawn in one place, so a dent is too. The
+solids of dents and of water are built from the same default as the others here. Three files had grown past their size
+ceilings in main's merges. They are back at them.
+
+**#6348 draws a web page's particles.** It asks each frame for the document as its writer wrote it, beside the one with
+the played values. This change had folded the two calls that build a frame's particles, and the folded one takes both.
+
+**#6350 to #6353 make `frame_cost` time the frames a document's play draws**, its worlds and rewinds among them. They
+build each frame from the document's own steps. This change had folded the functions they call, and the folded ones
+serve. One thing was missing: a timed 3D frame left arranged items where they were written, so it now arranges them once
+before the play, as an export does. **#6368** made the hook's one large file four lines longer, and its ceiling follows.
+
+**#6345 adds a bike that balances by steering.** Its five planted mistakes stand in the one table this change keeps for a
+vehicle's, and its part of a checkpoint is framed by the helper the other parts use. It also brought the job tools of
+#6278 built anew, and they pass the tests they had failed. The three that carry the physics are built once more here,
+from the joined sources.
+
+**One test that came with #6278 doesn't compile on main.** It takes a scene apart, and since #4949 a scene can't be
+taken apart, so `cargo test -p deep-canvas-scene3d` stops there. It reads the scene here instead and asks the same.
+
 **Seven things of main's own are put right.** #6332 changed the logic module and left the published schedule and the
 canvas skill's page at the set of modules before it (`67f8175017`). Two tests of `box_and_menus` wrote into one folder
 and failed when they ran side by side (`de9964250b`). One line of #6332 calls a helper this change had simplified in a
@@ -929,19 +1197,25 @@ player and landed without the rebuilt one, so main's own check of the player is 
 picture could not change. `a_field_no_op_sets_is_put_back_by_a_delete_and_a_create` used a field that an operation
 sets now. Each takes another value and holds its behavior again.
 
-**The web player.** This change carries the three sets built from it. Twelve of the pull requests open now carry
-rebuilt ones too: #6131, #6278, #6281, #6299, #6322, #6336, #6337, #6342, #6343, #6344, #6345 and #6346. Every two of
-them conflict in the five files that build writes. Whichever lands second runs `node scripts/player-merge.mjs`, which
+**The web player.** This change carries the three sets built from it. Eight of the pull requests open now carry
+rebuilt ones too: #6131, #6281, #6343, #6355, #6358, #6366, #6375 and #6376. Every two of them conflict in the five files that build writes. Whichever lands second runs `node scripts/player-merge.mjs`, which
 merges main in and settles those files, and then builds the player again.
 
-**The 41 other pull requests open on December 25 at 16:06 UTC**, each tried against this change in memory. 12 conflict
-with main already. Of the other 29, 13 merge clean and 16 conflict, in 132 places: 10 are in ceiling lists and 25 in
-the web player's files. The most are in #6299 (30), #6278 (20) and #6281 (19), then one to fourteen each.
+**The 39 other pull requests open on December 26 at 16:21 UTC**, each tried against this change in memory. 14 conflict
+with main already. Of the other 25, ten merge clean and 15 conflict, in 46 places over 34 files. The most are in #6358
+(13) and #6388 (6), then one to four each.
 
-So merging this one first costs those sixteen a merge of main. Its decision record is number 0155, which #6281, #6337,
-#6342, #6343 and #6346 use too. Whichever lands later takes a new number. Letting them go first costs this one a
-merge, a new web player and a test run as they land. That has been seventeen merges so far, for twenty-nine pull
+So merging this one first costs those fifteen a merge of main. One of its decision records is number 0155, which #6343
+uses too, and another is 0166, which #6281 and #6366 use. Whichever lands later takes a new number.
+
+Letting them go first costs this one a
+merge, a new web player and a test run as they land. That has been twenty-seven merges so far, for sixty-two pull
 requests.
+
+**One of them decides anew where a page ends.** #6369 makes the web player stop one tick before the end of every piece,
+so that a clip which ends there keeps its last picture (#6220). The app's flat pages do that too, but only when a clip
+does end there. Otherwise they show the end itself, as the core's picture does. So with #6369 as it stands, a race that
+runs to 2001 would end on 2001 in the app and on 2000 in an exported web page.
 
 The retired test files are a commit of their own, the first, because merging it is what approves their removal (#3850).
 
@@ -957,6 +1231,68 @@ shadow's edge. A second job, told only what each repair is for, compared the pic
 difference to its cause, and wrote it into the folder's README.
 
 ## Checked again, with all of main in it
+
+**With flat pages that play, presses that land and main up to `9ffc117ffb` merged in** (`300a9082dd`), on December 25 and 26:
+
+- **The new tests.** 137 tests hold the four fixes and what came up beside them. 95 of them fail on main's
+  own code at the line they were written for. The others ask code that main doesn't have, such as when a page needs its
+  next frame. Each of those was seen failing on this change's own code before a repair, or fails on a planted mistake.
+- **Rust tests.** 569 test programs ran on this code: 4,418 tests pass and 53 don't. 46 of the 53 had failed in the run before it, and
+  each was traced then: to main's own code, or to a test that gives no verdict on this Mac, such as a stopwatch under
+  load, a picture recorded on another chip or a file that nobody keeps. Two more fail on main's own code as well:
+  `deep-lottie` expects the accent color its test look had before #1593. The last five refuse a million nested signs in
+  under one millisecond where 50 are allowed, but give no verdict while the machine is loaded. The run before had also
+  found two faults of this change, in four tests: the look's fonts and a sun's map laid too wide. They are mended.
+- **Acceptance suites.** With main at `b3aa8e541e` merged in, 236 suites were asked beside main's own programs: 88 pass whole and
+  134 fail only where main's programs fail. The other 14 were looked into one by one: a race, a budget under load, three
+  that needed the new web player and pass with it, a draft that a later one replaced, and eight more of those kinds.
+  Since then 151 suites were asked again, the last of them on the final code: 1,388 tests pass. 69 suites pass whole, 60
+  fail only where main's programs fail, and 22 had something else:
+  - seven are stopwatches that give no verdict on a loaded Mac: `157`, `1637`, `169`, `277`, `463-redraft-4688`,
+    `5876-redraft-13e84bf5` and `-68ba2782`;
+  - seven pass once they have what they lacked, a git checkout, a planted program or the machine to themselves: `502`,
+    `1217`, `1498-redraft-5593a`, `3222`, `6269`, `6272` and `6298`. One test of `3222` hangs, on main too: its harness
+    stops the hub while one of the test's own calls is still in line;
+  - three need Docker or a package that isn't on this Mac: `1783`, `5986-redraft-laps` and `6007`;
+  - one wants a built copy of an older commit: `2306`;
+  - three fail for a reason that is main's own: `2717` (#933), `5993`, whose approved picture main's renderer no longer
+    draws, and `5876-redraft-3c548282`, since main raised its step ceiling;
+  - `549/ac2-join-only` is a first draft that later ones replaced.
+  The one test of `277-redraft-4688` fails on main's programs too. It led to a fault of main that is listed below.
+- **The app's own window.** It was recorded while it ran, optimized, on main's code and on this: the film and the pictures in the pull request.
+  142 pages that move and 195 pages in another look were opened in it, and each frame was held against the core's own
+  picture of that moment. Of the 138 that the app draws itself, 137 are the same to the last pixel. The other one is a
+  hand-drawn page whose film is over: its lines rest, by design.
+- **It answers as main does, but for what it set out to change.** 519 documents were asked of
+  main's newest program and of this one. 273 are refused, the same ones on both sides. Of the other 246 main leaves 99
+  without a picture, and each of them has one here. 122 have main's to the last byte, eleven draw something else on
+  purpose, 14 stored 3D scenes hold the same content in another order of fields, and none is lost.
+  Main's own scene of a person knocked down by a car (#5994) is the same picture to the last byte in a still, an `eval`
+  and an export.
+- **The web player.** All three sets are built from this code (`862d42371d`), and main's checks of its shaders and of its
+  merge script pass. In Chrome each set was put beside main's newest one on all 523 documents. The small and the middle
+  set draw every one exactly as main's. The full one draws 508 exactly. The other 15 are pages that this change draws
+  otherwise on purpose, the same ones as on December 25: a sheet that a program lowers, two machine figures, three
+  houses, two gardens, a crane, a park and five more scenes. Six made-up pages with a choice, a switch or a
+  shot show in the new sets what main's leave out. The sets load in the same time and are 0.3 to 0.7% larger, packed:
+  2,993,327, 6,269,725 and 10,008,063 bytes against 2,971,285, 6,249,761 and 9,961,587.
+- **Lint.** Clippy finds nothing in the 30 crates that changed since, tests included. `repo-rules.mjs` passes, and so do
+  `tsc` over the whole repository, the ratchets, the format of every changed Rust file and the check of the app for
+  Windows. Of the lint lane's 47 checks that only read, 43 pass. The other four are red on main itself: `loads-lint`
+  (#284), `known-failures-check` (#2706), the taste lane's 18 records, and `doc-ceilings` since #6345 made a section of
+  `docs/canvas-primitives.md` too long. Of the six that compile, `kit-ledger`, `canvas-skill`, `relay-kit`,
+  `train-tool` and `quiet-check` pass, the last one on 164 pages of the app held against main's own. `canvas-lint` has eleven
+  findings, all on main's own lines: five in `memo.rs`, five in `wheels.rs`, one in `fixtures.rs`. It had six more, for
+  one small function of this change that was called `size_of`, like Rust's own. That has another name now
+  (`d5d3bb7b30`). It and the layout of one test's line (`57e4377fd2`) are all that came after the tests above. The
+  crate's 452 tests pass on them, and the train job's tool built from them is the same, byte for byte.
+- **Five readers** went over the fixes, each without having seen them made, and named 69 things the tests had
+  passed. Each was checked. Those that held are mended, with tests, or named under "Found and not fixed". An acceptance suite, `6302`, found one
+  more: the axis markers beside a turned view stood where a moving camera had them at another moment. Two blind drafts
+  of #900's picture test found that this change had moved pages whose camera jumps to a place. Looking at a page in each
+  theme and in dark mode found the grounds. And the last long run of the Rust tests found two: a sun's map laid too wide
+  for a flat view of a large place, which was never pushed, and the look's fonts, which had been.
+- **Outside the repository's slots**, as the owner allowed: 157 builds and test runs since December 25, 12 hours and 9 minutes in all, one build at a time.
 
 **With main's four newest pull requests merged in as well** (#6330, #6338, #6340 and #6333), on December 25, up to
 `949c31acb8`. The repair on failed GPU work came after that; what was asked again for it stands at the end of the
