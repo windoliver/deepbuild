@@ -1,6 +1,11 @@
+use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::module::{FLARE_PASS, LOCAL_TONE_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::device::Device;
+use deep_gpu::encode::Job;
 
 use crate::passes::geometry_pass;
+use crate::targets::lens;
 use crate::{crop_px, Clock, Profiler, Renderer, GEOMETRY_PASS};
 
 impl Renderer {
@@ -15,24 +20,19 @@ impl Renderer {
             Some(c) => c,
             None => &mut untimed,
         };
-        for run in std::mem::take(&mut self.cull_runs) {
-            run.record(encoder);
-        }
-        if let Some(job) = self.occlusion_job() {
-            job(encoder);
+        let culls = [self.cull_job(), self.occlusion_job()];
+        for (_, job) in culls.into_iter().flatten() {
+            job(clock, encoder);
         }
         let hidden = self.hidden_frame(device);
         if self.targets.is_none() {
             return;
         }
         for (_, job) in self.cascade_jobs() {
-            job(encoder);
+            job(clock, encoder);
         }
         if let Some(ao) = self.ao_frame() {
-            match self.rays.on {
-                true => ao.record(clock, encoder),
-                false => ao.record(&mut None::<Profiler>, encoder),
-            }
+            ao.record(clock, encoder);
         }
         if let Some((_, fog)) = self.froxel_job(device) {
             fog(clock, encoder);
@@ -85,6 +85,23 @@ impl Renderer {
         if let Some(held) = self.held_frame(device) {
             held.record(encoder, repainted, &None);
         }
+    }
+
+    pub fn jobs_around_operators(
+        &mut self,
+        device: &Device,
+        scene: &Scene,
+        look: &Look3,
+        slot: &wgpu::TextureView,
+    ) -> [Vec<Job>; 2] {
+        self.stage_window(device, scene);
+        self.core.lens.open.clone_from(&look.lens);
+        let mut before = lens::jobs(self, device, slot, scene.size, None, None);
+        let reads_operators =
+            |name: &str| [FLARE_PASS, LOCAL_TONE_PASS, OUTPUT_PASS].contains(&name);
+        let at = before.iter().position(|(name, _)| reads_operators(name));
+        let after = before.split_off(at.unwrap_or(before.len()));
+        [before, after].map(|jobs| jobs.into_iter().map(|(_, job)| job).collect())
     }
 
     pub fn hold_air(&mut self, device: &Device) {

@@ -149,8 +149,9 @@ use crate::forward_draw::{clear_air, pierced, LOBES, PLAIN, ROWS};
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices, vertices_packed};
 use crate::mesh::{Mesh, MESHES};
+use crate::module::{compute_writes, Clocked};
 pub use crate::module::{
-    draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Clock, Counts, HdrFrame, Module3,
+    draw_offscreen, draw_offscreen_texture, read_passes, timed, AfterFrame, Clock, Counts, HdrFrame, Module3,
     PostFrame, Profiler, Shared, LIGHT,
 };
 pub use crate::op::{answers_light, reads_backdrop};
@@ -3985,7 +3986,7 @@ impl Renderer {
 
     /// The camera's occlusion step this frame (#1637): its occluders' depth, the pyramid built
     /// from it, and each list's test; `None` when no list is culled by occlusion.
-    fn occlusion_job(&mut self) -> Option<Job> {
+    fn occlusion_job(&mut self) -> Option<(String, Clocked)> {
         let tests = std::mem::take(&mut self.occlude_runs);
         let occluders = std::mem::take(&mut self.occluders);
         if tests.is_empty() {
@@ -3994,21 +3995,28 @@ impl Renderer {
         let pyramid = self.pyramid.clone()?;
         let pipelines = self.rows.as_ref()?.prepass.clone();
         let frame = self.frame_bind.clone();
-        let profiler = self.profiler.clone();
         let previous = self.planted.pyramid_from_previous_frame;
         self.counts.pyramid = true;
-        Some(Box::new(move |encoder| {
+        let job: Clocked = Box::new(move |clock, encoder| {
+            let test = |clock: &mut dyn Clock, encoder: &mut wgpu::CommandEncoder| {
+                clock.timed(CULL_PASS, encoder, &mut |encoder, writes| {
+                    let writes = compute_writes(writes);
+                    for (k, t) in tests.iter().enumerate() {
+                        let part =
+                            deep_gpu::structural::spanned(writes.as_ref(), k, tests.len() - 1);
+                        t.record(encoder, &pyramid, part);
+                    }
+                });
+            };
             // Every clear before the timed passes: on Metal a pass's timestamps read 0 right after one.
             for t in &tests {
                 t.clear(encoder);
             }
             // The planted program tests against what the pyramid holds from the frame before.
             if previous {
-                for t in &tests {
-                    t.record(encoder, &pyramid);
-                }
+                test(clock, encoder);
             }
-            timed(&profiler, OCCLUDER_PASS, encoder, |encoder, timestamps| {
+            clock.timed(OCCLUDER_PASS, encoder, &mut |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(OCCLUDER_PASS),
                     color_attachments: &[],
@@ -4034,21 +4042,27 @@ impl Renderer {
                     pass.draw_indexed_indirect(args, 0);
                 }
             });
-            match &profiler {
-                Some(p) => {
-                    let p = lock(p);
-                    let q = p.begin_pass_query(cull::PYRAMID_PASS, encoder);
-                    pyramid.record(encoder, q.compute_pass_timestamp_writes());
-                    p.end_query(encoder, q);
-                }
-                None => pyramid.record(encoder, None),
-            }
+            clock.timed(cull::PYRAMID_PASS, encoder, &mut |encoder, writes| {
+                pyramid.record(encoder, compute_writes(writes));
+            });
             if !previous {
-                for t in &tests {
-                    t.record(encoder, &pyramid);
-                }
+                test(clock, encoder);
             }
-        }))
+        });
+        Some((cull::PYRAMID_PASS.into(), job))
+    }
+
+    fn cull_job(&mut self) -> Option<(String, Clocked)> {
+        let runs = std::mem::take(&mut self.cull_runs);
+        if runs.is_empty() {
+            return None;
+        }
+        let job: Clocked = Box::new(move |clock, encoder| {
+            clock.timed(CULL_PASS, encoder, &mut |encoder, writes| {
+                cull::Run::record_all(&runs, encoder, compute_writes(writes));
+            });
+        });
+        Some((CULL_PASS.into(), job))
     }
 
     /// The frame's uniforms, outlines and shadow, and its atlas pages.
@@ -5873,7 +5887,7 @@ impl Renderer {
         only: Option<&BTreeSet<String>>,
         cull_view: Option<usize>,
         tile: Option<([u32; 3], wgpu::RenderPipeline)>,
-    ) -> (Job, u32) {
+    ) -> (Clocked, u32) {
         // A cull's list holds no owners, so a caster set picks its elements from the instances;
         // a local map has no cull of its own and draws all it holds.
         let culled = cull_view.filter(|_| only.is_none());
@@ -5883,10 +5897,9 @@ impl Renderer {
         let row_pipeline = self.rows.as_ref().map(|r| r.shadow.clone());
         let pipeline = self.shadow.pipeline[local].clone();
         let mask_pipeline = self.shadow.mask[local].clone();
-        let profiler = self.profiler.clone();
         let count = (draws.len() + rows.len()) as u32;
-        let job: Job = Box::new(move |encoder| {
-            timed(&profiler, &label, encoder, |encoder, timestamp_writes| {
+        let job: Clocked = Box::new(move |clock, encoder| {
+            clock.timed(&label, encoder, &mut |encoder, timestamp_writes| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(&label),
                     color_attachments: &[],
@@ -5954,7 +5967,9 @@ impl Renderer {
         after: Option<&mut dyn After>,
     ) -> Vec<(String, Job)> {
         let shadow = match post.as_deref() {
-            Some(p) if p.shadows() => self.shadow_job(device),
+            Some(p) if p.shadows() => self
+                .shadow_job(device)
+                .map(|job| self.profiled((SHADOW_PASS.into(), job))),
             _ => {
                 // A frame no post module reads the key light's map in lets go of it.
                 self.shadow.view = None;
@@ -5963,6 +5978,7 @@ impl Renderer {
             }
         };
         let cascades = self.cascade_jobs();
+        let cascades: Vec<_> = cascades.into_iter().map(|j| self.profiled(j)).collect();
         // #290: the hidden views; the planted hidden_view_after_status draws them last.
         let (hidden_last, hidden) = match self.hidden_frame(device) {
             h if self.planted.hidden.after_status => (h, None),
@@ -6211,30 +6227,11 @@ impl Renderer {
         });
         let mut jobs: Vec<(String, Job)> = Vec::new();
         // The stale views' culls, before anything draws from their counts (#484).
-        if !self.cull_runs.is_empty() {
-            let runs = std::mem::take(&mut self.cull_runs);
-            let profiler = self.profiler.clone();
-            jobs.push((
-                CULL_PASS.into(),
-                Box::new(move |encoder| match &profiler {
-                    Some(p) => {
-                        let p = lock(p);
-                        let q = p.begin_pass_query(CULL_PASS, encoder);
-                        cull::Run::record_all(&runs, encoder, q.compute_pass_timestamp_writes());
-                        p.end_query(encoder, q);
-                    }
-                    None => cull::Run::record_all(&runs, encoder, None),
-                }),
-            ));
-        }
+        jobs.extend(self.cull_job().map(|j| self.profiled(j)));
         // #1637: the camera's occluders, its pyramid and the occlusion tests, before anything draws
         // from the lists they keep.
-        if let Some(job) = self.occlusion_job() {
-            jobs.push((cull::PYRAMID_PASS.into(), job));
-        }
-        if let Some(s) = shadow {
-            jobs.push((SHADOW_PASS.into(), s));
-        }
+        jobs.extend(self.occlusion_job().map(|j| self.profiled(j)));
+        jobs.extend(shadow);
         jobs.extend(cascades);
         let ao_frame = self.ao_frame();
         self.skinning_per_pass(ao_frame.is_some());

@@ -14,7 +14,7 @@ use deep_canvas_scene3d::scene::{Labels, Refused};
 use deep_gpu::alloc::outside;
 use deep_gpu::device::Device;
 use deep_gpu::meter::Rung;
-use deep_scene3d_render::history::{Window, RESOLVE_PASS};
+use deep_scene3d_render::history::{Frame, Window, RESOLVE_PASS};
 use deep_scene3d_render::surface::{scaled, Surface, LABEL_PASS, OUTLINE_PASS};
 
 use super::{Content, Drawing, Kit, Timer, View};
@@ -229,7 +229,9 @@ impl View {
             f64::from(self.size[0]) / f64::from(internal[0]),
             f64::from(self.size[1]) / f64::from(internal[1]),
         ];
+        let every_pass = self.records_every_pass();
         for (i, e) in render.iter().enumerate() {
+            let last = i + 1 == render.len();
             let at = live.grid.at(e.k);
             if let Content::Scene(frames) = &mut self.frames {
                 frames.at(at, self.size, &drawing.offsets, labels)?;
@@ -239,18 +241,34 @@ impl View {
             let window = live.window.as_mut().expect("made above");
             let layer = window.target(e.layer).clone();
             // Every frame but the last goes on its own, before the next one's uniforms are written.
-            let mut own = (i + 1 < render.len())
+            let mut own = (!last)
                 .then(|| outside(|| device.device.create_command_encoder(&Default::default())));
             let enc = own.as_mut().unwrap_or(&mut *encoder);
-            if !self.record_frame(
-                device, kit, look, at, drawing, internal, enc, timer, session,
-            ) {
+            if every_pass {
+                self.renderer.frame_history.window = live.window.take();
+                self.renderer.frame_history.frame = Some(Frame {
+                    layer: e.layer,
+                    layers,
+                    step: e.k,
+                    jitter: j,
+                    resolve: last.then(|| (live.look.clone(), resolve.to_vec())),
+                });
+            }
+            let drew = self.record_frame(
+                device, kit, look, at, drawing, internal, enc, timer, session, &slot_view,
+            );
+            if every_pass {
+                live.window = self.renderer.frame_history.window.take();
+            }
+            if !drew {
                 return Ok(true);
             }
-            let o = timer.start(OUTPUT_PASS, session);
-            self.renderer.record_output(enc, &layer, timer.writes(o));
-            timer.end(o);
-            if let Content::Scene(frames) = &self.frames {
+            if let (false, Some(window), Content::Scene(frames)) =
+                (every_pass, live.window.as_mut(), &self.frames)
+            {
+                let o = timer.start(OUTPUT_PASS, session);
+                self.renderer.record_output(enc, &layer, timer.writes(o));
+                timer.end(o);
                 window.store(&self.renderer, frames.scene(), j, e.layer, enc);
             }
             if let Some(own) = own {
@@ -258,7 +276,7 @@ impl View {
             }
         }
         let prepared = match (&self.frames, live.window.as_mut()) {
-            (Content::Scene(frames), Some(window)) => window.prepare(
+            (Content::Scene(frames), Some(window)) if !every_pass => window.prepare(
                 device,
                 &kit.history,
                 &self.renderer,
@@ -272,7 +290,8 @@ impl View {
         let lines = [
             (OUTLINE_PASS, self.renderer.outline_draw(false)),
             (LABEL_PASS, self.renderer.label_draw()),
-        ];
+        ]
+        .map(|(name, draw)| (name, draw.filter(|_| !every_pass)));
         if let Some(r) = &prepared {
             let i = timer.start(RESOLVE_PASS, session);
             let lines_follow = lines.iter().any(|(_, draw)| draw.is_some());

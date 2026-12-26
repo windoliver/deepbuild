@@ -13,7 +13,7 @@
   "crates/deep-gpu-layer/src/effects.rs": 41,
   "crates/deep-gpu-layer/src/effects.wgsl": 5,
   "crates/deep-gpu-layer/src/effects/check_operator.rs": 17,
-  "crates/deep-gpu-layer/src/envelope.rs": 79,
+  "crates/deep-gpu-layer/src/envelope.rs": 77,
   "crates/deep-gpu-layer/src/envelope/opens.rs": 4,
   "crates/deep-gpu-layer/src/faults.rs": 13,
   "crates/deep-gpu-layer/src/fed.rs": 51,

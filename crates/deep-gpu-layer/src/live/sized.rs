@@ -2,13 +2,13 @@ use deep_canvas::cost::Sizes;
 use deep_canvas::document::{check_sized, CheckResult, Packs};
 use deep_canvas_scene3d::scene::Scene;
 use deep_scene3d_render::held::{self, Held};
-use deep_scene3d_render::Renderer;
 use serde_json::Value;
 
 use super::sealed;
+use crate::flat::CallLook;
 
-pub(super) fn checked(doc: &Value) -> CheckResult {
-    let unrecorded = Renderer::RECORDED_WITH_GEOMETRY.unrecorded();
+pub(super) fn check(doc: &Value, look: &CallLook) -> CheckResult {
+    let unrecorded = look.recorded.unrecorded();
     let sizes = Sizes {
         unrecorded,
         ..Sizes::new()
@@ -16,6 +16,6 @@ pub(super) fn checked(doc: &Value) -> CheckResult {
     check_sized(doc, sealed(), &Packs::default(), &sizes)
 }
 
-pub(super) fn held(scene: &Scene) -> Held {
-    held::recorded(scene, Renderer::RECORDED_WITH_GEOMETRY)
+pub(super) fn held(scene: &Scene, look: &CallLook) -> Held {
+    held::recorded(scene, look.recorded)
 }

@@ -377,12 +377,17 @@ impl Ladder {
 
 /// A frame's GPU time: the length of the union of its passes' intervals.
 pub fn covered(intervals: &[[f64; 2]]) -> f64 {
-    // A copy sorted by start, on the stack: a frame has far fewer than 64 passes.
     let mut total = 0.0;
-    let mut sorted = [[0.0f64; 2]; MAX_PASSES];
-    let n = intervals.len().min(sorted.len());
-    sorted[..n].copy_from_slice(&intervals[..n]);
-    let s = &mut sorted[..n];
+    let mut few = [[0.0f64; 2]; MAX_PASSES];
+    let mut many = Vec::new();
+    let s = match few.get_mut(..intervals.len()) {
+        Some(s) => s,
+        None => {
+            many.resize(intervals.len(), [0.0; 2]);
+            &mut many[..]
+        }
+    };
+    s.copy_from_slice(intervals);
     // Unstable: the stable sort allocates.
     s.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
     let (mut start, mut end) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -807,6 +812,14 @@ mod tests {
         let mut c = [0.0; 3];
         charges(&iv, &mut c);
         assert_eq!(c, [2.0, 1.0, 0.5]);
+    }
+
+    #[test]
+    fn a_frame_of_more_passes_than_its_timer_holds_counts_every_one() {
+        let apart: Vec<[f64; 2]> = (0..MAX_PASSES + 6)
+            .map(|k| [2.0 * k as f64, 2.0 * k as f64 + 1.0])
+            .collect();
+        assert_eq!(covered(&apart), apart.len() as f64);
     }
 
     #[test]

@@ -7,6 +7,7 @@
 //! frames into the slot (#173, `history`). What the view allocates is counted at the sizes the
 //! device reports. Once warm, a frame allocates nothing on the core's side.
 
+mod every_pass;
 mod history;
 
 pub use history::Live;
@@ -234,7 +235,7 @@ impl Mark {
 /// frame; with no timestamps, each pass's CPU encode time.
 pub struct Timer {
     query: Option<(Stamps, f64)>,
-    pub marks: [Mark; MAX_PASSES],
+    pub marks: Vec<Mark>,
     pub n: usize,
     origin: Instant,
     resolved_in_frame: bool,
@@ -248,7 +249,7 @@ impl Timer {
         });
         Timer {
             query,
-            marks: std::array::from_fn(|_| Mark::default()),
+            marks: vec![Mark::default(); MAX_PASSES],
             n: 0,
             origin: Instant::now(),
             resolved_in_frame: false,
@@ -691,7 +692,8 @@ impl View {
             let frames = Frames::new(doc, &n.look, labels).map_err(refused)?;
             // #3016: a look draws the view's scene from what the view's renderer lends it.
             let mut renderer = Renderer::new(device, planted);
-            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
+            renderer.recorded = self.renderer.recorded;
+            renderer.profiler = self.renderer.profiler.clone();
             renderer.lent = true;
             looks.insert(
                 name.clone(),
@@ -1213,9 +1215,12 @@ impl View {
         target: &wgpu::TextureView,
     ) -> bool {
         if !self.record_frame(
-            device, kit, look, t, drawing, internal, encoder, timer, session,
+            device, kit, look, t, drawing, internal, encoder, timer, session, target,
         ) {
             return false;
+        }
+        if self.records_every_pass() {
+            return true;
         }
         let i = timer.start(OUTPUT_PASS, session);
         match self.renderer.low_view(device) {
@@ -1274,9 +1279,11 @@ impl View {
         encoder: &mut wgpu::CommandEncoder,
         timer: &mut Timer,
         session: usize,
+        target: &wgpu::TextureView,
     ) -> bool {
         #[cfg(not(feature = "test-meter"))]
         let _ = kit;
+        let every_pass = self.records_every_pass();
         self.trace_grids(device);
         let Content::Scene(frames) = &self.frames else {
             return false;
@@ -1299,7 +1306,7 @@ impl View {
         .map(|(on, name)| on.then(|| timer.start(name, session)).flatten());
         self.renderer
             .stamp_compute(computed.map(|i| timer.stamp(i)));
-        match frames.moved().filter(|_| self.prepared) {
+        match frames.moved().filter(|_| self.prepared && !every_pass) {
             Some(moved) => self.renderer.prepare_moved(device, scene, look, moved),
             None => self.renderer.prepare(device, scene, look),
         }
@@ -1357,18 +1364,31 @@ impl View {
                 outside(|| r.record(encoder, &mut times));
             }
         }
-        self.renderer
-            .record_geometry(device, encoder, Some(&mut LiveTimes { timer, session }));
-        if self.renderer.subsurface_on() {
-            let spread = deep_scene3d_render::sss::SPREAD_PASS;
-            let a = timer.start(deep_scene3d_render::sss::SHARE_PASS, session);
-            let b = timer.start(spread, session);
+        let after_operators = if every_pass {
+            if let Some(hdr) = self.hdr.take() {
+                self.renderer.hdr = Some(hdr);
+            }
+            let [before, after] =
+                (self.renderer).jobs_around_operators(device, scene, look, target);
+            for job in before {
+                outside(|| job(encoder));
+            }
+            after
+        } else {
             self.renderer
-                .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
-            timer.end(a);
-            timer.end(b);
-        }
-        (self.renderer).record_air_and_held(device, encoder, &mut LiveTimes { timer, session });
+                .record_geometry(device, encoder, Some(&mut LiveTimes { timer, session }));
+            if self.renderer.subsurface_on() {
+                let spread = deep_scene3d_render::sss::SPREAD_PASS;
+                let a = timer.start(deep_scene3d_render::sss::SHARE_PASS, session);
+                let b = timer.start(spread, session);
+                self.renderer
+                    .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
+                timer.end(a);
+                timer.end(b);
+            }
+            (self.renderer).record_air_and_held(device, encoder, &mut LiveTimes { timer, session });
+            Vec::new()
+        };
         #[cfg(feature = "test-meter")]
         self.test.record(
             device,
@@ -1400,6 +1420,9 @@ impl View {
                 outside(|| self.ops.blit_into(device, encoder, &o, &linear, internal));
             }
             self.op_rows = rows;
+        }
+        for job in after_operators {
+            outside(|| job(encoder));
         }
         true
     }

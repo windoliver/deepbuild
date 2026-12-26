@@ -25,7 +25,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::module::GEOMETRY_PASS;
 use deep_canvas_scene3d::scene::Labels;
-use deep_effects_render::docops::{item_of_mark, DocOps};
+use deep_effects_render::docops::DocOps;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Reading;
 use deep_gpu::device::{Backend, Device};
@@ -33,6 +33,7 @@ use deep_gpu::frame_budget::{judge, reading, run_p95, Invalid, RunP95, Verdict};
 use deep_gpu::memory;
 use deep_gpu::meter::{self, Rung};
 use deep_gpu::surface::Path;
+use deep_scene3d_render::PassSet;
 use serde_json::{json, Map, Value};
 
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
@@ -218,7 +219,12 @@ fn parse(call: &Value) -> Result<Args, Value> {
         ));
     };
     let look = Look3::read(&call["look"]).map_err(|e| bad(&format!("look: {e}")))?;
-    let look = crate::flat::CallLook::of(look, call);
+    let mut look = crate::flat::CallLook::of(look, call);
+    match call.get("every_pass").map(Value::as_bool) {
+        None | Some(Some(false)) => {}
+        Some(Some(true)) => look.recorded = PassSet::ALL,
+        Some(None) => return Err(bad("every_pass is true or false")),
+    }
     let looks = crate::regions::looks_of(call, None)?;
     let separate = match call.get("separate_items") {
         None => None,
@@ -394,7 +400,7 @@ fn checked(
 fn opened(
     device: &Device,
     kit: &mut Kit,
-    look: &Look3,
+    look: &crate::flat::CallLook,
     looks: &BTreeMap<String, crate::regions::Named>,
     a: Admitted,
     labels: &mut Labels,
@@ -424,6 +430,10 @@ fn opened(
         true,
     )
     .map_err(|e| refused("no_view", e))?;
+    if look.recorded == PassSet::ALL {
+        view.record_every_pass(device)
+            .map_err(|e| refused("no_view", e))?;
+    }
     kit.upscale = upscale.map_or(kit.upscale.take(), |u| Some((*u).clone()));
     view.warm(device, look, &warm.scenes);
     // #462: the looks its shots and regions name, each rendered whole and mixed into the frame.
@@ -501,31 +511,10 @@ fn draw(
     let cpu = began.elapsed().as_secs_f64() * 1e3;
     device.queue.submit([encoder.finish()]);
     memory::drain(device);
-    let read = timer.read(device);
+    let marked = timer.read(device);
+    let read = view.read_every_pass(device, timer, 0) && marked;
     deep_gpu::wait::submission_finished();
     Ok((cpu, read))
-}
-
-/// Each pass the frame ran, by name and the item whose operator runs it: an `op.` pass is its
-/// operator item's, and the test burns record in their items' order.
-fn passes_of(view: &View, timer: &Timer) -> Vec<(Option<String>, String)> {
-    #[cfg(feature = "test-meter")]
-    let mut burns = view.test.burn_items();
-    #[cfg(not(feature = "test-meter"))]
-    let _ = view;
-    timer.marks[..timer.n]
-        .iter()
-        .map(|m| {
-            #[cfg(feature = "test-meter")]
-            if *m.name == *deep_canvas_test_modules::TEST_BURN {
-                return (burns.next().map(str::to_string), m.name.to_string());
-            }
-            (
-                item_of_mark(&m.name).map(str::to_string),
-                m.name.to_string(),
-            )
-        })
-        .collect()
 }
 
 /// The inputs of one run of the scene: each one's index, arrival and the frame that reads it.
@@ -670,7 +659,8 @@ fn play(
             if let Some((t, _)) = hdr {
                 device.queue.present(t);
             }
-            let marks = passes_of(&view, &timer);
+            let marks = frames::passes_of(&view, &timer);
+            intervals.resize(marks.len().max(intervals.len()), [0.0; 2]);
             let lost = device.is_lost();
             let (gpu, passes, cpu_ms) = match stub {
                 Some(s) => {
@@ -1240,7 +1230,10 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         let mut labels = Labels::sharing(memo);
         let environment = args.environment.clone().unwrap_or_else(this_machine);
         let reference = is_reference(&environment);
-        let device_id = json!({"model": environment["model"], "chip": environment["chip"]});
+        let mut device_id = json!({"model": environment["model"], "chip": environment["chip"]});
+        if args.look.recorded == PassSet::ALL {
+            device_id["every_pass"] = json!(true);
+        }
         let display = args.display.map(|rate| Display {
             rate,
             held: matches!(planted, Some(Planted::HoldsInput | Planted::HeldInputMeterAtEncode)),

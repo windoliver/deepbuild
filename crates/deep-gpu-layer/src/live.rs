@@ -475,7 +475,7 @@ pub(crate) fn admit(
     let (checked, program, simplified) = std::thread::scope(|s| {
         let program = s.spawn(|| Frames::compile(&doc));
         let simplified = s.spawn(|| crate::flat::simplified(&doc));
-        (sized::checked(&doc), program.join(), simplified.join())
+        (sized::check(&doc, look), program.join(), simplified.join())
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
@@ -528,7 +528,7 @@ pub(crate) fn admit(
     // What the renderer will hold for the scene it opens with (#2189); a 2D document's targets
     // are counted at 16 bytes a pixel, as before.
     let held = match &frames {
-        Content::Scene(f) => sized::held(f.scene()),
+        Content::Scene(f) => sized::held(f.scene(), look),
         Content::Flat(_) => deep_scene3d_render::held::Held {
             per_px: 16.0,
             fixed: 0,

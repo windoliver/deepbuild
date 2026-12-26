@@ -57,6 +57,16 @@ pub trait Clock {
 
 pub(crate) type Clocked = Box<dyn FnOnce(&mut dyn Clock, &mut wgpu::CommandEncoder) + Send>;
 
+pub(crate) fn compute_writes(
+    writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+    writes.map(|w| wgpu::ComputePassTimestampWrites {
+        query_set: w.query_set,
+        beginning_of_pass_write_index: w.beginning_of_pass_write_index,
+        end_of_pass_write_index: w.end_of_pass_write_index,
+    })
+}
+
 impl Clock for Option<Profiler> {
     fn timed(
         &mut self,
@@ -71,7 +81,11 @@ impl Clock for Option<Profiler> {
     }
 }
 
-pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+pub fn read_passes(
+    device: &Device,
+    timer: &Profiler,
+    label: &str,
+) -> Option<Vec<(String, [f64; 2])>> {
     let mut t = lock(timer);
     resolve_after_passes(&device.device, &device.queue, label, |encoder| {
         t.resolve_queries(encoder)
@@ -79,13 +93,19 @@ pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<
     t.end_frame().ok()?;
     deep_gpu::wait::poll(&device.device, label).ok()?;
     let results = t.process_finished_frame(device.queue.get_timestamp_period())?;
-    let mut spans: Vec<(f64, f64)> = (results.iter())
-        .filter_map(|r| r.time.as_ref().map(|t| (t.start, t.end)))
-        .collect();
-    spans.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let seconds = |r: &wgpu_profiler::GpuTimerQueryResult| {
+        r.time.as_ref().map_or([0.0; 2], |t| [t.start, t.end])
+    };
+    let passes = results.into_iter().map(|r| (seconds(&r), r.label));
+    Some(passes.map(|(span, name)| (name, span)).collect())
+}
+
+pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+    let mut passes = read_passes(device, timer, label)?;
+    passes.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
     let mut reached = f64::NEG_INFINITY;
     let mut busy = 0.0;
-    for (start, end) in spans {
+    for (_, [start, end]) in passes {
         busy += (end - start.max(reached)).max(0.0);
         reached = reached.max(end);
     }
