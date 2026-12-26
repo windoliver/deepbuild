@@ -1488,7 +1488,7 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
-alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts', 'tests/acceptance/1002/cli.test.ts', 'tests/acceptance/1002/twins.test.ts');
+alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts', 'tests/acceptance/1002/cli.test.ts', 'tests/acceptance/1002/twins.test.ts', 'tests/acceptance/1556/twins.test.ts');
 timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');
 redrafted['tests/acceptance/926/blend/ac5-diagonal.test.ts'] = 'tests/acceptance/926-redraft-ac5-a/';
 byHand.push('tests/acceptance/926/blend/ac5-diagonal.test.ts');
