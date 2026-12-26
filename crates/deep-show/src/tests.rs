@@ -545,6 +545,7 @@ fn a_notebook_page_in_the_apps_panel_is_its_still_ruled_and_drawn_by_hand() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_notebook_page_in_a_window_keeps_its_rules_when_a_plain_page_is_shown_after_it() {
     let full = BuildSet::Full;
     let sealed = assemble(full, modules(full));

@@ -332,5 +332,33 @@
         "fails": "ddde0339808a4449288ef57c9c502218a8d74cc449c1bfad807b2f21c4bddb28"
       }
     ]
+  },
+  "team@1.0.0": {
+    "team.lib@1": [
+      {
+        "planted": "f68faf7e87ee3e055691f540d5a92a0316d6d17fbf13267a99de7e4deddf541a",
+        "fails": "bd6768f6b484fee79a7857aaa2d3a16027911a5175f7fb282e1bdf555d9825b2"
+      },
+      {
+        "planted": "844ea78bda55e5858ac57dc2d32be6730c92a0f3dfcfb3480bca609a826326d9",
+        "fails": "8be41d3981e42ea98478ea520936cc47d8e34f7cc63ba47d71908d60a1203e57"
+      },
+      {
+        "planted": "72b75c0fe9a1671daff64d9c11532244da3efcd816bf4c1ce580f6966716ffe9",
+        "fails": "7f360a8e624bf3f8351ea33094308fb962b28b5536aaaf3fad0e34ea10f51d02"
+      },
+      {
+        "planted": "17d7e5f2785853e4a81fe1307f5dfdd0b90fb3a44027ca14d31d10ba15884caa",
+        "fails": "1fd03d160a26afd04f0d4da889b16ebaf38389e5de48f696e806d8a6dfeea9b6"
+      },
+      {
+        "planted": "6e27b416c81748d8f36dd81afd74e2672ed9e8ca3442703d670643a0687c9051",
+        "fails": "657f271ef55616a739876d08fc87bda3230966313d67744b76bd3f304e24275f"
+      },
+      {
+        "planted": "934f5bc099f5ab801f04318d70caa09f47769c718b08619a0f6911343e9fd7b1",
+        "fails": "ca8679fe1995cd0064cc4b257b101d3f5456254de789a80b805660a15fe56f4e"
+      }
+    ]
   }
 }

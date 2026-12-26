@@ -1,0 +1,11 @@
+(module
+  (import "env" "__linear_memory" (memory 256 256))
+  (import "env" "match_init" (func $match_init (param i32 i64)))
+  (import "env" "match_step" (func $match_step (param i32 i32 i32 i32)))
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 65536))
+  (global (export "assets_at") i32 (i32.const 4194308))
+  (func (export "init") (param $seed i64)
+    (call $match_init (i32.const 4194312) (local.get $seed)))
+  (func (export "step") (param $k i64)
+    (call $match_step (i32.const 4194312) (i32.const 0) (i32.const 65536) (i32.wrap_i64 (local.get $k)))))

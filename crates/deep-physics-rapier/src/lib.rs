@@ -12,8 +12,8 @@ use deep_canvas_physics::backend::{
 };
 use deep_canvas_physics::caps::{Caps, RAPIER2D, RAPIER3D};
 use deep_canvas_physics::doc::{
-    BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Output, Pose as DocPose,
-    Refusal, Rot, Rule, Shape, World,
+    BodyKind, Breaks, End, Force, Joint, JointKind, Latch, Material, Mode, Motor, Output,
+    Pose as DocPose, Refusal, Rot, Rule, Shape, World,
 };
 use deep_canvas_physics::occurrence::Raw;
 use rapier3d::control::KinematicCharacterController;
@@ -41,6 +41,7 @@ pub mod channels;
 mod character;
 mod cone;
 mod delta;
+mod dents;
 mod dim2;
 mod drivetrain;
 mod exact_ray;
@@ -53,12 +54,15 @@ mod hits;
 mod inputs;
 mod joints;
 mod kinematic;
+mod knock;
 mod lanes;
+mod latch;
 mod laws;
 mod motor_caps;
 mod nearest;
 mod occurrences;
 mod pairs;
+mod panels;
 pub mod planted;
 pub mod ragdoll;
 mod stall;
@@ -78,7 +82,7 @@ mod twin;
 mod tyre;
 mod vehicle;
 pub use resolved::{build, build_2d};
-use rigid_shapes::{centred, shared};
+use rigid_shapes::{centred, shared, solid, unbuilt};
 pub use twin::Twin;
 pub use vehicle::Plant as VehiclePlant;
 
@@ -130,7 +134,7 @@ pub struct Rapier {
     world_body: Option<RigidBodyHandle>,
     /// Each collider's shape use.
     uses: std::collections::HashMap<ColliderHandle, ShapeRef>,
-    exact: std::collections::HashSet<ColliderHandle>,
+    exact: std::collections::HashMap<ColliderHandle, std::sync::OnceLock<Vec<exact_ray::Facets>>>,
     edges: active_edges::Edges,
     parts: seam::Parts,
     step: u64,
@@ -172,6 +176,8 @@ pub struct Rapier {
     /// #522: each held grab, by body; and the planted restore's: the next step applies no
     /// warm-start impulse.
     grabs: BTreeMap<String, inputs::Grab>,
+    bodywork: dents::Bodywork,
+    latched: Vec<(String, ImpulseJointHandle, Latch)>,
     thrusts: BTreeMap<String, thrust::Thrust>,
     cold: bool,
     /// #524: its soft bodies' particles by name, the most particles its capacity holds, and the
@@ -192,6 +198,7 @@ pub struct Rapier {
     ended: Vec<(ColliderHandle, ColliderHandle, bool)>,
     /// #2243: within a step's character moves, what the later ones cast against.
     stage: Option<character::Stage>,
+    pub(crate) limp: Option<std::sync::Arc<ragdoll::Ragdolls>>,
     /// #251: its vehicle bodies, and the wheel contacts this step's places and drives wrote.
     pub(crate) vehicles: vehicle::Vehicles,
     wheel_rows: Vec<Raw>,
@@ -386,16 +393,11 @@ impl Rapier {
             ));
             return None;
         }
-        let Some(shared) = shared(&w.shapes, shape) else {
-            out.push(refusal(
-                "out_of_range",
-                format!("shapes/{}", u.shape),
-                Value::Null,
-                format!(
-                    "{} builds no shape: its points are flat or its triangles degenerate",
-                    u.shape
-                ),
-            ));
+        let weighed = b.kind == BodyKind::Dynamic;
+        let Some(shared) = solid(&w.shapes, shape, weighed) else {
+            if shapes::planted() != Some("hull_dropped_quietly") {
+                out.extend(unbuilt(&w.shapes, &u.shape, weighed));
+            }
             return None;
         };
         let mut c = ColliderBuilder::new(shared);
@@ -505,7 +507,7 @@ impl Rapier {
                 if let Some([lo, hi]) = j.limits.filter(|_| !unlimited) {
                     b = b.limits([deg(lo), deg(hi)]);
                 }
-                if let Some(m) = &j.motor {
+                if let Some(m) = j.motor.as_ref().filter(|m| m.pose.is_none()) {
                     let (k, c) = spring(m.hz, m.damping_ratio);
                     b = b.motor_model(MotorModel::AccelerationBased);
                     b = if m.velocity {
@@ -604,6 +606,9 @@ impl Rapier {
         if let Some(b) = &j.breaks_at {
             self.breakable.push((id.into(), h, b.clone()));
         }
+        if let Some(l) = &j.latch {
+            self.latched.push((id.into(), h, l.clone()));
+        }
         if let Some(m) = j.motor.as_ref().filter(|m| m.channel.is_some()) {
             self.motors.push((id.into(), h, j.kind, m.clone()));
         }
@@ -647,6 +652,7 @@ impl Rapier {
             self.character_bytes(),
             self.strength_bytes(),
             self.thrust_bytes(),
+            self.bodywork.bytes(),
             self.grab_bytes(),
         ]
         .concat()
@@ -798,6 +804,9 @@ impl Backend for Rapier {
         self.exact.clear();
         self.parts.clear();
         self.breakable.clear();
+        self.latched.clear();
+        self.bodywork.build(w, self.twin);
+        out.extend(dents::unresolved(w));
         self.joints.clear();
         self.motors.clear();
         self.links.clear();
@@ -1040,6 +1049,7 @@ impl Backend for Rapier {
         let before_inputs = self.readings();
         self.apply(inputs)?;
         self.walk(targets, &turns);
+        self.knocks();
         let before = self.before();
         let start = self.start();
         self.last_coordinates = std::mem::take(&mut self.coordinates_after_step);
@@ -1118,6 +1128,8 @@ impl Backend for Rapier {
         self.last.append(&mut self.walked);
         let turned = self.turned(&start);
         self.last.extend(turned);
+        let given = self.gives();
+        self.last.extend(given);
         let broken = self.breaks();
         self.last.extend(broken);
         let plant = self.breaks_plant();
@@ -1137,6 +1149,7 @@ impl Backend for Rapier {
         self.last.extend(faults);
         let faults = self.nan_faults();
         self.last.extend(faults);
+        self.dent();
         self.hold_coordinates_after_step();
         Ok(())
     }
@@ -1189,6 +1202,7 @@ impl Backend for Rapier {
             bodies,
             soft: self.soft.read(&self.world),
             wings: self.wing_states(),
+            panels: self.bodywork.panels(),
         }
     }
 
@@ -1218,6 +1232,7 @@ impl Backend for Rapier {
             .chain(self.vehicles.canonical())
             .chain(self.soft.canonical(&self.world))
             .chain(self.breaks.canonical())
+            .chain(self.bodywork.canonical())
             .collect()
     }
 
@@ -1377,7 +1392,7 @@ impl Backend for Rapier {
     }
 
     fn vehicles(&self) -> Vec<VehicleState> {
-        self.vehicles.read()
+        self.vehicles.read(&self.world)
     }
 
     fn drivetrains(&self) -> Vec<deep_canvas_physics::backend::DriveState> {

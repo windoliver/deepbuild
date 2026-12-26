@@ -7,10 +7,11 @@ use std::rc::Rc;
 use serde_json::{json, Map, Value};
 
 use crate::piece::{Item, Piece};
+use crate::seeded::Seeded;
 use crate::world::{track_of, Record, World};
 use crate::{
-    bad, bake, behave, circuit, first_party, lanes, life, process, roads, separation, story, tiles,
-    track, world, Logic,
+    bad, bake, behave, circuit, first_party, lanes, life, process, roads, separation, story, team,
+    tiles, track, world, Logic,
 };
 
 /// A first-party interface's default for a rule's param, as its pack gives it.
@@ -141,15 +142,15 @@ impl Logic {
                 rules,
                 &mut out,
             )?;
-            story::judge(
-                &piece,
+            let seeded = Seeded {
+                piece: &piece,
                 piece_v,
-                &entries,
-                self.planted,
+                track: &entries,
+                planted: self.planted,
                 steps,
-                rules,
-                &mut out,
-            )?;
+            };
+            story::judge(&seeded, rules, &mut out)?;
+            team::judge(&seeded, rules, &mut out)?;
         }
         // The interface's pack gives each rule's params their defaults.
         let max_wait = default_of("lanes@1", "lanes.stuck", "max_wait").unwrap_or(60.0);

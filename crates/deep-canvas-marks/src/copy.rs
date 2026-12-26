@@ -906,14 +906,13 @@ impl Frame<'_> {
     }
 }
 
-/// `items` with each keyed text's string and each copy column's rows as a frame at `t` in
-/// `locale` shows them, for a reader that draws from items as written (the check, a render);
+/// `items` with each keyed text's string and each copy column's rows as a frame at `t` in the
+/// document's locale shows them, for a reader that draws from items as written (the check, a render);
 /// `None` where no item holds copy a key picks.
 pub fn apply(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     t: i64,
-    locale: &str,
 ) -> Option<Map<String, Value>> {
     // #297: entry texts and columns first, then keyed copy over what they show.
     let entered = crate::entries::apply(doc, items, t, crate::entries::Planted::None);
@@ -926,7 +925,7 @@ pub fn apply(
     let frame = Frame {
         doc,
         t,
-        locale,
+        locale: doc.get("locale").and_then(Value::as_str).unwrap_or("en"),
         plurals: &plurals,
     };
     let mut out = items.clone();

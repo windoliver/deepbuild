@@ -6,8 +6,8 @@
 //! `packs/separation-1.0.0`, which declares separation@1 with its reference library,
 //! `packs/circuit-1.0.0`, `circuit-2.0.0` and `circuit-3.0.0`, which declare circuit@1, @2 and @3 with
 //! their reference libraries (#1181, #3604, #5620), `sense-1.0.0` (sense.lib@1, its reference
-//! sense.sight), `navlib-1.0.0` (#925: nav.lib@1, its reference nav.astar), `behave-1.0.0` (#1805) and `story-1.0.0` (#6004),
-//! held in the binary so every piece's links resolve.
+//! sense.sight), `navlib-1.0.0` (#925: nav.lib@1, its reference nav.astar), `behave-1.0.0` (#1805), `story-1.0.0` (#6004) and
+//! `team-1.0.0` (#6007), held in the binary so every piece's links resolve.
 
 use std::sync::OnceLock;
 
@@ -529,6 +529,53 @@ const PACKS: &[(&str, Files)] = &[
             pack_file!("story-1.0.0", "data/past_end.stg"),
             pack_file!("story-1.0.0", "data/not_theirs.stg"),
             pack_file!("story-1.0.0", "objects/story_graph.wasm"),
+        ],
+    ),
+    (
+        include_str!("../../../packs/team-1.0.0/pack.json"),
+        &[
+            pack_file!("team-1.0.0", "objects/team_ref.wasm"),
+            pack_file!("team-1.0.0", "objects/team_keeps_attack_homes.wasm"),
+            pack_file!("team-1.0.0", "objects/team_marks_greedy.wasm"),
+            pack_file!("team-1.0.0", "objects/team_tests_distance.wasm"),
+            pack_file!("team-1.0.0", "objects/team_draws_by_step.wasm"),
+            pack_file!("team-1.0.0", "objects/team_tests_centre.wasm"),
+            pack_file!("team-1.0.0", "objects/team_offside_at_reception.wasm"),
+            pack_file!("team-1.0.0", "data/rules.tmr"),
+            pack_file!("team-1.0.0", "objects/drive.wasm"),
+            pack_file!("team-1.0.0", "data/shape.frames"),
+            pack_file!("team-1.0.0", "fixtures/shape.json"),
+            pack_file!("team-1.0.0", "data/marks.frames"),
+            pack_file!("team-1.0.0", "fixtures/marks.json"),
+            pack_file!("team-1.0.0", "data/paths.frames"),
+            pack_file!("team-1.0.0", "fixtures/paths.json"),
+            pack_file!("team-1.0.0", "data/contests.frames"),
+            pack_file!("team-1.0.0", "fixtures/contests.json"),
+            pack_file!("team-1.0.0", "data/lines.frames"),
+            pack_file!("team-1.0.0", "fixtures/lines.json"),
+            pack_file!("team-1.0.0", "data/offside.frames"),
+            pack_file!("team-1.0.0", "fixtures/offside.json"),
+            pack_file!("team-1.0.0", "objects/team_ref_own.wasm"),
+            pack_file!("team-1.0.0", "data/own.frames"),
+            pack_file!("team-1.0.0", "fixtures/team_ref_own.json"),
+            pack_file!("team-1.0.0", "objects/team_keeps_attack_homes_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_keeps_attack_homes_own.json"),
+            pack_file!("team-1.0.0", "objects/team_marks_greedy_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_marks_greedy_own.json"),
+            pack_file!("team-1.0.0", "objects/team_tests_distance_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_tests_distance_own.json"),
+            pack_file!("team-1.0.0", "objects/team_draws_by_step_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_draws_by_step_own.json"),
+            pack_file!("team-1.0.0", "objects/team_tests_centre_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_tests_centre_own.json"),
+            pack_file!("team-1.0.0", "objects/team_offside_at_reception_own.wasm"),
+            pack_file!("team-1.0.0", "fixtures/team_offside_at_reception_own.json"),
+            pack_file!("team-1.0.0", "data/no_units.tmr"),
+            pack_file!("team-1.0.0", "data/no_ball.tmr"),
+            pack_file!("team-1.0.0", "data/pulls_past.tmr"),
+            pack_file!("team-1.0.0", "data/band_backwards.tmr"),
+            pack_file!("team-1.0.0", "data/cut_short.tmr"),
+            pack_file!("team-1.0.0", "objects/team_rules.wasm"),
         ],
     ),
 ];

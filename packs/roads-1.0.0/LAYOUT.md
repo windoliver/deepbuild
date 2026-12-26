@@ -15,9 +15,8 @@ The state is the library's own. It begins at a multiple of 8 and holds no pointe
 address, so a checkpoint restores it. The reference library's takes 64 bytes, 64 a lane or connector, 16 a junction,
 16 a counted entry, 8 a track, and 292 a vehicle slot.
 
-Declare only the memory pages that the arrays, the table and the state fill: the canvas copies a program's whole memory
-at every step, and in a web page 16 MiB of it takes about 50 ms. A table that doesn't fit is refused with the byte it
-ends at. The 6 × 4 grid of the acceptance tests, with 176 slots, fits in 10 pages.
+Declare the memory pages that the arrays, the table and the state fill. A table that doesn't fit is refused with the
+byte it ends at. The 6 × 4 grid of the acceptance tests, with 176 slots, fits in 10 pages.
 
 ## The arrays `go` writes
 

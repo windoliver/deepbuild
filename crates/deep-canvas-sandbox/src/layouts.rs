@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 mod life_table;
 mod shapes2;
 mod story_graph;
+mod team_rules;
 pub use shapes2::{shapes2_bytes, BuiltShape};
 use shapes2::{shapes2_field, shapes2_fixture, shapes2_twins, static_shapes2, SHAPES2_DOC};
 
@@ -184,6 +185,7 @@ pub fn first_party() -> Vec<Layout> {
         },
         life_table::layout(),
         story_graph::layout(),
+        team_rules::layout(),
         Layout {
             name: streams::LAYOUT,
             // The core's maxima allow 32 + 2 × 4,096 + 16 × 76 + 4,096 × (4 + 65,536 × 16) bytes,
