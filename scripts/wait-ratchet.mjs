@@ -5,7 +5,7 @@
 // start`, `process.hrtime`, Rust's `.elapsed()`, `.duration_since(…)` or `Instant::now() - start`), or a name bound to
 // one, inside an assertion's parentheses (`assert…(`, `expect(`, `ok(`). A timer or clock check that only bounds a wait,
 // so all it can do is turn a hang into a failure, is allowed with its reason: a `// deadline: <why>` comment on its line
-// or in the `//` lines just above, one marker for one finding. Strings and comments are not code.
+// or in the `//` lines just above, one marker for one finding. So is a pause that only paces a bounded poll (the owner's rule, 2026-12-26, #5876): a `sleep(…)` in the braces of a loop that reads a clock, and the `Atomics.wait` a function named `sleep` is made of. Strings and comments are not code.
 // scripts/wait-ceilings.json, and a package's or crate's own wait-ceilings.json (#3937), list the files with their counts. A count may drop, and its ceiling drops with it in
 // the same change; it never rises above its ceiling, a ceiling never rises above the merge base's with origin/main, and
 // a file the merge base doesn't list starts at zero, so a suite drafted after this landed has none.
@@ -33,6 +33,9 @@ const CLOCK = /\b(?:Date|performance)\s*\.\s*now\s*\(\s*\)\s*-|\bprocess\s*\.\s*
 const CLOCKED = 'an assertion on a clock difference judges how busy the machine is, unless it only bounds a wait, marked // deadline: <why>';
 const ASSERT = /(?<![\w$])(?:\w*assert\w*(?:\s*\.\s*\w+)?\s*!?|(?<!\.\s*)(?:expect|ok))\s*\(/g;
 const DEADLINE = /\/\/\s*deadline:\s*\S/;
+const LOOP = /^\s*(?:(?:'\w+|[\w$]+)\s*:\s*)?(?:while|for|loop|do)\b/;
+const READS_CLOCK = /\b(?:Date|performance)\s*\.\s*now\s*\(|\bInstant\s*::\s*now\s*\(|\.\s*elapsed\s*\(/;
+const PAUSE = /\b(?:function|fn)\s+sleep\s*[(<]|\b(?:const|let|var)\s+sleep\s*(?::[^=]*)?=/;
 const BLIND = 'tests/acceptance/';
 const TWIN = /^tests\/acceptance\/(?:[^/]+\/)*twins\//;
 // Character tests by code, not by RegExp: the stripper runs them on every character of every test file.
@@ -152,6 +155,37 @@ const uncommented = (text, strip) => {
 };
 const siblings = (path) => listing.filter((other) => other !== path && other.startsWith(ABSENCE.folder) && SCRIPT.test(other) && !TWIN.test(other) && existsSync(join(root, other)));
 
+/** Whether the pause at each offset of `code` only paces a bounded poll: a `sleep(…)` in the braces of a loop that reads a clock, or an `Atomics.wait` in the statement that defines `sleep`. */
+function pacing(code) {
+  const loops = [];
+  const pauses = [];
+  const open = [];
+  const heads = [0];
+  let parens = 0;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c === '(') parens++;
+    else if (c === ')') parens--;
+    else if (c === ';' && parens <= 0) heads.push(i + 1);
+    else if (c === '{' && code[i - 1] !== '$') {
+      open.push({ from: heads.at(-1), head: code.slice(heads.at(-1), i), parens });
+      parens = 0;
+      heads.push(i + 1);
+    } else if (c === '}' && open.length) {
+      const block = open.pop();
+      parens = block.parens;
+      heads.push(i + 1);
+      const rest = code.indexOf(';', i);
+      const to = /^\s*(?:(?:'\w+|[\w$]+)\s*:\s*)?do\b/.test(block.head) && rest >= 0 ? rest : i;
+      if (LOOP.test(block.head) && READS_CLOCK.test(code.slice(block.from, to + 1))) loops.push([block.from, i]);
+      if (PAUSE.test(block.head)) pauses.push([block.from, i]);
+    }
+  }
+  const within = (spans, at) => spans.some(([from, to]) => from <= at && at <= to);
+  const defines = (at) => PAUSE.test(code.slice(heads.findLast((head) => head <= at) ?? 0, at));
+  return (at, atomics) => (atomics ? within(pauses, at) || defines(at) : within(loops, at));
+}
+
 /** Each finding in one file's text: its 1-based line, column and what it is. */
 function findings(path, text) {
   const strip = path.endsWith('.rs') ? stripRust : stripScript;
@@ -177,6 +211,16 @@ function findings(path, text) {
     return true;
   });
   const marked = (...indexes) => markedBy(deadline, ...indexes);
+  let paces;
+  let starts;
+  const paced = (index, column, atomics) => {
+    paces ??= pacing(joined);
+    if (!starts) {
+      starts = [0];
+      for (const line of code) starts.push(starts.at(-1) + line.length + 1);
+    }
+    return paces(starts[index] + column, atomics) && markedBy((line) => DEADLINE.test(line), index);
+  };
   const found = [];
   const add = (index, column, why) => found.push({ line: index + 1, column: column + 1, why });
 
@@ -222,7 +266,7 @@ function findings(path, text) {
   if (waits) code.forEach((line, index) => {
     const at = new Set(); // where each call's `(` is: a call through an alias named sleep matches twice
     for (const [pattern, why] of [...(alias ? [alias] : []), SLEEP, ATOMICS])
-      for (const match of line.matchAll(pattern)) if (!at.has(match.index + match[0].length)) { at.add(match.index + match[0].length); if (!markedBy(absent, index)) add(index, match.index, why); }
+      for (const match of line.matchAll(pattern)) if (!at.has(match.index + match[0].length)) { at.add(match.index + match[0].length); if (!markedBy(absent, index) && !paced(index, match.index, pattern === ATOMICS[0])) add(index, match.index, why); }
     for (const match of line.matchAll(TIMER[0])) if (!marked(index)) add(index, match.index, TIMER[1]);
   });
   for (const [index, from, to, start] of spans) {
@@ -272,7 +316,7 @@ try {
 
 const out = [];
 const fail = (line, fix) => out.push(`FAIL waits: ${line}\n  Fix: ${fix}`);
-const EVENT = 'Wait for the event the test needs (a promise, `once(emitter, …)`, a channel), inject the clock where code reads time, or mark a timer or clock check that only bounds a wait with // deadline: <why>.';
+const EVENT = 'Wait for the event the test needs (a promise, `once(emitter, …)`, a channel), inject the clock where code reads time, or mark a timer or clock check that only bounds a wait, or a pause that only paces a poll a clock bounds, with // deadline: <why>.';
 const seen = new Set();
 let total = 0;
 for (const path of listing.sort()) {
