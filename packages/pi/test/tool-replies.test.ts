@@ -4,9 +4,9 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import deepbuild from '../dist/index.js';
 
 type Obj = Record<string, any>;
+const { default: deepbuild } = (await import(new URL('../dist/index.js', import.meta.url).href)) as { default(pi: Obj): void };
 type Tool = { name: string; execute(id: string, params: Obj): Promise<{ content: Obj[] }> };
 const HOME = process.env.HOME;
 const ends: (() => Promise<unknown> | void)[] = [];

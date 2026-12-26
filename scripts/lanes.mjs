@@ -264,7 +264,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/3570/',
   ],
   'shared: memory': ['tests/acceptance/2645/'],
-  'shared: the cores': ['tests/acceptance/2227/'],
+  'shared: the cores': ['tests/acceptance/2227/', 'tests/acceptance/5877-redraft-f/', 'tests/acceptance/5877-redraft-g/'],
   'shared: the screen': [
     'tests/acceptance/5225/',
     'tests/acceptance/1172/', 'tests/acceptance/1454/', 'tests/acceptance/1459/', 'tests/acceptance/1002/first-screen-redraft/', 'tests/acceptance/994/first-screen-redraft/',

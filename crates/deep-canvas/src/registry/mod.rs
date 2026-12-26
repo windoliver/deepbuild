@@ -20,6 +20,7 @@ pub mod core_lists;
 mod cycles;
 pub mod fields;
 mod implementation;
+mod kind_shape;
 mod known;
 pub mod lists;
 pub(crate) mod operators;
@@ -31,9 +32,6 @@ mod rules;
 mod semver;
 mod shapes;
 mod tool_entry;
-
-mod kind_shape;
-use kind_shape::kind_shape_fault;
 
 mod access;
 use access::{may_depend, may_read};
@@ -51,10 +49,11 @@ use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
 use cycles::cycle_among;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
+use kind_shape::kind_shape_fault;
 use known::KNOWN_MODULES;
 pub use pass_terms::{PassOn, Spread};
 pub use report::{Report, ReportRun};
-pub use rules::{HostRule, ItemRules, PlantedRule, Services};
+pub use rules::{FurtherView, HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 pub use tool_entry::ToolEntry;
@@ -648,6 +647,7 @@ pub struct Registrar {
     /// The lists of words a document sets outside its kinds' params that it reads (#2777).
     pub word_lists: Vec<fields::Declared>,
     pub budget_caps: Vec<String>,
+    pub further_views: Option<fn(&Value) -> Vec<FurtherView>>,
     /// The paths data it gives by kind, and the answers the seal admitted from it, by kind
     /// (`family.name@major`), for every kind it draws in 3D (#2776).
     pub paths_data: Vec<(String, Result<paths::KindPaths, String>)>,

@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 /// control's ID can be.
 pub const REWIND: &str = ":rewind";
 pub const PROFILE: &str = ":profile";
+pub const SEAT: &str = ":seat";
 
 /// Who wrote an entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +96,8 @@ impl Entry {
         } else if self.control == PROFILE {
             o.insert("profile".into(), self.value["profile"].clone());
             o.insert("arrays".into(), self.value["arrays"].clone());
+        } else if self.control == SEAT {
+            o.insert("seat".into(), self.value.clone());
         } else {
             o.insert("control".into(), json!(self.control));
             o.insert("value".into(), self.value.clone());
