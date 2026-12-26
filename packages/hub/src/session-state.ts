@@ -118,6 +118,7 @@ kernel: Pick<HubRuntime, "stopping">;
 schedule: Pick<HookSchedule, "askingSoon" | "queue">;
   /** A session forgotten (#1866): what the core itself keeps of it goes. */
   forgot: (session: string) => void;
+  control: () => { warmNext(cwd: string): void };
 
 }
 
@@ -309,6 +310,7 @@ export class SessionState {
     if (live) return live;
     this.live.set(meta.session, (live = { agent: meta.agent, cwd: meta.cwd, last: 0, calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false, turn: 0, judged: false }));
     this.options.schedule.askingSoon();
+    if (meta.cwd) this.options.control().warmNext(meta.cwd);
     return live;
   }
 

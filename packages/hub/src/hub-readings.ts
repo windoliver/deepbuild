@@ -73,6 +73,7 @@ export class HubReadings {
     appendCore: (kind, data) => this.options.events.appendCore(kind, data as Obj),
   });
   whatsNext(session: string, cwd: string): Promise<string | undefined> { return this.ready.whatsNext(session, cwd); }
+  warmNext(cwd: string): void { this.ready.warm(cwd); }
 
   /** What the app last said of macOS and its notifications (#994). */
   notifications: string | null = null;

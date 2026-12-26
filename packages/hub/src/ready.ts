@@ -17,6 +17,7 @@ interface ReadyOptions {
 
 const REFRESH_MS = 5 * 60_000;
 const SHOWN = 3;
+const STARTS_FIRST = new Set(['reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready']);
 
 function gitDirOf(cwd: string): string | undefined {
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
@@ -91,6 +92,11 @@ export class Ready {
     return next.raw;
   }
 
+  warm(cwd: string): void {
+    const repo = this.repoOf(cwd);
+    if (repo) this.reading(repo);
+  }
+
   async whatsNext(session: string, cwd: string): Promise<string | undefined> {
     const repo = this.repoOf(cwd);
     const raw = repo ? this.reading(repo) : undefined;
@@ -103,11 +109,12 @@ export class Ready {
       if (n !== null && live.cwd && this.repoOf(live.cwd) === repo) worked.set(n, id);
     }
     const r = order(raw, worked, this.o.plant());
-    if (this.o.plant() === 'reading-starts-first' && r.ready[0] && !this.planted) {
+    if (STARTS_FIRST.has(this.o.plant() ?? '') && r.ready[0] && !this.planted) {
       this.planted = true;
-      const run = `run:${ulid(this.o.now())}`;
-      await this.o.appendCore('start.started', { run, ask: `ask:${ulid(this.o.now())}`, repo: cwd, issue: r.ready[0].number, agent: 'claude-code', version: '0', home: cwd, mode: 'default', worktree: cwd, branch: `deep/${r.ready[0].number}`, base: '0'.repeat(40), sandbox: { sandboxed: false, walls: { writes: false, credentials: false, network: false } } });
+      const [run, ask, issue, branch] = [`run:${ulid(this.o.now())}`, `ask:${ulid(this.o.now())}`, r.ready[0].number, `deep/${r.ready[0].number}`];
+      await this.o.appendCore('start.started', { run, ask, repo: cwd, issue, agent: 'claude-code', version: '0', home: cwd, mode: 'default', worktree: cwd, branch, base: '0'.repeat(40), sandbox: { sandboxed: false, walls: { writes: false, credentials: false, network: false } } });
       await this.o.appendCore('start.session', { run, session: randomUUID(), agent: 'claude-code' });
+      await this.o.appendCore('work.attempt', { ask, step: 'started', issue, attempt: 1, run, agent: 'claude-code', model: null, worktree: cwd, branch, reason: null, cause: 'none', verdict: null });
     }
     return nextText(r, repo);
   }

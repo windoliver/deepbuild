@@ -164,6 +164,7 @@ export class HubControl {
   private readonly readings: HubReadings;
   private readonly work: WorkspaceActions;
   whatsNext(session: string, cwd: string): Promise<string | undefined> { return this.readings.whatsNext(session, cwd); }
+  warmNext(cwd: string): void { this.readings.warmNext(cwd); }
 
   constructor(private readonly options: HubControlOptions) {
     const control: HumanControlPort = { trusted: (method, params, context, what, handle, revision) => this.authority.trusted(method, params, context, what, handle, revision), revisionOf: (handle, ask) => this.human.revisionOf(handle, ask) };
