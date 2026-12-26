@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use super::check::{costs::CostCache, strings_in};
-use super::{kind_text, member};
+use super::{kind_text, member, Issue};
 use crate::kinds::parse_kind;
 use crate::registry::Sealed;
 
@@ -13,6 +13,7 @@ pub struct Referrers {
     pub(super) children: BTreeMap<String, BTreeSet<String>>,
     pub(super) costless: bool,
     pub(super) costs: CostCache,
+    held: BTreeSet<String>,
 }
 
 impl Referrers {
@@ -51,8 +52,56 @@ impl Referrers {
             if let Some(parent) = member(item, "parent").and_then(Value::as_str) {
                 entry(&mut self.children, parent);
             }
+            if is_held(item) && add {
+                self.held.insert(id.to_string());
+            } else {
+                self.held.remove(id);
+            }
         }
     }
+
+    fn holds(&self, doc: &Value, changed: &BTreeSet<String>) -> bool {
+        let section = |name| member(doc, name).and_then(Value::as_object);
+        let items = changed.iter().filter_map(|id| section("items")?.get(id));
+        let collections = section("collections").into_iter().flat_map(Map::values);
+        !self.held.is_empty() || items.chain(collections).any(is_held)
+    }
+}
+
+fn is_held(entry: &Value) -> bool {
+    member(entry, "held").is_some_and(|held| !held.is_null())
+}
+
+pub(super) fn reads_document(
+    doc: &Value,
+    (prev_issues, changed): (&[Issue], &BTreeSet<String>),
+    referrers: Option<&Referrers>,
+    sealed: &Sealed,
+) -> bool {
+    let mut modules = sealed.modules.iter();
+    let ruled = modules.any(|m| !m.shapes.document_rules.is_empty());
+    let broken = || prev_issues.iter().any(|i| i.severity == "error");
+    let held = || referrers.is_none_or(|refs| refs.holds(doc, changed));
+    ruled && (broken() || held())
+}
+
+fn one_of(item: &Value, kinds: &[String]) -> bool {
+    kind_text(item)
+        .and_then(parse_kind)
+        .is_some_and(|(full, _)| kinds.contains(&full))
+}
+
+pub(super) fn reads_whole<'a>(
+    items: &Map<String, Value>,
+    reached: impl Iterator<Item = &'a String>,
+    sealed: &Sealed,
+) -> bool {
+    let modules = sealed.modules.iter();
+    let kinds: Vec<String> = modules
+        .flat_map(|m| m.shapes.rule_reads.whole.clone())
+        .collect();
+    let mut reached = reached.filter_map(|id| items.get(id));
+    !kinds.is_empty() && reached.any(|item| one_of(item, &kinds))
 }
 
 pub(super) fn together(
@@ -62,11 +111,7 @@ pub(super) fn together(
 ) -> BTreeSet<String> {
     let mut out = changed.clone();
     for kinds in sealed.modules.iter().map(|m| &m.shapes.rule_reads.together) {
-        let read = |item: &Value| {
-            kind_text(item)
-                .and_then(parse_kind)
-                .is_some_and(|(full, _)| kinds.contains(&full))
-        };
+        let read = |item: &Value| one_of(item, kinds);
         if !kinds.is_empty() && changed.iter().any(|id| items.get(id).is_none_or(read)) {
             out.extend(
                 items

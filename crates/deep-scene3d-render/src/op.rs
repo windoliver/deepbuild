@@ -73,7 +73,7 @@ const COLORED_BOUND: &str = "var out = bound_out(vi, p, n, Element(r0,";
 const STILL: &str = "fn op_note_clamped(in: MeshOut) {}\n";
 const BOUND: &str = include_str!("op_bound.wgsl");
 const POSED_LOCAL: &str =
-    "    out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);\n";
+    "    out.local = vec4<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u], out.local.w);\n";
 
 /// What one of a material operator's texture inputs binds (#431): an image by its hash, decoded
 /// as a map is with its mips, or the copy of the opaque scene `backdrop` reads.

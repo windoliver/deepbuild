@@ -1,0 +1,12 @@
+{
+ "skips": [
+  {
+   "id": "tests/acceptance/435-redraft-6306/ac16.test.ts \u203a AC16 #435.f0f1df8d lobe textures in six Khronos samples \u203a AC16 #435.f0f1df8d IridescenceLamp, AnisotropyBarnLamp, SpecularTest, AttenuationTest, TransmissionTest and SheenChair, fetched by hash on first use, import with an empty dropped and render within 1% of a CPU reference that samples the same textures at 20 sampled pixels each, a stretched lobe's lost light read from the round lobe the design names",
+   "note": "",
+   "reason": "retired by #6279: this test takes a plastic's diffuse from #435's older CPU reference, the formula raster used before #6279 (ADR 0143), so it fails on the work naming SheenChair's fabric. A blind redraft, tests/acceptance/435-redraft2-ac16/, holds the same samples and textures to the design's formula, with #6306's rule for a stretched highlight, and passes on the work. The file's planted test still runs",
+   "approval": "#6279, whose scope gives a bare part one formula in raster and in finals (ADR 0143); the merge of the PR that adds this entry approves it",
+   "redraft": "tests/acceptance/435-redraft2-ac16/",
+   "retired": true
+  }
+ ]
+}

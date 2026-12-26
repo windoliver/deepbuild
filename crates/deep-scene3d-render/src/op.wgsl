@@ -24,7 +24,7 @@ fn op_geom(in: MeshOut, tangent: vec4<f32>) -> MatGeom {
     let world = normalize(in.normal);
     let toward = cross(frame.right.xyz, frame.up.xyz);
     let view = vec3<f32>(dot(world, frame.right.xyz), dot(world, frame.up.xyz), dot(world, toward));
-    return MatGeom(in.pos, normalize(in.object_n.xyz), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5, in.local, normalize(in.object_n.xyz));
+    return MatGeom(in.pos, normalize(in.object_n.xyz), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5, in.local.xyz, normalize(in.object_n.xyz));
 }
 
 fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
@@ -88,7 +88,7 @@ fn op_local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
 fn op_mesh(in: MeshOut, front: bool) -> Targets {
     // The texture coordinates' derivatives, while every pixel of the quad still runs (#423).
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
-    let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
+    let local_n = normalize(cross(dpdx(in.local.xyz), dpdy(in.local.xyz)) + vec3<f32>(0.0, 1e-9, 0.0));
     let o = run_op(in);
     var m = op_overlay(in, o);
     if colored_planted(FILTER_IN_COLOR_PASS) && (o.wrote.x & 2097152u) != 0u {

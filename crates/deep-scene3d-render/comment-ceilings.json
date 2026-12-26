@@ -1,5 +1,5 @@
 {
-  "crates/deep-scene3d-render/src/ambient.wgsl": 27,
+  "crates/deep-scene3d-render/src/ambient.wgsl": 25,
   "crates/deep-scene3d-render/src/ao.rs": 28,
   "crates/deep-scene3d-render/src/ao.wgsl": 29,
   "crates/deep-scene3d-render/src/ao_main.wgsl": 6,
@@ -69,7 +69,7 @@
   "crates/deep-scene3d-render/src/records.rs": 11,
   "crates/deep-scene3d-render/src/renderer.rs": 125,
   "crates/deep-scene3d-render/src/resolve.wgsl": 9,
-  "crates/deep-scene3d-render/src/scene3d.wgsl": 416,
+  "crates/deep-scene3d-render/src/scene3d.wgsl": 387,
   "crates/deep-scene3d-render/src/scene3d_labels_sky.wgsl": 25,
   "crates/deep-scene3d-render/src/sea.wgsl": 15,
   "crates/deep-scene3d-render/src/set.rs": 48,
