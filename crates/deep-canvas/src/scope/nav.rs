@@ -102,7 +102,7 @@ impl Scope {
         });
     }
 
-    pub(super) fn nav_rest(&mut self, t: i64) {
+    pub fn nav_rest(&mut self, t: i64) {
         self.nav.settled = t;
         self.nav_still();
     }

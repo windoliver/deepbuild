@@ -6,8 +6,9 @@ pub use deep_canvas_drawn::spec::Look;
 use serde_json::{Map, Value};
 
 use crate::boil::{self, Boil};
-use crate::drawn::{outlines, polyline, role_color, View};
+use crate::drawn::{outlines, polyline, read_look, role_color, View};
 use crate::key::KeyBuilder;
+use crate::look::document_theme;
 use crate::modules::Drawing;
 use crate::outline::{circle, rect};
 use crate::path::Verb;
@@ -200,27 +201,36 @@ pub fn paper(
             }))
         })
         .collect::<Result<Vec<_>, Refused>>()?;
-    Ok((!marks.is_empty()).then(|| Layer {
+    Ok((!marks.is_empty()).then(|| on_paper(marks)))
+}
+
+fn on_paper(marks: impl IntoIterator<Item = Arc<Drawn>>) -> Layer {
+    Layer {
         id: PAPER.to_string(),
         marks: marks.into_iter().collect(),
         key: KeyBuilder::new("paper@marks2d.1").finish(),
-    }))
+    }
 }
 
 pub fn page(
-    look: &Look,
-    palette: &Palette,
+    look: &crate::look::Look,
+    doc: &Map<String, Value>,
     view: Option<&View>,
     size: [f64; 2],
 ) -> Result<Option<Layer>, Refused> {
-    let Some(mut layer) = paper(look, palette, view, size)? else {
+    let theme = document_theme(doc);
+    let named = doc.get("look").and_then(|own| own.get("asset")).is_some();
+    if !named && theme == "light" {
         return Ok(None);
-    };
-    let role = look
-        .paper
-        .as_ref()
-        .map_or("ground", |paper| paper.role.as_str());
-    let color = role_color(palette, role, "look/ground/params")?;
+    }
+    let palette = look.palette(theme);
+    let drawn = (look.drawing.as_deref()).filter(|def| named && def["basis"] == "drawing");
+    let drawn = drawn.map_or(Ok(None), |def| read_look(def, size))?;
+    let drawn = drawn.as_deref();
+    let ruling = drawn.map_or(Ok(None), |look| paper(look, &palette, view, size))?;
+    let paper = drawn.and_then(|look| look.paper.as_ref());
+    let role = paper.map_or("ground", |paper| paper.role.as_str());
+    let color = role_color(&palette, role, "look/ground/params")?;
     let sheet = Arc::new(Drawn {
         mark: Mark::Shape {
             item: format!("{PAPER}.sheet"),
@@ -231,8 +241,8 @@ pub fn page(
         clip: None,
         scopes: Vec::new(),
     });
-    let ruling = layer.marks.iter().cloned();
-    layer.marks = std::iter::once(sheet).chain(ruling).collect();
+    let ruling = ruling.iter().flat_map(|layer| layer.marks.iter().cloned());
+    let layer = on_paper(std::iter::once(sheet).chain(ruling));
     Ok(Some(unseen(layer, view)))
 }
 
@@ -320,7 +330,7 @@ mod tests {
     use deep_canvas::show::{stamp, Writer, WriterKind};
 
     use super::*;
-    use crate::drawn::{read_look, through};
+    use crate::drawn::through;
     use crate::scene::{self, Record, Type};
 
     fn look(line: Value, ground: Value) -> Arc<Look> {
@@ -488,6 +498,43 @@ mod tests {
         assert_eq!(rules.1.width, 2.0);
         let first = outlines(&on_page(&rules.0))[0].points[0][1];
         assert_eq!((first - 48.5) % 24.0, 0.0);
+    }
+
+    #[test]
+    fn a_page_lies_on_its_ground_in_its_theme_with_and_without_rules() {
+        let rules = json!({"rules": {"pitch": 24, "first": 48}});
+        let ruled = json!({"basis": "drawing", "ground": {"kind": "paper", "params": rules}});
+        let night = [("ground", 10), ("ink", 240), ("rule", 60), ("margin", 80)];
+        let laid = |def: Option<&Value>, own: Value, k: f64| {
+            let look = crate::look::Look {
+                light: palette(),
+                dark: night.map(|(role, v)| (role.to_string(), [v; 3])).into(),
+                drawing: def.cloned().map(Arc::new),
+                ..Default::default()
+            };
+            let view = View {
+                target: [300.0, 60.0],
+                k,
+                center: [320.0, 180.0],
+            };
+            let mut doc = page();
+            doc.insert("look".into(), own);
+            let layer = super::page(&look, &doc, Some(&view), [640.0, 360.0]).expect("drawn")?;
+            let ground = match &layer.marks[0].mark {
+                Mark::Shape { fill, .. } => fill.clone().map(|(fill, _)| fill),
+                _ => None,
+            };
+            Some((ground, layer.marks.len()))
+        };
+        let ground = |v: u8, marks: usize| Some((Some(Fill::Solid([v; 3])), marks));
+        let named = |theme: &str| json!({"asset": "own@1", "theme": theme});
+        assert_eq!(laid(Some(&ruled), named("light"), 1.0), ground(250, 2));
+        assert_eq!(laid(Some(&ruled), named("light"), 40.0), ground(250, 1));
+        assert_eq!(laid(Some(&ruled), named("dark"), 1.0), ground(10, 2));
+        assert_eq!(laid(None, named("light"), 1.0), ground(250, 1));
+        let session = |own| laid(Some(&ruled), own, 1.0);
+        assert_eq!(session(json!({"theme": "dark"})), ground(10, 1));
+        assert_eq!(session(json!({"theme": "light"})), None);
     }
 
     #[test]

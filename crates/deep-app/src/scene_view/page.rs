@@ -6,6 +6,7 @@ use deep_canvas::scope::turned_flat;
 use deep_canvas_marks::data::geo;
 use deep_canvas_marks::look::document_theme;
 use deep_canvas_marks::modules::{clean, look_tokens};
+use deep_canvas_marks::scene::object_or_empty;
 use deep_canvas_motion::shots::camera_at;
 use deep_marks_raster::Renderer;
 use deep_play::drawing::{changes_next, drawing_of, program_of};
@@ -19,7 +20,7 @@ struct Page {
     sched: Scheduler<'static>,
     session: deep_canvas::schedule::Session,
     hand: Option<Hand>,
-    paper: Option<deep_canvas_marks::scene::Palette>,
+    look: deep_canvas_marks::look::Look,
     loaded: Option<Loaded>,
 }
 
@@ -61,7 +62,6 @@ impl Page {
         session.set_readings(played.readings.clone());
         let named = form.pointer(ASSET).and(look.drawing.as_deref());
         let hand = named.and_then(|def| hand_of(def, &form));
-        let ruled = named.filter(|def| def["basis"] == "drawing");
         let form = Arc::new(form);
         Ok(Page {
             untoured: untoured(&form).map_or_else(|| Arc::clone(&form), Arc::new),
@@ -69,7 +69,7 @@ impl Page {
             sched: Scheduler::new(sealed, Default::default()),
             session,
             hand,
-            paper: ruled.map(|_| look.light.clone()),
+            look,
             loaded: None,
         })
     }
@@ -136,12 +136,10 @@ impl Page {
                 drawn.turn(shown, [x, y], pose.view_width);
             }
         }
-        if let Some((look, light)) = self.hand.as_ref().zip(self.paper.as_ref()) {
-            let camera = drawn.camera();
-            drawn.page = hand::page(&look.0, light, camera.as_ref(), drawn.frame.size)
-                .map_err(|r| format!("{}: {}", r.code, r.path))?;
-            drawn.lay_on_page();
-        }
+        let (form, camera) = (object_or_empty(Some(&self.form)), drawn.camera());
+        let page = hand::page(&self.look, form, camera.as_ref(), drawn.frame.size);
+        drawn.page = page.map_err(|r| format!("{}: {}", r.code, r.path))?;
+        drawn.lay_on_page();
         let px = room.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
         let mut bgra = renderer.raster(&drawn, px, None);
         for p in bgra.as_chunks_mut::<4>().0 {

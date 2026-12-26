@@ -47,7 +47,7 @@ pub(crate) fn called(sent: Instant, call: &Value, reply: Option<&Value>) {
     });
 }
 
-fn calls_from(start: Instant) {
+pub fn calls_from(start: Instant) {
     CALLS.set((Some(start), Vec::new()));
 }
 

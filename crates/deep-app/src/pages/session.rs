@@ -303,6 +303,13 @@ impl Shipped {
     }
 }
 
+pub(crate) fn leaves_canvas(cx: &mut App) {
+    let session = crate::open::opened_session(cx);
+    if let Some(panel) = CANVAS.with(|canvas| canvas.borrow().clone()) {
+        panel.update(cx, |panel, cx| panel.opens(session.as_deref(), cx));
+    }
+}
+
 fn unsaid(readings: &[String], listed: Option<&[String; 3]>) -> Vec<String> {
     let why = listed.map_or("", |[_, _, why]| why.as_str());
     let unsaid = readings.iter().filter(|reading| !why.contains(*reading));

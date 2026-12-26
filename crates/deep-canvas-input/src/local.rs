@@ -116,6 +116,24 @@ impl Players {
         }
     }
 
+    pub fn plays(&self, specs: &[Spec], doc: &Value) -> bool {
+        self.specs == specs && self.local == Local::of(doc)
+    }
+
+    pub fn taking_over(mut self, before: Option<Players>) -> Players {
+        let most = self.local.as_ref().map_or(0, |local| local.max);
+        let hands = before.into_iter().flat_map(|players| players.hands);
+        for (hand, held) in hands.filter(|(_, held)| held.seat.is_some_and(|n| n <= most)) {
+            let anew = Held {
+                live: self.fresh.clone(),
+                tilts: Vec::new(),
+                ..held
+            };
+            self.hands.insert(hand, anew);
+        }
+        self
+    }
+
     pub fn framed(self, frame: i64) -> Players {
         Players {
             fresh: self.fresh.framed(frame),
@@ -213,10 +231,14 @@ impl Players {
     }
 
     pub fn let_go(&mut self, t: i64) -> Vec<Wrote> {
+        let stepped = self.local.is_some() || self.specs.iter().any(|spec| spec.step.is_some());
+        let at = match stepped {
+            true => step_at_or_after(t, self.step) + self.step,
+            false => t,
+        };
         if self.local.is_none() {
-            return self.alone.dropped(None, t, 0);
+            return self.alone.dropped(None, at, 0);
         }
-        let at = step_at_or_after(t, self.step);
         let mut out = self.due(at);
         for held in self.hands.values_mut() {
             held.tilts.clear();

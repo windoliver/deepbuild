@@ -356,6 +356,30 @@ fn a_screen_with_see_through_ink_draws_that_ink_over_the_ground() {
     );
 }
 
+#[test]
+fn a_flat_page_in_the_dark_theme_draws_its_pale_ink_on_its_dark_ground() {
+    let store = Arc::new(deep_images::Store::memory());
+    let card = json!({"id": "card", "name": "Card", "order": "a1", "kind": "rect@1",
+        "params": {"box": [40, 40, 80, 40], "paint": {"fill": {"role": "ink"}}}});
+    let doc = on_a_writer_layer(json!({
+        "format": 1, "id": "night-page", "profile": "board", "title": "A page in the dark",
+        "description": "A fixture.", "size": [160, 120], "look": {"theme": "dark"},
+        "requires": {"modules": {"marks2d": "^1"}}, "items": {"card": card},
+    }));
+    let mut played = played(&doc, &store);
+    played.frame(0);
+    let frame = Draw::new(store).frame(&played, [160, 120], &Maps::new(), None);
+    let Frame::Pixels(rgba) = frame else {
+        panic!("a flat page is drawn as pixels");
+    };
+    let clean = deep_canvas_marks::modules::clean();
+    let at = |x: usize, y: usize| rgba[(y * 160 + x) * 4..][..3].to_vec();
+    assert_eq!(
+        [at(80, 60), at(10, 10)],
+        ["ink", "ground"].map(|role| clean.dark[role].to_vec())
+    );
+}
+
 fn turned_view(doc: &Value) -> deep_canvas::camera::Pose {
     use deep_canvas::scope::{Planted, Scope};
     let rect = [0.0, 0.0, WIDE as f64, HIGH as f64];

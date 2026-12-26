@@ -43,7 +43,7 @@ mod regions;
 #[path = "pages/wiki.rs"]
 mod rules_page;
 #[path = "pages/session.rs"]
-mod session_page;
+pub(crate) mod session_page;
 type Drawn = fn(
     Stateful<Div>,
     u64,

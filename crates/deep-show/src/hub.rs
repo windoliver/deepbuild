@@ -2045,7 +2045,7 @@ impl<'a> Hub<'a> {
                         None => {
                             let drawn = drawn.expect("a revision with no error was drawn");
                             let size = show.size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-                            let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+                            let ground = self.look.ground_of(&show.document);
                             let (rgba, drew) =
                                 self.renderer
                                     .raster_batched(drawn, size, Some(ground), &instanced);

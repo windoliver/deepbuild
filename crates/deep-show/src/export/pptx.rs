@@ -860,7 +860,7 @@ impl Hub<'_> {
             .ok_or_else(|| at(json!({"code": "no_drawing"})))?;
         let frame = &drawing.frame;
         let n = frame.layers.iter().map(|l| l.marks.len()).sum::<usize>();
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(doc);
         // The items that are pictures whatever they draw: a status-bound item, so an edit can't
         // recolor a status without its glyph, and a noise fill, which no native fill holds.
         let mut pictured: BTreeMap<String, String> = BTreeMap::new();
@@ -1097,7 +1097,7 @@ impl Hub<'_> {
                 record.get(source)?.as_of
             }));
         }
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(shown);
         Ok(Staged {
             number: stop.stage.unwrap_or(0),
             marker: stop.marker.clone(),

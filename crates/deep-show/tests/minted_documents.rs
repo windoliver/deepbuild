@@ -210,6 +210,34 @@ fn a_page_shown_again_by_another_writer_still_draws_the_first_writers_items() {
 }
 
 #[test]
+fn a_page_in_the_dark_theme_lies_on_its_dark_ground_in_every_picture() {
+    let evidence = Store::new("1721-dark");
+    let mut side = open(&evidence, json!([]));
+    let mut page = board(json!({"one": rect("one", 0)}));
+    page["look"] = json!({"theme": "dark"});
+    let presented = side.shown(page.clone());
+    let out = evidence.0.join("still");
+    let calls = json!([
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": page},
+        {"call": "export", "doc": DOC, "out": out, "range": {"still": {"t": "0s"}}, "video": {"codec": "png_seq"}},
+    ]);
+    let replies = common::replies(&common::scenario(&evidence.0, &[DOC], calls));
+    assert_eq!(replies[1]["outcome"], "exported", "{replies:?}");
+    let files = std::fs::read_dir(&out).expect("the still's folder");
+    let still = files.map(|file| file.expect("a file").path());
+    let still = still.min().expect("the still's file");
+    let panel = picture_of(&presented, "one");
+    let kept = [panel, side.drawn_back(1), side.evaluated()];
+    let kept = kept.map(|sha| common::kept(&evidence.0, sha.as_str().expect("a picture")));
+    let [ink, night] = [[0xf2, 0xf3, 0xf5, 255], [4, 4, 5, 255]];
+    for png in kept.into_iter().chain(std::fs::read(still)) {
+        let drawn = image::load_from_memory(&png).expect("a PNG").to_rgba8();
+        let seen = [(10, 10), (300, 190)].map(|(x, y)| drawn.get_pixel(x, y).0);
+        assert_eq!(seen, [ink, night]);
+    }
+}
+
+#[test]
 fn every_writers_layer_holds_and_the_record_opens_it_again() {
     let evidence = Store::new("1721-layers");
     let mut side = open(&evidence, json!([]));

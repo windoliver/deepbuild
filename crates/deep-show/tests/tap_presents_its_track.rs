@@ -156,6 +156,7 @@ fn page(size: [u32; 2], card: [i32; 4], control: &str) -> Value {
 
 struct Panel {
     store: common::Store,
+    world: Value,
     core: common::Side,
     held: std::collections::BTreeMap<String, Value>,
 }
@@ -165,9 +166,11 @@ impl Panel {
         let store = common::Store::new(name);
         let mut world = common::world(&store.0, DOC);
         world["world"]["docs"][SECOND] = json!({"panel": "main"});
-        let core = common::Side::open(world["world"].take());
+        let world = world["world"].take();
+        let core = common::Side::open(world.clone());
         Panel {
             store,
+            world,
             core,
             held: Default::default(),
         }
@@ -199,6 +202,29 @@ impl Panel {
             call["doc"] = json!(doc);
         }
         self.core.line(json!({"call": call}))["reply"].clone()
+    }
+
+    fn at(&mut self, doc: &str, seconds: f64, mut event: Value) -> Value {
+        event["at"] = json!((seconds * SECONDS as f64) as i64);
+        self.input(Some(doc), event)
+    }
+
+    fn reads(&mut self, name: &str, doc: &str, seconds: f64) -> Value {
+        let at = (seconds * SECONDS as f64) as i64;
+        let call = json!({"call": name, "panel": "main", "doc": doc, "at": at});
+        self.core.line(json!({"call": call}))["reply"].clone()
+    }
+
+    fn track(&mut self, doc: &str) -> Vec<(f64, String)> {
+        let call = json!({"call": {"call": "track", "doc": doc}});
+        let reply = self.core.line(call)["reply"].clone();
+        written(reply["track"].as_array().into_iter().flatten())
+    }
+
+    fn plays_its_calls_again(&mut self) {
+        self.world["again"] = json!(true);
+        let answer = self.core.line(json!({"world": self.world}));
+        assert_eq!(answer["ok"], json!(true), "{answer}");
     }
 
     fn tap(&mut self, doc: Option<&str>, [x, y]: [f64; 2], more: Value) -> Value {
@@ -254,6 +280,20 @@ impl Panel {
 
 fn middle([x0, y0, x1, y1]: [f64; 4]) -> [f64; 2] {
     [(x0 + x1) / 2.0, (y0 + y1) / 2.0]
+}
+
+fn written<'a>(entries: impl Iterator<Item = &'a Value>) -> Vec<(f64, String)> {
+    let told = |entry: &Value| {
+        let control = entry["control"].as_str().unwrap_or_default();
+        let value = &entry["value"];
+        match (entry["seat"]["state"].as_str(), &value["release"]) {
+            (Some(state), _) => format!("{} {state}", entry["player"]),
+            (_, Value::Number(action)) => format!("{control} lets go of {action}"),
+            _ => format!("{control} {}", value["action"].as_u64().unwrap_or(9)),
+        }
+    };
+    let seconds = |entry: &Value| entry["t"].as_i64().unwrap_or_default() as f64 / SECONDS as f64;
+    entries.map(|entry| (seconds(entry), told(entry))).collect()
 }
 
 fn entered(reply: &Value) -> Vec<&str> {
@@ -619,7 +659,7 @@ fn a_page_behind_lets_go_of_the_controllers_and_knows_when_one_is_unplugged() {
         json!({"release": 1}),
         json!({"stick": "left", "x": 0, "y": 0}),
     ];
-    let right = json!({"stick": "left", "x": 100, "y": 0});
+    let right = json!({"stick": "left", "x": 64, "y": 0});
     let of_one = [
         press(1),
         right.clone(),
@@ -740,30 +780,173 @@ fn an_entry_is_stamped_with_the_time_on_the_page_s_own_clock() {
 }
 
 #[test]
-fn a_page_that_turns_by_itself_keeps_its_own_time_while_another_is_pressed() {
-    let azimuth = |other: bool| {
-        let mut turning = common::lamp([800, 600]);
-        turning["items"]["cam"]["params"] = json!({"projection": "perspective", "fov": 40,
-            "target": [0, 0, 0], "orbit": {"azimuth": 0, "elevation": 20, "distance": 14},
-            "user": {"idle_turn": {"after": 1, "rate": 10}}});
-        let mut panel = Panel::open(&format!("press-turning-{other}"));
-        panel.show(DOC, turning);
-        panel.show(SECOND, page([800, 600], [400, 60, 200, 120], "flip"));
-        panel.tap(Some(DOC), [10.0, 10.0], json!({"at": 100 * SECONDS}));
-        if other {
-            let up = panel.tap(Some(SECOND), [500.0, 120.0], json!({"at": 2 * SECONDS}));
-            assert_eq!(entered(&up), ["flip"], "{up}");
-        }
-        let call = json!({"call": "scope", "panel": "main", "doc": DOC, "at": 102 * SECONDS});
-        let seen = panel.core.line(json!({"call": call}));
-        let azimuth = seen["reply"].pointer("/state/camera/user/azimuth");
+fn a_page_that_turns_by_itself_rests_while_another_is_in_front() {
+    let mut turning = common::lamp([800, 600]);
+    turning["items"]["cam"]["params"] = json!({"projection": "perspective", "fov": 40,
+        "target": [0, 0, 0], "orbit": {"azimuth": 0, "elevation": 20, "distance": 14},
+        "user": {"idle_turn": {"after": 1, "rate": 10}}});
+    let mut panel = Panel::open("press-turning");
+    panel.show(DOC, turning);
+    panel.show(SECOND, page([800, 600], [400, 60, 200, 120], "flip"));
+    panel.tap(Some(DOC), [10.0, 10.0], json!({"at": 100 * SECONDS}));
+    let azimuth = |panel: &mut Panel, seconds: f64| {
+        let seen = panel.reads("scope", DOC, seconds);
+        let azimuth = seen.pointer("/state/camera/user/azimuth");
         azimuth
             .and_then(Value::as_f64)
             .unwrap_or_else(|| panic!("{seen}"))
     };
-    assert_eq!(
-        azimuth(true),
-        azimuth(false),
-        "the other page's press turned it"
+    let shown = azimuth(&mut panel, 101.5);
+    let up = panel.tap(Some(SECOND), [500.0, 120.0], json!({"at": 2 * SECONDS}));
+    assert_eq!(entered(&up), ["flip"], "{up}");
+    panel.reads("scope", SECOND, 40.0);
+    let turned = [103.0, 105.0].map(|seconds| azimuth(&mut panel, seconds) - shown);
+    assert!(turned[0].abs() < 0.01, "turned by {turned:?} from {shown}");
+    assert!(
+        (turned[1] - 10.0).abs() < 0.01,
+        "turned by {turned:?} from {shown}"
     );
+}
+
+fn south(value: u8) -> Value {
+    json!({"type": "pad", "slot": 0, "button": "south", "value": value})
+}
+
+fn went(entries: &[(f64, String)]) -> Vec<&str> {
+    entries.iter().map(|(_, what)| what.as_str()).collect()
+}
+
+fn near(at: f64, seconds: f64) -> bool {
+    (seconds..seconds + 0.05).contains(&at)
+}
+
+#[test]
+fn a_page_that_goes_behind_lets_go_at_its_own_moment_and_comes_with_what_it_wrote() {
+    let mut panel = Panel::open("press-behind");
+    panel.show(DOC, takes_a_controller());
+    panel.show(SECOND, takes_a_controller());
+    panel.at(DOC, 6.0, south(1));
+    let left = panel.at(DOC, 12.0, json!({"type": "behind"}));
+    let wrote = written(left["appended"].as_array().into_iter().flatten());
+    assert_eq!(went(&wrote), ["moves lets go of 1"], "{left}");
+    assert!(near(wrote[0].0, 12.0), "{wrote:?}");
+    assert_eq!(left["presented"]["doc"], DOC, "{left}");
+    let other = panel.at(SECOND, 13.0, json!({"type": "behind"}));
+    let again = panel.at(DOC, 14.0, json!({"type": "behind"}));
+    for quiet in [other, again] {
+        assert_eq!(entered(&quiet), [""; 0], "{quiet}");
+        assert!(quiet["presented"].is_null(), "{quiet}");
+    }
+    let pressed = panel.at(DOC, 20.0, south(1));
+    let wrote = written(pressed["appended"].as_array().into_iter().flatten());
+    assert_eq!(went(&wrote), ["moves 1"], "it plays on: {pressed}");
+    assert!(near(wrote[0].0, 20.0), "{wrote:?}");
+}
+
+#[test]
+fn a_page_left_for_one_whose_view_is_older_keeps_its_own_time() {
+    let mut panel = Panel::open("press-older");
+    panel.show(DOC, takes_a_controller());
+    panel.show(SECOND, takes_a_controller());
+    panel.at(DOC, 12.0, south(1));
+    panel.reads("scope", SECOND, 73.0);
+    for seconds in [20.0, 30.0] {
+        panel.at(DOC, seconds, south(1));
+        panel.at(DOC, seconds + 1.0, south(0));
+    }
+    let track = panel.track(DOC);
+    let times = [12.0, 12.0, 20.0, 21.0, 30.0, 31.0];
+    assert_eq!(track.len(), times.len(), "{track:?}");
+    let apart = track
+        .iter()
+        .zip(times)
+        .filter(|((at, _), t)| !near(*at, *t));
+    assert_eq!(apart.count(), 0, "{track:?}");
+}
+
+#[test]
+fn a_button_let_go_during_a_click_keeps_its_entry() {
+    let mut panel = Panel::open("press-during");
+    panel.show(DOC, takes_a_controller());
+    panel.at(DOC, 1.0, south(1));
+    panel.at(DOC, 2.0, json!({"type": "down", "pos": [400, 260]}));
+    panel.at(DOC, 3.0, south(0));
+    panel.at(DOC, 4.0, json!({"type": "up", "pos": [400, 260]}));
+    let track = panel.track(DOC);
+    assert_eq!(went(&track), ["moves 1", "moves lets go of 1", "flip 9"]);
+}
+
+#[test]
+fn a_page_left_by_a_read_alone_is_left_too_when_the_calls_are_played_again() {
+    let mut panel = Panel::open("press-again");
+    panel.show(DOC, takes_a_controller());
+    panel.show(SECOND, takes_a_controller());
+    panel.at(DOC, 6.0, south(1));
+    panel.reads("scope", SECOND, 2.0);
+    let before = panel.track(DOC);
+    assert_eq!(went(&before), ["moves 1", "moves lets go of 1"]);
+    panel.plays_its_calls_again();
+    assert_eq!(panel.track(DOC), before);
+}
+
+#[test]
+fn a_page_that_goes_behind_ends_the_drag_of_its_point_control() {
+    let mut panel = Panel::open("press-dragged");
+    let mut lamp = common::lamp([800, 600]);
+    lamp["controls"] = json!({"aim": {"kind": "point", "class": "document", "label": "Aim",
+        "role": "application", "on": {"plane": {"y": 0}}, "targets": ["lamp"], "drag": "path"}});
+    panel.show(DOC, lamp);
+    let pressed = panel.at(DOC, 1.0, json!({"type": "down", "pos": [400, 300]}));
+    assert_eq!(
+        pressed["appended"][0]["value"]["phase"], "press",
+        "{pressed}"
+    );
+    let left = panel.at(DOC, 2.0, json!({"type": "behind"}));
+    assert_eq!(left["appended"][0]["value"]["phase"], "release", "{left}");
+    let moved = panel.at(DOC, 3.0, json!({"type": "move", "pos": [460, 330]}));
+    assert_eq!(entered(&moved), [""; 0], "it still drags: {moved}");
+}
+
+#[test]
+fn what_locked_and_freed_the_pointer_is_told_of_a_page_behind_too() {
+    let mut panel = Panel::open("press-locked");
+    let mut looking = takes_a_controller();
+    looking["controls"]["moves"]["look"] = json!({});
+    panel.show(DOC, looking);
+    panel.show(SECOND, takes_a_controller());
+    let press = json!({"type": "down", "pos": [40, 40], "button": "primary"});
+    panel.at(DOC, 1.0, press);
+    let held = panel.reads("pointer_lock", DOC, 1.5);
+    assert_eq!(held["held"]["control"], "moves", "{held}");
+    panel.reads("scope", SECOND, 2.0);
+    let told = panel.reads("pointer_lock", SECOND, 2.5);
+    let turns = told["transcript"].as_array().into_iter().flatten();
+    let turns: Vec<&str> = turns.filter_map(|turn| turn["event"].as_str()).collect();
+    assert_eq!(turns, ["lock", "release"], "{told}");
+    assert!(told["held"].is_null(), "{told}");
+}
+
+#[test]
+fn a_page_shown_again_with_more_seats_keeps_its_players_and_takes_another() {
+    let mut panel = Panel::open("press-more-seats");
+    let mut alone = seats_two();
+    alone["local"]["players"]["max"] = json!(1);
+    let starts = |panel: &mut Panel, from: f64| {
+        for (slot, late) in [(0, 0.0), (1, 1.0)] {
+            for (value, held) in [(1, 0.0), (0, 0.5)] {
+                let event = json!({"type": "pad", "slot": slot, "button": "start", "value": value});
+                panel.at(DOC, from + late + held, event);
+            }
+        }
+    };
+    panel.show(DOC, alone);
+    starts(&mut panel, 1.0);
+    panel.show(DOC, seats_two());
+    starts(&mut panel, 4.0);
+    let track = panel.track(DOC);
+    let seats: Vec<&str> = went(&track);
+    let seats: Vec<&str> = (seats.into_iter())
+        .filter(|what| what.ends_with("joined"))
+        .collect();
+    assert_eq!(seats, ["1 joined", "2 joined"], "{track:?}");
 }

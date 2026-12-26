@@ -676,7 +676,7 @@ impl Hub<'_> {
             place.u_per_mm = per_inch / MM_PER_INCH;
         }
         self.art_at_size(frame, &place, sheet.dpi)?;
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(shown);
         let mut laying = Laying {
             place,
             sheet,

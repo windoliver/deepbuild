@@ -268,7 +268,7 @@ impl Hub<'_> {
     fn frames_2d_in_look(&mut self, document: &Value, at: &[i64]) -> Drawn {
         let (_, fingerprint) = crate::kit::goldens::environment(self, "vello_cpu");
         let base = crate::shared::drawable(document);
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(document);
         // #466: each caption, as its layer draws it once it has entered, is read as a text of
         // the frame too (Look `look@1`: captions: render.contrast still checks them).
         let jobs = self.caption_frames(&base, at);

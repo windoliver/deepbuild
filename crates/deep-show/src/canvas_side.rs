@@ -59,6 +59,7 @@ struct CanvasSide {
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     clock: i64,
     lag: BTreeMap<String, i64>,
+    framed: Option<String>,
     sessions_held: Map<String, Value>,
     bound: BTreeMap<String, BTreeSet<Option<String>>>,
     shown_at: BTreeMap<String, Shown>,
@@ -450,6 +451,7 @@ impl CanvasSide {
             calls: Default::default(),
             clock: 0,
             lag: BTreeMap::new(),
+            framed: None,
             sessions_held: Map::new(),
             bound: BTreeMap::new(),
             shown_at: BTreeMap::new(),
@@ -544,7 +546,7 @@ impl CanvasSide {
     }
 
     fn keep(&mut self, call: Map<String, Value>) {
-        let draws = call.get("call").is_none_or(|name| name != "input");
+        let draws = (call.get("call")).is_none_or(|name| name != "input" && name != "scope");
         let doc = call.get("doc").and_then(Value::as_str).filter(|_| draws);
         let doc = doc.map(str::to_string);
         let call = Value::Object(call);
@@ -611,8 +613,13 @@ impl CanvasSide {
         let own = call.get("at").and_then(Value::as_i64).filter(|_| framed);
         let late = own.map(|own| {
             let doc = call.get("doc").and_then(Value::as_str).unwrap_or_default();
+            let last = self.framed.replace(doc.to_owned());
             let lag = self.lag.entry(doc.to_owned()).or_default();
-            *lag = (*lag).max(self.clock + 1 - own);
+            let least = self.clock + 1 - own;
+            *lag = match last.is_some_and(|last| last != doc) {
+                true => least,
+                false => least.max(*lag),
+            };
             *lag
         });
         self.clock = (own.zip(late)).map_or(self.clock + CANVAS_SPACING, |(own, late)| own + late);
@@ -795,7 +802,8 @@ impl CanvasSide {
             .and_then(Value::as_str)
             .map(str::to_string);
         let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
-        let read = READS.contains(&name)
+        let turns = matches!(&parsed, Call::Scope(panel, Some(doc)) if hub.turns_to(panel, doc));
+        let read = (READS.contains(&name) && !turns)
             || (name == "live_tick" && call["answers"].as_array().is_some_and(Vec::is_empty));
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
@@ -842,7 +850,10 @@ impl CanvasSide {
         if let (Call::Input { panel, t, .. }, hub::Played::Answered(answered)) =
             (&parsed, &mut reply)
         {
-            hub.present_entries((panel, t.is_some()), answered, session.as_deref(), scale);
+            let named = |doc: &String| hub.panel_doc(panel).as_ref() == Some(doc);
+            if doc.as_ref().is_none_or(named) {
+                hub.present_entries((panel, t.is_some()), answered, session.as_deref(), scale);
+            }
         }
         query::set_room(None);
         let mut reply = match reply {

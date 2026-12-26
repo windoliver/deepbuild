@@ -102,6 +102,15 @@ impl Viewer {
         self.locked = held;
         #[cfg(feature = "canvas-fixture")]
         let held = held && !crate::canvas_fixture::running();
+        self.pin(held);
+    }
+
+    pub(crate) fn frees(&mut self) {
+        self.locked = false;
+        self.pin(false);
+    }
+
+    fn pin(&mut self, held: bool) {
         if held != self.pinned {
             self.pinned = held;
             lock::pointer(held);

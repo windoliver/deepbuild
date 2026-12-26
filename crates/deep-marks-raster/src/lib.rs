@@ -703,15 +703,11 @@ impl Renderer {
         )?;
         let named = doc.get("look").and_then(|l| l.get("asset")).is_some();
         let size = drawn.frame.size;
-        let hand = (look.drawing.as_deref().filter(|_| named))
-            .and_then(|def| Some((def, read_look(def, size).ok()??)));
-        if let Some((def, look)) = hand {
-            hand::draw_at(&mut drawn.frame, &look, doc, t);
-            if def["basis"] == "drawing" {
-                drawn.page =
-                    hand::page(&look, palette, None, size).or_else(|r| unfit(r.code, r.path))?;
-            }
+        let hand = look.drawing.as_deref().filter(|_| named);
+        if let Some(hand) = hand.and_then(|def| read_look(def, size).ok()?) {
+            hand::draw_at(&mut drawn.frame, &hand, doc, t);
         }
+        drawn.page = hand::page(look, doc, None, size).or_else(|r| unfit(r.code, r.path))?;
         Ok(drawn)
     }
 

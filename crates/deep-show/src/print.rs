@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::schedule::Session as DocSession;
 use deep_canvas_marks::fields::original;
-use deep_canvas_marks::scene::Layer;
+use deep_canvas_marks::scene::{Layer, Palette};
 use serde_json::{json, Value};
 
 use crate::frames::drawn2d::paper_of;
@@ -98,6 +98,12 @@ fn unavailable() -> Unfit {
     }
 }
 
+fn paper_under(def: &Value, roles: &Palette, drawn: &Drawn) -> Option<Layer> {
+    let look = deep_canvas_marks::drawn::read_look(def, drawn.frame.size).ok()??;
+    let camera = drawn.camera();
+    paper_of(&look, roles, camera.as_ref(), drawn.frame.size).ok()?
+}
+
 impl Hub<'_> {
     /// `drawn` at `size` and time `t` through `def`'s print finish: the items no separation inks
     /// drawn over the ground, each separation's items less what unseparated ones over them cover, and the GPU's pass
@@ -112,8 +118,8 @@ impl Hub<'_> {
         t: i64,
         instanced: &BTreeMap<String, (String, String)>,
     ) -> Result<Option<Vec<u8>>, Unfit> {
-        let Ok(print) = deep_canvas_marks::print::read(def, &self.look.light, f64::from(size[0]))
-        else {
+        let roles = self.look.palette_of(doc).into_owned();
+        let Ok(print) = deep_canvas_marks::print::read(def, &roles, f64::from(size[0])) else {
             return Ok(None);
         };
         if print.is_identity() {
@@ -144,14 +150,14 @@ impl Hub<'_> {
             })
             .collect();
         let inked: BTreeSet<&String> = inks.iter().flatten().collect();
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(doc);
         let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
         let drawn_inks = self.drawn_inks(def, doc, t, size, (&inks, !hidden));
         self.work_unfailed()?;
         let drawn_inks = drawn_inks.transpose().map_err(|_| unavailable())?;
         let cpu = drawn_inks.is_none();
         let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
-        let base = match self.paper_under(def, drawn).filter(|_| cpu) {
+        let base = match paper_under(def, &roles, drawn).filter(|_| cpu) {
             Some(paper) => base.over(paper),
             None => base,
         };
@@ -188,12 +194,6 @@ impl Hub<'_> {
         let printed = gpu.print(&params, &base, &covs, px);
         self.work_unfailed()?;
         printed.ok_or_else(unavailable).map(Some)
-    }
-
-    fn paper_under(&self, def: &Value, drawn: &Drawn) -> Option<Layer> {
-        let look = deep_canvas_marks::drawn::read_look(def, drawn.frame.size).ok()??;
-        let camera = drawn.camera();
-        paper_of(&look, &self.look.light, camera.as_ref(), drawn.frame.size).ok()?
     }
 
     /// #157: the look an exported frame prints through: `look` (a look asset the document names)

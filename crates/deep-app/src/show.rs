@@ -37,8 +37,13 @@ use crate::select::{Page, Surface};
 use deep_canvas::gauge::{Gauge, Place};
 use deep_shell::ui::label::{measure, paint_label, Label};
 
-/// One layer as the panel composes it: its panel's bounds, its picture and the name its outline shows.
-type Composed = ([f32; 4], Option<Arc<RenderImage>>, Option<String>);
+/// One layer as the panel composes it: its panel's bounds, its page's sheet in a dark window, its picture and its name.
+type Composed = (
+    [f32; 4],
+    Option<Hsla>,
+    Option<Arc<RenderImage>>,
+    Option<String>,
+);
 
 /// One layer on a panel, as the hub presented it.
 #[derive(Clone, Debug)]
@@ -209,6 +214,11 @@ struct PlayedView {
     reported: Option<String>,
 }
 
+struct PlayedPage {
+    on: (Option<String>, Page),
+    view: Option<Rc<RefCell<SceneView>>>,
+}
+
 impl PlayedView {
     fn draws(&self) -> bool {
         self.view.borrow().draws_items()
@@ -259,6 +269,7 @@ pub struct CanvasPanel {
     outline: Vec<[f32; 4]>,
     pressing: bool,
     pressed: Option<(Option<String>, String)>,
+    played: Option<PlayedPage>,
     viewer: crate::viewer::Viewer,
     focus: Option<FocusHandle>,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
@@ -311,6 +322,7 @@ impl CanvasPanel {
             outline: Vec::new(),
             pressing: false,
             pressed: None,
+            played: None,
             viewer: Default::default(),
             focus: None,
             found: None,
@@ -349,6 +361,45 @@ impl CanvasPanel {
         let p = self.target()?;
         let (panel, doc) = (p.panel.clone(), p.doc.clone());
         Some((p.session.clone(), Page { panel, doc }))
+    }
+
+    fn aim(&mut self, cx: &mut Context<Self>) -> Option<(Option<String>, Page)> {
+        let aimed = self.aimed();
+        let another = |played: &PlayedPage| aimed.as_ref() != Some(&played.on);
+        if self.played.as_ref().is_some_and(another) {
+            let reply = (self.leaves()).and_then(|call| crate::record::call("canvas.user", call));
+            self.left(reply, cx);
+        }
+        aimed
+    }
+
+    pub(crate) fn opens(&mut self, session: Option<&str>, cx: &mut Context<Self>) {
+        if self.session.as_deref() == session {
+            return;
+        }
+        if let Some(call) = self.leaves() {
+            crate::record::call_off(self, "canvas.user", call, cx, Self::left);
+        }
+    }
+
+    fn leaves(&mut self) -> Option<Value> {
+        self.viewer.frees();
+        self.pressing = false;
+        let PlayedPage { on, view } = self.played.take()?;
+        let mut event = json!({"type": "behind"});
+        if let Some(view) = view {
+            event["at"] = json!(view.borrow().now());
+        }
+        let on = Surface::Page(on.0, on.1);
+        Some(crate::select::said(Some(&on), event, false))
+    }
+
+    fn left(&mut self, reply: Option<Value>, cx: &mut Context<Self>) {
+        let presented = reply.and_then(|reply| Presented::from_json(&reply["presented"]));
+        let shown = |p: &Presented| (self.shown.iter()).any(|s| s.doc == p.doc && same_place(s, p));
+        if let Some(p) = presented.filter(shown) {
+            self.present(p, cx);
+        }
     }
 
     fn under(&self, at: Point<Pixels>, area: Bounds<Pixels>) -> Option<&Presented> {
@@ -392,7 +443,7 @@ impl CanvasPanel {
             let under = (self.under(at, area)).map(|p| (p.session.clone(), p.doc.clone()));
             self.pressed = under.or(self.pressed.take());
         }
-        let Some((session, on)) = self.aimed() else {
+        let Some((session, on)) = self.aim(cx) else {
             return;
         };
         let rect = self.target().map_or([0.; 4], |p| p.rect);
@@ -451,6 +502,9 @@ impl CanvasPanel {
         event: Value,
         cx: &mut Context<Self>,
     ) -> Option<Value> {
+        let view = self.clocks().next().map(|v| v.view.clone());
+        let page = (session.clone(), on.clone());
+        self.played = Some(PlayedPage { on: page, view });
         let reply = crate::select::input(&Surface::Page(session, on), event)?;
         self.took(&reply);
         if let Some(p) = Presented::from_json(&reply["presented"]) {
@@ -475,10 +529,10 @@ impl CanvasPanel {
         let Some((code, name)) = crate::viewer::code(&key.key) else {
             return;
         };
-        let Some(now) = self.now() else {
+        let Some((session, on)) = self.aim(cx) else {
             return;
         };
-        let Some((session, on)) = self.aimed() else {
+        let Some(now) = self.now() else {
             return;
         };
         let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
@@ -488,22 +542,23 @@ impl CanvasPanel {
     }
 
     #[cfg(target_os = "macos")]
-    pub(crate) fn pad(&mut self, mut event: Value, cx: &mut Context<Self>) {
-        let Some(now) = self.now() else {
+    pub fn pad(&mut self, mut event: Value, cx: &mut Context<Self>) {
+        let Some((session, on)) = self.aim(cx) else {
             return;
         };
-        let Some((session, on)) = self.aimed() else {
-            return;
-        };
-        event["at"] = json!(now);
+        match self.now() {
+            Some(now) => event["at"] = json!(now),
+            None if event["connected"].is_boolean() => {}
+            None => return,
+        }
         self.send(session, on, event, cx);
     }
 
     fn read_camera(&mut self, cx: &mut Context<Self>) {
-        let Some(now) = self.now() else {
+        let Some((session, on)) = self.aim(cx) else {
             return;
         };
-        let Some((session, on)) = self.aimed() else {
+        let Some(now) = self.now() else {
             return;
         };
         if !(self.target_views()).all(|v| v.view.borrow().caught_up) {
@@ -927,16 +982,18 @@ impl Render for CanvasPanel {
             self.scale = Some(window.scale_factor());
         }
         cx.defer_in(window, |this, _, cx| this.read_camera(cx));
+        let (chrome, on_page) = (crate::chrome::of(window), crate::chrome::chrome(false));
+        let sheet = chrome.dark.then_some(on_page.ground);
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
         let mut views = Vec::new();
         for p in self.drawn() {
-            for l in self.layers_of(p) {
+            for (at, l) in self.layers_of(p).enumerate() {
                 let name = (l.band == "agent" && l.outline)
                     .then(|| l.name.clone())
                     .flatten();
                 let picture = self.pictured(p, l).and_then(|s| self.image(s));
-                layers.push((p.rect, picture, name));
+                layers.push((p.rect, sheet.filter(|_| at == 0), picture, name));
                 views.push(self.view_of(p, l).map(|v| {
                     let why = v.view.borrow().reason().filter(|_| !v.played.flat);
                     let pictured = v.played.flat && !v.draws();
@@ -962,15 +1019,14 @@ impl Render for CanvasPanel {
                 })
                 .collect();
         }
-        let names = layers.iter().filter_map(|(_, _, n)| n.clone());
+        let names = layers.iter().filter_map(|(.., n)| n.clone());
         let names = names.chain(
             (views.iter().flatten())
                 .filter_map(|(_, why, ..)| why.as_ref().map(|w| w.shown.clone())),
         );
         let names: Vec<Label> = names.map(Label::new).collect();
-        let chrome = crate::chrome::of(window);
-        let (muted, ground) = (chrome.ink_secondary, chrome.ground);
-        let hover = chrome.hover;
+        let (muted, ground) = (on_page.ink_secondary, on_page.ground);
+        let hover = on_page.hover;
         let s = crate::chrome::sizes();
         // #1498: the session's page, its items where they are drawn and its text selection's outline.
         let page = self.page().map(|p| {
@@ -1039,9 +1095,12 @@ impl Render for CanvasPanel {
                         let area = at;
                         #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
                         crate::canvas_fixture::drew_window();
-                        for (i, (rect, picture, name)) in layers.iter().enumerate() {
+                        for (i, (rect, sheet, picture, name)) in layers.iter().enumerate() {
                             let panel = &bounds(*rect, area);
                             window.with_content_mask(Some(ContentMask { bounds: *panel }), |w| {
+                                if let Some(sheet) = sheet {
+                                    w.paint_quad(deep_shell::ui::fill(*panel, *sheet));
+                                }
                                 // #2494: a 3D layer's slot, painted in place, or why its view draws nothing.
                                 if let Some((view, why, _layer, pictured)) = &views[i] {
                                     view.borrow_mut().paint(*panel, w, cx);
@@ -1109,7 +1168,13 @@ impl Render for CanvasPanel {
                             quad(at, px(0.), none, s.hairline, focus, solid)
                         };
                         if let Some((rect, markers)) = &markers {
-                            crate::axes::paint(markers, *rect, bounds(*rect, area), chrome, window);
+                            crate::axes::paint(
+                                markers,
+                                *rect,
+                                bounds(*rect, area),
+                                on_page,
+                                window,
+                            );
                             let panel = bounds(*rect, area);
                             let at = in_panel(*rect, panel);
                             window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {

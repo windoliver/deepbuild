@@ -13,6 +13,7 @@ use std::rc::Rc;
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::{Options, Scheduler, Session};
+use deep_canvas_marks::look::document_theme;
 use deep_canvas_motion::program::Program;
 #[cfg(feature = "game2d")]
 use deep_canvas_physics::caps::RAPIER3D;
@@ -158,7 +159,9 @@ impl Played {
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         look: deep_canvas_marks::look::Look,
     ) -> Result<Played, String> {
-        let tokens = deep_canvas_marks::modules::look_tokens(&look, "light");
+        let flat = doc.pointer("/requires/modules/scene3d").is_none();
+        let theme = (doc.as_object().filter(|_| flat)).map_or("light", document_theme);
+        let tokens = deep_canvas_marks::modules::look_tokens(&look, theme);
         let form = deep_play::form::played(sealed, doc, track, read)
             .map_err(|i| refusal(format!("{}: {}", i.code, i.to_json())))?;
         let span = deep_canvas_media::doc::time(&form, form.pointer("/transport/span"))
@@ -210,7 +213,7 @@ impl Played {
             recorded: BTreeMap::new(),
             rewritten,
             source: doc.clone(),
-            ground: look.light.get("ground").copied().unwrap_or([255; 3]),
+            ground: (look.palette(theme).get("ground").copied()).unwrap_or([255; 3]),
             look,
             sealed,
             #[cfg(feature = "game2d")]

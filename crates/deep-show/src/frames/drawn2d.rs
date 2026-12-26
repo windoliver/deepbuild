@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_marks::drawn::{self, View};
 use deep_canvas_marks::hand::{self, Look};
-use deep_canvas_marks::scene::{Layer, Palette, Refused, Type};
+use deep_canvas_marks::look::document_theme;
+use deep_canvas_marks::scene::{object_or_empty, Layer, Palette, Refused, Type};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::Program;
 use deep_groups_render::drawn::Page;
@@ -112,8 +113,9 @@ fn unit_roles(light: &Palette) -> BTreeMap<String, [f64; 3]> {
 }
 
 fn drawing_in(doc: &Value, def: Value) -> Option<(Value, Palette)> {
-    let light = crate::scene3d::look::resolved(doc, &def).ok()?.light;
-    (def["basis"] == "drawing").then_some((def, light))
+    let look = crate::scene3d::look::resolved(doc, &def).ok()?;
+    let palette = look.palette_of(doc).into_owned();
+    (def["basis"] == "drawing").then_some((def, palette))
 }
 
 impl Hub<'_> {
@@ -128,14 +130,15 @@ impl Hub<'_> {
     }
 
     fn drawing_look(&self, doc: &Value, side: Option<&Side>) -> Option<(Value, Palette)> {
-        let (def, light) = match side.and_then(|s| s.look.as_deref()) {
+        let (def, palette) = match side.and_then(|s| s.look.as_deref()) {
             Some(name) => return drawing_in(doc, self.look_named(doc, name)?),
             None => {
                 doc.pointer("/look/asset")?;
-                (self.look_def.clone()?, self.look.light.clone())
+                let palette = self.look.palette_of(doc);
+                (self.look_def.clone()?, palette.into_owned())
             }
         };
-        (def["basis"] == "drawing").then_some((def, light))
+        (def["basis"] == "drawing").then_some((def, palette))
     }
 
     pub(crate) fn paper_on(&self, doc: &Value, frame: [f64; 2]) -> Result<Option<Layer>, Unfit> {
@@ -152,14 +155,9 @@ impl Hub<'_> {
         camera: Option<&View>,
         frame: [f64; 2],
     ) -> Result<Option<Layer>, Unfit> {
-        let own = (self.look_def_of(doc)).and_then(|def| drawing_in(doc, def));
-        let Some((def, light)) = own else {
-            return Ok(None);
-        };
-        let look = deep_canvas_marks::drawn::read_look(&def, frame).map_err(refused)?;
-        look.map_or(Ok(None), |look| {
-            hand::page(&look, &light, camera, frame).map_err(refused)
-        })
+        let own = self.look_of(doc);
+        let look = own.as_ref().unwrap_or(&self.look);
+        hand::page(look, object_or_empty(Some(doc)), camera, frame).map_err(refused)
     }
 
     pub(crate) fn ground_of(
@@ -171,7 +169,7 @@ impl Hub<'_> {
         size: [u16; 2],
         opaque: bool,
     ) -> Result<Ground, Unfit> {
-        let flat = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let flat = self.look.ground_of(doc);
         let looked = opaque.then(|| self.drawing_look(doc, side)).flatten();
         let (Some((def, light)), Some(map)) = (looked, doc.as_object()) else {
             return Ok(Ground::flat(opaque.then_some(flat)));
@@ -234,7 +232,8 @@ impl Hub<'_> {
         }
         let look = deep_canvas_marks::drawn::read_look(def, frame).ok()??;
         let from = (look.paper.as_ref()).and_then(|p| p.tooth.as_ref()?.from.as_deref());
-        let roles = unit_roles(&self.look.light);
+        let theme = document_theme(map);
+        let roles = unit_roles(&self.look.palette(theme));
         let page = match frame2::page_of(&look, map, &roles, &self.tooth_files(from)) {
             Ok(page) => page,
             Err(e) => return Some(Err(unfit(e))),
@@ -251,7 +250,7 @@ impl Hub<'_> {
         let items = eval::items(map, &program, &state);
         let ty = Type {
             drawn: Some(look),
-            ..self.look.light_type.clone()
+            ..self.look.type_of(theme).clone()
         };
         let _ = self.gpu3();
         let Some(gpu) = self.gpu3.as_mut().and_then(Option::as_mut) else {
@@ -259,7 +258,7 @@ impl Hub<'_> {
         };
         let device = gpu.device().clone();
         let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
-        let look = (&self.look.light, &ty);
+        let look = (&*self.look.palette(theme), &ty);
         let px = size.map(u32::from);
         Some((frames2.printed(&device, map, items, look, Some(&page), t, px, inks)).map_err(unfit))
     }
@@ -281,7 +280,8 @@ impl Hub<'_> {
         let map = document.as_object()?;
         let frame = [document["size"][0].as_f64()?, document["size"][1].as_f64()?];
         let look = deep_canvas_marks::drawn::read_look(def, frame).ok()??;
-        let roles = unit_roles(&self.look.light);
+        let theme = document_theme(map);
+        let roles = unit_roles(&self.look.palette(theme));
         let from = look
             .paper
             .as_ref()
@@ -307,7 +307,7 @@ impl Hub<'_> {
         let items = eval::items(&map, &program, &state);
         let ty = Type {
             drawn: Some(look),
-            ..self.look.light_type.clone()
+            ..self.look.type_of(theme).clone()
         };
         let size = snapshot::px(frame);
         Some(self.drawn_rgba(&map, items, &ty, &page, t, size, drawing))
@@ -333,7 +333,7 @@ impl Hub<'_> {
         let gpu = (self.gpu3.as_mut().and_then(Option::as_mut))
             .ok_or_else(|| unfit(("gpu_unavailable", "frames".into())))?;
         let device = gpu.device().clone();
-        let look = (&self.look.light, ty);
+        let look = (&*self.look.palette(document_theme(doc)), ty);
         let mut rgba = gpu
             .frames2
             .get_or_insert_with(|| Frames2::new(&device))

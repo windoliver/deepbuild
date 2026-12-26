@@ -10,6 +10,8 @@ use super::{PanelScope, Seen};
 use crate::hub::{Call, Hub};
 use crate::points::Gesture;
 
+const LATES: usize = 64;
+
 #[derive(Default)]
 pub struct Scopes {
     front: BTreeMap<String, PanelScope>,
@@ -76,32 +78,45 @@ impl Hub<'_> {
     pub(crate) fn turn_to(&mut self, panel: &str, doc: Option<&str>) {
         let on = |doc: &&str| self.scenario.docs.get(*doc).is_some_and(|on| on == panel);
         if let Some(doc) = doc.filter(on) {
+            self.make_way(panel, doc);
             (self.scopes.named).insert(panel.to_string(), doc.to_string());
             self.bring_forward(panel, doc);
         }
     }
 
-    pub(super) fn bring_forward(&mut self, panel: &str, doc: &str) {
+    pub(crate) fn turns_to(&self, panel: &str, doc: &str) -> bool {
+        let named = self.panel_doc(panel).is_some_and(|named| named == doc);
+        let on = self.scenario.docs.get(doc).is_some_and(|on| on == panel);
+        on && (!named || self.scopes.behind.contains_key(doc))
+    }
+
+    fn make_way(&mut self, panel: &str, doc: &str) {
         if self.scopes.front.get(panel).is_some_and(|s| s.doc != doc) {
             self.leave(panel);
         }
+    }
+
+    pub(super) fn bring_forward(&mut self, panel: &str, doc: &str) {
+        self.make_way(panel, doc);
         let Some(mut scope) = self.scopes.behind.remove(doc) else {
             return;
         };
         if let Some((rect, display)) = self.place_of(panel) {
             scope.scope.placed(rect, display);
         }
+        scope.scope.nav_rest(self.now);
         self.scopes.front.insert(panel.to_string(), scope);
         self.settle_camera(panel, self.now, None);
     }
 
-    fn leave(&mut self, panel: &str) {
+    fn leave(&mut self, panel: &str) -> Vec<Value> {
         let now = self.now;
         self.release_look(panel, "focus", now, None);
         self.hands_panel_left(panel, now, "focus");
-        self.pads_let_go(panel);
+        let mut appended = self.point_let_go(panel);
+        appended.extend(self.pads_let_go(panel));
         let Some(mut left) = self.scopes.front.remove(panel) else {
-            return;
+            return appended;
         };
         left.scope.release();
         left.scope.window_active(false);
@@ -111,6 +126,26 @@ impl Hub<'_> {
         if let (Some((shown, _)), Some(left)) = (shown, self.scopes.behind.get_mut(&doc)) {
             left.scope.nav_blur(&shown, now);
         }
+        appended
+    }
+
+    fn goes_behind(&mut self, panel: &str, gesture: &Gesture) -> Vec<Value> {
+        let front = self.scopes.get(panel).map(|s| s.doc.clone());
+        let named = |doc: &String| gesture.doc.as_ref().is_none_or(|named| named == doc);
+        let Some(doc) = front.filter(named) else {
+            return Vec::new();
+        };
+        if let Some(late) = gesture.late {
+            self.note_late(doc, &Event::Behind, late);
+        }
+        self.leave(panel)
+    }
+
+    pub(super) fn every_scope(&self) -> impl Iterator<Item = (&String, &PanelScope)> {
+        let docs = &self.scenario.docs;
+        let behind = self.scopes.behind.values();
+        let behind = behind.filter_map(|s| Some((docs.get(&s.doc)?, s)));
+        self.scopes.front.iter().chain(behind)
     }
 
     pub(crate) fn scope_of(&self, doc: &str) -> Option<&PanelScope> {
@@ -200,21 +235,19 @@ impl Hub<'_> {
 
     pub(crate) fn page_time(&self, doc: &str, t: i64) -> i64 {
         let known = self.scopes.late.get(doc).into_iter().flatten();
-        let late = (known.clone().rev().find(|(from, _)| *from <= t))
-            .or_else(|| known.clone().next())
-            .map_or(0, |(_, late)| *late);
-        match late > 0 {
-            true => (t - late).max(self.last_entry(doc)),
-            false => t,
-        }
+        let late =
+            (known.clone().rev().find(|(from, _)| *from <= t)).or_else(|| known.clone().next());
+        late.map_or(t, |(_, late)| (t - late).max(self.last_entry(doc)))
     }
 
     fn note_late(&mut self, doc: String, event: &Event, late: i64) {
         let now = self.now;
         let known = self.scopes.late.entry(doc).or_default();
-        if matches!(event, Event::Down { .. }) {
-            known.drain(..known.len().saturating_sub(1));
-        }
+        let wanted = match event {
+            Event::Down { .. } => 1,
+            _ => LATES,
+        };
+        known.drain(..known.len().saturating_sub(wanted));
         if known.last().is_none_or(|(_, last)| *last != late) {
             known.push((now, late));
         }
@@ -227,6 +260,9 @@ impl Hub<'_> {
         t: Option<i64>,
         gesture: &Gesture,
     ) -> Value {
+        if matches!(event, Event::Behind) {
+            return json!({"appended": self.goes_behind(panel, gesture)});
+        }
         self.turn_to(panel, gesture.doc.as_deref());
         if let (Some(late), Some(doc)) = (gesture.late, self.panel_doc(panel)) {
             self.note_late(doc, event, late);

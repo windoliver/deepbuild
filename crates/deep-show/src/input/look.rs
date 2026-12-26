@@ -234,11 +234,11 @@ impl Hub<'_> {
     }
 
     fn pointer_lock(&self) -> Value {
-        let held = self.scopes.iter().find_map(|(panel, scope)| {
+        let held = self.every_scope().find_map(|(panel, scope)| {
             let control = scope.actions.look.control.as_ref()?;
             Some(json!({"panel": panel, "control": control}))
         });
-        let mut turns: Vec<(&String, &Turn)> = (self.scopes.iter())
+        let mut turns: Vec<(&String, &Turn)> = (self.every_scope())
             .flat_map(|(panel, scope)| {
                 scope
                     .actions

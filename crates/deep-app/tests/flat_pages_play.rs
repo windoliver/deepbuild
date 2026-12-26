@@ -26,7 +26,31 @@ static ONE_HUB: Mutex<()> = Mutex::new(());
 #[derive(Default)]
 struct Hub {
     playhead: Option<i64>,
+    locks: bool,
+    wrote: Option<Value>,
     calls: Vec<Value>,
+}
+
+impl Hub {
+    fn answers(&mut self, call: &Value) -> Value {
+        self.calls.push(call.clone());
+        if call["call"] == "pointer_lock" && self.locks {
+            let pressed = self.calls.iter().rev().find(|call| call["call"] == "input");
+            return json!({"held": {"panel": pressed.expect("a press")["panel"]}});
+        }
+        let user = json!({"pan": [0, 0, 0], "azimuth": 0, "elevation": 0, "zoom": 1});
+        let view = json!({"playhead": self.playhead});
+        let mut reply = json!({"state": {"camera": {"user": user}, "view": view}});
+        if call["event"]["type"] == "behind" {
+            reply["presented"] = json!(self.wrote.take());
+        }
+        reply
+    }
+
+    fn sent(&self, kind: &str) -> Vec<&Value> {
+        let sent = |call: &&Value| call["event"]["type"] == kind;
+        self.calls.iter().filter(sent).collect()
+    }
 }
 
 struct Room {
@@ -152,6 +176,21 @@ fn as_a_still(page: &Value, t: i64, like: &RenderImage) -> Vec<u8> {
     pixels
 }
 
+fn revision((doc, session): (&str, Option<&str>), rev: usize, drawn: &Value) -> Value {
+    let [wide, high] = SIDES;
+    let owner = json!({"writer": "agent-a"});
+    let one = std::slice::from_ref(drawn);
+    let drawn = drawn.as_array().map_or(one, Vec::as_slice);
+    let layers = drawn.iter().zip(["main", "notes"]).map(|(drawn, name)| {
+        let mut layer = json!({"layer": name, "owner": owner, "band": "agent", "doc": doc});
+        let drawn = drawn.as_object().expect("what the layer draws").clone();
+        layer.as_object_mut().expect("a layer").extend(drawn);
+        layer
+    });
+    json!({"doc": doc, "rev": rev, "session": session, "rect": [0, 0, wide, high],
+        "layers": layers.collect::<Vec<Value>>()})
+}
+
 impl Stage {
     fn open(name: &str, playhead: Option<i64>, reduces_motion: bool) -> Stage {
         let alone = ONE_HUB.lock().unwrap_or_else(|e| e.into_inner());
@@ -162,10 +201,7 @@ impl Stage {
         let asked = hub.clone();
         deep_app::hub::set_local(Some(Arc::new(move |_, params| {
             let mut hub = asked.lock().expect("the hub answers");
-            hub.calls.push(params["call"].clone());
-            let user = json!({"pan": [0, 0, 0], "azimuth": 0, "elevation": 0, "zoom": 1});
-            let view = json!({"playhead": hub.playhead});
-            Ok(json!({"state": {"camera": {"user": user}, "view": view}}))
+            Ok(hub.answers(&params["call"]))
         })));
         let evidence =
             std::env::temp_dir().join(format!("deep-app-flat-{name}-{}", std::process::id()));
@@ -225,21 +261,10 @@ impl Stage {
         sha
     }
 
-    fn present(&mut self, (doc, session): (&str, Option<&str>), revisions: &[Value]) {
-        let [wide, high] = SIDES;
-        let owner = json!({"writer": "agent-a"});
-        let shown = revisions.iter().enumerate().map(|(k, drawn)| {
-            let one = std::slice::from_ref(drawn);
-            let drawn = drawn.as_array().map_or(one, Vec::as_slice);
-            let layers = drawn.iter().zip(["main", "notes"]).map(|(drawn, name)| {
-                let mut layer = json!({"layer": name, "owner": owner, "band": "agent", "doc": doc});
-                let drawn = drawn.as_object().expect("what the layer draws").clone();
-                layer.as_object_mut().expect("a layer").extend(drawn);
-                layer
-            });
-            let shown = json!({"doc": doc, "rev": k + 1, "session": session,
-                "rect": [0, 0, wide, high], "layers": layers.collect::<Vec<Value>>()});
-            Presented::from_json(&shown).expect("the revision reads")
+    fn present(&mut self, on: (&str, Option<&str>), revisions: &[Value]) {
+        let revisions = revisions.iter().enumerate();
+        let shown = revisions.map(|(k, drawn)| {
+            Presented::from_json(&revision(on, k + 1, drawn)).expect("the revision reads")
         });
         let shown: Vec<_> = shown.collect();
         let panel = self.panel.clone();
@@ -393,9 +418,52 @@ impl Stage {
         });
         sent.expect("the window is open");
         let hub = self.hub.lock().expect("the hub");
-        let input = |call: &&Value| call["call"] == "input";
-        let pressed = hub.calls[before..].iter().find(input);
+        let down = |call: &&Value| call["event"]["type"] == "down";
+        let pressed = hub.calls[before..].iter().find(down);
         pressed.expect("the press reaches the hub").clone()
+    }
+}
+
+impl Stage {
+    fn hub(&self) -> MutexGuard<'_, Hub> {
+        self.hub.lock().expect("the hub")
+    }
+
+    fn told_behind(&self) -> Vec<String> {
+        let hub = self.hub();
+        let told = hub.sent("behind").into_iter();
+        told.filter_map(|call| Some(call["doc"].as_str()?.to_owned()))
+            .collect()
+    }
+
+    fn turns(&mut self, event: Value) {
+        let panel = self.panel.clone();
+        self.cx
+            .update(|cx| panel.update(cx, |panel, cx| panel.pad(event, cx)));
+    }
+}
+
+#[cfg(feature = "canvas-fixture")]
+impl Stage {
+    fn moves(&mut self, [x, y]: [f64; 2]) {
+        let moved = PlatformInput::MouseMove(deep_shell::ui::MouseMoveEvent {
+            position: point(px(x as f32), px(y as f32)),
+            pressed_button: None,
+            modifiers: Modifiers::default(),
+        });
+        let sent = self.cx.update_window(self.window, |_, window, cx| {
+            window.dispatch_event(moved, cx);
+        });
+        sent.expect("the window is open");
+    }
+
+    fn opens_a_page_with_no_canvas(&mut self) {
+        deep_app::views::set_canvas(self.panel.clone());
+        let page = deep_app::address::Address::page("agents");
+        let opened = self.cx.update_window(self.window, |_, window, cx| {
+            deep_app::open::open(&page, window, cx)
+        });
+        opened.expect("the window is open").expect("it opens");
     }
 }
 
@@ -541,6 +609,19 @@ fn a_page_in_a_drawn_look_lies_on_its_ruled_paper_under_its_hand_at_five_moments
         }
     }
     assert_eq!(strokes.len(), 3, "the look's three drawings come in turn");
+}
+
+#[test]
+fn a_page_that_plays_in_the_dark_theme_lies_on_its_looks_dark_paper() {
+    let dark = |page: Value| {
+        let mut page = on_notebook_paper(page);
+        page["look"]["theme"] = json!("dark");
+        page
+    };
+    let moving = dark(sliding(stroke_and_card(20.0), "card"));
+    let drawn = Stage::open("dark", Some(0), false).drawn_at(&moving, 0);
+    let still = as_a_still(&dark(stroke_and_card(slid(0.0))), 0, &drawn);
+    assert!(drawn.as_bytes(0).expect("its pixels") == still);
 }
 
 #[test]
@@ -810,5 +891,70 @@ fn a_press_after_a_page_has_ended_still_plays_what_it_starts() {
         stage.show("a", &after);
         stage.card_comes_to(220.0);
         stage.rests(20);
+    }
+}
+
+#[test]
+fn a_page_you_leave_is_told_so_once_at_its_own_time_and_shows_what_it_wrote_then() {
+    let mut stage = Stage::open("left", None, false);
+    stage.show("a", &standing(20.0));
+    stage.show("b", &standing(200.0));
+    stage.turns_to("a");
+    stage.card_comes_to(20.0);
+    let pressed = stage.press([40.0, 120.0])["at"].as_i64();
+    let wrote = revision(("a", Some("a")), 2, &stage.played(&standing(140.0)));
+    stage.hub().wrote = Some(wrote);
+    stage.turns_to("b");
+    stage.card_comes_to(200.0);
+    assert_eq!(stage.told_behind(), ["a"]);
+    let left = stage.hub().sent("behind")[0]["at"].as_i64();
+    assert!(left > pressed, "pressed at {pressed:?}, left at {left:?}");
+    stage.turns_to("a");
+    stage.card_comes_to(140.0);
+    stage.rests(3);
+    assert_eq!(stage.told_behind(), ["a"], "nobody has touched b");
+}
+
+#[test]
+fn a_controller_unplugged_is_told_to_a_page_that_plays_nothing_too() {
+    let mut stage = Stage::open("unplugged", None, false);
+    let still = stage.inked_all_over(30);
+    stage.present(("a", Some("a")), &[still]);
+    stage.turns_to("a");
+    let gone = json!({"type": "pad", "slot": 0, "connected": false});
+    let pressed = json!({"type": "pad", "slot": 0, "button": "south", "value": 1});
+    for event in [pressed, gone.clone()] {
+        stage.turns(event);
+    }
+    let hub = stage.hub();
+    let sent: Vec<&Value> = hub.sent("pad").iter().map(|call| &call["event"]).collect();
+    assert_eq!(sent, [&gone]);
+}
+
+#[cfg(feature = "canvas-fixture")]
+#[test]
+fn the_pointer_a_page_has_locked_is_free_once_another_page_shows() {
+    deep_app::canvas_fixture::calls_from(Instant::now());
+    let leaves: [fn(&mut Stage); 2] = [
+        |stage| {
+            stage.turns_to("b");
+            stage.card_comes_to(200.0);
+        },
+        Stage::opens_a_page_with_no_canvas,
+    ];
+    for leaves in leaves {
+        let mut stage = Stage::open("locked", None, false);
+        stage.hub().locks = true;
+        stage.show("a", &standing(20.0));
+        stage.show("b", &standing(200.0));
+        stage.turns_to("a");
+        stage.card_comes_to(20.0);
+        stage.press([40.0, 120.0]);
+        stage.moves([60.0, 120.0]);
+        assert_eq!(stage.hub().sent("motion").len(), 1, "it takes the pointer");
+        leaves(&mut stage);
+        stage.moves([80.0, 120.0]);
+        assert_eq!(stage.hub().sent("motion").len(), 1, "it still has it");
+        assert_eq!(stage.told_behind(), ["a"]);
     }
 }

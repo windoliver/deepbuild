@@ -94,7 +94,11 @@ pub fn input(on: &Surface, event: Value) -> Option<Value> {
 
 /// The core's `input` call: an event on a surface, or on none, which only the router reads; `hid` when it is your
 /// hardware's.
-fn call(on: Option<&Surface>, mut event: Value, hid: bool) -> Option<Value> {
+fn call(on: Option<&Surface>, event: Value, hid: bool) -> Option<Value> {
+    crate::record::call("canvas.user", said(on, event, hid))
+}
+
+pub(crate) fn said(on: Option<&Surface>, mut event: Value, hid: bool) -> Value {
     let at = event.as_object_mut().and_then(|e| e.remove("at"));
     let mut call = json!({"call": "input", "event": event, "hid": hid});
     if let Some(at) = at {
@@ -108,7 +112,7 @@ fn call(on: Option<&Surface>, mut event: Value, hid: bool) -> Option<Value> {
         }
         None => {}
     }
-    crate::record::call("canvas.user", json!({ "call": call }))
+    json!({ "call": call })
 }
 
 /// ⌘C: the kit's selection when it holds one, else what the core surface you pressed last holds, written to the

@@ -810,7 +810,7 @@ impl<'a> Hub<'a> {
             Some(crate::film::Mix::Dip { role, .. }) => role.as_str(),
             _ => "ink",
         };
-        let Some(ink) = self.look.light.get(role).copied() else {
+        let Some(ink) = self.look.palette_of(doc).get(role).copied() else {
             return Err(Unfit {
                 code: "role_unresolved",
                 path: "transitions".into(),

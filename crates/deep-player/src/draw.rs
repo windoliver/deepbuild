@@ -196,7 +196,8 @@ impl Draw {
         }
         if let (Some(look), Some(_)) = (&self.drawn, ground) {
             let camera = drawn.camera();
-            let paper = hand::paper(look, &p.look.light, camera.as_ref(), painted.size).ok()?;
+            let roles = p.look.palette_of(p.document());
+            let paper = hand::paper(look, &roles, camera.as_ref(), painted.size).ok()?;
             if let Some(paper) = paper {
                 drawn = drawn.over(hand::unseen(paper, camera.as_ref()));
             }

@@ -155,6 +155,7 @@ pub fn event(v: &Value) -> Option<Event> {
         }
         "motion" => actions::raw(v).motion.map(|_| Event::Motion)?,
         "device" => actions::raw(v).device.map(|_| Event::Device)?,
+        "behind" => Event::Behind,
         "control" => Event::Control {
             control: v.get("control")?.as_str()?.to_string(),
             value: v.get("value")?.clone(),
@@ -962,11 +963,11 @@ impl Hub<'_> {
         let videos = self.videos_at(&doc, t, true).1;
         let own = self.own_look(&doc, BACK_IN_HELD);
         let look = own.as_ref().map_or(&self.look, |(look, _)| look);
+        let ground = look.ground_of(&doc);
         let drawn = self
             .flat_drawn(doc, look, t, videos)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
-        let ground = look.light.get("ground").copied().unwrap_or([255; 3]);
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         crate::evidence::put(&self.scenario.evidence, &png)
             .map(|sha| json!({"sha256": sha, "w": size[0], "h": size[1]}))

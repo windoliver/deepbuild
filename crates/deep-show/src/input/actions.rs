@@ -255,8 +255,9 @@ impl Hub<'_> {
         };
         let viewer = &mut scope.actions;
         let specs = actions::controls(&form);
-        if (viewer.players.as_ref()).is_none_or(|players| players.specs != specs) {
-            viewer.players = Some(Players::of(&form, planted.as_deref()));
+        if !(viewer.players.as_ref()).is_some_and(|players| players.plays(&specs, &form)) {
+            let anew = Players::of(&form, planted.as_deref());
+            viewer.players = Some(anew.taking_over(viewer.players.take()));
         }
         viewer
             .players
@@ -313,15 +314,15 @@ impl Hub<'_> {
         appended
     }
 
-    pub(super) fn pads_let_go(&mut self, panel: &str) {
+    pub(super) fn pads_let_go(&mut self, panel: &str) -> Vec<Value> {
         let now = self.now;
         let Some(scope) = self.scopes.get_mut(panel) else {
-            return;
+            return Vec::new();
         };
         let doc = scope.doc.clone();
         let players = scope.actions.players.as_mut();
         let wrote = players.map_or_else(Vec::new, |players| players.let_go(now));
-        self.action_entries(&doc, wrote, None);
+        self.action_entries(&doc, wrote, None)
     }
 
     fn by_frames(&self, panel: &str, wrote: Vec<Wrote>) -> Vec<Wrote> {

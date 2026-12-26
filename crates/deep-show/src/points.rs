@@ -201,6 +201,18 @@ impl Hub<'_> {
         }
     }
 
+    pub(crate) fn point_let_go(&mut self, panel: &str) -> Vec<Value> {
+        let held = self.scopes.get(panel).and_then(|s| s.points.press.as_ref());
+        let (Some(last), Some((shown, _))) =
+            (held.map(|press| press.last), self.panel_document(panel))
+        else {
+            return Vec::new();
+        };
+        let (up, by) = (Event::Up(last), Gesture::default());
+        let released = self.point_pointer(panel, &shown, &up, &by, 0);
+        released.ok().flatten().unwrap_or_default()
+    }
+
     /// A pointer event on a panel with point controls, before its scope takes it: `Some` with
     /// the entries appended when the event is a point control's (a press of one of its buttons,
     /// and the drag and release it starts), which the scope then never sees; a move with no
