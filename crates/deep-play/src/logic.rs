@@ -189,8 +189,9 @@ pub fn reach(form: &Value, track: &[Value]) -> i64 {
     let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
         .unwrap_or(0)
         .max(0);
-    let given = track.iter().filter(|e| e.get("present").is_none());
-    let last = given.filter_map(|e| e["t"].as_i64()).max().unwrap_or(0);
+    let given = |e: &&Value| e.get("present").is_none() && e.get("read").is_none();
+    let last = track.iter().filter(given).filter_map(|e| e["t"].as_i64());
+    let last = last.max().unwrap_or(0);
     if last > span {
         span + last
     } else {
