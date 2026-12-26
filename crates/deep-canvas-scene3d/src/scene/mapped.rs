@@ -802,6 +802,7 @@ fn filled(
         sway: None,
         skin: None,
         strands: None,
+        dent: None,
     }
 }
 
