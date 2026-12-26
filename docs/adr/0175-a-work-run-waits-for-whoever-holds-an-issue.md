@@ -1,4 +1,4 @@
-# 0173: A work run waits for whoever holds an issue
+# 0175: A work run waits for whoever holds an issue
 
 Decisions in `packages/hub/src/issue-holders.ts`, `siblings.ts`, `work.ts` and `core.ts` (issue #6359).
 

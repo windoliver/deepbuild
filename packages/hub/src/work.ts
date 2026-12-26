@@ -1,6 +1,6 @@
 // The first work run (#1332; design: Work runs, Attempt and plan, Landing in turn), with no app. `deep work "<scope>"`
 // turns its words into #1330's bounds and raises the same `start.approve` ask; once you answer it yes, the hub works the
-// set by itself. An issue is ready when it's open, in the set, worked by nobody (docs/adr/0173), with no open PR from another
+// set by itself. An issue is ready when it's open, in the set, worked by nobody (docs/adr/0175), with no open PR from another
 // account, its `Runs on:` line names a machine this host can serve, and everything it's blocked by is done: landed with
 // a PASS in the record, landed with only a budget window's requirement open, or on the baseline of issues closed before
 // the gate. A closed issue whose PR hasn't merged isn't done, and a link the forge can't read keeps it waiting, naming
