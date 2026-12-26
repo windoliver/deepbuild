@@ -30,7 +30,8 @@ import { defaultRef, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
-import { authored, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
+import { authored, byMilestone, meets, whyOut, type Listed, type Rule } from './work-rule.js';
+import { boundsOf } from './work-bounds.js';
 import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
 import { attemptTimes, CHECK_WAIT_MS, CheckQueue, minutes } from './check-queue.js';
@@ -43,9 +44,11 @@ import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
 import { RunAwake, type Pass } from './run-awake.js';
+import { dependsOn, plannedOf, unserved } from './issue-body.js';
+import { KeptLately } from './kept-lately.js';
+import { sharedWith, UNREAD, type Cover } from './planned-paths.js';
 import type { Silence } from './silence.js';
 import { CONTINUE_MS, turnEnded, windowNotice, type Stop } from './turn-end.js';
-import { dependsOn, unserved } from './issue-body.js';
 import { HELD, IssueHolders, type HoldersOptions } from './issue-holders.js';
 
 type Obj = Record<string, unknown>;
@@ -80,6 +83,7 @@ const YES = 'yes';
 const SEND_BACK = 'send_back';
 /** The verdict words a landing records that are state words too. */
 const WORDS = new Set(['BLOCKED', 'INVALID', 'INCONCLUSIVE']);
+
 /** One issue's row: its state word, on every surface the same, and what it waits for. */
 interface Row { issue: number; word: string; waits_on: string | null; why: string }
 const labelNames = (v: unknown): string[] => (Array.isArray(v) ? v.map((l) => (isObj(l) ? String(l.name ?? '') : String(l))).filter(Boolean) : []);
@@ -118,6 +122,7 @@ interface WorkOptions {
   asks(): Asks;
   sized(session: string): Promise<Set<string>>;
   goesOn(session: string, stop: Stop): boolean;
+  changed?(session: string): string[];
   yours(): string[];
   now(): number;
   plant: Plant | undefined;
@@ -173,9 +178,11 @@ export class Work {
   private readonly differences: Differences;
   private readonly awake: RunAwake;
   private readonly holders: IssueHolders;
+  private readonly lately: KeptLately;
   constructor(private readonly o: WorkOptions) {
     this.checks = new CheckQueue(o);
     this.awake = new RunAwake(o);
+    this.lately = new KeptLately(() => o.now(), FORGE_MS);
     this.holders = new IssueHolders({ ...o, repoOf: async (ask, folder) => this.repos.get(ask) ?? o.spaces().idAt(folder) ?? await this.slugOf(folder).catch(() => undefined) });
     this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
   }
@@ -214,7 +221,7 @@ export class Work {
   }
   private async boundsOf(folder: string, words: string): Promise<{ bounds: Obj; reference?: Reference } | string> {
     const clause = clauseOf(words);
-    const bounds = scopeOf(clause?.scope ?? words, this.o.now());
+    const bounds = boundsOf(clause?.scope ?? words, this.o.now());
     if (typeof bounds === 'string') return bounds;
     if (!clause) return /\bmatching\b/i.test(words) ? REFERENCE_FORM : { bounds };
     if (bounds.rule) return 'A standing run has no end, so it has no result to compare with a reference: name the issues by number.';
@@ -397,7 +404,8 @@ export class Work {
    * The breaker on an issue: how many of its asks you answered to try again, which sets the count it trips at next,
    * and whether the current one was raised and how it stands (open, or answered to leave the issue waiting).
    */
-  private async breakerOf(ask: string, issue: number): Promise<{ level: number; raised: 'open' | 'left' | null; handle: string | null }> {
+  private async breakerOf(ask: string, issue: number, list: readonly Attempt[]): Promise<{ level: number; raised: 'open' | 'left' | null; handle: string | null }> {
+    if (!list.length) return { level: 0, raised: null, handle: null };
     const keys = Array.from({ length: 16 }, (_, level) => this.breakerKey(ask, issue, level));
     const rows = (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.key') AS key, ${ANSWER} AS answer
       FROM events c WHERE c.kind = 'ask.created' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as { handle: string; key: string; answer: string | null }[];
@@ -848,7 +856,7 @@ export class Work {
     const approval = await this.o.starts().approvalOf(run.ask);
     if (!approval) return;
     const space = this.o.spaces().idAt(approval.repo);
-    const repo = space ?? await this.slugOf(approval.repo);
+    const repo = space ?? await this.lately.read(`origin of ${approval.repo}`, () => this.slugOf(approval.repo));
     this.repos.set(run.ask, repo);
     // A standing run (#1335) takes its set from its rule each pass, as the forge holds the issues then.
     const rule = space ? null : approval.rule ?? null;
@@ -901,7 +909,7 @@ export class Work {
       }
     }
     const landed = space ? await this.finishedIn(space) : await this.landed(repo);
-    const baseline = space ? new Set<number>() : await this.baseline(approval.repo);
+    const baseline = space ? new Set<number>() : await this.lately.read(`baseline of ${approval.repo}`, () => this.baseline(approval.repo));
     const login = space ? undefined : await this.login();
     const closedWith = (n: number) => { const its = pulls.filter((p) => p.issue === n).sort((a, b) => b.pr - a.pr), byHand = its.find((p) => p.merged); return { byHand, unmerged: its.find((p) => p.open && p.pr > (byHand?.pr ?? 0)) }; };
     const done = (n: number): string | undefined => {
@@ -919,6 +927,7 @@ export class Work {
     };
     const rows = new Map<number, Row>();
     const ready: number[] = [];
+    const joined = new Set<number>(), plans = new Map<number, string[] | undefined>();
     const answered = new Map<string, Round>();
     let looked: ReturnType<Look> | undefined;
     const look: Look = () => looked ??= this.o.landing().work(approval.repo, set, on ? this.raiser(repo) : undefined).catch(() => undefined);
@@ -931,7 +940,7 @@ export class Work {
       const sessions = this.sessionsOf(list);
       const asked = asks.find((x) => sessions.includes(x.session));
       const replaced = this.replaced(list);
-      const breaker = await this.breakerOf(run.ask, n);
+      const breaker = await this.breakerOf(run.ask, n, list);
       const mine = calls.filter((x) => x.issue === n);
       // A change that landed with calls open (#1345): your Send back reverts it, and once each call closed otherwise its
       // issue closes, saying how. Until then its issue waits on you.
@@ -1026,6 +1035,7 @@ export class Work {
         }
         const now = this.judged.get(other.pr);
         const why = now?.held ?? now?.unread;
+        if (!waited && login && other.login === login && !now?.held) joined.add(n);
         if (waited) row(...waited);
         else if (login && other.login === login) row('working', `PR #${other.pr} to land`, why ?? `PR #${other.pr}, from before the run, is its attempt`, now?.again !== undefined);
         else row('queued', `PR #${other.pr} from ${other.login || 'another account'}`, why ?? 'an open PR from another account links it', now?.again !== undefined);
@@ -1040,11 +1050,14 @@ export class Work {
         row('needs you', 'you', `${replaced} attempts were replaced`);
         continue;
       }
+      plans.set(n, plannedOf(i));
       if (going.length) row('working', 'a free slot', `${going.map((a) => `attempt ${a.attempt} in ${a.agent}`).join(' and ')} working; its race has room for another`);
-      else row(last?.ended?.cause === 'sent back past its rounds' ? 'sent back' : 'queued', 'a free slot', 'ready');
+      else row(last?.ended?.cause === 'sent back past its rounds' ? 'sent back' : 'queued', 'a free slot', `ready${plans.get(n) ? '' : `; ${UNREAD}`}`);
       ready.push(n);
     }
-    const unblocks = (n: number): number[] => set.filter((m) => { const b = issues.get(m)?.blockers; return Array.isArray(b) && b.includes(n) && rows.get(m)?.word !== 'PASS'; });
+    const waitedOn = new Map<number, number[]>();
+    for (const m of set) { const b = issues.get(m)?.blockers; if (Array.isArray(b) && rows.get(m)?.word !== 'PASS') for (const n of new Set(b)) waitedOn.set(n, [...(waitedOn.get(n) ?? []), m]); }
+    const unblocks = (n: number): number[] => waitedOn.get(n) ?? [];
     ready.sort((a, b) => byMilestone(milestones.get(a) ?? null, milestones.get(b) ?? null) || unblocks(b).length - unblocks(a).length || a - b);
     const live = [...attempts.values()].flat().filter((a) => !a.ended && starts.live(a.run)).length;
     const tripped = rule ? await this.runBreaker(run.ask, repo, read.reverts) : undefined;
@@ -1055,6 +1068,9 @@ export class Work {
     const goals = approval.reference && ready.length ? (await goalsOf(this.o.raw)).get(run.ask) ?? [] : [];
     const unlanded = goals.filter((c) => !landed.has(numberOf(c.task)));
     const main = unlanded.length ? this.differences.onMain({ ask: run.ask, repo: approval.repo, space }, unlanded, [goals.length, ...[...landed.values()].map((l) => l.pr || l.at)].join()) : undefined;
+    const through = this.o.plant === 'planned-paths-held-through-ask';
+    const covering = (m: number): Attempt[] => { const word = rows.get(m)?.word; return word === 'needs you' && !through ? [] : (attempts.get(m) ?? []).filter((a) => !a.ended || (a.ended.cause === RACED && word === 'working') || (through && a.ended.cause === 'gave up its slot')); };
+    const covers = [...new Set([...attempts.keys(), ...joined])].sort((a, b) => a - b).flatMap((m) => { const on = covering(m); return on.length || joined.has(m) ? this.covered(m, issues.get(m), on) : []; });
     for (const n of ready) {
       if (this.closed) return;
       const goal = unlanded.find((c) => numberOf(c.task) === n);
@@ -1066,6 +1082,9 @@ export class Work {
         rows.set(n, { issue: n, word: 'closed', waits_on: null, why });
         continue;
       }
+      const planned = plans.get(n);
+      const shared = stopped || covering(n).length || this.o.plant === 'planned-paths-unread' ? undefined : sharedWith(planned ?? [], covers, this.o.plant === 'planned-globs-as-text' ? (a, b) => a === b : undefined);
+      if (shared) { rows.set(n, { issue: n, word: 'queued', ...shared }); continue; }
       if (stopped || free <= 0) { rows.set(n, { ...rows.get(n)!, waits_on: stopped ?? this.unsent(attempts.get(n) ?? [], pulls) ?? 'a free slot' }); continue; }
       const list = attempts.get(n) ?? [];
       const next = approval.agents[list.length % approval.agents.length]!, plan = starts.planHeld(approval, next), held = plan ?? queued;
@@ -1073,12 +1092,12 @@ export class Work {
       if (held ?? by) { rows.set(n, { ...rows.get(n)!, waits_on: (held ?? by)!, ...(by ? { why: HELD } : {}) }); seen.busy ||= held !== undefined && (plan === undefined || this.awake.soon(starts.planFreeAt(approval, next))); continue; }
       const blocked = unblocks(n);
       const milestone = milestones.get(n);
-      const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number`;
+      const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number${planned ? '' : `; ${UNREAD}`}`;
       // A standing run's issue joins on the record before it starts: its start is checked against that.
       if (rule && !before.has(n)) { const r = rows.get(n)!; await this.o.appendCore('work.state', { ask: run.ask, issue: n, word: r.word, waits_on: r.waits_on, why: r.why }, { subject: run.ask }); before.set(n, r); }
       const r = await this.start(run.ask, approval, n, issues.get(n)!, list, order, space !== undefined, calls.filter((x) => x.issue === n && x.answer === SEND_BACK && !x.open).at(-1));
       seen.busy ||= r.busy;
-      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; }
+      if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; covers.push(...this.covered(n, issues.get(n), [])); }
       else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
     }
     seen.read = [...issues.values()].every((i) => Array.isArray(i.blockers));
@@ -1105,6 +1124,10 @@ export class Work {
     }
   }
 
+  private covered(issue: number, of: Issue | undefined, on: Attempt[]): Cover[] {
+    const files = this.o.plant === 'planned-lines-only' ? [] : this.sessionsOf(on).flatMap((session) => this.o.changed?.(session) ?? []);
+    return [...((of && plannedOf(of)) ?? []).map((glob) => ({ issue, glob, changed: false })), ...files.map((glob) => ({ issue, glob, changed: true }))];
+  }
   private async checksHeld(approval: Approval): Promise<string | undefined> {
     if (this.o.plant === 'starts-past-check-queue') return undefined;
     const bound = approval.check_wait_ms ?? CHECK_WAIT_MS;
@@ -1113,7 +1136,7 @@ export class Work {
   }
 
   private async raceOf(ask: string, approval: Approval, issue: number, list: Attempt[]): Promise<Race> {
-    const bound = approval.attempts! * ((await this.breakerOf(ask, issue)).level + 1);
+    const bound = approval.attempts! * ((await this.breakerOf(ask, issue, list)).level + 1);
     const landed = list.find((a) => a.ended?.cause === 'PASS');
     const passes = list.filter((a) => a.ended?.cause === RACED);
     const claim = [landed, ...passes, ...list].map((a) => a?.ended?.claim).find(Boolean);
@@ -1450,36 +1473,3 @@ export class Work {
 const taskChange = (head: string): HeldChange => ({ name: 'the change', head, main: "the workspace's main", verdict: 'the verdict' });
 const pullChange = (pr: Pull): HeldChange => ({ name: `PR #${pr.pr}`, head: pr.head, main: 'main', verdict: "the landing's verdict" });
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');
-
-/**
- * A scope's words as #1330's bounds: the issues it names by number (`#12`, `#12-#15`), the agents in the order it names
- * them (Claude Code, Codex), how many at once (`two at a time`, `3 at once`), its plan share (`50% of each plan
- * window`), check wait (`10 min`) and end (`until <ISO time>`). Unsaid, they are Claude Code alone, one at a time, the
- * whole plan window, 5 min, no end. Words that name a rule instead of numbers (#1335: labels, a milestone, an epic, the
- * author's role) make a standing run, with no set and no end. A string says what's missing or refused.
- */
-function scopeOf(words: string, now: number): Obj | string {
-  const rule = ruleOf(words);
-  if (typeof rule === 'string') return rule;
-  const issues = new Set<number>();
-  if (!rule) for (const m of words.matchAll(/#(\d+)(?:\s*(?:-|–|to|through)\s*#?(\d+))?/g)) {
-    const from = Number(m[1]);
-    const to = m[2] ? Number(m[2]) : from;
-    for (let n = from; n <= to && n - from < 1000; n++) issues.add(n);
-  }
-  if (!rule && !issues.size) return 'Name the issues by number, such as "work through #12, #14 and #15 with Claude Code, two at a time", or a rule, such as "every issue labelled ready".';
-  const agents = [...new Set([...words.matchAll(/\b(claude[ -]?code|claude|codex)\b/gi)].map((m) => (/codex/i.test(m[1]!) ? 'codex' : 'claude-code')))];
-  const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-  const once = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+at\s+(?:a\s+time|once)\b/i.exec(words);
-  const share = /\b(\d{1,3})\s*%/.exec(words);
-  const wait = /\b(\d{1,4})\s*min(?:ute)?s?\b/i.exec(words);
-  const until = /\buntil\s+(\S+)/i.exec(words);
-  const tried = /\btried\s+up\s+to\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+times?\b/i.exec(words);
-  const end = until ? Date.parse(until[1]!) : null;
-  if (until && (end === null || Number.isNaN(end) || end <= now)) return `"${until[1]}" is no time still to come: give the end as an ISO time.`;
-  return {
-    issues: [...issues].sort((a, b) => a - b), ...(rule ? { rule } : {}), agents: agents.length ? agents : ['claude-code'],
-    at_once: once ? (NUM[once[1]!.toLowerCase()] ?? Number(once[1])) : 1, plan_share: share ? Math.min(100, Number(share[1])) : 100,
-    ...(wait ? { check_wait_ms: Number(wait[1]) * 60_000 } : {}), ...(end !== null ? { until: end } : {}), ...(tried ? { attempts: NUM[tried[1]!.toLowerCase()] ?? Number(tried[1]) } : {}),
-  };
-}

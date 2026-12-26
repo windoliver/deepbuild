@@ -47,6 +47,7 @@ let prompts: string[];
 let awake: boolean[];
 let planFreeAt: number | undefined;
 let bound: string;
+let planned: Record<number, string>;
 let processes: { reads: number; spent: number | undefined; windowSpent: boolean; slept: number };
 let working: { issue: number; id: string; agent: string; line: string[] }[];
 
@@ -113,13 +114,14 @@ const request = async (_api: string, path: string): Promise<Response> => {
   if (path.endsWith('/blocked_by')) return Response.json([]);
   if (path === '/user' && nameless) return Response.json({ message: 'Resource not accessible by integration' }, { status: 403 });
   const issue = /\/issues\/(\d+)$/.exec(path)?.[1];
-  return Response.json(issue ? { number: Number(issue), title: 'Save the totals', body: '', state: shut.has(Number(issue)) ? 'closed' : 'open' } : { login: 'maya' });
+  return Response.json(issue ? { number: Number(issue), title: 'Save the totals', body: planned[Number(issue)] ?? '', state: shut.has(Number(issue)) ? 'closed' : 'open' } : { login: 'maya' });
 };
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-work-settles-'));
   shop = join(dir, 'shop');
   now = Date.now();
+  planned = {};
   [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead, awake, planFreeAt, bound, working] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined, [], undefined, 'version', []];
   processes = { reads: 0, spent: 0, windowSpent: false, slept: 0 };
   nameless = false;
@@ -999,6 +1001,48 @@ it('a landing the run tries again keeps the Mac awake, and a change that was jud
   await pass(31 * SECOND);
   expect(rounds, 'its change was judged again').toEqual([]);
   expect(awake.at(-1)).toBe(false);
+});
+
+const TRIED = { waits_on: expect.stringContaining('this test starts no other attempt') };
+
+it("a race's best change holds the paths its issue plans until it lands", async () => {
+  Object.assign(approval, { attempts: 2, issues: [7, 8] });
+  planned = { 7: 'Planned paths: src/cart/**', 8: 'Planned paths: docs/a.md, src/cart/total.ts' };
+  const both = [await attempt(7), await attempt(7, undefined, 2)];
+  both.forEach(opens);
+  scores = { 'claim:1': 9, 'claim:2': 4 };
+  const open = async (): Promise<Round> => ({ ...NOTHING, held: both.map((a) => ({ ...prOf(a), reason: 'its race is open' })) });
+  rounds = [async () => {
+    await judge(both[0]!, 'claim:1');
+    await judge(both[1]!, 'claim:2');
+    return open();
+  }, open];
+  await pass();
+  await pass();
+  expect(await rows()).toMatchObject([{ word: 'working', waits_on: 'PR #101 to land' }, { word: 'queued', waits_on: '#7, which covers src/cart/total.ts' }]);
+  await lands(both[1]!);
+  await pass(31 * SECOND);
+  await pass();
+  expect(await rows()).toMatchObject([{ word: 'PASS' }, TRIED]);
+});
+
+it('your own pull request from before the run holds the paths its issue plans while it can land, and no longer once it is held', async () => {
+  approval.issues = [7, 8];
+  planned = { 7: 'Planned paths: src/cart/**', 8: 'Planned paths: src/cart/total.ts' };
+  const mine = outside('mine');
+  rounds = [() => Promise.reject(Error('the network is down')), async () => ({ ...NOTHING, held: [{ ...prOf(mine), reason: 'FAIL: R1 FAIL' }] })];
+  await pass();
+  expect(await row(8)).toMatchObject({ word: 'queued', waits_on: '#7, which covers src/cart/total.ts' });
+  await pass(31 * SECOND);
+  expect(await row(8)).toMatchObject(TRIED);
+});
+
+it("a Planned paths line that can't be read as globs holds nothing back, and its issue's row says so", async () => {
+  approval.issues = [7, 8];
+  planned = { 7: 'Planned paths: src/cart/**', 8: 'Planned paths: the cart and its tests' };
+  await attempt(7);
+  await pass();
+  expect(await row(8)).toMatchObject({ ...TRIED, why: expect.stringContaining("its `Planned paths:` line can't be read as globs") });
 });
 
 it("a forge that won't say whose token it holds is asked again after 30 s, not on every pass", async () => {
