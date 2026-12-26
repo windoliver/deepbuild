@@ -214,6 +214,7 @@ pub enum Guard {
     MatteSrgbCurve,
     ManifestByDocumentOrder,
     ManifestLacksValue,
+    HdrSkyUploadsSrgb8,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
     Gltf(&'static str),
@@ -367,6 +368,7 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "matte_srgb_curve" => Planted::Export(G::MatteSrgbCurve),
         "manifest_by_document_order" => Planted::Export(G::ManifestByDocumentOrder),
         "manifest_lacks_value" => Planted::Export(G::ManifestLacksValue),
+        "hdr_sky_uploads_srgb8" => Planted::Export(G::HdrSkyUploadsSrgb8),
         other => Planted::Export(match gltf::PLANTS.iter().find(|p| **p == other) {
             Some(p) => G::Gltf(p),
             None => G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?),

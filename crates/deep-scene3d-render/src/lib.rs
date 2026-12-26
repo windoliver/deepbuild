@@ -4350,7 +4350,7 @@ impl Renderer {
             self.planted.forward_z,
         );
         let view = (&camera, internal);
-        if (self.backdrop).prepare(device, scene, view, &self.row_groups, shader) {
+        if (self.backdrop).prepare(device, scene, view, &self.row_groups, shader, &self.planted) {
             self.compiled += 1;
             self.names.push(backdrop::PASS);
         }

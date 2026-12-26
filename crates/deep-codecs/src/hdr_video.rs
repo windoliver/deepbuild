@@ -622,6 +622,63 @@ mod tests {
     }
 
     #[test]
+    fn pq_and_hlg_signals_rise_with_light_and_come_back_to_it_over_their_whole_range() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut unit = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let draws: Vec<(f64, f64)> = (0..20_000).map(|_| (unit(), unit())).collect();
+        for (a, b) in draws {
+            let (lo, hi) = (a.min(b), a.max(b));
+            let nits = |u: f64| PQ_PEAK_NITS * u.powi(4);
+            let (n_lo, n_hi) = (nits(lo), nits(hi));
+            let (s_lo, s_hi) = (pq_signal(n_lo), pq_signal(n_hi));
+            assert!(
+                (0.0..=1.0).contains(&s_lo) && s_lo <= s_hi,
+                "pq {n_lo} {n_hi}"
+            );
+            let back = pq_nits(s_hi);
+            assert!(
+                (back - n_hi).abs() <= 1e-9 * n_hi.max(1.0),
+                "pq {n_hi} came back {back}"
+            );
+            let (h_lo, h_hi) = (hlg_oetf(lo), hlg_oetf(hi));
+            assert!((0.0..=1.0).contains(&h_lo) && h_lo <= h_hi, "hlg {lo} {hi}");
+            let back = hlg_inverse_oetf(h_hi);
+            assert!((back - hi).abs() <= 1e-9, "hlg {hi} came back {back}");
+            let linear = linear_of_signals(Transfer::Pq, Primaries::Bt2020, [s_hi; 3]);
+            for v in linear {
+                let want = n_hi / PAPER_WHITE_NITS;
+                assert!(
+                    (v - want).abs() <= 1e-6 * want.max(1.0),
+                    "pq linear {want}: {v}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_10_bit_pq_code_of_1000_nits_reads_back_as_1000_over_203_within_two_codes() {
+        let code = Code {
+            depth: 10,
+            full: false,
+        };
+        let at = code.luma(pq_signal(1000.0));
+        let signal = |c: u16| (f64::from(c) - 64.0) / 876.0;
+        let read = |c: u16| linear_of_signals(Transfer::Pq, Primaries::Bt2020, [signal(c); 3])[1];
+        let want = 1000.0 / PAPER_WHITE_NITS;
+        assert!(
+            (read(at) - want).abs() / want < 0.01,
+            "code {at} reads {}",
+            read(at)
+        );
+        assert!(read(at - 2) < want && want < read(at + 2));
+    }
+
+    #[test]
     fn mastering_display_lists_green_blue_red_then_white() {
         let m = mastering_display(Color::Bt2020Pq, 1000.0, 0.001);
         let u16_at = |i: usize| u16::from_be_bytes([m[i], m[i + 1]]);

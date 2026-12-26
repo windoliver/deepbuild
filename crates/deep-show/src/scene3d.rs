@@ -1038,6 +1038,10 @@ impl crate::hub::Hub<'_> {
                             == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
                         ties_rank_on_set_change: self.scenario.planted
                             == Some(crate::hub::Planted::RenderBackKeepsFirstRanks),
+                        hdr_sky_as_srgb8: self.scenario.planted
+                            == Some(crate::hub::Planted::Export(
+                                crate::export::Guard::HdrSkyUploadsSrgb8,
+                            )),
                         ..Planted::default()
                     },
                 )

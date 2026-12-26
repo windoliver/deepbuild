@@ -1,0 +1,121 @@
+{
+  "load": [
+    25.45361328125,
+    21.52880859375,
+    15.84130859375
+  ],
+  "look": {
+    "tone_map": "none",
+    "exposure": 2
+  },
+  "fixture": {
+    "size": [
+      512,
+      256
+    ],
+    "pq": "HEVC Main10 lossless, BT.2020 PQ limited range, 0 to 1,000 cd/m² top to bottom",
+    "bt709": "H.264 8-bit BT.709 limited range, luma 16 to 235 top to bottom"
+  },
+  "tagged": {
+    "pq": {
+      "colr": "nclx primaries 9 transfer 16 matrix 9",
+      "stream": "smpte2084,bt2020"
+    },
+    "bt709": {
+      "colr": "nclx primaries 1 transfer 1 matrix 1",
+      "stream": "bt709,bt709"
+    }
+  },
+  "expected_linear_at": {
+    "top": 3.6804779936220435,
+    "centre": 2.9875376866722285,
+    "bottom": 2.2958503077763472
+  },
+  "shots": {
+    "pq-base": {
+      "final_sha256": "e368865eba8a8d6b45d8564c0c4c4cca743a435f2e5ff05e261a62018f7465cf",
+      "linear_at": {
+        "top": [
+          0.479248046875,
+          0.479248046875,
+          0.479248046875
+        ],
+        "centre": [
+          0.445068359375,
+          0.445068359375,
+          0.445068359375
+        ],
+        "bottom": [
+          0.40625,
+          0.40625,
+          0.40625
+        ]
+      }
+    },
+    "bt709-base": {
+      "final_sha256": "2665acdf10afee19cf2f68afee878d09279ca5b6739f47d7d4eb90fc1fdf14a6",
+      "linear_at": {
+        "top": [
+          0.51904296875,
+          0.51904296875,
+          0.51904296875
+        ],
+        "centre": [
+          0.326416015625,
+          0.326416015625,
+          0.326416015625
+        ],
+        "bottom": [
+          0.1837158203125,
+          0.1837158203125,
+          0.1837158203125
+        ]
+      }
+    },
+    "pq-change": {
+      "final_sha256": "d059b53308a783fdc6366f6aeeb8226bef2b217c9862b8f0e8a0116d192cef3e",
+      "linear_at": {
+        "top": [
+          3.6875,
+          3.6875,
+          3.6875
+        ],
+        "centre": [
+          2.98828125,
+          2.98828125,
+          2.98828125
+        ],
+        "bottom": [
+          2.2890625,
+          2.2890625,
+          2.2890625
+        ]
+      }
+    },
+    "bt709-change": {
+      "final_sha256": "2665acdf10afee19cf2f68afee878d09279ca5b6739f47d7d4eb90fc1fdf14a6",
+      "linear_at": {
+        "top": [
+          0.51904296875,
+          0.51904296875,
+          0.51904296875
+        ],
+        "centre": [
+          0.326416015625,
+          0.326416015625,
+          0.326416015625
+        ],
+        "bottom": [
+          0.1837158203125,
+          0.1837158203125,
+          0.1837158203125
+        ]
+      }
+    }
+  },
+  "bt709_equal": true,
+  "media": [
+    "pq-sky-base-change.png",
+    "bt709-sky-base-change.png"
+  ]
+}

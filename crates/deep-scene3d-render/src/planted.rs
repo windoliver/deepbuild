@@ -128,6 +128,7 @@ pub struct Planted {
     pub atmosphere_tables_every_frame: bool,
     /// #503: a video background's frame prefiltered into the environment, keyed per frame.
     pub video_background_prefiltered: bool,
+    pub hdr_sky_as_srgb8: bool,
     /// #1174: screen-size labels draw in the geometry pass at the internal size, before the
     /// upscale, as the base drew them.
     pub labels_before_upscale: bool,

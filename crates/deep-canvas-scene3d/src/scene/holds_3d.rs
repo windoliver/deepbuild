@@ -31,6 +31,35 @@ fn marks_3d(doc: &Value) -> bool {
                 i.get("kind")
                     .and_then(Value::as_str)
                     .is_some_and(is_3d_or_contributed)
+                    || sky_video(i)
             })
         })
+}
+
+fn sky_video(item: &Value) -> bool {
+    item.get("kind").and_then(Value::as_str) == Some("sky@1")
+        && item.pointer("/params/background/video").is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::has_3d;
+
+    fn camera_and_sky(sky: serde_json::Value) -> serde_json::Value {
+        json!({"items": {
+            "cam": {"kind": "camera@1", "params": {"position": [0, 0, 0], "target": [0, 0, -1]}},
+            "sky": {"kind": "sky@1", "params": sky}}})
+    }
+
+    #[test]
+    fn a_camera_under_a_sky_video_is_a_3d_scene_and_under_a_plain_sky_is_not() {
+        let video = json!({"background": {"video": {"asset": "ab".repeat(32)}}});
+        assert!(has_3d(&camera_and_sky(video)));
+        assert!(!has_3d(&camera_and_sky(json!({"ambient_top": [0, 0, 0]}))));
+        assert!(!has_3d(
+            &json!({"items": {"pic": {"kind": "image@1", "params": {"background": {"video": {}}}}}})
+        ));
+    }
 }

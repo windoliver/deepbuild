@@ -24,7 +24,11 @@ fn patch(n: u32, ops: Value) -> Value {
 }
 
 fn run(calls: Vec<Value>) -> Vec<Value> {
-    let root = std::env::temp_dir().join(format!("deep-show-4372-hlg-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "deep-show-4372-hlg-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     let bytes = include_bytes!("fixtures/hlg.mp4");
     let sha: String = Sha256::digest(bytes)
@@ -39,7 +43,7 @@ fn run(calls: Vec<Value>) -> Vec<Value> {
         .map(|c| serde_json::from_str(&c.to_string().replace("{sha}", &sha)).expect("a call"))
         .collect();
     let doc = json!({"format": 1, "profile": "film", "title": "Recordings",
-        "description": "An HLG recording and an empty group.", "requires": {"modules": {"media": "^1"}},
+        "description": "An HLG recording and an empty group.", "requires": {"modules": {"media": "^1", "scene3d": "^1"}},
         "size": [64, 64], "transport": {"frame_rate": [30, 1], "span": "10s"},
         "assets": {"hlg.mp4": {"sha256": sha, "license": "CC0-1.0"}},
         "layers": {"main": {"writer": "agent:thread-alpha", "title": "Alpha", "order": "a0"}},
@@ -93,4 +97,25 @@ fn a_patch_after_a_refused_one_still_names_the_hlg_video_its_document_draws() {
     assert_eq!(transfer_ids(&replies[0]), ["hlg.strip"], "{}", replies[0]);
     assert_eq!(replies[1]["outcome"], "refused", "{}", replies[1]);
     assert_eq!(transfer_ids(&replies[1]), ["hlg.picture"], "{}", replies[1]);
+}
+
+#[test]
+fn an_hlg_point_set_is_refused_and_an_hlg_sky_background_is_not() {
+    let points = json!({"id": "hlg.points", "kind": "mark.point@1", "name": "Points", "order": "d1", "layer": "main",
+        "params": {"from": {"video": {"asset": "{sha}", "frames": {"start": "0s", "in": 0, "rate": [1, 1]},
+            "near": 1, "far": 5, "fov": [60, 45], "step": 2}}}});
+    let sky = json!({"id": "hlg.sky", "kind": "sky@1", "name": "Sky", "order": "e1", "layer": "main",
+        "params": {"background": {"video": {"asset": "{sha}", "frames": {"start": "0s", "in": 0, "rate": [1, 1]}}}}});
+    let replies = run(vec![
+        patch(
+            1,
+            json!([{"op": "delete", "id": "hlg.picture"}, {"op": "create", "item": points}, {"op": "create", "item": sky.clone()}]),
+        ),
+        patch(
+            2,
+            json!([{"op": "delete", "id": "hlg.picture"}, {"op": "create", "item": sky}]),
+        ),
+    ]);
+    assert_eq!(transfer_ids(&replies[0]), ["hlg.points"], "{}", replies[0]);
+    assert!(transfer_ids(&replies[1]).is_empty(), "{}", replies[1]);
 }

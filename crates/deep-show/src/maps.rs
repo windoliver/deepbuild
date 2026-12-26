@@ -190,6 +190,9 @@ impl Hub<'_> {
             staged(doc, t, &dressed.json, evaluate)
         })?;
         staged.scene.texels = self.texels(doc, &staged.scene)?;
+        if let Some((key, frame)) = self.hdr_sky_at(doc, &staged.scene, t)? {
+            staged.scene.texels.insert(key, frame);
+        }
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
