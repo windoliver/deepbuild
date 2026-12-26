@@ -162,7 +162,8 @@ mod tests {
             "requires": {"modules": {"marks2d": "^1"}},
             "look": {"asset": "notebook_pencil@1"},
             "assets": {"notebook_pencil": {"sha256": sha, "license": "Apache-2.0"}},
-            "items": {"line": {"id": "line", "kind": "path@1", "name": "Line", "order": "a1",
+            "layers": {"main": {"order": "a0", "writer": "author", "title": "Main"}},
+            "items": {"line": {"id": "line", "kind": "path@1", "name": "Line", "order": "a1", "layer": "main",
                 "params": {"d": "M 80 90 L 300 110", "paint": {"stroke": {"role": "ink", "width": 6}}}}}});
         let drawn = |look: &Value| {
             let read = |s: &str| (s == sha).then(|| look.to_string().into_bytes());
@@ -208,7 +209,9 @@ mod tests {
 
     #[test]
     fn a_still_and_the_view_laid_on_it_show_particles_though_nothing_casts_a_shadow() {
-        let night = |holding: Value| {
+        let night = |mut holding: Value| {
+            holding["dark_box"] =
+                json!({"kind": "mark.box@1", "params": {"size": [0.1, 0.1, 0.1]}});
             let doc = night_with_its_own_view_on_the_lower_half(holding);
             drawn_at(&doc, crate::play::FLICKS, &|_: &str| None)
         };
