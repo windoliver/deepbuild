@@ -73,6 +73,7 @@ interface StartsOptions {
   agentAbove(peer: Caller['peer']): Promise<string | undefined>;
   /** The most used live plan window of the account an agent runs on in a home, in percent. */
   windowUsed(agent: string, env: Record<string, string>): number | undefined;
+  windowFreeAt(agent: string, env: Record<string, string>, share: number): number | null;
   /** The forge's REST root, the agents' app a session's own credential comes from, and the gate's token (#1325). */
   forge: string;
   credentials: SessionCredentials;
@@ -184,6 +185,10 @@ export class Starts {
     const home = tilde(a.homes[agent] ?? String(started.defaultHome));
     const used = this.used(agent, started, home);
     return used !== undefined && used >= a.plan_share ? `the next plan window: ${agent}'s in ${home} is ${used}% used, at the ${a.plan_share}% plan share ${a.ask} allows` : undefined;
+  }
+  planFreeAt(a: Approval, agent: string): number | null {
+    const started = this.launchOf(agent)!;
+    return this.o.windowFreeAt(agent, this.envOf(started, tilde(a.homes[agent] ?? String(started.defaultHome))), a.plan_share);
   }
   private used(agent: string, started: Obj, home: string): number | undefined {
     return this.o.plant === 'race-starts-past-bound' ? undefined : this.o.windowUsed(agent, this.envOf(started, home));

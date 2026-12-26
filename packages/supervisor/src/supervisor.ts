@@ -189,6 +189,11 @@ class LocalSupervisor implements Supervisor {
   get holdsAwake(): boolean {
     return this.awake.held;
   }
+  keepAwake(holder: string, on: boolean): void {
+    if (this.closed) return;
+    if (on) this.awake.hold(holder);
+    else this.awake.end(holder);
+  }
   private readonly sandbox: SandboxBackend;
   /**
    * The helper's `watch` (macOS), started with the first run that has a file limit: it follows each such run's
@@ -875,8 +880,8 @@ class LocalSupervisor implements Supervisor {
     let settle: (exit: Exit) => void = () => undefined;
     r.exit = new Promise((resolve) => { settle = resolve; });
     if (spec.awake) {
-      this.awake.hold();
-      void r.exit.then(() => this.awake.end());
+      this.awake.hold(spec.run);
+      void r.exit.then(() => this.awake.end(spec.run));
     }
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       const digests = outputs ? Promise.all(outputs.map(sha256File)) : Promise.resolve([hashes.stdout.digest(), hashes.stderr.digest()]);

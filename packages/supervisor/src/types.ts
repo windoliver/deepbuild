@@ -169,6 +169,7 @@ export interface SupervisorOptions {
 }
 export interface Supervisor extends Host {
   readonly holdsAwake: boolean;
+  keepAwake(holder: string, on: boolean): void;
   read(run: string, bound: number): Promise<ProcessReading[]>;
   /** Stops every process the run owns that it can prove, releases its leases, runs their cleanup steps and checks. */
   cleanup(run: string): Promise<Cleanup>;
