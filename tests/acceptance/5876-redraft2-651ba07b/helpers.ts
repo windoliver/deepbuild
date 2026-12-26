@@ -140,6 +140,7 @@ export async function offTheReferenceMac(): Promise<string | null> {
   return machine.status === 'PASS' ? null : machine.reason ?? brief(machine);
 }
 
+// deadline: sleep is the pause itself, and each call of it is judged where it stands
 export const sleep = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 export interface Load { pid: number; out: string }
@@ -171,6 +172,7 @@ export async function waitUntilTheLoadDraws(load: Load, seconds = 180): Promise<
   let last: Others = { unread: 'never read' };
   for (const end = Date.now() + seconds * 1000; Date.now() < end && running(load.pid);) {
     const mark = gpuMark();
+    // deadline: this pause only paces a poll that ends by its own clock, the loop header comparing Date.now() with end
     sleep(2000);
     last = gpuOthersSince(mark);
     if (last.unread || drewPastTheLine(last, GPU_OTHERS_LINE)) return last;
