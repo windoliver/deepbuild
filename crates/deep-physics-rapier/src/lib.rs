@@ -53,6 +53,7 @@ mod hits;
 mod inputs;
 mod joints;
 mod kinematic;
+mod knock;
 mod lanes;
 mod laws;
 mod motor_caps;
@@ -192,6 +193,7 @@ pub struct Rapier {
     ended: Vec<(ColliderHandle, ColliderHandle, bool)>,
     /// #2243: within a step's character moves, what the later ones cast against.
     stage: Option<character::Stage>,
+    pub(crate) limp: Option<std::sync::Arc<ragdoll::Ragdolls>>,
     /// #251: its vehicle bodies, and the wheel contacts this step's places and drives wrote.
     pub(crate) vehicles: vehicle::Vehicles,
     wheel_rows: Vec<Raw>,
@@ -500,7 +502,7 @@ impl Rapier {
                 if let Some([lo, hi]) = j.limits.filter(|_| !unlimited) {
                     b = b.limits([deg(lo), deg(hi)]);
                 }
-                if let Some(m) = &j.motor {
+                if let Some(m) = j.motor.as_ref().filter(|m| m.pose.is_none()) {
                     let (k, c) = spring(m.hz, m.damping_ratio);
                     b = b.motor_model(MotorModel::AccelerationBased);
                     b = if m.velocity {
@@ -1035,6 +1037,7 @@ impl Backend for Rapier {
         let before_inputs = self.readings();
         self.apply(inputs)?;
         self.walk(targets, &turns);
+        self.knocks();
         let before = self.before();
         let start = self.start();
         self.last_coordinates = std::mem::take(&mut self.coordinates_after_step);
