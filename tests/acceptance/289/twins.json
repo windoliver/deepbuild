@@ -1,0 +1,7 @@
+{
+  "#289.69f0cf83": ["skips-joint-test", "log-leaves-one-out", "bind-pose-only"],
+  "#289.1edf4245": ["new-vertex-buffer"],
+  "#289.62f3c5a8": ["requantizes-weights"],
+  "#289.a74354c1": ["admits_posed_proxy"],
+  "#289.9ca7372e": ["flips-triangle"]
+}
