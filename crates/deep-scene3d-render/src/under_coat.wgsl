@@ -5,7 +5,7 @@ const TARGET_GLOW_UNDIMMED: bool = false;
 
 fn coat_keeps(coat: f32, n: vec3<f32>, p: vec3<f32>) -> f32 {
     let toward = dot(select(n, coat_n, coat_bent), view_at(p));
-    return coat * schlick3(vec3<f32>(0.04), toward).x;
+    return coat * schlick(vec3<f32>(0.04), 1.0, toward).x;
 }
 
 fn coat_over(s: Surface) -> f32 {

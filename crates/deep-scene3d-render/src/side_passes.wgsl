@@ -124,10 +124,14 @@ fn solid_normal(in: MeshOut) -> vec4<f32> {
     return vec4<f32>(normalize(in.normal), 1.0);
 }
 
+const PUSH_STEP: f32 = 2.384e-7;
+
 @fragment
 fn ao_normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
     let n = solid_normal(in);
-    return vec4<f32>(n.xyz, select(1.0, in.surface.y, (in.flags & MATERIAL) != 0u));
+    let pushed = max(in.local.w * in.pos.w / max(in.pos.z, 1e-12), 0.0);
+    let told = min(sqrt(1.0 + select(0.0, pushed / PUSH_STEP, frame.right.w > 0.5)), 6e4);
+    return vec4<f32>(n.xyz * told, select(1.0, in.surface.y, (in.flags & MATERIAL) != 0u));
 }
 
 @fragment

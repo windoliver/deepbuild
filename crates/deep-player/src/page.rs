@@ -11,6 +11,7 @@ use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
+use crate::draw::look_asset;
 use crate::play::{Played, FLICKS};
 
 mod pointer;
@@ -1421,12 +1422,6 @@ fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
 
 fn bundled() -> Vec<&'static str> {
     deep_text::FACES.iter().map(|f| f.file).collect()
-}
-
-fn look_asset(doc: &Value) -> Option<&str> {
-    let name = doc.pointer("/look/asset")?.as_str()?;
-    let id = name.split('@').next()?;
-    doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()
 }
 
 #[cfg(feature = "full")]

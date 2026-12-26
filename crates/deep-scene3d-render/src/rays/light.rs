@@ -18,15 +18,15 @@ const PLAIN: &str = include_str!("light_plain.wgsl");
 const AT_HITS: &str = include_str!("light_hit.wgsl");
 const STUB: &str = "fn traced_seen(slot: u32) -> f32 {\n    return -1.0;\n}";
 const TRACED: &str = "fn traced_seen(slot: u32) -> f32 {
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - hit_at) * rays.eye.w;
-    return light_seen(rays.lights[slot], hit_at + hit_n * lift, hit_n, hit_h, slot);
+    return light_seen(rays.lights[slot], leaving(hit_at, hit_n), hit_n, hit_h, slot);
 }";
-const RENAMED: [(&str, &str); 5] = [
+const RENAMED: [(&str, &str); 6] = [
     ("pattern", "ray_pattern"),
     ("cut_hides", "ray_cut_hides"),
     ("Surface", "RaySurface"),
     ("COLORED", "RAY_COLORED"),
     ("CUT", "RAY_CUT"),
+    ("PUSH_STEP", "RAY_PUSH_STEP"),
 ];
 const REFLECTIONS: u32 = 1;
 const GI: u32 = 2;
@@ -134,6 +134,13 @@ fn key(scene: &Scene) -> u64 {
             &l.cone[1],
         ]);
         values.for_each(|v| v.to_bits().hash(&mut h));
+        let pages = crate::local::pages(scene, l);
+        pages.hash(&mut h);
+        if !pages.is_empty() {
+            let turn = l.distribution.as_ref().map(|t| &t.turn);
+            let turned = l.axes.iter().flatten().chain(turn);
+            turned.for_each(|v| v.to_bits().hash(&mut h));
+        }
     }
     h.finish()
 }
@@ -602,5 +609,50 @@ impl Renderer {
             gather,
             jobs: self.denoise_jobs(device),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas_scene3d::ies::Distribution;
+    use deep_canvas_scene3d::light_fn::LightFunction;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::{evaluate, Labels};
+    use serde_json::json;
+
+    #[test]
+    fn light_kept_from_a_lamps_last_pattern_is_dropped_under_its_next_one() {
+        let look = Look3::read(&json!({"roles": {}})).expect("the look reads");
+        let item = |id: &str, kind: &str, params: serde_json::Value| json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": id, "params": params});
+        let doc = json!({
+            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [320, 240],
+            "camera": "a", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "items": {
+                "a": item("a", "camera@1", json!({"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 10], "fov": 40})),
+                "b": item("b", "light.spot@1", json!({"power": 800})),
+            }
+        });
+        let kept_under = |pattern: &str, side: [f64; 3]| {
+            let evaluated = evaluate(&doc, 0, &look, &mut Labels::new());
+            let mut scene = evaluated.expect("the scene evaluates");
+            scene.distributions = vec![std::sync::Arc::new(Distribution {
+                sha: pattern.into(),
+                lumens: 1.0,
+                table: Vec::new(),
+                rgb: Vec::new(),
+            })];
+            scene.lights[0].axes[0] = side;
+            scene.lights[0].function = Some(LightFunction {
+                op: "gobo".into(),
+                flux: true,
+                layer: Some(0),
+            });
+            key(&scene)
+        };
+        let leaves = kept_under("leaves", [1.0, 0.0, 0.0]);
+        assert_eq!(leaves, kept_under("leaves", [1.0, 0.0, 0.0]));
+        assert_ne!(leaves, kept_under("blinds", [1.0, 0.0, 0.0]), "another");
+        assert_ne!(leaves, kept_under("leaves", [0.0, 1.0, 0.0]), "turned");
     }
 }

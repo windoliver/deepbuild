@@ -1,7 +1,7 @@
 use bytemuck::Pod;
 use deep_gpu::device::Device;
 
-use super::{read_back, split_light, Failure, Traced};
+use super::{read_back, Failure, Traced};
 use crate::aov::{Aov, Texel};
 
 pub const WHOLE_FRAME_PIXELS: u64 = 1_000_000;
@@ -139,6 +139,18 @@ impl Accumulators<'_> {
         }
         Ok(())
     }
+}
+
+fn split_light(whole: [f32; 4], split: [f32; 4], counts: [f32; 4]) -> [f32; 3] {
+    let all = counts[0] + counts[1] + counts[2];
+    std::array::from_fn(|c| {
+        let share = if counts[c] > 0.0 {
+            all / counts[c]
+        } else {
+            0.0
+        };
+        whole[c] + split[c] * share
+    })
 }
 
 impl From<String> for Failure {
