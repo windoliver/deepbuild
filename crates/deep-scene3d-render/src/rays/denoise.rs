@@ -102,7 +102,7 @@ pub(crate) enum Readout {
 #[derive(Default)]
 pub(crate) struct Denoise {
     kit: Option<Kit>,
-    scratch: Option<[wgpu::Texture; 2]>,
+    scratch: [Option<wgpu::Texture>; 2],
     held: Option<wgpu::Texture>,
     sum: Option<wgpu::Texture>,
     layers: Option<wgpu::Texture>,
@@ -214,7 +214,9 @@ impl Renderer {
         };
         let size = [reflect.width, reflect.height];
         let (filtering, keeps, window, closes) = (lit.filtering, lit.keeps, lit.window, lit.closes);
-        let gi = lit.gathers() && self.recorded.has(PassSet::READ_BACK);
+        let checked = self.recorded.has(PassSet::READ_BACK);
+        let gi = lit.gathers() && checked;
+        let lent = self.idle_until_geometry(size).map(|t| t.is_some());
         let d = &device.device;
         let den = &mut self.rays.lit.denoise;
         if den.kit.is_none() && (filtering || keeps.is_some() || gi) {
@@ -223,24 +225,21 @@ impl Renderer {
             self.names
                 .extend([FILTER_PASS, SUM_PASS, HISTORY_PASS, HISTORY_PASS]);
         }
-        if (filtering || keeps.is_some())
-            && !den.scratch.as_ref().is_some_and(|[a, _]| {
-                let s = a.size();
-                [s.width, s.height] == size
-            })
-        {
-            den.scratch = Some(
-                [
-                    "scene3d rays filtered reflections",
-                    "scene3d rays filtered indirect",
-                ]
-                .map(|l| plain(d, l, size, FORMAT)),
-            );
+        let labels = [
+            "scene3d rays filtered reflections",
+            "scene3d rays filtered indirect",
+        ];
+        for (own, (lent, label)) in den.scratch.iter_mut().zip(lent.into_iter().zip(labels)) {
+            if lent {
+                *own = None;
+            } else if (filtering || keeps.is_some()) && !same(own, size, 1) {
+                *own = Some(plain(d, label, size, FORMAT));
+            }
         }
         if keeps == Some(Keeps::Held) && !same(&den.held, size, 1) {
             den.held = Some(plain(d, "scene3d gi held", size, FORMAT));
         }
-        if let (Some(Keeps::Window), Some(w)) = (keeps, window) {
+        if let (Some(Keeps::Window), Some(w), true) = (keeps, window, checked) {
             if !same(&den.layers, size, w.1) {
                 den.layers = Some(d.create_texture(&wgpu::TextureDescriptor {
                     label: Some(HISTORY_PASS),
@@ -281,6 +280,18 @@ impl Renderer {
         });
     }
 
+    fn idle_until_geometry(&self, size: [u32; 2]) -> [Option<&wgpu::Texture>; 2] {
+        if self.recorded.has(PassSet::READ_BACK) || self.rect.is_some() {
+            return [None; 2];
+        }
+        let linear = self.targets.as_ref().map(|t| &t.linear_view);
+        let share = self.subsurface.as_ref().map(|s| s.idle_until_shared()[0]);
+        [linear, share].map(|v| {
+            v.map(wgpu::TextureView::texture)
+                .filter(|t| [t.width(), t.height()] == size && t.format() == FORMAT)
+        })
+    }
+
     pub(crate) fn denoise_jobs(&self, device: &Device) -> Jobs {
         let lit = &self.rays.lit;
         let den = &lit.denoise;
@@ -298,23 +309,22 @@ impl Renderer {
                 [depth, normal, reflect, indirect, held].map(wgpu::BindingResource::TextureView),
             )
         };
-        let scratch = den
-            .scratch
-            .as_ref()
-            .map(|s| s.each_ref().map(|t| t.counted_view(&Default::default())));
+        let size = [reflect.texture().width(), reflect.texture().height()];
+        let [a, b] = self.idle_until_geometry(size);
+        let [own_a, own_b] = &den.scratch;
+        let scratch = a.or(own_a.as_ref()).zip(b.or(own_b.as_ref()));
         let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
         let filter = (lit.filtering)
-            .then(|| scratch.clone())
+            .then_some(scratch)
             .flatten()
-            .zip(den.scratch.as_ref())
-            .map(|(views, textures)| Pass {
+            .map(|(a, b)| Pass {
                 pipeline: kit.filter.clone(),
                 group: group(indirect),
-                outputs: views.to_vec(),
+                outputs: [a, b].map(|t| t.counted_view(&Default::default())).to_vec(),
                 load: clear,
                 copies: vec![
-                    (textures[0].clone(), reflect.texture().clone()),
-                    (textures[1].clone(), indirect.texture().clone()),
+                    (a.clone(), reflect.texture().clone()),
+                    (b.clone(), indirect.texture().clone()),
                 ],
             });
         let history = match (lit.keeps, lit.window) {
@@ -330,20 +340,16 @@ impl Renderer {
                 load: clear,
                 copies: Vec::new(),
             }),
-            (Some(Keeps::Held), _) => {
-                (den.held.as_ref())
-                    .zip(den.scratch.as_ref())
-                    .map(|(held, s)| Pass {
-                        pipeline: kit.held.clone(),
-                        group: group(&held.counted_view(&Default::default())),
-                        outputs: vec![s[1].counted_view(&Default::default())],
-                        load: clear,
-                        copies: vec![
-                            (s[1].clone(), indirect.texture().clone()),
-                            (indirect.texture().clone(), held.clone()),
-                        ],
-                    })
-            }
+            (Some(Keeps::Held), _) => (den.held.as_ref()).zip(scratch).map(|(held, (_, s))| Pass {
+                pipeline: kit.held.clone(),
+                group: group(&held.counted_view(&Default::default())),
+                outputs: vec![s.counted_view(&Default::default())],
+                load: clear,
+                copies: vec![
+                    (s.clone(), indirect.texture().clone()),
+                    (indirect.texture().clone(), held.clone()),
+                ],
+            }),
             _ => None,
         };
         let sum = (den.readout.is_some())

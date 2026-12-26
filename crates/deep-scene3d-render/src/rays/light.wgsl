@@ -188,29 +188,29 @@ fn visible_normal(ve: vec3<f32>, a: f32, u: vec2<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(a * nh.x, a * nh.y, max(nh.z, 1e-6)));
 }
 
-const UNANSWERED: f32 = 0.25;
+const MIRROR_STREAM: u32 = 9u;
+const MIRROR_AGAIN: u32 = 15u;
+const MIRROR_TRIES: u32 = 8u;
+
+fn mirror_dir(tbn: mat3x3<f32>, v: vec3<f32>, a: f32, k: u32) -> vec3<f32> {
+    let ve = transpose(tbn) * v;
+    let n = tbn[2];
+    var l = reflect(-v, tbn * visible_normal(ve, a, ray_pattern(hit_h, k, MIRROR_STREAM)));
+    for (var t = 0u; t < MIRROR_TRIES && dot(n, l) <= 0.0; t++) {
+        l = reflect(-v, tbn * visible_normal(ve, a, ray_pattern(hit_h, k, MIRROR_AGAIN + t)));
+    }
+    return select(l, reflect(l, n), dot(n, l) < 0.0);
+}
 
 fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, arrived: Arrived, foot: f32) -> vec4<f32> {
     let count = traced.counts.x;
-    let tbn = basis(n);
-    let ve = transpose(tbn) * v;
     let a = clamp(rough, 0.045, 1.0) * clamp(rough, 0.045, 1.0);
     var sum = vec3<f32>(0.0);
-    var taken = 0u;
     for (var i = 0u; i < count; i++) {
-        let u = ray_pattern(hit_h, (rays.counts.x + traced.counts.w) * count + i, 9u);
-        let m = tbn * visible_normal(ve, a, u);
-        let l = reflect(-v, m);
-        if dot(n, l) <= 0.0 {
-            continue;
-        }
+        let l = mirror_dir(basis(n), v, a, (rays.counts.x + traced.counts.w) * count + i);
         sum += radiance(origin, l, true, bounced(arrived, origin, -v, l, false, foot, rough * rough));
-        taken += 1u;
     }
-    if taken == 0u {
-        return vec4<f32>(0.0, 0.0, 0.0, UNANSWERED);
-    }
-    return vec4<f32>(sum / f32(taken), 1.0);
+    return vec4<f32>(sum / f32(count), 1.0);
 }
 
 fn cosine_dir(u: vec2<f32>) -> vec3<f32> {

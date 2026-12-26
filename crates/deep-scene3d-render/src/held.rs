@@ -107,7 +107,13 @@ pub(crate) fn reads_samples(scene: &Scene, recorded: PassSet) -> bool {
         || scene.mirror.is_some() && recorded.has(PassSet::MIRROR)
 }
 
-pub fn live(scene: &Scene, recorded: PassSet, scale: f64, rays: bool) -> Held {
+pub fn live(
+    scene: &Scene,
+    recorded: PassSet,
+    scale: f64,
+    rays: bool,
+    history: bool,
+) -> Held {
     let mut held = held(scene, &Planted::default(), recorded);
     let below = scale < 1.0 && !recorded.has(PassSet::READ_BACK);
     if below && scene.held.is_empty() && !reads_samples(scene, recorded) {
@@ -123,7 +129,9 @@ pub fn live(scene: &Scene, recorded: PassSet, scale: f64, rays: bool) -> Held {
     if traces {
         let lent = shares && !recorded.has(PassSet::READ_BACK);
         let normal = u64::from(!lent) * texel(ao::NORMAL);
-        let lit = u64::from(asked.reflections || asked.gi) * 2 * texel(rays::light::FORMAT);
+        let lit = u64::from(asked.reflections || asked.gi)
+            * (2 + u64::from(history && !lent))
+            * texel(rays::light::FORMAT);
         let targets = texel(DEPTH) + texel(ao::VISIBILITY) + texel(rays::shadows_format(scene));
         held.per_px += (normal + lit + targets) as f64;
     }

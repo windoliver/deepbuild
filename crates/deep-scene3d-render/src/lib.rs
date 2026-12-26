@@ -4187,7 +4187,7 @@ impl Renderer {
         let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits(), self.rays.tinted));
         self.ao.lent = (self.subsurface.as_ref())
             .filter(|_| !self.recorded.has(PassSet::READ_BACK))
-            .map(|s| s.idle_until_shared().clone());
+            .map(|s| s.idle_until_shared()[1].clone());
         self.compiled += self.ao.prepare(
             device,
             &self.scene_module,

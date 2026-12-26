@@ -258,7 +258,9 @@ impl Target {
         samples: u32,
         format: wgpu::TextureFormat,
     ) -> (Target, wgpu::TextureView) {
-        let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+        let read = wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC;
         let one = texture2d(d, SHARE_PASS, size, format, read).counted_view(&Default::default());
         let target = if samples > 1 {
             let transient =
@@ -429,9 +431,9 @@ impl Subsurface {
         }
     }
 
-    pub fn idle_until_shared(&self) -> &wgpu::TextureView {
-        let [_, profile, _] = &self.targets;
-        profile.resolved.as_ref().unwrap_or(&profile.drawn)
+    pub fn idle_until_shared(&self) -> [&wgpu::TextureView; 2] {
+        let [share, profile, _] = &self.targets;
+        [share, profile].map(|t| t.resolved.as_ref().unwrap_or(&t.drawn))
     }
 
     /// Writes the taps, and the planted pass that takes every tap (`across`: its scale and pixel

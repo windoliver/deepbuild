@@ -4,10 +4,11 @@ use std::sync::Arc;
 use super::{checked, draw, opened, parse, play, Args, Drawn, Plants, Played};
 use crate::budget::tests::{picture_pass_payload, refused_naming_picture};
 use crate::live::Admitted;
-use crate::liveview::{Kit, Timer};
+use crate::liveview::{Kit, Timer, View};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::device::{Backend, Device, Gpu};
+use deep_gpu::seam::{Startup, Verdicts};
 use serde_json::{json, Value};
 
 const SIZE: [u32; 2] = [320, 208];
@@ -137,6 +138,12 @@ fn admitted(args: &Args, labels: &mut Labels) -> Admitted {
 }
 
 fn drawn_by_the_view(device: &Device, args: &Args) -> Vec<u8> {
+    after_a_frame(device, args)
+        .pixels()
+        .expect("the frame's pixels")
+}
+
+fn after_a_frame(device: &Device, args: &Args) -> View {
     let plants = Plants::of(None);
     let mut labels = Labels::new();
     let admitted = admitted(args, &mut labels);
@@ -169,7 +176,7 @@ fn drawn_by_the_view(device: &Device, args: &Args) -> Vec<u8> {
     )
     .unwrap_or_else(|refusal| panic!("the frame draws: {refusal}"));
     view.finish(device).expect("the frame is copied");
-    view.pixels().expect("the frame's pixels")
+    view
 }
 
 #[test]
@@ -255,6 +262,73 @@ fn a_view_asked_for_every_pass_draws_the_picture_the_app_draws() {
             every.iter().zip(&app).map(|(a, b)| a.abs_diff(*b)).max()
         );
     }
+}
+
+fn traced_light_call(folder: &Folder, every_pass: Value) -> Value {
+    let mut call = mirror_and_flare_call(folder, Some("antialias"), every_pass);
+    let mut scene = json!({
+        "format": 1, "profile": "scene", "title": "Traced light", "description": "A satin floor, a rolling ball and a wall, lit by rays.",
+        "size": SIZE, "camera": "cam", "requires": {"modules": {"scene3d": "^1"}},
+        "budget": {"class": "showpiece"}, "transport": {"span": "1s"},
+        "light_policy": {"rays": "auto", "effects": ["reflections", "gi"], "reflections": {"max_roughness": 0.6},
+            "gi": {"bounces": 1}, "per_sample": {"reflection": 1, "gi": 1}},
+        "items": {
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective", "position": [0, -6, 2.5], "target": [0, 0, 0.6], "fov": 40, "near": 0.1, "far": 50}},
+            "sky": {"kind": "sky@1", "params": {"top": [0.2, 0.3, 0.6, 1], "low": [0.7, 0.7, 0.7, 1]}},
+            "sun": {"kind": "light.sun@1", "params": {"illuminance": 3, "shadow": false}, "at": {"rot": [-35, 25, 0]}},
+            "satin": {"kind": "material@1", "params": {"base_color": [0.6, 0.6, 0.6, 1], "roughness": 0.4}},
+            "red": {"kind": "material@1", "params": {"base_color": [0.9, 0.05, 0.05, 1], "roughness": 0.5}},
+            "floor": {"kind": "mark.box@1", "params": {"size": [8, 8, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "satin"},
+            "wall": {"kind": "mark.box@1", "params": {"size": [6, 0.1, 3]}, "at": {"pos": [0, 2, 1.5]}, "material": "red"},
+            "ball": {"kind": "ball@1", "params": {"radius": 0.7}, "at": {"pos": [0, 0, 0.7]}, "material": "satin"},
+        },
+        "channels": {"roll": {"target": "items/ball/at/pos/0", "type": "f32", "keys": {
+            "k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "1s", "value": 1, "interp": "linear"}}}},
+    });
+    for (id, item) in scene["items"].as_object_mut().expect("its items") {
+        (item["id"], item["name"], item["order"]) = (json!(id), json!(id), json!("a0000"));
+    }
+    let path = folder.0.join("traced.json");
+    std::fs::write(&path, scene.to_string()).expect("the scene is written");
+    call["scene"] = json!(path);
+    call
+}
+
+#[test]
+fn a_moving_view_smooths_the_light_its_rays_carry_and_times_that_work() {
+    let rays_allowed = Startup {
+        verdicts: Verdicts {
+            hardware: true,
+            emulated: false,
+        },
+        ..Default::default()
+    };
+    let gpu = Gpu::start(Backend::Gpu, &rays_allowed)
+        .map_err(|r| r.reason)
+        .expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let folder = Folder::new("smoothed");
+    let [few, every] = [json!(false), json!(true)]
+        .map(|asks| parse(&traced_light_call(&folder, asks)).expect("a call"));
+    let play = played(&device, &few);
+    let timed = timed_passes(&play);
+    assert!(
+        timed.contains("scene3d.rays_filter"),
+        "the timed passes are {timed:?}"
+    );
+    let [few, every] = [&few, &every].map(|args| after_a_frame(&device, args));
+    let made = few.created();
+    assert!(
+        made.is_empty(),
+        "the first frame made {made:?} after the warm-up"
+    );
+    let [few, every] = [few, every].map(|view| view.pixels().expect("the frame's pixels"));
+    let off = channels_apart(&few, &every, 4);
+    assert!(
+        off * 200 < few.len(),
+        "{off} of {} channels differ from the picture of a view of every pass",
+        few.len()
+    );
 }
 
 #[test]

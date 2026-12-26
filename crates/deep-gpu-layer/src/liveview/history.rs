@@ -103,6 +103,12 @@ impl View {
         Ok(())
     }
 
+    pub(super) fn draw_apart_from_history(&mut self) {
+        self.renderer.history = false;
+        self.renderer.rays.step = None;
+        self.renderer.jitter = [0.0; 2];
+    }
+
     /// Frame history's plan for the frame at `t`, or `None` when the view has none or this draw
     /// is canonical.
     pub(super) fn history_plan(
@@ -239,6 +245,7 @@ impl View {
             }
             let j = rules::jitter(e.k);
             self.renderer.jitter = [j[0] * to_display[0], j[1] * to_display[1]];
+            self.renderer.rays.step = Some(e.k);
             let window = live.window.as_mut().expect("made above");
             let layer = window.target(e.layer).clone();
             // Every frame but the last goes on its own, before the next one's uniforms are written.

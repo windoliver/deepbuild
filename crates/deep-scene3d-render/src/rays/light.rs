@@ -305,16 +305,17 @@ impl Renderer {
         let planted = &self.planted.rays;
         let window = (self.frame_history.frame.as_ref())
             .map(|f| (f.layer, f.layers, f.step, f.resolve.is_some()));
+        let live_step = window.map(|w| w.2).or(self.rays.step);
         let mut traced = self.rays.on.then(|| traced(r, planted)).flatten();
         if let Some(t) = traced.as_mut() {
             t.params[1] = (1.0 / self.pixels_a_meter(scene)) as f32;
         }
-        if let (Some(t), Some(w)) = (traced.as_mut(), window) {
-            t.counts[3] = w.2.rem_euclid(1 << 32) as u32;
+        if let (Some(t), Some(step)) = (traced.as_mut(), live_step) {
+            t.counts[3] = step.rem_euclid(1 << 32) as u32;
         }
         let gi = traced.is_some_and(|t| t.counts[2] & GI != 0);
         if let (Some(t), Some(probes), true) = (traced.as_mut(), &r.screen_probes, gi) {
-            let step = (window.is_some() || self.rays.moving).then_some(t.counts[3]);
+            let step = (live_step.is_some() || self.rays.moving).then_some(t.counts[3]);
             t.screen = screen::asked(probes, scene, step);
             if step.is_none() {
                 t.counts[1] *= screen::CANONICAL;
@@ -325,8 +326,8 @@ impl Renderer {
         lit.window = window;
         lit.filtering = traced.is_some()
             && !cfg!(feature = "without-edge-filter")
-            && (window.is_some() || planted.filters_render_back);
-        lit.keeps = match (gi && !cfg!(feature = "without-indirect-history"), window) {
+            && (live_step.is_some() || planted.filters_render_back);
+        lit.keeps = match (gi && !cfg!(feature = "without-indirect-history"), live_step) {
             (true, Some(_)) if r.history => Some(Keeps::Window),
             (true, None) if planted.history_in_render_back => Some(Keeps::Held),
             _ => None,

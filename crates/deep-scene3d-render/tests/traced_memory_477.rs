@@ -364,7 +364,7 @@ fn the_check_estimates_what_a_view_below_full_size_holds_for_hair_skin_haze_and_
             let floor = floor_seen(LARGE, "auto", "gi", VIEW_WIDTH, beside.clone());
             let scene = haired(floor, 1, 16, width);
             let held = held_after_a_frame_by(device, &scene, || of_a_view_below_full_size(device));
-            let estimate = deep_scene3d_render::held::live(&scene, PassSet::DRAWN, 0.5, true);
+            let estimate = deep_scene3d_render::held::live(&scene, PassSet::DRAWN, 0.5, true, false);
             let px = f64::from(LARGE[0]) * f64::from(LARGE[1]);
             let estimated = estimate.per_px * px + estimate.fixed as f64;
             assert!(

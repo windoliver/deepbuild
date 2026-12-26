@@ -164,6 +164,7 @@ static FRAMES_DRAWN: AtomicU32 = AtomicU32::new(0);
 pub struct Rays {
     pub on: bool,
     pub moving: bool,
+    pub step: Option<i64>,
     pub receipt: Receipt,
     candidates: HashMap<u64, Candidate>,
     discarding: Vec<u64>,
@@ -203,6 +204,7 @@ impl Default for Rays {
         Rays {
             on: false,
             moving: false,
+            step: None,
             receipt: Receipt::default(),
             candidates: HashMap::new(),
             discarding: Vec::new(),

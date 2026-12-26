@@ -28,8 +28,9 @@ pub(super) fn shape(frames: &Content, look: &CallLook, scale: f64, size: [u32; 2
         Content::Flat(_) => None,
     };
     let at = |scale| {
-        let Held { per_px, fixed } =
-            scene.map_or(FLAT, |s| held::live(s, look.recorded, scale, look.traces));
+        let Held { per_px, fixed } = scene.map_or(FLAT, |s| {
+            held::live(s, look.recorded, scale, look.traces, look.history.on())
+        });
         Below { per_px, fixed }
     };
     let whole = at(1.0);

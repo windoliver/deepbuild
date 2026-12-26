@@ -738,6 +738,7 @@ impl View {
         scenes: &[deep_canvas_scene3d::scene::Scene],
     ) {
         self.renderer.log.warming = true;
+        self.renderer.rays.step = look.history.on().then_some(0);
         for scene in scenes {
             self.renderer.prepare(device, scene, look);
         }
@@ -956,8 +957,7 @@ impl View {
             }
             None => {}
         }
-        self.renderer.history = false;
-        self.renderer.jitter = [0.0; 2];
+        self.draw_apart_from_history();
         self.renderer
             .set_volumes(drawing.canonical || drawing.rung.effects());
         let evaluated = match &mut self.frames {
