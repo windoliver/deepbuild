@@ -208,6 +208,10 @@
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #2494: the motion program's valid_until, which says when the canvas panel's GPU-layer view draws its next frame, so a still document draws once."
         },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #5878: the Mac's controllers become pad events through the input module's own row, so the app and the web player name a press alike."
+        },
         "deep-play": {
           "spec": "* path=../deep-play",
           "why": "Issue #2494: the canvas panel's GPU-layer view evaluates a 3D document through its `scene`, as render-back does."
