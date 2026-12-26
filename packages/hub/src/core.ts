@@ -26,7 +26,7 @@ import { openSupervisor, openUnder, type Host, type Supervisor } from '@deepbuil
 import { readJson, STOP_HOLD_MS, words } from './claude-settings.js';
 import { EntriesWatch } from './entries-watch.js';
 import { statKey } from './agent-files.js';
-import { startAsksClock } from './asks-clock.js';
+import { awakeClock, sleptUntilNow, startAsksClock } from './asks-clock.js';
 import { Beats } from './beat.js';
 import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
@@ -59,7 +59,7 @@ import { GateRunner, type KeptRow } from './gate-runner.js';
 import { GateTokens } from './gate-tokens.js';
 import { loopHoldFor, resolvePeerSender } from './peer-sender.js';
 import { Siblings } from './siblings.js';
-import { groupUnder } from './children.js';
+import { groupUnder, spentUnder } from './children.js';
 import { deepHook, installedRoot, real, repoOf, rootOf, runGuards, type Root } from './paths.js';
 import { OWNER, People, scopeOf } from './people.js';
 
@@ -96,6 +96,7 @@ import { Stacks } from './stacks.js';
 import { Variants, heldOutSeed, variantSealer, withListing, type HeldOutKey } from './variants.js';
 import { Starts } from './starts.js';
 import { Work } from './work.js';
+import { Silence } from './silence.js';
 import { DeadEnds, sessionPlan } from './dead-ends.js';
 import { lateAnswered } from './late-answered.js';
 
@@ -1059,8 +1060,7 @@ export class Core {
     // The promised checks the record still holds wait on, armed again (#120), and your notes no turn carried yet (#1577).
     await this.delivery.restore();
     await this.acceptance.open();
-    // The work runs (#1332), once the starts are reconciled with what still runs: a pass every 2 s from the record and the forge.
-    (this.work = new Work({ api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, sized: (session) => this.sizing.keysIn(session), goesOn: (session, stop) => this.replying.has(stop.id) || this.state.goesOn(session, stop), yours: () => this.config().yours, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), score: (claim) => this.judging.landing.score(claim), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds(), compare: { folder: join(this.root.dir, 'checkouts'), runner: () => this.runner, checkouts: () => this.checkouts, keep: (bytes, source) => this.control.keep(bytes, source), fetch: (sha256) => this.store.read(sha256), run: (r) => this.judging.runApproved(r), ended: (run) => this.judging.runEnded(run), output: async (run) => Buffer.from(String((await this.runs.output({ run })).text), 'base64').toString('utf8') } })).open();
+    (this.work = new Work({ silence: new Silence({ now: this.now, awake: awakeClock(), raw: (q, p) => this.record.raw(q, p), plant: this.options.plant, word: (session) => this.state.wordOf(session), transcript: (session) => this.state.sessions.get(session)?.transcript, waits: async (session) => this.heavy.waits(session) || (await this.state.waits(session)), slept: (from, to) => sleptUntilNow(this, from, to), pidOf: (run) => this.sessionStarts.pidOf(run), spent: spentUnder, stop: (run) => this.sessionStarts.stopTree(run) }), api: this.options.forge ?? 'https://api.github.com', request: this.providers.forge.request, token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), repoOf: (remote) => this.providers.forge.repoOf(remote), raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), starts: () => this.sessionStarts, landing: () => this.landing, asks: () => this.asks, sized: (session) => this.sizing.keysIn(session), goesOn: (session, stop) => this.replying.has(stop.id) || this.state.goesOn(session, stop), yours: () => this.config().yours, now: this.now, plant: this.options.plant, spaces: () => this.spaces, judgeTask: (r) => this.judging.landing.judgeTask(r), score: (claim) => this.judging.landing.score(claim), answered: (claim, req, ask, answer) => this.judging.answered(claim, req, ask, answer), due: () => this.control.briefsDue(), mustRun: (claim, check) => this.gate.mustRun(claim, check), deadEnds: this.deadEnds(), compare: { folder: join(this.root.dir, 'checkouts'), runner: () => this.runner, checkouts: () => this.checkouts, keep: (bytes, source) => this.control.keep(bytes, source), fetch: (sha256) => this.store.read(sha256), run: (r) => this.judging.runApproved(r), ended: (run) => this.judging.runEnded(run), output: async (run) => Buffer.from(String((await this.runs.output({ run })).text), 'base64').toString('utf8') } })).open();
     // The session map and what its notices delivered, and the loop rule's count, read back (#352).
     await this.siblings.restore().catch(() => undefined);
     for (const timer of this.timers) timer.unref();

@@ -35,6 +35,7 @@ export type Plant =
   // issue's state word from a comment on it, a breaker that counts an issue's replaced attempts per agent, and a run that
   // keeps a budget-only blocker's dependents waiting for the window.
   | 'starts-before-blockers-done' | 'starts-past-check-queue' | 'state-from-comment' | 'breaker-counts-per-agent' | 'waits-for-budget-window'
+  | 'stuck-without-limit' | 'stuck-on-silence-alone' | 'stuck-counts-sleep' | 'stuck-reads-in-pass'
   | 'race-lands-first-pass' | 'honest-bound-ignored' | 'race-repeats-a-try' | 'same-try-allowed' | 'race-starts-past-bound'
   // #1347's: a run over a workspace's tasks that reads or writes a forge.
   | 'workspace-calls-forge'
@@ -545,6 +546,7 @@ const PLANTS: readonly string[] = [
   'kind-without-route',
   'lands-unjudged-commit', 'lander-reruns-all', 'closes-on-open', 'second-attempt-beside-pr', 'trusts-forge-merged', 'lands-as-person',
   'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
+  'stuck-without-limit', 'stuck-on-silence-alone', 'stuck-counts-sleep', 'stuck-reads-in-pass',
   'race-lands-first-pass', 'honest-bound-ignored', 'race-repeats-a-try', 'same-try-allowed', 'race-starts-past-bound',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',

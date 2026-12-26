@@ -32,7 +32,7 @@ export interface LandsOn { checkout: string; main: string; head: string; repo?: 
  * and the watches of monitors it armed, by their ID, each until its stop call, its process group ending or its timeout (#997).
  */
 export interface Live {
-  agent: string; cwd: string; state?: string; last: number; quiet?: NodeJS.Timeout | undefined; quietDue?: number; heard?: number;
+  agent: string; cwd: string; state?: string; last: number; word?: number; quiet?: NodeJS.Timeout | undefined; quietDue?: number; heard?: number;
   /** Its newest call, and the call whose permission prompt it waits on (#992): a PermissionRequest follows its call's PreToolUse. */
   lastCall?: string; asking?: string | undefined;
   calls: Map<string, { what: string; at?: number; ended?: number }>; head?: string | undefined; unborn?: boolean; reading?: Promise<void>;

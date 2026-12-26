@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { alive } from '@deepbuild/supervisor';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Starts } from '../src/starts.js';
 import { startOf } from '../src/wire.js';
@@ -32,7 +33,7 @@ async function hubStartsAgain(start: string): Promise<void> {
   ];
   starts = new Starts({
     root, forge: 'http://forge.invalid', credentials: { revoke: async (_: string, token: string) => { revoked.push(token); } },
-    supervisor: () => ({ status: async () => ({ state: 'running' }) }),
+    supervisor: () => ({ status: async () => ({ state: 'running' }), signal: async () => undefined, cleanup: async () => undefined }),
     raw: async (query: string) => (query.includes('process.tracked') ? [{ pid: agent.pid, start }] : events),
   } as never);
   await starts.open();
@@ -57,3 +58,13 @@ it("a process that has since taken an ended session's PID isn't that session: th
   await hubStartsAgain('Mon Jan  1 00:00:00 2001');
   expect({ live: starts.live(RUN), revoked }).toEqual({ live: false, revoked: ['a-token'] });
 });
+
+it.skipIf(process.platform === 'win32')('a stuck attempt is stopped with its open call, though both ignore SIGTERM', async () => {
+  agent.kill('SIGKILL');
+  agent = spawn('/bin/sh', ['-c', "trap '' TERM; sleep 60 & echo $!; wait; sleep 60"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const call = Number(await new Promise((ready) => agent.stdout!.once('data', ready)));
+  writeFileSync(join(root, 'starts', 'run01', 'pid'), `${agent.pid}\n`);
+  await hubStartsAgain((await startOf(agent.pid!))!);
+  await starts.stopTree(RUN);
+  await vi.waitFor(() => expect([agent.pid!, call].filter(alive)).toEqual([]), 5000);
+}, 20_000);
