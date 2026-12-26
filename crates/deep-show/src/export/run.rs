@@ -67,6 +67,7 @@ impl Hub<'_> {
         self.media.readings = Vec::new();
         self.media.frame = None;
         self.media.captions = None;
+        self.media.sent = None;
         // #518: an encode job the export opened and didn't finish is ended first, so its tool
         // has let go of what it wrote before that is removed.
         self.end_stale_encoder();
@@ -152,6 +153,7 @@ impl Hub<'_> {
         began: work::Began,
     ) -> Result<Value, Value> {
         let refuse = |code: &str| json!({"code": code});
+        let _ = self.work_unfailed();
         if job.software && !self.draws_on_software_adapter() {
             return Err(no_software_adapter());
         }
@@ -417,7 +419,7 @@ impl Hub<'_> {
             );
         }
         let mut doc = with_whole_zeros(Arc::new(doc));
-        self.begin_sent();
+        self.media.sent = Some(Vec::new());
         // #162: the Lottie target writes no frames: its writer reads the document as the frames show it.
         if target == "lottie" {
             return self.export_lottie(job, &doc, ((p, q), frame), frames, &out, &temp);

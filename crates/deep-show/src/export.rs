@@ -57,7 +57,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use deep_canvas::document::elements_in;
-use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
+use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession, REDUCED_MOTION};
 use deep_canvas::time as clock;
 use deep_canvas::timecode;
 use deep_canvas_media::analysis::loudness::{self, Loudness};
@@ -71,7 +71,7 @@ use sha2::{Digest, Sha256};
 use crate::frames::drawing_of;
 use crate::hub::{EvalTime, Hub, Planted};
 use crate::over3d::Class;
-use crate::snapshot::Unfit;
+use crate::snapshot::{Unfit, GPU_FAILED};
 use crate::time::{context_of, sample_rate_of};
 use frames::{Run, Sink};
 
@@ -314,7 +314,7 @@ impl Hub<'_> {
         size: Option<[u16; 2]>,
         opaque: bool,
     ) -> Result<(Vec<u8>, [u16; 2]), Unfit> {
-        let drawing = self.export_evaluated(sched, session, doc, t)?;
+        let drawing = self.export_evaluated(sched, session, doc, (t, false))?;
         self.export_drawn(sched, session, doc, t, drawing, size, opaque)
     }
 
@@ -325,7 +325,7 @@ impl Hub<'_> {
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
         doc: &Value,
-        t: i64,
+        (t, reduced): (i64, bool),
     ) -> Result<crate::frames::Painted, Unfit> {
         // #504: each variant set's pick at `t`, loaded only on the frame it changes.
         crate::played::load_at(sched, session, doc, t);
@@ -335,7 +335,9 @@ impl Hub<'_> {
         if !self.media.readings.is_empty() {
             session.set_readings(self.readings_at(t));
         }
-        session.frame(sched, t, &default_view(doc));
+        let mut view = default_view(doc);
+        view[REDUCED_MOTION] = Value::Bool(reduced);
+        session.frame(sched, t, &view);
         let (block, pictures) = self.videos_at(doc, t, true);
         // #157: a video the decode worker couldn't decode at this frame stops the frame.
         if let Some(id) = undecoded(doc, &block, t) {
@@ -350,7 +352,7 @@ impl Hub<'_> {
             code: "no_drawing",
             path: "frames".into(),
         })?;
-        Ok(self.boiled(doc, t, false, drawing))
+        Ok(self.boiled(doc, t, reduced, drawing))
     }
 
     /// #231: the record's readings a frame at `t` reads: the scenario's record, then each of the
@@ -391,7 +393,7 @@ impl Hub<'_> {
         let doc = shown.as_ref();
         #[allow(unused_mut)]
         let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
-            self.rgba3d(doc, t, &drawing, size, Class::Export)?
+            self.rgba3d(doc, (t, false), &drawing, size, Class::Export)?
         } else {
             let sides = crate::film::program_of(sched, session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));
@@ -1216,13 +1218,6 @@ fn stopped(k: i64, code: &str, what: &str) -> Value {
 }
 
 impl Hub<'_> {
-    pub(crate) fn begin_sent(&mut self) {
-        self.media.sent.clear();
-        if let Some(Some(gpu)) = &self.gpu3 {
-            deep_gpu::failed::claim(gpu.device(), |_| true);
-        }
-    }
-
     pub(crate) fn unfailed(&mut self, k: i64) -> Result<(), Value> {
         let ignores =
             self.scenario.module_planted.as_deref() == Some(crate::scene3d::IGNORES_FAILED);
@@ -1231,14 +1226,16 @@ impl Hub<'_> {
         };
         let sent = deep_gpu::failed::last_submission(gpu.device());
         let failed = deep_gpu::failed::claim(gpu.device(), |_| true);
-        self.media.sent.push((k, sent));
+        let frames = self.media.sent.get_or_insert_default();
+        frames.push((k, sent));
         let Some(f) = failed.into_iter().next().filter(|_| !ignores) else {
             return Ok(());
         };
-        let whose = self.media.sent.iter().find(|(_, to)| f.submission <= *to);
+        let whose = frames.iter().find(|(_, to)| f.submission <= *to);
         let k = whose.map_or(k, |(k, _)| *k);
+        self.gpu3 = None;
         let what = format!("frame {k}'s GPU work failed: {}", f.describe());
-        let mut stop = stopped(k, "gpu_failed", &what);
+        let mut stop = stopped(k, GPU_FAILED, &what);
         stop["issues"][0]["buffer"] = json!(f.label);
         Err(stop)
     }

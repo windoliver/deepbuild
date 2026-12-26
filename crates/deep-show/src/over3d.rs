@@ -17,7 +17,7 @@ use vello_cpu::kurbo::Affine;
 use crate::film_operator;
 use crate::hub::Hub;
 use crate::scene3d::{Frame3d, Layers};
-use crate::snapshot::{self, Drawn, Unfit};
+use crate::snapshot::{self, Drawn, Unfit, GPU_FAILED};
 use exposed::Sides;
 
 pub(crate) use exposed::{in_look, Class};
@@ -252,15 +252,37 @@ impl Hub<'_> {
         })
     }
 
-    fn raising<T>(&mut self, draw: impl FnOnce(&mut Self) -> Result<T, Unfit>) -> Result<T, Unfit> {
-        if let Some(gpu) = self.gpu3() {
+    pub(crate) fn raising<T>(
+        &mut self,
+        draw: impl FnOnce(&mut Self) -> Result<T, Unfit>,
+    ) -> Result<T, Unfit> {
+        if let Some(Some(gpu)) = &self.gpu3 {
             let _ = gpu.raised();
         }
-        let drawn = draw(self)?;
-        if let Some(gpu) = self.gpu3() {
+        let drawn = draw(self);
+        self.work_unfailed()?;
+        let drawn = drawn?;
+        if let Some(Some(gpu)) = &self.gpu3 {
             gpu.raised()?;
         }
         Ok(drawn)
+    }
+
+    pub(crate) fn work_unfailed(&mut self) -> Result<(), Unfit> {
+        let exporting = self.media.sent.is_some();
+        let gpu = self.gpu3.as_ref().and_then(Option::as_ref);
+        let Some(failed) = gpu.filter(|_| !exporting).and_then(|gpu| {
+            deep_gpu::failed::claim(gpu.device(), |_| true)
+                .into_iter()
+                .next()
+        }) else {
+            return Ok(());
+        };
+        self.gpu3 = None;
+        Err(Unfit {
+            code: GPU_FAILED,
+            path: failed.label.unwrap_or_default(),
+        })
     }
 
     pub(crate) fn scene3d_at(
@@ -363,7 +385,7 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
     ) -> Result<(Vec<u8>, crate::scene3d::Shown, Scene), Unfit> {
-        let shown = self.checked3d(doc, t, size);
+        let shown = self.raising(|hub| hub.checked3d(doc, t, size));
         let plant = self.scenario.module_planted.as_deref();
         match shown {
             Err(_) if plant == Some(crate::scene3d::ERRORS_AS_TIMEOUT) => Err(Unfit {
@@ -383,7 +405,7 @@ impl Hub<'_> {
         use crate::scene3d::{Shown, AS_BOXES, BEFORE_CUTAWAY};
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
-        let (rgba, scene) = self.raising(|hub| hub.painted3d(doc, t, size, Class::Back))?;
+        let (rgba, scene) = self.painted3d(doc, t, size, Class::Back)?;
         self.keep_settled(doc);
         let plant = self.scenario.module_planted.clone();
         let plant = plant.as_deref();
@@ -483,7 +505,7 @@ impl Hub<'_> {
         let Some((doc, scene)) = over else {
             return Ok(());
         };
-        self.overlaid3d(doc, t, size, scene, rgba, Class::Back)
+        self.raising(|hub| hub.overlaid3d(doc, t, size, scene, rgba, Class::Back))
     }
 
     pub(crate) fn unfit_frame(

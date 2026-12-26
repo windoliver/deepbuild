@@ -378,6 +378,8 @@ impl Hub<'_> {
             }
             (Posed::Board(_), None) => None,
         };
+        self.work_unfailed()
+            .map_err(|u| format!("the frame at {at} wasn't drawn: {} {}", u.code, u.path))?;
         ms.filter(|ms| !ms.is_empty())
             .ok_or_else(|| "the GPU gave no pass timings".into())
     }

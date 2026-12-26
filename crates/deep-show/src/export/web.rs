@@ -628,7 +628,7 @@ impl Hub<'_> {
         let view: [Value; 6] = Default::default();
         let (painted, ..) = self
             .evaluate(doc, &view, &[0], false)
-            .map_err(|code| json!({"code": code}))?;
+            .map_err(|u| json!({"code": u.code}))?;
         let evidence = self.scenario.evidence.clone();
         let drawn = self
             .renderer

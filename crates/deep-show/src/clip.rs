@@ -114,7 +114,6 @@ pub(crate) struct Clips {
     live: BTreeMap<String, Live>,
     /// Each panel's cards, in the order its actions ran.
     cards: BTreeMap<String, Vec<Value>>,
-    pub(crate) reader: Option<Reader>,
 }
 
 /// The finest step among `doc`'s logic items, in flicks: a piece that plays live presents a
@@ -306,7 +305,7 @@ impl Hub<'_> {
     ) -> Result<Vec<T>, Value> {
         let gone =
             || json!({"code": "gpu_unavailable", "why": "no GPU to draw the index target on"});
-        let device = self.gpu3().map(|g| g.device().clone()).ok_or_else(gone)?;
+        self.gpu3().ok_or_else(gone)?;
         let items: Map<String, Value> = doc
             .get("items")
             .and_then(Value::as_object)
@@ -324,12 +323,13 @@ impl Hub<'_> {
                 let marks: Vec<_> = (painted.drawing.iter())
                     .flat_map(|d| d.frame.layers.iter().flat_map(|l| l.marks.iter().cloned()))
                     .collect();
-                let reader = self
-                    .clips
-                    .reader
-                    .get_or_insert_with(|| Reader::new(&device.device));
-                read(reader, &device, &marks, &items, (&sched, &session))
-                    .map_err(|why| json!({"code": "not_drawn", "t": t, "why": why}))
+                let gpu = self.gpu3().ok_or_else(gone)?;
+                let device = gpu.device().clone();
+                let reader = (gpu.reader).get_or_insert_with(|| Reader::new(&device.device));
+                let drawn = read(reader, &device, &marks, &items, (&sched, &session));
+                self.work_unfailed()
+                    .map_err(|u| json!({"code": u.code, "path": u.path, "t": t}))?;
+                drawn.map_err(|why| json!({"code": "not_drawn", "t": t, "why": why}))
             })
             .collect();
         self.look_back(was);

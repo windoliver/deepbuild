@@ -5,10 +5,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::schedule::Session as DocSession;
 use deep_canvas_marks::fields::original;
 use serde_json::{json, Value};
 
-use crate::evidence;
 use crate::hub::{Hub, Show};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
 
@@ -89,6 +89,13 @@ fn marks_where(drawn: &Drawn, keep: impl Fn(usize) -> bool) -> Drawn {
     out
 }
 
+fn unavailable() -> Unfit {
+    Unfit {
+        code: "print_unavailable",
+        path: "look/finish".into(),
+    }
+}
+
 impl Hub<'_> {
     /// `drawn` at `size` and time `t` through `def`'s print finish: the items no separation inks
     /// drawn over the ground, each separation's items less what unseparated ones over them cover, and the GPU's pass
@@ -102,7 +109,7 @@ impl Hub<'_> {
         size: [u16; 2],
         t: i64,
         instanced: &BTreeMap<String, (String, String)>,
-    ) -> Result<Option<Vec<u8>>, ()> {
+    ) -> Result<Option<Vec<u8>>, Unfit> {
         let Ok(print) = deep_canvas_marks::print::read(def, &self.look.light, f64::from(size[0]))
         else {
             return Ok(None);
@@ -137,10 +144,9 @@ impl Hub<'_> {
         let inked: BTreeSet<&String> = inks.iter().flatten().collect();
         let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
         let hidden = self.planted_as(PRINTS_HIDDEN_COVERAGE);
-        let drawn_inks = (self
-            .drawn_inks(def, doc, t, size, (&inks, !hidden))
-            .transpose())
-        .map_err(|_| ())?;
+        let drawn_inks = self.drawn_inks(def, doc, t, size, (&inks, !hidden));
+        self.work_unfailed()?;
+        let drawn_inks = drawn_inks.transpose().map_err(|_| unavailable())?;
         let cpu = drawn_inks.is_none();
         let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
         let (base, _) = self
@@ -172,8 +178,10 @@ impl Hub<'_> {
             false,
             Default::default(),
         );
-        let gpu = self.gpu3().ok_or(())?;
-        gpu.print(&params, &base, &covs, px).ok_or(()).map(Some)
+        let gpu = self.gpu3().ok_or_else(unavailable)?;
+        let printed = gpu.print(&params, &base, &covs, px);
+        self.work_unfailed()?;
+        printed.ok_or_else(unavailable).map(Some)
     }
 
     /// #157: the look an exported frame prints through: `look` (a look asset the document names)
@@ -203,10 +211,6 @@ impl Hub<'_> {
         t: i64,
     ) -> Result<Option<Vec<u8>>, Unfit> {
         self.printed(def, doc, drawn, size, t, &BTreeMap::new())
-            .map_err(|()| Unfit {
-                code: "print_unavailable",
-                path: "look/finish".into(),
-            })
     }
 
     /// #464: a 2D frame under a print look through the look's finish on this machine's GPU (the
@@ -218,14 +222,20 @@ impl Hub<'_> {
         drawn: &Drawn,
         size: [u16; 2],
         instanced: &BTreeMap<String, (String, String)>,
-    ) -> Option<Value> {
-        let def = self.look_def.clone().filter(|def| self.prints(def))?;
-        let document = self.sessions.get(&show.doc)?.document()?.clone();
-        let rgba = self
-            .printed(&def, &document, drawn, size, show.t, instanced)
-            .ok()??;
-        let sha = evidence::put(&self.scenario.evidence, &snapshot::png(rgba, size)).ok()?;
-        self.display_only.insert(sha.clone());
-        Some(json!({"sha256": sha, "w": size[0], "h": size[1], "display_only": true}))
+    ) -> Result<Option<Value>, Unfit> {
+        let Some(def) = self.look_def.clone().filter(|def| self.prints(def)) else {
+            return Ok(None);
+        };
+        let session = self.sessions.get(&show.doc);
+        let Some(document) = session.and_then(DocSession::document_held) else {
+            return Ok(None);
+        };
+        let printed = self.printed(&def, &document, drawn, size, show.t, instanced);
+        let sha = match printed.and_then(|p| p.map(|rgba| self.put_png(rgba, size)).transpose()) {
+            Err(u) if u.code == snapshot::GPU_FAILED => return Err(u),
+            kept => kept.ok().flatten(),
+        };
+        self.display_only.extend(sha.clone());
+        Ok(sha.map(|sha| json!({"sha256": sha, "w": size[0], "h": size[1], "display_only": true})))
     }
 }

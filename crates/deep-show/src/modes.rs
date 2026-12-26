@@ -446,9 +446,9 @@ impl Hub<'_> {
         let targets = gpu
             .draw_ids(&scene, &look)
             .ok_or_else(|| refuse("unsupported_platform", json!({})))?;
-        let png = crate::snapshot::png(rgba, size);
-        let sha = crate::evidence::put(&self.scenario.evidence, &png)
-            .map_err(|_| refuse("evidence_unwritable", json!({})))?;
+        let sha = self
+            .put_png(rgba, size)
+            .map_err(|u| refuse(u.code, json!({"path": u.path})))?;
         self.display_only.insert(sha.clone());
         reply["snapshots"] =
             json!([{"sha256": sha, "w": size[0], "h": size[1], "display_only": true}]);

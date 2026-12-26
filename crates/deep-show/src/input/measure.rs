@@ -194,9 +194,7 @@ impl Hub<'_> {
             Some(s) => s.scope.input(doc, now, serial, event),
             None => Done::default(),
         };
-        if let (Some(seen), Some(s)) = (self.seen(panel), self.scopes.get_mut(panel)) {
-            s.seen.push((now, seen));
-        }
+        self.camera_seen(panel, now);
         done
     }
 
@@ -215,7 +213,10 @@ impl Hub<'_> {
             return Ok(None);
         };
         let px = self.frame_px(panel, &scene, pos);
-        let Some(drawn) = self.gpu3().and_then(|g| g.draw_ids(&scene, &look)) else {
+        let drawn = self.gpu3().and_then(|g| g.draw_ids(&scene, &look));
+        self.work_unfailed()
+            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
+        let Some(drawn) = drawn else {
             return Ok(None);
         };
         let ids = pointer::Ids {

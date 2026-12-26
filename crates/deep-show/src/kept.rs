@@ -80,9 +80,7 @@ impl Hub<'_> {
         let (rgba, size) =
             match self.export_frame(&mut sched, &mut session, &document, t, None, true) {
                 Ok(drawn) => drawn,
-                Err(unfit) => {
-                    return json!({"outcome": "refused", "code": unfit.code, "path": unfit.path})
-                }
+                Err(unfit) => return crate::snapshot::refused(&unfit),
             };
         if keep(&dir, &entry, &fingerprint, size, &rgba).is_err() {
             return refused("cache_unwritable");

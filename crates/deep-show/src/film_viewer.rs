@@ -207,6 +207,8 @@ impl Hub<'_> {
         if let Some(f) = frames.as_mut() {
             out.extend(f.finish().map_err(|_| json!({"code": "device_lost"}))?);
         }
+        self.work_unfailed()
+            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         Ok(out.iter().map(hex).collect())
     }
 

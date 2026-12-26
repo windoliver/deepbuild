@@ -76,11 +76,26 @@ pub fn draw(
     frame: [f64; 2],
     quads: &[Quad],
 ) -> Result<Vec<u8>, String> {
+    let (device, queue) = opened()?;
+    drawn_on(&device, &queue, size, ground, frame, quads)
+}
+
+fn opened() -> Result<(wgpu::Device, wgpu::Queue), String> {
     let adapter = adapter().ok_or("no GPU adapter")?;
-    let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+    ready(adapter.request_device(&wgpu::DeviceDescriptor::default()))
         .ok_or("the device didn't come")?
-        .map_err(|e| e.to_string())?;
-    let device = deep_gpu::counted::Wgpu::new(device, Default::default());
+        .map_err(|e| e.to_string())
+}
+
+fn drawn_on(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: [u16; 2],
+    ground: [u8; 3],
+    frame: [f64; 2],
+    quads: &[Quad],
+) -> Result<Vec<u8>, String> {
+    let device = deep_gpu::counted::Wgpu::new(device.clone(), Default::default());
     let (w, h) = (u32::from(size[0]), u32::from(size[1]));
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -230,6 +245,9 @@ pub fn draw(
     let slice = out.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     deep_gpu::wait::poll(&device, "kit::draw")?;
+    if let Some(failed) = deep_gpu::failed::take_first(&device) {
+        return Err(failed.describe());
+    }
     let data = slice.get_mapped_range().map_err(|e| e.to_string())?;
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
@@ -237,4 +255,34 @@ pub fn draw(
         rgba.extend_from_slice(&data[start..start + (w * 4) as usize]);
     }
     Ok(rgba)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use deep_gpu::device::{Backend, Gpu};
+    use deep_gpu::failed::{plant_next_submission, PlantedBuffer, Status};
+
+    use super::*;
+
+    #[test]
+    fn a_kit_frame_whose_gpu_work_failed_gives_no_pixels_and_the_next_gives_them() {
+        let gpu = Gpu::start(Backend::Gpu, &Default::default()).expect("this Mac's GPU");
+        let on = gpu.recover().expect("a device");
+        let drawn = || {
+            let quad = Quad {
+                bounds: [0.0, 0.0, 8.0, 8.0],
+                color: [255, 0, 0, 255],
+                shader: "",
+            };
+            drawn_on(&on.device, &on.queue, [8, 8], [0; 3], [8.0, 8.0], &[quad])
+        };
+        let buffer = PlantedBuffer {
+            label: "kit frame, cut short".into(),
+            statuses: vec![Status::Error],
+        };
+        plant_next_submission(&on, &[buffer]);
+        let failed = drawn().expect_err("a frame whose work failed");
+        assert!(failed.contains("kit frame, cut short"), "{failed}");
+        assert_eq!(drawn().expect("the next frame")[..4], [255, 0, 0, 255]);
+    }
 }

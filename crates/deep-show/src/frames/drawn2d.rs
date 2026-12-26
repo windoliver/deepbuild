@@ -150,6 +150,7 @@ impl Hub<'_> {
         let device = gpu.device().clone();
         let frames2 = gpu.frames2.get_or_insert_with(|| Frames2::new(&device));
         let sheet = frames2.sheet_rgba(&device, &page, size.map(u32::from));
+        self.work_unfailed()?;
         Ok(sheet
             .map_err(unfit)?
             .map_or(Ground::Flat(Some(flat)), Ground::Sheet))
@@ -202,7 +203,7 @@ impl Hub<'_> {
     }
 
     /// The frame of `doc`'s session at `t` as its look's drawn fields draw it, kept as a PNG:
-    /// its SHA-256, or `None` inside when it can't be drawn (a machine with no GPU draws none,
+    /// its SHA-256, or inside why it can't be drawn (a machine with no GPU draws none,
     /// never a plain one). `None` for a document the look draws in its roles alone, and one with
     /// 3D writer layers or shots, which draw as before.
     #[cfg(target_os = "macos")]
@@ -211,7 +212,7 @@ impl Hub<'_> {
         doc: &str,
         t: i64,
         drawing: &Painted,
-    ) -> Option<Option<String>> {
+    ) -> Option<Result<String, Unfit>> {
         let def = self.look_def.as_ref().filter(|d| d["basis"] == "drawing")?;
         let session = self.sessions.get(doc)?;
         let document = session.document()?;
@@ -223,8 +224,9 @@ impl Hub<'_> {
             .paper
             .as_ref()
             .and_then(|p| p.tooth.as_ref()?.from.as_deref());
-        let Ok(page) = frame2::page_of(&look, map, &roles, &self.tooth_files(from)) else {
-            return Some(None);
+        let page = match frame2::page_of(&look, map, &roles, &self.tooth_files(from)) {
+            Ok(page) => page,
+            Err((code, path)) => return Some(Err(Unfit { code, path })),
         };
         if !frame2::drawn_by(&look, &page, map) || deep_canvas_scene3d::scene::has_3d(document) {
             return None;
@@ -246,10 +248,7 @@ impl Hub<'_> {
             ..self.look.light_type.clone()
         };
         let size = snapshot::px(frame);
-        Some(
-            self.drawn_rgba(&map, items, &ty, &page, t, size, drawing)
-                .ok(),
-        )
+        Some(self.drawn_rgba(&map, items, &ty, &page, t, size, drawing))
     }
 
     /// That frame's pixels: its items on the GPU, then the caption and the status marks over

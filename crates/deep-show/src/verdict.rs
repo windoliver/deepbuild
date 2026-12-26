@@ -17,6 +17,9 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
+use crate::pixels::unkept;
+use crate::scene3d::LightCost;
+use crate::snapshot::{Unfit, GPU_FAILED};
 use crate::{evidence::keep_pictures, shared::knows};
 
 mod brief_sweeps;
@@ -697,6 +700,11 @@ impl<'a> Hub<'a> {
                             Some("compared") => issues.extend(list_of(&compared["issues"])),
                             _ if compared["code"] == "gpu_unavailable" => issues.push(json!({"code": "gpu_unavailable",
                                 "blocked": true, "doc": doc, "ask": "run the check on a machine with a GPU to export on"})),
+                            _ if compared["code"] == GPU_FAILED => {
+                                let failed = &compared["issues"][0];
+                                issues.push(json!({"code": "not_presented", "reason": GPU_FAILED, "blocked": true, "doc": doc,
+                                    "path": failed["buffer"], "frame": failed["frame"]}));
+                            }
                             _ => issues.push(json!({"check": DETERMINISM, "code": "not_drawn", "severity": "error",
                                 "ids": [], "doc": doc, "what": format!("the revision couldn't be exported: {}", compared["code"])})),
                         }
@@ -726,6 +734,11 @@ impl<'a> Hub<'a> {
                 if compared["code"] == "gpu_unavailable" {
                     issues.push(json!({"code": "gpu_unavailable", "blocked": true, "doc": doc,
                         "ask": "run the check on a machine with a GPU to hash the canonical renders on"}));
+                    continue;
+                }
+                if compared["code"] == GPU_FAILED {
+                    issues.push(json!({"code": "not_presented", "reason": GPU_FAILED, "blocked": true, "doc": doc,
+                        "path": compared["path"]}));
                     continue;
                 }
                 let Some(frames) = compared["frames"].as_array() else {
@@ -800,6 +813,12 @@ impl<'a> Hub<'a> {
             return done(row, "INCONCLUSIVE", Vec::new());
         }
         done(row, "PASS", Vec::new())
+    }
+
+    fn counted(&self) -> LightCost {
+        let cost = self.light_cost.lock();
+        cost.map(|mut c| std::mem::take(&mut *c))
+            .unwrap_or_default()
     }
 
     /// One requirement's row: its check input's kind run on every deliverable, with the machines
@@ -1117,9 +1136,7 @@ impl<'a> Hub<'a> {
                             Default::default()
                         }
                         (Some((draws, run)), Some(crate::pixels::Drawn::Frames(f, fp))) => {
-                            if let Ok(mut c) = self.light_cost.lock() {
-                                *c = [0.0; 3];
-                            }
+                            let _ = self.counted();
                             add_timing(
                                 &mut timing,
                                 "times",
@@ -1137,13 +1154,20 @@ impl<'a> Hub<'a> {
                                 f,
                             );
                             // What its reductions added on the GPU and read back.
-                            if let Ok(c) = self.light_cost.lock() {
-                                if c[2] > 0.0 {
-                                    add_timing(&mut timing, "gpu_ms", c[0]);
-                                    add_timing(&mut timing, "readback_bytes", c[1]);
+                            let cost = self.counted();
+                            if cost.runs > 0 {
+                                add_timing(&mut timing, "gpu_ms", cost.gpu_ms);
+                                add_timing(&mut timing, "readback_bytes", cost.readback_bytes);
+                            }
+                            match cost.failed {
+                                None => out,
+                                Some(path) => {
+                                    let code = GPU_FAILED;
+                                    let mut b = in_doc(unkept(&Unfit { code, path }));
+                                    b["kind"] = json!(kind);
+                                    unread(undrawn(), b, &mut blocked, &mut results)
                                 }
                             }
-                            out
                         }
                         (Some(_), Some(crate::pixels::Drawn::Elsewhere(e))) => {
                             elsewhere.push(in_doc(e.clone()));

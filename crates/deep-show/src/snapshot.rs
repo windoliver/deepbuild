@@ -17,14 +17,17 @@ pub fn png(rgba: Vec<u8>, size: [u16; 2]) -> Vec<u8> {
     out
 }
 
+pub const GPU_FAILED: &str = "gpu_failed";
+
 /// What keeps a frame from being drawn, as the issue its reply carries (#1729): at what it names,
 /// with the item when that is one.
 pub fn issue(u: &Unfit) -> Value {
     let item = u.path.strip_prefix("items/");
     let item = item.and_then(|p| p.split('/').next());
-    let what = match u.path.starts_with("look/asset") {
-        true => crate::scene3d::look::UNRESOLVED,
-        false => "the 3D frame can't be drawn",
+    let what = match u.code {
+        GPU_FAILED => "the GPU failed part of this frame's work, so no picture of it is kept; ask for it again",
+        _ if u.path.starts_with("look/asset") => crate::scene3d::look::UNRESOLVED,
+        _ => "the 3D frame can't be drawn",
     };
     let mut issue = json!({"code": u.code, "severity": "error",
         "ids": item.into_iter().collect::<Vec<_>>(), "path": u.path, "what": what});
@@ -32,6 +35,24 @@ pub fn issue(u: &Unfit) -> Value {
         issue["fix"] = json!("Add a camera@1 item and name its ID in `camera`.");
     }
     issue
+}
+
+pub fn refused(u: &Unfit) -> Value {
+    json!({"outcome": "refused", "code": u.code, "path": u.path})
+}
+
+pub fn unprinted(u: &Unfit) -> Value {
+    Notice {
+        code: GPU_FAILED,
+        ids: Vec::new(),
+        path: "snapshots".into(),
+        actual: json!({"buffer": u.path}),
+        what: "the GPU failed part of the print of this frame, so only its unprinted snapshot is kept; ask for it again".into(),
+        migration: None,
+        replaced_by: None,
+        close: Vec::new(),
+    }
+    .to_json()
 }
 
 /// #1719: a 3D snapshot that shows next to nothing, by the measure it fails and its share of the

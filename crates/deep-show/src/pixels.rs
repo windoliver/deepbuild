@@ -69,6 +69,10 @@ fn ids_of(bytes: &[u8]) -> Vec<u32> {
         .collect()
 }
 
+pub(crate) fn unkept(u: &crate::snapshot::Unfit) -> Value {
+    json!({"code": "not_presented", "reason": u.code, "path": u.path})
+}
+
 impl Hub<'_> {
     /// #1939: the light of `doc`'s kept subject in the 3D frame just drawn of it at `t`, read by
     /// render.exposure's own measure on the reduction its check runs (#2513): `{clipped,
@@ -171,10 +175,14 @@ impl Hub<'_> {
             .flat_map(|&t| (0..i64::from(draws.max(1))).map(move |k| t + k * frame))
             .collect();
         let document = self.expanded(document);
-        if crate::probe::draws_3d(&document) {
+        let drawn = if crate::probe::draws_3d(&document) {
             self.frames_3d(&document, &at, passes)
         } else {
             self.frames_2d(&document, &at)
+        };
+        match self.work_unfailed() {
+            Ok(()) => drawn,
+            Err(u) => Drawn::Blocked(unkept(&u)),
         }
     }
 
@@ -203,9 +211,9 @@ impl Hub<'_> {
             let frame = match self.evaluate3d(&doc, t, size) {
                 Ok(s) => s,
                 Err(u) => {
-                    return Drawn::Blocked(
-                        json!({"code": "not_presented", "reason": u.code, "path": u.path, "t": t}),
-                    )
+                    let mut why = unkept(&u);
+                    why["t"] = json!(t);
+                    return Drawn::Blocked(why);
                 }
             };
             let Some(gpu) = self.gpu3() else {

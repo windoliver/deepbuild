@@ -755,9 +755,10 @@ impl Hub<'_> {
             let (scene, look) = gpu
                 .evaluate(&posed, t, look, size, &read, None)
                 .map_err(|u| json!({"code": u.code, "path": u.path}))?;
-            let ids = gpu
-                .draw_ids(&scene, &look)
-                .ok_or_else(|| json!({"code": "gpu_unavailable"}))?;
+            let ids = gpu.draw_ids(&scene, &look);
+            self.work_unfailed()
+                .map_err(|u| json!({"code": u.code, "path": u.path}))?;
+            let ids = ids.ok_or_else(|| json!({"code": "gpu_unavailable"}))?;
             let [w, h] = size.map(u32::from);
             let inner = |v: u32, n: u32, m: u32| {
                 (((f64::from(v) + 0.5) * f64::from(m) / f64::from(n)) as u32).min(m - 1)

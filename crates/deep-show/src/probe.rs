@@ -107,6 +107,13 @@ fn undrawn(issue: Value) -> Value {
            "reason": issue["code"], "snapshots": [], "issues": [issue]})
 }
 
+fn not_kept(u: &crate::snapshot::Unfit) -> Value {
+    match u.code {
+        crate::snapshot::GPU_FAILED => undrawn(crate::snapshot::issue(u)),
+        _ => refused("not_written"),
+    }
+}
+
 impl Hub<'_> {
     /// Render-back of a 3D revision `shown` at `t` for `session`: drawn on the GPU through
     /// `probes.camera` or its own camera, its snapshot kept by hash, and with probes, `hits`: one
@@ -218,9 +225,9 @@ impl Hub<'_> {
         }
         let light = self.light3d(&doc, t, Some(size));
         let blank = crate::snapshot::blank(&rgba);
-        let png = crate::snapshot::png(rgba, size);
-        let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
-            return refused("not_written");
+        let sha = match self.put_png(rgba, size) {
+            Ok(sha) => sha,
+            Err(u) => return not_kept(&u),
         };
         let mut snapshot = json!({"sha256": sha, "w": size[0], "h": size[1]});
         if let Some(l) = light {
@@ -246,7 +253,11 @@ impl Hub<'_> {
         }
         let frame = size.map(u32::from);
         let depth = planted == Some(Planted::ProbeFromDepth);
-        let Some(targets) = self.gpu3().and_then(|g| g.targets(frame, depth)) else {
+        let targets = self.gpu3().and_then(|g| g.targets(frame, depth));
+        if let Err(u) = self.work_unfailed() {
+            return not_kept(&u);
+        }
+        let Some(targets) = targets else {
             return refused("unsupported_platform");
         };
         let centre = |p: [u32; 2]| p.map(|v| f64::from(v) + 0.5);
@@ -361,9 +372,9 @@ impl Hub<'_> {
                 return refused("unsupported_platform");
             };
             let blank = crate::snapshot::blank(&rgba);
-            let png = crate::snapshot::png(rgba, size);
-            let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
-                return refused("not_written");
+            let sha = match self.put_png(rgba, size) {
+                Ok(sha) => sha,
+                Err(u) => return not_kept(&u),
             };
             // #3017: each view's table from its own frame's object-ID pass.
             let mut entry = json!({"view": view, "sha256": sha, "w": size[0], "h": size[1]});

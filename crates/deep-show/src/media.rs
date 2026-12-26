@@ -153,7 +153,7 @@ pub struct Media {
     pub(crate) exported: bool,
     pub(crate) receipts: std::collections::BTreeMap<String, Value>,
     pub(crate) handed: Option<Vec<Value>>,
-    pub(crate) sent: Vec<(i64, u64)>,
+    pub(crate) sent: Option<Vec<(i64, u64)>>,
 }
 
 /// #231: the asset a decode worker's job reads: its SHA-256 when its path is the evidence

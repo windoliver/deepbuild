@@ -473,7 +473,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             if current {
                 live = hub.with_outputs(doc, &live).into_owned();
             }
-            hub.settle_camera(&panel_id, t);
+            hub.settle_camera(&panel_id, t, Some(t));
             if let Some(pose) = hub.turned_pose(&panel_id, &live, t) {
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
@@ -482,7 +482,8 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             let badge = named
                 && hub.scenario.module_planted.as_deref()
                     != Some(crate::screen::BADGE_OVER_READOUT);
-            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|mut frame| {
+            let drawn = hub.raising(|hub| {
+                let mut frame = hub.evaluate3d(&live, t, drawn_size)?;
                 if badge {
                     let edge = f64::from(NAME_TAB) * device;
                     frame.staged.scene.stack_below(&live, edge);
@@ -492,9 +493,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                     path: String::new(),
                 };
                 let gpu = hub.gpu3().ok_or_else(unsupported)?;
-                let _ = gpu.raised();
                 let drawn = gpu.draw(&frame).ok_or_else(unsupported)?;
-                gpu.raised()?;
                 Ok((frame, drawn))
             });
             match drawn {
@@ -628,7 +627,12 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         entries: keyed.into_iter().map(|(_, e)| e).collect(),
         card: hub.card_slot(),
     });
-    let mut cx = deep_replica::headless_context();
+    let mut cx = match hub.gpu3().map(|gpu| gpu.device().clone()) {
+        Some(on) => deep_replica::headless_context_with(move || {
+            Ok(Some(Offscreen::on(&on.device, &on.queue, [1, 1])))
+        }),
+        None => deep_replica::headless_context(),
+    };
     let view = View {
         scene: scene.clone(),
     };
@@ -665,6 +669,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     }) else {
         return refused("no_capture");
     };
+    if let Err(u) = hub.work_unfailed() {
+        return crate::with(refused(u.code), json!({"path": u.path}));
+    }
     let _ = cx.update_window(handle, |_, window, _| window.remove_window());
     if image.save(out).is_err() {
         return refused("not_written");

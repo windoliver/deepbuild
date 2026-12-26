@@ -85,6 +85,28 @@ fn metal(device: &Device) -> Option<impl std::ops::Deref<Target = wgpu::hal::met
     unsafe { device.device.as_hal::<wgpu::hal::api::Metal>() }
 }
 
+#[cfg(target_os = "macos")]
+fn taken(hal: &wgpu::hal::metal::Device) -> impl Iterator<Item = FailedBuffer> {
+    hal.take_failed().into_iter().map(|f| FailedBuffer {
+        submission: f.value,
+        index: f.index,
+        of: f.of,
+        poll: f.poll,
+        label: f.label,
+        error: f.error,
+        thread: f.thread,
+    })
+}
+
+pub fn take_first(device: &wgpu::Device) -> Option<FailedBuffer> {
+    #[cfg(target_os = "macos")]
+    if let Some(hal) = unsafe { device.as_hal::<wgpu::hal::api::Metal>() } {
+        return taken(&hal).next();
+    }
+    let _ = device;
+    None
+}
+
 pub fn last_submission(device: &Device) -> u64 {
     #[cfg(target_os = "macos")]
     if device.backend == Backend::Gpu {
@@ -98,15 +120,7 @@ pub fn claim(device: &Device, ours: impl Fn(&FailedBuffer) -> bool) -> Vec<Faile
     let mut unclaimed = device.unclaimed.0.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(target_os = "macos")]
     if let Some(hal) = metal(device) {
-        unclaimed.extend(hal.take_failed().into_iter().map(|f| FailedBuffer {
-            submission: f.value,
-            index: f.index,
-            of: f.of,
-            poll: f.poll,
-            label: f.label,
-            error: f.error,
-            thread: f.thread,
-        }));
+        unclaimed.extend(taken(&hal));
     }
     let (claimed, left): (Vec<_>, Vec<_>) = unclaimed.drain(..).partition(ours);
     let skip = left.len().saturating_sub(UNCLAIMED);
