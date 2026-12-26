@@ -892,15 +892,16 @@ it("a race's best change holds the paths its issue plans until it lands", async 
   const both = [await attempt(7), await attempt(7, undefined, 2)];
   both.forEach(opens);
   scores = { 'claim:1': 9, 'claim:2': 4 };
+  const open = async (): Promise<Round> => ({ ...NOTHING, held: both.map((a) => ({ ...prOf(a), reason: 'its race is open' })) });
   rounds = [async () => {
     await judge(both[0]!, 'claim:1');
     await judge(both[1]!, 'claim:2');
-    return { ...NOTHING, held: both.map((a) => ({ ...prOf(a), reason: 'its race is open' })) };
-  }];
+    return open();
+  }, open];
   await pass();
   await pass();
   expect(await rows()).toMatchObject([{ word: 'working', waits_on: 'PR #101 to land' }, { word: 'queued', waits_on: '#7, which covers src/cart/total.ts' }]);
-  rounds = [() => lands(both[1]!)];
+  await lands(both[1]!);
   await pass(31 * SECOND);
   await pass();
   expect(await rows()).toMatchObject([{ word: 'PASS' }, TRIED]);
