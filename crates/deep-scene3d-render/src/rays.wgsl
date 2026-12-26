@@ -36,6 +36,7 @@ struct Hit {
 const COLORED: u32 = 1u;
 const CUT: u32 = 2u;
 const DISCARDS: u32 = 4u;
+const TWO_SIDED: u32 = 16u;
 
 const SUN: u32 = 0u;
 const RECT: u32 = 3u;
@@ -61,6 +62,22 @@ struct Out {
     @location(0) ao: vec4<f32>,
     @location(1) shadows: vec4<f32>,
 };
+
+struct Tinted {
+    @location(0) ao: vec4<f32>,
+    @location(1) shadows: vec4<f32>,
+    @location(2) tints: vec4<u32>,
+};
+
+struct Seen {
+    ao: f32,
+    shadows: vec4<f32>,
+    tints: vec4<u32>,
+};
+
+const APPLIED_TWICE: u32 = 1u;
+const HELD_AS_OPAQUE: u32 = 2u;
+const FIRST_COLOR_ONLY: u32 = 3u;
 
 @vertex
 fn rays_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
@@ -194,11 +211,12 @@ fn trace(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, mask: u32) -> Carried {
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, mask, 0.0, t_max, origin, dir));
     var carried = vec3<f32>(1.0);
     var opaque = false;
+    let whole = rays.cut_info.z != 0u && mask != AO_MASK;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         let row = hits[c.instance_custom_data];
         let at = origin + dir * c.t;
-        if (row.flags & CUT) != 0u && cut_hides(at) {
+        if (row.flags & CUT) != 0u && !whole && cut_hides(at) {
             continue;
         }
         if (row.flags & DISCARDS) != 0u && rays.planted.x == 0u {
@@ -206,9 +224,15 @@ fn trace(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, mask: u32) -> Carried {
                 continue;
             }
         }
-        if (row.flags & COLORED) != 0u {
+        if (row.flags & COLORED) != 0u && rays.planted.y != HELD_AS_OPAQUE {
+            if c.front_face && (row.flags & TWO_SIDED) == 0u {
+                continue;
+            }
+            if rays.planted.y == FIRST_COLOR_ONLY && any(carried != vec3<f32>(1.0)) {
+                continue;
+            }
             carried = carried * row.transmit.rgb;
-            if rays.planted.y != 0u {
+            if rays.planted.y == APPLIED_TWICE {
                 carried = carried * row.transmit.rgb;
             }
             continue;
@@ -224,11 +248,17 @@ fn luma(c: vec3<f32>) -> f32 {
     return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
 }
 
-fn light_seen(li: RayLight, origin: vec3<f32>, n: vec3<f32>, h: u32, slot: u32) -> f32 {
+fn packed_tint(tint: vec3<f32>) -> u32 {
+    let k = vec3<u32>(round((1.0 - sqrt(clamp(tint, vec3<f32>(0.0), vec3<f32>(1.0)))) * 1023.0));
+    return k.r | (k.g << 10u) | (k.b << 20u);
+}
+
+fn light_seen(li: RayLight, origin: vec3<f32>, n: vec3<f32>, h: u32, slot: u32) -> vec4<f32> {
     let count = rays.counts.y;
     let shape = li.info.x;
     var seen = 0.0;
     var total = 0.0;
+    var tinted = vec3<f32>(0.0);
     for (var i = 0u; i < count; i++) {
         let k = rays.counts.x * count + i;
         let u = select(select(pattern(h, k, slot + 1u), pattern(0u, k, 0u), shape == SUN), vec2<f32>(0.5), rays.planted.z != 0u);
@@ -265,10 +295,14 @@ fn light_seen(li: RayLight, origin: vec3<f32>, n: vec3<f32>, h: u32, slot: u32) 
         total += w;
         let r = trace(origin, toward, far, li.info.y);
         if !r.blocked {
-            seen += w * luma(r.transmit);
+            seen += w;
+            tinted += w * r.transmit;
         }
     }
-    return select(1.0, seen / total, total > 0.0);
+    if seen <= 0.0 {
+        return vec4<f32>(1.0, 1.0, 1.0, select(1.0, 0.0, total > 0.0));
+    }
+    return vec4<f32>(tinted / seen, seen / total);
 }
 
 fn ambient_seen(origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
@@ -407,10 +441,10 @@ fn descended(root: u32, share: f32, p: vec3<f32>, n: vec3<f32>, first: f32) -> v
     return vec2<f32>(f32(nd.kids.z), pdf);
 }
 
-fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
+fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> vec4<f32> {
     let mask = u32(row_of(row, 6u).y);
     if mask == 0u {
-        return 1.0;
+        return vec4<f32>(1.0);
     }
     let pos = row_of(row, 0u);
     let right = row_of(row, 4u);
@@ -422,12 +456,10 @@ fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
     return light_seen(li, origin, n, h, TREE_STREAM - 1u);
 }
 
-@fragment
-fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
-    let px = vec2<i32>(pos.xy);
+fn seen_at(px: vec2<i32>) -> Seen {
     let d = textureLoad(depth_t, px, 0);
     if d <= 0.0 {
-        return Out(vec4<f32>(1.0), vec4<f32>(1.0, 1.0, -1.0, -1.0));
+        return Seen(1.0, vec4<f32>(1.0, 1.0, -1.0, -1.0), vec4<u32>(0u));
     }
     var n = normalize(textureLoad(normal_t, px, 0).xyz);
     let p = drawn_at(px, d, n);
@@ -441,8 +473,11 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
         ao = ambient_seen(origin, n, h);
     }
     var shadows = vec4<f32>(1.0);
+    var tints = vec4<u32>(0u);
     for (var s = 0u; s < rays.counts.w; s++) {
-        shadows[s] = light_seen(rays.lights[s], origin, n, h, s);
+        let seen = light_seen(rays.lights[s], origin, n, h, s);
+        shadows[s] = seen.w;
+        tints[s] = packed_tint(seen.rgb);
     }
     if rays.tree.y > 0u {
         let pick = rays.counts.x * PICK_STEP + h * PICK_SHIFT + rays.tree.z * FRAME_SHIFT.x + 0x80000000u;
@@ -450,9 +485,23 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
         shadows.z = -1.0;
         shadows.w = 0.0;
         if chosen.x >= 0.0 {
-            shadows.z = chosen.x + 0.5 * clamp(tree_seen(u32(chosen.x), origin, n, h), 0.0, 1.0);
+            let seen = tree_seen(u32(chosen.x), origin, n, h);
+            shadows.z = chosen.x + 0.5 * clamp(seen.w, 0.0, 1.0);
             shadows.w = 1.0 / chosen.y;
+            tints.w = packed_tint(seen.rgb);
         }
     }
-    return Out(vec4<f32>(ao, 1.0, 0.0, 1.0), shadows);
+    return Seen(ao, shadows, tints);
+}
+
+@fragment
+fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
+    let seen = seen_at(vec2<i32>(pos.xy));
+    return Out(vec4<f32>(seen.ao, 1.0, 0.0, 1.0), seen.shadows);
+}
+
+@fragment
+fn rays_tinted_fs(@builtin(position) pos: vec4<f32>) -> Tinted {
+    let seen = seen_at(vec2<i32>(pos.xy));
+    return Tinted(vec4<f32>(seen.ao, 1.0, 0.0, 1.0), seen.shadows, seen.tints);
 }

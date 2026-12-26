@@ -396,3 +396,54 @@ fn grain_on_half_covered_pixels_beside_a_wall_fades_as_samples_add_up() {
         );
     });
 }
+
+#[test]
+fn a_satin_floor_in_a_closed_black_room_mirrors_no_dot_of_the_sky_outside() {
+    let mut stage = Stage {
+        size: [240, 136],
+        camera: json!({"projection": "perspective", "position": [0, 0.4, 4], "target": [0, 0, 0],
+            "fov": 50, "near": 0.05, "far": 50}),
+        items: Vec::new(),
+    };
+    stage.put(
+        "satin",
+        json!({"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "roughness": 0.5}}),
+    );
+    stage.block("floor", "satin", [12.0, 0.1, 12.0], [0.0, -0.05, 0.0]);
+    stage.block("ceiling", "black", [12.0, 0.1, 12.0], [0.0, 1.05, 0.0]);
+    for side in [-6.0, 6.0] {
+        stage.block(
+            format!("wall_x{side}"),
+            "black",
+            [0.1, 1.2, 12.0],
+            [side, 0.5, 0.0],
+        );
+        stage.block(
+            format!("wall_z{side}"),
+            "black",
+            [12.0, 1.2, 0.1],
+            [0.0, 0.5, side],
+        );
+    }
+    let white = json!({"top": [1, 1, 1, 1], "low": [1, 1, 1, 1], "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]});
+    stage.put("sky", json!({"kind": "sky@1", "params": white}));
+    with_rays(|device| {
+        let [mirrored, traced] = [
+            json!({"rays": "off"}),
+            json!({"rays": "auto", "effects": ["reflections"], "reflections": {"max_roughness": 0.6}}),
+        ]
+        .map(|policy| {
+            let picture = stage.drawn(device, policy, json!({"exposure": 1}), 1);
+            let floor = picture[80..].iter().flatten();
+            floor.filter(|pixel| pixel[1] > 0.02).count()
+        });
+        assert!(
+            mirrored > 1_000,
+            "without rays the floor mirrors the sky in {mirrored} pixels"
+        );
+        assert_eq!(
+            traced, 0,
+            "pixels of the floor mirror a sky that the room shuts out"
+        );
+    });
+}

@@ -279,9 +279,7 @@ impl Skins {
         self.raised.clear();
         self.palette_bytes = 0;
         self.gpu_ms = 0.0;
-        let given = self.stamps[0].take();
         let Some((pipeline, _)) = &self.pipeline else {
-            strands::empty_pass(device, PASS, &given);
             return;
         };
         let mut skinning = Vec::new();
@@ -354,9 +352,9 @@ impl Skins {
             skinner.held = Some((uploaded, active, state));
         }
         if skinning.is_empty() {
-            strands::empty_pass(device, PASS, &given);
             return;
         }
+        let given = self.stamps[0].take();
         let period = device
             .timestamps
             .period_ns
@@ -423,14 +421,30 @@ impl crate::Renderer {
         device: &Device,
         s: &Solid,
         m: &deep_canvas_scene3d::geom::Mesh,
+        scene: &deep_canvas_scene3d::scene::Scene,
     ) {
-        if self.meshes.touch(&s.shape) && (self.skins.holds(s) || self.skins.grooms.holds(&s.shape))
-        {
+        let alone = self.mirrorer.is_none() && self.views.is_empty();
+        let for_each = match &s.strands {
+            Some(st) if self.drawn_below() && alone => {
+                let drawn = f64::from(self.internal()[1]) / f64::from(self.size[1].max(1));
+                strands::strands_a_ribbon_stands_for(&scene.camera, s, st, drawn)
+            }
+            _ => 1,
+        };
+        let held = self.skins.holds(s) || self.skins.grooms.holds(&s.shape, for_each);
+        if self.meshes.touch(&s.shape) && held {
             return;
         }
         if let Some(st) = &s.strands {
             self.skins.grooms.drawn_times = if self.planted.skins.drawn_16 { 16 } else { 1 };
-            let mesh = self.skins.grooms.upload(device, s, st);
+            if self.skins.grooms.holds(&s.shape, usize::MAX) {
+                self.forget_encodings();
+                self.rays.forget(&s.shape);
+                for (key, set) in self.batches.values_mut().flat_map(|b| &mut b.solids) {
+                    set.cull = set.cull.take().filter(|_| key.0 != s.shape);
+                }
+            }
+            let mesh = self.skins.grooms.upload(device, s, st, for_each);
             let bytes = mesh.bytes();
             self.meshes.insert(s.shape, mesh, bytes);
             self.counts.meshes_built += 1;
@@ -447,6 +461,7 @@ impl crate::Renderer {
 
     pub(crate) fn preskin(&mut self, device: &Device, scene: &Scene) {
         self.skins.timed = self.profiler.is_some();
+        self.skins.grooms.traces = self.traces(device, scene);
         self.skins.planted = self.planted.skins;
         let previous = self.planted.skins.previous_pose;
         let layers: Vec<Drawn> = (scene.layers.iter().map(|l| (&scene.camera, l)))
@@ -529,10 +544,9 @@ impl crate::Renderer {
         self.skins.stamps = stamps;
     }
 
-    pub fn end_stamps(&mut self, device: &Device) {
-        let [a, b] = std::mem::take(&mut self.skins.stamps);
-        strands::empty_pass(device, PASS, &a);
-        strands::empty_pass(device, strands::MARK, &b.or(self.skins.grooms.stamp.take()));
+    pub fn end_stamps(&mut self) -> [bool; 2] {
+        let [skinned, posed] = std::mem::take(&mut self.skins.stamps);
+        [skinned, posed.or(self.skins.grooms.stamp.take())].map(|unused| unused.is_some())
     }
 
     pub fn read_strand_roots(&self, device: &Device, solid: &Solid) -> Option<Vec<[f64; 3]>> {

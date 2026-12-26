@@ -581,6 +581,7 @@ mod tests {
                     offsets: vec![0],
                     sources: Vec::new(),
                     local: Vec::new(),
+                    by_root: Vec::new(),
                     material: None,
                     reach: 0.0,
                 }),

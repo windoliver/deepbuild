@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
+
 use deep_canvas_scene3d::light::{self, LightKind};
 use deep_canvas_scene3d::scene::Scene;
-use deep_gpu::encode::Job;
 
+use crate::module::Clocked;
 use crate::{colored, cull, local, Renderer, CASCADE_PASS};
 
 pub(crate) const CASCADE_PASSES: [&str; 4] = [
@@ -40,10 +42,13 @@ impl Renderer {
         shadowed
     }
 
-    pub(crate) fn cascade_jobs(&mut self) -> Vec<(String, Job)> {
-        let mut jobs: Vec<(String, Job)> = Vec::new();
+    pub(crate) fn cascade_jobs(&mut self) -> Vec<(String, Clocked)> {
+        let mut jobs: Vec<(String, Clocked)> = Vec::new();
         if let Some(copy) = self.colored.copy_job(self.env.air.texture()) {
-            jobs.push((colored::PASS.to_string(), copy));
+            jobs.push((
+                colored::PASS.to_string(),
+                Box::new(move |_, encoder| copy(encoder)),
+            ));
         }
         let c = &self.cascaded;
         if let Some((_, layers)) = &c.texture {
@@ -69,7 +74,9 @@ impl Renderer {
         jobs
     }
 
-    fn stale_local_face_jobs(&self, jobs: &mut Vec<(String, Job)>) {
+    fn stale_local_face_jobs(&self, jobs: &mut Vec<(String, Clocked)>) {
+        let nothing = BTreeSet::new();
+        let skips = self.planted.rays.skips_maps && self.rays.on;
         for &slot in &self.locals.stale {
             let m = &self.locals.list[slot];
             for &(offset, _) in &m.map.faces {
@@ -80,7 +87,14 @@ impl Renderer {
                 let tile = tile.zip(self.locals.clearing());
                 let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
                 let job = self
-                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
+                    .depth_job(
+                        label,
+                        view,
+                        frame,
+                        Some(if skips { &nothing } else { &m.casters }),
+                        None,
+                        tile,
+                    )
                     .0;
                 jobs.push((local::PASS.to_string(), job));
             }

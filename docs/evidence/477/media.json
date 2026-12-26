@@ -1,0 +1,38 @@
+[
+  {
+    "name": "caustic-pane.png",
+    "bytes": 17868,
+    "sha256": "48086836851345124ba1eff13f53b7c699d14e26a21afc3f200e824bc785ab31",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "cel-mirror.png",
+    "bytes": 64322,
+    "sha256": "ad9395600b11f5cab893bd7da2ec28011c6414584cdafe5968d62be0ca0e2237",
+    "commit": "9e57c395ba51460ddfdab9ebcf42ab46bd4dd9a2"
+  },
+  {
+    "name": "colored-panes.png",
+    "bytes": 14387,
+    "sha256": "f72c82cf7f9449dd1cc571ebb6cc2a522a6b25509fd74314fe37d7d994140908",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "glass-maps.png",
+    "bytes": 87223,
+    "sha256": "588c69e8c3e921a6c56cec68afbdaa29edfe4275d85278d4126d2874de25e02a",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "glass-rays-after.png",
+    "bytes": 114083,
+    "sha256": "a0368a587428b017d11d84ecf8f39e65fcd61e62b0ada9feace6414baf835c0f",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  },
+  {
+    "name": "glass-rays-before.png",
+    "bytes": 114721,
+    "sha256": "c380dd5bc8e73479aee9a5a2ba027e4eefb70f509ff8c2d6101e05dfec5d5f30",
+    "commit": "8669e1e413944adb400cdb10d844101574b43104"
+  }
+]

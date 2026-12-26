@@ -28,6 +28,7 @@ pub struct Bound {
     pub offsets: Vec<u32>,
     pub sources: Vec<usize>,
     pub local: Vec<V3>,
+    pub by_root: Vec<u32>,
     pub material: Option<usize>,
     pub reach: f64,
 }
@@ -53,9 +54,39 @@ impl PartialEq for Strands {
     }
 }
 
+pub fn by_root(roots: &[V3]) -> Vec<u32> {
+    const CELLS: f64 = 1023.0;
+    let ends = |k: usize| {
+        (roots.iter()).fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], r| {
+            [lo.min(r[k]), hi.max(r[k])]
+        })
+    };
+    let ends = [0, 1, 2].map(ends);
+    let extent = ends
+        .map(|[lo, hi]| hi - lo)
+        .into_iter()
+        .fold(1e-12, f64::max);
+    let along = |r: V3| {
+        let cell = [0, 1, 2].map(|k| ((r[k] - ends[k][0]) / extent * CELLS) as u32);
+        (0..30).fold(0, |c, bit| c | (cell[bit % 3] >> (bit / 3) & 1) << bit)
+    };
+    let mut order: Vec<u32> = (0..roots.len() as u32).collect();
+    order.sort_by_cached_key(|&k| along(roots[k as usize]));
+    order
+}
+
 impl Bound {
     pub fn count(&self) -> usize {
         self.tris.len()
+    }
+
+    pub fn one_in(&self, n: usize) -> Vec<usize> {
+        match n {
+            0 | 1 => (0..self.count()).collect(),
+            _ => (self.by_root.iter().step_by(n))
+                .map(|&k| k as usize)
+                .collect(),
+        }
     }
 
     pub fn points(&self) -> usize {
@@ -208,6 +239,7 @@ fn bind(lines: &crate::gltf::lines::Lines, scalp: &crate::gltf::lines::Triangles
         offsets: vec![0],
         sources: lines.sources.clone(),
         local: Vec::new(),
+        by_root: by_root(&lines.strands.iter().map(|s| s[0]).collect::<Vec<_>>()),
         material: lines.material,
         reach: 0.0,
     };

@@ -1,0 +1,68 @@
+{
+  "issue": 477,
+  "machines": [
+    {
+      "chip": "Apple M5 Max",
+      "role": "reference",
+      "status": "measured",
+      "frame_p95_ms": 58.45674991607666,
+      "gpu_memory_bytes": 510656512,
+      "verdict": "INCONCLUSIVE",
+      "seconds_per_run": 60,
+      "runs": 5,
+      "frame_p95_ms_by_run": [
+        60.24,
+        58.46,
+        58.44,
+        59.16,
+        58.11
+      ],
+      "frame_p50_ms_by_run": [
+        43.21,
+        41.62,
+        41.58,
+        42.43,
+        41.68
+      ],
+      "pixels": [
+        3472,
+        2266
+      ],
+      "load_average": 30,
+      "gpu_clock_mhz": "1374 to 1620 of 1620 while a frame drew",
+      "note": "The test reads INCONCLUSIVE because the Mac's thermal state was fair, not nominal, and other programs used the GPU. The frame time is over the class's 10 ms all the same: five runs agree, the GPU ran near its full clock, and the quickest of 300 frames in a shorter run took 35.7 ms. GPU memory is under the class's 512,000,000 bytes.",
+      "rays_off": {
+        "seconds_per_run": 1,
+        "frame_p50_ms_by_run": [
+          28.4,
+          28.0,
+          29.8,
+          29.0,
+          28.2
+        ],
+        "quickest_frame_ms": 23.4,
+        "gpu_memory_bytes": 508035072
+      },
+      "main_rays_off": {
+        "commit": "a6dede331d",
+        "seconds_per_run": 1,
+        "frame_p50_ms_by_run": [
+          93.6,
+          86.9,
+          265.9,
+          85.7,
+          117.9
+        ],
+        "gpu_memory_bytes": 724205568
+      }
+    },
+    {
+      "chip": "Apple M1",
+      "status": "BLOCKED"
+    },
+    {
+      "chip": "Apple M3",
+      "status": "BLOCKED"
+    }
+  ]
+}

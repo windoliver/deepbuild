@@ -68,12 +68,12 @@ pub(crate) struct Gather {
 impl Gather {
     pub(crate) fn record(
         &self,
-        profiler: &Option<crate::Profiler>,
+        clock: &mut dyn crate::Clock,
         encoder: &mut wgpu::CommandEncoder,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
     ) {
-        crate::timed(profiler, PASS, encoder, |encoder, stamps| {
+        clock.timed(PASS, encoder, &mut |encoder, stamps| {
             deep_gpu::counted::compute_pass();
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some(PASS),

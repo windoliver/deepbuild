@@ -122,7 +122,9 @@ fn cells_texture(d: &deep_gpu::counted::Wgpu, rows: u32) -> (wgpu::Texture, wgpu
         // wide-target: a cell's visibility distances reach bake.rs's OPEN, 1e4 m, where a half float steps
         // by 8 m, and its irradiance must match the CPU bake within 3% (#447)
         format: wgpu::TextureFormat::Rgba32Float,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
     let view = t.counted_view(&Default::default());
@@ -174,6 +176,10 @@ impl Store {
             kit: None,
             traced: Vec::new(),
         }
+    }
+
+    pub(crate) fn forget(&mut self) {
+        self.held.clear();
     }
 
     pub fn upload(&mut self, device: &Device, scene: &Scene) -> bool {

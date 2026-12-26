@@ -94,6 +94,7 @@
     "crates/deep-scene3d-render/src/rays/light.wgsl",
     "crates/deep-scene3d-render/src/rays/light_hit.wgsl",
     "crates/deep-scene3d-render/src/rays/light_plain.wgsl",
+    "crates/deep-scene3d-render/src/rays/marks.wgsl",
     "crates/deep-scene3d-render/src/rays/screen.wgsl",
     "crates/deep-scene3d-render/src/reflect_probes.wgsl",
     "crates/deep-scene3d-render/src/resolve.wgsl",

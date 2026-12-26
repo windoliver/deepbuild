@@ -155,11 +155,14 @@ pub(super) fn geometry_pass<'a>(
             color_attachments: &[
                 Some(wgpu::RenderPassColorAttachment {
                     view: color,
-                    resolve_target: None,
+                    resolve_target: drawn.color.1.as_ref().filter(|_| drawn.in_tile),
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                        store: wgpu::StoreOp::Store,
+                        store: match drawn.in_tile {
+                            true => wgpu::StoreOp::Discard,
+                            false => wgpu::StoreOp::Store,
+                        },
                     },
                 }),
                 Some(wgpu::RenderPassColorAttachment {

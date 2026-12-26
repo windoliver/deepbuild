@@ -1,0 +1,36 @@
+Base: 590cd351f8f90048ff507f9ce9a750ef77388f6e ("Merge pull request #6340 …")
+Machine: Mac17,10 (Apple M5 Max), macOS 27.2, shared with other sessions' builds and proofs.
+
+1. Type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/477/tsconfig.json
+(no output)
+exit 0
+
+2. The suite at the base: INCONCLUSIVE, NOT RUN. The one build it needs asked for its grant at 00:52 and had none by
+01:07, when the job's 30 minutes were nearly spent, so it was given up. Nothing was built or drawn: no test here has
+been seen to fail or pass, and no document has been read by the renderer yet.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH DEEP_LEASE_WAIT=20 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build …` runs under the throttle's
+grant with no lease
+(no grant; stopped)
+
+3. Without the GPU: run. The fixtures' geometry, computed on the CPU by the references the tests use: the cel sphere shows
+3,867 pixels of its upper band and 4,601 of the post's shadow (500 each wanted), 45,116 pixels of the floor reflect it
+(10,000 wanted), and the hall's window lights 56 of AC7's sample points (10 wanted).
+
+4. What the base's source says each test would read: read, not run.
+
+- Every planted twin: `--planted` answers bad_input, since crates/deep-scene3d-render/src/rays.rs PLANTED holds none of
+  the eight names, so runWithRays fails with "exited 0 … expected 2 to be 0".
+- AC1, the passes: fails naming scene3d.rays_build. The base builds its acceleration structures outside any timed pass.
+- AC1, the recorded readings: BLOCKED, docs/evidence/477/envelope.json doesn't exist. AC1, the totals: not predicted.
+- AC2: fails on the receipt, which has no light_response at the base. Its bands and reflection are not predicted.
+- AC5, the still scenes: fails naming scene3d.rays_build in the moving room. AC5, the budgets: fails reading
+  scene3d.rays_build's time in the crowd.
+- AC3, AC4, AC6 and AC7 with no planted program may pass at the base: it already multiplies colored hits in its
+  candidate test, keeps the map for writes_shadow_filter with a maps_kept row, and masks shadow rays by caster set. If
+  they do, their proof that they fail on a wrong program is their twins alone.
+- AC8: draws, writes its three pictures and reads INCONCLUSIVE with no TASTE.json.

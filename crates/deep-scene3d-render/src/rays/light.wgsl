@@ -188,27 +188,29 @@ fn visible_normal(ve: vec3<f32>, a: f32, u: vec2<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(a * nh.x, a * nh.y, max(nh.z, 1e-6)));
 }
 
+const MIRROR_STREAM: u32 = 9u;
+const MIRROR_AGAIN: u32 = 15u;
+const MIRROR_TRIES: u32 = 8u;
+
+fn mirror_dir(tbn: mat3x3<f32>, v: vec3<f32>, a: f32, k: u32) -> vec3<f32> {
+    let ve = transpose(tbn) * v;
+    let n = tbn[2];
+    var l = reflect(-v, tbn * visible_normal(ve, a, ray_pattern(hit_h, k, MIRROR_STREAM)));
+    for (var t = 0u; t < MIRROR_TRIES && dot(n, l) <= 0.0; t++) {
+        l = reflect(-v, tbn * visible_normal(ve, a, ray_pattern(hit_h, k, MIRROR_AGAIN + t)));
+    }
+    return select(l, reflect(l, n), dot(n, l) < 0.0);
+}
+
 fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, arrived: Arrived, foot: f32) -> vec4<f32> {
     let count = traced.counts.x;
-    let tbn = basis(n);
-    let ve = transpose(tbn) * v;
     let a = clamp(rough, 0.045, 1.0) * clamp(rough, 0.045, 1.0);
     var sum = vec3<f32>(0.0);
-    var taken = 0u;
     for (var i = 0u; i < count; i++) {
-        let u = ray_pattern(hit_h, (rays.counts.x + traced.counts.w) * count + i, 9u);
-        let m = tbn * visible_normal(ve, a, u);
-        let l = reflect(-v, m);
-        if dot(n, l) <= 0.0 {
-            continue;
-        }
+        let l = mirror_dir(basis(n), v, a, (rays.counts.x + traced.counts.w) * count + i);
         sum += radiance(origin, l, true, bounced(arrived, origin, -v, l, false, foot, rough * rough));
-        taken += 1u;
     }
-    if taken == 0u {
-        return vec4<f32>(0.0);
-    }
-    return vec4<f32>(sum / f32(taken), 1.0);
+    return vec4<f32>(sum / f32(count), 1.0);
 }
 
 fn cosine_dir(u: vec2<f32>) -> vec3<f32> {
@@ -284,6 +286,30 @@ struct Probing {
 };
 
 @group(2) @binding(22) var<uniform> probing: Probing;
+@group(2) @binding(25) var probe_out: texture_storage_2d<rgba32float, write>;
+@group(2) @binding(26) var probe_parts: texture_2d<f32>;
+
+const PROBE_THREADS: u32 = 65536u;
+const PART_RAYS: u32 = 8u;
+
+struct Shared {
+    rays: u32,
+    parts: u32,
+    cells: u32,
+    at: u32,
+};
+
+fn shared_out(pos: vec4<f32>) -> Shared {
+    let c = probe_grids.heads[probing.grid.x].cells;
+    let cells = c.x * c.y * c.z;
+    let rays_n = max(probing.grid.y, 1u);
+    let parts = clamp(PROBE_THREADS / max(cells, 1u), 1u, max(rays_n / PART_RAYS, 1u));
+    return Shared(rays_n, parts, cells, u32(pos.y) * 2048u + u32(pos.x));
+}
+
+fn at_texel(k: u32) -> vec2<u32> {
+    return vec2<u32>(k % 2048u, k / 2048u);
+}
 
 fn sphere_dir(k: u32, n: u32) -> vec3<f32> {
     let z = 1.0 - (2.0 * f32(k) + 1.0) / f32(n);
@@ -293,27 +319,44 @@ fn sphere_dir(k: u32, n: u32) -> vec3<f32> {
 }
 
 @fragment
-fn probe_trace_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-    let px = vec2<u32>(pos.xy);
-    let kept = textureLoad(probe_cells, px, 0);
-    let h = probe_grids.heads[probing.grid.x];
-    let texel = px.y * 2048u + px.x;
-    let cell = texel / 5u;
-    let part = texel % 5u;
-    let count = h.cells.x * h.cells.y * h.cells.z;
-    if part >= 3u || cell < h.cells.w || cell >= h.cells.w + count {
-        return kept;
+fn probe_trace_fs(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    let s = shared_out(pos);
+    if s.at >= s.cells * s.parts {
+        return 0.0;
     }
-    let i = cell - h.cells.w;
+    let h = probe_grids.heads[probing.grid.x];
+    let i = s.at % s.cells;
     let at = vec3<u32>(i % h.cells.x, (i / h.cells.x) % h.cells.y, i / (h.cells.x * h.cells.y));
     let centre = h.lo.xyz + (vec3<f32>(at) + 0.5) * (h.hi.xyz - h.lo.xyz) / vec3<f32>(h.cells.xyz);
-    let rays_n = max(probing.grid.y, 1u);
     let second = probing.grid.z > 1u;
-    var sh = vec4<f32>(0.0);
-    for (var k = 0u; k < rays_n; k++) {
-        let d = sphere_dir(k, rays_n);
-        let l = radiance(centre, d, second, from_probe(centre, d))[part];
-        sh += l * vec4<f32>(0.282095, 0.488603 * d.y, 0.488603 * d.z, 0.488603 * d.x);
+    var sh = array<vec4<f32>, 3>();
+    for (var k = s.at / s.cells; k < s.rays; k += s.parts) {
+        let d = sphere_dir(k, s.rays);
+        let l = radiance(centre, d, second, from_probe(centre, d));
+        let toward = vec4<f32>(0.282095, 0.488603 * d.y, 0.488603 * d.z, 0.488603 * d.x);
+        for (var c = 0u; c < 3u; c++) {
+            sh[c] += l[c] * toward;
+        }
     }
-    return sh * (4.0 * 3.14159265 / f32(rays_n));
+    for (var c = 0u; c < 3u; c++) {
+        textureStore(probe_out, at_texel(s.at * 3u + c), sh[c]);
+    }
+    return 0.0;
+}
+
+@fragment
+fn probe_sum_fs(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+    let s = shared_out(pos);
+    if s.at >= s.cells {
+        return 0.0;
+    }
+    let cell = probe_grids.heads[probing.grid.x].cells.w + s.at;
+    for (var c = 0u; c < 3u; c++) {
+        var sum = vec4<f32>(0.0);
+        for (var part = 0u; part < s.parts; part++) {
+            sum += textureLoad(probe_parts, at_texel((part * s.cells + s.at) * 3u + c), 0);
+        }
+        textureStore(probe_out, at_texel(cell * 5u + c), sum * (4.0 * 3.14159265 / f32(s.rays)));
+    }
+    return 0.0;
 }

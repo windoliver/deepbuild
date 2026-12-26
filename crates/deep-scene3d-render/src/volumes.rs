@@ -10,6 +10,8 @@ use deep_gpu::encode::Job;
 
 pub use deep_canvas_scene3d::module::{FROXEL_PASS, VOLUME_PASS};
 
+use crate::module::Clocked;
+use crate::shafts::SHAFTS_PASS;
 use crate::{pipeline, target, texture2d, LINEAR};
 
 pub(crate) const SMOKE_MARCH: &str = "scene3d.smoke_march";
@@ -255,6 +257,11 @@ fn fog_uniform(v: &Volume) -> Option<FogUniform> {
     })
 }
 
+pub(crate) fn grid_bytes(g: Froxels) -> u64 {
+    let [w, h] = layout(g).0.map(u64::from);
+    w * h * 2 * 16
+}
+
 pub(crate) fn layout(g: Froxels) -> ([u32; 2], u32) {
     let cols = (f64::from(g.slices).sqrt().ceil() as u32).max(1);
     let rows = g.slices.div_ceil(cols);
@@ -312,6 +319,8 @@ fn uniform(scene: &Scene, plan: &Plan, salt: u32, origin: [f64; 3]) -> VolumesUn
 
 struct Targets {
     size: [u32; 2],
+    cloud: bool,
+    read_back: bool,
     depth: wgpu::TextureView,
     half: wgpu::TextureView,
     shafts: wgpu::Texture,
@@ -595,8 +604,7 @@ impl Pass {
         atlas: &wgpu::TextureView,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
-        profiler: &Option<crate::Profiler>,
-    ) -> Option<Job> {
+    ) -> Option<Clocked> {
         let (size, _) = self.region?;
         let own = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(FROXEL_PASS),
@@ -615,15 +623,10 @@ impl Pass {
         let (light, sum) = (self.light.clone(), self.sum.clone());
         let c = self.cells(device, size);
         let (cells, moments, sum_bind) = (c.view.clone(), c.moments.clone(), c.sum_bind.clone());
-        let (atlas, frame, lights, profiler) = (
-            atlas.clone(),
-            frame.clone(),
-            lights.clone(),
-            profiler.clone(),
-        );
+        let (atlas, frame, lights) = (atlas.clone(), frame.clone(), lights.clone());
         let y0 = crate::air::ATLAS[1];
-        Some(Box::new(move |encoder| {
-            crate::timed(&profiler, FROXEL_PASS, encoder, |encoder, timestamps| {
+        Some(Box::new(move |clock, encoder| {
+            clock.timed(FROXEL_PASS, encoder, &mut |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(FROXEL_PASS),
                     color_attachments: &[Some(attach(&cells, true)), Some(attach(&moments, true))],
@@ -661,8 +664,17 @@ impl Pass {
         self.smoke.iter_mut().for_each(|s| s.rest());
     }
 
-    fn targets(&mut self, device: &Device, size: [u32; 2], depth: &wgpu::TextureView) -> &Targets {
-        let kept = (self.targets.as_ref()).is_some_and(|t| t.size == size && t.depth == *depth);
+    fn targets(
+        &mut self,
+        device: &Device,
+        size: [u32; 2],
+        depth: &wgpu::TextureView,
+        read_back: bool,
+    ) -> &Targets {
+        let cloud = self.cloud;
+        let kept = (self.targets.as_ref()).is_some_and(|t| {
+            (t.size, t.cloud, t.read_back) == (size, cloud, read_back) && t.depth == *depth
+        });
         if !kept {
             let d = &device.device;
             let read =
@@ -670,18 +682,25 @@ impl Pass {
             let half = texture2d(
                 d,
                 NAMES[2],
-                [size[0].div_ceil(2), size[1].div_ceil(2)],
+                match cloud {
+                    true => [size[0].div_ceil(2), size[1].div_ceil(2)],
+                    false => [1, 1],
+                },
                 CELLS,
                 read,
             )
             .counted_view(&Default::default());
+            let beside = match read_back {
+                true => wgpu::TextureUsages::COPY_SRC,
+                false => wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
+            };
             let out_texture = |format| {
                 let t = texture2d(
                     d,
                     VOLUME_PASS,
                     size,
                     format,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | beside,
                 );
                 let v = t.counted_view(&Default::default());
                 (t, v)
@@ -708,6 +727,8 @@ impl Pass {
             });
             self.targets = Some(Targets {
                 size,
+                cloud,
+                read_back,
                 depth: depth.clone(),
                 half,
                 shafts,
@@ -730,10 +751,10 @@ impl Pass {
         into: &wgpu::TextureView,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
-        profiler: &Option<crate::Profiler>,
-    ) -> Job {
+        read_back: bool,
+    ) -> Clocked {
         let (march, out, cloud) = (self.march.clone(), self.out.clone(), self.cloud);
-        let t = self.targets(device, size, depth);
+        let t = self.targets(device, size, depth, read_back);
         let (half, shafts, fog, march_bind, out_bind) = (
             t.half.clone(),
             t.shafts_view.clone(),
@@ -741,13 +762,8 @@ impl Pass {
             t.march_bind.clone(),
             t.out_bind.clone(),
         );
-        let (into, frame, lights, profiler) = (
-            into.clone(),
-            frame.clone(),
-            lights.clone(),
-            profiler.clone(),
-        );
-        Box::new(move |encoder| {
+        let (into, frame, lights) = (into.clone(), frame.clone(), lights.clone());
+        Box::new(move |clock, encoder| {
             if cloud {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(NAMES[2]),
@@ -760,12 +776,12 @@ impl Pass {
                 pass.set_bind_group(2, &march_bind, &[]);
                 pass.draw(0..3, 0..1);
             }
-            crate::timed(&profiler, VOLUME_PASS, encoder, |encoder, timestamps| {
+            clock.timed(VOLUME_PASS, encoder, &mut |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(VOLUME_PASS),
                     color_attachments: &[
-                        Some(attach(&shafts, true)),
-                        Some(attach(&fog, true)),
+                        Some(beside(&shafts, read_back)),
+                        Some(beside(&fog, read_back)),
                         Some(attach(&into, false)),
                     ],
                     timestamp_writes: timestamps,
@@ -831,6 +847,14 @@ fn attach(view: &wgpu::TextureView, clear: bool) -> wgpu::RenderPassColorAttachm
             store: wgpu::StoreOp::Store,
         },
     }
+}
+
+fn beside(view: &wgpu::TextureView, kept: bool) -> wgpu::RenderPassColorAttachment<'_> {
+    let mut to = attach(view, true);
+    if !kept {
+        to.ops.store = wgpu::StoreOp::Discard;
+    }
+    to
 }
 
 impl crate::Renderer {
@@ -920,7 +944,7 @@ impl crate::Renderer {
         self.counts.volumes = key(scene, plan, self.shafting, planted);
     }
 
-    pub(crate) fn froxel_job(&mut self, device: &Device) -> Option<(String, Job)> {
+    pub(crate) fn froxel_job(&mut self, device: &Device) -> Option<(String, Clocked)> {
         let atlas = self.env.air.target()?;
         let band =
             (self.froxel_region.zip(self.env.air.texture())).and_then(|((cells, _), (t, _))| {
@@ -929,18 +953,12 @@ impl crate::Renderer {
                 self.colored.band_job(t, [top, size[1] - top], size[0])
             });
         let v = self.volumer.as_mut().filter(|_| self.counts.volumes.on)?;
-        let job = v.froxel_job(
-            device,
-            &atlas,
-            &self.frame_bind,
-            &self.lights_bind,
-            &self.profiler,
-        )?;
+        let job = v.froxel_job(device, &atlas, &self.frame_bind, &self.lights_bind)?;
         let Some(band) = band else {
             return Some((FROXEL_PASS.into(), job));
         };
-        let both: Job = Box::new(move |encoder: &mut wgpu::CommandEncoder| {
-            job(encoder);
+        let both: Clocked = Box::new(move |clock, encoder| {
+            job(clock, encoder);
             band(encoder);
         });
         Some((FROXEL_PASS.into(), both))
@@ -969,7 +987,26 @@ impl crate::Renderer {
         Some((crate::data_volume::DATA_PASS.into(), job))
     }
 
-    pub(crate) fn volume_job(&mut self, device: &Device) -> Option<(String, Job)> {
+    pub(crate) fn shafts_job(&mut self, device: &Device) -> Option<(String, Clocked)> {
+        let t = self.targets.as_ref()?;
+        let s = self.shafter.as_mut().filter(|_| self.shafting)?;
+        let job = s.job(
+            device,
+            t.size,
+            &t.depth_view,
+            &t.linear_view,
+            &self.frame_bind,
+            &self.lights_bind,
+        );
+        Some((SHAFTS_PASS.into(), job))
+    }
+
+    pub(crate) fn profiled(&self, (name, job): (String, Clocked)) -> (String, Job) {
+        let mut profiler = self.profiler.clone();
+        (name, Box::new(move |encoder| job(&mut profiler, encoder)))
+    }
+
+    pub(crate) fn volume_job(&mut self, device: &Device) -> Option<(String, Clocked)> {
         let t = self.targets.as_ref()?;
         let v = self.volumer.as_mut().filter(|_| self.counts.volumes.on)?;
         let job = v.job(
@@ -979,7 +1016,7 @@ impl crate::Renderer {
             &t.linear_view,
             &self.frame_bind,
             &self.lights_bind,
-            &self.profiler,
+            self.recorded.has(crate::PassSet::READ_BACK),
         );
         let smoke = v.smoke.as_mut().and_then(|s| {
             s.job(
@@ -993,8 +1030,8 @@ impl crate::Renderer {
         let Some(smoke) = smoke else {
             return Some((VOLUME_PASS.into(), job));
         };
-        let both: Job = Box::new(move |encoder: &mut wgpu::CommandEncoder| {
-            job(encoder);
+        let both: Clocked = Box::new(move |clock, encoder| {
+            job(clock, encoder);
             smoke(encoder);
         });
         Some((VOLUME_PASS.into(), both))

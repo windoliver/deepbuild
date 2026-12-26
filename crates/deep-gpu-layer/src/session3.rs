@@ -25,81 +25,13 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-const SAMPLE_FAILS: &str = "sample_fails_on_the_gpu";
-pub(crate) const PLANTED: [&str; 65] = [
-    SAMPLE_FAILS,
-    "shafts_ignore_shadow",
-    "shafts_offset_from_frames_drawn",
-    "probe_key_influence_only",
-    "probe_key_omits_lights",
-    "probe_capture_ignores_far",
-    "probe_parallax_none",
-    crate::particles::light_fn::BY_MAX,
-    "cull_ignores_offset_max",
-    "ids_without_offset",
-    "texture_per_frame",
-    "sampler_per_frame",
-    "view_per_frame",
-    "mask_cutoff_fixed",
-    "mask_spread_by_level",
-    "mask_hash_by_pixel",
-    deep_scene3d_render::skins::PLANTED[0],
-    deep_scene3d_render::skins::PLANTED[1],
-    deep_scene3d_render::skins::PLANTED[2],
-    deep_scene3d_render::skins::strands::PLANTED[0],
-    deep_scene3d_render::skins::strands::PLANTED[1],
-    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[0],
-    deep_scene3d_render::skins::strands::PLANTED[2],
-    deep_scene3d_render::sss::PLANTED,
-    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[1],
-    deep_scene3d_render::skins::strands::PLANTED[3],
-    deep_scene3d_render::skins::strands::PLANTED[4],
-    deep_scene3d_render::rays::PLANTED[0],
-    deep_scene3d_render::rays::PLANTED[1],
-    deep_scene3d_render::rays::PLANTED[2],
-    deep_scene3d_render::rays::PLANTED[3],
-    deep_scene3d_render::rays::PLANTED[4],
-    deep_scene3d_render::rays::PLANTED[5],
-    deep_scene3d_render::rays::PLANTED[6],
-    deep_scene3d_render::rays::PLANTED[7],
-    AUTO_BY_NAME,
-    AUTO_UNNAMED_AS_HARDWARE,
-    SNAPSHOT_KEY_OMITS_LIGHT,
-    deep_scene3d_render::skins::UPLOADS_EVERY_ITEM,
-    deep_scene3d_render::rays::PLANTED[8],
-    deep_scene3d_render::rays::PLANTED[12],
-    deep_scene3d_render::rays::PLANTED[13],
-    deep_scene3d_render::rays::PLANTED[14],
-    deep_scene3d_render::rays::PLANTED[15],
-    deep_scene3d_render::rays::PLANTED[16],
-    deep_scene3d_render::rays::PLANTED[17],
-    deep_scene3d_render::rays::PLANTED[18],
-    deep_scene3d_render::skins::PLANTED[3],
-    deep_scene3d_render::skins::PLANTED[4],
-    deep_scene3d_render::skins::PLANTED[5],
-    deep_scene3d_render::skins::PLANTED[6],
-    deep_scene3d_render::skins::PLANTED[7],
-    deep_scene3d_render::skins::PLANTED[8],
-    deep_scene3d_render::rays::PLANTED[9],
-    deep_scene3d_render::rays::PLANTED[10],
-    deep_scene3d_render::rays::PLANTED[11],
-    KEEPS_WINDOW_AT_REST,
-    LEAVES_OUT_DROPS_SHADOW_CASTERS,
-    LEAVES_OUT_REACHES_MIRRORS,
-    "water_reads_resolved_bed",
-    Held::NAMED[0].0,
-    Held::NAMED[1].0,
-    Held::NAMED[2].0,
-    Held::NAMED[3].0,
-    Held::NAMED[4].0,
-];
-
-pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
-pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
-pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
-pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
-const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
-const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
+mod planted;
+pub(crate) use planted::{
+    AUTO_BY_NAME, AUTO_UNNAMED_AS_HARDWARE, KEEPS_WINDOW_AT_REST, PLANTED, SNAPSHOT_KEY_OMITS_LIGHT,
+};
+use planted::{
+    LEAVES_OUT_DROPS_SHADOW_CASTERS, LEAVES_OUT_REACHES_MIRRORS, RESPONSE_SHADOW_ONE, SAMPLE_FAILS,
+};
 
 pub use deep_scene3d_render::status::lock;
 
@@ -110,6 +42,7 @@ pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
 }
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
+    let in_rays = p == Some(Planted::Named(RESPONSE_SHADOW_ONE));
     Planted3 {
         forward_z: p == Some(Planted::ForwardZ),
         hdr: match p {
@@ -339,7 +272,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             Planted::LoopViewAway,
         ]
         .iter()
-        .position(|q| p == Some(*q))
+        .position(|q| p == Some(*q) || (*q == Planted::LoopShadowOne && in_rays))
         .map_or(0, |i| 16 << i)
             // #458's, above #1381's bit: scene3d.wgsl's `P_SUM_CLAMPED` and the two after it, then
             // #2054's `P_WINDOW_SQUARED`.
@@ -1287,6 +1220,7 @@ pub fn draw_on(
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
                 .filter(|_| !s.view.trailed())
+                .filter(|_| !(lock(&s.shared).renderer.as_ref()).is_some_and(|r| r.traces_still()))
                 .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);

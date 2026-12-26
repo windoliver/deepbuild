@@ -5,6 +5,7 @@ use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
+use crate::module::Clocked;
 use crate::{air, Job};
 
 pub use deep_canvas_scene3d::module::COLORED_PASS as PASS;
@@ -283,33 +284,41 @@ impl Colored {
         }))
     }
 
-    pub fn job(&self, layer: usize, frame: wgpu::BindGroup, draws: Vec<Draw>) -> Option<Job> {
+    pub(crate) fn job(
+        &self,
+        layer: usize,
+        frame: wgpu::BindGroup,
+        draws: Vec<Draw>,
+    ) -> Option<Clocked> {
         let view = self.texture.as_ref()?.2.get(layer)?.clone();
         let lobes = self.lobes.clone();
-        Some(Box::new(move |encoder: &mut wgpu::CommandEncoder| {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(PASS),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(CLEAR),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
+        Some(Box::new(move |clock, encoder| {
+            clock.timed(PASS, encoder, &mut |encoder, timestamp_writes| {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some(PASS),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(CLEAR),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    timestamp_writes,
+                    ..Default::default()
+                });
+                pass.set_bind_group(0, &frame, &[]);
+                pass.set_bind_group(1, &lobes, &[]);
+                for d in &draws {
+                    pass.set_pipeline(&d.pipeline);
+                    pass.set_bind_group(3, &d.group, &[]);
+                    pass.set_vertex_buffer(0, d.vertices.slice(..));
+                    pass.set_vertex_buffer(1, d.instances.slice(..));
+                    pass.set_index_buffer(d.indices.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..d.count, 0, d.at..d.at + 1);
+                }
             });
-            pass.set_bind_group(0, &frame, &[]);
-            pass.set_bind_group(1, &lobes, &[]);
-            for d in &draws {
-                pass.set_pipeline(&d.pipeline);
-                pass.set_bind_group(3, &d.group, &[]);
-                pass.set_vertex_buffer(0, d.vertices.slice(..));
-                pass.set_vertex_buffer(1, d.instances.slice(..));
-                pass.set_index_buffer(d.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..d.count, 0, d.at..d.at + 1);
-            }
         }))
     }
 }

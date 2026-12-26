@@ -377,12 +377,17 @@ impl Ladder {
 
 /// A frame's GPU time: the length of the union of its passes' intervals.
 pub fn covered(intervals: &[[f64; 2]]) -> f64 {
-    // A copy sorted by start, on the stack: a frame has far fewer than 64 passes.
     let mut total = 0.0;
-    let mut sorted = [[0.0f64; 2]; MAX_PASSES];
-    let n = intervals.len().min(sorted.len());
-    sorted[..n].copy_from_slice(&intervals[..n]);
-    let s = &mut sorted[..n];
+    let mut few = [[0.0f64; 2]; MAX_PASSES];
+    let mut many = Vec::new();
+    let s = match few.get_mut(..intervals.len()) {
+        Some(s) => s,
+        None => {
+            many.resize(intervals.len(), [0.0; 2]);
+            &mut many[..]
+        }
+    };
+    s.copy_from_slice(intervals);
     // Unstable: the stable sort allocates.
     s.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
     let (mut start, mut end) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -552,6 +557,7 @@ pub struct Estimate {
     pub scale: f64,
     /// Frames in the history window, 0 without history.
     pub history: u32,
+    pub slot_count: u32,
     pub slots: u64,
     pub hdr_slots: u64,
     /// The copy path's read-back buffer of each slot.
@@ -574,8 +580,7 @@ impl Estimate {
             + self.hdr_slots
             + self.read_back
             + self.targets
-            + self.upscale
-            + self.frame_history
+            + self.upscale.max(self.frame_history)
             + self.effects
             + self.scene
     }
@@ -598,11 +603,23 @@ pub struct Shape {
     /// The renderer's bytes whatever the internal size: its glyph atlas, shadow maps and env
     /// cubes, and a mirror's own renderer's.
     pub fixed: u64,
+    pub below_full: Below,
+    pub at_the_floor: Below,
+    pub display_depth: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Below {
+    pub per_px: f64,
+    pub fixed: u64,
 }
 
 /// The lowest internal scale and history window a live view may take.
 pub const SCALE_FLOOR: f64 = 0.5;
 pub const HISTORY_FLOOR: u32 = 2;
+pub const SLOTS_FLOOR: u32 = 2;
+const HISTORY_PX: u64 = 12;
+const DEPTH_PX: u64 = 4;
 /// The share of the cap a fit may estimate: the rest is left for buffers, pipelines and padding
 /// the estimate doesn't itemize.
 const FIT_SHARE: f64 = 0.95;
@@ -611,9 +628,19 @@ pub fn estimate(view: &Shape, scale: f64, history: u32) -> Estimate {
     let full = u64::from(view.size[0]) * u64::from(view.size[1]);
     let internal = (f64::from(view.size[0]) * scale).round().max(1.0) as u64
         * (f64::from(view.size[1]) * scale).round().max(1.0) as u64;
+    let Below { per_px, fixed } = match scale {
+        s if s <= SCALE_FLOOR => view.at_the_floor,
+        s if s < 1.0 => view.below_full,
+        _ => Below {
+            per_px: view.per_px,
+            fixed: view.fixed,
+        },
+    };
+    let display_depth = u64::from(view.display_depth && history > 0) * full * DEPTH_PX;
     Estimate {
         scale,
         history,
+        slot_count: view.slots,
         slots: u64::from(view.slots) * full * 4,
         hdr_slots: if view.hdr {
             u64::from(view.slots) * full * 8
@@ -627,15 +654,15 @@ pub fn estimate(view: &Shape, scale: f64, history: u32) -> Estimate {
         } else {
             0
         },
-        targets: (internal as f64 * view.per_px).round() as u64,
+        targets: (internal as f64 * per_px).round() as u64,
         upscale: if scale != 1.0 {
             internal * 4 + full * 4
         } else {
             0
         },
-        frame_history: u64::from(history) * internal * 8,
+        frame_history: u64::from(history) * internal * HISTORY_PX + display_depth,
         effects: if view.effects { internal * 8 } else { 0 },
-        scene: view.fixed,
+        scene: fixed,
     }
 }
 
@@ -645,6 +672,10 @@ pub fn estimate(view: &Shape, scale: f64, history: u32) -> Estimate {
 /// over them.
 pub fn climb_skips(view: &Shape, fit: &Estimate, cap: u64, shadow_extra: u64) -> Vec<Rung> {
     let room = (cap as f64 * FIT_SHARE) as u64;
+    let view = &Shape {
+        slots: fit.slot_count,
+        ..*view
+    };
     let mut skips = Vec::new();
     if estimate(view, 2.0, fit.history).bytes() > room {
         skips.push(Rung::Samples4Moving);
@@ -656,8 +687,8 @@ pub fn climb_skips(view: &Shape, fit: &Estimate, cap: u64, shadow_extra: u64) ->
 }
 
 /// The internal scale and history window that fit `cap`: the class's base scale first, then
-/// shorter windows, then lower scales down to 0.5 with a 2-frame window; past that, the floor's
-/// estimate as the refusal.
+/// shorter windows, then lower scales down to 0.5 with a 2-frame window, then 2 slots; past that,
+/// the floor's estimate as the refusal.
 pub fn fit(view: &Shape, base_scale: f64, history: u32, cap: u64) -> Result<Estimate, Estimate> {
     let windows: Vec<u32> = if history == 0 {
         vec![0]
@@ -666,23 +697,38 @@ pub fn fit(view: &Shape, base_scale: f64, history: u32, cap: u64) -> Result<Esti
     };
     let scales = [base_scale, 0.75, SCALE_FLOOR];
     let room = (cap as f64 * FIT_SHARE) as u64;
-    let mut last = estimate(view, SCALE_FLOOR, *windows.last().expect("one window"));
     for scale in scales.into_iter().filter(|s| *s <= base_scale) {
         for &w in &windows {
             let e = estimate(view, scale, w);
             if e.bytes() <= room {
                 return Ok(e);
             }
-            last = e;
         }
     }
-    Err(last)
+    let fewest = Shape {
+        slots: view.slots.min(SLOTS_FLOOR),
+        ..*view
+    };
+    let floor = estimate(
+        &fewest,
+        SCALE_FLOOR.min(base_scale),
+        *windows.last().expect("one window"),
+    );
+    match floor.bytes() <= room {
+        true => Ok(floor),
+        false => Err(floor),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use deep_canvas::budget::Class;
+
+    const LIGHT: Below = Below {
+        per_px: 16.0,
+        fixed: 0,
+    };
 
     #[test]
     fn a_full_screen_showpiece_fits_by_its_window_and_one_that_cant_is_refused() {
@@ -694,6 +740,9 @@ mod tests {
             read_back: false,
             per_px: 16.0,
             fixed: 0,
+            below_full: LIGHT,
+            at_the_floor: LIGHT,
+            display_depth: false,
         };
         let cap = Class::Showpiece.limits().gpu_bytes;
         // A 5K display: at 512 MB the reference Mac's 3456 × 2234 keeps an 8-frame window (#2234).
@@ -702,6 +751,23 @@ mod tests {
         let refused = fit(&view([8192, 8192]), 0.5, 8, cap).unwrap_err();
         assert_eq!((refused.scale, refused.history), (0.5, 2));
         assert!(refused.slots > cap);
+        let heavy = Shape {
+            below_full: Below {
+                per_px: 180.0,
+                fixed: cap,
+            },
+            at_the_floor: Below {
+                per_px: 180.0,
+                fixed: 0,
+            },
+            ..view([3472, 2266])
+        };
+        let least = fit(&heavy, 0.75, 8, cap).expect("two slots leave room for what three do not");
+        assert_eq!(
+            (least.scale, least.slot_count, least.history),
+            (0.5, 2, 2),
+            "what it holds at the lowest scale decides, not what it holds above"
+        );
     }
 
     fn run(
@@ -807,6 +873,14 @@ mod tests {
         let mut c = [0.0; 3];
         charges(&iv, &mut c);
         assert_eq!(c, [2.0, 1.0, 0.5]);
+    }
+
+    #[test]
+    fn a_frame_of_more_passes_than_its_timer_holds_counts_every_one() {
+        let apart: Vec<[f64; 2]> = (0..MAX_PASSES + 6)
+            .map(|k| [2.0 * k as f64, 2.0 * k as f64 + 1.0])
+            .collect();
+        assert_eq!(covered(&apart), apart.len() as f64);
     }
 
     #[test]
