@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::geom::{encloses, Mesh};
-use deep_canvas_scene3d::light::{AlphaMode, Layer, Material};
+use deep_canvas_scene3d::light::{AlphaMode, Material};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use deep_gpu::counted::Wgpu;
 use deep_gpu::device::Device;
@@ -15,6 +15,7 @@ use crate::env_frame::Shown;
 use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
+mod buffers;
 mod lamps;
 mod media;
 mod probe;
@@ -22,11 +23,15 @@ mod sky;
 mod stop;
 pub mod tiles;
 mod uses;
-
+use buffers::blank;
+pub(crate) use buffers::storage;
+pub use buffers::{read_back, unpacked};
 use lamps::{lum, scale_of, Lamps};
 #[cfg(test)]
 pub(crate) use probe::probe_shader;
-pub use probe::{lobe_draws, lobe_values, probe_material, sampler_values, LOBE_NAMES};
+pub use probe::{
+    lobe_draws, lobe_values, material_values, probe_material, sampler_values, view_of, LOBE_NAMES,
+};
 pub use stop::{Stop, Tiles};
 use tiles::{area, grid, Accumulators, Cell};
 pub(crate) use uses::Uses;
@@ -56,7 +61,7 @@ const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u64 = 1 << 34;
-const SOURCES: [&str; 25] = [
+const SOURCES: [&str; 29] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -65,11 +70,14 @@ const SOURCES: [&str; 25] = [
     include_str!("path_brushed_glass.wgsl"),
     include_str!("path_pattern.wgsl"),
     include_str!("pattern.wgsl"),
+    include_str!("flake.wgsl"),
+    include_str!("path_flake.wgsl"),
     include_str!("path_fiber.wgsl"),
     include_str!("sheen.wgsl"),
     include_str!("slabs.wgsl"),
     include_str!("path_slabs.wgsl"),
     include_str!("thin_film.wgsl"),
+    include_str!("bare.wgsl"),
     include_str!("sky.wgsl"),
     include_str!("around.wgsl"),
     include_str!("path_background.wgsl"),
@@ -78,6 +86,7 @@ const SOURCES: [&str; 25] = [
     include_str!("path_aov.wgsl"),
     include_str!("path_media.wgsl"),
     include_str!("path_walk.wgsl"),
+    include_str!("light_fn.wgsl"),
     include_str!("tree_node.wgsl"),
     include_str!("path_sky.wgsl"),
     include_str!("path_lamps.wgsl"),
@@ -88,7 +97,7 @@ const AT_HITS: &str = concat!(include_str!("op_slabs.wgsl"), include_str!("path_
 const RESOLVE: &str = include_str!("path_resolve.wgsl");
 
 const LEAVES_OUT_MASKS_EVERY_PATH: u64 = 4096;
-pub const PLANTED: [(&str, u64); 35] = [
+pub const PLANTED: [(&str, u64); 38] = [
     ("path_cut_short", 1),
     ("roulette_without_reweight", 2),
     ("final_camera_off_2deg", 4),
@@ -129,6 +138,12 @@ pub const PLANTED: [(&str, u64); 35] = [
     ),
     ("final_takes_sheet_for_solid", SHEET_FOR_SOLID),
     ("final_lowers_its_own_graph", hits::ITS_OWN_GRAPH),
+    ("radius_in_centimetres", 0x40_0000),
+    ("coat_share_twice", 0x400_0000),
+    (
+        "final_without_flakes_or_retroreflection",
+        uses::WITHOUT_FLAKES_OR_RETROREFLECTION,
+    ),
     ("final_sky_shows_ambient", SKY_SHOWS_AMBIENT),
 ];
 
@@ -149,6 +164,8 @@ pub struct Final {
     pub frame: u32,
     pub planted: u64,
     pub batch: u32,
+    pub unbiased: bool,
+    pub beam: bool,
     pub stop: Option<Stop>,
     pub tile: [u32; 2],
     pub clock: Option<Clock>,
@@ -306,6 +323,7 @@ struct Plan {
 }
 
 struct Built {
+    beam: bool,
     program: u64,
     uses: Uses,
     layout: wgpu::BindGroupLayout,
@@ -394,6 +412,8 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         return m;
     };
     let l = &mat.lobes;
+    let ior = if l.ior > 0.0 { l.ior } else { 1.5 };
+    let bend = (ior - 1.0) / (ior + 1.0);
     let see_through = matches!(mat.alpha_mode, AlphaMode::Blend | AlphaMode::Mask);
     m.base = [
         mat.base[0] as f32,
@@ -416,7 +436,7 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         mat.coat_roughness as f32,
         l.sheen_roughness as f32,
         l.transmission as f32,
-        if l.ior > 0.0 { l.ior as f32 } else { 1.5 },
+        ior as f32,
     ];
     m.sheen = v4(l.sheen, l.dispersion);
     m.atten = v4(l.attenuation, l.iridescence);
@@ -430,7 +450,17 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         l.subsurface_color.unwrap_or([-1.0, 0.0, 0.0]),
         l.anisotropy_rotation,
     );
-    m.sss_r = v4(l.subsurface_radius, 0.0);
+    m.sss_r = v4(l.subsurface_radius, 2.0 * bend * bend);
+    if l.flake_weight > 0.0 {
+        m.hair = v4(l.flakes, 0.0);
+        m.hair2 = [
+            l.flake_size as f32,
+            l.flake_cos_tilt as f32,
+            f32::from_bits(mat.pattern_seed),
+            l.flake_weight as f32,
+        ];
+    }
+    m.hair[3] = l.retroreflection as f32;
     let mut flags = 0;
     if mat.unlit {
         flags |= M_UNLIT;
@@ -446,16 +476,9 @@ fn material_row(color: [u8; 3], emission: [f64; 3], alpha: f64, mat: Option<&Mat
         m.sss_r = e.v[2];
     }
     if let Some(s) = &l.slabs {
-        let spread = crate::lobe_table::flake_spread(l);
-        let lowest = s.bottom_up()[0];
-        let flakes = lowest.layer == Layer::Flake;
-        m.slabs = crate::lobe_table::slab_entry(s, spread).v;
-        m.hair = [
-            if flakes { spread as f32 } else { 0.0 },
-            lowest.roughness as f32,
-            0.0,
-            0.0,
-        ];
+        m.slabs = crate::lobe_table::slab_entry(s, 0.0).v;
+        m.hair = [0.0, s.bottom_up()[0].roughness as f32, 0.0, 0.0];
+        m.hair2[3] = 0.0;
     }
     m.info = [
         flags,
@@ -508,84 +531,11 @@ pub(crate) fn shader_at_hits(written: &str, uses: Uses) -> String {
     )
 }
 
-pub fn unpacked<T: Pod>(bytes: &[u8]) -> Vec<T> {
-    bytes
-        .chunks_exact(std::mem::size_of::<T>())
-        .map(bytemuck::pod_read_unaligned)
-        .collect()
-}
-
-fn split_light(whole: [f32; 4], split: [f32; 4], counts: [f32; 4]) -> [f32; 3] {
-    let all = counts[0] + counts[1] + counts[2];
-    std::array::from_fn(|c| {
-        let share = if counts[c] > 0.0 {
-            all / counts[c]
-        } else {
-            0.0
-        };
-        whole[c] + split[c] * share
-    })
-}
-
 fn rows<T: Pod + Zeroable>(v: &[T]) -> Vec<u8> {
     match v {
         [] => bytemuck::bytes_of(&T::zeroed()).to_vec(),
         v => bytemuck::cast_slice(v).to_vec(),
     }
-}
-
-pub(crate) fn storage(
-    d: &Wgpu,
-    label: &str,
-    bytes: &[u8],
-    extra: wgpu::BufferUsages,
-) -> wgpu::Buffer {
-    let padded;
-    let contents = if bytes.len() < 16 {
-        padded = [bytes, &[0u8; 16][..16 - bytes.len()]].concat();
-        &padded[..]
-    } else {
-        bytes
-    };
-    deep_gpu::alloc::outside(|| {
-        d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents,
-            usage: wgpu::BufferUsages::STORAGE | extra,
-        })
-    })
-}
-
-fn blank(d: &Wgpu, label: &str, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
-    deep_gpu::alloc::outside(|| {
-        d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size: size.max(16),
-            usage,
-            mapped_at_creation: false,
-        })
-    })
-}
-
-pub fn read_back<T: Pod>(device: &Device, buffer: &wgpu::Buffer, offset: u64, size: u64) -> Vec<T> {
-    let d = &device.device;
-    let staging = blank(
-        d,
-        "scene3d path read back",
-        size,
-        wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-    );
-    let mut encoder = d.create_command_encoder(&Default::default());
-    encoder.copy_buffer_to_buffer(buffer, offset, &staging, 0, size);
-    device.queue.submit([encoder.finish()]);
-    let slice = staging.slice(..size);
-    slice.map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "scene3d path read back");
-    let values = (slice.get_mapped_range())
-        .map(|v| unpacked(&v))
-        .unwrap_or_default();
-    staging.unmap();
-    values
 }
 
 impl Renderer {
@@ -609,6 +559,9 @@ impl Renderer {
                 continue;
             }
             let mut mat = mat_of(s);
+            if asked.planted & uses::WITHOUT_FLAKES_OR_RETROREFLECTION != 0 {
+                uses::flakes_as_one_lobe(s, &mut mat);
+            }
             if self.planted.final_ignores_rotation {
                 mat.sss[3] = 0.0;
             }
@@ -687,14 +640,6 @@ impl Renderer {
                 return;
             }
         };
-        let mut uses = Uses {
-            sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
-            media: media.count() > 0,
-            reflects_round: self.planted.final_reflects_round,
-            refracts_round: self.planted.final_refracts_round,
-            ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
-        };
-        uses.coat_glow &= !self.planted.final_emission_outside_coat;
         let env = scene.sky.as_ref().and_then(|s| s.environment.as_ref());
         let cube = self.env.cube.as_ref().filter(|_| env.is_some());
         let sky = scene.sky.as_ref();
@@ -707,6 +652,15 @@ impl Renderer {
             _ => sky.map_or(0.0, |s| (lum(s.ambient[0]) + lum(s.ambient[1])) * 0.5),
         };
         let lamps = lamps::lamps(scene, sky_power, asked.planted);
+        let mut uses = Uses {
+            sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
+            media: media.count() > 0,
+            shaped_lamps: lamps.shaped,
+            reflects_round: self.planted.final_reflects_round,
+            refracts_round: self.planted.final_refracts_round,
+            ..Uses::of(solids.iter().map(|(s, _)| *s).zip(&mats), asked.planted)
+        };
+        uses.coat_glow &= !self.planted.final_emission_outside_coat;
         let inv = crate::ao::invert(camera);
         let cam = &scene.camera;
         let shows = crate::left_out::shows_sky(scene);
@@ -733,7 +687,7 @@ impl Renderer {
                 asked.bounces,
                 asked.roulette_after,
                 lamps.rows.len() as u32,
-                asked.samples.max(1),
+                u32::from(asked.unbiased),
             ],
             env: match (cube, env) {
                 (Some(c), Some(e)) => {
@@ -790,16 +744,22 @@ impl Renderer {
         at_hits: Option<&hits::Program>,
         uses: Uses,
     ) {
+        let beam = self.paths.asked.is_some_and(|f| f.beam);
         let program = at_hits.map_or(0, |p| p.key);
         let finished = self.paths.light.is_some() && !self.paths.asks_aov();
         if let Some(k) = (self.paths.built.iter()).rposition(|b| {
-            b.resolve_format == format && (finished || b.program == program && b.uses == uses)
+            b.resolve_format == format
+                && (finished || b.program == program && b.uses == uses && b.beam == beam)
         }) {
             self.paths.built[k..].rotate_left(1);
             return;
         }
+        let (source, entry) = match (beam, at_hits) {
+            (true, _) => (probe::probe_shader(uses), "beam_cs"),
+            (_, Some(p)) => (shader_at_hits(&p.text, uses), "path_cs"),
+            _ => (shader(uses), "path_cs"),
+        };
         let d = &device.device;
-        let source = at_hits.map_or_else(|| shader(uses), |p| shader_at_hits(&p.text, uses));
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PASS),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -843,9 +803,10 @@ impl Renderer {
         self.compiled += 5;
         self.names.push(PASS);
         self.paths.built.push(Built {
+            beam,
             program,
             uses,
-            path: compute("path_cs"),
+            path: compute(entry),
             layout,
             cells: compute("sky_cells_cs"),
             stop: compute("stop_cs"),
@@ -1157,6 +1118,8 @@ impl Renderer {
                 (16, stops.as_entire_binding()),
                 (17, nodes.as_entire_binding()),
                 (18, wgpu::BindingResource::TextureView(&video)),
+                (19, wgpu::BindingResource::TextureView(&self.ies.view)),
+                (20, wgpu::BindingResource::Sampler(&self.ies.sampler)),
             ]
             .into_iter()
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
@@ -1344,6 +1307,22 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
     let read = wgpu::BufferBindingType::Storage { read_only: true };
     let write = wgpu::BufferBindingType::Storage { read_only: false };
     let uniform = wgpu::BufferBindingType::Uniform;
+    let texture = |binding, view_dimension| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: stage,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension,
+            multisampled: false,
+        },
+        count: None,
+    };
+    let sampler = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: stage,
+        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        count: None,
+    };
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(PASS),
         entries: &[
@@ -1364,38 +1343,17 @@ fn group_layout(d: &Wgpu) -> wgpu::BindGroupLayout {
             buffer(7, read),
             buffer(8, write),
             buffer(9, write),
-            wgpu::BindGroupLayoutEntry {
-                binding: 10,
-                visibility: stage,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::CubeArray,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 11,
-                visibility: stage,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
+            texture(10, wgpu::TextureViewDimension::CubeArray),
+            sampler(11),
             buffer(12, write),
             buffer(13, uniform),
             buffer(14, write),
             buffer(15, read),
             buffer(16, write),
             buffer(17, read),
-            wgpu::BindGroupLayoutEntry {
-                binding: 18,
-                visibility: stage,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
+            texture(18, wgpu::TextureViewDimension::D2),
+            texture(19, wgpu::TextureViewDimension::D2Array),
+            sampler(20),
         ],
     })
 }

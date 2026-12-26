@@ -1,0 +1,11 @@
+{
+ "skips": [
+  {
+   "id": "tests/acceptance/6306/ac3-same-as-base.test.ts › AC3 #6306.27989016 real-time frames of scenes without anisotropy › AC3 #6306.27989016 a round metal ball under 24 suns and a stage of plain lobes under a sun and a sky hash as on the merge base",
+   "note": "",
+   "reason": "retired by #6279: it holds real-time frames of a round metal ball and of a stage of plain lobes to the pictures of commit 3abe466bed, the merge base it names, for good. It proved PR #6285's own promise and passed there. #6279 (ADR 0143) gives a plastic and a metal one formula in raster and in finals, so both move, as the same scenes drawn by main's program and by this one show, and no later commit can match that one again. The file's planted test stays and still runs",
+   "approval": "#6279, whose scope gives a bare part one formula in raster and in finals (ADR 0143) and so moves the pictures this test keeps still; the merge of the PR that adds this entry approves it",
+   "retired": true
+  }
+ ]
+}

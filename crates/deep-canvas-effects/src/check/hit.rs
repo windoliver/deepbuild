@@ -18,6 +18,15 @@ pub const VIEW: [&str; 9] = [
     "backdrop",
 ];
 
+const SURFACE: [&str; 6] = [
+    "uv0",
+    "position",
+    "normal",
+    "tangent",
+    "surface.curvature",
+    "surface.pointiness",
+];
+
 #[derive(Clone, Debug, Default)]
 pub struct AtHit {
     pub beside: BTreeSet<String>,
@@ -139,8 +148,31 @@ pub fn derives(op: &Operator) -> bool {
     any(op, implicit_derivative)
 }
 
+pub(crate) fn reads_input(op: &Operator, input: &str) -> bool {
+    any(op, |s| {
+        let body = s.body.iter().flat_map(|b| {
+            let firsts = b.accumulate.iter().map(|(_, _, first)| first);
+            names(firsts.chain(&b.stop_if))
+        });
+        let mut read = names(s.args.values()).into_iter().chain(body);
+        s.when.as_deref() == Some(input) || read.any(|name| name == input)
+    })
+}
+
+pub(crate) fn defines(op: &Operator, name: &str) -> bool {
+    let within = |b: &Body| {
+        let accumulated = b.accumulate.iter().any(|(own, ..)| own == name);
+        accumulated || b.index == name || b.steps.contains_key(name)
+    };
+    op.steps.contains_key(name) || any(op, |s| s.body.as_deref().is_some_and(within))
+}
+
 pub fn reads_time(op: &Operator) -> bool {
     any(op, |s| s.op == "t@1") || op.inputs.values().any(|i| matches!(i.from, From::Time))
+}
+
+pub(crate) fn reads_seed(op: &Operator) -> bool {
+    any(op, |s| s.op == "seed@1") || op.inputs.values().any(|i| matches!(i.from, From::Seed))
 }
 
 fn discarding(s: &Step) -> bool {
@@ -190,8 +222,16 @@ pub fn drawing(op: &Operator) -> BTreeSet<String> {
     feeding(&op.steps, names(op.outputs.values()))
 }
 
+fn named(s: &Step, ops: &[&str]) -> bool {
+    ops.contains(&s.op.split('@').next().unwrap_or(""))
+}
+
 fn views(s: &Step) -> bool {
-    VIEW.contains(&s.op.split('@').next().unwrap_or(""))
+    named(s, &VIEW)
+}
+
+pub(crate) fn reads_surface(op: &Operator) -> bool {
+    any(op, |s| named(s, &SURFACE))
 }
 
 pub fn discard_reads_view(op: &Operator) -> Option<String> {

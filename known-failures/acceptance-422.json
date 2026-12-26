@@ -1,0 +1,12 @@
+{
+ "skips": [
+  {
+   "id": "tests/acceptance/422/furnace-materials.test.ts › AC5 #422.8976921a the white-furnace fixture's materials › AC5 #422.8976921a under one sun each material matches the CPU BRDF reference within 1% at every judged pixel; the planted uncompensated_lobe fails, naming gold and half_copper",
+   "note": "",
+   "reason": "retired by #6279: its CPU reference takes the Fresnel at the half angle from a plastic's diffuse and gives a metal back 1 + F0 (1 ÷ E − 1). Since #6279 (ADR 0143) raster takes from the diffuse what the specular lobe sends back toward the view and toward the light, as finals do. The test passes before #6279; on the work three of its four materials miss that reference, by up to 21.70% at the white plastic's outline, and the test fails on that alone. tests/acceptance/422-redraft-ac5/ redrafts the criterion at the new formula. The file's furnace test stays and still runs",
+   "approval": "#6279, whose scope gives a bare part one formula in raster and in finals (ADR 0143) and so contradicts this test's reference, which states the published terms; the merge of the PR that adds this entry approves it",
+   "redraft": "tests/acceptance/422-redraft-ac5/",
+   "retired": true
+  }
+ ]
+}

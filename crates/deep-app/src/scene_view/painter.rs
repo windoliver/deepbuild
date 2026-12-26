@@ -215,9 +215,9 @@ fn draw_pictures(
     evidence: &std::path::Path,
 ) -> Result<(), Reason> {
     let sealed = self::held()?;
-    let keys: Vec<&String> = scene.pictures.iter().map(|p| &p.key).collect();
-    pictures.retain(|k, _| keys.contains(&k));
-    for p in &scene.pictures {
+    let shown = deep_canvas_scene3d::inset::pictures(scene);
+    pictures.retain(|k, _| shown.iter().any(|p| p.key == *k));
+    for p in &shown {
         if !pictures.contains_key(&p.key) {
             let drawn = picture(renderer, sealed, look, p, evidence)?;
             pictures.insert(p.key.clone(), Arc::new(drawn));

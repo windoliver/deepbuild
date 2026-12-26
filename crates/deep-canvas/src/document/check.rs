@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::{together, Referrers};
+use super::referrers::{reads_document, reads_whole, together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -699,7 +699,8 @@ fn budget_check(
 /// checked again, with those hanging from them and those whose params name one of them, in a
 /// document of only them and what they read (their ancestors, the items their params name and the
 /// camera); every other item keeps its issues. `None` when a full check is needed: the document
-/// holds entries of other maps keyed by ID, which read items by path. A patch that reached
+/// holds entries of other maps keyed by ID, which read items by path, or what is checked again,
+/// or an outstanding error, is one a rule reads the whole document for. A patch that reached
 /// beyond items (a layer added) takes a full check, which the caller runs. Checked in the build
 /// `sealed` describes, as [`check_in`] checks. `doc` is lent for the check, which reads its other
 /// members in place (#2700), copying them only when lowering the items writes one (a module
@@ -744,10 +745,8 @@ pub fn recheck_with(
     )
 }
 
-/// How a recheck finds the items a change reaches beyond those it changed.
 #[derive(Clone, Copy)]
 enum Reach<'a> {
-    /// Passes over every item.
     Scan,
     Index(&'a Referrers),
 }
@@ -779,12 +778,11 @@ fn recheck_by(
     let costless = index.is_some_and(|refs| refs.costless);
     let whole =
         index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
-    if whole || packed || member(doc, "budget").is_some() {
+    let ruled = reads_document(doc, (prev_issues, changed), index, sealed);
+    if whole || ruled || packed || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
-    // The items to check again: those changed, the items a module's rules read with them, those
-    // whose params name one, and below them, in passes over the items until a pass adds none.
     let mut affected = together(items, changed, sealed);
     if let Reach::Index(refs) = reach {
         affected.extend(
@@ -832,7 +830,6 @@ fn recheck_by(
     let frame = index
         .filter(|refs| !refs.costless)
         .and_then(|refs| costs::frame_cost(&refs.costs, doc, items, &affected, sealed));
-    // What they read: their ancestors, the items their params name, and the camera.
     let mut context: BTreeSet<String> = affected.clone();
     if let Some(camera) = member(doc, "camera").and_then(Value::as_str) {
         context.insert(camera.to_string());
@@ -854,8 +851,11 @@ fn recheck_by(
                 .and_then(Value::as_str);
         }
     }
-    // #499: the items that play an asset an affected item plays (a video's picture and its
-    // sound strip, by the asset's hash), which a check links them by.
+    let outstanding = prev_issues.iter().filter(|i| i.severity == "error");
+    let reached = context.iter().chain(outstanding.flat_map(|i| &i.ids));
+    if reads_whole(items, reached, sealed) {
+        return None;
+    }
     let mut assets: BTreeSet<String> = BTreeSet::new();
     for id in &affected {
         if let Some(params) = items.get(id).and_then(|i| member(i, "params")) {

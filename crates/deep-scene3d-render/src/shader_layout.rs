@@ -101,6 +101,11 @@ macro_rules! alone {
     };
 }
 
+fn after_the_scene(files: &[&'static str]) -> &'static [&'static str] {
+    // fixed: one list of file names, built once by the layout lane
+    Box::leak([SCENE, files].concat().into_boxed_slice())
+}
+
 pub(crate) fn lane() -> &'static Lane {
     static LANE: OnceLock<Lane> = OnceLock::new();
     LANE.get_or_init(|| {
@@ -130,21 +135,13 @@ pub(crate) fn lane() -> &'static Lane {
                 crate::rays::shader(&[], false),
             ),
             Module::new(
-                // fixed: one list of file names, built once by the layout lane
-                Box::leak(
-                    [
-                        SCENE,
-                        &[
-                            "rays.wgsl",
-                            "tree_node.wgsl",
-                            "rays/light.wgsl",
-                            "hit.wgsl",
-                            "hits.rs",
-                        ],
-                    ]
-                    .concat()
-                    .into_boxed_slice(),
-                ),
+                after_the_scene(&[
+                    "rays.wgsl",
+                    "tree_node.wgsl",
+                    "rays/light.wgsl",
+                    "hit.wgsl",
+                    "hits.rs",
+                ]),
                 crate::rays::light::source(
                     &scene,
                     Some(&crate::hits::written(&[], 1, Default::default())),
@@ -184,6 +181,10 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(&["backdrop.wgsl", "around.wgsl"], crate::backdrop::SHADER),
+            Module::new(
+                after_the_scene(&["colored/shade_probe.wgsl"]),
+                crate::colored::shade_probe::shader(),
+            ),
             Module::new(
                 &["grid.wgsl", "grid_points.wgsl"],
                 concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),

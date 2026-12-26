@@ -1,7 +1,7 @@
 fn bound_out(vi: u32, p: vec3<f32>, n: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec4<f32>) -> MeshOut {
     var out = mesh_out(p, n, e, uv, tangent);
     let b = vi * 6u;
-    out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);
+    out.local = vec4<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u], out.local.w);
     out.object_n = vec4<f32>(op_bound[b + 3u], op_bound[b + 4u], op_bound[b + 5u], out.object_n.w);
     return out;
 }

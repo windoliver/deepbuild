@@ -32,7 +32,7 @@ fn hit_of(c: RayIntersection) -> Hit {
 }
 
 fn tie_push(c: RayIntersection) -> f32 {
-    let rank = insts[c.instance_custom_data].flags >> TIE_SHIFT;
+    let rank = rank_of(c.instance_custom_data);
     if rank == 0u {
         return 1.0;
     }
@@ -40,8 +40,8 @@ fn tie_push(c: RayIntersection) -> f32 {
     let g = geometry(hit_of(c), r);
     let axis = normalize(cross(params.up.xyz, params.right.xyz));
     let cos_t = max(abs(dot(g.ns, axis)), 1.0 / 64.0);
-    let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1.0);
-    let k = f32(rank) * (2.384e-7 + slope / 64.0);
+    let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1e-6);
+    let k = f32(rank) * (2.384e-7 + slope / 64.0 / select(max(c.t, 1e-6), 1.0, params.up.w > 0.5));
     return 1.0 / max(1.0 - k, 1e-6);
 }
 

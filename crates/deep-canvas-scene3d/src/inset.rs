@@ -90,6 +90,12 @@ pub struct Picture {
     pub document: Arc<Value>,
 }
 
+pub fn pictures(scene: &crate::scene::Scene) -> Vec<Picture> {
+    let captured = scene.probes.iter().flat_map(|p| &p.at_times);
+    let drawn = captured.flat_map(|s| &s.pictures);
+    scene.pictures.iter().chain(drawn).cloned().collect()
+}
+
 /// A projected inset at t as the renderer draws it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Projected {
@@ -440,7 +446,7 @@ pub(crate) fn content_doc(
     doc
 }
 
-/// A picture's key: the inset's ID and a hash of what it draws.
+/// A picture's key: the inset's ID and a hash of what it draws and of the look it is drawn in.
 pub(crate) fn picture_key(id: &str, doc: &Value, look: &crate::look::Look3) -> String {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.inset");
     h.text(&doc.to_string()).key(&look.digest);

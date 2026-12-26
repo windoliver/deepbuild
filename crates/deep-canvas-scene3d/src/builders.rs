@@ -395,6 +395,8 @@ fn over_cap(p: &Value, n: u64, ctx: &Ctx<'_>) -> Result<(), Fault> {
     Err(coded("out_of_range", &format!("{at}{CODED}{found}")))
 }
 
+mod bevelled;
+use bevelled::bevelled;
 mod slab;
 use slab::slab_parts;
 
@@ -600,57 +602,12 @@ fn layered_count(levels: &[Level]) -> (u64, u64) {
         .iter()
         .map(|l| triangulate(&l.0, &l.1).len() as u64)
         .sum();
-    (2 * n + 4 * n * bands, tris + 2 * n * bands)
-}
-
-/// Each corner of a ring moved `d` toward the solid along its mitre (the ring counter-clockwise
-/// for an outline, clockwise for a hole, so the solid lies on its left).
-fn inset(ring: &[V2], d: f64) -> Vec<V2> {
-    let n = ring.len();
-    let left = |u: V2, v: V2| -> V2 {
-        let (dx, dy) = (v[0] - u[0], v[1] - u[1]);
-        let l = sqrt(dx * dx + dy * dy).max(1e-15);
-        [-dy / l, dx / l]
+    let sides = |l: &Level| -> u64 {
+        let rings = std::iter::once(&l.0).chain(&l.1);
+        rings.map(|r| crate::geom::corners(r, 0).len() as u64).sum()
     };
-    (0..n)
-        .map(|k| {
-            let (a, p, b) = (ring[(k + n - 1) % n], ring[k], ring[(k + 1) % n]);
-            let (n1, n2) = (left(a, p), left(p, b));
-            let m = [n1[0] + n2[0], n1[1] + n2[1]];
-            let ml = sqrt(m[0] * m[0] + m[1] * m[1]).max(1e-15);
-            let m = [m[0] / ml, m[1] / ml];
-            let reach = d / (m[0] * n1[0] + m[1] * n1[1]).max(1e-6);
-            [p[0] + m[0] * reach, p[1] + m[1] * reach]
-        })
-        .collect()
-}
-
-/// Levels for a plan from `y0` to `y1`, its far edge bevelled by `bevel` (none when 0).
-fn bevelled(
-    o: Vec<V2>,
-    h: Vec<Vec<V2>>,
-    y0: f64,
-    y1: f64,
-    bevel: f64,
-) -> Result<(Vec<Level>, Vec<f64>), Fault> {
-    if bevel < 0.0 || bevel >= y1 - y0 {
-        return Err(bad("bevel"));
-    }
-    let (o, h) = oriented(&o, &h);
-    if bevel == 0.0 {
-        return Ok((vec![(o.clone(), h.clone()), (o, h)], vec![y0, y1]));
-    }
-    let top: Level = (
-        inset(&o, bevel),
-        h.iter().map(|r| inset(r, bevel)).collect(),
-    );
-    if area2(&top.0) <= 0.0 {
-        return Err(bad("bevel"));
-    }
-    Ok((
-        vec![(o.clone(), h.clone()), (o, h), top],
-        vec![y0, y1 - bevel, y1],
-    ))
+    let walls: u64 = levels.windows(2).map(|w| sides(&w[0]) + sides(&w[1])).sum();
+    (2 * n + 4 * n * bands, tris + walls)
 }
 
 /// A polygon with each corner turned through a quarter-circle-ish arc of `radius`, `steps`
@@ -998,7 +955,7 @@ pub fn outlines_of(p: &Value, ctx: &Ctx<'_>) -> Result<deep_canvas::outline::Out
 
 fn shells_of(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<deep_canvas::outline::Shell>, Fault> {
     let o = outlines_of(p, ctx)?;
-    let shells = deep_canvas::outline::shells(&o, ctx.plants.outline_ignores_rule);
+    let shells = crate::shade::outline::shells_by_name(&o, ctx.plants.outline_ignores_rule);
     if shells.is_empty() {
         return Err(bad("outline"));
     }

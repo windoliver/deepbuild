@@ -476,7 +476,7 @@ fn lit_as_live(fog: FogHit, d: vec3<f32>, look: Look, u: vec2<f32>, uc: vec2<f32
     if params.path.z > 0u {
         let chosen = pick_lamp(fog.p, vec3<f32>(0.0), params.pick.x + uc.x * lamps);
         let li = lights[chosen.row];
-        let s = light_sample(li, fog.p, u);
+        let s = lamp_sample(li, fog.p, u);
         if s.pdf * chosen.pdf > 0.0 && (li.pos.w == K_SUN || !is_cloud(fog.medium)) {
             var left = lamp_left_as_live(fog, s.wi, min(s.dist, 1e30), seed);
             if !is_cloud(fog.medium) {

@@ -14,7 +14,7 @@ use deep_canvas_effects::graph;
 use deep_canvas_effects::interp::{hash1, Image};
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_effects::particles::stepped;
-use deep_canvas_effects::{effect, module, shipped};
+use deep_canvas_effects::{effect, light_function, module, shipped};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_scene3d_render::targets::Want;
@@ -144,7 +144,10 @@ fn moves(s: &Settings, doc: Option<&Value>) -> bool {
         || operators.any(|o| {
             let timed =
                 |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
-            o.stepped.is_some() || o.inputs.values().any(timed) || reads_t(&o.steps)
+            o.stepped.is_some()
+                || o.inputs.values().any(timed)
+                || reads_t(&o.steps)
+                || light_function::moves(&o)
         })
 }
 

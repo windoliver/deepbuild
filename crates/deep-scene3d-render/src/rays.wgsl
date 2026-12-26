@@ -11,7 +11,6 @@ struct RayLight {
 struct Rays {
     inv: mat4x4<f32>,
     eye: vec4<f32>,
-    forward: vec4<f32>,
     size: vec4<f32>,
     counts: vec4<u32>,
     planted: vec4<u32>,
@@ -46,6 +45,8 @@ const FLOATS: u32 = 15u;
 const TREE_STREAM: u32 = 5u;
 const STACK: u32 = 16u;
 const MOST_SPLITS: u32 = 128u;
+const PUSH_STEP: f32 = 2.384e-7;
+const PAST_ROUNDING: f32 = 1.002;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -77,10 +78,13 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     return w.xyz / w.w;
 }
 
-fn drawn_at(p: vec2<i32>, d: f32, n: vec3<f32>) -> vec3<f32> {
-    let cos_t = max(abs(dot(n, rays.forward.xyz)), 1.0 / 64.0);
-    let pushed = min(rays.forward.w * sqrt(1.0 - cos_t * cos_t) / cos_t, 0.5);
-    return world_at(p, d / (1.0 - pushed));
+fn stood(p: vec2<i32>, d: f32, told: vec3<f32>) -> vec3<f32> {
+    return world_at(p, d + d * (dot(told, told) * PAST_ROUNDING - 1.0) * PUSH_STEP);
+}
+
+fn leaving(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let reach = select(length(rays.eye.xyz), length(rays.eye.xyz - p), rays.eye.w > 0.5);
+    return p + n * (1e-4 + 2e-4 * reach);
 }
 
 fn hilbert(p: vec2<u32>) -> u32 {
@@ -429,12 +433,12 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
     if d <= 0.0 {
         return Out(vec4<f32>(1.0), vec4<f32>(1.0, 1.0, -1.0, -1.0));
     }
-    var n = normalize(textureLoad(normal_t, px, 0).xyz);
-    let p = drawn_at(px, d, n);
+    let told = textureLoad(normal_t, px, 0).xyz;
+    let p = stood(px, d, told);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
+    var n = normalize(told);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
+    let origin = leaving(p, n);
     let h = hilbert(vec2<u32>(px));
     var ao = 1.0;
     if rays.counts.z > 0u {

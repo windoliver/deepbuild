@@ -297,7 +297,7 @@ impl Pictures {
     }
 
     fn paint_more(&mut self, scene: &mut Scene) -> Result<(), Value> {
-        for p in &scene.pictures {
+        for p in &deep_canvas_scene3d::inset::pictures(scene) {
             if !self.kept.contains_key(&p.key) {
                 let mut doc = p.document.as_object().cloned().unwrap_or_default();
                 self.lower(&mut doc);
@@ -371,6 +371,7 @@ pub fn overlay_pictures(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// A premultiplied half-white pixel turns white at half alpha; opaque and clear ones keep.
     #[test]
@@ -378,6 +379,41 @@ mod tests {
         let mut px = vec![128, 128, 128, 128, 10, 20, 30, 255, 7, 7, 7, 0];
         straight(&mut px);
         assert_eq!(px, vec![255, 255, 255, 128, 10, 20, 30, 255, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn an_inset_page_is_made_again_only_when_the_insets_content_key_changes() {
+        let look = deep_canvas_scene3d::look::Look3::read(
+            &json!({"roles": {"ink": "#202020", "accent": "#1aa3c8", "ground": "#000000"}}),
+        )
+        .expect("a look");
+        let roles = (look.roles.clone(), Default::default());
+        let mut pictures = Pictures::new(&BTreeMap::new(), roles, false);
+        let mut page_of = |doc: &Value| {
+            let labels = &mut deep_canvas_scene3d::label::Labels::new();
+            let mut scene = deep_canvas_scene3d::scene::evaluate(doc, 0, &look, labels)
+                .expect("the screen evaluates");
+            (pictures.paint(&None, &mut scene)).expect("the screen paints");
+            deep_effects_render::lamps::attach_insets(&mut scene, doc, None).expect("a page");
+            scene.distributions[0].clone()
+        };
+        let mut doc = deep_canvas_scene3d::module::recessed_screen();
+        doc["items"]["lamp"] = json!({"id": "lamp", "kind": "light.area@1", "name": "Lamp",
+            "order": "a3", "params": {"size": [0.5, 0.3], "emission": "screen"}});
+        let first = page_of(&doc);
+        let again = page_of(&doc);
+        assert!(
+            Arc::ptr_eq(&first, &again),
+            "the same content key made its page again"
+        );
+        doc["items"]["screen"]["params"]["content"]["ground"]["params"]["paint"]["fill"]["role"] =
+            json!("ink");
+        let changed = page_of(&doc);
+        assert!(
+            !Arc::ptr_eq(&first, &changed),
+            "a changed content key kept the old page"
+        );
+        assert_ne!(first.rgb, changed.rgb, "the new page holds the old content");
     }
 
     #[test]

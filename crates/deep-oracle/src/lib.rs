@@ -1,6 +1,7 @@
 pub mod flip;
 pub mod lab;
 pub mod metrics;
+pub mod truth;
 pub mod twins;
 
 use std::path::{Path, PathBuf};

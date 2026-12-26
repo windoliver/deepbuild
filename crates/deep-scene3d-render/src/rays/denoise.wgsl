@@ -18,12 +18,17 @@ fn denoise_vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
 }
 
+fn facing_at(q: vec2<i32>) -> vec4<f32> {
+    let n = textureLoad(normal_t, q, 0);
+    return select(n, vec4<f32>(normalize(n.xyz), n.w), dot(n.xyz, n.xyz) > 1.5);
+}
+
 fn alike(d0: f32, n0: vec4<f32>, q: vec2<i32>) -> f32 {
     let d = textureLoad(depth_t, q, 0);
     if d <= 0.0 {
         return 0.0;
     }
-    let n = textureLoad(normal_t, q, 0);
+    let n = facing_at(q);
     let facing = pow(max(dot(n0.xyz, n.xyz), 0.0), 16.0);
     let near = exp(-abs(d - d0) / (0.01 * d0 + 1e-6));
     let rough = exp(-8.0 * abs(n.w - n0.w));
@@ -38,7 +43,7 @@ fn filter_fs(@builtin(position) pos: vec4<f32>) -> Pair {
     if d0 <= 0.0 {
         return own;
     }
-    let n0 = textureLoad(normal_t, px, 0);
+    let n0 = facing_at(px);
     let last = vec2<i32>(textureDimensions(depth_t)) - 1;
     var r = vec3<f32>(0.0);
     var g = vec3<f32>(0.0);

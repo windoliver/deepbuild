@@ -41,13 +41,13 @@ fn stretched_facet(wo: vec3<f32>, a: f32, wide: f32, u: vec2<f32>) -> vec3<f32> 
 }
 
 fn stretched_albedo(wo: vec3<f32>, a: f32, wide: f32, even: f32) -> f32 {
-    let slope = vec2<f32>(wide * wo.x, wo.y) * (a / even);
-    return table_albedo(wo.z / length(vec3<f32>(slope, wo.z)), sqrt(even));
+    let whole = brush_reads(wo, a * wide, a, even).whole;
+    return table_albedo(whole.x, whole.y);
 }
 
-fn brush_gain(b: Bsdf, wo: vec3<f32>) -> vec3<f32> {
-    let e = stretched_albedo(wo, b.a, b.wide, b.even);
-    return vec3<f32>(1.0) + b.base * ((1.0 - e) / e);
+fn brush_ab(b: Bsdf, w: vec3<f32>) -> vec2<f32> {
+    let at = brush_reads(w, b.a * b.wide, b.a, b.even);
+    return brush_split(table_albedo(at.whole.x, at.whole.y), table_dfg(at.grazing.x, at.grazing.y).y);
 }
 
 fn brush_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
@@ -59,11 +59,15 @@ fn brush_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     let d = stretched_d(h, b.a, b.wide);
     let oz = unwound(b.wide, wo).z;
     let g2 = ggx_g2(oz, unwound(b.wide, wi).z, b.a);
-    var f = schlick(b.f0, b.f90, oh);
+    let shape = d / (4.0 * wo.z);
+    var f: vec3<f32>;
     if k == L_METAL {
-        f = schlick(b.base, 1.0, oh) * brush_gain(b, wo);
+        let ab = brush_ab(b, wo);
+        f = metal_sent(b, oh, ab, ab.x + ab.y, g2 * shape);
+    } else {
+        f = dielectric_fresnel(b, oh, wo) * (g2 * shape);
     }
-    return vec4<f32>(f * g2, ggx_g1(oz, b.a)) * (d / (4.0 * wo.z));
+    return vec4<f32>(f, ggx_g1(oz, b.a) * shape);
 }
 
 fn brush_sample(k: u32, b: Bsdf, wo: vec3<f32>, u: vec2<f32>) -> Sampled {
@@ -77,11 +81,4 @@ fn brush_sample(k: u32, b: Bsdf, wo: vec3<f32>, u: vec2<f32>) -> Sampled {
         out.weight = e.xyz / e.w;
     }
     return out;
-}
-
-fn layer_rough(b: Bsdf, w: vec3<f32>) -> f32 {
-    if brushed(b) {
-        return sqrt(length(vec3<f32>(b.a * b.wide * w.x, b.a * w.y, b.even * w.z)));
-    }
-    return b.rough;
 }

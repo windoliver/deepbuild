@@ -116,8 +116,7 @@ struct Light {
     // A spot's cos outer and cos inner; z: 1 + its local shadow, 0 for none; w: its receiver
     // set's bit (f32 bits), 0 for every part (#446).
     cone: vec4<f32>,
-    // An area's half axes across its face, a point's or a spot's own unit axes; right.w: 1 for a
-    // disk; up.w: 1 + its IES table's layer, 0 for none (#446).
+    // An area's half axes across its face, a point's or a spot's unit axes; right.w: 1 for a disk.
     right: vec4<f32>,
     up: vec4<f32>,
 };
@@ -177,10 +176,7 @@ struct Lights {
 };
 
 @group(1) @binding(0) var<uniform> lights: Lights;
-// 32 × 32 entries, cos(view) across and roughness down, two to a vec4: (A, B) with the
-// directional albedo F0·A + F90·B of the specular lobe.
-// The DFG table, then the sheen lobe's albedo table four to an entry (#428).
-@group(1) @binding(1) var<uniform> dfg: array<vec4<f32>, 1024>;
+@group(1) @binding(1) var<uniform> dfg: array<vec4<f32>, 2048>;
 // The key sun's cascades (#422), one layer each (a texel's stand-in before one is drawn).
 @group(1) @binding(2) var shadow_map: texture_depth_2d_array;
 // Every local shadow map's layers (#446).
@@ -481,44 +477,20 @@ struct MeshOut {
     @location(7) @interpolate(flat) specular: vec4<f32>,
     // Emission, linear RGB, and the solid's coverage (#418).
     @location(8) @interpolate(flat) emission: vec4<f32>,
-    // Where it is in its part's own space, in m: what a pattern reads.
-    @location(9) local: vec3<f32>,
+    // Where it is in its part's own space, in m: what a pattern reads; in w, how far a tie pushed
+    // its depth back.
+    @location(9) local: vec4<f32>,
     // uv0 and uv1 (#423), and the tangent in the world with its handedness in w.
     @location(10) uv: vec4<f32>,
     @location(11) @interpolate(perspective, centroid) tangent: vec4<f32>,
     // Its band's mask inside a margin (#425); and the part's rotation as a unit quaternion's
     // vector (its w ≥ 0, two 16-bit snorm pairs), which flakes read (#428); its packed color.
     @location(14) @interpolate(flat) mask: vec4<u32>,
-    // Its normal in its mesh's own space; its material operator's time (f32 bits), seed and the
-    // item's opacity (f32 bits), which a material operator reads (#429).
+    // Its normal in its mesh's own space, and in w the plane its shadow is read from (`plane_offset`);
+    // its material operator's time (f32 bits), seed and the item's opacity (f32 bits) (#429).
     @location(12) object_n: vec4<f32>,
     @location(13) @interpolate(flat) op: vec4<u32>,
 };
-
-// A model's rotation and scale from its columns (#428): the rotation of its axes made
-// orthonormal, as a unit quaternion's vector with w ≥ 0, and cbrt |det|.
-fn part_of(c0: vec3<f32>, c1: vec3<f32>, c2: vec3<f32>) -> vec4<f32> {
-    let x = normalize(c0);
-    let y = normalize(c1 - x * dot(x, c1));
-    let z = cross(x, y) * select(-1.0, 1.0, dot(cross(c0, c1), c2) >= 0.0);
-    let tr = x.x + y.y + z.z;
-    var q: vec4<f32>;
-    if tr > 0.0 {
-        let k = 0.5 / sqrt(tr + 1.0);
-        q = vec4<f32>((y.z - z.y) * k, (z.x - x.z) * k, (x.y - y.x) * k, 0.25 / k);
-    } else if x.x > y.y && x.x > z.z {
-        let k = 2.0 * sqrt(1.0 + x.x - y.y - z.z);
-        q = vec4<f32>(0.25 * k, (y.x + x.y) / k, (z.x + x.z) / k, (y.z - z.y) / k);
-    } else if y.y > z.z {
-        let k = 2.0 * sqrt(1.0 + y.y - x.x - z.z);
-        q = vec4<f32>((y.x + x.y) / k, 0.25 * k, (z.y + y.z) / k, (z.x - x.z) / k);
-    } else {
-        let k = 2.0 * sqrt(1.0 + z.z - x.x - y.y);
-        q = vec4<f32>((z.x + x.z) / k, (z.y + y.z) / k, 0.25 * k, (x.y - y.x) / k);
-    }
-    q = normalize(q) * select(-1.0, 1.0, q.w >= 0.0);
-    return vec4<f32>(q.xyz, pow(abs(dot(c0, cross(c1, c2))), 1.0 / 3.0));
-}
 
 // A solid's record as storage (the renderer's `SolidRecord`), which a culled batch's vertex stage
 // reads by the row its cull kept (#484).
@@ -628,18 +600,18 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     let moved = vec3<f32>(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
     let kept = select(select(n, moved, dot(moved, moved) > 1e-30), adj, dot(adj, adj) > 1e-30);
     let cof = normalize(kept) * select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
-    // Coplanar opaque faces of two solids: the one whose ID ranks later is pushed back by 1/64
-    // px of its face's depth slope per rank, past the rasterizer's sub-pixel snapping, so ties
-    // draw the same way every frame, whatever the submission order (#421).
+    // Of two solids' coplanar faces, the later ID's is pushed back by 1/64 px of its depth slope a
+    // rank, so ties draw the same way every frame (#421; ADR 0144).
     out.mask.x = tie;
     let rank = tie & select(0xfffffu, 0x3fffu, tie >= IN_BLEND);
     if frame.light.w >= 0.0 && rank > 0u {
         let cos_t = max(abs(dot(cof, normalize(cross(frame.up.xyz, frame.right.xyz)))), 1.0 / 64.0);
-        let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1.0);
-        // 2⁻²² a rank is two f32 steps of depth: enough to part an exact tie, and small enough
-        // that a thin part 0.05 mm in front of another on a 200 m range stays in front (#428).
-        let k = f32(rank) * (2.384e-7 + slope / 64.0);
-        out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
+        let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1e-6) / 64.0;
+        let even = vec2<f32>(PUSH_STEP, slope * length(vec3<f32>(frame.clip[0].z, frame.clip[1].z, frame.clip[2].z)));
+        let k = f32(rank) * select(-1.0, 1.0, frame.px.w > 0.5) * select(even, vec2<f32>(PUSH_STEP + slope, 0.0), frame.viewport.w > 0.5);
+        out.local.w = out.pos.z;
+        out.pos.z = out.pos.z * (1.0 + k.x) + k.y;
+        out.local.w -= out.pos.z;
     }
     out.normal = cof;
     out.object_n = vec4<f32>(n, plane_offset(cof, world, n4.w < 0.0));
@@ -651,14 +623,16 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     out.specular = specular;
     out.emission = emission;
     let o = world - vec3<f32>(r0.w, r1.w, r2.w);
-    out.local = vec3<f32>(
+    out.local = vec4<f32>(
         dot(o, c0) / max(length(c0), 1e-9),
         dot(o, c1) / max(length(c1), 1e-9),
         dot(o, c2) / max(length(c2), 1e-9),
+        out.local.w,
     );
     out.uv = uv;
     let part = part_of(c0, c1, c2);
-    out.mask = vec4<u32>(out.mask.x, pack2x16snorm(part.xy), pack2x16snorm(vec2<f32>(part.z, 0.0)), color);
+    let turn = turn_of(part.xyz);
+    out.mask = vec4<u32>(out.mask.x, pack2x16snorm(turn.xy), pack2x16snorm(turn.zw), color);
     // The tangent moves with the surface (the model matrix, not its inverse transpose); a mirror
     // turns the bitangent over with the winding.
     let tw = vec3<f32>(dot(r0.xyz, tangent.xyz), dot(r1.xyz, tangent.xyz), dot(r2.xyz, tangent.xyz));
@@ -734,8 +708,7 @@ fn mapped(in: MeshOut, n: vec3<f32>, s0: Surface, g: array<vec4<f32>, 2>) -> Map
     return Mapped(s, alpha, out_n, occlusion, emission, spread);
 }
 
-// The DFG table at (cos view, roughness), bilinear.
-fn dfg_at(nv: f32, rough: f32) -> vec2<f32> {
+fn dfg_at(nv: f32, rough: f32) -> vec4<f32> {
     let x = clamp(nv * 31.0, 0.0, 31.0);
     let y = clamp(rough * 31.0, 0.0, 31.0);
     let x0 = u32(floor(x));
@@ -744,14 +717,9 @@ fn dfg_at(nv: f32, rough: f32) -> vec2<f32> {
     let y1 = min(y0 + 1u, 31u);
     let fx = x - f32(x0);
     let fy = y - f32(y0);
-    let a = mix(entry(y0 * 32u + x0), entry(y0 * 32u + x1), fx);
-    let b = mix(entry(y1 * 32u + x0), entry(y1 * 32u + x1), fx);
+    let a = mix(dfg[y0 * 32u + x0], dfg[y0 * 32u + x1], fx);
+    let b = mix(dfg[y1 * 32u + x0], dfg[y1 * 32u + x1], fx);
     return mix(a, b, fy);
-}
-
-fn entry(i: u32) -> vec2<f32> {
-    let v = dfg[i / 2u];
-    return select(v.xy, v.zw, (i & 1u) == 1u);
 }
 
 // A surface as the lights see it at a pixel: its material after its pattern.
@@ -770,35 +738,43 @@ struct Surface {
     flake: vec3<f32>,
     // The sheen lobe's albedo at the view, read once a pixel (#428).
     sheen_ev: f32,
-    brush_ev: vec2<f32>,
     // The flake lobe's α², widened where a cell is smaller than the pixel's footprint.
     flake_a2: f32,
+    film_f0: vec3<f32>,
+    film_metal: vec3<f32>,
 };
 
 // Our physically based BRDF: GGX with a height-correlated Smith visibility, Schlick's Fresnel
 // from F0 to F90, multiple scattering restored from the DFG table, over an energy-preserving
-// Lambert, under a clear coat (GGX at F0 0.04 with Kelemen's visibility) that takes what it
-// reflects from both. Diffuse and specular apart, per unit illuminance (× n·l outside).
+// Lambert, under a clear coat (GGX at F0 0.04 by its own n·v, KHR_materials_clearcoat) that takes
+// that share from both. Diffuse and specular apart, per unit illuminance (× n·l outside).
 struct Lobes {
     diffuse: vec3<f32>,
     spec: vec3<f32>,
 };
 
-fn ggx(nh: f32, a2: f32) -> f32 {
-    let dd = nh * nh * (a2 - 1.0) + 1.0;
+fn ggx(n: vec3<f32>, h: vec3<f32>, a2: f32) -> f32 {
+    let nh = dot(n, h);
+    if nh <= 0.0 {
+        return 0.0;
+    }
+    let tilt = cross(n, h);
+    let dd = dot(tilt, tilt) + a2 * nh * nh;
     return a2 / (PI * dd * dd);
 }
 
-// One specular lobe from F0 to F90, with the energy single scattering loses restored
-// (Kulla-Conty's and Fdez-Agüera's compensation), and what it reflects at this view.
-fn spec_lobe(f0: vec3<f32>, f90: f32, d_vis: f32, fc5: f32, dfg_v: vec2<f32>) -> vec3<f32> {
+fn spec_lobe(f0: vec3<f32>, f90: f32, d_vis: vec3<f32>, fc5: f32, restored: vec3<f32>) -> vec3<f32> {
     let f = select(f0 + (f90 - f0) * fc5, vec3<f32>(1.0), planted(P_NO_FRESNEL));
-    return d_vis * f * compensation(f0, dfg_v, (lights.count.z & (NO_COMP | ENV_COMP_ONLY)) != 0u);
+    return d_vis * f * restored;
+}
+
+fn direct_uncompensated() -> bool {
+    return (lights.count.z & (NO_COMP | ENV_COMP_ONLY)) != 0u;
 }
 
 // The factor that restores what a lobe's single scattering loses, 1 + F0 (1 ÷ E − 1), with E
 // the lobe's directional albedo from the DFG table; 1 when `off`.
-fn compensation(f0: vec3<f32>, dfg_v: vec2<f32>, off: bool) -> vec3<f32> {
+fn compensation(f0: vec3<f32>, dfg_v: vec4<f32>, off: bool) -> vec3<f32> {
     if off {
         return vec3<f32>(1.0);
     }
@@ -816,47 +792,41 @@ fn dielectric_f90(s: Surface) -> f32 {
     return min(2.0 * s.level, 1.0);
 }
 
-fn lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> Lobes {
-    let h = normalize(l + v);
-    let nh = max(dot(n, h), 0.0);
+fn lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> Lobes {
+    let h = half_way(l, v);
     let nl = max(dot(n, l), 1e-4);
     let nv = max(dot(n, v), 1e-4);
-    let vh = max(dot(v, h), 0.0);
-    let fc5 = pow(1.0 - vh, 5.0);
+    var vh = max(dot(v, h), 0.0);
     let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-6);
-    let d_vis = ggx(nh, a2) * vis;
+    var d_vis = vec3<f32>(ggx(n, h, a2) * vis);
+    if lamp_on {
+        let at = glint(n, v, l, vec3<f32>(0.0), 0.0, a2);
+        d_vis = at.xyz / nl;
+        vh = at.w;
+    }
+    let fc5 = pow(1.0 - vh, 5.0);
     var spec: vec3<f32>;
     var diffuse: vec3<f32>;
     if (lights.count.z & PREMIX) != 0u {
         // #422's planted wrong program: one F0 premixed from metallic before shading.
         let f0 = mix(dielectric_f0(s), s.base, s.metallic);
         let f90 = mix(dielectric_f90(s), 1.0, s.metallic);
-        spec = spec_lobe(f0, f90, d_vis, fc5, dfg_v);
+        spec = spec_lobe(f0, f90, d_vis, fc5, compensation(f0, dfg_v, direct_uncompensated()));
         let e = f0 * dfg_v.x + f90 * dfg_v.y;
         diffuse = s.base * (1.0 - s.metallic) * (1.0 - e) / PI;
     } else {
         let f0 = dielectric_f0(s);
         let f90 = dielectric_f90(s);
-        // glTF's fresnel_mix: what the dielectric's Fresnel at v·h reflects leaves its diffuse.
-        let fd = f0 + (f90 - f0) * fc5;
-        let metal = spec_lobe(s.base, 1.0, d_vis, fc5, dfg_v);
-        spec = mix(spec_lobe(f0, f90, d_vis, fc5, dfg_v), metal, s.metallic);
-        diffuse = s.base * (1.0 - s.metallic) * (1.0 - max(fd.r, max(fd.g, fd.b))) / PI;
+        let dfg_l = dfg_at(nl, clamp(s.rough, 0.045, 1.0));
+        let bare = bare_terms(s, f0, f90, f0 + (f90 - f0) * fc5, dfg_l, dfg_v);
+        let metal = spec_lobe(s.base, 1.0, d_vis, fc5, bare.metal);
+        spec = mix(spec_lobe(f0, f90, d_vis, fc5, bare.plastic), metal, s.metallic);
+        diffuse = s.base * (1.0 - s.metallic) * bare.kept / PI;
     }
     if s.coat > 0.0 {
-        let ca = max(s.coat_rough * s.coat_rough, 0.002);
-        let fc = (0.04 + 0.96 * fc5) * s.coat;
-        // A coat with its own normal (#486) takes its own n·h, and its n·l where the caller
-        // multiplies by the base's.
-        var cnh = nh;
-        var cnl = 1.0;
-        if coat_bent {
-            cnh = max(dot(coat_n, h), 0.0);
-            cnl = max(dot(coat_n, l), 0.0) / nl;
-        }
-        let coat = ggx(cnh, ca * ca) * 0.25 / max(vh * vh, 1e-4) * fc * cnl;
-        diffuse = diffuse * (1.0 - fc);
-        spec = spec * (1.0 - fc) + vec3<f32>(coat);
+        let coat = coat_lobe(n, v, l, s);
+        diffuse = diffuse * coat.w;
+        spec = spec * coat.w + coat.xyz / nl;
     }
     return Lobes(diffuse * sss_keep, spec * spec_on());
 }
@@ -905,41 +875,12 @@ fn spec_on() -> f32 {
     return select(1.0, 0.0, sss_only);
 }
 
-fn max3(c: vec3<f32>) -> f32 {
-    return max(c.r, max(c.g, c.b));
-}
-
-// Charlie's sheen distribution and Estevez and Kulla's visibility, as KHR_materials_sheen
-// gives them, at α = sheen roughness².
-fn sheen_d(nh: f32, a: f32) -> f32 {
-    let inv = 1.0 / a;
-    let sin2 = max(1.0 - nh * nh, 1e-7);
-    return (2.0 + inv) * pow(sin2, 0.5 * inv) / (2.0 * PI);
-}
-
-fn sheen_e(nv: f32, rough: f32, most: f32) -> f32 {
-    let x = clamp(nv * 63.0, 0.0, 63.0);
-    let y = clamp(rough * 31.0, 0.0, 31.0);
-    let x0 = u32(floor(x));
-    let y0 = u32(floor(y));
-    let x1 = min(x0 + 1u, 63u);
-    let y1 = min(y0 + 1u, 31u);
-    let fx = x - f32(x0);
-    let fy = y - f32(y0);
-    let a = mix(sheen_at(y0 * 64u + x0, most), sheen_at(y0 * 64u + x1, most), fx);
-    let b = mix(sheen_at(y1 * 64u + x0, most), sheen_at(y1 * 64u + x1, most), fx);
-    return mix(a, b, fy);
-}
-
-fn sheen_at(i: u32, most: f32) -> f32 {
-    // A dot with a one-hot lane, not a dynamic component index, which spills to memory.
-    let lane = vec4<f32>(vec4<u32>(0u, 1u, 2u, 3u) == vec4<u32>(i & 3u));
-    return min(dot(dfg[512u + (i >> 2u)], lane), most);
-}
-
 // The anisotropic GGX distribution and height-correlated visibility (KHR_materials_anisotropy),
 // at α along the tangent `at` and along the bitangent `ab`.
 fn ggx_aniso(n: vec3<f32>, t: vec3<f32>, b: vec3<f32>, h: vec3<f32>, at: f32, ab: f32) -> f32 {
+    if dot(n, h) <= 0.0 {
+        return 0.0;
+    }
     let a2 = at * ab;
     let f = vec3<f32>(ab * dot(t, h), at * dot(b, h), a2 * dot(n, h));
     let w2 = a2 / max(dot(f, f), 1e-12);
@@ -1056,36 +997,16 @@ fn lobe_weight(s: Surface) -> f32 {
     return 2.0 * s.level;
 }
 
-// The specular lobe's D × V at view `vv`, isotropic or stretched along s.t (KHR_materials_
-// anisotropy: αt = mix(α, 1, strength²), αb = α).
-fn spec_d_vis(n: vec3<f32>, vv: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32) -> f32 {
-    let h = normalize(l + vv);
-    let nl = max(dot(n, l), 1e-4);
-    let nv = max(dot(n, vv), 1e-4);
-    let x = lobe(s.k, 1u).x;
-    if x != 0.0 {
-        let a = sqrt(a2);
-        let at = a + (1.0 - a) * x * x;
-        let b = cross(n, s.t);
-        return ggx_aniso(n, s.t, b, h, at, max(a, 1e-4)) * vis_aniso(n, s.t, b, vv, l, at, max(a, 1e-4));
-    }
-    let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-6);
-    return ggx(max(dot(n, h), 0.0), a2) * vis;
-}
-
-fn schlick3(f0: vec3<f32>, c: f32) -> vec3<f32> {
-    let m = 1.0 - clamp(c, 0.0, 1.0);
-    let m2 = m * m;
-    return f0 + (1.0 - f0) * (m2 * m2 * m);
+fn weighted_f0(s: Surface) -> vec3<f32> {
+    return min(lobe_weight(s) * lobe_f0(s), vec3<f32>(1.0));
 }
 
 // glTF's BRDF with every extra lobe the part's entry turns on, per unit illuminance and times
 // |n·l| (thin translucency reads light from behind through its mirror direction, wrap reaches
-// past the shadow line): the metal and the dielectric (KHR_materials_specular's fresnel_mix,
-// its iridescent twin by weight) mixed by metallic; the diffuse Lambert or EON, less what
+// past the shadow line): the metal and the dielectric mixed by metallic; the diffuse Lambert or EON, less what
 // transmission and translucency take; retroreflection's mirrored-view lobe mixed in by its
 // amount; sheen over all of it with its albedo scaling; the flakes mixed in by weight; the coat.
-fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
+fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> Lobes {
     let k = s.k;
     let nl_raw = dot(n, l);
     let nv = max(dot(n, v), 1e-4);
@@ -1101,102 +1022,107 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
     let wrap = max(tr.w, 0.0);
     let back = nl_raw < 0.0;
     let lit_wrap = !thin && amount > 0.0 && nl_raw > -wrap;
+    var out = Lobes(vec3<f32>(0.0), vec3<f32>(0.0));
     if back && !((thin && amount > 0.0) || lit_wrap) {
-        return vec3<f32>(0.0);
+        return out;
     }
     // A light behind a thin part shades through its mirror direction.
     let ls = select(l, l - n * (2.0 * nl_raw), back && thin);
     let nl = max(abs(nl_raw), 1e-4);
-    let h = normalize(ls + v);
-    let vh = max(dot(v, h), 0.0);
     let retro = select(x1.w, 0.0, planted(P_RETRO));
-    var dv = 0.0;
-    var dvm = 0.0;
-    var vhr = 0.0;
+    var at = vec4<f32>(0.0, 0.0, 0.0, max(dot(v, half_way(ls, v)), 0.0));
+    var turned = at;
     if !back {
-        dv = spec_d_vis(n, v, ls, s, a2);
+        at = glint(n, v, ls, s.t, x1.x, a2);
         if retro > 0.0 {
-            let vm = normalize(2.0 * dot(n, v) * n - v);
-            vhr = max(dot(vm, normalize(ls + vm)), 0.0);
-            dvm = spec_d_vis(n, vm, ls, s, a2);
+            turned = glint(n, normalize(2.0 * dot(n, v) * n - v), ls, s.t, x1.x, a2);
         }
     }
     let w = lobe_weight(s);
-    let f0 = lobe_f0(s);
-    let fs = schlick3(f0, vh);
-    var fd = w * fs;
+    let edge = 1.0 / max(w, 1.0);
+    let f0 = min(lobe_f0(s), vec3<f32>(edge));
+    var fd = w * schlick(f0, edge, at.w);
+    var plastic = at.xyz * fd;
+    var metal = at.xyz * schlick(s.base, 1.0, at.w);
     if retro > 0.0 {
-        fd = w * mix(fs, schlick3(f0, vhr), retro);
+        let back_fd = w * schlick(f0, edge, turned.w);
+        fd = mix(fd, back_fd, retro);
+        plastic = mix(plastic, turned.xyz * back_fd, retro);
+        metal = mix(metal, turned.xyz * schlick(s.base, 1.0, turned.w), retro);
     }
     // The diffuse, times its cosine: Lambert or EON, less transmission's and translucency's
     // shares; the light thin translucency lets through; wrap's share past the shadow line,
     // normalized so it reflects no more than Lambert.
-    let keep = 1.0 - t3.x;
-    var diffuse = vec3<f32>(0.0);
+    let keep = (1.0 - t3.x) * sss_keep;
+    var front = vec3<f32>(0.0);
+    var through = vec3<f32>(0.0);
     if back && thin {
-        diffuse = tr.rgb * amount / PI * nl * keep;
+        through = tr.rgb * amount / PI * nl;
     } else {
         var lam = s.base / PI;
         if x1.z > 0.0 && !planted(P_LAMBERT) {
-            lam = eon(s.base, x1.z, n, v, ls, !planted(P_FON));
+            lam = eon_shone(s.base, x1.z, n, v, ls, !planted(P_FON));
         }
-        let front = lam * max(nl_raw, 0.0);
-        if thin {
-            diffuse = front * (1.0 - amount) * keep;
-        } else {
+        front = lam * max(nl_raw, 0.0) * (1.0 - amount);
+        if !thin {
             let wrapped = max((nl_raw + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0);
-            diffuse = (front * (1.0 - amount) + s.base / PI * tr.rgb * amount * wrapped) * keep;
+            through = s.base / PI * tr.rgb * amount * wrapped;
         }
     }
-    diffuse = diffuse * sss_keep;
     let sp = spec_on();
-    let off = (lights.count.z & (NO_COMP | ENV_COMP_ONLY)) != 0u;
-    let seen = select(dfg_v, s.brush_ev, x1.x != 0.0);
-    let comp_d = compensation(w * f0, seen, off);
-    var lobe_d = dv * fs;
-    var lobe_m = dv * schlick3(s.base, vh);
-    if retro > 0.0 {
-        lobe_d = mix(lobe_d, dvm * schlick3(f0, vhr), retro);
-        lobe_m = mix(lobe_m, dvm * schlick3(s.base, vhr), retro);
-    }
-    var dielectric = (1.0 - max3(fd)) * diffuse + w * lobe_d * comp_d * nl * sp;
+    let bare = bare_terms(s, weighted_f0(s), dielectric_f90(s), fd, base_albedo(n, ls, s, x1.x), dfg_v);
+    out.diffuse = (bare.kept * front + (1.0 - max3(fd)) * through) * keep;
+    out.spec = plastic * bare.plastic * sp;
+    metal = metal * bare.metal * sp;
     if irid > 0.0 {
         let nm = select(film.y, 400.0, planted(P_FILM_400));
-        let fi = iridescence(film.x, vh, nm, f0);
-        let layer = (1.0 - max3(fi)) * diffuse + fi * dv * compensation(fi, seen, off) * nl * sp;
-        dielectric = mix(dielectric, layer, irid);
+        let film_back = select(retro, 0.0, FLAKES_AS_PUBLISHED);
+        if s.metallic < 1.0 {
+            let fi = iridescence(film.x, at.w, nm, lobe_f0(s));
+            var sent = fi * at.xyz;
+            if film_back > 0.0 {
+                sent = mix(sent, iridescence(film.x, turned.w, nm, lobe_f0(s)) * turned.xyz, film_back);
+            }
+            out.diffuse = mix(out.diffuse, film_passes(fi) * (front + through) * keep, irid);
+            out.spec = mix(out.spec, sent * compensation(s.film_f0, dfg_v, direct_uncompensated()) * sp, irid);
+        }
+        if s.metallic > 0.0 {
+            var sent = iridescence(film.x, at.w, nm, s.base) * at.xyz;
+            if film_back > 0.0 {
+                sent = mix(sent, iridescence(film.x, turned.w, nm, s.base) * turned.xyz, film_back);
+            }
+            metal = mix(metal, sent * compensation(s.film_metal, dfg_v, direct_uncompensated()) * sp, irid);
+        }
     }
-    let metal = lobe_m * compensation(s.base, seen, off) * nl * sp;
-    var out = mix(dielectric, metal, s.metallic);
+    out.diffuse = out.diffuse * (1.0 - s.metallic);
+    out.spec = mix(out.spec, metal, s.metallic);
     if max3(sheen.rgb) > 0.0 {
         let e = max3(sheen.rgb);
         let scale = min(1.0 - e * s.sheen_ev, 1.0 - e * sheen_e(nl, sheen.w, 1.0));
         var f_sheen = vec3<f32>(0.0);
         if !back {
             let a = max(sheen.w, 1e-3) * max(sheen.w, 1e-3);
-            f_sheen = sheen.rgb * sheen_d(max(dot(n, h), 0.0), a) * sheen_v(nv, nl, a) * nl * sp;
+            f_sheen = sheen.rgb * sheen_shone(n, v, ls, a) * sp;
         }
-        out = f_sheen + out * scale;
+        out.diffuse = out.diffuse * scale;
+        out.spec = f_sheen + out.spec * scale;
     }
-    // Flakes under the coat: a metal of their color through GGX at the coat's roughness, mixed in
-    // by weight.
-    if film.z > 0.0 && !back {
-        let fl = s.flake;
-        let fa2 = s.flake_a2;
-        let fnh = max(dot(fl, h), 0.0);
-        let fnl = max(dot(fl, ls), 0.0);
-        let fnv = max(dot(fl, v), 1e-4);
-        let col = lobe(k, 6u).rgb;
-        let fvis = 0.5 / max(fnl * sqrt(fnv * fnv * (1.0 - fa2) + fa2) + fnv * sqrt(fnl * fnl * (1.0 - fa2) + fa2), 1e-6);
-        let flake = schlick3(col, vh) * ggx(fnh, fa2) * fvis * fnl * sp;
-        out = mix(out, flake, film.z);
+    // Flakes under the coat: a metal of their color through GGX at the coat's roughness, by weight.
+    if film.z > 0.0 && !(back && FLAKES_AS_PUBLISHED) {
+        var flake = vec3<f32>(0.0);
+        if !back {
+            let col = lobe(k, 6u).rgb;
+            let seen = dfg_at(max(dot(s.flake, v), 1e-4), max(sqrt(sqrt(s.flake_a2)), 0.045));
+            let restored = select(metal_restored(col, seen.xy, seen.z + seen.w), vec3<f32>(1.0), direct_uncompensated());
+            flake = flake_sent(n, v, ls, s.flake, s.flake_a2, col) * restored * sp;
+        }
+        out.diffuse = out.diffuse * (1.0 - film.z);
+        out.spec = mix(out.spec, flake, film.z);
     }
-    if s.coat > 0.0 && !back {
-        let ca = max(s.coat_rough * s.coat_rough, 0.002);
-        let fc = (0.04 + 0.96 * pow(1.0 - vh, 5.0)) * s.coat;
-        let cn = select(n, coat_n, coat_bent);
-        let coat = ggx(max(dot(cn, h), 0.0), ca * ca) * 0.25 / max(vh * vh, 1e-4) * fc;
-        out = out * (1.0 - fc) + vec3<f32>(coat) * max(dot(cn, l), 0.0) * sp;
+    if s.coat > 0.0 {
+        let coat = coat_lobe(n, v, l, s);
+        out.diffuse = out.diffuse * coat.w;
+        out.spec = out.spec * coat.w + coat.xyz * sp;
     }
     return out;
 }
@@ -1237,31 +1163,15 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
         }
     }
     let nv = max(dot(n, v), 0.0);
-    let f0 = lobe_f0(s);
-    var through = 1.0 - max3(lobe_weight(s) * schlick3(f0, nv));
+    let w = lobe_weight(s);
+    let edge = 1.0 / max(w, 1.0);
+    var through = 1.0 - max3(w * schlick(min(lobe_f0(s), vec3<f32>(edge)), edge, nv));
     let irid = lobe(s.k, 4u).w;
     if irid > 0.0 {
         let film = lobe(s.k, 5u);
-        through = mix(through, 1.0 - max3(iridescence(film.x, nv, film.y, f0)), irid);
+        through = mix(through, film_passes(iridescence(film.x, nv, film.y, lobe_f0(s))), irid);
     }
-    return t3.x * (1.0 - s.metallic) * through * s.base * exp(-sigma * path) * out;
-}
-
-// Duff et al.'s orthonormal basis about unit n.
-fn onb(n: vec3<f32>) -> array<vec3<f32>, 2> {
-    let sg = select(-1.0, 1.0, n.z >= 0.0);
-    let a = -1.0 / (sg + n.z);
-    let b = n.x * n.y * a;
-    return array<vec3<f32>, 2>(
-        vec3<f32>(1.0 + sg * n.x * n.x * a, sg * b, -sg * n.x),
-        vec3<f32>(b, sg + n.y * n.y * a, -n.y),
-    );
-}
-
-// A unit quaternion's rotation of `v`.
-fn rotate_q(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
-    let t = 2.0 * cross(q.xyz, v);
-    return v + q.w * t + cross(q.xyz, t);
+    return layers_pass(n, v, s) * t3.x * (1.0 - s.metallic) * through * s.base * exp(-sigma * path) * out;
 }
 
 // A terrain tile's normal at a pixel (#2017): its plate's full-detail normals at the sample cell
@@ -1360,43 +1270,14 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
         // A negative strength stretches across the tangent instead.
         let r = select(x1.y + select(0.0, 0.5 * PI, x1.x < 0.0), 0.0, hair_on(s.k));
         s.t = normalize(t * cos(r) + b * sin(r));
-        if x1.x != 0.0 {
-            s.brush_ev = brush_albedo(n, view_at(in.world), s, x1.x);
-        }
     }
     let sheen = lobe(s.k, 0u);
     if max3(sheen.rgb) > 0.0 {
         let v = view_at(in.world);
         s.sheen_ev = sheen_e(max(dot(n, v), 1e-4), sheen.w, 1.0);
     }
-    let film = lobe(s.k, 5u);
-    if film.z > 0.0 {
-        var cell = vec3<i32>(floor(in.local / film.w));
-        if planted(P_FLAKES_BY_PIXEL) {
-            cell = vec3<i32>(vec2<i32>(in.pos.xy / 8.0), 0);
-        }
-        let seed = bitcast<u32>(lobe(s.k, 7u).x);
-        let u1 = hash3(cell, seed);
-        let u2 = hash3(cell, seed + 1u);
-        let ct = 1.0 - u1 * (1.0 - lobe(s.k, 6u).w);
-        let st = sqrt(max(1.0 - ct * ct, 0.0));
-        let phi = 2.0 * PI * u2;
-        let qv = vec3<f32>(unpack2x16snorm(in.mask.y), unpack2x16snorm(in.mask.z).x);
-        let q = vec4<f32>(qv, sqrt(max(1.0 - dot(qv, qv), 0.0)));
-        let qi = vec4<f32>(-q.xyz, q.w);
-        let np = normalize(rotate_q(qi, n));
-        let tb = onb(np);
-        let fp = tb[0] * (st * cos(phi)) + tb[1] * (st * sin(phi)) + np * ct;
-        // Where a cell is smaller than the pixel's footprint, the flake fades toward the shading
-        // normal and its lobe widens by the spread of the tilts (the mean of sin² θ with cos θ
-        // uniform from cos tilt to 1), so far paint reads as a smooth metallic sheen.
-        let foot = max(length(dpdx(in.local)), length(dpdy(in.local)));
-        let wide = clamp(foot / film.w - 1.0, 0.0, 1.0);
-        let c = lobe(s.k, 6u).w;
-        let spread = 1.0 - (1.0 + c + c * c) / 3.0;
-        let ca = max(s.coat_rough * s.coat_rough, 0.002);
-        s.flake = normalize(mix(rotate_q(q, fp), n, wide));
-        s.flake_a2 = min(ca * ca + wide * 2.0 * spread, 1.0);
+    if lobe(s.k, 5u).z > 0.0 {
+        s = flaked(in, n, s);
     }
     return with_slabs(in, n, s);
 }
@@ -1620,13 +1501,6 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
     return lit / f32(count);
 }
 
-// An IES table's value toward `w` from a light, unit along its axis and across it (#446).
-fn ies_at(layer: u32, axis: vec3<f32>, right: vec3<f32>, up: vec3<f32>, w: vec3<f32>) -> f32 {
-    let v = acos(clamp(dot(w, axis), -1.0, 1.0)) / PI;
-    let u = fract(atan2(dot(w, up), dot(w, right)) / TAU + 1.0);
-    return textureSampleLevel(ies_tables, ies_sampler, vec2<f32>(u, v), i32(layer), 0.0).r;
-}
-
 // The key sun's visibility at `world` (#422): the cascade its view depth falls in, blended with
 // the next across the last tenth of its range when fade is on; past the last, by `cascade_holds`.
 // The thickness the key sun's cascades measure at `world` (#481): its distance along the light
@@ -1711,10 +1585,10 @@ fn fill_row(at: u32) -> vec4<f32> {
 
 fn surface_of(in: MeshOut, local_n: vec3<f32>) -> Surface {
     var s = Surface(select(in.base.rgb, in.tangent.rgb, tinted_by_vertex(in)), in.surface.x, in.surface.y, in.surface.z,
-        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, vec2<f32>(0.0), 0.0);
+        in.specular.rgb, in.surface.w, in.specular.w, lobe_index(in), vec3<f32>(0.0), vec3<f32>(0.0), 0.0, 0.0, vec3<f32>(0.0), vec3<f32>(0.0));
     let id = (in.flags >> 9u) & 15u;
     if id != 0u {
-        let t = pattern(id, in.local / max(in.base.w, 1e-6), local_n, in.flags >> 16u);
+        let t = pattern(id, in.local.xyz / max(in.base.w, 1e-6), local_n, in.flags >> 16u);
         s.base = s.base * t.x;
         s.rough = clamp(s.rough + t.y, 0.0, 1.0);
     }
@@ -1737,7 +1611,7 @@ struct Arriving {
 
 fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
     var l = -li.dir.xyz;
-    var e = li.color.rgb;
+    var e = li.color.rgb * select(1.0, SUN_RAISED, colored_planted(AMBIENT_DROPPED));
     if li.pos.w > 0.5 {
         let d = li.pos.xyz - p;
         let d2 = dot(d, d);
@@ -1746,7 +1620,6 @@ fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
         let fade = clamp(1.0 - select(pow(q, 2.0), q, planted(P_WINDOW_SQUARED)), 0.0, 1.0);
         e = e * fade * fade / max(d2, li.color.w * li.color.w);
         if (table & 31u) > 0u {
-            e = e * ies_at((table & 31u) - 1u, li.dir.xyz, li.right.xyz, li.up.xyz, -l);
             if li.pos.w > 1.5 && dot(-l, li.dir.xyz) < li.cone.x {
                 e = vec3<f32>(0.0);
             }
@@ -1754,7 +1627,7 @@ fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
             let t = clamp((dot(-l, li.dir.xyz) - li.cone.x) / max(li.cone.y - li.cone.x, 1e-4), 0.0, 1.0);
             e = e * t * t;
         }
-        e = e * filter_at(li, table, -l);
+        e = e * lamp_shape(li, table, -l);
     }
     return Arriving(l, e);
 }
@@ -1812,21 +1685,7 @@ fn to_view(d: vec3<f32>) -> vec3<f32> {
 // response returns, times that weight.
 fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, curved: bool) -> vec3<f32> {
     let li = lights.items[i];
-    let table = u32(li.up.w) & 31u;
-    var a: Arriving;
-    if li.pos.w > 2.5 {
-        // An area light as a lamp at its face's centre: Φ ÷ π along its normal (`color` holds
-        // Φ ÷ 4π), by the cosine and the inverse square, on its face's side alone.
-        let d = li.pos.xyz - in.world;
-        let d2 = max(dot(d, d), 1e-8);
-        a.l = d * inverseSqrt(d2);
-        a.e = li.color.rgb * 4.0 * max(dot(-a.l, li.dir.xyz), 0.0) / d2 * filter_at(li, u32(li.up.w), -a.l);
-        if table > 0u {
-            a.e = a.e * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), -a.l);
-        }
-    } else {
-        a = arriving(li, in.world, u32(li.up.w));
-    }
+    let a = arriving_from(li, in.world, n);
     let receives = (in.flags & NO_RECEIVE) == 0u;
     var shadow = 1.0;
     var tint = vec3<f32>(1.0);
@@ -1890,7 +1749,10 @@ fn local_x(in: MeshOut) -> vec3<f32> {
     return select(vec3<f32>(0.0), g / len, len > 1e-8);
 }
 
-fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> Direct {
+fn direct(in: MeshOut, n: vec3<f32>, s0: Surface, spread: f32, curved: bool) -> Direct {
+    var s = s0;
+    s.film_f0 = film_normal(s, lobe_f0(s));
+    s.film_metal = film_normal(s, s.base);
     let v = view_at(in.world);
     var local_t = vec3<f32>(0.0);
     if planted(P_LOCAL_TANGENT) {
@@ -1908,7 +1770,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
     let l = spread;
     let tok = select(0.0, 2.0 * (1.0 - l * l) / max(3.0 * l - l * l * l, 1e-4), l < 0.9999);
     let a2 = clamp(max(rough * rough * rough * rough, min(2.0 * dn, 0.18)) + min(tok, 1.0), 0.0, 1.0);
-    let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
+    let dfg_v = base_albedo(n, v, s, brushing(s.k));
     let catches = (in.flags & CATCH) != 0u;
     var out = vec3<f32>(0.0);
     var total = 0.0;
@@ -1929,13 +1791,8 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             continue;
         }
         var add = vec3<f32>(0.0);
-        let table = u32(li.up.w) & 31u;
         if !CLEAR_CUT && li.pos.w > 2.5 {
-            add = area_light(li, in.world, n, v, s, a2, dfg_v) * filter_at(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
-            if table > 0u {
-                let w = normalize(in.world - li.pos.xyz);
-                add = add * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), w);
-            }
+            add = area_light(li, in.world, n, v, s, a2, dfg_v) * lamp_shape(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
         } else {
             let arrived = arriving(li, in.world, u32(li.up.w));
             let l = arrived.l;
@@ -1981,7 +1838,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             let d = sun_thickness(in.world);
             if d >= 0.0 {
                 let through = exp(-d / max(sss_entry(s.k, 1u).rgb, vec3<f32>(1e-6)));
-                add += s.base * sss_keep / PI * -nl_key * through * li.color.rgb;
+                add += s.base * sss_keep * past_flakes(s.k) / PI * -nl_key * through * li.color.rgb;
             }
         }
         out += add;
@@ -2070,7 +1927,7 @@ fn mesh(in: MeshOut, front: bool) -> Targets {
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     // Derivatives first, while every pixel of the quad still runs: the face's normal in its
     // part's own space, which a pattern reads.
-    let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
+    let local_n = normalize(cross(dpdx(in.local.xyz), dpdy(in.local.xyz)) + vec3<f32>(0.0, 1e-9, 0.0));
     let shaded = shade(in, front, local_n, g, false);
     if !WHOLE && !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
@@ -2091,20 +1948,10 @@ fn sss_lobe(in: MeshOut, n: vec3<f32>, s: Surface, m: Mapped, curved: bool, raw:
     }
     sss_keep = sss_weight(s.k);
     sss_only = true;
-    var share = direct(in, n, c, m.spread, curved).color;
-    if env.k.x > 0.0 {
-        share += env_light(in, n, c) * m.occlusion;
-    } else {
-        share += sky_light(in, n, c) * m.occlusion;
-    }
+    let share = direct(in, n, c, m.spread, curved).color + ambient_light(in, n, c) * m.occlusion;
     sss_only = false;
-    let v = view_at(in.world);
-    let rough = clamp(s.rough, 0.045, 1.0);
-    let dfg_v = dfg_at(max(dot(n, v), 1e-4), rough);
-    let f0 = lobe_weight(s) * lobe_f0(s);
-    let e = f0 * dfg_v.x + lobe_weight(s) * dfg_v.y;
-    let taken = min(e * compensation(f0, dfg_v, (lights.count.z & NO_COMP) != 0u), vec3<f32>(1.0));
-    sss_exit = 1.0 - max3(taken);
+    let dfg_v = base_albedo(n, view_at(in.world), s, brushing(s.k));
+    sss_exit = 1.0 - max3(weighted_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y);
     sss_share = fogged(adjusted(raw + share, in.op.w), in.world) - lit;
     sss_albedo = clamp(c.base, vec3<f32>(0.0), vec3<f32>(1.0));
 }
@@ -2131,7 +1978,7 @@ fn sss_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask)
 // view's key light, as it does in color: #486).
 fn share(in: MeshOut, front: bool, keyed: bool) -> Share {
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
-    let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
+    let local_n = normalize(cross(dpdx(in.local.xyz), dpdy(in.local.xyz)) + vec3<f32>(0.0, 1e-9, 0.0));
     let size = vec2<f32>(length(dpdx(in.world)), length(dpdy(in.world))) * 1000.0;
     // A part of the same set without the lobe is shaded no further.
     let k = lobe_index(in);
@@ -2269,14 +2116,11 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         // Its own ambient response takes the occlusion in its irradiance (#485).
         var occ = m.occlusion;
         if HAS_AMBIENT {
-            ambient = answer_ambient(in, facing, s, m.occlusion);
+            ambient = answer_ambient(in, facing, s, m.occlusion) + grid_light(in, facing, s);
             occ = 1.0;
-        } else if env.k.x > 0.0 {
-            ambient = env_light(in, facing, s);
         } else {
-            ambient = sky_light(in, facing, s);
+            ambient = ambient_light(in, facing, s);
         }
-        ambient += grid_light(in, facing, s);
         if !HAS_AMBIENT && planted(P_AMBIENT_NZ) {
             ambient += vec3<f32>(0.01 * to_view(facing).z);
         }
@@ -2346,7 +2190,7 @@ const OIT_LAYERS: u32 = 8u;
 @fragment
 fn oit_fs(in0: MeshOut, @builtin(front_facing) front: bool) -> Targets {
     let g = array<vec4<f32>, 2>(dpdx(in0.uv), dpdy(in0.uv));
-    let local_n = normalize(cross(dpdx(in0.local), dpdy(in0.local)) + vec3<f32>(0.0, 1e-9, 0.0));
+    let local_n = normalize(cross(dpdx(in0.local.xyz), dpdy(in0.local.xyz)) + vec3<f32>(0.0, 1e-9, 0.0));
     var in = in0;
     in.flags = in.flags | DOUBLE_SIDED;
     let t = shade(in, front, local_n, g, false);
@@ -2426,7 +2270,7 @@ fn oit_resolve_fs(@builtin(position) pos: vec4<f32>) -> Targets {
 @fragment
 fn oit_fallback_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Targets {
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
-    let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
+    let local_n = normalize(cross(dpdx(in.local.xyz), dpdy(in.local.xyz)) + vec3<f32>(0.0, 1e-9, 0.0));
     if atomicLoad(&oit_info.count) <= oit_info.capacity {
         discard;
     }
@@ -2448,7 +2292,7 @@ struct CutTargets {
 fn mesh_cut_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> CutTargets {
     covered_samples = samples;
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
-    let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
+    let local_n = normalize(cross(dpdx(in.local.xyz), dpdy(in.local.xyz)) + vec3<f32>(0.0, 1e-9, 0.0));
     let slope = fwidth(in.pos.z);
     var depth = in.pos.z;
     let back = front == ((in.flags & MIRRORED) != 0u);

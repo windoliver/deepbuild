@@ -733,7 +733,7 @@ fn a_printed_page_keeps_its_picture_while_only_a_jar_changes() {
         "formula":{"order":"a0","kind":"text@1","params":{"template":"{data/mass:.1} kg"}},
         "answer":{"order":"a1","kind":"text@1","params":{"template":"{data/work:.1} J"}}
     });
-    let at = |mass: f64, work: f64, fill: f64| {
+    let drawn_in = |ink: &str, mass: f64, work: f64, fill: f64| {
         let values = json!({"mass":mass,"work":{"value":work,"source":"story"},"fill":fill});
         let page = crate::inset::content_doc(
             "page",
@@ -749,12 +749,15 @@ fn a_printed_page_keeps_its_picture_while_only_a_jar_changes() {
             deep_canvas::template::expand(&page, "{data/work:.1} J").expect("work"),
             format!("{work:.1} J")
         );
-        crate::inset::picture_key("page", &page, &Look3::from_roles(BTreeMap::new()))
+        let look = Look3::read(&json!({"roles": {"ink": ink}})).expect("the look reads");
+        crate::inset::picture_key("page", &page, &look)
     };
+    let at = |mass, work, fill| drawn_in("#000000", mass, work, fill);
     let raised = at(1.0, 14.7, 0.0);
     assert_eq!(raised, at(1.0, 14.7, 0.5));
     assert_ne!(raised, at(0.8, 14.7, 0.0));
     assert_ne!(raised, at(1.0, 11.8, 0.0));
+    assert_ne!(raised, drawn_in("#ffffff", 1.0, 14.7, 0.0));
 }
 
 #[test]

@@ -75,7 +75,7 @@ fn brushed_glass_sample(b: Bsdf, wo: vec3<f32>, first: vec3<f32>) -> Sampled {
     out.lobe = L_GLASS;
     let seed = mix32(mix32(bitcast<u32>(first.x), bitcast<u32>(first.y)), bitcast<u32>(first.z));
     var u = first;
-    for (var tries = 1u; tries <= GLASS_TRIES; tries++) {
+    for (var tries = 1u; tries <= TRIES; tries++) {
         let h = stretched_facet(wo, b.ga, glass_wide(b, true), u.xy);
         let pr = fresnel_pick(b, film_reflectance(b, max(dot(wo, h), 0.0), b.eta));
         let across = u.z >= pr;
@@ -95,8 +95,7 @@ fn brushed_glass_sample(b: Bsdf, wo: vec3<f32>, first: vec3<f32>) -> Sampled {
             }
             return out;
         }
-        let n = seed + 3u * tries;
-        u = vec3<f32>(unit_of(lowbias32(n)), unit_of(lowbias32(n + 1u)), unit_of(lowbias32(n + 2u)));
+        u = unit3_of(seed + 3u * tries);
     }
     return out;
 }

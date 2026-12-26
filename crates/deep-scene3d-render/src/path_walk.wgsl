@@ -1,4 +1,4 @@
-const WALK_STEPS: u32 = 256u;
+const WALK_STEPS: u32 = 1024u;
 
 struct Walk {
     p: vec3<f32>,
@@ -19,8 +19,11 @@ fn single_scatter(a: vec3<f32>) -> vec3<f32> {
 
 fn sss_walk(inst: u32, p: vec3<f32>, n: vec3<f32>, d0: vec3<f32>, radius: vec3<f32>, color: vec3<f32>, seed: u32, depth: u32, sample: u32, arrived: Arrived) -> Walk {
     let open = Walk(p, n, color);
-    let sigma_t = vec3<f32>(1.0) / max(radius, vec3<f32>(1e-5));
+    let metres = radius * select(1.0, 100.0, planted_on(PLANT_RADIUS_CM));
+    let sigma_t = vec3<f32>(1.0) / max(metres, vec3<f32>(1e-5));
     let albedo = single_scatter(color);
+    let size = max(max(abs(p.x), abs(p.y)), max(abs(p.z), 1.0));
+    let skin = 1e-5 * size / max(abs(dot(n, d0)), 1e-3);
     var pos = p;
     var dir = d0;
     var w = vec3<f32>(1.0);
@@ -30,12 +33,14 @@ fn sss_walk(inst: u32, p: vec3<f32>, n: vec3<f32>, d0: vec3<f32>, radius: vec3<f
         let pick = w / (w.x + w.y + w.z);
         let c = select(select(2u, 1u, ua.x < pick.x + pick.y), 0u, ua.x < pick.x);
         let t = -log(max(1.0 - ua.y, 1e-12)) / sigma_t[c];
-        let origin = select(pos, spawn(p, n, d0), k == 0u);
+        let ahead = select(0.0, skin, k == 0u);
+        let origin = pos + dir * ahead;
         let h = intersect(origin, dir, select(t, 1e30, k == 0u), depth + 1u, sample, arrived);
+        let reach = h.t + ahead;
         if k == 0u && (!h.found || h.inst != inst) {
             return open;
         }
-        if !h.found || t < h.t {
+        if !h.found || t < reach {
             let tr = exp(-sigma_t * t);
             let pdf = dot(sigma_t * tr, pick);
             w = w * albedo * sigma_t * tr / max(pdf, 1e-30);
@@ -48,7 +53,7 @@ fn sss_walk(inst: u32, p: vec3<f32>, n: vec3<f32>, d0: vec3<f32>, radius: vec3<f
             dir = vec3<f32>(r * cos(2.0 * PI * ub.y), r * sin(2.0 * PI * ub.y), z);
             continue;
         }
-        let tr = exp(-sigma_t * h.t);
+        let tr = exp(-sigma_t * reach);
         let pdf = dot(tr, pick);
         w = w * tr / max(pdf, 1e-30);
         var ray: Ray;
@@ -64,6 +69,7 @@ fn white_diffuse() -> Bsdf {
     var b: Bsdf;
     b.base = vec3<f32>(1.0);
     b.layer = 1.0;
+    b.under_sheen = 1.0;
     b.w[L_DIFFUSE] = 1.0;
     return b;
 }

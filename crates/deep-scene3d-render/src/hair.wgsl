@@ -5,19 +5,33 @@ fn hair_on(k: u32) -> bool {
     return k != 0u && !op_lobes_on && lobe(k, 7u).z == -1.0;
 }
 
-fn fiber_or_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
+fn part_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> Lobes {
     if slabs_on(s.k) {
-        let b = slab_lobes(n, v, l, s, a2, 0.0);
-        return (b.diffuse + b.spec) * max(dot(n, l), 0.0);
+        return slab_lobes(n, v, l, s, a2);
     }
     if !hair_on(s.k) {
         return extra_lobes(n, v, l, s, a2, dfg_v);
     }
-    let f = hair_lobe(s.k, s.t, n, v, l);
+    var out = Lobes(vec3<f32>(0.0), vec3<f32>(0.0));
     if HAIR_OVER_BASE {
-        return f + extra_lobes(n, v, l, s, a2, dfg_v);
+        out = extra_lobes(n, v, l, s, a2, dfg_v);
     }
-    return f;
+    out.diffuse += hair_lobe(s.k, s.t, n, v, l);
+    return out;
+}
+
+fn fiber_or_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> vec3<f32> {
+    let b = part_lobes(n, v, l, s, a2, dfg_v);
+    return b.diffuse + b.spec;
+}
+
+fn lobes_along(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>) -> Lobes {
+    if s.k != 0u {
+        return part_lobes(n, v, l, s, a2, dfg_v);
+    }
+    let b = lobes(n, v, l, s, a2, dfg_v);
+    let nl = max(dot(n, l), 0.0);
+    return Lobes(b.diffuse * nl, b.spec * nl);
 }
 
 fn hair_entry(k: u32, i: u32) -> vec4<f32> {
@@ -92,9 +106,8 @@ fn hair_shifted(sin_o: f32, cos_o: f32, s: f32, c: f32) -> vec2<f32> {
     return vec2<f32>(sin_o * c + cos_o * s, abs(cos_o * c - sin_o * s));
 }
 
-fn hair_azimuthal(k: u32, a: HairAngles, h: f32) -> array<vec3<f32>, 3> {
+fn hair_azimuthal(k: u32, a: HairAngles, h: f32, s: f32) -> array<vec3<f32>, 3> {
     let e0 = hair_entry(k, 0u);
-    let s = hair_entry(k, 1u).w;
     let eta = e0.w;
     let sin_t = a.sin_o / eta;
     let cos_t = sqrt(max(1e-12, 1.0 - sin_t * sin_t));
@@ -114,25 +127,27 @@ fn hair_azimuthal(k: u32, a: HairAngles, h: f32) -> array<vec3<f32>, 3> {
 
 fn hair_lobe(k: u32, t: vec3<f32>, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     let a = hair_angles(t, n, v, l);
+    let spread = lamp_spread(l, t);
+    let width = hair_entry(k, 1u) + vec4<f32>(vec3<f32>(spread.x), 0.0);
+    let turn = select(width.w, sqrt(width.w * width.w + 3.0 * spread.y / (PI * PI)), spread.y > 0.0);
     var np = array<vec3<f32>, 3>(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
     let step = PI / f32(HAIR_STEPS);
     for (var j = 0u; j < HAIR_STEPS; j++) {
         let g = -0.5 * PI + (f32(j) + 0.5) * step;
         let w = 0.5 * cos(g) * step;
-        let one = hair_azimuthal(k, a, sin(g));
+        let one = hair_azimuthal(k, a, sin(g), turn);
         np[0] += one[0] * w;
         np[1] += one[1] * w;
         np[2] += one[2] * w;
     }
-    let v3 = hair_entry(k, 1u);
     let sa = hair_entry(k, 2u);
     let ca = hair_entry(k, 3u);
     let r = hair_shifted(a.sin_o, a.cos_o, -sa.y, ca.y);
     let tt = hair_shifted(a.sin_o, a.cos_o, sa.x, ca.x);
     let trt = hair_shifted(a.sin_o, a.cos_o, sa.z, ca.z);
-    return np[0] * hair_mp(a.cos_i, r.y, a.sin_i, r.x, v3.x)
-        + np[1] * hair_mp(a.cos_i, tt.y, a.sin_i, tt.x, v3.y)
-        + np[2] * hair_mp(a.cos_i, trt.y, a.sin_i, trt.x, v3.z);
+    return np[0] * hair_mp(a.cos_i, r.y, a.sin_i, r.x, width.x)
+        + np[1] * hair_mp(a.cos_i, tt.y, a.sin_i, tt.x, width.y)
+        + np[2] * hair_mp(a.cos_i, trt.y, a.sin_i, trt.x, width.z);
 }
 
 fn hair_albedo(k: u32, t: vec3<f32>, v: vec3<f32>) -> vec3<f32> {

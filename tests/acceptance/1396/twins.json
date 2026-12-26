@@ -1,0 +1,11 @@
+{
+  "#1396.03ab72cd": ["shadow_edge_hardened", "lit_pixels_off"],
+  "#1396.8d796851": ["tone_maps_differ"],
+  "#1396.5bc65ae3": ["shadow_edge_hardened"],
+  "#1396.ae46a757": ["lit_pixels_off"],
+  "#1396.76b6f70a": ["ambient_dropped"],
+  "#1396.5b8cb81e": ["reference_denoised", "reference_stopped"],
+  "#1396.8055c80d": ["coat_share_twice"],
+  "#1396.b89ce898": ["coat_base_undimmed"],
+  "#1396.a152e8d0": ["radius_in_centimetres"]
+}

@@ -117,10 +117,10 @@ impl Hub<'_> {
     /// texels under its key and kept by key between frames.
     pub(crate) fn paint_pictures(&mut self, doc: &Value, scene: &mut Scene) -> Result<(), Unfit> {
         let record = self.record();
-        let keys: Vec<String> = scene.pictures.iter().map(|p| p.key.clone()).collect();
-        self.inset_pictures.retain(|k, _| keys.contains(k));
+        let pictures = deep_canvas_scene3d::inset::pictures(scene);
+        (self.inset_pictures).retain(|k, _| pictures.iter().any(|p| p.key == *k));
         let mut look = None;
-        for p in &scene.pictures {
+        for p in &pictures {
             if !self.inset_pictures.contains_key(&p.key) {
                 // #2450: a pictured module's item draws as the core kind its module registered, a
                 // vector's outline imported again at its picture's size.

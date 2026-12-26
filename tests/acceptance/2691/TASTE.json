@@ -2,12 +2,12 @@
   "issue": 2691,
   "criterion": "#2691.bf51397a",
   "verdict": "looks_right",
-  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
-  "when": "2026-12-18T16:12:07Z",
+  "who": "Claude (Opus 5.6), on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-24T06:42:02Z",
   "screenshots": {
     "lake-merge-base.png": "26568c3046cbfbac574ac46cc21ccaf47cfa4ff9faf1b6d2cc51329bafea6316",
-    "lake-change.png": "fe8cd32e4ee72d1f64b71f527073ac4c713f50e8ddc41b47d85791adbaf6c6db"
+    "lake-change.png": "3660ff4d2fad1be94115ee3df8385c285ad2b4773c43827a74ece92cc2223213"
   },
-  "note": "Judged with #5936's sun cascades, fitted to the casters on each axis across the light, against the merge base's picture (unchanged) and the one read on 2026-12-17 (e4982a03). Against that one 1.3% of pixels moved, half by 1 code value of 255; the rest sits on the sun's shadow edges: the keep roof's crenellation shadow loses its wobbly outline and the battlements' shadows sharpen, in the castle and its reflection alike. The reflection is still the coarser one, softer than the castle above it, with nothing misplaced. That move is the sun's shadow, not the reflection's size. Drawn on a Mac17,10.",
-  "maker": {"agent": {"model": "claude-opus-5-5", "session": "6ffdf91b-03a1-4332-b7b1-a7796cac5f89"}}
+  "note": "Judged with #6279's formula for lit plastic, against the merge base's picture (unchanged) and the one read on 2026-12-18 (fe8cd32e). Against that one 21% of pixels moved, none by more than 5 code values of 255. 549 of those 5.9 million pixels moved again, by 1 or 2, when main's newer changes came in, so this is a second reading. Side by side the castle, its reflection and the island look the same, and at 6x the island's edge, where the move is strongest, keeps its shape and color. The reflection is still the coarser one, softer than the castle above it, with nothing misplaced. The same session made the change and this reading. Drawn on a Mac17,10.",
+  "maker": {"agent": {"model": "claude-opus-5-6", "session": null}}
 }

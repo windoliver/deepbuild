@@ -211,6 +211,39 @@ fn a_brushed_metal_sends_back_as_much_of_an_even_sky_in_the_real_time_frame_as_i
 }
 
 #[test]
+fn a_film_on_a_brushed_plate_reflects_as_much_in_the_real_time_frame_as_in_a_final() {
+    let sky = json!({"kind": "sky@1", "params": {"top": [1, 1, 1, 1], "low": [1, 1, 1, 1],
+                                                 "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]}});
+    let filmed = |metal: bool, grain: u32| {
+        let (base, ior, thickness) = if metal {
+            (0.9, 1.3, 400)
+        } else {
+            (0.0, 1.45, 500)
+        };
+        let things = json!({
+            "sky": sky,
+            "skin": {"kind": "material@1", "params": {"base_color": [base, base, base, 1], "metallic": u8::from(metal), "roughness": 0.2,
+                "anisotropy": {"strength": 1, "rotation": grain}, "iridescence": {"weight": 1, "ior": ior, "thickness": thickness}}},
+            "plate": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.02]}, "at": {"rot": [0, 70, 0]}, "material": "skin"},
+        });
+        let mut doc = seen_from(6.0, 0.5, &things);
+        let items = doc["items"].as_object_mut().expect("items");
+        items.remove("sun").expect("the sun");
+        doc
+    };
+    for (metal, grain) in [(true, 0), (true, 90), (false, 0), (false, 90)] {
+        let doc = filmed(metal, grain);
+        let read = drawn("brushed-film", [(&doc, false, 0), (&doc, true, 64)]);
+        let [live, traced] = read.map(|d| d.mean());
+        let base = if metal { "metal" } else { "black plastic" };
+        assert!(
+            (live - traced).abs() < 0.02,
+            "a film on {base} brushed at {grain} degrees reflects {live:.3} of a white sky in the real-time frame and {traced:.3} in a final"
+        );
+    }
+}
+
+#[test]
 fn a_brushed_metal_under_an_area_light_reads_in_the_real_time_frame_as_in_a_final() {
     let skin = json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 1, "roughness": 0.25,
                       "anisotropy": {"strength": 0.85, "rotation": 30}});
@@ -335,6 +368,23 @@ fn a_sheet_of_glass_lets_through_and_reflects_what_a_thin_closed_pane_does_from_
 }
 
 #[test]
+fn a_wall_shows_at_its_full_light_through_frosted_glass_that_bends_none() {
+    let pane = json!({"kind": "mark.box@1", "params": {"size": [4, 4, 0.01]}, "material": "glass"});
+    let behind = |roughness: f64, part: &Value| {
+        let glass = json!({"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": roughness, "ior": 1});
+        before_a_wall(&glass, 0, part.clone())
+    };
+    let [satin, frosted, chalky] = [0.1, 0.3, 1.0].map(|roughness| behind(roughness, &pane));
+    let sheet = behind(0.3, &sheet("u", "v"));
+    let calls = [&satin, &frosted, &chalky, &sheet].map(|doc| (doc, true, 64));
+    let seen = drawn("bends-none", calls).map(|d| d.mean());
+    assert!(
+        seen.iter().all(|light| (light / 0.3 - 1.0).abs() < 0.01),
+        "a wall of 0.3 reads {seen:.4?} through panes of roughness 0.1, 0.3 and 1 and a sheet of 0.3"
+    );
+}
+
+#[test]
 fn a_solid_of_two_glasses_bends_and_absorbs_light_as_a_solid_of_one_does() {
     let glass = |ior: f64| {
         json!({"base_color": [0.5, 1, 1, 1], "transmission": 1, "roughness": 0, "ior": ior,
@@ -406,6 +456,25 @@ fn light_reaches_a_floor_once_through_glass_that_casts_a_colored_shadow_or_none(
         assert!(
             floors.iter().all(|f| (f / floors[0] - 1.0).abs() < 0.15),
             "in {light} the floor reads {floors:.3?}: bare, under clear glass and under glass that casts in color"
+        );
+    }
+}
+
+#[test]
+fn flakes_keep_their_share_of_the_light_that_passes_glass_whose_shadow_is_colored() {
+    let docs = [0.0, 0.5, 1.0].map(|weight| {
+        let mut things = pane("colored", 0.0, 1.0);
+        things["glass"]["params"]["flakes"] = json!({"weight": weight, "color": [0, 0, 0]});
+        things["chalk"] = chalk();
+        things["floor"] = json!({"kind": "mark.box@1", "params": {"size": [9, 9, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "chalk"});
+        seen_from(0.5, 0.1, &things)
+    });
+    for traced in [false, true] {
+        let calls: [_; 3] = std::array::from_fn(|k| (&docs[k], traced, 64));
+        let [bare, half, whole] = drawn("flaked-glass", calls).map(|d| d.mean());
+        assert!(
+            (half / bare - 0.5).abs() < 0.05 && whole / bare < 0.05,
+            "traced {traced}: a floor under clear glass reads {bare:.3}, {half:.3} once flakes cover half of the glass and {whole:.3} once they cover it all"
         );
     }
 }

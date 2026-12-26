@@ -3,18 +3,18 @@
   "criterion": "#6000.584f61ef",
   "verdict": "looks_right",
   "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #6000)",
-  "when": "2026-12-25T14:34:13Z",
+  "when": "2026-12-26T01:00:05Z",
   "screenshots": {
-    "held-wall.png": "4b54888d2e1c6a71c2495fb0f7c028911a8f0ab3d7cc9a8c79a42ea9c448ade4",
-    "held-roof.png": "15d0d49b66e4ec4f8951c829a5dbe961cb2b95dc953a9e23e2cd56a4152a1185",
-    "held-open.png": "d06e3b3b3793acc98862921008f31631fd31ef2c8db41efd05165025e82c0469",
-    "held-scope.png": "9f2bcf57b05ce41732dd4c3f0248248d51b584a3d846da605c7bea915bd5eb3d"
+    "held-wall.png": "6c4ce6630b7b4361d1065c278c9aa3f953312a40669d80d15c8cd38ed9bae39a",
+    "held-roof.png": "7f64e0e85030d12da6c914646387f74ca1d9891254d9d2fd004603d538ebfb72",
+    "held-open.png": "11c824f2f6dd1abb0207db4bf74a59988678dfc182c487f7d60a1273513df5b5",
+    "held-scope.png": "00ec33d4f6bdb5824b977b1e56403c199378102cf471b9247ad42aef2390ea3f"
   },
-  "note": "Judged again on Dec 25, 2026, because PR #6299 changes how a shadow is looked up (ADR 0161). The still at the wall keeps its exact bytes. In the ones under the porch, in the open and through the sight 2,959, 25 and 41 of 921,600 pixels differ from main's, 83, 19 and 23 of them by more than 4 of 255, along the edges of sunlight on the drums and on the rims of the targets. The rifle and hands keep main's exact pixels. A fresh viewer, told nothing, could not tell the two versions apart even enlarged, in an order set by a coin, and found nothing wrong under the porch or through the sight. As on main: the fence's thin far shadow breaks into dashes, a grey shadow crosses the ground beside the grip with nothing in view that throws it, and the rifle ends in a plain block. The first call, on Dec 24, also judged the 12.6 s film of 756 frames; that film was not drawn again.",
+  "note": "Judged again because PR #6281 changes how plastic and metal are shaded (#1396, #6279), on top of the shadows of PR #6299 (ADR 0161). The stills are held against the ones main's own program draws at 1d5093e427, which still have the hashes that #6299 recorded. No pixel moves by more than 1 code value of 255 at the wall, 2 under the porch, 8 in the open and 9 through the sight, and at most 1.3% of a still's pixels move by more than 2. Side by side I can't tell them apart: the rifle and hands are as whole, take the porch's shade and the sun outside, and keep their size as the camera zooms. The same session made the change and this reading. What the reading of #6299 said still holds: the fence's thin far shadow breaks into dashes, a grey shadow crosses the ground beside the grip with nothing in view that throws it, and the rifle ends in a plain block. The first call, on Dec 24, also judged the 12.6 s film of 756 frames; that film was not drawn again.",
   "maker": {
     "agent": {
       "model": "claude-opus-5-6",
-      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+      "session": null
     }
   }
 }
