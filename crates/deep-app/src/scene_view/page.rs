@@ -7,6 +7,7 @@ use deep_canvas_marks::data::geo;
 use deep_canvas_marks::look::document_theme;
 use deep_canvas_marks::modules::{clean, look_tokens};
 use deep_canvas_marks::scene::object_or_empty;
+use deep_canvas_motion::doc::{Extend, Placement};
 use deep_canvas_motion::shots::camera_in;
 use deep_marks_raster::Renderer;
 use deep_play::drawing::{changes_next, drawing_of, program_of};
@@ -37,6 +38,19 @@ fn untoured(form: &Value) -> Option<Value> {
     let mut form = form.as_object().filter(|_| writer == "tour")?.clone();
     form.remove("track");
     Some(Value::Object(form))
+}
+
+fn short_of_its_end(program: &Program) -> i64 {
+    let motion = &program.motion;
+    let end = motion
+        .transport
+        .span
+        .map(|span| motion.transport.start + span);
+    let lets_go = |p: &Placement| {
+        let last = p.start + p.active_span(motion);
+        p.after == Extend::None && p.bindings.iter().any(|b| Some(last + b.delay) == end)
+    };
+    i64::from(motion.placements.iter().any(lets_go))
 }
 
 impl Page {
@@ -96,7 +110,7 @@ impl Page {
         let mut refused = self.load(t, still);
         let stood = self
             .program()
-            .map(|program| stands(&program, (t, still), 0));
+            .map(|program| stands(&program, (t, still), short_of_its_end(&program)));
         let (at, rests) = stood.unwrap_or((t, false));
         if at != t {
             refused.extend(self.load(at, still));
@@ -152,7 +166,9 @@ impl Page {
             p.swap(0, 2);
         }
         let ends = |next: &i64| match &program {
-            Some(program) => within_the_transport(program, *next, 0) == *next,
+            Some(program) => {
+                within_the_transport(program, *next, short_of_its_end(program)) == *next
+            }
             None => true,
         };
         let next = changes_next(&self.sched, &self.session, t).filter(ends);

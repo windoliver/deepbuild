@@ -806,7 +806,7 @@ fn a_flat_page_rests_where_its_motion_ends_under_reduced_motion() {
 }
 
 #[test]
-fn a_flat_page_comes_to_rest_at_the_end_of_its_timeline_and_not_just_before_it() {
+fn a_flat_page_comes_to_rest_where_its_last_key_and_its_last_clip_leave_it() {
     let keys = |interp: &str| {
         let first = json!({"t": "0s", "value": 60, "interp": interp});
         json!({"a": first, "b": {"t": "1s", "value": 200}})
@@ -822,12 +822,12 @@ fn a_flat_page_comes_to_rest_at_the_end_of_its_timeline_and_not_just_before_it()
     clipped["placements"] =
         json!({"slide": {"clip": "slides", "slots": {"card": "card"}, "start": "0s"}});
     for reduces_motion in [false, true] {
-        for (name, page, end) in [("keyed", &keyed, 200.0), ("clipped", &clipped, 20.0)] {
+        for (name, page) in [("keyed", &keyed), ("clipped", &clipped)] {
             let mut stage = Stage::open(name, None, reduces_motion);
             stage.show("a", page);
-            stage.card_comes_to(end);
+            stage.card_comes_to(200.0);
             stage.rests(20);
-            assert_eq!(stage.cards(), [end], "{name}");
+            assert_eq!(stage.cards(), [200.0], "{name}");
         }
     }
 }
