@@ -947,7 +947,7 @@ it("a silent attempt whose processes can't be read goes on, and its row says why
 });
 
 it.each([
-  ['your answer to its permission prompt', async (a: Attempt) => { await append('permission.request', { kind: 'tool', tool: 'Bash' }, { subject: `session:${a.session}`, session: a.session }); return () => append('tool.after', { kind: 'shell', paths: [], call: 'toolu_1' }, { v: 3, session: a.session }); }],
+  ['your answer to its permission prompt', async (a: Attempt) => { await append('permission.request', { kind: 'tool', tool: 'Bash' }, { subject: `session:${a.session}`, session: a.session }); return () => append('tool.after', { kind: 'shell', paths: [], command: 'npm publish', call: 'toolu_1', outcome: 'ok' }, { v: 3, session: a.session }); }],
   ['your answer to a question it went on from', async (a: Attempt) => {
     await append('brief.drafted', { ...(JSON.parse(readFileSync(new URL('../../contracts/fixtures/brief.drafted@3/01.json', import.meta.url), 'utf8')) as { data: Obj }).data, ask: ASK }, { v: 3 });
     await append('ask.created', { ...askSources().find((row) => row.source === 'deep_ask.taste')!.fixture.ask as Obj, provisional: true, deadline: now + 1000 * MIN, key: '9'.repeat(64) }, { v: 6, session: a.session });
