@@ -1,0 +1,39 @@
+Issue #5878's acceptance suite at the base d1986341d0, 2026-12-24, vitest 5.0.5.
+
+INCONCLUSIVE as a full base run: no grant was asked for, so nothing was built from this checkout.
+
+What ran instead: the whole suite on copies of programs already built, deep-show from this base and deep-drive from near
+it, with the suite's cargo calls answered by a scratch setup file. One run: 8 files failed (8), 12 tests failed (12), 41.59 s,
+exit 1. No built deep-gpu was at hand, so an empty stand-in took its place; no test reached it.
+
+AC1 two pads            the piece is refused: logic_refused "local.seats names no control or logic item of this piece",
+                        and unknown_field at local, "not a field of the document envelope"
+AC1 planted backend     {"ok":false,"code":"bad_input"}: the base knows no planted local_pads_merged
+AC2 join, keyboard      both refused as AC1's piece
+AC3 split views         refused as AC1's piece
+AC3 match.me            its control, the level reading its seats alone, is refused as AC1's piece
+AC4 disconnect          {"ok":false,"code":"bad_input"}: the base takes no pad event with connected
+AC5 two bots            the playtest is refused before any run: deep-drive answers logic_refused for local.seats
+AC6 web                 the export's piece is refused as AC1's
+AC7 refusal             the castle in one view is refused: unknown_field at local
+AC7 reading             the castle in two views is refused: unknown_field at local
+AC8 recording           refused as AC5's playtest
+
+The same documents without the new fields, on the same programs:
+
+- The flat and the 3D piece are presented with no issue. Two pads' presses and the key write entries, all of player 1, and
+  the pointer writes its control's. Two presses within step 61 both apply on step 61.
+- The scene drawn split and shared gives one full-state hash. Both views show runner 1, because match.me is 1 in each. With
+  the camera set on runner 2, the runner and the lanterns have the colors AC3 looks for, and lantern 3 is hidden from player 1.
+- A logic item reading match.me is refused, logic_refused, ids ["level"], naming match.me.
+- The playtest with one legal bot passes, 2 runs, 18 entries each.
+- The exported piece plays 200 frames in headless Chrome from two pads. Replaying the page's entries in the app gives the
+  page's hash at steps 60, 120 and 180.
+- The castle at 1920x1080 is estimated at 1.589 ms of GPU time in one view and in two, so the base doesn't count a view.
+- A 6 s h264 export of the scene is the same file twice.
+
+AC1, AC2 and AC4 also passed on a scratch stand-in for deep-show that plays the issue's rules, and failed on two wrong ones:
+AC1 when entries apply in the order they came, AC2 when the pointer is a device apart from the keyboard.
+
+Never run: AC7's five readings, since no deep-gpu was built; the two-bot recording; AC3, AC5, AC6 and AC8 past the point where the
+base refuses the new fields.
