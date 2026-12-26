@@ -30,9 +30,12 @@ pub type Maps = ();
 
 /// #1042: the light a 3D frame's post stage draws, as the app's frames draw it: the effects'
 /// settings holding the key sun's shadow, which a scene of painted solids casts through that
-/// stage (one of materials shades it in the renderer). The other shipped effects stay off.
+/// stage (one of materials shades it in the renderer), and the particles. Others stay off.
 #[cfg(feature = "full")]
 pub type Light = deep_effects_render::frame::Settings;
+
+#[cfg(feature = "full")]
+use deep_effects_render::particles;
 
 /// What a frame draws.
 pub enum Frame {
@@ -455,11 +458,17 @@ impl Draw {
             deep_canvas_scene3d::follow::posed(&mut doc, pose);
             posed = Some((doc, None));
         }
-        let (scene, look) = match posed {
-            Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
-            None => self.evaluated(p, &shown, px)?,
+        let (scene, look, doc) = match posed {
+            Some((doc, motion)) => {
+                let (scene, look) = self.evaluate(p, &doc, px, motion)?;
+                (scene, look, std::borrow::Cow::Owned(doc))
+            }
+            None => {
+                let (scene, look) = self.evaluated(p, &shown, px)?;
+                (scene, look, std::borrow::Cow::Borrowed(&*shown))
+            }
         };
-        let (scene, light) = self.ready(p, scene, &look, maps)?;
+        let (scene, light) = self.ready(p, scene, &look, maps, &doc, px)?;
         self.laid = self.laid_views(p, &shown, px, &look, maps);
         let over = self
             .overlay(p, &shown, &scene, px)
@@ -497,7 +506,7 @@ impl Draw {
             self.swap(&mut kept);
             let evaluated = self.evaluated(p, &own, size);
             let drawn = evaluated.and_then(|(scene, look)| {
-                let (scene, light) = self.ready(p, scene, &look, maps)?;
+                let (scene, light) = self.ready(p, scene, &look, maps, &own, size)?;
                 Some((scene, look, light))
             });
             self.swap(&mut kept);
@@ -527,7 +536,13 @@ impl Draw {
         mut scene: Scene,
         look: &Look3,
         maps: &Maps,
+        doc: &serde_json::Value,
+        px: [u16; 2],
     ) -> Option<(Scene, Light)> {
+        let seconds = p.t() as f64 / crate::play::FLICKS as f64;
+        if let Some(fed) = particles::meshes(doc, &scene, seconds, Default::default()).ok()? {
+            scene = self.evaluate(p, &fed, px, None)?.0;
+        }
         self.paint_pictures(p, &mut scene)?;
         self.ready_images(&scene);
         for (map, of) in map_uses(&scene) {
@@ -537,9 +552,8 @@ impl Draw {
                 scene.texels.insert(map, t.clone());
             }
         }
-        let seconds = p.t() as f64 / crate::play::FLICKS as f64;
         let seed = deep_canvas::document::seed(p.document());
-        let all = deep_effects_render::scene::settings(
+        let mut all = deep_effects_render::scene::settings(
             &scene,
             &serde_json::Value::Null,
             look,
@@ -548,8 +562,10 @@ impl Draw {
             seed,
             deep_effects_render::scene::Seeding::Item,
         );
+        particles::frame(&mut all, doc, &scene, seconds, &mut particles::Plain).ok()?;
         let light = Light {
             shadow: all.shadow,
+            sparks: all.sparks,
             t: all.t,
             ..Light::default()
         };
