@@ -340,11 +340,22 @@ impl Physics {
     }
 
     fn reading(&self, t: i64) -> Vec<(String, i64, Given)> {
-        let bodies = self.rapier.read().bodies;
+        let state = self.rapier.read();
         let walkers = self.rapier.characters();
         let drives = self.rapier.drivetrains();
         let reads = self.reads.iter().filter_map(|(from, read)| {
-            let b = bodies.iter().find(|b| &b.id == from)?;
+            let name = format!("{}.{from}.{read}", self.id);
+            let wing = || state.wings.iter().find(|w| &w.id == from);
+            let flown = match read.as_str() {
+                "lift" => Some(wing()?.lift_newtons),
+                "drag" => Some(wing()?.drag_newtons),
+                "alpha" => Some(wing()?.alpha_deg),
+                _ => None,
+            };
+            if let Some(x) = flown {
+                return Some((name, t, Given::Number(x)));
+            }
+            let b = state.bodies.iter().find(|b| &b.id == from)?;
             let walker = || walkers.iter().find(|c| &c.id == from);
             let flag = |on: bool| Given::Number(f64::from(u8::from(on)));
             let d = || drives.iter().find(|d| &d.id == from);
@@ -359,7 +370,7 @@ impl Physics {
                 "seated" => flag(walker()?.seated.is_some()),
                 _ => Given::Number(b.linear.iter().map(|v| v * v).sum::<f64>().sqrt()),
             };
-            Some((format!("{}.{from}.{read}", self.id), t, given))
+            Some((name, t, given))
         });
         reads.collect()
     }

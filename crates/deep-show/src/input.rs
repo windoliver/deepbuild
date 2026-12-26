@@ -146,7 +146,10 @@ pub fn event(v: &Value) -> Option<Event> {
         // #542: a paste, and the input seam's test backend's input method.
         "paste" => Event::Paste(v.get("text")?.as_str()?.to_string()),
         "ime" => Event::Ime(v.get("marked")?.as_str()?.to_string()),
-        "pad" => actions::raw(v).pad.map(|_| Event::Pad)?,
+        "pad" => {
+            let raw = actions::raw(v);
+            (raw.pad.is_some() || raw.connected.is_some()).then_some(Event::Pad)?
+        }
         "motion" => actions::raw(v).motion.map(|_| Event::Motion)?,
         "device" => actions::raw(v).device.map(|_| Event::Device)?,
         "control" => Event::Control {
@@ -828,9 +831,10 @@ impl Hub<'_> {
         }
         // A renderer of its own, so the frames' renderer keeps only what they decoded.
         let record = self.record();
+        let look = self.drawn_in(&shown);
         let texts = match shown.as_object() {
             Some(d) => crate::snapshot::Renderer::new()
-                .prepare(d, 0, &self.look, &record, &self.scenario.evidence)
+                .prepare(d, 0, &look, &record, &self.scenario.evidence)
                 .map(|drawn| select::texts(&drawn.frame, &mut deep_text::Shaper::new()))
                 .unwrap_or_default(),
             None => Vec::new(),

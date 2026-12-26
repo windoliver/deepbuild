@@ -206,7 +206,7 @@ impl Feed {
                 (Some(sent), false, _) => differing(sent, &words, i.lanes),
             };
             let words = Arc::new(words);
-            i.sent = Some(Arc::clone(&words));
+            let since = i.sent.replace(Arc::clone(&words));
             let raised = i
                 .excursions
                 .iter()
@@ -216,7 +216,14 @@ impl Feed {
                 out.issues.push(issue.to_json());
             }
             out.uploads.insert(i.key.clone(), json!(ranges));
-            out.arrays.insert(i.key.clone(), OpArray { words, ranges });
+            out.arrays.insert(
+                i.key.clone(),
+                OpArray {
+                    words,
+                    ranges,
+                    since,
+                },
+            );
             i.last = Some(m);
         }
         out

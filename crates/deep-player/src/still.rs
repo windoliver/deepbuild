@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::draw::{straight_over, Draw, Frame, Maps};
 use crate::play::Played;
+use crate::worn::{look_def, of_shots};
 
 type Read<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
@@ -28,14 +29,6 @@ fn sealed() -> Result<&'static Sealed, String> {
     sealed.as_ref().map_err(Clone::clone)
 }
 
-fn look_def(doc: &Value, read: Read<'_>) -> Result<Value, String> {
-    let name = doc.pointer("/look/asset").and_then(Value::as_str);
-    let id = name.and_then(|n| n.split('@').next()).unwrap_or_default();
-    let sha = doc.pointer(&format!("/assets/{id}/sha256"));
-    let bytes = (sha.and_then(Value::as_str).and_then(read)).ok_or("asset_missing: look/asset")?;
-    serde_json::from_slice(&bytes).map_err(|_| "bad_look: look/asset".into())
-}
-
 fn looks(doc: &Value, read: Read<'_>) -> Result<(Look, Look3), String> {
     let faces: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     let bindings = doc.get("status_bindings").and_then(Value::as_object);
@@ -43,15 +36,17 @@ fn looks(doc: &Value, read: Read<'_>) -> Result<(Look, Look3), String> {
         true => look::Distance::Everywhere,
         false => look::Distance::WhereStatusShows,
     };
-    let def = look_def(doc, read);
+    let unfit = |code: &str| format!("{code}: look/asset");
+    let name = doc.pointer("/look/asset").and_then(Value::as_str);
+    let def = look_def(doc, name.unwrap_or_default(), read);
     let own = (def.as_ref().ok()).and_then(|d| look::resolve_in(d, &faces, distance).ok());
     let flat = own.unwrap_or_else(deep_canvas_marks::modules::clean);
     if !has_3d(doc) || doc.pointer("/look/asset").is_none() {
-        let deep = Look3::from_roles(flat.light.clone());
+        let deep = Look3::from_roles(flat.palette("light").into_owned());
         return Ok((flat, deep));
     }
-    let dressed = deep_canvas_scene3d::dress::dress(doc, def?, &faces, read)
-        .map_err(|code| format!("{code}: look/asset"))?;
+    let dressed = def.and_then(|def| deep_canvas_scene3d::dress::dress(doc, def, &faces, read));
+    let dressed = dressed.map_err(unfit)?;
     Ok((flat, dressed.look))
 }
 
@@ -99,6 +94,7 @@ pub fn still(
     }
     let mut draw = Draw::new(Arc::new(pictures(doc, read)));
     draw.look = Some(deep);
+    draw.shots = of_shots(doc, read)?;
     let px = size.map(|v| v.clamp(1, 8192) as u16);
     if !has_3d(played.document()) && !deep_play::popup::has_spreads(played.document()) {
         let rgba = (draw.layers(&played, px, Some(played.ground), None))
@@ -124,5 +120,16 @@ pub fn still(
         .ok_or("the GPU gives no frame back")?;
     deep_gpu::surface::swap_red_blue(&mut rgba);
     straight_over(&mut rgba, &over);
+    for view in draw.laid {
+        let mut renderer = Renderer::new(&device, Default::default());
+        let casts = view.light.shadow.is_some();
+        let mut effects = Effects::new(view.light, Default::default());
+        let post = casts.then_some(&mut effects as &mut dyn Post);
+        let mut picture = draw_offscreen(&device, &mut renderer, &view.scene, &view.look, post)
+            .ok_or("the GPU gives no frame back")?;
+        deep_gpu::surface::swap_red_blue(&mut picture);
+        let [r, g, b] = view.at.border;
+        deep_canvas_scene3d::views::lay(&view.at, &picture, &mut rgba, size, [r, g, b, 255]);
+    }
     Ok(Still { rgba, on_gpu: true })
 }

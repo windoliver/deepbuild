@@ -122,6 +122,7 @@ fn flicks(ms: f64) -> i64 {
 }
 
 fn keyed(source: &Value, key: &str) -> Vec<(String, Value)> {
+    let key = if key == " " { "Space" } else { key };
     let controls = source.get("controls").and_then(Value::as_object);
     (controls.into_iter().flatten())
         .filter_map(|(id, c)| Some((id.clone(), c.get("keys")?.get(key)?.clone())))
@@ -748,6 +749,15 @@ mod tests {
     use deep_net::Stepper;
 
     const BLOCK: &[u8] = include_bytes!("../../../packages/jobs/game/fixtures/block.glb");
+
+    #[test]
+    fn a_control_bound_to_space_hears_the_browsers_space_bar() {
+        let doc = include_str!("../../deep-show/gallery/net_02_sprint.json");
+        let doc: Value = serde_json::from_str(doc).expect("the sprint");
+        let strides = vec![("stride".to_string(), json!(1))];
+        assert_eq!(keyed(&doc, " "), strides);
+        assert_eq!(keyed(&doc, "a"), []);
+    }
 
     struct Arena {
         sealed: &'static Sealed,

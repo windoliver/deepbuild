@@ -6,8 +6,9 @@ use serde_json::Value;
 
 use crate::curve::{sample, Sampled};
 use crate::geom::{Mesh, V3};
-use crate::gltf::Imported;
+use crate::gltf::{Imported, Primitive};
 use crate::ies::Distribution;
+use crate::rounding::RoundedAs;
 use crate::scene::Assets;
 use crate::shore::Field;
 use crate::terrain::Tile;
@@ -82,8 +83,9 @@ impl Files {
         once((&self.scenes, &SCENES), key, || {
             let mut file = import()?;
             file.images.clear();
-            let meshes = file.nodes.iter().flat_map(|n| &n.primitives);
-            let bytes = meshes.map(|p| bytes_of(&p.mesh)).sum::<usize>();
+            let bytes = (file.nodes.iter_mut())
+                .map(|n| rounded_as_one_whole(&mut n.primitives))
+                .sum::<usize>();
             Ok((Arc::new(file), bytes as u64))
         })
     }
@@ -109,6 +111,21 @@ impl Files {
         let read = || read().map(|shaded| (shaded, bytes as u64)).ok_or(());
         once((&self.shaded, &SHADED), key, read).unwrap_or(false)
     }
+}
+
+fn rounded_as_one_whole(parts: &mut [Primitive]) -> usize {
+    let bytes = parts.iter().map(|p| bytes_of(&p.mesh)).sum::<usize>();
+    if parts.len() < 2 {
+        return bytes;
+    }
+    let whole = RoundedAs::one_whole(parts.iter().map(|p| p.mesh.clone()).collect());
+    let mut from = 0;
+    for part in parts {
+        let own = from..from + part.mesh.positions.len();
+        from = own.end;
+        Arc::make_mut(&mut part.mesh).rounded_as = Some(whole.within(own));
+    }
+    2 * bytes
 }
 
 fn bytes_of(mesh: &Mesh) -> usize {

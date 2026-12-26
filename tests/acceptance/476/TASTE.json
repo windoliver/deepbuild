@@ -2,14 +2,20 @@
   "issue": 476,
   "criterion": "#476.7f015b78",
   "verdict": "looks_right",
-  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #476)",
-  "when": "2026-12-23T23:03:34Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-25T01:48:55Z",
   "screenshots": {
     "floor-lamp.png": "d59e679f0f742e60f94289b4b5eb6ffefba607e67b538b334e89e5c4b63fc166",
     "tinted-floor.png": "40000885b2fd705a8392c66d9725d99a1887e824f3c405b183f2ee081a3407f8",
     "study-before.png": "bdfb87b603b7af433127b1dcfd65960bba2a4779cee9e7f2b866853d0fbd0a38",
     "study-after.png": "7db16da2b9729b180692af5189e18e379ee71ca098f138474abb87620745a21c",
-    "lamp-move.apng": "63ef99bb12d16fda0cb9d966c04a5536406c723839e81c29661821cc76dd587e"
+    "lamp-move.apng": "77da1c8812c8b07a0fc6772418cf07a7b8040c76adafd8834dd2d48a718b0f4f"
   },
-  "note": "Drawn on the reference Mac by the suite run of 2026-12-23T22:58Z, with the ray steps of ADR 0138, and judged beside the pictures judged on 2026-12-21. floor-lamp.png: the roughness 0.05 floor seen from above shows the 2.4 m lamp behind the camera as a light grey square two thirds of the frame wide, its edge softened by the lobe, on a black floor. tinted-floor.png: the red-tinted floor at 20 degrees reflects the lamp in red alone on the left, and the iridescent sphere seen in the floor sits where the mirror puts it, its film highlight red alone. study-before.png and study-after.png: the lamp in the hall lights it and throws a wedge through the door onto the study floor; in the frame the lamp moves, the study is lit and the wedge falls back into the hall; the dim rooms keep the grain of 16 unfiltered samples, fine and even where it stood in blotches: averaged over 4 by 4 pixels, the study above the wedge reads 0.8 levels rough, where it read 2.7. lamp-move.apng: the lamp carried from the hall into the study over 21 frames, the cone through the door widening as it nears the doorway and turning from the study to the hall as it passes."
+  "note": "Called again for PR #6299 for lamp-move.apng alone; the other four pictures keep their bytes. 15 of the film's 21 frames differ from the judged one, at most 854 pixels of a frame by more than 4 of 255 and none by more than 8. The judged film kept the bounced light of its first frame, which drew a flat patch in the doorway once the lamp had moved. Now every frame has its own light, as the same frame drawn alone has (#6313), and the patch is gone. I read the film frame by frame beside the judged one. A viewer without captions, though with this project's notes loaded, saw a lamp move through a gap between two rooms. It found that the edges of the light start at the wall's corners and swing right, and named the grain in the dark wedges beside the wall as a small flaw. That grain is the one of 16 unfiltered samples that the call below names. What follows is the call of December 23. It stands.\n\nDrawn on the reference Mac by the suite run of 2026-12-23T22:58Z, with the ray steps of ADR 0138, and judged beside the pictures judged on 2026-12-21. floor-lamp.png: the roughness 0.05 floor seen from above shows the 2.4 m lamp behind the camera as a light grey square two thirds of the frame wide, its edge softened by the lobe, on a black floor. tinted-floor.png: the red-tinted floor at 20 degrees reflects the lamp in red alone on the left, and the iridescent sphere seen in the floor sits where the mirror puts it, its film highlight red alone. study-before.png and study-after.png: the lamp in the hall lights it and throws a wedge through the door onto the study floor; in the frame the lamp moves, the study is lit and the wedge falls back into the hall; the dim rooms keep the grain of 16 unfiltered samples, fine and even where it stood in blotches: averaged over 4 by 4 pixels, the study above the wedge reads 0.8 levels rough, where it read 2.7. lamp-move.apng: the lamp carried from the hall into the study over 21 frames, the cone through the door widening as it nears the doorway and turning from the study to the hall as it passes.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
 }

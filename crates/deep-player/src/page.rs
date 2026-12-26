@@ -13,6 +13,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::play::{Played, FLICKS};
 
+mod pointer;
+
 fn fail(what: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&what.to_string())
 }
@@ -406,7 +408,7 @@ impl Player {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
-                let drew = gpu.show3d(&scene, &look, &light, &over, size);
+                let drew = gpu.show3d(&scene, &look, &light, &over, &draw.laid, size);
                 if self.measure.on {
                     self.measured = Some(scene);
                 } else if drew
@@ -439,44 +441,6 @@ impl Player {
             self.disclosing = None;
         }
         json!({"line": self.line}).to_string()
-    }
-
-    /// An entry of the page's own pointer or keys on control `control` at the shown time, its
-    /// value JSON: the input track gains it, and the piece plays on from it as the app's does.
-    pub fn input(&mut self, control: &str, value: &str) -> Result<(), JsValue> {
-        let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            p.enter(self.sealed, control, value, &read).map_err(fail)?;
-        }
-        Ok(())
-    }
-
-    pub fn look_control(&self) -> Option<String> {
-        let doc = self.played.as_ref()?.document();
-        let controls = doc.get("controls")?.as_object()?;
-        let look = |(_, c): &(&String, &Value)| {
-            c.get("kind") == Some(&json!("actions")) && c.get("look").is_some_and(Value::is_object)
-        };
-        controls.iter().find(look).map(|(id, _)| id.clone())
-    }
-
-    pub fn look(&mut self, dx: f64, dy: f64, raw: bool) -> Result<(), JsValue> {
-        let Some(control) = self.look_control() else {
-            return Ok(());
-        };
-        let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            self.looks += 1;
-            let t = p.step_at() * p.step;
-            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
-                "writer": "you", "serial": self.looks, "player": 1});
-            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
-        }
-        Ok(())
     }
 
     pub fn pad(&mut self, slot: u32, buttons: Vec<f64>, axes: Vec<f64>) -> Result<(), JsValue> {
@@ -1426,6 +1390,7 @@ impl Player {
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);
+            draw.shots = crate::worn::of_shots(doc, &read)?;
         }
         Ok((played, draw))
     }
@@ -1472,7 +1437,7 @@ fn look3_of(
 ) -> Result<Look3, String> {
     let three = deep_canvas_scene3d::scene::has_3d(doc);
     if !three || doc.pointer("/look/asset").is_none() {
-        return Ok(Look3::from_roles(flat.light.clone()));
+        return Ok(Look3::from_roles(flat.palette("light").into_owned()));
     }
     let unfit = |code: &str| format!("{code}: look/asset");
     let bytes = look_asset(doc)
