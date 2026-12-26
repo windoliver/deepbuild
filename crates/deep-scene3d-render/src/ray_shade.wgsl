@@ -65,7 +65,7 @@ fn traced_along(in: MeshOut, r: vec3<f32>, rough: f32, rest: vec3<f32>) -> vec3<
     if t.w > 0.5 {
         return t.rgb;
     }
-    let around = select(rest, hit_gi.rgb / max(scale, 1e-6), hit_gi.w == MET_SURFACE);
+    let around = select(rest, hit_gi.rgb, hit_gi.w == MET_SURFACE);
     return probe_radiance(in.world, r, rough, around, in.mask.w);
 }
 
