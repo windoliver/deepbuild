@@ -509,7 +509,8 @@ impl CanvasPanel {
         if !(self.target_views()).all(|v| v.view.borrow().caught_up) {
             return;
         }
-        match self.viewer.next((session.as_deref(), &on), now) {
+        let panel = &on;
+        match self.viewer.next((session.as_deref(), panel), now) {
             crate::viewer::Next::Read(call) => {
                 let reply = crate::record::call("canvas.user", call);
                 self.viewer.answered(reply.is_some());
@@ -1108,8 +1109,8 @@ impl Render for CanvasPanel {
                             quad(at, px(0.), none, s.hairline, focus, solid)
                         };
                         if let Some((rect, markers)) = &markers {
+                            crate::axes::paint(markers, *rect, bounds(*rect, area), chrome, window);
                             let panel = bounds(*rect, area);
-                            crate::axes::paint(markers, *rect, panel, chrome, window);
                             let at = in_panel(*rect, panel);
                             window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {
                                 w.paint_private(|w| {

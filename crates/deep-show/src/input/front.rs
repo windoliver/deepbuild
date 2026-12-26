@@ -99,6 +99,7 @@ impl Hub<'_> {
         let now = self.now;
         self.release_look(panel, "focus", now, None);
         self.hands_panel_left(panel, now, "focus");
+        self.pads_let_go(panel);
         let Some(mut left) = self.scopes.front.remove(panel) else {
             return;
         };

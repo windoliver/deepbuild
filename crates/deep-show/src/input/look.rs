@@ -156,7 +156,7 @@ impl Hub<'_> {
                 let wrote = self.live_with(&doc, serial, |live, _, t| {
                     live.motion(motion, t, serial as u32)
                 });
-                self.action_entries(panel, &doc, wrote, None)
+                self.action_entries(&doc, wrote, None)
             }
             Event::Down { pos, .. } if self.lock_look(panel, &doc, g, *pos, serial) => Vec::new(),
             Event::Up(_) => {
@@ -173,7 +173,7 @@ impl Hub<'_> {
                     .into_iter()
                     .filter(|w| !silent || w.value.get("lock_end").is_none());
                 self.release_look(panel, "esc", now, Some(serial));
-                self.action_entries(panel, &doc, wrote.collect(), None)
+                self.action_entries(&doc, wrote.collect(), None)
             }
             _ => return None,
         };

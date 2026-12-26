@@ -1046,15 +1046,12 @@ impl Live {
         self.pending.clear();
     }
 
-    pub fn dropped(&mut self, slot: u32, t: i64, serial: u32) -> Vec<Wrote> {
+    pub fn dropped(&mut self, slot: Option<u32>, t: i64, serial: u32) -> Vec<Wrote> {
         let mut out = self.due(t);
-        self.held
-            .retain(|held| matches!(held.by, Bound::Key(_)) || held.slot != slot);
-        out.extend(self.releases(
-            |by, of| matches!(by, Bound::Pad(_)) && of == slot,
-            t,
-            serial,
-        ));
+        let lost =
+            |by: &Bound, of: u32| matches!(by, Bound::Pad(_)) && slot.is_none_or(|slot| of == slot);
+        self.held.retain(|held| !lost(&held.by, held.slot));
+        out.extend(self.releases(lost, t, serial));
         for (c, spec) in self.specs.iter().enumerate() {
             let centred = |(t, value, serial)| Wrote {
                 t,

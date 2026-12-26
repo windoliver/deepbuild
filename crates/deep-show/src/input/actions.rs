@@ -266,7 +266,6 @@ impl Hub<'_> {
 
     pub(super) fn action_entries(
         &mut self,
-        panel: &str,
         doc: &str,
         wrote: Vec<Wrote>,
         device: Option<Device>,
@@ -278,7 +277,7 @@ impl Hub<'_> {
             let form = self.forms.get(doc);
             read |= wrote.control == SEAT
                 || form.is_some_and(|form| crate::picks::read_by_logic(form, &wrote.control));
-            if let (Some(device), Some(scope)) = (&device, self.scopes.get_mut(panel)) {
+            if let (Some(device), Some(scope)) = (&device, self.scope_of_mut(doc)) {
                 let written = (t, wrote.control.clone(), device.clone());
                 scope.actions.devices.push(written);
             }
@@ -306,12 +305,23 @@ impl Hub<'_> {
             (false, true) => {
                 self.rebake(doc, now);
                 let length = self.track_length(doc);
-                if let Some(scope) = self.scopes.get_mut(panel) {
+                if let Some(scope) = self.scope_of_mut(doc) {
                     scope.actions.baked = length;
                 }
             }
         }
         appended
+    }
+
+    pub(super) fn pads_let_go(&mut self, panel: &str) {
+        let now = self.now;
+        let Some(scope) = self.scopes.get_mut(panel) else {
+            return;
+        };
+        let doc = scope.doc.clone();
+        let players = scope.actions.players.as_mut();
+        let wrote = players.map_or_else(Vec::new, |players| players.let_go(now));
+        self.action_entries(&doc, wrote, None);
     }
 
     fn by_frames(&self, panel: &str, wrote: Vec<Wrote>) -> Vec<Wrote> {
@@ -350,10 +360,16 @@ impl Hub<'_> {
                 players.by_pad(form, slot, reading, t, by)
             }),
             (Event::Pad, _, None, Some(connected)) => {
-                self.players_with(&doc, |players, form, t| match connected {
+                let told = |players: &mut Players, form: &Value, t: i64| match connected {
                     true => players.back(form, slot, t, by),
                     false => players.gone(slot, t, by),
-                })
+                };
+                let behind: Vec<String> = self.scopes.behind().map(|s| s.doc.clone()).collect();
+                for doc in behind {
+                    let wrote = self.players_with(&doc, told);
+                    self.action_entries(&doc, wrote, None);
+                }
+                self.players_with(&doc, told)
             }
             _ => Vec::new(),
         };
@@ -367,7 +383,7 @@ impl Hub<'_> {
             true => Device::Pad(raw.family.clone()),
             false => Device::Keys,
         };
-        let appended = self.action_entries(panel, &doc, wrote, Some(device));
+        let appended = self.action_entries(&doc, wrote, Some(device));
         Some(self.taken(panel, serial, appended))
     }
 
@@ -415,7 +431,7 @@ impl Hub<'_> {
             let by = serial as u32;
             players.by_keys(form, now, by, |live, at| live.returned(at, by))
         });
-        let back = self.action_entries(panel, &doc, wrote, None);
+        let back = self.action_entries(&doc, wrote, None);
         if let Some(scope) = self.scopes.get_mut(panel) {
             scope.actions.back = back;
         }
@@ -445,7 +461,7 @@ impl Hub<'_> {
                 .and_then(|s| s.actions.players.as_mut());
             let due = players.map_or_else(Vec::new, |players| players.due(at));
             if let Some(doc) = self.panel_doc(&panel).filter(|_| !due.is_empty()) {
-                self.action_entries(&panel, &doc, due, None);
+                self.action_entries(&doc, due, None);
             }
         }
     }

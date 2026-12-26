@@ -148,7 +148,7 @@ fn as_a_still(page: &Value, t: i64, like: &RenderImage) -> Vec<u8> {
     let side = |side: i32| u16::try_from(side).expect("a side in px");
     let (wide, high) = (like.size(0).width.0, like.size(0).height.0);
     let mut pixels = renderer.raster(&drawn, [side(wide), side(high)], None);
-    pixels.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+    (pixels.as_chunks_mut::<4>().0.iter_mut()).for_each(|p| p.swap(0, 2));
     pixels
 }
 
@@ -532,7 +532,7 @@ fn a_page_in_a_drawn_look_lies_on_its_ruled_paper_under_its_hand_at_five_moments
             "at {eighths} eighths of a second it isn't the still"
         );
         assert!(
-            drawn.chunks_exact(4).all(|p| p[3] == 255),
+            drawn.as_chunks::<4>().0.iter().all(|p| p[3] == 255),
             "it has no paper"
         );
         let stroke = drawn[..drawn.len() * 2 / 5].to_vec();
@@ -716,6 +716,19 @@ fn the_page_you_pressed_in_one_session_isnt_the_one_the_next_session_asks_about(
     assert_eq!(stage.press([40.0, 120.0])["doc"], "yours");
     stage.turns_to("b");
     assert_eq!(stage.asked_about(), "b");
+}
+
+#[test]
+fn a_sessions_page_is_drawn_without_the_other_pages_on_its_panel() {
+    let mut stage = Stage::open("apart", None, false);
+    let [mut theirs, own] = [9, 30].map(|shade| stage.inked_all_over(shade));
+    theirs["doc"] = json!("a");
+    stage.present(("b", Some("b")), &[json!([theirs, own])]);
+    stage.turns_to("b");
+    stage.rests(3);
+    let pages = stage.pages();
+    let shade = |page: &Arc<RenderImage>| page.as_bytes(0).expect("its pixels")[2];
+    assert_eq!(pages.iter().map(shade).collect::<Vec<u8>>(), [30]);
 }
 
 #[test]

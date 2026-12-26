@@ -195,7 +195,7 @@ impl Players {
 
     pub fn gone(&mut self, slot: u32, t: i64, serial: u32) -> Vec<Wrote> {
         if self.local.is_none() {
-            return self.alone.dropped(slot, t, serial);
+            return self.alone.dropped(Some(slot), t, serial);
         }
         let at = step_at_or_after(t, self.step);
         let mut out = self.due(at);
@@ -205,9 +205,24 @@ impl Players {
         };
         held.tilts.clear();
         if let Some(player) = held.seat.filter(|_| held.absent.is_none()) {
-            out.extend(stamped(held.live.dropped(slot, at, serial), player));
+            out.extend(stamped(held.live.dropped(Some(slot), at, serial), player));
             out.push(seat(player, "absent", at, serial));
             held.absent = Some(at);
+        }
+        out
+    }
+
+    pub fn let_go(&mut self, t: i64) -> Vec<Wrote> {
+        if self.local.is_none() {
+            return self.alone.dropped(None, t, 0);
+        }
+        let at = step_at_or_after(t, self.step);
+        let mut out = self.due(at);
+        for held in self.hands.values_mut() {
+            held.tilts.clear();
+            if let Some(player) = held.seat {
+                out.extend(stamped(held.live.dropped(None, at, 0), player));
+            }
         }
         out
     }

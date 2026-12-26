@@ -531,6 +531,115 @@ fn a_second_page_on_the_panel_lies_on_its_own_ruled_paper_and_a_drag_takes_that_
     );
 }
 
+fn takes_a_controller() -> Value {
+    let mut page = page([800, 600], [300, 200, 200, 120], "flip");
+    page["controls"]["moves"] = json!({"kind": "actions", "class": "document", "label": "Moves",
+        "role": "application", "sticks": {"left": {}}, "contexts": {"play": ["join", "go"]},
+        "actions": {"join": {"pad": ["start"]}, "go": {"pad": ["south"], "release": true}}});
+    page
+}
+
+fn seats_two() -> Value {
+    let mut page = takes_a_controller();
+    page["local"] = json!({"players": {"min": 1, "max": 2}, "join": "join"});
+    page
+}
+
+#[test]
+fn a_controller_plays_the_page_in_front_and_each_page_keeps_its_own_seats() {
+    let mut panel = Panel::open("press-seats");
+    panel.show(DOC, seats_two());
+    panel.show(SECOND, seats_two());
+    let mut pressed = |doc: &str, slot: u32, button: &str| {
+        let [reply, _] = [1, 0].map(|value| {
+            let event = json!({"type": "pad", "slot": slot, "button": button, "value": value});
+            panel.input(Some(doc), event)
+        });
+        let entries = reply["appended"].as_array().cloned().unwrap_or_default();
+        let told = |entry: &Value| match entry["seat"]["state"].as_str() {
+            Some(state) => format!("{} {state}", entry["player"]),
+            None => format!("{} action {}", entry["player"], entry["value"]["action"]),
+        };
+        let told: Vec<String> = entries.iter().map(told).collect();
+        format!("{}: {}", reply["presented"]["doc"], told.join(", "))
+    };
+    let played = [
+        pressed(SECOND, 0, "start"),
+        pressed(SECOND, 1, "start"),
+        pressed(DOC, 1, "start"),
+        pressed(SECOND, 1, "south"),
+    ];
+    assert_eq!(
+        played,
+        [
+            format!("{SECOND:?}: 1 joined, 1 action 0"),
+            format!("{SECOND:?}: 2 joined, 2 action 0"),
+            format!("{DOC:?}: 1 joined, 1 action 0"),
+            format!("{SECOND:?}: 2 action 1"),
+        ]
+    );
+}
+
+#[test]
+fn a_page_behind_lets_go_of_the_controllers_and_knows_when_one_is_unplugged() {
+    let mut panel = Panel::open("press-behind");
+    panel.show(DOC, takes_a_controller());
+    panel.show(SECOND, seats_two());
+    let mut pad = |doc: &str, slot: u32, reading: Value| {
+        let mut event = reading;
+        (event["type"], event["slot"]) = (json!("pad"), json!(slot));
+        panel.input(Some(doc), event);
+    };
+    let tilted = || json!({"stick": "left", "value": [1, 0]});
+    let pressed = |button: &str| json!({"button": button, "value": 1});
+    pad(DOC, 1, pressed("south"));
+    pad(DOC, 1, tilted());
+    pad(SECOND, 1, pressed("start"));
+    pad(SECOND, 1, pressed("south"));
+    pad(SECOND, 1, tilted());
+    pad(DOC, 0, pressed("start"));
+    pad(DOC, 1, json!({"connected": false}));
+    let mut track = |doc: &str| {
+        let held = panel
+            .core
+            .line(json!({"call": {"call": "track", "doc": doc}}));
+        let entries = held["reply"]["track"].as_array().cloned();
+        let told = |entry: &Value| match &entry["seat"]["state"] {
+            Value::Null => entry["value"].clone(),
+            seated => seated.clone(),
+        };
+        entries
+            .expect("its track")
+            .iter()
+            .map(told)
+            .collect::<Vec<Value>>()
+    };
+    let press = |action: u32| json!({"action": action, "repeat": 0});
+    let [released, rest] = [
+        json!({"release": 1}),
+        json!({"stick": "left", "x": 0, "y": 0}),
+    ];
+    let right = json!({"stick": "left", "x": 100, "y": 0});
+    let of_one = [
+        press(1),
+        right.clone(),
+        released.clone(),
+        rest.clone(),
+        press(0),
+    ];
+    assert_eq!(track(DOC), of_one);
+    let seated = [
+        json!("joined"),
+        press(0),
+        press(1),
+        right,
+        released,
+        rest,
+        json!("absent"),
+    ];
+    assert_eq!(track(SECOND), seated);
+}
+
 #[test]
 fn a_drag_on_a_page_whose_camera_moves_goes_with_the_pointer() {
     let mut panned = page([800, 600], [380, 210, 200, 120], "flip");
