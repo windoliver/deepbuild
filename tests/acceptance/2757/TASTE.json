@@ -3,14 +3,14 @@
   "criterion": "#2757.4ff20276",
   "verdict": "looks_right",
   "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
-  "when": "2026-12-25T22:40:15Z",
+  "when": "2026-12-26T12:01:01Z",
   "screenshots": {
     "castle-flat-realtime.png": "14d80c7b376022d5225f0aa6ded96d830ec0191fa852a269d3ec4a6d93436d9d",
-    "castle-stereographic-realtime.png": "d19e70b488c22868ca618351acfe233c41393cb74fd684b2baafef3291490004",
-    "castle-equidistant-realtime.png": "34ac5fca3d85b2b228f5b94307a7961579814178f8e0f5d8396bb8dd169eba14",
+    "castle-stereographic-realtime.png": "4730908a132399990717045bd79a5f9d640aa6ef1825635287ad4ee6f173462a",
+    "castle-equidistant-realtime.png": "151a2ca8ca8aab7b23fb88c34a3a01c1cad25cd52c69d6ec5ad5fdd3e124b32f",
     "castle-flat-final.png": "1fa9aab8343cc4bc6fd80b341ecc46abe097cb72e550ff0a52b8d0a937799058",
     "castle-stereographic-final.png": "cf231f261529ddb4f0f1837716d044ffc480bcdc7eca43be7cf803c69b0ff0d2",
     "castle-equidistant-final.png": "1030db4c4b351bd0538f2f0f5e5f3b0d22a7c3aaf121efc5e966fc2ca05bcac5"
   },
-  "note": "An agent that saw no captions read all six as a low-poly castle on a floating rock at sunset with a small tower on its own island. It found the small tower squat and stretched sideways in the flat view and natural through both lenses, with straight lines bowing outward, and saw no seams, holes, doubled edges or smeared corners. It also named grain and bright specks in the finals, no clouds in the finals, a pale wedge on the rock where a cloud meets it in real time, and flat brown shade in the courtyard. Each of those is in the flat view's picture as well, so the lens doesn't bring them. The finals trace 512 samples a pixel with no denoiser."
+  "note": "An agent that saw no captions read all six as a low-poly castle on a floating rock at sunset with a small tower on its own island. It found the small tower squat and stretched sideways in the flat view and natural through both lenses, with straight lines bowing outward, and saw no seams, holes, doubled edges or smeared corners. It also named grain and bright specks in the finals, no clouds in the finals, a pale wedge on the rock where a cloud meets it in real time, and flat brown shade in the courtyard. Each of those is in the flat view's picture as well, so the lens doesn't bring them. The finals trace 512 samples a pixel with no denoiser. The lens pass then went from eight color taps to two, which changed the two real-time lens pictures and no other. The agent read the pictures from before that. I compared the new two with those, whole and at six times: no pixel moved by more than 9 of 255 steps, and I saw no new seam, doubled edge or loss of sharpness."
 }
