@@ -975,8 +975,9 @@ it('a landing the run tries again keeps the Mac awake, and a change that was jud
   rounds = [() => Promise.reject(Error('the network is down')), async () => ({ ...NOTHING, held: [{ ...prOf(mine), reason: 'FAIL: R1 FAIL' }] })];
   await pass();
   expect(awake.at(-1)).toBe(true);
+  expect(rounds).toHaveLength(1);
   await pass(31 * SECOND);
-  expect(await row(7)).toMatchObject({ why: 'FAIL: R1 FAIL' });
+  expect(rounds, 'its change was judged again').toEqual([]);
   expect(awake.at(-1)).toBe(false);
 });
 
