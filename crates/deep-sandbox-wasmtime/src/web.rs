@@ -120,8 +120,8 @@ fn types(bytes: &[u8]) -> HashMap<String, ValType> {
     out
 }
 
-fn page_words(types: &Types) -> Vec<String> {
-    let mut words: Vec<(u32, &String)> = (types.globals.keys())
+fn page_words(types: &HashMap<String, ValType>) -> Vec<String> {
+    let mut words: Vec<(u32, &String)> = (types.keys())
         .filter_map(|name| Some((name.strip_prefix(PAGES)?.parse().ok()?, name)))
         .collect();
     words.sort_unstable();
