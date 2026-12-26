@@ -167,7 +167,10 @@ impl Played {
         #[allow(unused_mut)]
         let mut steps: Vec<i64> = Vec::new();
         #[cfg(feature = "game2d")]
-        let worlds = worlds(&form, track, span, &mut steps)?;
+        let worlds = {
+            let scene = deep_physics_rapier::source::sourced(&form, read);
+            worlds(&scene, track, span, &mut steps)?
+        };
         #[cfg(feature = "game2d")]
         let Logic {
             runs: logic,

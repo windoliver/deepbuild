@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 /// Where a gauge's bytes are: in the process's heap, which the allocator's own reading already
 /// counts, or outside it (on the GPU, or mapped from the system), where it never sees them.
@@ -259,6 +259,29 @@ impl<K: Ord, V> Drop for Kept<K, V> {
     fn drop(&mut self) {
         self.gauge.sub(self.map.len() as u64, self.bytes);
     }
+}
+
+pub fn once<K: Ord + Clone, V: Clone, E>(
+    (held, gauge): (&Mutex<Option<Kept<K, V>>>, &'static Gauge),
+    key: K,
+    make: impl FnOnce() -> Result<(V, u64), E>,
+) -> Result<V, E> {
+    let hold = |made: Option<(V, u64)>| {
+        let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = held.get_or_insert_with(|| Kept::new(gauge));
+        kept.turn();
+        if let Some((value, bytes)) = made {
+            kept.insert(key.clone(), value, bytes);
+            kept.evict();
+        }
+        kept.get(&key).cloned()
+    };
+    if let Some(value) = hold(None) {
+        return Ok(value);
+    }
+    let made = make()?;
+    hold(Some(made.clone()));
+    Ok(made.0)
 }
 
 #[cfg(test)]

@@ -12,8 +12,8 @@ const NODE = process.execPath;
 export const UNWRAP = join(REPO, 'packages/jobs/unwrap');
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 export const KIND = 'unwrap';
-export const XATLAS = 'xatlas@1.0.0';
-const STUB = 'planar-unwrap@1.0.0';
+export const XATLAS = 'xatlas@1.1.0';
+const STUB = 'planar-unwrap@1.0.1';
 export const CHECK = 'unwrap.charts';
 export const PARAMS = { uv: 'uv1', texel_density: 256, resolution: 1024 };
 

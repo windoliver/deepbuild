@@ -78,7 +78,15 @@ pub struct State {
     pub bodies: Vec<BodyState>,
     /// Its soft bodies by ID (#524).
     pub soft: Vec<SoftState>,
+    pub panels: Vec<PanelState>,
     pub wings: Vec<WingState>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PanelState {
+    pub id: String,
+    pub offsets: std::sync::Arc<[[f32; 3]]>,
+    pub deepest: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -169,6 +177,7 @@ pub const PLATFORM_FIELDS: [&str; 4] = ["stands_on", "carried.x", "carried.y", "
 
 pub const SEATED_FIELDS: [&str; 1] = ["seated"];
 
+pub const KNOCKED_FIELDS: [&str; 1] = ["knocked"];
 pub const LIFTED_FIELDS: [&str; 1] = ["lift"];
 
 /// #182: one character body's own state as a step left it (Body `body@1`: character: State).
@@ -187,6 +196,7 @@ pub struct CharacterState {
     pub stands_on: Option<String>,
     pub carried: [f32; 3],
     pub seated: Option<String>,
+    pub knocked: Option<u64>,
     pub lift: f32,
 }
 
@@ -218,6 +228,7 @@ pub struct JointState {
     pub turns: i32,
     /// The steps it has spent past `breaks_at`.
     pub past: u32,
+    pub given: bool,
     /// `joint_coordinate`: a hinge's angle between its bodies plus 360° a turn, deg; a slider's
     /// travel, m; none for another kind.
     pub coordinate: Option<f64>,
