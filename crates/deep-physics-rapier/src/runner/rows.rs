@@ -38,7 +38,8 @@ pub(super) fn series(
     if named
         .iter()
         .flatten()
-        .any(|id| !all.iter().any(|a| a == id) && !w.soft.contains_key(*id) && !is_wing(w, id))
+        .filter(|id| !super::dents::is_panel(w, id) && !is_wing(w, id))
+        .any(|id| !all.iter().any(|a| a == id) && !w.soft.contains_key(*id))
     {
         return None;
     }

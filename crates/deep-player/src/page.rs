@@ -249,17 +249,18 @@ impl Player {
         // #549: the match the piece declares, on the logic items this player checked.
         #[cfg(feature = "full")]
         {
-            let piece =
-                deep_play::logic::logic_piece(self.sealed, played.document(), &track, &read, false);
+            let form = played.document();
+            let piece = deep_play::logic::logic_piece(self.sealed, form, &track, &read, false);
             let piece = piece.ok().flatten();
+            let from: (&_, &_, deep_physics_rapier::source::Assets<'_>) = (&doc, form, &read);
             match deep_net::server::item(&doc) {
                 Some(_) => {
                     self.hosted =
-                        crate::net::Hosted::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Hosted::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
                 None => {
                     self.net =
-                        crate::net::Match::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Match::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
             }
         }
@@ -1384,8 +1385,8 @@ impl Player {
     fn staged(&self, doc: &Value, track: &[Value]) -> Result<(Played, crate::draw::Draw), String> {
         let read = |sha: &str| self.files.get(sha).cloned();
         let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
-        #[allow(unused_mut)]
         let mut draw = crate::draw::Draw::new(self.store.clone());
+        draw.drawn = crate::draw::drawn_of(look_asset(doc).and_then(read), doc);
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);

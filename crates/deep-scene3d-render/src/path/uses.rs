@@ -28,6 +28,9 @@ pub(crate) struct Uses {
     pub(super) glass_color: bool,
     pub(super) pattern: bool,
     pub(super) anisotropy: bool,
+    pub(super) brushed_glass: bool,
+    pub(super) reflects_round: bool,
+    pub(super) refracts_round: bool,
     pub(super) coat_normal: bool,
     pub(super) coat_glow: bool,
     pub(super) sheet: bool,
@@ -58,8 +61,10 @@ pub(super) fn flakes_as_one_lobe(s: &Solid, m: &mut Mat) {
 impl Uses {
     pub(super) fn laid(m: &Mat) -> Self {
         let own = m.info[0] & M_HAIR == 0;
+        let anisotropy = m.film[3] != 0.0;
         Self {
-            anisotropy: m.film[3] != 0.0,
+            anisotropy,
+            brushed_glass: anisotropy && m.coat[2] > 0.0,
             flakes: own && m.hair2[0] > 0.0,
             retro: own && m.hair[3] > 0.0,
             ..Self::default()
@@ -74,7 +79,9 @@ impl Uses {
             uses.glass_color |= transmits(s, m) && !white;
             uses.pattern |= pattern;
             let laid = Self::laid(m);
-            uses.anisotropy |= laid.anisotropy || op_writes(s, &["anisotropy"]);
+            let brushed = laid.anisotropy || op_writes(s, &["anisotropy"]);
+            uses.anisotropy |= brushed;
+            uses.brushed_glass |= brushed && transmits(s, m);
             uses.flakes |= laid.flakes;
             uses.retro |= laid.retro;
             uses.coat_normal |= op_writes(s, &["coat_normal"]);
@@ -87,6 +94,7 @@ impl Uses {
         uses.anisotropy &= planted & ROUND_HIGHLIGHT == 0;
         uses.flakes &= planted & WITHOUT_FLAKES_OR_RETROREFLECTION == 0;
         uses.retro &= planted & WITHOUT_FLAKES_OR_RETROREFLECTION == 0;
+        uses.brushed_glass &= uses.anisotropy;
         uses
     }
 
@@ -97,6 +105,9 @@ impl Uses {
             "const USES_GLASS_COLOR: bool = {};\n\
              const USES_PATTERN: bool = {};\n\
              const USES_ANISOTROPY: bool = {};\n\
+             const USES_BRUSHED_GLASS: bool = {};\n\
+             const REFLECTS_ROUND: bool = {};\n\
+             const REFRACTS_ROUND: bool = {};\n\
              const USES_COAT_NORMAL: bool = {};\n\
              const USES_COAT_GLOW: bool = {};\n\
              const USES_SHEET: bool = {};\n\
@@ -109,6 +120,9 @@ impl Uses {
             self.glass_color,
             self.pattern,
             self.anisotropy,
+            self.brushed_glass,
+            self.reflects_round,
+            self.refracts_round,
             self.coat_normal,
             self.coat_glow,
             self.sheet,

@@ -1,0 +1,138 @@
+{
+  "name": "paths",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "2dac40b8f8055123e1b607d1d87cb28f0200fad9b01b61ddaa5c9331e38e14b3",
+      "writes": {
+        "targets": {
+          "type": "f64",
+          "count": 44
+        },
+        "total": {
+          "type": "f64"
+        },
+        "presser": {
+          "type": "i32"
+        },
+        "marks": {
+          "type": "i32",
+          "count": 22
+        },
+        "best": {
+          "type": "i32"
+        },
+        "shot": {
+          "type": "i32"
+        },
+        "open": {
+          "type": "i32",
+          "count": 22
+        },
+        "holder": {
+          "type": "i32",
+          "count": 1
+        },
+        "call": {
+          "type": "i32",
+          "count": 1
+        },
+        "to": {
+          "type": "i32",
+          "count": 1
+        },
+        "score": {
+          "type": "i32",
+          "count": 2
+        },
+        "moved": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+        "fb4447bd9ecf8445b119e6493dd205ab7b6c8c3b8c95eed1aa652614d31b8312"
+      ],
+      "step_rate": 10,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 2,
+  "expect": {
+    "arrays": {
+      "0": {
+        "open": [
+          -1,
+          0,
+          1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "shot": [
+          0
+        ],
+        "best": [
+          2
+        ]
+      },
+      "1": {
+        "open": [
+          -1,
+          1,
+          1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "shot": [
+          1
+        ],
+        "best": [
+          -2
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "open": "receiver"
+    }
+  },
+  "answer": "A pass along 20 m at 16 m/s is 0.94 s to the point 3 m in front of an opponent who gets there in 3 ÷ 8 + 0.25 = 0.63 s: closed, and the shot along the same line with it, so the pass of 10 m to the other teammate is best. With that opponent 0.9 m behind the passer instead, the ball outruns them on every line: both passes and the shot are open, and the shot is best. A test of distance alone reads both steps the other way round."
+}

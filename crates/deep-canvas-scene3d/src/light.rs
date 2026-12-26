@@ -19,7 +19,8 @@ use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{
-    in_view, shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS,
+    in_view, shadowed, Contact, Rays, ScreenProbes, Shadowed, Shadowing, Soft, MOST_POINTS,
+    MOST_SPOTS,
 };
 mod blackbody;
 mod frustum;
@@ -829,7 +830,6 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         v if v.is_none_or(|v| v.is_null() || *v == "base") => Some(unset),
         v => color3(v),
     };
-    let color = |k: &str| color_or(k, base);
     let unit = |v: f64, k: &'static str| (0.0..=1.0).contains(&v).then_some(v).ok_or(k);
     let scaled = |c: Vec3, w: f64| c.map(|x| x * w);
     let sheen_w = unit(at("sheen", "weight", 0.0), "sheen/weight")?;
@@ -868,10 +868,10 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         Some(v) => v.as_bool().ok_or("subsurface/thin")?,
     };
     Ok(Lobes {
-        sheen: scaled(color("sheen").ok_or("sheen/color")?, sheen_w),
+        sheen: scaled(color_or("sheen", base).ok_or("sheen/color")?, sheen_w),
         sheen_roughness: at("sheen", "roughness", 0.5).clamp(0.0, 1.0),
         sheen_weight: sheen_w,
-        sheen_color: color("sheen").ok_or("sheen/color")?,
+        sheen_color: color_or("sheen", base).ok_or("sheen/color")?,
         anisotropy,
         anisotropy_rotation: at("anisotropy", "rotation", 0.0).to_radians(),
         translucency: color_or("translucency", wrap.map_or(base, |_| [1.0; 3]))
@@ -888,7 +888,7 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         film_nm: at("iridescence", "thickness", 400.0).max(0.0),
         diffuse_roughness: unit(top("diffuse_roughness").unwrap_or(0.0), "diffuse_roughness")?,
         retroreflection: unit(top("retroreflection").unwrap_or(0.0), "retroreflection")?,
-        flakes: color("flakes").ok_or("flakes/color")?,
+        flakes: color_or("flakes", base).ok_or("flakes/color")?,
         flake_weight: flake_w,
         flake_size: at("flakes", "size", 0.001).max(1e-5),
         flake_cos_tilt: ops::cos(at("flakes", "tilt", 15.0).clamp(0.0, 90.0).to_radians()),

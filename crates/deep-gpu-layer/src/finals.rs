@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas_effects::{check, graph, module};
-use deep_canvas_scene3d::scene::{Scene, Solid};
-use deep_canvas_scene3d::{gpu, light};
+use deep_canvas_scene3d::light;
+use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::seam::Clock;
 use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Stop, Traced};
 use serde_json::{json, Map, Value};
@@ -571,14 +571,6 @@ fn part_of(id: &str) -> &str {
     id.split('#').next().unwrap_or(id)
 }
 
-fn brushed_glass(s: &Solid) -> bool {
-    let writes = |output| (s.op.as_ref()).is_some_and(|o| gpu::writes(&o.item, &[output]));
-    s.material.as_ref().is_some_and(|m| {
-        (m.lobes.transmission > 0.0 || writes("transmission"))
-            && (m.lobes.anisotropy != 0.0 || writes("anisotropy"))
-    })
-}
-
 fn discards_by_the_view(part: &str, id: &str, op: &Value) -> Result<(), Refusal> {
     let read = module::operator_of(id, op).and_then(|o| graph::read(&o).ok());
     let Some(step) = read.and_then(|o| check::discard_reads_view(&o)) else {
@@ -715,9 +707,6 @@ impl Run {
                 let parts = self.drawn_without.entry(what).or_default();
                 parts.insert(part.to_string());
             };
-            if brushed_glass(s) {
-                lists("anisotropy");
-            }
             let Some(op) = s.op.as_mut() else { continue };
             if s.cast_shadow && read.insert(op.id.clone()) {
                 discards_by_the_view(part, &op.id, &op.item)?;

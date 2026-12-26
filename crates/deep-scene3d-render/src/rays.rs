@@ -14,13 +14,14 @@ use crate::{op, pipeline, target, texture2d, Renderer};
 pub(crate) mod denoise;
 pub(crate) mod light;
 pub(crate) mod probes;
+pub(crate) mod screen;
 
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
 // wide-target: one channel holds the picked light's index plus half its visibility; a half float steps by 0.5
 // from light 512 on, so the visibility rounds to all or none, and by 1 from light 1,024 on, so it is lost
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-pub const PLANTED: [&str; 18] = [
+pub const PLANTED: [&str; 19] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -39,6 +40,7 @@ pub const PLANTED: [&str; 18] = [
     "probe_trace_key_omits_lights",
     "render_back_runs_edge_filter",
     "render_back_reads_indirect_history",
+    "render_back_reads_previous_probe_radiance",
 ];
 const SHADER: &str = concat!(include_str!("rays.wgsl"), include_str!("tree_node.wgsl"));
 const CASTS: u32 = 1;
@@ -79,6 +81,7 @@ pub struct Planted {
     pub key_omits_lights: bool,
     pub filters_render_back: bool,
     pub history_in_render_back: bool,
+    pub previous_probes: bool,
 }
 
 impl Planted {
@@ -102,6 +105,7 @@ impl Planted {
             key_omits_lights: name == PLANTED[15],
             filters_render_back: name == PLANTED[16],
             history_in_render_back: name == PLANTED[17],
+            previous_probes: name == PLANTED[18],
         }
     }
 }
@@ -207,6 +211,7 @@ static FRAMES_DRAWN: AtomicU32 = AtomicU32::new(0);
 
 pub struct Rays {
     pub on: bool,
+    pub moving: bool,
     pub receipt: Receipt,
     candidates: HashMap<u64, Candidate>,
     discarding: Vec<u64>,
@@ -243,6 +248,7 @@ impl Default for Rays {
     fn default() -> Rays {
         Rays {
             on: false,
+            moving: false,
             receipt: Receipt::default(),
             candidates: HashMap::new(),
             discarding: Vec::new(),
@@ -286,6 +292,13 @@ pub fn input_usage(device: &Device) -> wgpu::BufferUsages {
         wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_SRC
     } else {
         wgpu::BufferUsages::empty()
+    }
+}
+
+pub(crate) fn seen_by_compute(e: wgpu::BindGroupLayoutEntry) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        visibility: e.visibility | wgpu::ShaderStages::COMPUTE,
+        ..e
     }
 }
 

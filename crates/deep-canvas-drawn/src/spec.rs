@@ -1,7 +1,11 @@
 //! A look's drawn fields as read and checked, each refusal naming its field by path (Look
 //! `look@1`: light; paper; line profiles; drawn fills; Paint: noise fill).
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
+
+use crate::hand::{hands, ruled, Hand, Ruled};
 
 /// Why a drawn field is refused: a code and the field's path.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,14 +14,17 @@ pub struct Refused {
     pub path: String,
 }
 
-fn bad<T>(path: impl Into<String>) -> Result<T, Refused> {
+pub(crate) fn bad<T>(path: impl Into<String>) -> Result<T, Refused> {
     Err(Refused {
         code: "bad_look",
         path: path.into(),
     })
 }
 
-fn object<'a>(v: Option<&'a Value>, path: &str) -> Result<Option<&'a Map<String, Value>>, Refused> {
+pub(crate) fn object<'a>(
+    v: Option<&'a Value>,
+    path: &str,
+) -> Result<Option<&'a Map<String, Value>>, Refused> {
     match v {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Object(m)) => Ok(Some(m)),
@@ -35,7 +42,7 @@ fn number(m: &Map<String, Value>, name: &str, or: f64, path: &str) -> Result<f64
     }
 }
 
-fn between(
+pub(crate) fn between(
     m: &Map<String, Value>,
     name: &str,
     or: f64,
@@ -52,11 +59,20 @@ fn between(
     Ok(n)
 }
 
-fn unit(m: &Map<String, Value>, name: &str, or: f64, path: &str) -> Result<f64, Refused> {
+pub(crate) fn unit(
+    m: &Map<String, Value>,
+    name: &str,
+    or: f64,
+    path: &str,
+) -> Result<f64, Refused> {
     between(m, name, or, (0.0, 1.0), path)
 }
 
-fn text<'a>(m: &'a Map<String, Value>, name: &str, path: &str) -> Result<Option<&'a str>, Refused> {
+pub(crate) fn text<'a>(
+    m: &'a Map<String, Value>,
+    name: &str,
+    path: &str,
+) -> Result<Option<&'a str>, Refused> {
     match m.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s)),
@@ -64,7 +80,7 @@ fn text<'a>(m: &'a Map<String, Value>, name: &str, path: &str) -> Result<Option<
     }
 }
 
-fn choice<T: Copy>(
+pub(crate) fn choice<T: Copy>(
     m: &Map<String, Value>,
     name: &str,
     or: T,
@@ -108,7 +124,11 @@ pub fn is_status_role(role: &str) -> bool {
     STATES.contains(&role.strip_prefix("status.").unwrap_or(role))
 }
 
-fn role(m: &Map<String, Value>, name: &str, path: &str) -> Result<Option<String>, Refused> {
+pub(crate) fn role(
+    m: &Map<String, Value>,
+    name: &str,
+    path: &str,
+) -> Result<Option<String>, Refused> {
     let Some(r) = text(m, name, path)? else {
         return Ok(None);
     };
@@ -632,6 +652,8 @@ pub fn check(look: &Map<String, Value>) -> Result<(), Refused> {
 fn check_in(look: &Map<String, Value>, unguarded: bool) -> Result<(), Refused> {
     light(look)?;
     paper(look)?;
+    ruled(look)?;
+    hands(look)?;
     for name in look
         .get("lines")
         .and_then(Value::as_object)
@@ -1138,6 +1160,8 @@ pub struct Look {
     pub light: Option<Light>,
     pub paper: Option<Paper>,
     pub strokes: Option<Strokes>,
+    pub ruled: Option<Ruled>,
+    pub hands: BTreeMap<String, Hand>,
     /// Planted (#1857): its line profiles are read by the parser that admits a break of 0.
     pub unguarded: bool,
 }
@@ -1156,6 +1180,8 @@ impl Look {
             light: light(def)?,
             paper: paper(def)?,
             strokes: strokes(def)?,
+            ruled: ruled(def)?,
+            hands: hands(def)?,
             unguarded,
         })
     }

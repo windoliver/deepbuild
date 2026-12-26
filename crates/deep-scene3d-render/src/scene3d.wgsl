@@ -116,8 +116,7 @@ struct Light {
     // A spot's cos outer and cos inner; z: 1 + its local shadow, 0 for none; w: its receiver
     // set's bit (f32 bits), 0 for every part (#446).
     cone: vec4<f32>,
-    // An area's half axes across its face, a point's or a spot's own unit axes; right.w: 1 for a
-    // disk (#446).
+    // An area's half axes across its face, a point's or a spot's unit axes; right.w: 1 for a disk.
     right: vec4<f32>,
     up: vec4<f32>,
 };
@@ -1266,7 +1265,8 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
             t = t - n * dot(n, t);
         }
         t = normalize(t + vec3<f32>(1e-9, 0.0, 0.0));
-        let b = cross(n, t) * select(1.0, -1.0, in.tangent.w < 0.0);
+        let from_behind = dot(n, in.normal) < 0.0;
+        let b = cross(n, t) * select(1.0, -1.0, (in.tangent.w < 0.0) != from_behind);
         // A negative strength stretches across the tangent instead.
         let r = select(x1.y + select(0.0, 0.5 * PI, x1.x < 0.0), 0.0, hair_on(s.k));
         s.t = normalize(t * cos(r) + b * sin(r));

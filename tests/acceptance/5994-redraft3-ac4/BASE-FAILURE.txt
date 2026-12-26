@@ -1,0 +1,17 @@
+How this folder's test fails at the base, 0f880034dde5799cedc673ab1dfee9606e8ee294.
+
+The vitest run itself was not run: building the debug deep-gpu needs a build grant this job did not have.
+
+What was run instead: the base's own deep-gpu, a release build, was given the document ac4-taste.test.ts writes
+(livingScene in scene.ts, with standingPerson's and carBody's files) and the call it makes: view3d, 1280 x 540, 30 fps,
+120 frames, every frame's final target, the brake on kart at step 136.
+
+It exited 0 and refused the call. Its code is "physics_refused", its reason "worlds/lab", and it gives one issue for each
+hinged bone (forearm_l, forearm_r, shin_l, foot_l, shin_r, foot_r), word for word but for the bone's name:
+
+{"code":"physics.missing_field","path":"ragdolls/doll/map/forearm_l","what":"ragdoll doll's bone forearm_l has no swing and twist limit, in its map or its profile; a ragdoll's joint is never given a default"}
+
+It stops there and does not reach the walker's `knock`, which it also has no field for: 5994-redraft2-ac4/BASE-FAILURE.txt
+holds that refusal.
+
+So the test stops at "the check run draws the knock", before any picture is written and before the taste call.

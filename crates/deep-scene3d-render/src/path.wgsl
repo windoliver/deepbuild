@@ -1054,7 +1054,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_c
                 let tt = normalize(g.tangent - ns * dot(g.tangent, ns));
                 frame = mat3x3<f32>(tt, cross(ns, tt), ns);
             } else if brushed(b) {
-                frame = brush_frame(row, hit, g, ns, m);
+                frame = brush_frame(row, hit, g, ns, m, !entering);
             }
             var wo = to_local(frame, wo_world);
             if !b.fiber {

@@ -1,0 +1,56 @@
+Base commit 0f03ae920f68d5e3a0c2de2ceb5d355d9043df9e, Mac17,10, macOS build 26B8119, December 22, 2026.
+
+The suite under vitest: not run, INCONCLUSIVE.
+
+$ node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/6291 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+What did run, in plain Node: this folder's own documents, draw() and checks, each as its test calls them, on a deep-gpu
+built from this commit with the test seam. Each twin's line is its first draw's answer.
+
+FAIL AC1: the post over the pond: 270 failures, the first of them:
+    pixel (168, 14) on the post's outline over still water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0249)
+    pixel (169, 14) on the post's outline over still water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0249)
+FAIL AC1 twin: deep-gpu run --planted water_reads_resolved_bed exits 0: {"ok":false,"code":"bad_input"}: expected 2 to be +0 // Object.is equality
+FAIL AC2: the bed in the pond: 343 failures, the first of them:
+    pixel (228, 74) on the bed's edge under still water holds (0.1456, 0.2192, 0.2043), not between (0.0088, 0.0439, 0.1172) and (0.0620, 0.1555, 0.1320), the water's colors over the bed and beside it
+    pixel (229, 77) on the bed's edge under still water holds (0.1464, 0.2202, 0.2047), not between (0.0088, 0.0439, 0.1172) and (0.0623, 0.1560, 0.1320), the water's colors over the bed and beside it
+FAIL AC2 twin: deep-gpu run --planted water_reads_resolved_bed exits 0: {"ok":false,"code":"bad_input"}: expected 2 to be +0 // Object.is equality
+  still water, four samples: a pond 1% clearer parts 144 of 144 tiles
+  still water, one sample: a pond 1% clearer parts 144 of 144 tiles
+  waves, four samples: a pond 1% clearer parts 126 of 126 tiles
+  waves, one sample: a pond 1% clearer parts 126 of 126 tiles
+PASS AC3
+FAIL AC4: the post in the pond: 86 failures, the first of them:
+    pixel (112, 88) on the post's waterline has luminance 0.1123, brighter than the post (0.1056), its reflection (0.0681) and the water beside it (0.0797)
+    pixel (113, 89) on the post's waterline has luminance 0.1124, brighter than the post (0.1056), its reflection (0.0684) and the water beside it (0.0787)
+
+Every failing pixel is counted below, by water; one test draws both.
+
+AC1 still: 135 pixels fail, the first three:
+  pixel (168, 14) on the post's outline over still water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0249)
+  pixel (169, 14) on the post's outline over still water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0249)
+  pixel (170, 14) on the post's outline over still water has luminance 0.2073, brighter than the post (0.1042) and the water beside it (0.0249)
+  range of the failing pixels (luminance, or red for the bed): 0.1837 to 0.2927
+AC1 waves: 135 pixels fail, the first three:
+  pixel (168, 14) on the post's outline over waves water has luminance 0.1838, brighter than the post (0.1042) and the water beside it (0.0250)
+  pixel (169, 14) on the post's outline over waves water has luminance 0.1837, brighter than the post (0.1042) and the water beside it (0.0250)
+  pixel (170, 14) on the post's outline over waves water has luminance 0.2073, brighter than the post (0.1042) and the water beside it (0.0250)
+  range of the failing pixels (luminance, or red for the bed): 0.1837 to 0.2927
+AC2 still: 170 pixels fail, the first three:
+  pixel (228, 74) on the bed's edge under still water holds (0.1456, 0.2192, 0.2043), not between (0.0088, 0.0439, 0.1172) and (0.0620, 0.1555, 0.1320), the water's colors over the bed and beside it
+  pixel (229, 77) on the bed's edge under still water holds (0.1464, 0.2202, 0.2047), not between (0.0088, 0.0439, 0.1172) and (0.0623, 0.1560, 0.1320), the water's colors over the bed and beside it
+  pixel (230, 79) on the bed's edge under still water holds (0.1467, 0.2208, 0.2050), not between (0.0088, 0.0439, 0.1171) and (0.0624, 0.1564, 0.1320), the water's colors over the bed and beside it
+  range of the failing pixels (luminance, or red for the bed): 0.1456 to 0.355
+AC2 waves: 173 pixels fail, the first three:
+  pixel (226, 75) on the bed's edge under waves water holds (0.1459, 0.2197, 0.2047), not between (0.0088, 0.0439, 0.1148) and (0.0685, 0.1694, 0.1322), the water's colors over the bed and beside it
+  pixel (227, 75) on the bed's edge under waves water holds (0.1464, 0.2202, 0.2050), not between (0.0088, 0.0439, 0.1148) and (0.0685, 0.1694, 0.1322), the water's colors over the bed and beside it
+  pixel (228, 78) on the bed's edge under waves water holds (0.1478, 0.2222, 0.2058), not between (0.0088, 0.0439, 0.1147) and (0.0685, 0.1696, 0.1323), the water's colors over the bed and beside it
+  range of the failing pixels (luminance, or red for the bed): 0.1459 to 0.3748
+AC4: 86 pixels fail, the first three:
+  pixel (112, 88) on the post's waterline has luminance 0.1123, brighter than the post (0.1056), its reflection (0.0681) and the water beside it (0.0797)
+  pixel (113, 89) on the post's waterline has luminance 0.1124, brighter than the post (0.1056), its reflection (0.0684) and the water beside it (0.0787)
+  pixel (114, 90) on the post's waterline has luminance 0.1124, brighter than the post (0.1056), its reflection (0.0688) and the water beside it (0.0779)
+  range of the failing pixels (luminance, or red for the bed): 0.0996 to 0.1345
