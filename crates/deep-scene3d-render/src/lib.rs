@@ -159,7 +159,7 @@ pub use crate::op::{
     SCENE_FRAGMENT_STORAGE_BUFFERS,
 };
 pub use crate::pass_set::PassSet;
-use crate::passes::{geometry_pass, glass_pass, per_pixel_pass, resolve_ids};
+use crate::passes::{geometry_pass, glass_pass, per_pixel_pass, resolve_ids, resolve_samples};
 pub use crate::planted::Planted;
 pub use crate::readouts::{lay_over, readouts_as_labels};
 use crate::records::{
@@ -3387,9 +3387,8 @@ impl Renderer {
             Some(d) => {
                 let planted = self.planted.dof;
                 let exposure = scene.exposure.unwrap_or(look.exposure);
-                let internal = self.shown_internal();
+                let (internal, camera) = (self.shown_internal(), self.shown_camera(scene).clone());
                 let origin = self.rect.map_or([0, 0], |r| r.at);
-                let camera = self.shown_camera(scene).clone();
                 self.doffer
                     .get_or_insert_with(|| Box::new(dof::Dofer::new(device)))
                     .prepare(device, d, &camera, internal, exposure, planted, origin);
@@ -4259,25 +4258,16 @@ impl Renderer {
         };
         let unjittered = self.history || self.bends();
         let post = if unjittered { post } else { frame };
-        let (shown_size, shown_internal) = (self.shown_size(), self.shown_internal());
+        let [[wide, high], [w, h]] =
+            [self.shown_size(), self.shown_internal()].map(|px| px.map(|n| n as f32));
         let display = FrameUniform {
-            viewport: [
-                shown_size[0] as f32,
-                shown_size[1] as f32,
-                cam.scale as f32,
-                perspective,
-            ],
+            viewport: [wide, high, cam.scale as f32, perspective],
             // After frame history's resolve, lines test the display-size depth it writes.
             px: [1.0, 2.0, if self.history { 0.0 } else { k as f32 }, forward],
             ..post
         };
         let inside = FrameUniform {
-            viewport: [
-                shown_internal[0] as f32,
-                shown_internal[1] as f32,
-                frame.viewport[2],
-                perspective,
-            ],
+            viewport: [w, h, frame.viewport[2], perspective],
             px: [1.0, 2.0, 1.0, forward],
             ..post
         };
@@ -6096,6 +6086,7 @@ impl Renderer {
                     crop,
                 )
             });
+            resolve_samples(encoder, &drawn, clear_depth, &profiler);
             if let Some((append, _, info, pipeline, fallback, binds, draws)) = &resolve {
                 per_pixel_pass(encoder, [&linear, &ids, &depth], append, binds, draws);
                 timed(
@@ -7008,6 +6999,7 @@ impl Renderer {
             timestamps,
             None,
         );
+        resolve_samples(encoder, &t.drawn, self.clear_depth(), &None);
         if let Some(core) = self.core_draws() {
             core.record(encoder);
         }
