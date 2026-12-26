@@ -273,5 +273,61 @@ path = "../../tests/acceptance/5367-redraft-5364b/unchanged.rs"
 name = "acceptance_5408_redraft_5364b_unchanged"
 path = "../../tests/acceptance/5408-redraft-5364b/unchanged.rs"
 
+[[test]]
+name = "acceptance_5771_chains"
+path = "../../tests/acceptance/5771/chains.rs"
+
+[[test]]
+name = "acceptance_5771_unchanged"
+path = "../../tests/acceptance/5771/unchanged.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5771_live_record"
+path = "../../tests/acceptance/2662-redraft-5771/live_record.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5771_goldens"
+path = "../../tests/acceptance/2662-redraft-5771/goldens.rs"
+
+[[test]]
+name = "acceptance_5335_redraft_5771c_unchanged"
+path = "../../tests/acceptance/5335-redraft-5771c/unchanged.rs"
+
+[[test]]
+name = "acceptance_5365_redraft_5771_unchanged"
+path = "../../tests/acceptance/5365-redraft-5771/unchanged.rs"
+
+[[test]]
+name = "acceptance_5367_redraft_5771c_unchanged"
+path = "../../tests/acceptance/5367-redraft-5771c/unchanged.rs"
+
+[[test]]
+name = "acceptance_5408_redraft_5771c_unchanged"
+path = "../../tests/acceptance/5408-redraft-5771c/unchanged.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5771b_live"
+path = "../../tests/acceptance/2662-redraft-5771b/live.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5771b_golden"
+path = "../../tests/acceptance/2662-redraft-5771b/golden.rs"
+
+[[test]]
+name = "acceptance_5335_redraft_5771d_unchanged"
+path = "../../tests/acceptance/5335-redraft-5771d/unchanged.rs"
+
+[[test]]
+name = "acceptance_5365_redraft_5771b_unchanged"
+path = "../../tests/acceptance/5365-redraft-5771b/unchanged.rs"
+
+[[test]]
+name = "acceptance_5367_redraft_5771d_unchanged"
+path = "../../tests/acceptance/5367-redraft-5771d/unchanged.rs"
+
+[[test]]
+name = "acceptance_5408_redraft_5771d_unchanged"
+path = "../../tests/acceptance/5408-redraft-5771d/unchanged.rs"
+
 [target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
 sha2 = { version = "0.10", features = ["asm"] }

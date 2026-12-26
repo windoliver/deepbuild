@@ -1,0 +1,49 @@
+Run r5771b on the Spark (Linux aarch64, 20 cores, tests on the test grant's cores 4-15), Dec 21, 2026, at the base
+65b502d6c358588256fb923f37ceb31e716e579b. Loads are the 1-, 5- and 15-minute load (/proc/loadavg); other builds and
+test runs shared the machine. Nothing here is timed, so the load moves no reading.
+
+The base lacks the [[test]] entries (README: Wiring). For these runs untracked one-line files in
+crates/deep-logic/tests/ (r5771b_<name>.rs, each `#[path = ...] mod <file>;`) brought in this job's files; they were
+deleted afterwards, and the worktree's target/ was removed.
+
+Build: node scripts/throttle.mjs build --stall 720 -- cargo test --locked -j 1 -p deep-logic --test <the six> --no-run
+(CARGO_BUILD_JOBS=1, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, RUSTC_WRAPPER= empty, CPUs 0-3, a systemd user
+unit capped at 24G). 14:11:24Z (load 16.73 18.76 18.84) to 15:11:26Z (load 21.07 21.07 20.02), exit 0, cargo's own
+step 29m 15s after the wait for its grant. No warning.
+
+1. DEEP_5771B_RECORD=1 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test r5771b_2662_live -- --nocapture
+   and the same with --test r5771b_2662_golden, 15:11:26Z and 15:11:27Z (load 21.07 21.07 20.02). Each BLOCKED, as it
+   must be with no recording yet, after it printed its recording:
+
+    BLOCKED: #2662.671c059c: the base's recording ~/…/tests/acceptance/2662-redraft-5771b/live-bake.json reads: No such file or directory (os error 2)
+    BLOCKED: #2662.7a6f9cf9: the base's recording ~/…/tests/acceptance/2662-redraft-5771b/golden.json reads: No such file or directory (os error 2)
+
+   live-bake.json and golden.json are those RECORDING lines' objects with "commit":
+   "65b502d6c358588256fb923f37ceb31e716e579b" added: the bake's 1,000 steps, 4,322 fuel each, and the golden's 600
+   step hashes (recorded on linux-aarch64).
+
+2. node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test r5771b_2662_live, then --test r5771b_2662_golden
+   15:11:36Z (load 20.98 21.05 20.03). Both PASS at the base, as they must be: the live view with no reader stepped
+   1,000 times and built 0 record values, and its bake matched; the golden matched step for step and verified PASS.
+
+    test live::criterion_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_of_those_steps_writes_the_record_the_base_writes ... ok
+    test golden::criterion_7a6f9cf9_a_golden_of_a_program_with_loads_and_stores_recorded_at_the_base_matches_step_for_step_and_verifies_pass ... ok
+
+Twin loads-one-unit: its line laid after rewrite_as's signature in a temporary edit of
+crates/deep-canvas-sandbox/src/rewrite.rs (twins/loads-one-unit/lines.json; restored afterwards with git checkout),
+rebuilt the same way, 15:11:40Z to 15:35:17Z (load 20.98 21.05 20.03 to 18.83 16.59 16.98), cargo's own step 3m 32s,
+no warning.
+
+3. The same two runs at 15:35:17Z and 15:35:18Z (load 18.83 16.59 16.98). Both FAIL, as they must:
+
+    #2662.671c059c (recorded at "65b502d6c358588256fb923f37ceb31e716e579b"):
+      the bake key: the base {"mover":"4d1f29c1…"}, now {"mover":"089631da…"}
+      1000 of 1000 steps differ, first step 0: the base [step, hash, fuel] [0, "ee408f69042d4ef9", 4322], now [0, "ee408f69042d4ef9", 2906]; …
+      the bake's record without its readings hashes … at the base, … now
+
+    #2662.7a6f9cf9 (recorded at "65b502d6c358588256fb923f37ceb31e716e579b"):
+      bake_key: the base {"mover":"eeae6680…"}, now {"mover":"24119a59…"}
+      golden_verify of the base's golden reads {"ok":true,"verdict":"FAIL","machines":"same","first_step":null,"report":null,"keys_match":false}
+
+   The step hashes hold the item's state alone, so they match under the twin; the bake key (the rewritten program)
+   and each step's fuel do not. The live count stays 0 under the twin, as the README says.

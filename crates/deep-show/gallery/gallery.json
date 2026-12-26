@@ -102,7 +102,7 @@
     },
     {
       "file": "paint-stamp.json",
-      "hash": "1d9a3a5ba4ef9fb4bca4b20614b5492a155103e526632497ba2d25b6936327e4",
+      "hash": "5be3763a92a960affd026777997338a47d5e30ee3f15aa82c0b643ce68561429",
       "title": "Logic: a paint stamp that claims its cells in rings",
       "steps": 120,
       "words": [

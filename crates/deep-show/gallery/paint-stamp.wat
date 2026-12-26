@@ -29,6 +29,8 @@
   (global $r (mut i32) (i32.const 0))
   (global $dy (mut i32) (i32.const 0))
   (global $right (mut i32) (i32.const 0))
+  ;; The cells claimed so far, kept here as well as at 37,888 so a claim reads no memory.
+  (global $claimed (mut i32) (i32.const 0))
   (func (export "init") (param i64))
   ;; The largest r with r * r <= n, by bisection: a root in a 96-cell grid is under 64.
   (func $isqrt (param $n i32) (result i32) (local $lo i32) (local $hi i32) (local $mid i32)
@@ -45,7 +47,8 @@
   (func $claim (param $x i32) (param $y i32) (local $n i32)
     (if (i32.and (i32.lt_u (local.get $x) (i32.const 96)) (i32.lt_u (local.get $y) (i32.const 96)))
       (then
-        (local.set $n (i32.add (i32.load (i32.const 37888)) (i32.const 1)))
+        (local.set $n (i32.add (global.get $claimed) (i32.const 1)))
+        (global.set $claimed (local.get $n))
         (i32.store (i32.const 37888) (local.get $n))
         (i32.store (i32.add (i32.const 1024) (i32.shl (i32.add (i32.mul (local.get $y) (i32.const 96)) (local.get $x)) (i32.const 2))) (local.get $n)))))
   (func (export "step") (param $k i64) (local $i i32) (local $n i32) (local $v i32) (local $left i32) (local $rem i32) (local $dx i32)

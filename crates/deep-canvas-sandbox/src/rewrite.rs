@@ -84,6 +84,7 @@ pub struct Faults {
     pub integer_add_two_units: bool,
     pub popcnt_ctz_one_unit: bool,
     pub vector_float_two_units: bool,
+    pub loads_one_unit: bool,
 }
 
 /// The exported global names a logic item's program gains (#531): each mutable global of the
@@ -750,6 +751,9 @@ fn store(op: &Operator<'_>) -> Option<(u64, u32, ValType)> {
 
 fn units(op: &Operator<'_>, faults: Faults) -> u32 {
     use Operator::*;
+    if let Some(units) = load_units(op) {
+        return if faults.loads_one_unit { 1 } else { units };
+    }
     if faults.integer_divide_as_float
         && matches!(
             op,
@@ -901,17 +905,37 @@ fn vector_units(op: &Operator<'_>) -> u32 {
         | I64x2ExtMulLowI32x4U
         | I64x2ExtMulHighI32x4U => 3,
         V128Const { .. } => 1,
-        _ if classify(op).1.starts_with("visit_v128_load")
-            || classify(op).1.starts_with("visit_v128_store") =>
-        {
-            1
-        }
+        _ if classify(op).1.starts_with("visit_v128_store") => 1,
         _ => 2,
     }
 }
 
 const FLOAT_UNITS: [u32; 4] = [7, 8, 14, 18];
 const INTEGER_UNITS: [u32; 6] = [3, 8, 14, 7, 17, 3];
+
+fn load_units(op: &Operator<'_>) -> Option<u32> {
+    use Operator::*;
+    Some(match op {
+        V128Load8Lane { .. } => 14,
+        V128Load8Splat { .. }
+        | V128Load16Splat { .. }
+        | V128Load32Splat { .. }
+        | V128Load64Splat { .. }
+        | V128Load16Lane { .. }
+        | V128Load32Lane { .. }
+        | V128Load64Lane { .. } => 10,
+        V128Load32Zero { .. } | V128Load64Zero { .. } => 9,
+        V128Load8x8S { .. }
+        | V128Load8x8U { .. }
+        | V128Load16x4S { .. }
+        | V128Load16x4U { .. }
+        | V128Load32x2S { .. }
+        | V128Load32x2U { .. } => 8,
+        V128Load { .. } => 6,
+        _ if classify(op).1.contains("_load") => 5,
+        _ => return None,
+    })
+}
 
 fn integer_class(op: &Operator<'_>) -> Option<usize> {
     use Operator::*;

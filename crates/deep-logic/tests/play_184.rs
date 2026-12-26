@@ -306,7 +306,7 @@ fn twins_stick_trap_and_pass_the_ceiling() {
         Plants::default(),
     );
     assert_eq!(r["ceilings"]["maze"], 3_807_106);
-    assert_eq!(r["fuel"]["maze"][0], 9_000_026, "{}", r["fuel"]);
+    assert_eq!(r["fuel"]["maze"][0], 9_000_030, "{}", r["fuel"]);
 }
 
 #[test]

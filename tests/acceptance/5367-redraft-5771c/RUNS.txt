@@ -1,0 +1,19 @@
+Run r5771c on the Spark (Linux), 2026-12-21, in this job's worktree at the base a956785ca14fd8b3b11385f73b20a0a7e81abeff
+(claude/issue-5771-loads). The base lacks the [[test]] entries, so three untracked one-line files in crates/deep-logic/tests/
+include!-d this job's three unchanged.rs files for the run and were deleted afterwards. One build of the three tests
+(cargo test --locked -j 1 -p deep-logic --no-run, under a build grant), 16:17:14Z to 16:36:07Z UTC, 1-minute load 22.82 at
+its start and 11.37 at its end; it compiled with no warning. Logs ~/runs/r5771c/out.
+
+Criterion #5367.3f970547, test acceptance_5367_redraft_5771c_unchanged:
+
+1. Recording run, 16:36:07Z, load 11.37 at its request (the test grant came near 16:51Z, load 4.88):
+   DEEP_5771C_RECORD=1 cargo test --test acceptance_5367_redraft_5771c_unchanged -- --nocapture
+   The test printed its RECORDING line for 300 seeded programs and then read BLOCKED, as it must with no base.json
+   ("BLOCKED: #5367.3f970547: the recording ... base.json reads: No such file or directory"). That line became base.json, with
+   the commit field naming the base.
+2. Run at the base against base.json, near 16:51Z, load 4.88 to 5.21: PASS, 1 passed, 0 failed.
+3. Twin loads-one-unit (twins/loads-one-unit/lines.json laid by sed after rewrite_as's signature, rebuilt 16:51:12Z to
+   16:53:51Z at load 5.21 to 9.36 with no warning, then rewrite.rs restored by git checkout), run at 16:53Z, load 9.36:
+   FAIL at the test's own assertion: 300 of 300 seeded programs differ from the recording. The 10 the failure prints
+   each differ in both rewritten hashes and both fuels, provider and logic item (seed 0 of the 5335 suite: provider
+   fuel 7191 recorded, 7167 under the twin).
