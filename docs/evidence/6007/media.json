@@ -1,15 +1,39 @@
 [
   {
+    "name": "calls.gif",
+    "bytes": 1848652,
+    "sha256": "491ea9cbe9766026dcf50e512cef65513aa3163b940e2910a50d5be2762ab644",
+    "commit": "9dce21a4c37503820949b548d944fdfc89f0d942"
+  },
+  {
+    "name": "goal-after.png",
+    "bytes": 85529,
+    "sha256": "4edbff513f91d810167b2893a494e1d6eac3c99a0c2efe7e3dc8c3d2b86dfaca",
+    "commit": "9dce21a4c37503820949b548d944fdfc89f0d942"
+  },
+  {
     "name": "goal-before.png",
     "bytes": 85533,
     "sha256": "febce537ff633aab0c2d7d4e21e1896475b46a379360124b41d0bf57184a246b",
     "commit": "cda3435aa1fa7a2bfd7b2557af9c6f5de53e1fef"
   },
   {
+    "name": "match.mp4",
+    "bytes": 10807149,
+    "sha256": "5325c38097d4b310a441a50e7fffbda41a269029c068fc7f74c311def1612ca1",
+    "commit": "9dce21a4c37503820949b548d944fdfc89f0d942"
+  },
+  {
     "name": "match.png",
     "bytes": 93517,
     "sha256": "042b871e5b35bc4915f6f4b543d5b6860f4bcfa4e6d20ba0a7d9d39da369dd02",
     "commit": "cda3435aa1fa7a2bfd7b2557af9c6f5de53e1fef"
+  },
+  {
+    "name": "offside-after.png",
+    "bytes": 102800,
+    "sha256": "26d68cdde5f3335d538497ac504c774cbc3f638bc4c7946d7b5951b8cda61a28",
+    "commit": "9dce21a4c37503820949b548d944fdfc89f0d942"
   },
   {
     "name": "offside-before.png",

@@ -412,15 +412,16 @@ mod tests {
         let pictures = Pictures::new(&BTreeMap::new(), (look.light, look.light_type), false);
         let drawn = |t: i64, text: Value| {
             let doc = serde_json::json!({"format": 1, "profile": "scene", "size": [320, 180],
+                "layers": {"main": {"writer": "agent-a", "order": "a0"}},
                 "data": {"copy": {"en": {"calls": {"0": "In play", "1": "Goal!"}}}},
                 "arrays": {"match.shown": {"type": "i32", "count": 1, "every": tenth, "linear": false, "steps": [
                     {"step": 0, "changed": [[0, 1]], "values": [[0, [0]]]},
                     {"step": 3, "changed": [[0, 1]], "values": [[0, [1]]]}]}},
                 "items": {
-                    "board": {"id": "board", "kind": "frame@1", "order": "a0", "params": {"box": [0, 0, 120, 30]}},
-                    "call": {"id": "call", "kind": "text@1", "order": "a1", "parent": "board",
+                    "board": {"id": "board", "kind": "frame@1", "layer": "main", "order": "a0", "params": {"box": [0, 0, 120, 30]}},
+                    "call": {"id": "call", "kind": "text@1", "layer": "main", "order": "a1", "parent": "board",
                         "params": {"text": text, "font": "body", "size": 20, "box": {"w": 120, "h": 30}}},
-                    "over": {"id": "over", "kind": "overlay.frame@1", "order": "a2",
+                    "over": {"id": "over", "kind": "overlay.frame@1", "layer": "main", "order": "a2",
                         "params": {"frame": "board", "anchor": "n"}}}});
             let over = deep_canvas_scene3d::scene::Overlay {
                 id: "over".into(),
