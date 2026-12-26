@@ -71,9 +71,6 @@ pub(super) fn resolve_pipelines(
     (resolve, accumulate, color)
 }
 
-/// The geometry pass into `drawn`'s multisampled targets, then the pass resolving their object
-/// IDs and depth (#1173); `timestamps` time the first, since Metal fails a pass's timestamps split
-/// over two passes.
 /// The geometry pass's object IDs and depth resolved into the targets everything after it reads
 /// (#1173); #166's water runs it again once its parts are in.
 pub(super) fn resolve_ids(
@@ -204,27 +201,41 @@ pub(super) fn geometry_pass<'a>(
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..6, 0..*count);
         }
-        drop(pass);
+    });
+}
+
+pub(super) fn resolve_samples(
+    encoder: &mut wgpu::CommandEncoder,
+    drawn: &Drawn,
+    clear_depth: f64,
+    profiler: &Option<Profiler>,
+) {
+    deep_gpu::alloc::outside(|| {
         if let (Some((pipeline, bind)), Some(linear)) = (&drawn.color_resolve, &drawn.color.1) {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(RESOLVE_PASS),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: linear,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: crate::rect::cleared(drawn.at),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
+            timed(profiler, GEOMETRY_PASS, encoder, |encoder, timestamps| {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some(RESOLVE_PASS),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: linear,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: crate::rect::cleared(drawn.at),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    timestamp_writes: timestamps,
+                    ..Default::default()
+                });
+                crate::rect::place(&mut pass, drawn.at);
+                pass.uses(pipeline);
+                pass.set_bind_group(0, bind, &[]);
+                pass.draw(0..3, 0..1);
             });
-            crate::rect::place(&mut pass, drawn.at);
-            pass.uses(pipeline);
-            pass.set_bind_group(0, bind, &[]);
-            pass.draw(0..3, 0..1);
         }
-        resolve_ids(encoder, drawn, clear_depth, None, None);
+        timed(profiler, GEOMETRY_PASS, encoder, |encoder, timestamps| {
+            resolve_ids(encoder, drawn, clear_depth, None, timestamps)
+        });
         if let Some((pipeline, bind, previous, drew)) = &drawn.accumulates {
             let linear = drawn.color.1.as_ref().unwrap_or(&drawn.color.0);
             if drew.swap(true, Ordering::SeqCst) {

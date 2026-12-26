@@ -1,5 +1,6 @@
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("scene_lens.wgsl"),
     include_str!("op_outputs.wgsl"),
     include_str!("pattern.wgsl"),
     include_str!("thin_film.wgsl"),
@@ -45,5 +46,10 @@ const RAY_SHADE: &str = include_str!("ray_shade.wgsl");
 const NO_RAY_SHADE: &str = include_str!("no_ray_shade.wgsl");
 
 pub(crate) fn scene_source(rays: bool) -> String {
-    [SHADER, if rays { RAY_SHADE } else { NO_RAY_SHADE }].concat()
+    [
+        SHADER,
+        deep_canvas::lens::WGSL,
+        if rays { RAY_SHADE } else { NO_RAY_SHADE },
+    ]
+    .concat()
 }

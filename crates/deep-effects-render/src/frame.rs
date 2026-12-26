@@ -18,12 +18,12 @@ use deep_scene3d_render::{timed, Post, PostFrame};
 use crate::compile::{compile_with, Compiled};
 pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
 use crate::reference::{target, texture, upload, Camera};
-use crate::runner::{stage_key, Frame, Groups, Runner, Window, LINEAR};
+use crate::runner::{lens_of, stage_key, with_lens, Frame, Groups, Runner, Window, LINEAR};
 use crate::slot::{regroup, Bind, Slot};
 use crate::uniforms::Of;
 
 mod audit;
-pub use audit::{pass_ms, profiler};
+pub use audit::{pass_ms, profiler, timings};
 use deep_canvas_effects::graph::Tex;
 use deep_canvas_effects::interp::Image;
 use deep_gpu::degradations::Pipelined as _;
@@ -189,6 +189,7 @@ impl Effects {
             linear: LINEAR,
             used: 0,
             crop: None,
+            lens: [0.0, 1.0],
             window: None,
             bound: Vec::new(),
             passes: 0,
@@ -411,7 +412,7 @@ impl Effects {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(SPARKS),
-            source: wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(with_lens(include_str!("particles.wgsl"))),
         });
         let additive = wgpu::BlendState {
             color: wgpu::BlendComponent {
@@ -616,7 +617,7 @@ impl Effects {
                 ],
                 None => [0.0; 5],
             })
-            .chain([keys.len() as f32, 0.0, 0.0])
+            .chain([keys.len() as f32, camera.lens[0], 0.0])
             .chain(stops.iter().map(|st| st.0 as f32))
             .chain(
                 stops
@@ -624,7 +625,8 @@ impl Effects {
                     .flat_map(|st| [st.1[0] as f32, st.1[1] as f32, st.1[2] as f32, 0.0]),
             )
             .chain((0..12).map(|k| keys.get(k).map_or(1.0, |x| x.0) as f32))
-            .chain((0..12).map(|k| keys.get(k).map_or(0.0, |x| x.1) as f32));
+            .chain((0..12).map(|k| keys.get(k).map_or(0.0, |x| x.1) as f32))
+            .chain([camera.lens[1], camera.lens[2], 0.0, 0.0]);
         for v in floats {
             uni.extend_from_slice(&v.to_le_bytes());
         }
@@ -985,6 +987,10 @@ impl Post for Effects {
         self.settings.shadow.is_some()
     }
 
+    fn through(&mut self, lens: [f32; 2]) {
+        self.lens = lens;
+    }
+
     fn written(&self, pass: &str) -> Option<wgpu::Texture> {
         let wrote = self.wrote.iter().rev().find(|(p, _)| *p == pass);
         wrote.map(|(_, texture)| texture.clone())
@@ -1003,6 +1009,7 @@ impl Post for Effects {
             near: frame.near,
             t: s.t,
             seed: 0,
+            lens: lens_of(self.lens, size),
         };
         let mut jobs: Vec<(String, Job)> = Vec::new();
         let mut cur = frame.linear.clone();
@@ -1334,31 +1341,6 @@ impl Post for Effects {
     }
 }
 
-/// A frame's GPU time from its profiler results: the span from the first pass's start to the
-/// last's end, and each frame pass's share, the time it extended the frame by (passes overlap on
-/// a tiled GPU, so a pass's own interval would count time another pass already counted).
-pub fn timings(results: &[wgpu_profiler::GpuTimerQueryResult]) -> (f64, BTreeMap<String, f64>) {
-    let mut spans: Vec<(&str, f64, f64)> = results
-        .iter()
-        .filter_map(|r| r.time.as_ref().map(|t| (r.label.as_str(), t.start, t.end)))
-        .collect();
-    spans.sort_by(|a, b| a.2.total_cmp(&b.2));
-    let mut per = BTreeMap::new();
-    let (Some(first), Some(last)) = (
-        spans.iter().map(|s| s.1).reduce(f64::min),
-        spans.last().map(|s| s.2),
-    ) else {
-        return (0.0, per);
-    };
-    let mut reached = first;
-    for (label, start, end) in &spans {
-        let own = (end - start.max(reached)).max(0.0);
-        *per.entry(label.to_string()).or_insert(0.0) += own * 1e3;
-        reached = reached.max(*end);
-    }
-    ((last - first) * 1e3, per)
-}
-
 /// The effects as scene3d's [`Post`] while the driver updates their settings between frames.
 pub struct Shared(pub Arc<std::sync::Mutex<Effects>>);
 
@@ -1471,6 +1453,13 @@ impl Post for Shared {
 
     fn shadows(&self) -> bool {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).shadows()
+    }
+
+    fn through(&mut self, lens: [f32; 2]) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .through(lens);
     }
 
     fn written(&self, pass: &str) -> Option<wgpu::Texture> {

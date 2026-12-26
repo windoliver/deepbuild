@@ -17,11 +17,13 @@ use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::held_items::Planted as Held;
+use deep_scene3d_render::lens_resample;
 use deep_scene3d_render::status::{self, SharedStage, Stage};
 use deep_scene3d_render::surface::{Surface, Upscale};
 use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler};
 use serde_json::{json, Value};
 
+use crate::plants::{lens_planted, previous_pose};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
@@ -103,14 +105,10 @@ const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
 
 pub use deep_scene3d_render::status::lock;
 
-pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
-    [19, 24, 25]
-        .map(|i| Some(Planted::Named(PLANTED[i])))
-        .contains(&p)
-}
-
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
+    let lens = lens_planted(p);
     Planted3 {
+        lens,
         forward_z: p == Some(Planted::ForwardZ),
         hdr: match p {
             Some(Planted::ClipsAtOne) => 1,
@@ -214,6 +212,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         dof: deep_scene3d_render::dof::Planted {
             linear_coc: p == Some(Planted::CocLinearInDistance),
             reads_shared_before_write: p == Some(Planted::DofReadsSharedBeforeWrite),
+            along_axis: lens == lens_resample::Planted::DofAlongAxis,
         },
         local_tone: deep_scene3d_render::local_tone::Planted {
             edge_blind: p == Some(Planted::LocalBaseIgnoresEdges),

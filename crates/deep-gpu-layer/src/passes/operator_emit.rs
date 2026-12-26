@@ -85,6 +85,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
         near: 0.1,
         t: 0.0,
         seed: 0,
+        lens: [0.0; 3],
     };
     let images = BTreeMap::from([("src".to_string(), two_tone())]);
     let ran = reference::pass(

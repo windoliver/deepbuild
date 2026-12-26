@@ -1201,10 +1201,10 @@ impl Live {
                 return;
             }
         }
-        // Frame history on the grid of the frames the view shows, one a call frame (#173).
         if let Some(v) = ses.view.as_mut() {
             let past = self.plants.history_past;
-            let _ = v.hold_history(&self.args.look, rev.fit.history, self.args.fps as u32, past);
+            let window = deep_canvas_scene3d::mapped_lens::history(&rev.doc, rev.fit.history);
+            let _ = v.hold_history(&self.args.look, window, self.args.fps as u32, past);
         }
         #[cfg(feature = "test-meter")]
         if let Some(v) = ses.view.as_mut() {

@@ -1,0 +1,16 @@
+Both tests fail at the base commit 6097de64ea6e5cf18cfd39d83bca6c30e470320a, macOS 27.2, December 25, 2026.
+
+The suite's files ran unchanged in a scratch copy of this folder, where a stand-in for scripts/lease handed over a deep-gpu
+built from the base commit with the test seam. This suite's own build through scripts/lease was not run.
+
+ FAIL  bloom.test.ts > AC3 #2757.2c8609a6 a point light 45° off the axis of a 96° stereographic lens blooms into a disk
+       whose two axes agree within 2%, centred where the light draws
+AssertionError: the frame with bloom was drawn, not refused: {"code":"out_of_range","reason":"items/cam/params/fov"}:
+expected 'out_of_range' to be undefined
+
+ FAIL  bloom.test.ts > AC3 #2757.2c8609a6 a planted pass order that blooms the flat view before the resample draws the disk
+       1.41 times as long across its spoke as along it and fails, naming the bloom pass
+AssertionError: deep-gpu run --planted lens_blooms_flat_view exits 0: {"ok":false,"code":"bad_input"}: expected 2 to be +0
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)

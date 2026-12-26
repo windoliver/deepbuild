@@ -120,9 +120,6 @@ impl Renderer {
         self.lut = Lut::new(&device.device, transform);
         self.post_bind = None;
         self.toned_bind = None;
-        if let Some(t) = &self.targets {
-            let bind = self.output_bind(&device.device, &t.linear_view);
-            self.targets.as_mut().expect("checked above").output_bind = bind;
-        }
+        self.rebind_output(device);
     }
 }

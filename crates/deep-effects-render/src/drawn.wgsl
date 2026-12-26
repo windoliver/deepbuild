@@ -589,7 +589,8 @@ const U_PER_METER: f32 = 300.0;
 
 fn world_at(px: vec2<f32>, depth: f32) -> vec3<f32> {
     let ndc = vec2<f32>(px.x / u.size.x * 2.0 - 1.0, 1.0 - px.y / u.size.y * 2.0);
-    let w = v.inv * vec4<f32>(ndc, depth, 1.0);
+    let half_view = bitcast<vec2<f32>>(v.ids.zw);
+    let w = v.inv * lens_unclip(vec4<f32>(ndc, depth, 1.0), half_view, f32(v.ids.y));
     return w.xyz / w.w;
 }
 

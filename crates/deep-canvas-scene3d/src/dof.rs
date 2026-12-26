@@ -5,7 +5,7 @@
 //! by an earlier frame, so seeking equals playing.
 
 use deep_canvas::camera::Vec3;
-use deep_canvas::ops::{atan, cos, deg, rad, sin};
+use deep_canvas::ops::{cos, deg, rad, sin};
 use serde_json::Value;
 
 use crate::lens::{self, Optics};
@@ -187,7 +187,7 @@ pub fn resolve(
     let path = |k: &str| format!("items/{}/params/dof/{k}", spec.id);
     let depth = |handle: &str, k: &str| -> Result<f64, Refused> {
         let p = point(handle).ok_or_else(|| bad("ref_unresolved", path(k)))?;
-        Ok(camera.to_view(p)[2])
+        Ok(camera.focus_distance(p))
     };
     let s = match (focus, &spec.focus) {
         (Some(f), _) => f,
@@ -199,10 +199,11 @@ pub fn resolve(
     }
     let orthographic = spec.orthographic.unwrap_or(!camera.perspective);
     // The focal length, from the lens or from the field of view on the default sensor.
-    let fov = deg(2.0 * atan(camera.size[0].max(camera.size[1]) / 2.0 / camera.scale));
+    let half = camera.size[0].max(camera.size[1]) / 2.0 / camera.scale;
+    let fov = deg(2.0 * camera.mapping.angle(half));
     let f_mm = optics
         .focal_length
-        .unwrap_or_else(|| lens::implied_focal_length(fov, optics.sensor));
+        .unwrap_or_else(|| lens::implied_focal_length(fov, optics.sensor, camera.mapping));
     let f = f_mm / 1000.0;
     // Sensor m per px, then the CoC on the sensor, f² |d − s| ÷ (N d (s − f)), over it.
     let pitch = optics.mm_per_px(camera.size) / 1000.0;
@@ -271,7 +272,7 @@ pub(crate) fn pulled(
         match k {
             FocusKey::At(m) => Ok(*m),
             FocusKey::Item(h) => point(h)
-                .map(|p| camera.to_view(p)[2])
+                .map(|p| camera.focus_distance(p))
                 .ok_or_else(|| bad("ref_unresolved", path.clone())),
         }
     };

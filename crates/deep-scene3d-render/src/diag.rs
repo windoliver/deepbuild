@@ -785,7 +785,10 @@ fn draw(
         .diag
         .get_or_insert_with(|| Box::new(Pipes::new(d, untested)));
     let size = scene.size;
-    let cam = &chosen.camera;
+    let cam = &deep_canvas_scene3d::scene::Camera {
+        mapping: Default::default(),
+        ..chosen.camera.clone()
+    };
     let rows = cam.clip(Depth::Reversed);
     let mut clip = [[0f32; 4]; 4];
     for (r, row) in rows.iter().enumerate() {

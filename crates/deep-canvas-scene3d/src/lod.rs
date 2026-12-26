@@ -272,6 +272,7 @@ pub fn nearest_px_per_m(camera: &Camera, model: &Affine3, bounds: [V3; 2]) -> f6
     if !camera.perspective {
         return camera.scale;
     }
+    let camera = &camera.flat();
     let depth = nearest_depth(camera, model, bounds);
     let [w, h] = camera.size;
     let [cx, cy] = camera.centre;

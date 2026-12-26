@@ -3,7 +3,8 @@
 //! reads the same aperture: a circle of confusion c = f² × |d − s| ÷ (N × d × (s − f)) on the
 //! sensor (dof.rs). Nothing here keeps a frame's history.
 
-use deep_canvas::ops::{atan, deg, log2, rad, tan};
+use deep_canvas::lens::{sets_focal_length, Mapping};
+use deep_canvas::ops::{deg, log2, rad};
 use serde_json::{Map, Value};
 
 use crate::scene::Refused;
@@ -30,6 +31,7 @@ pub struct Optics {
     pub fit: Fit,
     /// `lens.shift`, fractions of the sensor's width and height.
     pub shift: [f64; 2],
+    pub mapping: Mapping,
     pub f_stop: f64,
     /// 0 for a round aperture, else its sides.
     pub blades: u32,
@@ -52,6 +54,7 @@ impl Default for Optics {
             sensor: [36.0, 24.0],
             fit: Fit::Wider,
             shift: [0.0, 0.0],
+            mapping: Mapping::Rectilinear,
             f_stop: 5.6,
             blades: 0,
             shutter_angle: 180.0,
@@ -87,15 +90,23 @@ pub fn read(params: &Map<String, Value>, path: &str, fov_given: bool) -> Result<
     let mut o = Optics::default();
     if let Some(lens) = params.get("lens").filter(|v| !v.is_null()) {
         let lens = lens.as_object().ok_or_else(|| bad(at("lens")))?;
-        if fov_given {
+        let mapping = lens.get("mapping").filter(|v| !v.is_null());
+        if let Some(m) = mapping {
+            o.mapping =
+                (m.as_str().and_then(Mapping::named)).ok_or_else(|| bad(at("lens/mapping")))?;
+        }
+        let measured = sets_focal_length(params.get("lens"));
+        if measured && fov_given {
             return Err(bad(at("fov")));
         }
-        let f = lens
-            .get("focal_length")
-            .and_then(Value::as_f64)
-            .filter(|x| x.is_finite() && *x > 0.0)
-            .ok_or_else(|| bad(at("lens/focal_length")))?;
-        o.focal_length = Some(f);
+        if measured || mapping.is_none() {
+            let f = lens
+                .get("focal_length")
+                .and_then(Value::as_f64)
+                .filter(|x| x.is_finite() && *x > 0.0)
+                .ok_or_else(|| bad(at("lens/focal_length")))?;
+            o.focal_length = Some(f);
+        }
         if let Some(s) = lens.get("sensor").filter(|v| !v.is_null()) {
             let pair = s
                 .as_array()
@@ -167,7 +178,7 @@ impl Optics {
         let f = self.focal_length?;
         let (mm, px) = self.spans(frame);
         let wider = frame[0].max(frame[1]);
-        Some(deg(2.0 * atan(mm / (2.0 * f) * wider / px)))
+        Some(deg(2.0 * self.mapping.angle(mm / (2.0 * f) * wider / px)))
     }
 
     /// Sensor mm per frame px.
@@ -202,6 +213,6 @@ impl Optics {
 
 /// The focal length in mm a camera without a lens implies: the default sensor's wider side
 /// across a field of view of `fov` degrees on the frame's wider side.
-pub fn implied_focal_length(fov: f64, sensor: [f64; 2]) -> f64 {
-    sensor[0].max(sensor[1]) / (2.0 * tan(rad(fov) / 2.0))
+pub fn implied_focal_length(fov: f64, sensor: [f64; 2], mapping: Mapping) -> f64 {
+    sensor[0].max(sensor[1]) / (2.0 * mapping.radius(rad(fov) / 2.0))
 }

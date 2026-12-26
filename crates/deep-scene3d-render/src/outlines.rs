@@ -448,9 +448,9 @@ impl Renderer {
 
     pub fn outline_draw(&self, early: bool) -> Option<OutlineDraw> {
         let o = &self.outlines;
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         let binds = o.binds.as_ref()?;
-        let upscaled = self.internal() != self.size && self.upscale.is_some();
+        let upscaled = self.shown_internal() != self.shown_size() && self.upscale.is_some();
         let below = upscaled || self.history;
         let p = self.planted;
         let strokes_early =
@@ -502,7 +502,7 @@ impl Renderer {
         if self.planted.labels_before_upscale {
             return None;
         }
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         let binds = self.outlines.binds.as_ref()?;
         let sets: Vec<(wgpu::Buffer, u32)> = self
             .order

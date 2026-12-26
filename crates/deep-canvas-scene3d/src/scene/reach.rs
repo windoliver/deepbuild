@@ -3,7 +3,8 @@ use std::sync::Arc;
 use deep_canvas::camera::{Offsets, Vec3};
 use serde_json::{Map, Value};
 
-use super::{apply, lensed, near_far, num, posed, Camera, Refused};
+use super::{apply, near_far, num, posed, Camera, Refused};
+use crate::mapped_lens::lensed;
 use crate::volume::Volume;
 
 pub(crate) type Placed = ([[f64; 4]; 3], Arc<crate::geom::Mesh>);

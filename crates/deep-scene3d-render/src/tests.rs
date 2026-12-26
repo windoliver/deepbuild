@@ -814,6 +814,7 @@ fn camera(eye: [f64; 3]) -> deep_canvas_scene3d::scene::Camera {
         roll: [1.0, 0.0],
         near: 0.01,
         far: 0.0,
+        mapping: Default::default(),
         leaves_out: None,
     }
 }

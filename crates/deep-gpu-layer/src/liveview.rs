@@ -19,7 +19,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::history::Plan;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::module::{GEOMETRY_PASS, LENS_RESAMPLE_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Depth, Labels, Refused};
 use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row, Times};
 use deep_effects_render::runner::Frame;
@@ -1297,12 +1297,14 @@ impl View {
         let planned = (!self.ops.ops.is_empty()).then(|| {
             // Column-major, as the operators' frame holds it.
             let flat: [f64; 16] = std::array::from_fn(|i| clip[i % 4][i / 4]);
+            let lens = [scene.camera.mapping as u8 as f32, scene.camera.scale as f32];
             let frame = Frame {
                 clip: flat.map(|x| x as f32),
                 inverse_clip: deep_effects_render::reference::inverse(&flat).map(|x| x as f32),
                 eye: [0.0; 4],
                 t: (t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64) as f32,
                 seed: 0,
+                lens: deep_effects_render::runner::lens_of(lens, scene.size),
                 window: None,
             };
             let roles: BTreeMap<String, [f64; 3]> = look
@@ -1349,6 +1351,11 @@ impl View {
                 .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
             timer.end(a);
             timer.end(b);
+        }
+        if self.renderer.bends() {
+            let i = timer.start(LENS_RESAMPLE_PASS, session);
+            self.renderer.record_lens(encoder, timer.writes(i));
+            timer.end(i);
         }
         #[cfg(feature = "test-meter")]
         self.test.record(

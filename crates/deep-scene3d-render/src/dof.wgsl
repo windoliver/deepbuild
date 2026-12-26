@@ -26,6 +26,7 @@ struct Params {
     // blades (0 round), the planted flags, the exposure scale, the tiles across
     bokeh: vec4<f32>,
     origin: vec4<i32>,
+    lens: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -48,6 +49,14 @@ fn view_depth(d: f32) -> f32 {
         return 1e30;
     }
     return params.cam.x / d;
+}
+
+fn along_ray(p: vec2<i32>) -> f32 {
+    if params.lens.y < 0.5 {
+        return 1.0;
+    }
+    let bent = (vec2<f32>(p) + 0.5 - params.size.xy * 0.5) / params.lens.x;
+    return length(vec3<f32>(lens_straight(bent, params.lens.y), 1.0));
 }
 
 fn band_blur(p: vec2<f32>) -> f32 {
@@ -154,7 +163,7 @@ fn prepare(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var j = -1; j <= 1; j++) {
         for (var i = -1; i <= 1; i++) {
             let q = clamp(p + vec2<i32>(i, j), vec2<i32>(0), vec2<i32>(size) - 1);
-            z = min(z, view_depth(textureLoad(depth, q + params.origin.xy, 0)));
+            z = min(z, view_depth(textureLoad(depth, q + params.origin.xy, 0)) * along_ray(q));
         }
     }
     let c = coc_at(z, vec2<f32>(id.xy) + 0.5);

@@ -16,6 +16,7 @@ use crate::hits::{self, Hits, Store};
 use crate::Renderer;
 
 mod lamps;
+mod lens;
 mod media;
 mod probe;
 mod sky;
@@ -56,7 +57,9 @@ const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u64 = 1 << 34;
-const SOURCES: [&str; 25] = [
+const SOURCES: [&str; 27] = [
+    deep_canvas::lens::WGSL,
+    include_str!("path_lens.wgsl"),
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
@@ -715,12 +718,13 @@ impl Renderer {
         } else {
             Shown::lit()
         };
+        let [aperture, focus] = self.thin_lens(scene);
         let params = Params {
             inv: std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32)),
             view: std::array::from_fn(|c| std::array::from_fn(|k| camera[c * 4 + k] as f32)),
             eye: v4(cam.eye, cam.near),
-            forward: v4(cam.forward, 0.0),
-            right: v4(cam.right, 0.0),
+            forward: v4(cam.forward, aperture),
+            right: v4(cam.right, focus),
             up: v4(cam.up, f64::from(u8::from(cam.perspective))),
             size: [0; 4],
             seed: [
@@ -761,7 +765,7 @@ impl Renderer {
                 .stop
                 .map_or([0.0, 0.0, 0.0, 1.0], |s| [s.noise, 0.0, 0.0, 2.0]),
             ground: self.ground.map(|v| v as f32),
-            tile: [asked.tile[0], asked.tile[1], 0, 0],
+            tile: [asked.tile[0], asked.tile[1], 0, self.mapped_paths()],
             shown_top: shown.fields[0],
             shown_low: shown.fields[1],
             shown_moon: shown.fields[2],

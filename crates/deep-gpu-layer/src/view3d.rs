@@ -265,7 +265,7 @@ pub(crate) fn play(
     let mut settled_on: Option<(Scene, i64)> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
-    let mut hist = match args.export || noop {
+    let mut hist = match args.export || noop || deep_canvas_scene3d::mapped_lens::bends(&args.doc) {
         true => None,
         false => history::Run::of(&args.look, args.history.cap, args.fps, app.planted)?,
     };
@@ -1023,7 +1023,7 @@ pub(crate) fn play(
                 _ => [false, false],
             };
             let keeping = sub.is_some() && keeps.contains(&true);
-            let anchored = scene.overlays.clone();
+            let anchored = pixels::anchored(app.planted, &scene);
             if let (Some(s), true) = (sub.as_ref(), keeping) {
                 let main = s.main_at(size);
                 let bare = Fills {

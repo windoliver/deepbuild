@@ -13,7 +13,7 @@ use std::ops::Index;
 use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
-use deep_canvas::kinds::with_defaults;
+use deep_canvas::lens::Mapping;
 use deep_canvas::ops::{cos, rad, sin, sqrt};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State, TRANSFORM};
@@ -420,6 +420,7 @@ pub struct Camera {
     pub near: f64,
     /// An orthographic view's far distance, from the bounds; perspective views have none.
     pub far: f64,
+    pub mapping: Mapping,
     pub leaves_out: Option<Arc<BTreeSet<String>>>,
 }
 
@@ -452,7 +453,9 @@ impl Camera {
     pub fn unproject(&self, sx: f64, sy: f64, vz: f64) -> Vec3 {
         let [c, sn] = self.roll;
         let (dx, dy) = (sx - self.centre[0], sy - self.centre[1]);
-        let (x, y) = (dx * c + dy * sn, -dx * sn + dy * c);
+        let [x, y] = self
+            .mapping
+            .flat([dx * c + dy * sn, -dx * sn + dy * c], self.scale);
         let s = if self.perspective {
             self.scale / vz
         } else {
@@ -477,7 +480,7 @@ impl Camera {
         } else {
             self.scale
         };
-        let (x, y) = (vx * s, -vy * s);
+        let [x, y] = self.mapping.bent([vx * s, -vy * s], self.scale);
         let [c, sn] = self.roll;
         Some([
             self.centre[0] + x * c - y * sn,
@@ -1015,43 +1018,13 @@ pub(crate) fn has(params: &Map<String, Value>, field: &str) -> bool {
     params.get(field).is_some_and(|v| !v.is_null())
 }
 
-/// The camera's spec from its params at t on a frame of `size`, its defaults filled, with the
-/// field of view and the shift its lens gives (#468; Camera `camera@1`: lens).
-pub(crate) fn lensed(
-    params: &Map<String, Value>,
-    size: [f64; 2],
-    path: &str,
-) -> Result<Spec, Refused> {
-    let optics = crate::lens::read(params, path, has(params, "fov"))?;
-    let mut filled = with_defaults("camera@1", params);
-    if let Some(fov) = optics.fov(size) {
-        filled.insert("fov".into(), fov.into());
-    }
-    if optics.shift != [0.0, 0.0] {
-        let lens = optics.frame_shift(size);
-        let own = filled
-            .get("shift")
-            .and_then(Value::as_array)
-            .map(|a| [num(a.first()).unwrap_or(0.0), num(a.get(1)).unwrap_or(0.0)])
-            .unwrap_or([0.0; 2]);
-        filled.insert(
-            "shift".into(),
-            serde_json::json!([own[0] + lens[0], own[1] + lens[1]]),
-        );
-    }
-    Spec::read(&filled, path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })
-}
-
 /// The camera `spec` and `rig` pose under `offsets` on a frame of `size` px, before its near
 /// and far.
 pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -> Camera {
     let pose = spec.pose(rig, offsets);
     let perspective = !pose.flat && pose.fov > 0.0;
     let scale = if perspective {
-        crate::held::focal_px(size, pose.fov)
+        pose.mapping.focal_px(pose.fov, size)
     } else {
         size[0] / pose.view_width
     };
@@ -1072,6 +1045,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
         roll: [cos(rad(pose.roll)), sin(rad(pose.roll))],
         near: 0.1,
         far: 1.0,
+        mapping: pose.mapping,
         leaves_out: None,
     }
 }

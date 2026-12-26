@@ -23,12 +23,17 @@ const SOURCE: &str = include_str!("dof.wgsl");
 /// The side of the square of pixels each tile's largest circle covers (dof.wgsl: `TILE`).
 const TILE: u32 = 16;
 
+pub(crate) fn source() -> String {
+    [SOURCE, deep_canvas::lens::WGSL].concat()
+}
+
 /// The dof's wrong programs, each reachable only through a proof surface's `planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted {
     /// A circle of confusion linear in |d − s|, matched to the physical one at 10 m.
     pub linear_coc: bool,
     pub reads_shared_before_write: bool,
+    pub along_axis: bool,
 }
 
 deep_gpu::paired! { params: "dof.wgsl", Params;
@@ -42,6 +47,7 @@ struct Params {
     band: [f32; 4],
     bokeh: [f32; 4],
     origin: [i32; 4],
+    lens: [f32; 4],
 }
 }
 
@@ -73,7 +79,7 @@ impl Dofer {
         let d = &device.device;
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(DOF_PASS),
-            source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
+            source: wgpu::ShaderSource::Wgsl(source().into()),
         });
         let stage = wgpu::ShaderStages::COMPUTE;
         // Every texture is read by textureLoad, so none needs a filtering binding.
@@ -244,6 +250,16 @@ impl Dofer {
                 size[0].div_ceil(TILE) as f32,
             ],
             origin: [origin[0] as i32, origin[1] as i32, 0, 0],
+            lens: [
+                (camera.scale * scale) as f32,
+                if planted.along_axis {
+                    0.0
+                } else {
+                    camera.mapping as u8 as f32
+                },
+                0.0,
+                0.0,
+            ],
         };
         deep_gpu::alloc::outside(|| {
             device

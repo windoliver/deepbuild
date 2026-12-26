@@ -80,13 +80,6 @@ fn from_px(p: vec2<f32>, c: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(ndc * c.w, c.z, c.w);
 }
 
-fn px_per_m(c: vec4<f32>) -> f32 {
-    if frame.viewport.w > 0.5 {
-        return frame.viewport.z / c.w;
-    }
-    return frame.viewport.z;
-}
-
 // The quad's corner for vertex `vi` of two triangles: (0 or 1, 0 or 1).
 fn corner(vi: u32) -> vec2<f32> {
     var c = array<vec2<f32>, 6>(

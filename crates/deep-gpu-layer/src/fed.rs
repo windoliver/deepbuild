@@ -426,7 +426,7 @@ pub(crate) fn values(
             "strands" => deep_canvas_scene3d::strands::reading(
                 scene,
                 id,
-                crate::session3::previous_pose(planted),
+                crate::plants::previous_pose(planted),
             ),
             _ => deep_canvas_scene3d::skinning::reading(scene, id, field),
         }

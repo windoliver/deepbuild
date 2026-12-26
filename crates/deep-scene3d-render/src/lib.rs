@@ -70,6 +70,7 @@ mod kept_items;
 mod lanes;
 mod left_out;
 mod lend;
+pub mod lens_resample;
 mod lights_bind;
 pub mod local;
 pub mod local_tone;
@@ -158,7 +159,7 @@ pub use crate::op::{
     SCENE_FRAGMENT_STORAGE_BUFFERS,
 };
 pub use crate::pass_set::PassSet;
-use crate::passes::{geometry_pass, glass_pass, per_pixel_pass, resolve_ids};
+use crate::passes::{geometry_pass, glass_pass, per_pixel_pass, resolve_ids, resolve_samples};
 pub use crate::planted::Planted;
 pub use crate::readouts::{lay_over, readouts_as_labels};
 use crate::records::{
@@ -271,6 +272,7 @@ pub trait Post: Send {
         Vec::new()
     }
     fn shadows(&self) -> bool;
+    fn through(&mut self, _lens: [f32; 2]) {}
     /// The passes' encodes, in frame order, and the linear target the output pass reads in place
     /// of the geometry's.
     fn jobs(
@@ -1901,7 +1903,7 @@ impl Renderer {
         // core's depth target to test against (#386).
         let outline_module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(OUTLINE_PASS),
-            source: wgpu::ShaderSource::Wgsl(format!("{OUTPUT}\n{OUTLINE}\n{LABEL}").into()),
+            source: wgpu::ShaderSource::Wgsl(lens_resample::marks_source().into()),
         });
         let outline_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(OUTLINE_PASS),
@@ -2152,6 +2154,7 @@ impl Renderer {
             next_generation: 0,
             spans: Default::default(),
             targets: None,
+            lens: Default::default(),
             order: Vec::new(),
             ground: [0.0, 0.0, 0.0, 1.0],
             crop: None,
@@ -2314,18 +2317,7 @@ impl Renderer {
             color_resolve,
             at,
         };
-        let o = &self.outlines;
-        self.outlines.binds = Some([&o.display, &o.internal].map(|buffer| {
-            bind_group(
-                d,
-                OUTLINE_PASS,
-                &o.layout,
-                [
-                    buffer.as_entire_binding(),
-                    wgpu::BindingResource::TextureView(&depth_view),
-                ],
-            )
-        }));
+        self.lens.rest();
         self.targets = Some(Targets {
             size,
             rect: self.rect,
@@ -2337,10 +2329,11 @@ impl Renderer {
             output_bind,
             drawn,
         });
+        self.bind_outlines(device);
     }
 
     fn ensure_resolved(&mut self, device: &Device, wanted: bool) {
-        let size = self.targets.as_ref().filter(|_| wanted).map(|t| t.size);
+        let size = self.framed().filter(|_| wanted).map(|t| t.size);
         let Some(size) = size else {
             self.resolved = None;
             return;
@@ -2411,10 +2404,7 @@ impl Renderer {
             .counted_view(&Default::default()),
         };
         self.covered = (layer.map(|l| l.rgba), view);
-        if let Some(t) = &self.targets {
-            let bind = self.output_bind(&device.device, &t.linear_view);
-            self.targets.as_mut().expect("checked above").output_bind = bind;
-        }
+        self.rebind_output(device);
         true
     }
 
@@ -3002,11 +2992,13 @@ impl Renderer {
         }
         let placed = self.placed(scene);
         let at = placed.as_ref().unwrap_or(scene);
+        let straight = self.lens.straighten(at);
+        let at = straight.as_ref().unwrap_or(at);
         self.prepare_placed(device, at, look, false);
         if self.paths.asked.is_some() {
-            let size = self.internal();
+            let size = self.shown_internal();
             if self.paths.light.is_none() || self.paths.asks_aov() {
-                let camera = self.camera.0;
+                let camera = self.shown_clip();
                 self.plan_paths(at, &camera);
                 self.trace_paths(device, size, self.families.linear);
             } else if rays::supported(device) {
@@ -3263,9 +3255,10 @@ impl Renderer {
         self.update_culls(device);
         self.ensure_casters(device, scene);
         let from = device.device.counts().read();
+        let wide = self.targets_size();
         self.motion_frame = self
-            .targets
-            .as_ref()
+            .lens
+            .over(&self.targets)
             .filter(|_| self.recorded.has(PassSet::MOTION))
             .zip(self.resolved.as_ref())
             .and_then(|(t, r)| {
@@ -3276,8 +3269,8 @@ impl Renderer {
                     &self.meshes,
                     &t.linear_view,
                     r,
-                    t.size,
-                    origin,
+                    (t.size, origin),
+                    self.lens.through.as_ref().map(|l| (l, wide)),
                 )
             });
         let blur = (motion::MOTION_PASS, PassSet::MOTION);
@@ -3340,12 +3333,13 @@ impl Renderer {
             .filter(|_| self.recorded.has(PassSet::FLARE))
         {
             Some(f) => {
-                let internal = self.internal();
+                let (internal, shown) = (self.shown_internal(), self.shown_size());
                 let k = [
-                    f64::from(internal[0]) / f64::from(scene.size[0]),
-                    f64::from(internal[1]) / f64::from(scene.size[1]),
+                    f64::from(internal[0]) / f64::from(shown[0]),
+                    f64::from(internal[1]) / f64::from(shown[1]),
                 ];
-                let mut sources = deep_canvas_scene3d::flare::sources(scene, f, look);
+                let camera = self.shown_camera(scene);
+                let mut sources = deep_canvas_scene3d::flare::sources(scene, camera, f, look);
                 for s in &mut sources {
                     s.at = [s.at[0] * k[0], s.at[1] * k[1]];
                     s.radius *= k[0];
@@ -3393,18 +3387,11 @@ impl Renderer {
             Some(d) => {
                 let planted = self.planted.dof;
                 let exposure = scene.exposure.unwrap_or(look.exposure);
-                let (internal, origin) = (self.internal(), self.rect.map_or([0, 0], |r| r.at));
+                let (internal, camera) = (self.shown_internal(), self.shown_camera(scene).clone());
+                let origin = self.rect.map_or([0, 0], |r| r.at);
                 self.doffer
                     .get_or_insert_with(|| Box::new(dof::Dofer::new(device)))
-                    .prepare(
-                        device,
-                        d,
-                        &scene.camera,
-                        internal,
-                        exposure,
-                        planted,
-                        origin,
-                    );
+                    .prepare(device, d, &camera, internal, exposure, planted, origin);
                 true
             }
             None => {
@@ -3435,9 +3422,16 @@ impl Renderer {
         self.core.ensure(&device.device, (size, target), edges);
         let wanted = self.core.velocity.is_some();
         let skip_elements = self.planted.instanced_skips_velocity;
-        self.velocity_frame =
-            self.motion
-                .target_frame(device, scene, wanted, &self.meshes, size, skip_elements);
+        let shown = (self.lens.through.as_ref()).map(|l| (l, self.shown_internal()));
+        self.velocity_frame = self.motion.target_frame(
+            device,
+            scene,
+            wanted,
+            &self.meshes,
+            (size, shown),
+            skip_elements,
+        );
+        self.lens.hold_core(device, &self.core);
         let emits = self.core.emission.is_some();
         let draws: Vec<targets::EmissionDraw> = self
             .order
@@ -3505,7 +3499,7 @@ impl Renderer {
     /// while read, each with its texture and its bytes (width × height × its texel's bytes).
     pub fn target_rows(&self) -> Vec<(&'static str, &wgpu::Texture, u64)> {
         let mut rows = Vec::new();
-        if let Some(t) = self.targets.as_ref() {
+        for t in self.lens.framed.iter().chain(&self.targets) {
             let px = u64::from(t.size[0]) * u64::from(t.size[1]);
             rows.push(("color", &t.linear, px * 8));
             rows.push(("object_id", &t.ids, px * 4));
@@ -3517,7 +3511,7 @@ impl Renderer {
     }
 
     pub fn written(&self, pass: &str, target: &str) -> Option<deep_gpu::trail::Written> {
-        let t = self.targets.as_ref();
+        let t = self.framed();
         let texture = match target {
             "cascades" => {
                 let i = CASCADE_PASSES.iter().position(|p| *p == pass)?;
@@ -3538,6 +3532,9 @@ impl Renderer {
     }
 
     pub fn core_target(&self, name: &str) -> Option<&wgpu::TextureView> {
+        if self.bends() {
+            return self.lens.core_view(name);
+        }
         match name {
             "velocity" => self.core.velocity.as_ref().map(|t| &t.view),
             "emission" => self.core.emission.as_ref().map(|t| &t.view),
@@ -4078,6 +4075,7 @@ impl Renderer {
         self.size = scene.size;
         let internal = self.internal();
         self.ensure_targets(device, internal);
+        self.ensure_framed(device);
         let reads = lobe_table::reads_sheen;
         let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
         if !self.sheen_written && (solids.any(reads) || self.in_hand.solids().any(reads)) {
@@ -4211,7 +4209,7 @@ impl Renderer {
         let perspective = if cam.perspective { 1.0 } else { 0.0 };
         let frame = FrameUniform {
             clip,
-            right: v4(cam.right, 0.0),
+            right: v4(cam.right, f64::from(self.lens.mapping())),
             up: v4(cam.up, if look.drawn.is_some() { 1.0 } else { 0.0 }),
             viewport: [
                 internal[0] as f32,
@@ -4253,24 +4251,23 @@ impl Renderer {
         }
         // The outline pass over the full-size slot, and over the internal size for the planted
         // programs that draw there; after frame history's resolve, unjittered.
-        let plain = cam.clip(depth);
+        let plain = self.shown_camera(scene).clip(depth);
         let post = FrameUniform {
             clip: std::array::from_fn(|c| std::array::from_fn(|r| plain[r][c] as f32)),
             ..frame
         };
-        let post = if self.history { post } else { frame };
+        let unjittered = self.history || self.bends();
+        let post = if unjittered { post } else { frame };
+        let [[wide, high], [w, h]] =
+            [self.shown_size(), self.shown_internal()].map(|px| px.map(|n| n as f32));
         let display = FrameUniform {
-            viewport: [
-                scene.size[0] as f32,
-                scene.size[1] as f32,
-                cam.scale as f32,
-                perspective,
-            ],
+            viewport: [wide, high, cam.scale as f32, perspective],
             // After frame history's resolve, lines test the display-size depth it writes.
             px: [1.0, 2.0, if self.history { 0.0 } else { k as f32 }, forward],
             ..post
         };
         let inside = FrameUniform {
+            viewport: [w, h, frame.viewport[2], perspective],
             px: [1.0, 2.0, 1.0, forward],
             ..post
         };
@@ -4454,7 +4451,7 @@ impl Renderer {
         self.toning = match look.local.filter(|_| tones) {
             Some(l) => {
                 let exposure = scene.exposure.unwrap_or(look.exposure);
-                let (internal, planted) = (self.internal(), self.planted.local_tone);
+                let (internal, planted) = (self.shown_internal(), self.planted.local_tone);
                 self.toner
                     .get_or_insert_with(|| Box::new(local_tone::Toner::new(device)))
                     .prepare(device, &l, exposure, internal, planted);
@@ -5982,7 +5979,7 @@ impl Renderer {
             drawn.ids.clone(),
             drawn.depth.clone(),
         );
-        let linear_for_paths = t.linear_view.clone();
+        let linear_for_paths = self.framed().unwrap_or(t).linear_view.clone();
         let (ground, clear_depth) = (self.ground, self.clear_depth());
         let behind = [self.sky_draw(), self.fog_draw()];
         let puffs = self.puff_draw();
@@ -6048,7 +6045,9 @@ impl Renderer {
             || glass.is_some()
             || hidden.is_some()
             || self.motion_frame.is_some();
-        let motion = self.motion_frame.take().map(|m| (m, t.linear.clone()));
+        let blurred = self.framed().unwrap_or(t).linear.clone();
+        let mut motion = self.motion_frame.take().map(|m| (m, blurred));
+        let bent_motion = motion.take_if(|_| self.bends());
         let reflection = self.reflection.as_ref().map(|r| r.1.clone());
         let foam = self.foam.as_ref().map(|f| f.1.clone());
         let normal = self.normal.as_ref().map(|n| n.1.clone());
@@ -6087,6 +6086,7 @@ impl Renderer {
                     crop,
                 )
             });
+            resolve_samples(encoder, &drawn, clear_depth, &profiler);
             if let Some((append, _, info, pipeline, fallback, binds, draws)) = &resolve {
                 per_pixel_pass(encoder, [&linear, &ids, &depth], append, binds, draws);
                 timed(
@@ -6265,9 +6265,9 @@ impl Renderer {
         jobs.extend(self.froxel_job(device));
         jobs.push((GEOMETRY_PASS.into(), geometry));
         let painted = jobs.len();
-        let traced = self.path_job(device, &linear_for_paths);
+        let mut traced = self.path_job(device, &linear_for_paths);
         let rastered = traced.is_none();
-        if let Some(job) = traced {
+        if let Some(job) = traced.take_if(|_| !self.bends()) {
             jobs.push((path::PASS.into(), job));
         }
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
@@ -6323,11 +6323,13 @@ impl Renderer {
             jobs.extend(self.volume_job(device));
             jobs.extend(self.data_volume_job(device));
         }
+        let post = self.bend(device, post, bent_motion.filter(|_| rastered), &mut jobs);
+        jobs.extend(traced.map(|job| (path::PASS.into(), job)));
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (
             rastered && self.dofing,
             self.doffer.as_mut(),
-            self.targets.as_ref(),
+            self.lens.over(&self.targets),
             self.resolved.as_ref(),
         ) {
             let job = d.job(
@@ -6344,30 +6346,12 @@ impl Renderer {
         jobs.extend(self.held_job(device, repainted));
         let covers = after.as_deref().and_then(|a| a.covers());
         deep_gpu::alloc::outside(|| self.cover(device, covers));
-        let Some(t) = self.targets.as_ref() else {
+        let posted = post.map(|post| self.post_jobs(device, post, false));
+        let Some(t) = self.lens.over(&self.targets) else {
             return Vec::new();
         };
         let mut bind = t.output_bind.clone();
-        if let Some(post) = post {
-            let frame = PostFrame {
-                size: t.size,
-                linear: &t.linear_view,
-                depth: &t.depth_view,
-                ids: &t.ids_view,
-                shadow: self.shadow.view.as_ref().filter(|_| post.shadows()),
-                clip: self.camera.0,
-                eye: self.camera.1,
-                near: self.camera.2,
-                light_clip: self.shadow.clip,
-                picks: &self.picks,
-                core: ["velocity", "emission", "normal"]
-                    .into_iter()
-                    .filter_map(|n| Some((n, self.core_target(n)?)))
-                    .collect(),
-                crop: self.crop.map(|c| crop_px(c, t.size)),
-                rect: t.rect,
-            };
-            let (more, source) = post.jobs(device, &frame);
+        if let Some((more, source)) = posted {
             jobs.extend(more);
             // The geometry's own target binds as the targets bound it, and the target a post
             // handed last frame as that frame bound it; no other frame's is kept.
@@ -6392,9 +6376,11 @@ impl Renderer {
             self.post_bind = None;
         }
         // #465: the flare, added into the linear image the output reads.
-        if let (true, Some(f), Some(t)) =
-            (self.flaring, self.flarer.as_mut(), self.targets.as_ref())
-        {
+        if let (true, Some(f), Some(t)) = (
+            self.flaring,
+            self.flarer.as_mut(),
+            self.lens.over(&self.targets),
+        ) {
             let into = self
                 .pre_tone
                 .clone()
@@ -6574,15 +6560,16 @@ impl Renderer {
         if let (true, Some(u), Some(to_world), Some(t)) = (
             self.insets.unlit,
             self.unlit.as_ref(),
-            self.to_world,
-            self.targets.as_ref(),
+            self.shown_to_world(),
+            self.framed(),
         ) {
             let job = u.job(
                 &device.device,
                 &self.insets,
                 to_world,
+                [self.lens.focal(t.size), self.lens.mapping()],
                 t.size,
-                self.size,
+                self.shown_size(),
                 &t.drawn.ids,
                 &t.drawn.depth,
                 slot,
@@ -6681,9 +6668,9 @@ impl Renderer {
         slot: &wgpu::TextureView,
         headroom: f32,
     ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
-        let t = self.targets.as_ref()?;
-        let internal = self.internal();
-        let scale = [0, 1].map(|i| internal[i] as f32 / self.size[i].max(1) as f32);
+        let t = self.lens.over(&self.targets)?;
+        let (internal, size) = (self.shown_internal(), self.shown_size());
+        let scale = [0, 1].map(|i| internal[i] as f32 / size[i].max(1) as f32);
         let pass = self
             .hdr_pass
             .get_or_insert_with(|| hdr::HdrPass::new(device, OUTPUT));
@@ -6701,18 +6688,18 @@ impl Renderer {
     /// Makes or remakes the targets below scale 1 when the surface needs them: whether the
     /// frame draws through the upscale.
     fn ensure_low(&mut self, device: &Device) -> bool {
-        let internal = self.internal();
-        let Some(up) = self.upscale.as_ref().filter(|_| internal != self.size) else {
+        let (internal, size) = (self.shown_internal(), self.shown_size());
+        let Some(up) = self.upscale.as_ref().filter(|_| internal != size) else {
             self.low = None;
             return false;
         };
         if self
             .low
             .as_ref()
-            .is_none_or(|l| l.internal != internal || l.size != self.size)
+            .is_none_or(|l| l.internal != internal || l.size != size)
         {
             let (low, bytes) = deep_gpu::alloc::outside(|| {
-                deep_gpu::memory::across(device, || Low::new(device, up, internal, self.size))
+                deep_gpu::memory::across(device, || Low::new(device, up, internal, size))
             });
             self.low = Some(low);
             self.low_bytes = bytes;
@@ -6803,7 +6790,7 @@ impl Renderer {
             printer,
             params,
             source: self.print_source.as_ref().expect("made above").0.clone(),
-            ids: self.targets.as_ref()?.ids_view.clone(),
+            ids: self.framed()?.ids_view.clone(),
             masks,
             format,
         })
@@ -6947,7 +6934,8 @@ impl Renderer {
     /// The last frame's camera (world to clip, column-major; the eye; the near plane) and its
     /// light clip matrix.
     pub fn camera(&self) -> (Camera, Option<[f64; 16]>) {
-        (self.camera, self.shadow.clip)
+        let (_, eye, near) = self.camera;
+        ((self.shown_clip(), eye, near), self.shadow.clip)
     }
 
     fn clear_depth(&self) -> f64 {
@@ -7011,6 +6999,7 @@ impl Renderer {
             timestamps,
             None,
         );
+        resolve_samples(encoder, &t.drawn, self.clear_depth(), &None);
         if let Some(core) = self.core_draws() {
             core.record(encoder);
         }
@@ -7132,7 +7121,7 @@ impl Renderer {
         target: &wgpu::TextureView,
         timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) {
-        if let Some(t) = self.targets.as_ref() {
+        if let Some(t) = self.framed() {
             full_pass(
                 encoder,
                 OUTPUT_PASS,
@@ -7147,13 +7136,13 @@ impl Renderer {
 
     /// The linear target the geometry pass draws, for passes between it and the output.
     pub fn linear(&self) -> Option<(&wgpu::Texture, &wgpu::TextureView)> {
-        self.targets.as_ref().map(|t| (&t.linear, &t.linear_view))
+        self.framed().map(|t| (&t.linear, &t.linear_view))
     }
 
     /// #462: the depth target the last frame drew, reversed Z, and its size, which look regions'
     /// composite reads each pixel's view depth from.
     pub fn depth_target(&self) -> Option<(&wgpu::TextureView, [u32; 2])> {
-        self.targets.as_ref().map(|t| (&t.depth_view, t.size))
+        self.framed().map(|t| (&t.depth_view, t.size))
     }
 
     /// Whether depth reads nearer as it grows: reversed Z, unless the planted forward Z.

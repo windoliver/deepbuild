@@ -604,7 +604,7 @@ impl Module3 {
             Pass {
                 name: crate::path::PASS.into(),
                 place: "geometry",
-                order: 0,
+                order: 7,
                 reads: vec!["depth"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),
@@ -692,11 +692,22 @@ impl Module3 {
                 ns_per_px: passes::DATA_VOLUME.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
+            Pass {
+                name: crate::lens_resample::LENS_RESAMPLE_PASS.into(),
+                place: "geometry",
+                order: 6,
+                reads: vec!["linear", "depth", "ids"],
+                writes: vec!["linear", "depth", "ids"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: passes::LENS_RESAMPLE.ns_per_px as f32,
+                determinism: Determinism::SameMachine,
+            },
             // #468: depth of field, after geometry and before bloom, only while a frame has one.
             Pass {
                 name: dof::DOF_PASS.into(),
                 place: "geometry",
-                order: 6,
+                order: 7,
                 reads: vec!["linear", "depth"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),
@@ -707,7 +718,7 @@ impl Module3 {
             Pass {
                 name: held_items::HELD_PASS.into(),
                 place: "geometry",
-                order: 7,
+                order: 8,
                 reads: vec!["linear", "depth", "cascades", "local_maps", "tints"],
                 writes: vec!["linear", "ids", "depth"],
                 keeps: vec![read_back("depth")],

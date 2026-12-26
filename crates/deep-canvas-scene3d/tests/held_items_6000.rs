@@ -146,6 +146,15 @@ fn a_name_that_mixes_a_held_place_with_a_place_in_the_world_is_refused_by_its_fi
 }
 
 #[test]
+fn a_camera_whose_lens_bends_the_picture_holds_nothing() {
+    let mut doc = eyes_with_a_kit(0.0);
+    doc["items"]["eyes"]["params"]["lens"] = json!({"mapping": "rectilinear"});
+    assert_eq!(refused_at(&doc), Vec::<String>::new());
+    doc["items"]["eyes"]["params"]["lens"] = json!({"mapping": "stereographic"});
+    assert_eq!(refused_at(&doc), ["items/eyes/params/lens/mapping"]);
+}
+
+#[test]
 fn an_overlay_tied_to_a_held_item_stands_where_the_picture_shows_the_item() {
     let mut doc = eyes_with_a_kit(1.0);
     doc["items"]["box"] = item("box", "frame@1", json!({"box": [0, 0, 10, 10]}));

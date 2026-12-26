@@ -11,6 +11,10 @@ pub(super) const POSE_FIELDS: [&str; 7] = [
     "zoom",
 ];
 
+fn unframed<T>(path: String, detail: Value) -> Result<T, Refused> {
+    refused("out_of_range", path, detail)
+}
+
 impl Plan {
     /// Compiles the document's shots and their transitions against its compiled program.
     pub fn compile(doc: &Map<String, Value>, program: &Program) -> Result<Option<Plan>, Refused> {
@@ -271,6 +275,13 @@ impl Plan {
             // A match cut frames the incoming shot so `to` lands where `from` was (Transition).
             if let (Kind::Cut, Some(m)) = (&kind, tr.get("match").and_then(Value::as_object)) {
                 if planted != Planted::MatchFramerIgnoresMatch {
+                    let bends = |s: &Shot| s.framed.mapping.bends();
+                    if bends(&shots[from]) || bends(&shots[to]) {
+                        return unframed(
+                            format!("{path}/match"),
+                            json!({"transition": id, "why": "a match cut solves a framing, and a mapped lens has none"}),
+                        );
+                    }
                     let (Some(fid), Some(tid)) = (
                         m.get("from").and_then(Value::as_str),
                         m.get("to").and_then(Value::as_str),
@@ -491,6 +502,15 @@ impl Plan {
         }
         if planted == Planted::ShotWritesRoll0 {
             base.roll = 0.0;
+        }
+        if own.mapping.bends() && s.contains_key("frame") {
+            return unframed(
+                format!("{path}/frame"),
+                json!({"shot": id, "why": format!(
+                    "a {} lens has no framing solve: give the shot its pose, or key it",
+                    own.mapping.name()
+                )}),
+            );
         }
         let framing = match s.get("frame").and_then(Value::as_object) {
             Some(f) => Some(framing_of(f, cam.fit.as_ref(), &format!("{path}/frame"))?),
@@ -736,6 +756,7 @@ impl Plan {
                     view_width: 1.0,
                     roll: 0.0,
                     flat: true,
+                    mapping: Mapping::Rectilinear,
                 }),
                 shot: None,
                 stage: None,
@@ -1210,7 +1231,7 @@ pub fn pose_camera(doc: &mut Value, id: &str, pose: &Pose) -> Option<()> {
     params.insert("target".into(), json!(pose.target));
     params.insert("roll".into(), json!(pose.roll));
     if pose.perspective() {
-        if !params.contains_key("lens") {
+        if !sets_focal_length(params.get("lens")) {
             params.insert("fov".into(), json!(pose.fov));
         }
     } else {

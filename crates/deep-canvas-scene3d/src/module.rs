@@ -60,6 +60,7 @@ pub const MIRROR_PASS: &str = "scene3d.mirror";
 pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
+pub const LENS_RESAMPLE_PASS: &str = "scene3d.lens_resample";
 pub const HELD_PASS: &str = "scene3d.held";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
 pub const FROXEL_PASS: &str = "scene3d.froxels";
@@ -199,7 +200,11 @@ fn common(mut params: Vec<Param>) -> Vec<Param> {
 fn pass<'r>(r: &'r mut Registrar, name: &str, place: &str) -> &'r mut Registrar {
     r.pass(name, place)
         .pass_on(crate::passes::on(name))
-        .pass_declares(crate::passes::declared(name))
+        .pass_declares(crate::passes::declared(name));
+    if crate::passes::ON_THE_FLAT_VIEW.contains(&name) {
+        r.pass_spread(LENS_RESAMPLE_PASS, crate::mapped_lens::frame_flat_px);
+    }
+    r
 }
 
 fn register(r: &mut Registrar) {
@@ -397,6 +402,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
     r.rule("camera", crate::leaves_out::refusals);
+    r.rule("camera", crate::mapped_lens::refusals);
     r.document_rule(crate::held::refusals);
     r.entry(
         "logic.service@1",
@@ -705,6 +711,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     pass(r, FROXEL_PASS, "shadows");
     pass(r, VOLUME_PASS, "geometry");
     pass(r, DATA_VOLUME_PASS, "geometry");
+    pass(r, LENS_RESAMPLE_PASS, "geometry");
     pass(r, DOF_PASS, "geometry");
     pass(r, HELD_PASS, "geometry");
     pass(r, INSET_VIEW_PASS, "shadows");
