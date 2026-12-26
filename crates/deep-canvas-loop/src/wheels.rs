@@ -185,7 +185,7 @@ mod tests {
     }
 
     fn shot(rate: f64, lift: f64) -> Value {
-        let side = RADIUS * 2.0f64.sqrt();
+        let side = RADIUS * deep_canvas::ops::sqrt(2.0);
         json!({
             "format": 1, "profile": "scene", "size": [640, 360],
             "transport": {"span": "1s", "frame_rate": [10, 1]},
@@ -228,7 +228,7 @@ mod tests {
     }
 
     fn file_of_a_wheel_and_a_body_of(triangles: usize) -> Vec<u8> {
-        let side = (RADIUS / 2.0f64.sqrt()) as f32;
+        let side = (RADIUS / deep_canvas::ops::sqrt(2.0)) as f32;
         let corners = [[-0.1, -side, -side], [0.1, -side, side], [0.1, side, side]];
         let bytes: Vec<u8> = corners
             .iter()

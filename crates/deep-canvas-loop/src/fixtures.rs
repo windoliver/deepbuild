@@ -230,7 +230,7 @@ fn loop_fixtures(r: &mut Registrar) {
 
 fn rolling(r: &mut Registrar, name: &str, share: f64, codes: &[&str]) {
     let (radius, travel) = (0.3, 1.0);
-    let side = radius * 2.0f64.sqrt();
+    let side = radius * deep_canvas::ops::sqrt(2.0);
     let turns = share * (travel / radius).to_degrees();
     let keyed = |path: &str, to: f64| {
         json!({"target": format!("items/wheel/at/{path}"), "type": "f32", "keys": {
