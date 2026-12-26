@@ -16,7 +16,7 @@ struct Frame {
     // wider than 1 device px, 2 the rest: below scale 1 thin lines draw after the upscale,
     // #386); and the core's depth target's px per px of this target.
     px: vec4<f32>,
-    // A sky's ambient light from above and below (#418), w 1 with a sky.
+    // A sky's ambient light from above and below (#418), w 1 with a sky and w 1 with rays on.
     sky_top: vec4<f32>,
     sky_low: vec4<f32>,
     // Clip to world, and the eye with the near plane in w: what a material operator's camera
@@ -78,13 +78,6 @@ fn to_px(c: vec4<f32>) -> vec2<f32> {
 fn from_px(p: vec2<f32>, c: vec4<f32>) -> vec4<f32> {
     let ndc = vec2<f32>(p.x / frame.viewport.x * 2.0 - 1.0, 1.0 - p.y / frame.viewport.y * 2.0);
     return vec4<f32>(ndc * c.w, c.z, c.w);
-}
-
-fn px_per_m(c: vec4<f32>) -> f32 {
-    if frame.viewport.w > 0.5 {
-        return frame.viewport.z / c.w;
-    }
-    return frame.viewport.z;
 }
 
 // The quad's corner for vertex `vi` of two triangles: (0 or 1, 0 or 1).

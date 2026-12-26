@@ -67,6 +67,7 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
 /// The scene's module, in the order `SHADER` joins it.
 const SCENE: &[&str] = &[
     "scene3d.wgsl",
+    "scene_lens.wgsl",
     "side_passes.wgsl",
     "lines.wgsl",
     "local_lit.wgsl",
@@ -120,7 +121,7 @@ pub(crate) fn lane() -> &'static Lane {
             Module::new(&["output.wgsl"], crate::OUTPUT),
             Module::new(
                 &["output.wgsl", "outline.wgsl", "label.wgsl"],
-                format!("{}\n{}\n{}", crate::OUTPUT, crate::OUTLINE, crate::LABEL),
+                crate::lens_resample::marks_source(),
             ),
             Module::new(
                 &["output.wgsl", "hdr.wgsl"],
@@ -128,7 +129,12 @@ pub(crate) fn lane() -> &'static Lane {
             ),
             Module::new(
                 &["inset_unlit.wgsl", "inset.wgsl"],
-                concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
+                [
+                    include_str!("inset_unlit.wgsl"),
+                    include_str!("inset.wgsl"),
+                    deep_canvas::lens::WGSL,
+                ]
+                .concat(),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
             Module::new(
@@ -182,6 +188,9 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(&["backdrop.wgsl", "around.wgsl"], crate::backdrop::SHADER),
+            Module::new(&["dof.wgsl"], crate::dof::source()),
+            Module::new(&["motion.wgsl"], crate::motion::source()),
+            Module::new(&["lens_resample.wgsl"], crate::lens_resample::source()),
             Module::new(
                 after_the_scene(&["colored/shade_probe.wgsl"]),
                 crate::colored::shade_probe::shader(),
@@ -196,7 +205,6 @@ pub(crate) fn lane() -> &'static Lane {
             "ao.wgsl",
             "cull.wgsl",
             "diag.wgsl",
-            "dof.wgsl",
             "env.wgsl",
             "exposure.wgsl",
             "fill.wgsl",
@@ -206,7 +214,6 @@ pub(crate) fn lane() -> &'static Lane {
             "lens.wgsl",
             "local_tone.wgsl",
             "mirror.wgsl",
-            "motion.wgsl",
             "inset/paint.wgsl",
             "print.wgsl",
             "skins.wgsl",

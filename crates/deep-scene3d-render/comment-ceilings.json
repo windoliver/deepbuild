@@ -59,7 +59,7 @@
   "crates/deep-scene3d-render/src/origin.rs": 14,
   "crates/deep-scene3d-render/src/outline.wgsl": 15,
   "crates/deep-scene3d-render/src/output.wgsl": 21,
-  "crates/deep-scene3d-render/src/passes.rs": 13,
+  "crates/deep-scene3d-render/src/passes.rs": 10,
   "crates/deep-scene3d-render/src/planted.rs": 84,
   "crates/deep-scene3d-render/src/print.rs": 27,
   "crates/deep-scene3d-render/src/print.wgsl": 48,
