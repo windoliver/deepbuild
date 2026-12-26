@@ -1,28 +1,31 @@
+use std::collections::BTreeMap;
+
 use serde_json::{json, Map, Value};
 
 use super::{pair, refused, Refused, Session};
-use crate::actions::{Live, Wrote};
+use crate::actions::Wrote;
+use crate::local::Players;
 use crate::pads::{Reading, Row, STICKS};
 use crate::track::{Entry, Writer};
 
 pub(super) struct Actions {
-    live: Live,
+    players: Players,
     doc: Value,
-    app: Row,
-    web: Row,
+    app: BTreeMap<u32, Row>,
+    web: BTreeMap<u32, Row>,
 }
 
 impl Actions {
     pub(super) fn of(doc: &Value, planted: Option<&str>, frame: i64) -> Actions {
-        let live = Live::of(doc).planted(planted).framed(frame);
+        let players = Players::of(doc, planted).framed(frame);
         Actions {
-            doc: match live.specs.is_empty() {
+            doc: match players.specs.is_empty() {
                 true => Value::Null,
                 false => doc.clone(),
             },
-            live,
-            app: Row::default(),
-            web: Row::default(),
+            players,
+            app: BTreeMap::new(),
+            web: BTreeMap::new(),
         }
     }
 }
@@ -52,7 +55,7 @@ impl Session {
                 samples: None,
                 writer: Writer::You,
                 serial: (!unstamped).then_some(wrote.serial),
-                player: None,
+                player: wrote.player,
                 device: None,
             });
         }
@@ -60,8 +63,12 @@ impl Session {
     }
 
     pub(super) fn actions_due(&mut self, t: i64) -> usize {
-        let due = self.actions.live.due(t);
+        let due = self.actions.players.due(t);
         self.wrote(due)["appended"].as_u64().unwrap_or(0) as usize
+    }
+
+    pub(super) fn seated(&self, t: i64) -> Option<(i64, Option<u8>)> {
+        self.actions.players.pointer_at(t)
     }
 
     pub(super) fn action_key(
@@ -77,13 +84,15 @@ impl Session {
         };
         self.advance(t, true);
         let serial = self.next_serial();
-        let Actions { live, doc, .. } = &mut self.actions;
-        let wrote = live.key(doc, code, down, t, serial);
+        let Actions { players, doc, .. } = &mut self.actions;
+        let wrote = players.by_keys(doc, t, serial, |live, at| {
+            live.key(doc, code, down, at, serial)
+        });
         Ok(self.wrote(wrote))
     }
 
     pub(crate) fn lock_look(&mut self, button: &str) -> bool {
-        self.actions.live.lock_on(button)
+        self.actions.players.keys().lock_on(button)
     }
 
     pub(super) fn looked(&mut self, op: &Map<String, Value>, t: i64) -> Result<Value, Refused> {
@@ -91,7 +100,8 @@ impl Session {
         self.advance(t, true);
         let serial = self.next_serial();
         let motion = crate::look::Motion::read(delta, pair(op.get("unaccelerated")));
-        let wrote = self.actions.live.look(motion, t, serial);
+        let Actions { players, doc, .. } = &mut self.actions;
+        let wrote = players.by_keys(doc, t, serial, |live, at| live.look(motion, at, serial));
         let mut done = self.wrote(wrote);
         done["input_work"] = json!(1);
         Ok(done)
@@ -101,21 +111,43 @@ impl Session {
         let bad = |what: &'static str| refused("bad_input", what);
         self.advance(t, true);
         let serial = self.next_serial();
+        let slot = match op.get("slot") {
+            None => 0,
+            Some(slot) => {
+                let slot = slot.as_u64().and_then(|n| u32::try_from(n).ok());
+                slot.ok_or_else(|| bad("slot"))?
+            }
+        };
         let Actions {
-            live,
+            players,
             doc,
             app,
             web,
         } = &mut self.actions;
+        match op.get("connected").map(Value::as_bool) {
+            None => {}
+            Some(Some(true)) => {
+                let wrote = players.back(doc, slot, t, serial);
+                return Ok(self.wrote(wrote));
+            }
+            Some(Some(false)) => {
+                app.remove(&slot);
+                web.remove(&slot);
+                let wrote = players.gone(slot, t, serial);
+                return Ok(self.wrote(wrote));
+            }
+            Some(None) => return Err(bad("connected")),
+        }
         let readings = match op.get("row").and_then(Value::as_str) {
             Some("app") => {
                 let elements = op.get("elements").and_then(Value::as_object);
-                app.app(elements.ok_or_else(|| bad("elements"))?)
+                let row = app.entry(slot).or_default();
+                row.app(elements.ok_or_else(|| bad("elements"))?)
             }
             Some("web") => {
                 let buttons = indexed(op.get("buttons")).ok_or_else(|| bad("buttons"))?;
                 let axes = indexed(op.get("axes")).ok_or_else(|| bad("axes"))?;
-                web.web(&buttons, &axes)
+                web.entry(slot).or_default().web(&buttons, &axes)
             }
             Some(_) => return Err(bad("row")),
             None => {
@@ -129,7 +161,7 @@ impl Session {
         };
         let wrote = readings
             .iter()
-            .flat_map(|reading| live.pad(doc, reading, t, serial))
+            .flat_map(|reading| players.by_pad(doc, slot, reading, t, serial))
             .collect();
         Ok(self.wrote(wrote))
     }
