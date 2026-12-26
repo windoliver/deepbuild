@@ -26,7 +26,7 @@ mod derive;
 pub(crate) mod kit;
 mod lap;
 pub(crate) mod saves;
-pub(crate) use derive::{parse, Bake};
+pub(crate) use derive::{kept, parse, Bake};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Series {

@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "cac9f31ad2d38d72aa739176d91c17e56bc308d76c92b13a19e5576fe7d5fb5b",
+  "set_digest": "a041b2d8aaf20bd50e0b993e6a5db79465a57acd591b762127b15e68696fb52b",
   "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
   "interfaces": {
     "building@1": {
@@ -466,7 +466,7 @@
       }
     },
     "physics@1": {
-      "digest": "3ffaca79d419698c7bab176827025580e41b89535b94aadbc823fa07c1659bab",
+      "digest": "87e5e41ef0051caf928181b3830a68e034c8f4a91742697a44b0db4a32d0269e",
       "reference": "deep-physics-rapier",
       "kit": [
         "fixtures",

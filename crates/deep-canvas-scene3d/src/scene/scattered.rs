@@ -737,6 +737,27 @@ pub(crate) fn lod_of(
     })))
 }
 
+fn deforming_lod(
+    item: &Value,
+    id: &str,
+    (mesh, hash): (&Arc<crate::geom::Mesh>, u64),
+    skin: &crate::skinning::SolidSkin,
+    doc: &Map<String, Value>,
+) -> Result<Option<Arc<crate::lod::Lod>>, Refused> {
+    let proxy = crate::lod::proxy_band(item, id);
+    let bands = match (proxy, crate::gltf::planted("admits_posed_proxy")) {
+        (Some(at), false) => return refused("out_of_range", at),
+        (Some(_), true) => item,
+        (None, _) => &Value::Null,
+    };
+    let at = format!("items/{id}");
+    let mut lod = lod_of(bands, &at, skin.bounds, Some((mesh, hash)), doc)?;
+    if let Some(l) = &mut lod {
+        Arc::make_mut(l).extent *= skin.scale();
+    }
+    Ok(lod)
+}
+
 /// A built solid's world bounds' corners.
 pub(crate) fn corners_of(s: &Solid) -> Vec<Vec3> {
     let Some(mesh) = &s.mesh else {
@@ -1069,21 +1090,6 @@ pub(super) fn asset_scene(
             if let Some(o) = bind {
                 crate::skinning::bind::admitted(o, id, held.is_some(), &prim.mesh)?;
             }
-            let skin = match held {
-                Some((ps, k, at)) => {
-                    let (bones, grow) = match bind {
-                        Some(o) => {
-                            let skin = ps.skeleton.skinned[k].skin;
-                            let bones = crate::skinning::bind::bones(o, ps, skin)?;
-                            (bones, crate::skinning::bind::reach(o))
-                        }
-                        None => (Vec::new(), 0.0),
-                    };
-                    reach = reach.max(grow);
-                    Some(ps.solid_skin((k, at), (bones, grow)))
-                }
-                None => None,
-            };
             if let Some(s) = &skinned {
                 let own = before..before + mesh.positions.len();
                 before = own.end;
@@ -1122,13 +1128,13 @@ pub(super) fn asset_scene(
                 .and_then(|m| imported.materials.get(m))
                 .is_some_and(|m| !m.lobes.is_empty());
             let tint = vertex_colored(&mut mesh, material.as_ref(), maps.as_deref(), lobe_maps);
-            if skin.is_some() && tint.is_some() {
+            if held.is_some() && tint.is_some() {
                 Arc::make_mut(&mut mesh)
                     .tangents
                     .clone_from(&prim.mesh.tangents);
             }
             let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
-            match (&skinned, &skin) {
+            match (&skinned, &held) {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
                 (Some(_), _) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&*mesh)),
                 (None, Some(_)) => h.text(&format!(
@@ -1144,6 +1150,25 @@ pub(super) fn asset_scene(
             let hash = u64::from_le_bytes([
                 key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
             ]);
+            let skin = match held {
+                Some((ps, k, at)) => {
+                    let (bones, grow) = match bind {
+                        Some(o) => {
+                            let skin = ps.skeleton.skinned[k].skin;
+                            let bones = crate::skinning::bind::bones(o, ps, skin)?;
+                            (bones, crate::skinning::bind::reach(o))
+                        }
+                        None => (Vec::new(), 0.0),
+                    };
+                    reach = reach.max(grow);
+                    Some(ps.solid_skin((k, at), (bones, grow), (Shape::Built(hash), &mesh)))
+                }
+                None => None,
+            };
+            let lod = match &skin {
+                Some(k) => deforming_lod(item, id, (&mesh, hash), k, around.doc)?,
+                None => None,
+            };
             // Its coverage: the factor's alpha, which a mask's cutoff and a blend read with the
             // base color map's (opaque parts whole).
             let alpha = material.as_ref().map_or(1.0, |m| match m.alpha_mode {
@@ -1159,7 +1184,7 @@ pub(super) fn asset_scene(
                     .map_or([204; 3], |m| [m.base[0], m.base[1], m.base[2]].map(encode8)),
                 stroke: None,
                 mesh: Some(mesh),
-                lod: None,
+                lod,
                 mask: None,
                 cast_only: false,
                 receiver_sets: 0,

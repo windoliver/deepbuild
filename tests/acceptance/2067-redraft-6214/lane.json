@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files start a real hub (deep hub run) in a temp home with #325's Claude Code stand-in, run the real target/debug/deep-hook against it, and judge PR claims through slow release checks", "timed": [], "slow": ["release.test.ts", "twins.test.ts"] }
