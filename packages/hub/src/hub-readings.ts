@@ -1,5 +1,5 @@
 import type { HubEvents, HubRuntime } from './hub-capabilities.js';
-import type { StopJudgingPort, TranscriptsPort } from './hub-ports.js';
+import type { SessionStatePort, StopJudgingPort, TranscriptsPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { chmod, copyFile, mkdir, realpath } from 'node:fs/promises';
@@ -28,6 +28,7 @@ import { parsePrUrl } from './pr-links.js';
 
 
 import { LogReads } from './log-reads.js';
+import { Ready } from './ready.js';
 import type { Libraries } from './libraries.js';
 import type { HubCanvas } from './hub-canvas.js';
 
@@ -58,10 +59,17 @@ kernel: Pick<HubRuntime, "blocked" | "jobs">;
 
 judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "stateOf">;
 transcripts: () => Pick<TranscriptsPort, "backfill">;
+state: () => Pick<SessionStatePort, "live">;
 }
 
 export class HubReadings {
  constructor(private readonly options: HubReadingsOptions) {}
+  private readonly ready = new Ready({
+    forge: async () => this.options.services.forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()),
+    live: () => this.options.state().live, plant: () => this.options.settings.plant, now: () => this.options.services.now(),
+    appendCore: (kind, data) => this.options.events.appendCore(kind, data as Obj),
+  });
+  whatsNext(session: string, cwd: string): Promise<string | undefined> { return this.ready.whatsNext(session, cwd); }
 
   /** What the app last said of macOS and its notifications (#994). */
   notifications: string | null = null;
@@ -166,7 +174,7 @@ export class HubReadings {
       const forge = pr ? this.options.services.forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()) : undefined;
       const pulled = pr && forge ? await forge.pull(pr) : undefined;
       const files = state.session ? ((await this.options.services.record.raw(`SELECT path FROM session_files WHERE session = ? AND kind IN ('edit', 'write') ORDER BY last`, [state.session])) as { path: string }[]).map((r) => r.path) : [];
-      const next_issue = pr && forge && pulled?.closes !== undefined && state.state.outcome === 'PASS' ? await forge.nextIssue(pr, pulled.closes) : null;
+      const next_issue = pr && forge && pulled?.closes !== undefined && state.state.outcome === 'PASS' ? await (this.options.settings.plant === 'receipt-lowest-in-epic' ? forge.nextIssue(pr, pulled.closes) : this.ready.first(`${pr.owner}/${pr.repo}`)) : null;
       // A forge that didn't answer leaves the state unknown, never a guess.
       const asks = [{ ask: state.task, pr: url ? { state: pulled?.state ?? 'unknown', url } : null }];
       const second = [

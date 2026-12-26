@@ -47,7 +47,7 @@ function kindOf(path: string): Kind {
   return 'behavior';
 }
 /** A session's issue: the number its branch names as `issue-<n>`. */
-const issueOf = (branch: string | null): number | null => {
+export const issueOf = (branch: string | null): number | null => {
   const n = branch ? /(?:^|[^0-9A-Za-z])issue-(\d+)(?![0-9])/i.exec(branch)?.[1] : undefined;
   return n ? Number(n) : null;
 };

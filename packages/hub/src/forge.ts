@@ -2,7 +2,8 @@
 // next unblocked issue in an epic. Read when the receipt is read, through the forge's REST API (GitHub's shape),
 // with the token given; a forge that doesn't answer within the receipt's budget leaves the state unknown, never a guess.
 import { isRecord as isObj } from '@deepbuild/contracts/json';
-import { closingIssues, type Pr } from './pr-links.js';
+import { closingIssues, partOfIssue, type Pr } from './pr-links.js';
+import type { Raw, Task } from './ready.js';
 
 export { closesIssue, isPrCreate, isPrEdit, parsePrUrl } from './pr-links.js';
 
@@ -168,6 +169,39 @@ export class Forge {
       return (await this.all(`${root}/issues/${number}/timeline?per_page=100`)).filter(isObj)
         .filter((e) => e.event === 'ready_for_review' && typeof e.created_at === 'string').map((e) => Date.parse(String(e.created_at)));
     } catch { return null; }
+  }
+  async ready(repo: string): Promise<Raw | undefined> {
+    const root = `/repos/${repo}`;
+    try {
+      const listed = (await this.all(`${root}/issues?state=open&per_page=100`)).filter(isObj).filter((i) => !('pull_request' in i));
+      const open: Task[] = [];
+      for (const x of listed) {
+        const i = issueOf(x);
+        const m = isObj(x.milestone) ? x.milestone : null;
+        const links = await this.all(`${root}/issues/${i.number}/dependencies/blocked_by?per_page=100`).then((l) => l.filter(isObj).map((b) => Number(b.number)), (e: unknown) => {
+          const status = /answered (\d+)/.exec(String(e))?.[1];
+          if (!status) throw e;
+          return { unread: `#${i.number}'s blocked-by links, which the forge answered ${status} for` };
+        });
+        open.push({
+          number: i.number, title: String(x.title ?? ''), url: i.url,
+          milestone: m ? { number: Number(m.number), title: String(m.title ?? ''), due: typeof m.due_on === 'string' ? Date.parse(m.due_on) : null } : null,
+          blockers: Array.isArray(links) ? [...new Set([...links, ...dependsOn(i.body)])].sort((a, b) => a - b) : links,
+        });
+      }
+      const known = new Set(open.map((t) => t.number));
+      const closed: number[] = [];
+      for (const n of new Set(open.flatMap((t) => (Array.isArray(t.blockers) ? t.blockers.filter((b) => !known.has(b)) : [])))) {
+        const got = await this.get(`${root}/issues/${n}`).catch((e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return undefined; });
+        if (isObj(got) && got.state === 'closed') closed.push(n);
+      }
+      const linked: [number, number][] = [];
+      for (const p of (await this.all(`${root}/pulls?state=open&per_page=100`)).filter(isObj)) {
+        const body = typeof p.body === 'string' ? p.body : '';
+        for (const n of new Set([...closingIssues(body), ...[partOfIssue(body) ?? []].flat()])) linked.push([n, Number(p.number)]);
+      }
+      return { open, closed, linked };
+    } catch { return undefined; }
   }
   /**
    * The next unblocked issue in `issue`'s epic once it passed: the lowest-numbered open issue of the same epic,

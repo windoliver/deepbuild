@@ -140,7 +140,7 @@ interface HubControlOptions {
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
-  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
+  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "live" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
@@ -163,13 +163,14 @@ export class HubControl {
   private readonly evidence: EvidenceAccess;
   private readonly readings: HubReadings;
   private readonly work: WorkspaceActions;
+  whatsNext(session: string, cwd: string): Promise<string | undefined> { return this.readings.whatsNext(session, cwd); }
 
   constructor(private readonly options: HubControlOptions) {
     const control: HumanControlPort = { trusted: (method, params, context, what, handle, revision) => this.authority.trusted(method, params, context, what, handle, revision), revisionOf: (handle, ask) => this.human.revisionOf(handle, ask) };
     this.human = new HumanAnswers({ settings: options.settings, services: options.services, events: options.events,   delivery: options.delivery, control: () => control, judging: options.judging, state: options.state, memory: options.memory });
     this.authority = new TrustedActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state, control: () => control });
     this.evidence = new EvidenceAccess({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
-    this.readings = new HubReadings({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel,  judging: options.judging, transcripts: options.transcripts });
+    this.readings = new HubReadings({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel,  judging: options.judging, transcripts: options.transcripts, state: options.state });
     this.work = new WorkspaceActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
   }
 

@@ -422,7 +422,8 @@ export type Plant =
   | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
   | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
   | 'beside-reads-on-ruler-lines'
-  | 'program-status-claims' | 'program-status-verdicts' | 'program-status-passes' | 'status-done-claims' | 'status-done-passes';
+  | 'program-status-claims' | 'program-status-verdicts' | 'program-status-passes' | 'status-done-claims' | 'status-done-passes'
+  | 'reading-orders-by-number' | 'reading-offers-worked' | 'reading-unreadable-link-closed' | 'receipt-lowest-in-epic' | 'reading-starts-first' | 'reading-answers-at-work';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -607,6 +608,7 @@ const PLANTS: readonly string[] = [
   'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
   'beside-reads-on-ruler-lines',
   'program-status-claims', 'program-status-verdicts', 'program-status-passes', 'status-done-claims', 'status-done-passes',
+  'reading-orders-by-number', 'reading-offers-worked', 'reading-unreadable-link-closed', 'receipt-lowest-in-epic', 'reading-starts-first', 'reading-answers-at-work',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;
