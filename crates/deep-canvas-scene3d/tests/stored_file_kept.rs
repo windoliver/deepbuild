@@ -117,7 +117,8 @@ fn a_node_in_two_parts_is_the_same_two_meshes_on_every_frame() {
     let frames = three_frames_of(&doc, &files).map(|(scene, _)| {
         let solids = scene.layers.iter().flat_map(|layer| &layer.solids);
         let own = solids.filter(|solid| solid.id == "wide_bright");
-        own.filter_map(|solid| solid.mesh.clone()).collect::<Vec<_>>()
+        own.filter_map(|solid| solid.mesh.clone())
+            .collect::<Vec<_>>()
     });
     for (frame, meshes) in frames.iter().enumerate() {
         assert_eq!(meshes.len(), 2);
