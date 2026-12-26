@@ -11,7 +11,7 @@ use deep_gpu::device::Gpu;
 use deep_scene3d_render::{draw_offscreen, Post, Renderer};
 use serde_json::Value;
 
-use crate::draw::{drawn_of, look_asset, straight_over, Draw, Frame, Maps};
+use crate::draw::{drawn_of, has_effects, look_asset, straight_over, Draw, Frame, Maps};
 use crate::play::Played;
 use crate::worn::{look_def, of_shots};
 
@@ -124,17 +124,15 @@ pub fn still(
     let device = gpu.device();
     let mut renderer = Renderer::new(&device, Default::default());
     let mut effects = Effects::new(*light, Default::default());
-    let casts = effects.settings.shadow.is_some();
-    let post = casts.then_some(&mut effects as &mut dyn Post);
+    let post = has_effects(&effects.settings).then_some(&mut effects as &mut dyn Post);
     let mut rgba = draw_offscreen(&device, &mut renderer, &scene, &look, post)
         .ok_or("the GPU gives no frame back")?;
     deep_gpu::surface::swap_red_blue(&mut rgba);
     straight_over(&mut rgba, &over);
     for view in draw.laid {
         let mut renderer = Renderer::new(&device, Default::default());
-        let casts = view.light.shadow.is_some();
         let mut effects = Effects::new(view.light, Default::default());
-        let post = casts.then_some(&mut effects as &mut dyn Post);
+        let post = has_effects(&effects.settings).then_some(&mut effects as &mut dyn Post);
         let mut picture = draw_offscreen(&device, &mut renderer, &view.scene, &view.look, post)
             .ok_or("the GPU gives no frame back")?;
         deep_gpu::surface::swap_red_blue(&mut picture);
@@ -182,6 +180,52 @@ mod tests {
         assert_eq!(seen, [true; 3], "a rule at 48 px on both, and a hand");
     }
 
+    fn night_with_its_own_view_on_the_lower_half(holding: Value) -> Value {
+        let mut items = json!({
+            "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 5],
+                "target": [0, 0, 0], "view_width": 1.1, "near": 0.05, "far": 100}},
+            "night": {"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1],
+                "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]}},
+            "lower_half": {"kind": "overlay.view@1", "params": {"camera": "cam", "size": [1, 0.5], "anchor": "s"}}
+        });
+        let all = items.as_object_mut().expect("items");
+        all.extend(holding.as_object().expect("items").clone());
+        for (id, item) in all {
+            item["id"] = json!(id);
+            item["name"] = json!(id);
+            item["order"] = json!(id);
+            item["layer"] = json!("main");
+        }
+        json!({"format": 1, "profile": "scene", "size": [64, 64], "safe": 0, "camera": "cam",
+            "transport": {"span": "2s"}, "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+            "layers": {"main": {"order": "a0", "writer": "author", "title": "Main"}}, "items": items})
+    }
+
+    fn drawn_at(doc: &Value, t: i64, read: Read<'_>) -> Vec<u8> {
+        let still = still(doc, &[], t, [64, 64], read, || Gpu::open(Backend::Gpu));
+        still.map_or_else(|why| panic!("the still is drawn: {why}"), |s| s.rgba)
+    }
+
+    #[test]
+    fn a_still_and_the_view_laid_on_it_show_particles_though_nothing_casts_a_shadow() {
+        let night = |holding: Value| {
+            let doc = night_with_its_own_view_on_the_lower_half(holding);
+            drawn_at(&doc, crate::play::FLICKS, &|_: &str| None)
+        };
+        let emit = json!({"count": 256, "life": 2, "emit": {"rate": 100}, "size": 6,
+            "motion": {"ballistic": {"v0": [0.1, 0.5], "gravity": [0, 0, 0]}}});
+        let embers = night(json!({"embers": {"kind": "particles@1", "params": emit}}));
+        let empty = night(json!({}));
+        let mut lit = [0; 2];
+        for (i, px) in embers.as_chunks::<4>().0.iter().enumerate() {
+            lit[i / 64 / 32] += usize::from(*px != empty.as_chunks::<4>().0[i]);
+        }
+        assert!(
+            lit.iter().all(|n| *n > 50),
+            "pixels lit in each half: {lit:?}"
+        );
+    }
+
     #[test]
     fn a_still_and_the_view_laid_on_it_show_the_light_of_a_lamp_whose_picture_only_the_lamp_names()
     {
@@ -191,33 +235,22 @@ mod tests {
             let mut lamp = json!({"power": 2, "size": [0.6, 0.6]});
             let fields = lamp.as_object_mut().expect("params");
             fields.extend(shape.as_object().expect("fields").clone());
-            let mut items = json!({
-                "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 5],
-                    "target": [0, 0, 0], "view_width": 1.1, "near": 0.05, "far": 100}},
-                "night": {"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1],
-                    "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]}},
+            night_with_its_own_view_on_the_lower_half(json!({
                 "chalk": {"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1}},
                 "wall": {"kind": "mark.box@1", "params": {"size": [2, 2, 0.02]}, "at": {"pos": [0, 0, -0.01]},
                     "material": "chalk"},
-                "lamp": {"kind": "light.area@1", "params": lamp, "at": {"pos": [0, 0, 0.4]}},
-                "lower_half": {"kind": "overlay.view@1", "params": {"camera": "cam", "size": [1, 0.5], "anchor": "s"}}
-            });
-            for (id, item) in items.as_object_mut().expect("items") {
-                item["id"] = json!(id);
-                item["name"] = json!(id);
-                item["order"] = json!(id);
-                item["layer"] = json!("main");
-            }
-            json!({"format": 1, "profile": "scene", "size": [64, 64], "safe": 0, "camera": "cam",
-                "transport": {"span": "1s"}, "requires": {"modules": {"scene3d": "^1"}},
-                "layers": {"main": {"order": "a0", "writer": "author", "title": "Main"}}, "items": items})
+                "lamp": {"kind": "light.area@1", "params": lamp, "at": {"pos": [0, 0, 0.4]}}
+            }))
         };
         let read = |sha: &str| (sha == picture).then(|| bright_right_half.to_vec());
         let halves = |doc: Value| {
-            let still = still(&doc, &[], 0, [64, 64], &read, || Gpu::open(Backend::Gpu));
-            let still = still.unwrap_or_else(|why| panic!("the still is drawn: {why}"));
             let mut above_and_in_the_view = [[0.0; 2]; 2];
-            for (i, px) in still.rgba.as_chunks::<4>().0.iter().enumerate() {
+            for (i, px) in drawn_at(&doc, 0, &read)
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+            {
                 above_and_in_the_view[i / 64 / 32][i % 64 / 32] += f64::from(px[1]);
             }
             above_and_in_the_view

@@ -604,6 +604,11 @@ fn item_of(mark: &deep_canvas_marks::scene::Drawn) -> &str {
     id.split('#').next().unwrap_or(id)
 }
 
+#[cfg(feature = "full")]
+pub fn has_effects(light: &Light) -> bool {
+    light.shadow.is_some() || !light.sparks.is_empty()
+}
+
 #[cfg(test)]
 #[cfg(feature = "full")]
 mod lesson_tests {
