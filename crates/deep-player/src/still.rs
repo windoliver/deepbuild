@@ -11,7 +11,7 @@ use deep_gpu::device::Gpu;
 use deep_scene3d_render::{draw_offscreen, Post, Renderer};
 use serde_json::Value;
 
-use crate::draw::{straight_over, Draw, Frame, Maps};
+use crate::draw::{drawn_of, look_asset, straight_over, Draw, Frame, Maps};
 use crate::play::Played;
 use crate::worn::{look_def, of_shots};
 
@@ -102,6 +102,7 @@ pub fn still(
         return Err(format!("the canvas refuses its marks: {}", played.issues()));
     }
     let mut draw = Draw::new(Arc::new(pictures(doc, read)));
+    draw.drawn = drawn_of(look_asset(doc).and_then(read), doc);
     draw.look = Some(deep);
     draw.shots = of_shots(doc, read)?;
     let px = size.map(|v| v.clamp(1, 8192) as u16);
@@ -148,6 +149,38 @@ mod tests {
     use super::*;
     use deep_gpu::device::Backend;
     use serde_json::json;
+
+    #[test]
+    fn a_still_of_a_notebook_page_is_ruled_and_its_strokes_are_drawn_by_hand() {
+        let notebook = include_bytes!("../../deep-canvas-marks/looks/notebook_pencil.json");
+        let notebook: Value = serde_json::from_slice(notebook).expect("the shipped look parses");
+        let mut exact = notebook.clone();
+        exact["lines"]["line"]["kind"] = json!("exact");
+        let time = exact["time"].as_object_mut().expect("the look's time");
+        time.remove("boil").expect("the shipped look boils");
+        let sha = "c".repeat(64);
+        let page = json!({"format": 1, "profile": "figure", "title": "Page",
+            "description": "A stroke on a notebook page.", "size": [320, 180],
+            "requires": {"modules": {"marks2d": "^1"}},
+            "look": {"asset": "notebook_pencil@1"},
+            "assets": {"notebook_pencil": {"sha256": sha, "license": "Apache-2.0"}},
+            "items": {"line": {"id": "line", "kind": "path@1", "name": "Line", "order": "a1",
+                "params": {"d": "M 80 90 L 300 110", "paint": {"stroke": {"role": "ink", "width": 6}}}}}});
+        let drawn = |look: &Value| {
+            let read = |s: &str| (s == sha).then(|| look.to_string().into_bytes());
+            let still = still(&page, &[], 0, [320, 180], &read, || {
+                Err("a page without a 3D scene needs no GPU".into())
+            });
+            still.map_or_else(|why| panic!("the still is drawn: {why}"), |s| s.rgba)
+        };
+        let [by_hand, exact] = [&notebook, &exact].map(drawn);
+        let ruled = |page: &[u8]| {
+            let [rule, above] = [48, 47].map(|y| &page[(y * 320 + 200) * 4..][..4]);
+            rule != above
+        };
+        let seen = [ruled(&by_hand), ruled(&exact), by_hand != exact];
+        assert_eq!(seen, [true; 3], "a rule at 48 px on both, and a hand");
+    }
 
     #[test]
     fn a_still_and_the_view_laid_on_it_show_the_light_of_a_lamp_whose_picture_only_the_lamp_names()

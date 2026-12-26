@@ -101,6 +101,12 @@ thread_local! {
         const { std::cell::RefCell::new(std::sync::Weak::new()) };
 }
 
+pub fn look_asset(doc: &serde_json::Value) -> Option<&str> {
+    let name = doc.pointer("/look/asset")?.as_str()?;
+    let id = name.split('@').next()?;
+    doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()
+}
+
 pub fn drawn_of(look: Option<Vec<u8>>, doc: &serde_json::Value) -> Option<Arc<hand::Look>> {
     let def: serde_json::Value = serde_json::from_slice(&look?).ok()?;
     let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
