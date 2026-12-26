@@ -59,10 +59,6 @@ impl Ties {
         }
     }
 
-    pub(crate) fn deepest(&self) -> u32 {
-        self.ranks.values().copied().max().unwrap_or(0)
-    }
-
     fn holds_set(&self, layers: &[Layer3]) -> bool {
         let own = || {
             layers

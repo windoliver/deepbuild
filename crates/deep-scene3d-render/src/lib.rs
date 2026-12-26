@@ -4085,7 +4085,7 @@ impl Renderer {
             deep_gpu::alloc::outside(|| {
                 device
                     .queue
-                    .write_buffer(&self.dfg_buffer, 512 * 16, bytemuck::cast_slice(&table))
+                    .write_buffer(&self.dfg_buffer, 1024 * 16, bytemuck::cast_slice(&table))
             });
             self.sheen_written = true;
         }
@@ -4211,7 +4211,7 @@ impl Renderer {
         let perspective = if cam.perspective { 1.0 } else { 0.0 };
         let frame = FrameUniform {
             clip,
-            right: v4(cam.right, 0.0),
+            right: v4(cam.right, f64::from(u8::from(self.rays.on))),
             up: v4(cam.up, if look.drawn.is_some() { 1.0 } else { 0.0 }),
             viewport: [
                 internal[0] as f32,

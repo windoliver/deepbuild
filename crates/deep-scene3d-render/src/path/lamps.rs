@@ -25,6 +25,7 @@ pub(super) struct Lamps {
     pub(super) suns: usize,
     pub(super) tree_share: f32,
     pub(super) sky_share: f32,
+    pub(super) shaped: bool,
 }
 
 pub(super) fn lum(c: [f64; 3]) -> f64 {
@@ -80,9 +81,15 @@ pub(super) fn lamps(scene: &Scene, sky_power: f64, planted: u64) -> Lamps {
         local(a).cmp(&local(b)).then(a.id.cmp(&b.id))
     });
     for l in lights {
-        let e = l.color.map(|c| c * l.intensity);
+        let scale = l.distribution.map_or(1.0, |t| t.scale);
+        let e = l.color.map(|c| c * l.intensity * scale);
         let range = if l.range.is_finite() { l.range } else { 0.0 };
-        let info = [l.receiver_bit, caster_mask(l.caster_bit), 0, 0];
+        let info = [
+            l.receiver_bit,
+            caster_mask(l.caster_bit),
+            crate::local::table_layers(l) as u32,
+            l.emission.map_or(0, |page| page + 1),
+        ];
         let (row, p) = match l.kind {
             LightKind::Sun => {
                 let first =
@@ -125,8 +132,8 @@ pub(super) fn lamps(scene: &Scene, sky_power: f64, planted: u64) -> Lamps {
                         pos: v4(l.pos, if spot { 2.0 } else { 1.0 }),
                         dir: v4(l.dir, range),
                         color: v4(e, l.radius),
-                        right: [0.0, 0.0, 0.0, l.cone[0] as f32],
-                        up: [0.0, 0.0, 0.0, l.cone[1] as f32],
+                        right: v4(l.axes[0], l.cone[0]),
+                        up: v4(l.axes[1], l.cone[1]),
                         info,
                         pick: [0.0; 4],
                     },
@@ -184,6 +191,7 @@ pub(super) fn lamps(scene: &Scene, sky_power: f64, planted: u64) -> Lamps {
             false => (1.0 - acc) as f32,
         },
         sky_share: sky_share as f32,
+        shaped: rows.iter().any(|row| row.info[2..] != [0; 2]),
         rows,
     }
 }

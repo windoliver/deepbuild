@@ -676,8 +676,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(false),
                 json!(true),
             ));
-        }
-        if kind == "light.area@1" {
+        } else {
             params.push(p(
                 "shape",
                 "rect | disk",
@@ -696,6 +695,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!([0.5, 0.5]),
                 json!([1, 0.25]),
             ));
+            params.extend(crate::emission::params());
         }
         if spot {
             params.push(ranged(

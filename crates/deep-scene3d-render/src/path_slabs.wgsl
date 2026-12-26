@@ -1,10 +1,11 @@
 const PLANT_SLABS_UNATTENUATED: u32 = 0x100000u;
 const PLANT_SLABS_CLEAR: u32 = 0x200000u;
-const T_SLABS: u32 = 50336u;
+const T_SLABS: u32 = 42144u;
 const INV_2PI: f32 = 0.15915494309;
 
 var<private> stack: array<Slab, 4>;
 var<private> stack_seen: array<vec3<f32>, 4>;
+var<private> stack_restored: array<vec3<f32>, 4>;
 var<private> stack_inside: vec3<f32>;
 var<private> stack_left: f32;
 
@@ -21,6 +22,11 @@ fn table_slab(mu: f32, rough: f32) -> vec3<f32> {
         rows[k] = mix(a, b, x - f32(x0));
     }
     return mix(rows[0], rows[1], y - f32(y0));
+}
+
+fn widened(rough: f32, a2: f32) -> f32 {
+    let a = rough * rough;
+    return sqrt(sqrt(min(a * a + a2, 1.0)));
 }
 
 fn hold_stack(m: Mat) -> u32 {
@@ -83,8 +89,10 @@ fn stack_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     var total = 0.0;
     for (var i = (*b).stack; i > 0u; i--) {
         let c = stack[i - 1u];
+        let seen = select(mu, max(dot(wo, (*b).flake_n), 1e-4), USES_FLAKES && c.kind == SLAB_FLAKE);
         var e = 0.0;
         var whole = 1.0;
+        var restored = vec3<f32>(1.0);
         var albedo = max(c.color, vec3<f32>(0.02));
         if c.kind == SLAB_DIELECTRIC {
             let f = slab_fresnel(c);
@@ -98,10 +106,10 @@ fn stack_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
             e = min(whole, 1.0);
             albedo = c.color * e;
         } else if slab_mirrors(c) {
-            let once = table_slab(mu, c.rough);
-            whole = once.x + once.y;
+            restored = metal_restored(c.color, table_slab(seen, c.rough).xy, table_albedo_avg(c.rough));
         }
         stack_seen[i - 1u] = vec3<f32>(e, slab_secant(mu, c.ior), whole);
+        stack_restored[i - 1u] = restored;
         w[i - 1u] = luminance(left * albedo) * c.coverage;
         total += w[i - 1u];
         left *= stack_passes(*b, i - 1u, slab_mean_secant(c.ior));
@@ -114,9 +122,13 @@ fn stack_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
 
 fn slab_eval(b: Bsdf, i: u32, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     let c = stack[i];
+    if USES_FLAKES && c.kind == SLAB_FLAKE {
+        let e = flake_eval(L_SPEC, slab_bsdf(b, c), wo, wi);
+        return vec4<f32>(e.xyz * stack_restored[i], e.w);
+    }
     if c.kind != SLAB_SHEEN {
         let e = lobe_eval(slab_lobe(c), slab_bsdf(b, c), wo, wi);
-        return vec4<f32>(e.xyz * (vec3<f32>(1.0) + c.color * (1.0 / stack_seen[i].z - 1.0)), e.w);
+        return vec4<f32>(e.xyz * stack_restored[i], e.w);
     }
     if wi.z <= 0.0 || wo.z <= 0.0 {
         return vec4<f32>(0.0);
@@ -157,6 +169,8 @@ fn stack_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
         s.wi = vec3<f32>(r * cos(phi), r * sin(phi), picked.y);
         s.pdf = INV_2PI;
         s.lobe = L_SHEEN;
+    } else if USES_FLAKES && c.kind == SLAB_FLAKE {
+        s = flake_sample(L_SPEC, slab_bsdf(b, c), wo, u_lobe, vec4<f32>(picked.y, u.yzw));
     } else {
         s = lobe_sample(slab_lobe(c), slab_bsdf(b, c), wo, u_lobe, vec4<f32>(picked.y, u.yzw));
     }

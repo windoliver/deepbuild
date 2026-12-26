@@ -960,6 +960,16 @@ fn cloud(reach: [f64; 2], sigma_a: f64, sigma_s: f64, g: f64) -> (&'static str, 
     )
 }
 
+fn a_quarter_through() -> (&'static str, Value) {
+    (
+        "quarter",
+        json!({"kind": "gpu.material@1", "params": {
+            "kind": "material", "origin": "composed", "about": "A quarter of a lamp's light.", "inputs": {},
+            "steps": {"through": {"op": "compose@1", "args": {"x": 0.25, "y": 0.25, "z": 0.25}}},
+            "outputs": {"filter": "through"}, "cost": {"ns_per_px": 50}}}),
+    )
+}
+
 #[test]
 fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it() {
     let above = vec![
@@ -1014,6 +1024,13 @@ fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it()
         block("tower", [24.0, 130.0, 24.0], [0.0, 65.0, 0.0]),
         clumps,
     ];
+    let mut patterned = lamp(40_000.0, [4.0, 9.0, 20.0]);
+    patterned.1["params"]["function"] = json!("quarter");
+    patterned.1["params"]["normalize"] = json!("none");
+    let mut by_a_lamp = yard(ground, [0.0; 3]);
+    by_a_lamp.retain(|(id, _)| *id != "sun");
+    let bank = fog("mist", 12.0, [0.015; 3], [1.485; 3]);
+    by_a_lamp.extend([bank, a_quarter_through(), patterned]);
     let cases = [
         ("a thick cloud from above", above),
         ("that cloud in 12 steps under a sun 5 degrees up", dusk),
@@ -1035,6 +1052,7 @@ fn a_final_of_a_medium_is_matched_by_light_counted_as_the_live_frame_counts_it()
             with(yard(aloft, [0.0; 3]), vec![around()]),
         ),
         ("a broken cloud under a sky", broken),
+        ("a dense fog by a lamp its pattern dims", by_a_lamp),
         ("no medium", yard(ground, SKY)),
     ];
     let (names, scenes): (Vec<_>, Vec<_>) = cases

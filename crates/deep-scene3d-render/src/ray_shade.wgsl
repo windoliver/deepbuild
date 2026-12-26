@@ -60,10 +60,10 @@ fn ray_texel(indirect: bool, pos: vec4<f32>) -> vec4<f32> {
     return textureLoad(ray_reflect_t, px, 0);
 }
 
-fn traced_along(in: MeshOut, r: vec3<f32>, rough: f32, rest: vec3<f32>, scale: f32) -> vec3<f32> {
+fn traced_along(in: MeshOut, r: vec3<f32>, rough: f32, rest: vec3<f32>) -> vec3<f32> {
     let t = ray_texel(false, in.pos);
     if t.w > 0.5 {
-        return t.rgb / max(scale, 1e-6);
+        return t.rgb;
     }
     return probe_radiance(in.world, r, rough, rest, in.mask.w);
 }
