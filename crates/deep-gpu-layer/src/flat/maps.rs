@@ -7,6 +7,7 @@ use std::thread::{self, ThreadId};
 use std::time::Instant;
 
 use deep_canvas_marks::data::geo;
+use deep_canvas_marks::drawn::View;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{Drawn, Fill, Mark, Palette, Type};
 use serde_json::{json, Map, Value};
@@ -147,6 +148,7 @@ pub(super) struct Order {
     pub palette: Palette,
     pub ty: Type,
     pub on_ground: bool,
+    pub view: Option<View>,
     pub t: i64,
     pub version: u64,
 }
@@ -166,7 +168,7 @@ impl Order {
             &self.doc,
             &self.items,
             look,
-            self.on_ground,
+            (self.on_ground, self.view.as_ref()),
             (self.t, bucket),
         );
         let laid = marks.ok().map(|marks| Laid {
