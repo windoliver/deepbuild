@@ -122,6 +122,14 @@ export function writeGlb(json, bin) {
   return Buffer.concat([head, ...chunk(JSON_CHUNK, text), ...(data.length ? chunk(BIN_CHUNK, data) : [])]);
 }
 
+const extensionsIn = (value) => Object.entries(Object(value)).flatMap(([key, held]) => [...(key === 'extensions' ? Object.keys(held) : []), ...(typeof held === 'object' ? extensionsIn(held) : [])]);
+
+function declaring(json, required = []) {
+  const used = [...new Set(extensionsIn([json.materials, json.textures, json.samplers, json.images]))];
+  const needed = used.filter((name) => required.includes(name));
+  return { ...json, ...(used.length && { extensionsUsed: used }), ...(needed.length && { extensionsRequired: needed }) };
+}
+
 export function writePlaced(json, items, primitives, groups, bin = Buffer.alloc(0)) {
   const bufferViews = [];
   const accessors = [];
@@ -195,5 +203,5 @@ export function writePlaced(json, items, primitives, groups, bin = Buffer.alloc(
     ...(json.scenes ? { scenes: json.scenes.map(({ name, nodes: roots }) => ({ name, nodes: roots })) } : {}),
     nodes, meshes, ...kept, accessors, bufferViews, buffers: [{ byteLength: length }],
   };
-  return writeGlb(out, Buffer.concat(parts));
+  return writeGlb(declaring(out, json.extensionsRequired), Buffer.concat(parts));
 }

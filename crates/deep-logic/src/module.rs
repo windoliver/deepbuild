@@ -44,6 +44,7 @@ use crate::Planted;
 pub const INTERFACE: &str = "logic@1";
 /// The array the step operator carries: every logic item's state after the last step.
 pub const STATE: &str = "logic.state";
+pub(crate) const STORED: &str = "physics.assets";
 /// A step at 60 Hz, in flicks: the rate of a document whose items name none.
 const STEP: i64 = 11_760_000;
 
@@ -706,7 +707,14 @@ fn piece_of(
     }
     // A service answers on the document's worlds, so a piece that asks one is the document's.
     let key = match asks {
-        true => sha256_hex(&canonical(&json!([piece, doc]))),
+        true => {
+            let named = |(k, v): (&String, &Value)| match v.as_object() {
+                Some(held) if k == STORED => (k.clone(), json!(held.keys().collect::<Vec<_>>())),
+                _ => (k.clone(), v.clone()),
+            };
+            let doc = doc.as_object().into_iter().flatten().map(named).collect();
+            sha256_hex(&canonical(&json!([piece, Value::Object(doc)])))
+        }
         false => sha256_hex(&canonical(&piece)),
     };
     if let Some(p) = PIECES.with(|c| c.borrow().get(&key).cloned()) {

@@ -24,7 +24,7 @@ export const BAKE = join(REPO, 'packages/jobs/bake');
 export const UNWRAP = join(REPO, 'packages/jobs/unwrap');
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 export const TOOLS = {
-  unwrap: 'planar-unwrap@1.0.0', bake: 'deep-bake@1.0.0', simplify: 'meshoptimizer@1.3.0', tangents: 'mikktspace@1.0.0', pack: 'deep-pack@1.0.0', 'texture.encode': 'ktx@4.4.2',
+  unwrap: 'planar-unwrap@1.0.1', bake: 'deep-bake@1.0.0', simplify: 'meshoptimizer@1.3.1', tangents: 'mikktspace@1.0.1', pack: 'deep-pack@1.0.0', 'texture.encode': 'ktx@4.4.2',
 } as const;
 export type Kind = keyof typeof TOOLS;
 export const PACKAGE_OF: Record<Kind, string> = { unwrap: 'deepbuild/unwrap', bake: 'deepbuild/bake', simplify: 'deepbuild/engine', tangents: 'deepbuild/engine', pack: 'deepbuild/engine', 'texture.encode': 'deepbuild/engine' };

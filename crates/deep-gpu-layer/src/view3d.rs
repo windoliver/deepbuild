@@ -477,7 +477,7 @@ pub(crate) fn play(
                     made,
                     &scene,
                     &import_report,
-                    app.planted,
+                    finals.is_none() && app.planted != Some(Planted::RasterListsNothing),
                 ));
             }
             // #420 AC6's wrong programs: mesh edges unwelded, or drawn over their faces.
@@ -777,19 +777,17 @@ pub(crate) fn play(
             // Frame history turns settle on, and draws a moving view through its window (#173).
             let settling_view = !args.export && (looks.settle || hist.is_some()) && !noop;
             let play = settling_view && crate::particles::play(&lock(&fx).settings);
-            let planned = match hist.as_mut() {
-                Some(h) => {
-                    let mut still = |tk: i64, step: i64| -> Result<bool, Refusal> {
-                        let before = moments.at_time((tk - step, tk - step), &mut labels)?;
-                        let now = moments.at_time((tk, tk), &mut labels)?;
-                        Ok(!play
-                            && blur::draws_same(&before, &now)
-                            && !videos.plays(app, &composed, &now, [tk - step, tk]))
-                    };
-                    Some(h.plan(t, reach, azimuth, &mut still)?)
-                }
-                None => None,
-            };
+            let mut planned = None;
+            if let Some(h) = hist.as_mut() {
+                let mut still = |tk: i64, step: i64| -> Result<bool, Refusal> {
+                    let before = moments.at_time((tk - step, tk - step), &mut labels)?;
+                    let now = moments.at_time((tk, tk), &mut labels)?;
+                    Ok(!play
+                        && blur::draws_same(&before, &now)
+                        && !videos.plays(app, &composed, &now, [tk - step, tk]))
+                };
+                planned = Some(h.plan(t, reach, azimuth, &mut still)?);
+            }
             let windowed = planned
                 .as_ref()
                 .is_some_and(|(_, p)| !matches!(p, deep_canvas_scene3d::history::Plan::Plain));
@@ -818,6 +816,7 @@ pub(crate) fn play(
             {
                 settle.clear();
             }
+            session3::moving(app, !args.export && !at_rest)?;
             let pixel = if finals.is_some() {
                 1
             } else if args.export {
