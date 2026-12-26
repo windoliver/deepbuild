@@ -42,6 +42,7 @@ let asked: string[];
 let scores: Record<string, number>;
 let named: string[];
 let prompts: string[];
+let working: { issue: number; id: string; agent: string; line: string[] }[];
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -112,7 +113,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-work-settles-'));
   shop = join(dir, 'shop');
   now = Date.now();
-  [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined];
+  [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead, working] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined, []];
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(dir, 'init', '-q', '-b', 'main', 'shop');
   git(shop, 'remote', 'add', 'origin', join(dir, 'origin.git'));
@@ -127,12 +128,12 @@ beforeEach(async () => {
   work = new Work({
     request, api: 'http://forge.invalid', token: async () => 'a-token', repoOf: () => REPO, plant: undefined,
     raw: (query: string, params?: never[]) => record.raw(query, params), appendCore: (kind: string, data: Obj, o?: Obj) => append(kind, data, o), now: () => now,
-    score: async (claim: string) => ({ unit: 'ms', better: 'lower', reading: scores[claim] ?? null, base: null }), sized: async () => new Set(), spaces: () => ({ idAt: () => undefined }), mustRun: async () => undefined, goesOn: (session: string, stop: never) => sessions.goesOn(session, stop), yours: () => named,
+    score: async (claim: string) => ({ unit: 'ms', better: 'lower', reading: scores[claim] ?? null, base: null }), sized: async () => new Set(), spaces: () => ({ idAt: () => undefined }), mustRun: async () => undefined, goesOn: (session: string, stop: never) => sessions.goesOn(session, stop), yours: () => named, working: async () => working,
     deadEnds: { record: async () => undefined, passed: async () => undefined, of: async () => [] },
     asks: () => ({ raise: async (_who: Obj, _source: string, ask: Obj) => { await append('ask.created', ask, { v: 6 }); asked.push(`ask:${(await record.raw(`SELECT id FROM events WHERE kind = 'ask.created' ORDER BY log_pos DESC LIMIT 1`) as { id: string }[])[0]!.id}`); return asked.at(-1); } }),
     landing: () => ({ again: async () => undefined, work: () => (rounds.shift() ?? (async () => NOTHING))(), pushAndOpen: async (_: string, r: { branch: string }) => { pushed.push(r.branch); return refusal; } }),
     starts: () => ({
-      approvalOf: async () => approval, pastEnd: () => false, planHeld: () => undefined, modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`,
+      approvalOf: async () => approval, pastEnd: () => false, planHeld: () => undefined, modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`, runOf: () => undefined,
       endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt' }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
       treeOf: async (run: string) => { const a = (await attempts()).find((x) => x.run === run)!; return { path: a.worktree, branch: a.branch, base }; },
     }),
@@ -880,4 +881,28 @@ it("a race's best change lands once the account it waits for is named", async ()
   await pass();
   await pass();
   expect(await row(7)).toMatchObject({ word: 'PASS' });
+});
+
+it('an issue your session works waits for it by name with nothing asked, its slot goes to the next one, and a pull request it opened is seen before any attempt', async () => {
+  Object.assign(approval, { issues: [7, 8], at_once: 1 });
+  let seven = await attempt(7);
+  await append('work.attempt', { ask: ASK, step: 'ended', issue: 7, attempt: 1, run: seven.run, agent: 'claude-code', model: null, worktree: seven.worktree, branch: seven.branch, reason: 'first', cause: 'stalled', verdict: null, brief: null, score: null, claim: null }, { v: 3, subject: ASK });
+  for (const n of [2, 3]) {
+    seven = await attempt(7, seven, n);
+    await step(seven, n, { step: 'ended', cause: 'stalled' });
+  }
+  working = [{ issue: 7, id: '3f2a9c1e-0000', agent: 'codex', line: ['3f2a9c1e-0000'] }];
+  await pass();
+  expect(await row(7)).toMatchObject({ word: 'queued', waits_on: 'session 3f2a9c1e (codex)' });
+  expect(asked).toEqual([]);
+  expect(prompts).toEqual([expect.stringContaining('#8')]);
+  working = [];
+  git(shop, 'branch', 'a/issue-7', seven.branch);
+  pulls.push({ number: 100, of: { ...seven, branch: 'a/issue-7' } });
+  await pass(2 * SECOND);
+  expect(await row(7), 'the forge was read before the session ended').toMatchObject({ word: 'queued', waits_on: 'session 3f2a9c1e (codex)' });
+  await pass();
+  expect(await row(7)).toMatchObject({ word: 'working', waits_on: 'PR #100 to land' });
+  expect(asked).toEqual([]);
+  expect(prompts.filter((p) => p.includes('#7'))).toEqual([]);
 });

@@ -57,6 +57,7 @@ export const sql = (text: string): string => text.replace(/'/g, "''");
 /** A session ID as a handle holds it: letters and digits only. */
 export const letters = (session: string): string => session.replace(/[^0-9A-Za-z]/g, '');
 export const KEEP_BOTH = 'keep-both';
+export const askKey = (source: string, key: string): string => sha256Hex(canonicalize({ kind: source, key }));
 
 /** How long before its default a later ask comes back (#1462): an hour, drafted. */
 export const LATER_BEFORE_MS = 60 * 60 * 1000;
