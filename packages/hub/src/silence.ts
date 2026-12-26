@@ -73,8 +73,9 @@ export class Silence {
       const awake = this.o.awake();
       quiet.forEach(([run, w], i) => {
         if (this.watches.get(run) !== w) return;
-        const next = moved[i] ? { ...fresh(w.of, at, w.bytes), looked: at } : w;
-        this.watches.set(run, read(next, spent[i] === undefined ? undefined : { at, awake, spent: spent[i] }));
+        const now = spent[i] === undefined ? undefined : { at, awake, spent: spent[i] };
+        if (moved[i]) this.watches.set(run, { ...read(fresh(w.of, at, w.bytes), now), looked: at });
+        else Object.assign(w, read(w, now));
       });
     } finally {
       this.looking = false;
@@ -92,9 +93,9 @@ export class Silence {
     return (last?.kind === 'permission.request' || last?.state === 'waiting') && (await this.open(session)) !== undefined;
   }
   private async open(session: string): Promise<{ kind: string; command: string | null } | undefined> {
-    const [call] = (await this.o.raw(`SELECT json_extract(b.data, '$.kind') AS kind, json_extract(b.data, '$.command') AS command FROM events b WHERE b.session_id = ?1 AND b.kind = 'tool.before'
-      AND b.log_pos > COALESCE((SELECT MAX(t.log_pos) FROM events t WHERE t.session_id = ?1 AND t.kind IN ('user.ask', 'agent.stop') AND json_extract(t.data, '$.child') IS NULL), 0)
-      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = ?1 AND e.kind = 'tool.after' AND json_extract(e.data, '$.call') = json_extract(b.data, '$.call')) ORDER BY b.log_pos DESC LIMIT 1`, [session])) as { kind: string; command: string | null }[];
+    const [call] = (await this.o.raw(`SELECT json_extract(b.data, '$.kind') AS kind, json_extract(b.data, '$.command') AS command FROM events b WHERE b.session_id = ? AND b.kind = 'tool.before'
+      AND b.log_pos > COALESCE((SELECT MAX(t.log_pos) FROM events t WHERE t.session_id = ? AND t.kind IN ('user.ask', 'agent.stop') AND json_extract(t.data, '$.child') IS NULL), 0)
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = ? AND e.kind = 'tool.after' AND json_extract(e.data, '$.call') = json_extract(b.data, '$.call')) ORDER BY b.log_pos DESC LIMIT 1`, [session, session, session])) as { kind: string; command: string | null }[];
     return call;
   }
 }
