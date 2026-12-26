@@ -23,3 +23,4 @@ Before it starts an attempt, a work run reads who already works the issue: a liv
 ## At a restart
 
 - **The session map is read back before the work runs open.** A run opened first saw an empty map, and started beside every session that had been there.
+- **A session has ended when the newest thing the record holds of it, among its hooks and its ends, is an end.** That is the live map's rule, read back. The map used to go by the session's stored status, which never says ended and is empty until a first prompt: ended sessions came back as live, and one that had only started was left out.

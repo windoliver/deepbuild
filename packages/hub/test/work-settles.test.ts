@@ -897,6 +897,7 @@ it('an issue your session works waits for it by name with nothing asked, its slo
   expect(asked).toEqual([]);
   expect(prompts).toEqual([expect.stringContaining('#8')]);
   working = [];
+  git(shop, 'branch', 'a/issue-7', seven.branch);
   pulls.push({ number: 100, of: { ...seven, branch: 'a/issue-7' } });
   await pass(2 * SECOND);
   expect(await row(7), 'the forge was read before the session ended').toMatchObject({ word: 'queued', waits_on: 'session 3f2a9c1e (codex)' });

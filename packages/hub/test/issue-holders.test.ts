@@ -14,6 +14,7 @@ const OTHER = 'ask:01K74FKZVK8Q2X5R7M3N9P4T6X';
 const LINK = 'Fix the cart: https://github.com/maya/shop/issues/7';
 const TASK = 'task:mayashop7';
 const DAY = 86_400_000;
+const PIN = { kind: 'evidence', ref: '0'.repeat(64) };
 
 let dir: string;
 let shop: string;
@@ -25,8 +26,8 @@ let runs: Map<string, { run: string; ask: string }>;
 let asked: string[];
 
 const git = (...args: string[]) => execFileSync('git', ['-C', shop, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { stdio: 'pipe' });
-const append = async (kind: string, data: object, o: { v?: number; subject?: string; session?: string; id?: string } = {}): Promise<void> => {
-  await record.append({ writer: o.session ? 'hook' : 'core', actor: 'you', scope: 'you', ...(o.session ? { session: o.session, agent: 'claude-code' } : {}) }, { v: o.v ?? 1, id: o.id ?? ulid(++now), kind, ts: now, ...(o.subject ? { subject: o.subject } : {}), data: data as never });
+const append = async (kind: string, data: object, o: { v?: number; subject?: string; session?: string; id?: string; writer?: 'core' | 'app' } = {}): Promise<void> => {
+  await record.append({ writer: o.writer ?? (o.session ? 'hook' : 'core'), actor: 'you', scope: 'you', ...(o.session ? { session: o.session, agent: 'claude-code' } : {}) }, { v: o.v ?? 1, id: o.id ?? ulid(++now), kind, ts: now, ...(o.subject ? { subject: o.subject } : {}), data: data as never });
 };
 const tree = (branch: string): string => {
   const at = join(dir, branch.replace(/\W/g, '-'));
@@ -93,8 +94,20 @@ it("a session is on an issue whose link opened a task it still has open, never o
   expect(siblings.row('a')).toMatchObject({ branch: 'fix-totals', issue: 7 });
   await append('task.created', { task_ref: TASK, thread: 'a', owner: 'you', title: 'Cart' }, { session: 'a' });
   expect(await on()).toEqual(['a #7']);
-  await append('task.withdrawn', { reason: 'no longer wanted' }, { subject: TASK });
+  await append('task.withdrawn', {}, { subject: TASK, writer: 'app' });
   expect(await on()).toEqual([]);
+});
+
+it('a restart reads back the sessions that go on, never one that ended or whose agent is gone', async () => {
+  const names = ['starts', 'ends', 'dies', 'resumes'];
+  for (const [i, s] of names.entries()) await starts(s, tree(`${s}/issue-${i + 6}`));
+  for (const s of ['ends', 'resumes']) await append('session.end', { reason: 'other' }, { v: 2, session: s });
+  await append('session.gone', { pid: 7, start: 'Fri Dec 25 09:00:00 2026' }, { subject: 'session:dies', session: 'dies', writer: 'core' });
+  await append('user.ask', { msg: 0, text: 'Go on', tasks: [], from: 'person' }, { v: 2, session: 'resumes' });
+  const restarted = fresh();
+  await restarted.restore();
+  expect(await on(restarted)).toEqual(['starts #6', 'resumes #9']);
+  restarted.stop();
 });
 
 it('a linked issue is read back after a restart, and stays with the session that continues its thread', async () => {
@@ -119,14 +132,22 @@ it('a branch and a link on one issue raise the one "keep which?" ask, and only y
   await hook(siblings, 'a', seven, 'PreToolUse');
   await hook(siblings, 'b', linked, 'PreToolUse');
   expect(asked).toHaveLength(1);
-  const id = ulid(++now);
-  const raise = { kind: 'choice', question: asked[0]!, options: [{ id: 'keep-0', label: 'Keep a', decision: 'none' }, { id: 'keep-both', label: 'Keep both', decision: 'none' }], recommended: 'keep-both', default: 'keep-both', deadline: now + DAY, fallback: 'you', may_answer: 'verified_channel', owner: 'you', provisional: false, pinned_to: null, key: askKey('issue.twice', `issue.twice:${join(execFileSync('realpath', [shop], { encoding: 'utf8' }).trim(), '.git')}:7`) };
-  await append('ask.created', raise, { v: 6, id });
-  expect(await on()).toEqual(['a #7', 'b #7']);
-  await append('ask.defaulted', { answer: 'keep-both', plan_hash: null, decision: 'none' }, { subject: `ask:${id}` });
-  expect(await on(), 'a default is not yours').toEqual(['a #7', 'b #7']);
-  await append('ask.answered', { answer: 'keep-both', plan_hash: null, decision: 'none', via: 'card', verified: true, on: { kind: 'evidence', ref: '0'.repeat(64) }, token: 'click', words: null, image: null }, { v: 4, subject: `ask:${id}` });
-  expect(await on()).toEqual([]);
+  await hook(siblings, 'c', tree('c/issue-8'), 'SessionStart');
+  const common = join(execFileSync('realpath', [shop], { encoding: 'utf8' }).trim(), '.git');
+  const raised = async (issue: number): Promise<string> => {
+    const id = ulid(++now);
+    await append('ask.created', {
+      kind: 'choice', question: `a and b both work on issue #${issue} in shop. Keep which?`, options: [{ id: 'keep-0', label: 'Keep a', decision: 'none' }, { id: 'keep-both', label: 'Keep both', decision: 'none' }],
+      recommended: 'keep-both', default: 'keep-both', deadline: now + DAY, fallback: 'you', may_answer: 'verified_channel', owner: 'you', provisional: false, pinned_to: PIN, key: askKey('issue.twice', `issue.twice:${common}:${issue}`),
+    }, { v: 6, id });
+    return `ask:${id}`;
+  };
+  const [yours, nobodys] = [await raised(7), await raised(8)];
+  expect(await on()).toEqual(['a #7', 'b #7', 'c #8']);
+  await append('ask.defaulted', { answer: 'keep-both', plan_hash: null, decision: 'none' }, { subject: nobodys });
+  expect(await on(), 'a default is not yours').toEqual(['a #7', 'b #7', 'c #8']);
+  await append('ask.answered', { answer: 'keep-both', plan_hash: null, decision: 'none', via: 'card', verified: true, on: PIN, token: 'click', words: null, image: null }, { v: 4, subject: yours });
+  expect(await on()).toEqual(['c #8']);
   const restarted = fresh();
   for (const [s, at] of [['a', seven], ['b', linked]] as const) await hook(restarted, s, at, 'UserPromptSubmit', s === 'b' ? [prompt(LINK, [TASK])] : []);
   now += 6_000;

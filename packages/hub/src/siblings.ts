@@ -187,7 +187,8 @@ export class Siblings {
       this.delivered.add(`${r.session_id}\0${r.key}\0${r.version}`).add(`${r.session_id}\0${r.key}`);
     }
     const since = this.o.now() - GONE_MS;
-    const rows = (await this.o.raw(`SELECT id, agent, worktree, last_seen FROM sessions WHERE status <> 'ended' AND last_seen >= ? AND worktree IS NOT NULL AND worktree <> '-'`, [since])) as { id: string; agent: string | null; worktree: string; last_seen: number }[];
+    const rows = (await this.o.raw(`SELECT id, agent, worktree, last_seen FROM sessions s WHERE last_seen >= ? AND worktree IS NOT NULL AND worktree <> '-'
+      AND coalesce((SELECT e.kind FROM events e WHERE e.session_id = s.id AND (e.writer = 'hook' OR e.kind IN ('session.end', 'session.gone')) ORDER BY e.log_pos DESC LIMIT 1), '') NOT IN ('session.end', 'session.gone')`, [since])) as { id: string; agent: string | null; worktree: string; last_seen: number }[];
     for (const r of rows) {
       const m = await this.mapped(r.id, r.agent ?? 'claude-code', r.worktree);
       if (!m) continue;
