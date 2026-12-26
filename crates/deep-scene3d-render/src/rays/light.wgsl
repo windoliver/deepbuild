@@ -6,8 +6,8 @@ struct Traced {
 };
 
 struct LightOut {
-    @location(0) reflect: vec4<f32>,
-    @location(1) indirect: vec4<f32>,
+    reflect: vec4<f32>,
+    indirect: vec4<f32>,
 };
 
 struct Closest {
@@ -23,6 +23,7 @@ struct Closest {
 const TRACES_REFLECTIONS: u32 = 1u;
 const TRACES_GI: u32 = 2u;
 const SECOND_BOUNCE: u32 = 4u;
+const LEVEL_SHARE: f32 = 1e-6;
 
 @group(2) @binding(20) var<uniform> traced: Traced;
 @group(2) @binding(21) var<storage, read> materials: array<Element>;
@@ -69,21 +70,56 @@ fn hit_mesh(index: u32, prim: u32, bary: vec2<f32>) -> MeshOut {
     return mesh_out(p, vec4<f32>(n, tint), materials[index], uv, tangent);
 }
 
+fn passed_by(c: RayIntersection, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> bool {
+    let row = hits[c.instance_custom_data];
+    let at = origin + dir * c.t;
+    return ((row.flags & RAY_CUT) != 0u && ray_cut_hides(at)) || hit_hidden(row, c, at, dir, arrived);
+}
+
+fn rank_of(index: u32) -> u32 {
+    let tie = materials[index].tie;
+    return tie & select(0xfffffu, 0x3fffu, tie >= IN_BLEND);
+}
+
+fn faced(index: u32, prim: u32, dir: vec3<f32>) -> f32 {
+    let row = hits[index];
+    let e = materials[index];
+    let place = transpose(mat3x3<f32>(e.r0.xyz, e.r1.xyz, e.r2.xyz));
+    var p = array<vec3<f32>, 3>();
+    for (var c = 0u; c < 3u; c++) {
+        let v = vertex_at(row, prim, c) * FLOATS;
+        p[c] = vec3<f32>(verts[v], verts[v + 1u], verts[v + 2u]);
+    }
+    let n = cross(place * (p[1] - p[0]), place * (p[2] - p[0]));
+    return abs(dot(n, dir)) / max(length(n), 1e-30);
+}
+
+fn foremost(near: Closest, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
+    let facing = faced(near.row, near.prim, dir);
+    let level = LEVEL_SHARE * (near.t + length(origin)) / max(facing, 1.0 / 64.0);
+    var first = near;
+    var rq: ray_query;
+    rayQueryInitialize(&rq, scene_as, RayDesc(0u, AO_MASK, max(near.t - level, 0.0), near.t + level, origin, dir));
+    while rayQueryProceed(&rq) {
+        let c = rayQueryGetCandidateIntersection(&rq);
+        let index = c.instance_custom_data;
+        if rank_of(index) < rank_of(first.row) && (hits[index].flags & RAY_COLORED) == 0u && !passed_by(c, origin, dir, arrived) {
+            first = Closest(true, index, c.primitive_index, c.barycentrics, c.front_face, near.carried, c.t);
+        }
+    }
+    return first;
+}
+
 fn closest(origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, AO_MASK, 0.0, 1e9, origin, dir));
     var tinted = false;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
-        let row = hits[c.instance_custom_data];
-        let at = origin + dir * c.t;
-        if (row.flags & RAY_CUT) != 0u && ray_cut_hides(at) {
+        if passed_by(c, origin, dir, arrived) {
             continue;
         }
-        if hit_hidden(row, c, at, dir, arrived) {
-            continue;
-        }
-        if (row.flags & RAY_COLORED) != 0u {
+        if (hits[c.instance_custom_data].flags & RAY_COLORED) != 0u {
             tinted = true;
             continue;
         }
@@ -95,7 +131,11 @@ fn closest(origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
     if tinted {
         carried = trace(origin, dir, select(1e9, h.t, hit), 0x80u).transmit;
     }
-    return Closest(hit, h.instance_custom_data, h.primitive_index, h.barycentrics, h.front_face, carried, h.t);
+    let near = Closest(hit, h.instance_custom_data, h.primitive_index, h.barycentrics, h.front_face, carried, h.t);
+    if !hit || rank_of(near.row) == 0u {
+        return near;
+    }
+    return foremost(near, origin, dir, arrived);
 }
 
 fn painted_light(in: MeshOut, n: vec3<f32>) -> vec3<f32> {
@@ -123,6 +163,7 @@ fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> v
     hit_at = in.world;
     hit_n = n;
     hit_grid = second;
+    hit_width = footprint(arrived, c.t);
     op_lobes_on = false;
     op_slabs_on = false;
     if (in.flags & MATERIAL) == 0u {
@@ -144,14 +185,11 @@ fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> v
     var ambient: vec3<f32>;
     var occ = m.occlusion;
     if HAS_AMBIENT {
-        ambient = answer_ambient(in, n, s, occ);
+        ambient = answer_ambient(in, n, s, occ) + grid_light(in, n, s);
         occ = 1.0;
-    } else if env.k.x > 0.0 {
-        ambient = env_light(in, n, s);
     } else {
-        ambient = sky_light(in, n, s);
+        ambient = ambient_light(in, n, s);
     }
-    ambient += grid_light(in, n, s);
     return less_coat(d.color + ambient * occ + m.emission, in, n, s, m.emission);
 }
 
@@ -162,16 +200,20 @@ fn missed(dir: vec3<f32>) -> vec3<f32> {
     return sky_at(dir);
 }
 
+fn lit_along(leg: Leg, second: bool) -> vec3<f32> {
+    let lit = hit_light(leg.seen, -leg.dir, second, leg.arrived);
+    at_hit = false;
+    op_lobes_on = false;
+    op_slabs_on = false;
+    return leg.seen.carried * lit;
+}
+
 fn radiance(origin: vec3<f32>, dir: vec3<f32>, second: bool, arrived: Arrived) -> vec3<f32> {
     let c = closest(origin, dir, arrived);
     if !c.hit {
         return c.carried * missed(dir);
     }
-    let lit = hit_light(c, -dir, second, arrived);
-    at_hit = false;
-    op_lobes_on = false;
-    op_slabs_on = false;
-    return c.carried * lit;
+    return lit_along(Leg(c, dir, arrived), second);
 }
 
 fn visible_normal(ve: vec3<f32>, a: f32, u: vec2<f32>) -> vec3<f32> {
@@ -192,9 +234,10 @@ const MIRROR_STREAM: u32 = 9u;
 const MIRROR_AGAIN: u32 = 15u;
 const MIRROR_TRIES: u32 = 8u;
 
-fn mirror_dir(tbn: mat3x3<f32>, v: vec3<f32>, a: f32, k: u32) -> vec3<f32> {
+fn mirrored_along(n: vec3<f32>, v: vec3<f32>, rough: f32, k: u32) -> vec3<f32> {
+    let tbn = basis(n);
+    let a = clamp(rough, 0.045, 1.0) * clamp(rough, 0.045, 1.0);
     let ve = transpose(tbn) * v;
-    let n = tbn[2];
     var l = reflect(-v, tbn * visible_normal(ve, a, ray_pattern(hit_h, k, MIRROR_STREAM)));
     for (var t = 0u; t < MIRROR_TRIES && dot(n, l) <= 0.0; t++) {
         l = reflect(-v, tbn * visible_normal(ve, a, ray_pattern(hit_h, k, MIRROR_AGAIN + t)));
@@ -202,15 +245,17 @@ fn mirror_dir(tbn: mat3x3<f32>, v: vec3<f32>, a: f32, k: u32) -> vec3<f32> {
     return select(l, reflect(l, n), dot(n, l) < 0.0);
 }
 
-fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, arrived: Arrived, foot: f32) -> vec4<f32> {
-    let count = traced.counts.x;
-    let a = clamp(rough, 0.045, 1.0) * clamp(rough, 0.045, 1.0);
-    var sum = vec3<f32>(0.0);
-    for (var i = 0u; i < count; i++) {
-        let l = mirror_dir(basis(n), v, a, (rays.counts.x + traced.counts.w) * count + i);
-        sum += radiance(origin, l, true, bounced(arrived, origin, -v, l, false, foot, rough * rough));
-    }
-    return vec4<f32>(sum / f32(count), 1.0);
+struct Leg {
+    seen: Closest,
+    dir: vec3<f32>,
+    arrived: Arrived,
+};
+
+const LEG_STEP: u32 = 7919u;
+
+fn seen_side(normal: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let n = normalize(normal);
+    return select(n, -n, dot(n, dir) > 0.0);
 }
 
 fn cosine_dir(u: vec2<f32>) -> vec3<f32> {
@@ -219,17 +264,56 @@ fn cosine_dir(u: vec2<f32>) -> vec3<f32> {
     return vec3<f32>(sin_t * cos(phi), sin_t * sin(phi), sqrt(1.0 - u.y));
 }
 
-fn gathered_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, arrived: Arrived, foot: f32) -> vec4<f32> {
-    let count = traced.counts.y;
-    let tbn = basis(n);
-    let second = (traced.counts.z & SECOND_BOUNCE) != 0u;
-    var sum = vec3<f32>(0.0);
-    for (var i = 0u; i < count; i++) {
-        let u = ray_pattern(hit_h, (rays.counts.x + traced.counts.w) * count + i, 13u);
-        let dir = tbn * cosine_dir(u);
-        sum += radiance(origin, dir, second, bounced(arrived, origin, -v, dir, false, foot, 1.0));
+fn light_along(origin: vec3<f32>, dir: vec3<f32>, index: u32, first: Arrived, bounces: u32, through_grid: bool) -> vec3<f32> {
+    var legs: array<Leg, 2>;
+    var from_at = origin;
+    var along = dir;
+    var came = first;
+    var n = 0u;
+    var h = hit_h;
+    var k = index;
+    var light = vec3<f32>(0.0);
+    var met = MET_SURFACE;
+    loop {
+        let leg = Leg(closest(from_at, along, came), along, came);
+        if !leg.seen.hit {
+            light = leg.seen.carried * missed(along);
+            met = MET_SKY;
+            break;
+        }
+        if n == max(bounces, 1u) {
+            break;
+        }
+        legs[n] = leg;
+        n += 1u;
+        if bounces == 0u {
+            met = MET_NOTHING;
+            break;
+        }
+        let at = hit_mesh(leg.seen.row, leg.seen.prim, leg.seen.bary);
+        let on = seen_side(at.normal, along);
+        if through_grid {
+            let grid = probe_grid_irradiance(at.world, on);
+            if any(grid > vec3<f32>(0.0)) {
+                light = grid / 3.14159265;
+                break;
+            }
+        }
+        h *= LEG_STEP;
+        k *= LEG_STEP;
+        let next = basis(on) * cosine_dir(ray_pattern(h, k, 13u + n));
+        came = bounced(came, at.world, along, next, false, footprint(came, leg.seen.t), 1.0);
+        from_at = at.world + on * (1e-4 + 2e-4 * length(rays.eye.xyz - at.world) * rays.eye.w);
+        along = next;
     }
-    return vec4<f32>(sum / f32(max(count, 1u)), 1.0);
+    while n > 0u {
+        n -= 1u;
+        hit_gi = vec4<f32>(light, met);
+        light = lit_along(legs[n], bounces == 0u);
+        met = MET_SURFACE;
+    }
+    hit_gi = vec4<f32>(0.0);
+    return light;
 }
 
 struct Place {
@@ -245,40 +329,71 @@ struct Place {
 fn place_at(px: vec2<i32>) -> Place {
     let d = textureLoad(depth_t, px, 0);
     let texel = textureLoad(normal_t, px, 0);
-    var n = normalize(texel.xyz);
-    let p = drawn_at(px, d, n);
+    let p = stood(px, d, texel.xyz);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
+    var n = normalize(texel.xyz);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    return Place(d > 0.0, d, p, n, texel.w, to_eye, p + n * lift);
+    return Place(d > 0.0, d, p, n, texel.w, to_eye, leaving(p, n));
 }
 
-@fragment
-fn ray_light_fs(@builtin(position) pos: vec4<f32>) -> LightOut {
-    let px = vec2<i32>(pos.xy);
+fn bounces() -> u32 {
+    let gathers = (traced.counts.z & TRACES_GI) != 0u;
+    return select(0u, select(1u, 2u, (traced.counts.z & SECOND_BOUNCE) != 0u), gathers);
+}
+
+fn ray_light_at(px: vec2<i32>) -> LightOut {
     let at = place_at(px);
     var out = LightOut(vec4<f32>(0.0), vec4<f32>(0.0));
     if !at.seen {
         return out;
     }
     hit_h = hilbert(vec2<u32>(px));
-    hit_starts(pos.xy);
+    hit_starts(vec2<f32>(px) + 0.5);
     let arrived = at_pixel(at.to_eye);
     let foot = footprint(arrived, length(rays.eye.xyz - at.p));
-    if (traced.counts.z & TRACES_REFLECTIONS) != 0u && at.rough <= traced.params.x {
-        out.reflect = reflected_light(at.origin, at.n, at.to_eye, at.rough, arrived, foot);
+    let mirrored = select(0u, traced.counts.x, (traced.counts.z & TRACES_REFLECTIONS) != 0u && at.rough <= traced.params.x);
+    let most = bounces();
+    if most > 0u && traced.screen.x != 0u {
+        out.indirect = probed_light(px, at);
     }
-    if (traced.counts.z & TRACES_GI) != 0u {
-        var light = vec4<f32>(0.0);
-        if traced.screen.x != 0u {
-            light = probed_light(px, at);
+    let gathered = select(0u, traced.counts.y, most > 0u && out.indirect.w < 0.5);
+    for (var i = 0u; i < mirrored + gathered; i++) {
+        let mirrors = i < mirrored;
+        let count = select(traced.counts.y, traced.counts.x, mirrors);
+        let k = (rays.counts.x + traced.counts.w) * count + select(i - mirrored, i, mirrors);
+        var dir = basis(at.n) * cosine_dir(ray_pattern(hit_h, k, 13u));
+        if mirrors {
+            dir = mirrored_along(at.n, at.to_eye, at.rough, k);
         }
-        if light.w < 0.5 {
-            light = gathered_light(at.origin, at.n, at.to_eye, arrived, foot);
+        let first = bounced(arrived, at.origin, -at.to_eye, dir, false, foot, select(1.0, at.rough * at.rough, mirrors));
+        let light = vec4<f32>(light_along(at.origin, dir, k, first, most, mirrors || most == 2u), 1.0);
+        if mirrors {
+            out.reflect += light;
+        } else {
+            out.indirect += light;
         }
-        out.indirect = vec4<f32>(light.rgb, 1.0 + at.d);
+    }
+    if out.reflect.w > 0.0 {
+        out.reflect /= out.reflect.w;
+    }
+    if most > 0u {
+        out.indirect = vec4<f32>(out.indirect.rgb / max(out.indirect.w, 1.0), 1.0 + at.d);
     }
     return out;
+}
+
+@group(2) @binding(25) var reflect_out: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(26) var indirect_out: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(8, 8)
+fn ray_light_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    let px = vec2<i32>(id.xy);
+    if any(id.xy >= textureDimensions(depth_t)) {
+        return;
+    }
+    let out = ray_light_at(px);
+    textureStore(reflect_out, px, out.reflect);
+    textureStore(indirect_out, px, out.indirect);
 }
 
 struct Probing {
@@ -286,8 +401,8 @@ struct Probing {
 };
 
 @group(2) @binding(22) var<uniform> probing: Probing;
-@group(2) @binding(25) var probe_out: texture_storage_2d<rgba32float, write>;
-@group(2) @binding(26) var probe_parts: texture_2d<f32>;
+@group(2) @binding(27) var probe_out: texture_storage_2d<rgba32float, write>;
+@group(2) @binding(28) var probe_parts: texture_2d<f32>;
 
 const PROBE_THREADS: u32 = 65536u;
 const PART_RAYS: u32 = 8u;
@@ -299,12 +414,12 @@ struct Shared {
     at: u32,
 };
 
-fn shared_out(pos: vec4<f32>) -> Shared {
+fn shared_out(px: vec2<u32>) -> Shared {
     let c = probe_grids.heads[probing.grid.x].cells;
     let cells = c.x * c.y * c.z;
     let rays_n = max(probing.grid.y, 1u);
     let parts = clamp(PROBE_THREADS / max(cells, 1u), 1u, max(rays_n / PART_RAYS, 1u));
-    return Shared(rays_n, parts, cells, u32(pos.y) * 2048u + u32(pos.x));
+    return Shared(rays_n, parts, cells, px.y * 2048u + px.x);
 }
 
 fn at_texel(k: u32) -> vec2<u32> {
@@ -318,11 +433,11 @@ fn sphere_dir(k: u32, n: u32) -> vec3<f32> {
     return vec3<f32>(r * cos(phi), r * sin(phi), z);
 }
 
-@fragment
-fn probe_trace_fs(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    let s = shared_out(pos);
-    if s.at >= s.cells * s.parts {
-        return 0.0;
+@compute @workgroup_size(8, 8)
+fn probe_trace_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    let s = shared_out(id.xy);
+    if id.x >= 2048u || s.at >= s.cells * s.parts {
+        return;
     }
     let h = probe_grids.heads[probing.grid.x];
     let i = s.at % s.cells;
@@ -341,14 +456,13 @@ fn probe_trace_fs(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
     for (var c = 0u; c < 3u; c++) {
         textureStore(probe_out, at_texel(s.at * 3u + c), sh[c]);
     }
-    return 0.0;
 }
 
-@fragment
-fn probe_sum_fs(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
-    let s = shared_out(pos);
-    if s.at >= s.cells {
-        return 0.0;
+@compute @workgroup_size(8, 8)
+fn probe_sum_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    let s = shared_out(id.xy);
+    if id.x >= 2048u || s.at >= s.cells {
+        return;
     }
     let cell = probe_grids.heads[probing.grid.x].cells.w + s.at;
     for (var c = 0u; c < 3u; c++) {
@@ -358,5 +472,4 @@ fn probe_sum_fs(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
         }
         textureStore(probe_out, at_texel(cell * 5u + c), sum * (4.0 * 3.14159265 / f32(s.rays)));
     }
-    return 0.0;
 }

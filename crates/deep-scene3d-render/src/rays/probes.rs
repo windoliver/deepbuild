@@ -1,13 +1,11 @@
 use bytemuck::{Pod, Zeroable};
-use deep_gpu::counted::CountedView as _;
 
 pub const PASS: &str = "scene3d.probe_trace";
 pub(crate) const PROBING_AT: u32 = 22;
-pub(crate) const OUT_AT: u32 = 25;
+pub(crate) const OUT_AT: u32 = 27;
 // wide-target: the pass is copied back over the grids' texture and passes their visibility distances through, up to
 // bake.rs's OPEN, 1e4 m, where a half float steps by 8 m
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-pub(crate) const DRAWN: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
 deep_gpu::paired! { probing_layout: "rays/light.wgsl", Probing;
 #[repr(C)]
@@ -39,48 +37,39 @@ pub(crate) fn uniform(d: &deep_gpu::counted::Wgpu, p: &Probing) -> wgpu::Buffer 
 const PART_ROWS: u32 = 96;
 
 pub(crate) fn own_entries() -> [wgpu::BindGroupLayoutEntry; 2] {
-    let read = wgpu::BindingType::Texture {
-        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-        view_dimension: wgpu::TextureViewDimension::D2,
-        multisampled: false,
-    };
-    let written = wgpu::BindingType::StorageTexture {
-        access: wgpu::StorageTextureAccess::WriteOnly,
-        format: FORMAT,
-        view_dimension: wgpu::TextureViewDimension::D2,
-    };
-    [(OUT_AT, written), (OUT_AT + 1, read)].map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty,
+    let read = wgpu::BindGroupLayoutEntry {
+        binding: OUT_AT + 1,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
         count: None,
-    })
+    };
+    [crate::module::written(OUT_AT, FORMAT), read]
 }
 
 #[derive(Clone)]
 pub(crate) struct Scratch {
     pub(crate) sums: wgpu::Texture,
     pub(crate) parts: wgpu::Texture,
-    drawn: wgpu::TextureView,
 }
 
 pub(crate) fn scratch(d: &deep_gpu::counted::Wgpu, cells: &wgpu::Texture) -> Scratch {
     let [width, rows] = [cells.width(), cells.height()];
-    let made = |rows, format, usage| crate::texture2d(d, PASS, [width, rows], format, usage);
+    let made = |rows, usage| crate::texture2d(d, PASS, [width, rows], FORMAT, usage);
     let kept = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING;
     let copied = wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST;
-    let most = rows.max(PART_ROWS);
     Scratch {
-        sums: made(rows, FORMAT, kept | copied),
-        parts: made(most, FORMAT, kept),
-        drawn: made(most, DRAWN, wgpu::TextureUsages::RENDER_ATTACHMENT)
-            .counted_view(&Default::default()),
+        sums: made(rows, kept | copied),
+        parts: made(rows.max(PART_ROWS), kept),
     }
 }
 
 #[derive(Clone)]
 pub(crate) struct Trace {
-    pub(crate) pipelines: [wgpu::RenderPipeline; 2],
+    pub(crate) pipelines: [wgpu::ComputePipeline; 2],
     pub(crate) groups: Vec<[wgpu::BindGroup; 2]>,
     pub(crate) hits: Option<wgpu::BindGroup>,
     pub(crate) scratch: Scratch,
@@ -117,28 +106,14 @@ impl Trace {
                                 .filter(|_| (i, k) == (last, 1)),
                         })
                         .filter(|_| (i, k) == (0, 0) || (i, k) == (last, 1));
-                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some(PASS),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: &self.scratch.drawn,
-                            resolve_target: None,
-                            depth_slice: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                                store: wgpu::StoreOp::Discard,
-                            },
-                        })],
+                    let groups = [Some(frame), Some(lights), Some(group), self.hits.as_ref()];
+                    crate::module::dispatched(
+                        encoder,
+                        PASS,
+                        (&self.pipelines[k], self.scratch.parts.size()),
+                        &groups[..3 + usize::from(self.hits.is_some())],
                         timestamp_writes,
-                        ..Default::default()
-                    });
-                    pass.set_pipeline(&self.pipelines[k]);
-                    pass.set_bind_group(0, frame, &[]);
-                    pass.set_bind_group(1, lights, &[]);
-                    pass.set_bind_group(2, group, &[]);
-                    if let Some(hits) = &self.hits {
-                        pass.set_bind_group(3, hits, &[]);
-                    }
-                    pass.draw(0..3, 0..1);
+                    );
                 }
                 copy(encoder, &self.scratch.sums, &self.cells);
             }

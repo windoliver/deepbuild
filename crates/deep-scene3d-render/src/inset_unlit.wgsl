@@ -22,7 +22,11 @@ fn unlit_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
 }
 
-fn world_at(px: vec2<f32>, size: vec2<f32>, d: f32) -> vec3<f32> {
+fn world_at(at: vec2<f32>, size: vec2<f32>, d: f32) -> vec3<f32> {
+    var px = at;
+    if unlit.scale.w > 0.5 {
+        px = lens_off(at, size, unlit.scale.z, unlit.scale.w);
+    }
     let ndc = vec2<f32>(px.x / size.x * 2.0 - 1.0, 1.0 - px.y / size.y * 2.0);
     let w = unlit.to_world * vec4<f32>(ndc, d, 1.0);
     return w.xyz / w.w;

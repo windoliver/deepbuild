@@ -14,6 +14,10 @@ fn sensitivity(opd: f32, shift: vec3<f32>) -> vec3<f32> {
     );
 }
 
+fn film_passes(reflected: vec3<f32>) -> f32 {
+    return max(1.0 - max3(reflected), 0.0);
+}
+
 fn iridescence(film_ior0: f32, c1: f32, nm: f32, f0: vec3<f32>) -> vec3<f32> {
     let film_ior = mix(1.0, film_ior0, smoothstep(0.0, 0.03, nm));
     let sin2 = (1.0 / film_ior) * (1.0 / film_ior) * (1.0 - c1 * c1);

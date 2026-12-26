@@ -1259,12 +1259,17 @@ class LocalRunner implements Runner {
    * keeps nothing waiting here.
    */
   windowUsed(agent: Agent, env: Record<string, string | undefined>): number | undefined {
-    const account = AGENTS[agent]?.account(env.HOME ?? '', env);
-    const reading = account ? this.accounts.get(account) : undefined;
-    if (!reading) return undefined;
-    const now = this.o.now();
-    const live = [...reading.windows.values()].filter((w) => w.resets === null || w.resets > now).map((w) => w.used);
+    const live = this.liveWindows(agent, env).map((w) => w.used);
     return live.length ? Math.max(...live) : undefined;
+  }
+  windowFreeAt(agent: Agent, env: Record<string, string | undefined>, share: number): number | null {
+    const resets = this.liveWindows(agent, env).filter((w) => w.used >= share).map((w) => w.resets ?? Infinity);
+    return resets.length ? Math.max(...resets) : null;
+  }
+  private liveWindows(agent: Agent, env: Record<string, string | undefined>): { used: number; resets: number | null }[] {
+    const account = AGENTS[agent]?.account(env.HOME ?? '', env);
+    const now = this.o.now();
+    return [...(account ? this.accounts.get(account)?.windows.values() ?? [] : [])].filter((w) => w.resets === null || w.resets > now);
   }
   atReserve(agent: Agent, home: string): string | undefined {
     const parts = AGENTS[agent];

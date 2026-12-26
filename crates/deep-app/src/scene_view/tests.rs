@@ -820,6 +820,42 @@ fn views_on_one_thread_compile_each_document_once() {
 }
 
 #[test]
+fn a_split_view_draws_a_stored_block_without_reading_its_file_again() {
+    let block = include_bytes!("../../../../packages/jobs/game/fixtures/block.glb");
+    let sha = "b".repeat(64);
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "layer": "main", "order": "a0", "params": params});
+    let camera = |at: [f64; 3]| json!({"position": at, "target": [0, 0, 0], "fov": 40});
+    let doc = json!({"size": [320, 240], "camera": "cam",
+    "requires": {"modules": {"scene3d": "^1"}},
+    "items": {
+        "cam": item("cam", "camera@1", camera([0.0, 2.0, 9.0])),
+        "above": item("above", "camera@1", camera([0.01, 12.0, 0.0])),
+        "block": item("block", "mesh.asset@1", json!({"sha256": sha, "node": 0})),
+        "from-above": item("from-above", "overlay.view@1", json!({"camera": "above", "size": [0.4, 0.4]})),
+    }});
+    let reads = std::cell::Cell::new(0);
+    let read = |s: &str| {
+        reads.set(reads.get() + u32::from(s == sha));
+        (s == sha).then(|| block.to_vec())
+    };
+    let held = super::load(doc, None, &read).unwrap_or_else(|why| panic!("{why:?}"));
+    let (none, mut page) = (super::Offsets::default(), super::Labels::new());
+    let (size, mut maps) = ([320, 240], super::maps::Stored(&read));
+    super::evaluated(&held, 0, size, &none, &mut page, &read, &mut maps)
+        .unwrap_or_else(|why| panic!("{why:?}"));
+    let by_the_page = reads.get();
+    let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+    let mut views = super::hosted::Views::new(Some(gpu), std::env::temp_dir());
+    views.hold(&held);
+    let placed = super::hosted::placed(&held, size.map(u32::from)).expect("the view is placed");
+    let laid = views.draw(&placed, 0, 1, &page, &read);
+    views.close();
+    assert_eq!(laid.unwrap_or_else(|why| panic!("{why:?}")).len(), 1);
+    assert!(by_the_page > 0, "the page reads the block");
+    assert_eq!(reads.get(), by_the_page, "the view reads it again");
+}
+
+#[test]
 fn a_title_draws_beside_a_globe_whose_cities_the_3d_frame_draws() {
     let zero = json!({"dtype": "f64", "len": 1, "data": "AAAAAAAAAAA="});
     let at = json!({"lon": "lon", "lat": "lat", "scale": "geo"});

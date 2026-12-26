@@ -798,8 +798,8 @@ impl Tables {
         }
         let texture = self.texture.as_ref().expect("made above");
         for (layer, t) in tables.iter().enumerate() {
-            let texels: Vec<u8> = (0..t.table.len())
-                .map(|i| t.rgb.get(i).copied().unwrap_or([t.table[i]; 3]))
+            let texels: Vec<u8> = (0..WIDTH * HEIGHT)
+                .map(|i| t.rgb.get(i).copied().unwrap_or_else(|| [t.table[i]; 3]))
                 .flat_map(|[r, g, b]| [r, g, b, 1.0])
                 .flat_map(|v| half(v).to_le_bytes())
                 .collect();
@@ -834,8 +834,17 @@ impl Tables {
 
 pub fn table_layers(l: &deep_canvas_scene3d::light::Light) -> f64 {
     let at = |l: Option<u32>| l.map_or(0.0, |l| f64::from(l) + 1.0);
-    at(l.distribution.as_ref().map(|t| t.layer))
-        + 32.0 * at(l.function.as_ref().and_then(|f| f.layer))
+    let file = l.distribution.as_ref();
+    let turn = file.map_or(0.0, |t| (t.turn * 16_384.0).round() % 16_384.0);
+    at(file.map(|t| t.layer)) + 32.0 * at(l.function.as_ref().and_then(|f| f.layer)) + 1024.0 * turn
+}
+
+pub fn pages<'a>(scene: &'a Scene, l: &Light) -> Vec<&'a str> {
+    let file = l.distribution.as_ref().map(|t| t.layer);
+    let function = l.function.as_ref().and_then(|f| f.layer);
+    let numbers = [file, function, l.emission].into_iter().flatten();
+    let held = numbers.filter_map(|page| scene.distributions.get(page as usize));
+    held.map(|page| page.sha.as_str()).collect()
 }
 
 #[cfg(test)]

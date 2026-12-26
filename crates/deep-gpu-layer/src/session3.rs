@@ -6,9 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::interp::Image;
-use deep_canvas_scene3d::light;
-use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::{light, look::Look3, scene::Scene};
 use deep_effects_render::frame::{self as fx, Effects};
 use deep_gpu::device::Backend;
 use deep_gpu::encode::Pool;
@@ -17,11 +15,13 @@ use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::held_items::Planted as Held;
+use deep_scene3d_render::lens_resample;
 use deep_scene3d_render::status::{self, SharedStage, Stage};
 use deep_scene3d_render::surface::{Surface, Upscale};
 use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler};
 use serde_json::{json, Value};
 
+use crate::plants::{lens_planted, previous_pose};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
@@ -35,15 +35,12 @@ use planted::{
 
 pub use deep_scene3d_render::status::lock;
 
-pub(crate) fn previous_pose(p: Option<Planted>) -> bool {
-    [19, 24, 25]
-        .map(|i| Some(Planted::Named(PLANTED[i])))
-        .contains(&p)
-}
-
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
     let in_rays = p == Some(Planted::Named(RESPONSE_SHADOW_ONE));
+    let lens = lens_planted(p);
+    let named = |i: usize| p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[i]));
     Planted3 {
+        lens,
         forward_z: p == Some(Planted::ForwardZ),
         hdr: match p {
             Some(Planted::ClipsAtOne) => 1,
@@ -63,27 +60,24 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         guard_passes_local_tone: p == Some(Planted::Named(crate::view_rectangle::PLANTED[3])),
         guard_refuses_dof: p == Some(Planted::Named(crate::view_rectangle::PLANTED[4])),
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
-        normal_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[0])),
-        emission_through_bias: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[1])),
-        hair_over_base: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[2])),
-        slabs_unattenuated: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[3])),
-        slabs_clear: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[4])),
-        brush_reads_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[5])),
-        emission_outside_coat: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[6])),
-        emission_under_full_coat: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[7])),
-        emission_dimmed_without_coat: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[8])),
-        emission_target_undimmed: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[9])),
-        final_emission_outside_coat: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[10])),
-        final_ignores_rotation: p
-            == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[11])),
-        final_reflects_round: p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[12])),
-        final_refracts_round: [13, 14]
-            .map(|i| Some(Planted::Named(deep_scene3d_render::targets::PLANTED[i])))
-            .contains(&p),
+        normal_through_bias: named(0),
+        emission_through_bias: named(1),
+        hair_over_base: named(2),
+        slabs_unattenuated: named(3),
+        slabs_clear: named(4),
+        brush_reads_round: named(5),
+        emission_outside_coat: named(6),
+        emission_under_full_coat: named(7),
+        emission_dimmed_without_coat: named(8),
+        emission_target_undimmed: named(9),
+        final_emission_outside_coat: named(10),
+        catch: deep_scene3d_render::path::CatchPlanted::of(|n| p == Some(Planted::Named(n))),
+        final_ignores_rotation: named(11),
+        final_reflects_round: named(12),
+        final_refracts_round: named(13) || named(14),
+        flakes_as_published: named(15),
+        lamp_from_its_nearest_point: named(16),
+        lamp_on_the_base_alone: named(17),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
         motion: match p {
             Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
@@ -147,6 +141,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         dof: deep_scene3d_render::dof::Planted {
             linear_coc: p == Some(Planted::CocLinearInDistance),
             reads_shared_before_write: p == Some(Planted::DofReadsSharedBeforeWrite),
+            along_axis: lens == lens_resample::Planted::DofAlongAxis,
         },
         local_tone: deep_scene3d_render::local_tone::Planted {
             edge_blind: p == Some(Planted::LocalBaseIgnoresEdges),
@@ -320,12 +315,12 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
             previous_pose: previous_pose(p),
             drawn_16: p == Some(Planted::Named(PLANTED[21])),
             uploads_every_item: p == Some(Planted::Named(PLANTED[37])),
-            steps_per_pass: p == Some(Planted::Named(PLANTED[39])),
-            invalid_written: p == Some(Planted::Named(PLANTED[40])),
-            unscaled: p == Some(Planted::Named(PLANTED[41])),
-            after_skin: p == Some(Planted::Named(PLANTED[42])),
-            unturned: p == Some(Planted::Named(PLANTED[43])),
-            posed_bind: p == Some(Planted::Named(PLANTED[44])),
+            steps_per_pass: p == Some(Planted::Named(PLANTED[46])),
+            invalid_written: p == Some(Planted::Named(PLANTED[47])),
+            unscaled: p == Some(Planted::Named(PLANTED[48])),
+            after_skin: p == Some(Planted::Named(PLANTED[49])),
+            unturned: p == Some(Planted::Named(PLANTED[50])),
+            posed_bind: p == Some(Planted::Named(PLANTED[51])),
         },
         texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
         sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
@@ -688,8 +683,7 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
             }
             lock(&s.shared).setup(s.view.device(), move |r, _| {
                 let p = &mut r.paths;
-                p.traced = None;
-                p.failed = None;
+                (p.traced, p.failed, p.reference) = (None, None, asked.is_none());
                 (p.asked, p.light, p.finish, p.shutter) = match asked {
                     Some((f, light, finish, shutter)) => (Some(f), light, finish, shutter),
                     None => (None, None, None, Vec::new()),
@@ -715,8 +709,7 @@ pub fn take_final(app: &mut App) -> TakenFinal {
             return (None, None, None);
         };
         let p = &mut r.paths;
-        p.asked = None;
-        p.finish = None;
+        (p.asked, p.finish, p.reference) = (None, None, false);
         (p.traced.take(), p.light.take(), p.failed.take())
     })
 }
@@ -1432,3 +1425,6 @@ pub fn passes(app: &App, slot: usize) -> Vec<String> {
         (state.scene3d.as_ref()).map_or_else(Vec::new, |s| s.view.passes(slot).to_vec())
     })
 }
+
+#[cfg(test)]
+mod tests;

@@ -7,9 +7,9 @@
   },
   {
     "name": "cel-mirror.png",
-    "bytes": 64322,
-    "sha256": "ad9395600b11f5cab893bd7da2ec28011c6414584cdafe5968d62be0ca0e2237",
-    "commit": "9e57c395ba51460ddfdab9ebcf42ab46bd4dd9a2"
+    "bytes": 63970,
+    "sha256": "0bc3dad773d03f2643dd705b8813e2bad405a6cb42a3df242820595d1a86ccd0",
+    "commit": "74f968c82e9b3c847f0753ca03128fc9711eb3be"
   },
   {
     "name": "colored-panes.png",

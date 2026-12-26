@@ -117,9 +117,8 @@ fn operators_a_ray_can_hit_join_one_valid_module_in_a_final_and_in_a_reflection(
     let text = written(&ops, FEWEST_TEXTURES, reads);
     valid("a final", &path::shader_at_hits(&text, Default::default()));
     let scene = crate::shader(&Planted::default(), true);
-    let reflection = rays::light::source(&scene, Some(&text));
-    valid("a reflection", &reflection);
-    valid("a screen probe", &rays::screen::source(&reflection));
+    let traced = rays::light::source(&scene, Some(&text));
+    valid("a reflection and a screen probe", &traced);
 }
 
 fn glowing(steps: Value, seconds: i64) -> Scene {

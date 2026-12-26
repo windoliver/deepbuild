@@ -403,7 +403,7 @@ fn camera() -> Entry {
                 module_param(
                     "lens",
                     "scene3d",
-                    "{focal_length: mm, sensor?: [w: mm, h: mm], fit?: horizontal | vertical | wider}",
+                    "{focal_length?: mm, sensor?: [w: mm, h: mm], fit?: horizontal | vertical | wider, mapping?: rectilinear | stereographic | equidistant}",
                     Value::Null,
                 ),
                 module_param(

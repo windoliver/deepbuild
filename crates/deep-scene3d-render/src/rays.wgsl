@@ -11,7 +11,6 @@ struct RayLight {
 struct Rays {
     inv: mat4x4<f32>,
     eye: vec4<f32>,
-    forward: vec4<f32>,
     size: vec4<f32>,
     counts: vec4<u32>,
     planted: vec4<u32>,
@@ -47,6 +46,8 @@ const FLOATS: u32 = 15u;
 const TREE_STREAM: u32 = 5u;
 const STACK: u32 = 16u;
 const MOST_SPLITS: u32 = 128u;
+const PUSH_STEP: f32 = 2.384e-7;
+const PAST_ROUNDING: f32 = 1.002;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -58,17 +59,6 @@ const MOST_SPLITS: u32 = 128u;
 @group(0) @binding(7) var<storage, read> records: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read> nodes: array<Node>;
 
-struct Out {
-    @location(0) ao: vec4<f32>,
-    @location(1) shadows: vec4<f32>,
-};
-
-struct Tinted {
-    @location(0) ao: vec4<f32>,
-    @location(1) shadows: vec4<f32>,
-    @location(2) tints: vec4<u32>,
-};
-
 struct Seen {
     ao: f32,
     shadows: vec4<f32>,
@@ -79,12 +69,6 @@ const APPLIED_TWICE: u32 = 1u;
 const HELD_AS_OPAQUE: u32 = 2u;
 const FIRST_COLOR_ONLY: u32 = 3u;
 
-@vertex
-fn rays_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
-    let uv = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
-    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
-}
-
 fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     let ndc = vec2<f32>(
         (f32(p.x) + 0.5) / rays.size.x * 2.0 - 1.0,
@@ -94,10 +78,13 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     return w.xyz / w.w;
 }
 
-fn drawn_at(p: vec2<i32>, d: f32, n: vec3<f32>) -> vec3<f32> {
-    let cos_t = max(abs(dot(n, rays.forward.xyz)), 1.0 / 64.0);
-    let pushed = min(rays.forward.w * sqrt(1.0 - cos_t * cos_t) / cos_t, 0.5);
-    return world_at(p, d / (1.0 - pushed));
+fn stood(p: vec2<i32>, d: f32, told: vec3<f32>) -> vec3<f32> {
+    return world_at(p, d + d * (dot(told, told) * PAST_ROUNDING - 1.0) * PUSH_STEP);
+}
+
+fn leaving(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let reach = select(length(rays.eye.xyz), length(rays.eye.xyz - p), rays.eye.w > 0.5);
+    return p + n * (1e-4 + 2e-4 * reach);
 }
 
 fn hilbert(p: vec2<u32>) -> u32 {
@@ -211,7 +198,7 @@ fn trace(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, mask: u32) -> Carried {
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, mask, 0.0, t_max, origin, dir));
     var carried = vec3<f32>(1.0);
     var opaque = false;
-    let whole = rays.cut_info.z != 0u && mask != AO_MASK;
+    let whole = rays.cut_info.w != 0u && mask != AO_MASK;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         let row = hits[c.instance_custom_data];
@@ -461,12 +448,12 @@ fn seen_at(px: vec2<i32>) -> Seen {
     if d <= 0.0 {
         return Seen(1.0, vec4<f32>(1.0, 1.0, -1.0, -1.0), vec4<u32>(0u));
     }
-    var n = normalize(textureLoad(normal_t, px, 0).xyz);
-    let p = drawn_at(px, d, n);
+    let told = textureLoad(normal_t, px, 0).xyz;
+    let p = stood(px, d, told);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
+    var n = normalize(told);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
+    let origin = leaving(p, n);
     let h = hilbert(vec2<u32>(px));
     var ao = 1.0;
     if rays.counts.z > 0u {
@@ -494,14 +481,29 @@ fn seen_at(px: vec2<i32>) -> Seen {
     return Seen(ao, shadows, tints);
 }
 
-@fragment
-fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
-    let seen = seen_at(vec2<i32>(pos.xy));
-    return Out(vec4<f32>(seen.ao, 1.0, 0.0, 1.0), seen.shadows);
+@group(0) @binding(9) var ao_out: texture_storage_2d<rg16float, write>;
+@group(0) @binding(10) var shadows_out: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(11) var tints_out: texture_storage_2d<rgba32uint, write>;
+
+fn seen_kept(px: vec2<i32>) -> Seen {
+    let seen = seen_at(px);
+    textureStore(shadows_out, px, seen.shadows);
+    if rays.cut_info.z == 0u {
+        textureStore(ao_out, px, vec4<f32>(seen.ao, 1.0, 0.0, 1.0));
+    }
+    return seen;
 }
 
-@fragment
-fn rays_tinted_fs(@builtin(position) pos: vec4<f32>) -> Tinted {
-    let seen = seen_at(vec2<i32>(pos.xy));
-    return Tinted(vec4<f32>(seen.ao, 1.0, 0.0, 1.0), seen.shadows, seen.tints);
+@compute @workgroup_size(8, 8)
+fn rays_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    if all(id.xy < textureDimensions(depth_t)) {
+        seen_kept(vec2<i32>(id.xy));
+    }
+}
+
+@compute @workgroup_size(8, 8)
+fn rays_tinted_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    if all(id.xy < textureDimensions(depth_t)) {
+        textureStore(tints_out, id.xy, seen_kept(vec2<i32>(id.xy)).tints);
+    }
 }
