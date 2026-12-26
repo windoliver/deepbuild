@@ -77,13 +77,13 @@ export class WorkRun {
     return new Work({
       request: this.forge, api: 'http://forge.invalid', token: async () => 'a-token', repoOf: () => REPO, plant: undefined,
       raw: (query: string, params?: never[]) => this.record.raw(query, params), appendCore: (kind: string, data: Obj, o?: { v?: number; subject?: string }) => this.append(kind, data, o), now: () => this.now,
-      sized: async () => new Set(), spaces: () => ({ idAt: () => undefined }), mustRun: async () => undefined, goesOn: () => true, yours: () => [],
+      sized: async () => new Set(), spaces: () => ({ idAt: () => undefined }), mustRun: async () => undefined, goesOn: () => true, yours: () => [], working: async () => [],
       deadEnds: { record: async () => undefined, passed: async () => undefined, of: async () => [] },
       asks: () => ({ raise: async () => { throw Error('this run raises no ask'); } }),
       landing: () => ({ again: async () => undefined, work: async () => ({ landed: [], held: [], sent_back: [], stopped: null }), pushAndOpen: async () => undefined }),
       starts: () => ({
         approvalOf: async () => ({ ask: ASK, at: 0, repo: this.shop, issues: this.issues.map((i) => i.n), agents: ['claude-code'], at_once: this.atOnce, until: null }),
-        pastEnd: () => false, planHeld: () => undefined, modelOf: () => undefined, live, sessionOfRun: (run: string) => `S${run.slice(4)}`,
+        pastEnd: () => false, planHeld: () => undefined, modelOf: () => undefined, live, sessionOfRun: (run: string) => `S${run.slice(4)}`, runOf: () => undefined,
         endOf: async () => ({ never: false }), stop: async (run: string) => { this.stopped.add(run); },
         runStart: async ({ issue }: { issue: number }) => {
           const at = performance.now();

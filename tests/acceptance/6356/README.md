@@ -4,6 +4,8 @@ Written first, blind, from issue #6356 as of 2026-12-25 (no comments), the desig
 job that never saw an implementation; none existed. The implementing agent doesn't edit these files (AGENTS.md, Proof);
 a dispute goes to a blind redraft of this job (design: Dogfooding).
 
+Redrafted blind on 2026-12-26, for `in-process.ts` alone (see The redraft below).
+
 | AC | ID | Criterion, in short | File |
 | --- | --- | --- | --- |
 | AC1 | `#6356.dbcd702d` | #8 plans a file under #7's glob: it reads queued, names #7 and the path, starts once #7 lands from a base that holds its change, with no conflict round; #9 shares nothing and starts | `lands-first.test.ts` |
@@ -25,6 +27,23 @@ text, white space collapsed, as `scripts/proof-change.mjs` computes it).
   `packages/leases/src/index.ts`, `packages/hub/test/work-settles.test.ts`.
 - The suites `1332`, `1331` (its forge), `354` and `5167`, for how a world is built. Imported by path, not copied:
   `../1332/helpers.ts` (`World`, `waitUntil`, `must`, `mustFail`, `asksBesides`, `names`) and `../29/h-d.ts`.
+
+## The redraft of 2026-12-26
+
+- **What moved on main.** #6359 landed in `67eafb5f88` (`docs/adr/0175-a-work-run-waits-for-whoever-holds-an-issue.md`).
+  Each pass of a work run now reads who already works an issue. For that `Work` requires a new option, `working`, and
+  reads `runOf` from its starts (`packages/hub/src/issue-holders.ts`). `in-process.ts` was drafted at `9c28e3f4ad` and
+  gave neither, so AC5 and AC6 would have thrown in their first pass on main, whatever this work does.
+- **What changed here.** `in-process.ts` gives `working`, which answers that no session works any issue, and `runOf`,
+  which knows no run, both as `packages/hub/test/work-settles.test.ts` gives them. A `Work` from before #6359 ignores
+  both. No assertion, number, title or plant changed, and no other test file or helper.
+- **What was checked for the other files.** They run the real hub, which gives `Work` its options itself. The new rule
+  holds none of their issues: a played session's branch is `deep/<n>-…` and its prompt holds no issue link, a run leaves
+  out the sessions it started, and the two runs of `globs.test.ts` share no issue. The helpers they import didn't change.
+- **What was read for it.** Main's diff from `9c28e3f4ad` to `67eafb5f88` in `packages/hub`, and ADR 0175.
+- **Not blind to one thing.** This job's context held one line of a notes index, which said that this issue's pull request
+  was open with only the 50 ms budget unmet. The note itself, the pull request and its branch were not read, and nothing
+  here was changed for it.
 
 ## The numbers
 
@@ -48,8 +67,9 @@ the numbers that stand for the issue's #7, #8 and #9, and a failure names those 
 4. The forge: an issue's body with the line `Planned paths: <glob>` on a line of its own, and its merges.
 5. `overlap('glob', a, b)` from `packages/leases/src/index.ts`, the lease table's answer.
 6. For AC5 and AC6, `Work` built in process on a real record (`in-process.ts`), as
-   `packages/hub/test/work-settles.test.ts` builds it. It is given the options that test gives it and no others. So an
-   option this work adds to `Work` must be one a run can do without, as `score` and `due` are; when it is left out, a
+   `packages/hub/test/work-settles.test.ts` builds it. It is given every option these two runs read on main at
+   `67eafb5f88`, and none that test doesn't give; `judgeTask`, `answered` and `compare` are left out, as they are there. So
+   an option this work adds to `Work` must be one a run can do without, as `score` and `due` are; when it is left out, a
    live attempt has changed no file. `Work.pass` is called as that test calls it.
 
 ## How each criterion is read
@@ -119,7 +139,7 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/6356/tsconfig.json
 - That the wait goes on while #7's pull request is on its way to landing with its session gone.
 - A file a session changed through a shell command, which the session map doesn't take by that alone.
 
-## The base run was not made
+## This job made no base run
 
 On 2026-12-25, at one-minute loads of 160 to 290, two waits of 20 minutes each ended with no grant, and nothing runs
 without one:
@@ -129,8 +149,9 @@ without one:
 - `scripts/throttle.mjs test` for `unplanned.test.ts` and `budget.test.ts`, which need no build: `INCONCLUSIVE no
   grant: no test grant came within 20 min`.
 
-So there is no `BASE-FAILURE.txt`, and no test here has run yet. What was checked: the suite typechecks, the played
-agent's changed program parses, and the wait lint, the alone lint and the repo rules' secrets check name no file here.
+So there is no `BASE-FAILURE.txt`, and this job has run no test here, at the draft or at the redraft. What was checked at
+the draft: the suite typechecks, the played agent's changed program parses, and the wait lint, the alone lint and the repo
+rules' secrets check name no file here.
 
 By reading the base, `work.ts` reads no `Planned paths:` line, so this is what a run there should show:
 
