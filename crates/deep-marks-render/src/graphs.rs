@@ -13,7 +13,10 @@ use deep_canvas_graph::labels::{
 };
 use deep_canvas_graph::route::{Obstacle, Point};
 use deep_canvas_graph::view::{self, Drawn, Router};
+use deep_canvas_marks::check::density;
+use deep_canvas_marks::data::grouped::counts::Said;
 use deep_canvas_marks::path::Verb;
+use deep_canvas_marks::places::{cluster, View};
 use deep_canvas_marks::scene::{Frame, Mark};
 use serde_json::{json, Map, Value};
 
@@ -81,7 +84,26 @@ struct Read {
     target: String,
     text: String,
     face: (String, f64),
+    aim: Aim,
+    glides: Option<i32>,
     label: Label,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Aim {
+    Named,
+    Cell,
+    Cluster,
+}
+
+impl Read {
+    fn arrived(&self, view: &View) -> f64 {
+        let Some(bucket) = self.glides else {
+            return 1.0;
+        };
+        let left = 1.0 - cluster::share(view, bucket);
+        (1.0 - left / labels::FADE_MARGIN).max(0.0)
+    }
 }
 
 fn read_label(id: &str, item: &Value) -> Result<Read, Value> {
@@ -106,10 +128,7 @@ fn read_label(id: &str, item: &Value) -> Result<Read, Value> {
             (Some(w), Some(h)) if w > 0.0 && h > 0.0 => [w, h],
             _ => return Err(refused("bad_doc", &format!("{path}/size"))),
         },
-        _ => {
-            // Sized by its text: a 12 px label face's advance per character.
-            [text.chars().count() as f64 * 7.0, 14.0]
-        }
+        _ => sized(text),
     };
     let anchors = match p.get("anchors") {
         None => NODE_ANCHORS.to_vec(),
@@ -144,6 +163,8 @@ fn read_label(id: &str, item: &Value) -> Result<Read, Value> {
         target: target.to_string(),
         text: text.to_string(),
         face,
+        aim: Aim::Named,
+        glides: None,
         label: Label {
             id: id.to_string(),
             target: [0.0; 4],
@@ -161,6 +182,84 @@ fn read_label(id: &str, item: &Value) -> Result<Read, Value> {
             along: along.map(|(_, a)| a),
         },
     })
+}
+
+const BESIDE: [Anchor; 4] = [Anchor::N, Anchor::E, Anchor::S, Anchor::W];
+
+fn sized(text: &str) -> [f64; 2] {
+    [text.chars().count() as f64 * 7.0, 14.0]
+}
+
+pub(crate) fn stop_zoom(bucket: i32) -> f64 {
+    let whole = deep_canvas::ops::powi(2.0, bucket.div_euclid(2));
+    match bucket.rem_euclid(2) {
+        0 => whole,
+        _ => whole * std::f64::consts::SQRT_2,
+    }
+}
+
+pub(crate) fn counts(doc: &Map<String, Value>) -> bool {
+    let items = doc.get("items").and_then(Value::as_object);
+    (items.into_iter().flatten()).any(|(_, item)| density::target(item).is_some())
+}
+
+fn each_count(
+    r: &Read,
+    doc: &Map<String, Value>,
+    (frame, zoom): (&Frame, f64),
+) -> Result<Vec<Read>, Value> {
+    let unresolved = || refused("ref_unresolved", &format!("items/{}/params/target", r.id));
+    let owner = r.target.trim_end_matches("#*");
+    let set = frame.grouped.iter().find(|set| set.id == owner);
+    let set = set.ok_or_else(unresolved)?;
+    let view = set.seen(&zoom.into());
+    let bucket = set.held.bucket(&view);
+    let said = (set.held).said(&r.text, bucket, density::marks_of(doc));
+    let gliding = set.held.gliding(bucket);
+    let mut boxes = BTreeMap::new();
+    for drawn in frame.layers.iter().flat_map(|l| l.marks.iter()) {
+        let name = drawn.mark.item();
+        if name.strip_prefix(owner).is_some_and(|n| n.starts_with('#')) {
+            boxes.insert(name.to_string(), drawn.extent());
+        }
+    }
+    let aim = match set.held.clustered(&view) {
+        Some(_) => Aim::Cluster,
+        None => Aim::Cell,
+    };
+    let params = &doc["items"][&r.id]["params"];
+    let fixed = params.get("size").is_some();
+    let anchors = match params.get("anchors") {
+        Some(_) => r.label.anchors.clone(),
+        None => BESIDE.to_vec(),
+    };
+    let read = |one: Said| {
+        let target = *boxes.get(&format!("{owner}#{}", one.key))?;
+        let id = format!("{}#{}", r.id, one.key);
+        let [w, h] = if fixed {
+            [r.label.w, r.label.h]
+        } else {
+            sized(&one.text)
+        };
+        Some(Read {
+            id: id.clone(),
+            target: r.target.clone(),
+            text: one.text,
+            face: r.face.clone(),
+            aim,
+            glides: gliding.contains(one.key.as_str()).then_some(bucket),
+            label: Label {
+                id,
+                target,
+                w,
+                h,
+                anchors: anchors.clone(),
+                ..r.label.clone()
+            },
+        })
+    };
+    let said = said.ok_or_else(unresolved)?;
+    Ok(said.into_iter().filter_map(read).collect())
 }
 
 fn read_along(a: &Value) -> Option<(String, Along)> {
@@ -656,6 +755,7 @@ fn mark_boxes(frame: &Frame, lines: &[&str]) -> (Vec<[f64; 4]>, BTreeMap<String,
                 stroke.as_ref().map_or(0.0, |s| s.width),
                 &mut avoid,
             ),
+            Mark::Image { grid: Some(g), .. } if g.heat.is_some() => {}
             Mark::Image { item, bounds, .. } => {
                 avoid.push(*bounds);
                 named.insert(item.clone(), *bounds);
@@ -674,6 +774,8 @@ pub(crate) struct Board {
     cache: BucketCache,
     planted: Option<BucketCache>,
     frame: [f64; 4],
+    base: f64,
+    after: Option<Box<Board>>,
 }
 
 pub(crate) fn board(
@@ -681,8 +783,15 @@ pub(crate) fn board(
     items: &Map<String, Value>,
     graphs: &Graphs,
     (frame, ty): (&Frame, &deep_canvas_marks::scene::Type),
+    base: f64,
 ) -> Result<Board, Value> {
-    let labels = labels_of(items)?;
+    let mut labels = Vec::new();
+    for r in labels_of(items)? {
+        match r.target.ends_with("#*") {
+            true => labels.extend(each_count(&r, doc, (frame, base))?),
+            false => labels.push(r),
+        }
+    }
     let lines: Vec<&str> = labels
         .iter()
         .filter(|r| r.label.along.is_some())
@@ -747,6 +856,10 @@ pub(crate) fn board(
             });
             continue;
         }
+        if r.aim != Aim::Named {
+            placed.push(r.label.clone());
+            continue;
+        }
         let (owner, row) = r.target.split_once('#').unwrap_or((&r.target, ""));
         let target = match graphs.get(owner) {
             Some(g) => g.nodes.get(row).copied(),
@@ -763,12 +876,18 @@ pub(crate) fn board(
         });
     }
     let frame = frame_box(doc);
+    let placement = Placement {
+        base,
+        ..placement(frame)
+    };
     Ok(Board {
         labels,
-        cache: BucketCache::new(placed.clone(), Avoid { boxes, status }, placement(frame)),
+        cache: BucketCache::new(placed.clone(), Avoid { boxes, status }, placement),
         planted: None,
         placed,
         frame,
+        base,
+        after: None,
     })
 }
 
@@ -792,6 +911,56 @@ impl Placer {
 }
 
 impl Board {
+    pub(crate) fn then(self, after: Board) -> Board {
+        Board {
+            after: Some(Box::new(after)),
+            ..self
+        }
+    }
+
+    fn next(&mut self, bucket: i32, placer: Placer) -> BTreeMap<String, Spot> {
+        let Some(after) = &mut self.after else {
+            return self.bucket(bucket + 1, placer);
+        };
+        let mut spots = after.bucket(0, placer);
+        let later: BTreeMap<&str, &str> = (after.labels.iter())
+            .map(|r| (r.id.as_str(), r.text.as_str()))
+            .collect();
+        for (r, l) in self.labels.iter().zip(&self.placed) {
+            if later.get(r.id.as_str()) != Some(&r.text.as_str()) {
+                spots.insert(l.id.clone(), Spot::Folded(l.fold, None));
+            }
+        }
+        spots
+    }
+
+    fn aimed(&self, (r, l): (&Read, &Label), zoom: f64) -> [f64; 4] {
+        let [x, y, w, h] = l.target;
+        let by = match r.aim {
+            Aim::Cluster => self.base,
+            _ => zoom,
+        };
+        let middle = [x + w / 2.0 - self.frame[0], y + h / 2.0 - self.frame[1]];
+        let (w, h) = (w * by, h * by);
+        [middle[0] * zoom - w / 2.0, middle[1] * zoom - h / 2.0, w, h]
+    }
+
+    fn shows(&self, view: &View, target: [f64; 4], label: [f64; 4]) -> bool {
+        let Some([left, top, w, h]) = view.within else {
+            return true;
+        };
+        let [x, y, tw, th] = target;
+        let middle = [x + tw / 2.0, y + th / 2.0];
+        let far = [label[0] + label[2], label[1] + label[3]];
+        [middle, [label[0], label[1]], far].iter().all(|p| {
+            let (x, y) = (
+                self.frame[0] + p[0] / view.zoom - left,
+                self.frame[1] + p[1] / view.zoom - top,
+            );
+            x >= 0.0 && y >= 0.0 && x <= w && y <= h
+        })
+    }
+
     fn bucket(&mut self, bucket: i32, placer: Placer) -> BTreeMap<String, Spot> {
         if let Placer::Along(plant) = placer {
             let cache = self
@@ -812,22 +981,19 @@ impl Board {
     /// placed, and its opacity there, by zoom alone; and how many folded.
     pub(crate) fn stop(&mut self, zoom: f64, placer: Placer) -> (i32, Value, usize) {
         let bucket = labels::bucket(zoom, 1.0);
-        let here = self.bucket(bucket, placer);
-        let next = self.bucket(bucket + 1, placer);
+        let own = labels::bucket(zoom, self.base);
+        let here = self.bucket(own, placer);
+        let next = self.next(own, placer);
         let mut out = Map::new();
         let mut folded = 0;
-        for l in &self.placed {
+        for (r, l) in self.labels.iter().zip(&self.placed) {
             let spot = &here[&l.id];
-            let opacity = labels::opacity(spot, &next[&l.id], zoom, 1.0);
-            let entry = match spot {
+            let opacity =
+                labels::opacity(spot, &next[&l.id], zoom, self.base) * r.arrived(&View::seen(zoom));
+            let mut entry = match spot {
                 Spot::At { anchor, .. } => {
                     // The bucket picked the anchor; the box is where it sits at this zoom.
-                    let t = [
-                        (l.target[0] - self.frame[0]) * zoom,
-                        (l.target[1] - self.frame[1]) * zoom,
-                        l.target[2] * zoom,
-                        l.target[3] * zoom,
-                    ];
+                    let t = self.aimed((r, l), zoom);
                     let (x, y) = labels::anchored(*anchor, t, l.w, l.h, l.offset);
                     json!({"state": "placed", "box": [x, y, l.w, l.h], "opacity": opacity})
                 }
@@ -838,14 +1004,18 @@ impl Board {
                            "reason": reason.map(labels::Reason::name)})
                 }
             };
+            if r.aim != Aim::Named {
+                entry["text"] = json!(r.text);
+            }
             out.insert(l.id.clone(), entry);
         }
         (bucket, Value::Object(out), folded)
     }
 
-    /// The labels drawn at zoom 1 as marks2d's items: a text where each placed, and a line
+    /// The labels drawn at `zoom` as marks2d's items: a text where each placed, and a line
     /// counting the folded ones at the frame's foot.
-    pub(crate) fn draw(&mut self, items: &mut Map<String, Value>, placer: Placer) {
+    pub(crate) fn draw(&mut self, items: &mut Map<String, Value>, placer: Placer, view: &View) {
+        let zoom = view.zoom;
         let spots = self.bucket(0, placer);
         let mut folded = 0;
         for (r, l) in self.labels.iter().zip(&self.placed) {
@@ -857,18 +1027,40 @@ impl Board {
             items.remove(&r.id);
             match &spots[&l.id] {
                 Spot::Along { runs, .. } => draw_along(items, (r, l), &layer, runs, self.frame),
-                Spot::At { x, y, .. } => {
+                Spot::At { anchor, x, y } => {
+                    let opacity = r.arrived(view);
+                    if opacity == 0.0 {
+                        continue;
+                    }
+                    let target = self.aimed((r, l), zoom);
+                    let still = self.base == 1.0 && zoom == 1.0;
+                    let (x, y) = match still {
+                        true => (*x, *y),
+                        false => labels::anchored(*anchor, target, l.w, l.h, l.offset),
+                    };
+                    let whole = self.shows(view, target, [x, y, l.w, l.h]);
+                    if r.aim != Aim::Named && !whole {
+                        continue;
+                    }
                     let size = (l.h - 2.0).clamp(6.0, 13.0);
-                    items.insert(
-                        r.id.clone(),
-                        json!({"id": r.id, "kind": "text@1", "name": "Label", "layer": layer,
-                               "order": "z0", "at": {"pos": [self.frame[0] + *x, self.frame[1] + *y, 0]},
-                               "params": {"text": r.text, "font": "body", "size": size,
-                                          "box": {"w": l.w, "h": l.h},
-                                          "paint": {"fill": {"role": "ink"}}}}),
-                    );
+                    let mut item = json!({"id": r.id, "kind": "text@1", "name": "Label", "layer": layer,
+                               "order": "z0", "at": {"pos": [self.frame[0] + x / zoom, self.frame[1] + y / zoom, 0]},
+                               "params": {"text": r.text, "font": "body", "size": size / zoom,
+                                          "box": {"w": l.w / zoom, "h": l.h / zoom},
+                                          "paint": {"fill": {"role": "ink"}}}});
+                    if r.aim != Aim::Named {
+                        item["params"]["align"] = json!(match anchor {
+                            Anchor::E => "start",
+                            Anchor::W => "end",
+                            _ => "center",
+                        });
+                    }
+                    if opacity < 1.0 {
+                        item["adjust"] = json!({"opacity": opacity});
+                    }
+                    items.insert(r.id.clone(), item);
                 }
-                Spot::Folded(..) => folded += 1,
+                Spot::Folded(..) => folded += usize::from(r.aim == Aim::Named),
             }
         }
         if folded > 0 {

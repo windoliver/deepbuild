@@ -1,0 +1,54 @@
+The suite without the change: 11 of 11 tests fail, run on Dec 25, 2026 at 07:43.
+
+The programs were deep-canvas-render and deep-show as another branch of this repository had built them that night (03:46
+and 05:42), without this change. They aren't a build of the merge base itself, which takes an hour here, so read this as
+the suite failing without the change, for the reason expected: the canvas refuses the three transforms (bad_transform, or
+bad_input for a zoom past 16). The suite's own build step was answered with those two programs; the rest ran as written.
+ac8-budget wasn't run: it needs a release build.
+
+ac1-counts.test.ts
+  AC1 #1192.9aba7854 at each of 16 buckets the counts of clusters plus unclustered rows sum to 10,000, every cluster is the rows its first row claims wi…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_transform", …} at items/fires/params/transforms/0
+
+ac1-counts.test.ts
+  AC1 #1192.9aba7854 density.conserve holds on the set; a planted clusterer that drops rows within 1 px of the antimeridian fails it, naming the bucket …
+  AssertionError: the clustered set passes the check: expected [ …(2) ] to deeply equal []
+
+ac2-glide.test.ts
+  AC2 #1192.1195f44d at the bucket of the first split every member glides from the parent's position to its child's between the bucket's edges by zoom a…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_transform", …} at items/fires/params/transforms/0
+
+ac3-fan.test.ts
+  AC3 #1192.eabf6b49 at max_bucket they fan out on a golden-angle spiral of 12 marks and a pick on each returns its own key; a bucket below they are one…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_input", …}
+
+ac4-sphere.test.ts
+  AC4 #1192.0d4e5ef8 from six cameras no cluster holds points of both faces, only rows on the near side are drawn, and a cluster stands at the normalize…
+  AssertionError: the globe from 0°E 0°N, 3 radii out is presented: … the show's outcome is "refused" … "code":"bad_transform" at items/quakes/params/transforms/0
+
+ac5-h3.test.ts
+  AC5 #1192.9916e434 every point falls in the cell the H3 reference assigns it, cell by cell, and with per_area a cell's value is its count over its sph…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_transform", …} at items/cells/params/transforms/0
+
+ac6-heat.test.ts
+  AC6 #1192.9e711389 one point of weight 1 peaks at 1.5915e-3 per km² within 1%, and 5,000 points whose kernels lie inside the view integrate to 5,000 w…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_transform", …} at items/heat/params/transforms/0
+
+ac6-heat.test.ts
+  AC6 #1192.9e711389 one place keeps its color in every frame of a pan toward a hot spot, and a planted heat that normalizes its domain per frame fails,…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_transform", …} at items/heat/params/transforms/0
+
+ac7-labels.test.ts
+  AC7 #1192.6bc9f78a every count has its label through labels@1 with its unit, none overlapping, and every count on screen traces to its rows…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_transform", …} at items/heat/params/transforms/0
+
+ac7-labels.test.ts
+  AC7 #1192.6bc9f78a a planted label that rounds 1,049 to 1k without a unit fails, naming the label…
+  AssertionError: deep-canvas-render geometry: answer 0 is accepted, got {"ok":false,"code":"bad_transform", …} at items/heat/params/transforms/0
+
+ac9-taste.test.ts
+  AC9 #1192.0d2beb28 the check run draws 60,000 seeded fire-like points as raw points, clusters at three zooms, H3 bins and heat on a plane and on a glo…
+  AssertionError: deep-canvas-render raster: answer 1 is accepted, got {"ok":false,"code":"bad_transform", …} at items/fires/params/transforms/0
+
+ Test Files  8 failed (8)
+      Tests  11 failed (11)

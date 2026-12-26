@@ -248,12 +248,15 @@ impl Projection {
         p.iter().all(|v| v.is_finite()).then_some(p)
     }
 
+    pub fn lifted(&self, at: [f64; 2]) -> Option<[f64; 2]> {
+        let (x, y) = (at[0] / self.unit, -at[1] / self.unit);
+        let p = [self.inverse[0].at(x, y), self.inverse[1].at(x, y)];
+        p.iter().all(|v| v.is_finite()).then_some(p)
+    }
+
     pub fn inverse(&self, at: [f64; 2]) -> Option<[f64; 2]> {
         let (x, y) = (at[0] / self.unit, -at[1] / self.unit);
-        let (dlon, lat) = (self.inverse[0].at(x, y), self.inverse[1].at(x, y));
-        if !(dlon.is_finite() && lat.is_finite()) || dlon.abs() > 180.0 + EDGE {
-            return None;
-        }
+        let [dlon, lat] = self.lifted(at).filter(|p| p[0].abs() <= 180.0 + EDGE)?;
         let back = self.plane(dlon, lat);
         let off = ops::hypot(back[0] - at[0], back[1] - at[1]);
         let holds =

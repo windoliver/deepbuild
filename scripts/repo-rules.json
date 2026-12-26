@@ -3556,6 +3556,10 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #898: the registry the geo module seals into, the closed functions a projection entry is written in, and the ops module its angles go through."
         },
+        "h3o": {
+          "spec": "^0.12.0",
+          "why": "Issue #1192: the H3 cell of a row's longitude and latitude, and a cell's boundary, for bins on a sphere; pure Rust, BSD-3-Clause, on libm with no default features, adding only h3o-bit and float_eq."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #898: a projection item's params, a shape asset's header and columns, and the kinds' fixtures are JSON."

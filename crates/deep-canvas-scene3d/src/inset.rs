@@ -539,9 +539,20 @@ pub fn face_picture(
     look: &crate::look::Look3,
 ) -> Result<Solid, Refused> {
     let mut window = window_of(parent.clone(), id, at, size);
-    window.material = picture_material(look, id, "mask")?.map(Arc::new);
+    window.material = picture_material(look, id, ("mask", true))?.map(Arc::new);
     window.maps = Some(window_maps(key.to_string(), InsetMap::Map));
     Ok(window)
+}
+
+pub(crate) fn wrapped(
+    mut shell: Solid,
+    key: String,
+    look: &crate::look::Look3,
+) -> Result<Solid, Refused> {
+    shell.material = picture_material(look, &shell.id, ("blend", false))?.map(Arc::new);
+    shell.maps = Some(window_maps(key, InsetMap::Map));
+    shell.cast_shadow = false;
+    Ok(shell)
 }
 
 /// An unlit white material: a view's picture drawn as it is, for the frame's output to tone map
@@ -549,9 +560,9 @@ pub fn face_picture(
 fn picture_material(
     look: &crate::look::Look3,
     id: &str,
-    alpha_mode: &str,
+    (alpha_mode, double_sided): (&str, bool),
 ) -> Result<Option<crate::light::Material>, Refused> {
-    let mat = json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true, "double_sided": true, "alpha_mode": alpha_mode}});
+    let mat = json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true, "double_sided": double_sided, "alpha_mode": alpha_mode}});
     let item = json!({"material": "picture"});
     crate::light::material(&item, |_| Some(&mat), look, id)
 }
@@ -699,7 +710,7 @@ pub(crate) fn evaluate(
                     .and_then(Value::as_str)
                     .filter(|c| *c != "none");
                 let keep = kept_view(ctx.doc, view);
-                window.material = picture_material(look, id, "opaque")?.map(Arc::new);
+                window.material = picture_material(look, id, ("opaque", true))?.map(Arc::new);
                 let plant = ctx.planted == Some("eye_inset_centred_frustum");
                 if eye && !plant {
                     let by = match view.get("through").and_then(Value::as_str) {

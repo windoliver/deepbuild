@@ -2559,8 +2559,8 @@ impl Live {
                         r
                     }).collect::<Vec<_>>(),
                 });
-                if let Some(simplified) = s.view.as_ref().and_then(|v| v.simplified()) {
-                    row["simplified"] = simplified;
+                if let Some(view) = &s.view {
+                    view.told_of_maps(&mut row);
                 }
                 row
             })

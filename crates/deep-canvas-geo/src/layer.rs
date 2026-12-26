@@ -118,6 +118,91 @@ fn ball_place(projection: &Projection, v: Vertex) -> [f64; 2] {
     projection.plane(projection.dlon(lon), lat)
 }
 
+fn vertices(projection: &Projection, points: &[[f64; 2]], window: &Window) -> Vec<Vertex> {
+    if window.ball {
+        return points.iter().map(|p| unit_vector(*p)).collect();
+    }
+    let mut out: Vec<Vertex> = Vec::with_capacity(points.len());
+    for (i, p) in points.iter().enumerate() {
+        let d = match out.last() {
+            Some(before) => before[0] + wrapped(p[0] - points[i - 1][0]),
+            None => projection.dlon(p[0]),
+        };
+        out.push([d, p[1], 0.0]);
+    }
+    out
+}
+
+fn turns(v: &[Vertex]) -> Vec<f64> {
+    let (lo, hi) = v
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p[0]), hi.max(p[0]))
+        });
+    let from = ((-180.0 - hi) / 360.0).ceil() as i32;
+    let to = ((180.0 - lo) / 360.0).floor() as i32;
+    (from..=to).map(|k| 360.0 * f64::from(k)).collect()
+}
+
+fn place(projection: &Projection, v: Vertex, window: &Window) -> [f64; 2] {
+    if window.ball {
+        ball_place(projection, v)
+    } else {
+        projection.plane(v[0], v[1])
+    }
+}
+
+fn cut_ring(projection: &Projection, points: &[[f64; 2]], window: &Window) -> Vec<Line> {
+    let mut v = vertices(projection, points, window);
+    if !window.ball && v.len() > 1 {
+        let around =
+            v[v.len() - 1][0] + wrapped(points[0][0] - points[points.len() - 1][0]) - v[0][0];
+        if around.abs() > 180.0 {
+            let north: f64 = v.iter().map(|p| p[1]).sum();
+            let pole = if north > 0.0 { 90.0 } else { -90.0 };
+            let (start, end) = (v[0], v[0][0] + around);
+            v.push([end, start[1], 0.0]);
+            v.push([end, pole, 0.0]);
+            v.push([start[0], pole, 0.0]);
+        }
+    }
+    let turns = if window.ball { vec![0.0] } else { turns(&v) };
+    let mut out = Vec::new();
+    for turn in turns {
+        let moved = v.iter().map(|p| [p[0] + turn, p[1], p[2]]).collect();
+        let ring = window.clipped(moved);
+        let mut line = Vec::with_capacity(ring.len());
+        for (i, b) in ring.iter().enumerate() {
+            let a = ring[(i + ring.len() - 1) % ring.len()];
+            if window.along_an_edge(a, *b) {
+                let wide = if window.ball {
+                    ops::deg(2.0 * ops::asin((0.5 * apart(a, *b)).min(1.0)))
+                } else {
+                    apart(a, *b)
+                };
+                let steps = (wide / EDGE_STEP_DEG).ceil().clamp(1.0, 720.0) as u32;
+                line.extend((1..steps).map(|k| {
+                    let t = f64::from(k) / f64::from(steps);
+                    place(
+                        projection,
+                        [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t),
+                        window,
+                    )
+                }));
+            }
+            line.push(place(projection, *b, window));
+        }
+        if line.len() > 2 {
+            out.push(line);
+        }
+    }
+    out
+}
+
+pub fn ring(projection: &Projection, points: &[[f64; 2]]) -> Vec<Line> {
+    cut_ring(projection, points, &Window::of(projection))
+}
+
 impl Layer {
     fn new(shapes: Arc<Shapes>, projection: Projection) -> Layer {
         let dlon: Vec<f64> = shapes
@@ -186,47 +271,9 @@ impl Layer {
         }
     }
 
-    fn vertices(&self, points: &[[f64; 2]], window: &Window) -> Vec<Vertex> {
-        if window.ball {
-            return points.iter().map(|p| unit_vector(*p)).collect();
-        }
-        let mut out: Vec<Vertex> = Vec::with_capacity(points.len());
-        for (i, p) in points.iter().enumerate() {
-            let d = match out.last() {
-                Some(before) => before[0] + wrapped(p[0] - points[i - 1][0]),
-                None => self.projection.dlon(p[0]),
-            };
-            out.push([d, p[1], 0.0]);
-        }
-        out
-    }
-
-    fn turns(v: &[Vertex]) -> Vec<f64> {
-        let (lo, hi) = v
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p[0]), hi.max(p[0]))
-            });
-        let from = ((-180.0 - hi) / 360.0).ceil() as i32;
-        let to = ((180.0 - lo) / 360.0).floor() as i32;
-        (from..=to).map(|k| 360.0 * f64::from(k)).collect()
-    }
-
-    fn place(&self, v: Vertex, window: &Window) -> [f64; 2] {
-        if window.ball {
-            ball_place(&self.projection, v)
-        } else {
-            self.projection.plane(v[0], v[1])
-        }
-    }
-
     fn cut_line(&self, points: &[[f64; 2]], window: &Window) -> Vec<Line> {
-        let v = self.vertices(points, window);
-        let turns = if window.ball {
-            vec![0.0]
-        } else {
-            Self::turns(&v)
-        };
+        let v = vertices(&self.projection, points, window);
+        let turns = if window.ball { vec![0.0] } else { turns(&v) };
         let mut out = Vec::new();
         for turn in turns {
             let at = |p: Vertex| [p[0] + turn, p[1], p[2]];
@@ -247,55 +294,11 @@ impl Layer {
         }
         out.retain(|p| p.len() > 1);
         (out.iter())
-            .map(|p| p.iter().map(|v| self.place(*v, window)).collect())
+            .map(|p| {
+                let at = p.iter().map(|v| place(&self.projection, *v, window));
+                at.collect()
+            })
             .collect()
-    }
-
-    fn cut_ring(&self, points: &[[f64; 2]], window: &Window) -> Vec<Line> {
-        let mut v = self.vertices(points, window);
-        if !window.ball && v.len() > 1 {
-            let around =
-                v[v.len() - 1][0] + wrapped(points[0][0] - points[points.len() - 1][0]) - v[0][0];
-            if around.abs() > 180.0 {
-                let north: f64 = v.iter().map(|p| p[1]).sum();
-                let pole = if north > 0.0 { 90.0 } else { -90.0 };
-                let (start, end) = (v[0], v[0][0] + around);
-                v.push([end, start[1], 0.0]);
-                v.push([end, pole, 0.0]);
-                v.push([start[0], pole, 0.0]);
-            }
-        }
-        let turns = if window.ball {
-            vec![0.0]
-        } else {
-            Self::turns(&v)
-        };
-        let mut out = Vec::new();
-        for turn in turns {
-            let moved = v.iter().map(|p| [p[0] + turn, p[1], p[2]]).collect();
-            let ring = window.clipped(moved);
-            let mut line = Vec::with_capacity(ring.len());
-            for (i, b) in ring.iter().enumerate() {
-                let a = ring[(i + ring.len() - 1) % ring.len()];
-                if window.along_an_edge(a, *b) {
-                    let wide = if window.ball {
-                        ops::deg(2.0 * ops::asin((0.5 * apart(a, *b)).min(1.0)))
-                    } else {
-                        apart(a, *b)
-                    };
-                    let steps = (wide / EDGE_STEP_DEG).ceil().clamp(1.0, 720.0) as u32;
-                    line.extend((1..steps).map(|k| {
-                        let t = f64::from(k) / f64::from(steps);
-                        self.place([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t), window)
-                    }));
-                }
-                line.push(self.place(*b, window));
-            }
-            if line.len() > 2 {
-                out.push(line);
-            }
-        }
-        out
     }
 
     fn sheet(&self, bucket: i32) -> Sheet {
@@ -353,7 +356,7 @@ impl Layer {
                 let cut = ring.iter().any(|(arc, _)| self.cut[*arc as usize]);
                 let lines = if cut || self.seamed(&at) {
                     let points: Line = at.iter().map(|i| self.shapes.points[*i]).collect();
-                    self.cut_ring(&points, window)
+                    cut_ring(&self.projection, &points, window)
                 } else {
                     vec![at.iter().map(|i| self.placed[*i]).collect()]
                 };

@@ -1,14 +1,34 @@
 use serde_json::{json, Map, Value};
 
-use super::{column_of, dashed, role, Column, Scale, LABEL_SIZE};
+use super::{classes, column_of, dashed, grouped, role, Column, Scale, LABEL_SIZE};
 use crate::path;
+use crate::places::View;
 use crate::scene::{object_or_empty, Fill, Geometry, Mark, Palette, Refused, TextSpec};
 
 const SWATCH: f64 = 16.0;
 const GAP: f64 = 6.0;
 const ENTRY_GAP: f64 = 16.0;
 
-pub fn ordinal(
+pub fn legend(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    palette: &Palette,
+    (pos, view): ([f64; 2], &View),
+) -> Result<Vec<Mark>, Refused> {
+    if classes::classed(item) {
+        let scale = Scale::read(id, item, items)?;
+        return Ok(classes::key(id, &scale, items, palette, pos)?.0);
+    }
+    if pos != [0.0; 2] {
+        if let Some(held) = grouped::reader(id, items, palette)? {
+            return held.key(view, id, pos);
+        }
+    }
+    ordinal(id, item, items, palette, pos)
+}
+
+fn ordinal(
     id: &str,
     item: &Value,
     items: &Map<String, Value>,

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "globe-before-after.png",
+    "bytes": 468767,
+    "sha256": "9735065ffc87e3a138f80e35b91f2b0beed0a5309e44c1eaf8b22bd7955a88aa",
+    "commit": "830003160270109aea349f20db7fba2185e6bad5"
+  },
+  {
+    "name": "live-zoom.gif",
+    "bytes": 6920627,
+    "sha256": "6045394c547ffb1fed1295faaa8064616af341177a82c0c31cedde8fcce3e605",
+    "commit": "830003160270109aea349f20db7fba2185e6bad5"
+  },
+  {
+    "name": "live-zoom.mp4",
+    "bytes": 1865694,
+    "sha256": "ab0d77cdd5629b9e988f6ff3cb4a397f8f69da61f7f9e728feb23134b5015613",
+    "commit": "830003160270109aea349f20db7fba2185e6bad5"
+  },
+  {
+    "name": "map-before-after.png",
+    "bytes": 707638,
+    "sha256": "67f774d5323cfc2dbdbdf6759628d07f0075ec15f35ce4f6aabd2604dcbccb7c",
+    "commit": "830003160270109aea349f20db7fba2185e6bad5"
+  },
+  {
+    "name": "zoom-with-counts.mp4",
+    "bytes": 994338,
+    "sha256": "5a1818cc22fab0436457deb24a96b0956be102d2406042cd1a079569a9113905",
+    "commit": "830003160270109aea349f20db7fba2185e6bad5"
+  }
+]

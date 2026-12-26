@@ -10,11 +10,14 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_marks::grid_image::{Drawn, Sample, MAX_ROLES};
+use deep_canvas_marks::places::heat::{Cells, Heat};
 use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_gpu::stamps::{Stamps, Submits};
 use vello_common::geometry::RectU16;
 use vello_common::TextureId;
 use vello_cpu::ImageSource;
+
+use crate::heat_gpu::Heats;
 
 const SOURCE: &str = include_str!("grid.wgsl");
 
@@ -83,6 +86,8 @@ struct Pipelines {
 pub struct Grids {
     pipelines: Option<Pipelines>,
     kept: BTreeMap<String, Kept>,
+    heats: Heats,
+    heat_ids: BTreeMap<String, TextureId>,
     /// The textures this drawing's grid images painted, bound when it renders.
     pub bindings: BTreeMap<u64, wgpu::TextureView>,
     next: u64,
@@ -271,6 +276,36 @@ impl Grids {
             y1: size[1],
         };
         ImageSource::external_texture(kept.id, region, true)
+    }
+
+    pub(crate) fn heat(
+        &mut self,
+        device: (&Wgpu, &mut wgpu::CommandEncoder),
+        item: &str,
+        heat: &Heat,
+        cells: &Cells,
+    ) -> Option<ImageSource> {
+        let timing = &mut self.timing;
+        let timed = || {
+            let t = timing.as_mut().filter(|t| t.items.len() < TIMED as usize)?;
+            t.items.push(item.to_string());
+            Some((t.stamps.set.clone(), 2 * (t.items.len() as u32 - 1)))
+        };
+        let view = self.heats.paint(device, item, heat, cells, timed)?;
+        let next = &mut self.next;
+        let id = *self.heat_ids.entry(item.to_string()).or_insert_with(|| {
+            *next += 1;
+            TextureId(*next)
+        });
+        self.bindings.insert(id.0, view);
+        let [x1, y1] = cells.size.map(|n| n as u16);
+        let region = RectU16 {
+            x0: 0,
+            y0: 0,
+            x1,
+            y1,
+        };
+        Some(ImageSource::external_texture(id, region, true))
     }
 
     /// The drawing is encoded: its bindings are let go, and what its grid images did is handed

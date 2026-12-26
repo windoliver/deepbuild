@@ -20,7 +20,7 @@
   "crates/deep-gpu-layer/src/film.rs": 99,
   "crates/deep-gpu-layer/src/fix.rs": 29,
   "crates/deep-gpu-layer/src/fixtures.rs": 41,
-  "crates/deep-gpu-layer/src/flat.rs": 55,
+  "crates/deep-gpu-layer/src/flat.rs": 54,
   "crates/deep-gpu-layer/src/flows2d.rs": 43,
   "crates/deep-gpu-layer/src/frames.rs": 28,
   "crates/deep-gpu-layer/src/full_lane.rs": 17,

@@ -1366,8 +1366,11 @@ impl<'a> Hub<'a> {
             }
         }
         let empty = serde_json::Map::new();
-        let (mut numbers, issues) =
-            deep_canvas_marks::check::numbers(doc.as_object().unwrap_or(&empty));
+        let shown = doc.as_object().unwrap_or(&empty);
+        let (mut numbers, mut issues) = deep_canvas_marks::check::numbers(shown);
+        let (counts, wrong) = deep_canvas_marks::check::density::numbers(shown, 1.0, None);
+        numbers.extend(counts);
+        issues.extend(wrong);
         // #1967: a cell grid that plays a recording quotes it, so its digits are quotation.
         for (id, item) in doc["items"].as_object().into_iter().flatten() {
             let played = (item["kind"] == "cells@1")
