@@ -43,6 +43,11 @@ pub fn files(scene: &Value) -> BTreeSet<&str> {
             out.extend(item(r.get("skin")).and_then(held_by));
             out.extend(r.get("profile").and_then(Value::as_str));
         }
+        for (_, b) in rows("bodies") {
+            let panels = b.pointer("/dents/items").and_then(Value::as_array);
+            let panels = panels.into_iter().flatten().map(Some);
+            out.extend(panels.filter_map(mesh).filter_map(held_by));
+        }
     }
     out
 }

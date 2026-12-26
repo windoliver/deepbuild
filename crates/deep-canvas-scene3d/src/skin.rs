@@ -36,9 +36,22 @@ pub fn applied(mut mesh: Mesh, item: &Value) -> Result<Mesh, String> {
     let Some(positions) = positions.filter(|p| p.len() == n) else {
         return Err("skin/positions".into());
     };
-    // The vertices that share a welded point and a built normal smooth together.
+    let (group, groups) = smoothed_together(&mesh, &welded);
+    for (v, w) in welded.iter().enumerate() {
+        mesh.positions[v] = positions[*w as usize];
+    }
+    let sums = face_sums(&mesh, &group, groups);
+    for (v, g) in group.iter().enumerate() {
+        if sums[*g] != [0.0; 3] {
+            mesh.normals[v] = unit(sums[*g]);
+        }
+    }
+    Ok(mesh)
+}
+
+pub(crate) fn smoothed_together(mesh: &Mesh, welded: &[u32]) -> (Vec<usize>, usize) {
     let mut groups: BTreeMap<(u32, [i64; 3]), usize> = BTreeMap::new();
-    let group: Vec<usize> = (0..mesh.positions.len())
+    let group = (0..mesh.positions.len())
         .map(|v| {
             let normal = mesh.normals.get(v).copied().unwrap_or([0.0; 3]);
             let key = (welded[v], normal.map(|x| (x / 1e-6).round() as i64));
@@ -46,10 +59,11 @@ pub fn applied(mut mesh: Mesh, item: &Value) -> Result<Mesh, String> {
             *groups.entry(key).or_insert(next)
         })
         .collect();
-    for (v, w) in welded.iter().enumerate() {
-        mesh.positions[v] = positions[*w as usize];
-    }
-    let mut sums = vec![[0.0; 3]; groups.len()];
+    (group, groups.len())
+}
+
+pub(crate) fn face_sums(mesh: &Mesh, group: &[usize], groups: usize) -> Vec<V3> {
+    let mut sums = vec![[0.0; 3]; groups];
     for t in mesh.indices.as_chunks::<3>().0 {
         let [a, b, c] = t.map(|i| i as usize);
         let (pa, pb, pc) = (mesh.positions[a], mesh.positions[b], mesh.positions[c]);
@@ -58,12 +72,7 @@ pub fn applied(mut mesh: Mesh, item: &Value) -> Result<Mesh, String> {
             sums[group[v]] = add(sums[group[v]], face);
         }
     }
-    for (v, g) in group.iter().enumerate() {
-        if sums[*g] != [0.0; 3] {
-            mesh.normals[v] = unit(sums[*g]);
-        }
-    }
-    Ok(mesh)
+    sums
 }
 
 #[cfg(test)]

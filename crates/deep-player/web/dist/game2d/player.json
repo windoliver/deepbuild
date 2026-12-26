@@ -2,11 +2,11 @@
   "wasm_bindgen": "0.2.129",
   "set": "game2d",
   "files": {
-    "player.js": "8729a59bafd5a9eb2157ac99877b6085f6a99ae0c3dbef890c30d4371d9a5921",
-    "player_bg.wasm": "0cf4d386a8fefe46729f9d4a87bf40094d9e7b7c7b042ec89ed6b6cac78dce6b"
+    "player.js": "a19d1d8dbe3303beae09c3130aee5318ba32f86c08a7afea68ec8070d172a8c9",
+    "player_bg.wasm": "3b47dd73bc97062a76fa4c0c17a98416877093fc71afa42c39c0360c79451637"
   },
   "core_version": "0.0.0",
-  "set_digest": "68ac8398414a8eebe5c7ce5debc972ffb5533e8f4857dbb512fb109481073130",
+  "set_digest": "eac780a109c2933b2b63f18acbc825ac7b7b575975494d076e26977d08591896",
   "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
   "modules": [
     "data",

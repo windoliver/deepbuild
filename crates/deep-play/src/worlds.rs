@@ -146,19 +146,26 @@ pub fn values_read(reply: &Value, body: &str, read: &str) -> Vec<deep_logic::wor
     let nums = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().map(num).collect() };
     let states = match read {
         "engine_speed" | "gear" => &reply["vehicles"][body],
+        "dent" => &reply["panels"][body],
         "lift" | "drag" | "alpha" => &reply["wings"][body],
         _ => &reply["bodies"][body],
     };
     let value = |s: &Value| match read {
-        "engine_speed" | "gear" | "lift" | "drag" | "alpha" => Given::Number(num(&s[read])),
+        "engine_speed" | "gear" | "dent" | "lift" | "drag" | "alpha" => {
+            Given::Number(num(&s[read]))
+        }
         "pos" => Given::Vector(nums(&s["pos"])),
         "speed" => Given::Number(deep_canvas::ops::sqrt(
             nums(&s["linear"]).iter().map(|x| x * x).sum(),
         )),
-        "yaw" => {
+        "yaw" | "lean" => {
             let q = nums(&s["rot"]);
             let at = |i: usize| q.get(i).copied().unwrap_or(0.0);
-            Given::Number(deep_canvas_physics::reading::yaw([0, 1, 2, 3].map(at)))
+            let angle = match read {
+                "lean" => deep_canvas_physics::reading::lean,
+                _ => deep_canvas_physics::reading::yaw,
+            };
+            Given::Number(angle([0, 1, 2, 3].map(at)))
         }
         _ => {
             let off = matches!(s["character"][read], Value::Null | Value::Bool(false));
@@ -388,11 +395,7 @@ pub fn inline(
                 .map_err(refuse)?;
                 arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(refuse)?);
                 arrays.extend(written::arrays(id, w, form, &reply, &poses));
-                arrays.extend(deep_canvas_physics::skin::arrays(
-                    id,
-                    w,
-                    &reply["particles"],
-                ));
+                arrays.extend(deep_canvas_physics::skin::arrays(id, w, &reply));
                 sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
             }
             Some(s) => {

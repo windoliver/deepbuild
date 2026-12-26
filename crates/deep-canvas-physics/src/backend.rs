@@ -78,7 +78,15 @@ pub struct State {
     pub bodies: Vec<BodyState>,
     /// Its soft bodies by ID (#524).
     pub soft: Vec<SoftState>,
+    pub panels: Vec<PanelState>,
     pub wings: Vec<WingState>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PanelState {
+    pub id: String,
+    pub offsets: std::sync::Arc<[[f32; 3]]>,
+    pub deepest: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -220,6 +228,7 @@ pub struct JointState {
     pub turns: i32,
     /// The steps it has spent past `breaks_at`.
     pub past: u32,
+    pub given: bool,
     /// `joint_coordinate`: a hinge's angle between its bodies plus 360° a turn, deg; a slider's
     /// travel, m; none for another kind.
     pub coordinate: Option<f64>,
@@ -307,7 +316,16 @@ pub struct VehicleState {
     pub steer: f64,
     pub brake: f64,
     pub free_speed: Option<f64>,
+    pub balance: Option<BalanceState>,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BalanceState {
+    pub lean: f64,
+    pub roll_rate: f64,
+}
+
+pub const BALANCE_FIELDS: [&str; 2] = ["lean", "roll_rate"];
 
 /// #251: a vehicle body's own fields in the canonical state, after every body's: the drive, steer
 /// and brake it holds, under the body's ID; then each wheel's, under `<body>#<wheel>`.

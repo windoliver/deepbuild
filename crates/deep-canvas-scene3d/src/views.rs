@@ -65,8 +65,11 @@ pub fn counted(doc: &Value) -> Vec<deep_canvas::registry::FurtherView> {
     (placed.into_iter())
         .map(|p| {
             let params = doc.pointer(&format!("/items/{}/params", p.id));
+            let size = [f64::from(p.rect[2]), f64::from(p.rect[3])];
+            let px = size[0] * size[1];
             deep_canvas::registry::FurtherView {
-                px: f64::from(p.rect[2]) * f64::from(p.rect[3]),
+                px,
+                flat_px: px * crate::mapped_lens::flat_view_px(doc, &p.camera, size),
                 keep: crate::inset::kept_view(&map, params.unwrap_or(&Value::Null)),
                 id: p.id,
             }
@@ -428,6 +431,7 @@ mod tests {
             roll: [1.0, 0.0],
             near: 0.1,
             far: 100.0,
+            mapping: Default::default(),
             leaves_out: None,
         }
     }

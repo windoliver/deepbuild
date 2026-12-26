@@ -227,7 +227,8 @@ pub(crate) fn play(
         };
         std::fs::read(assets.get(sha)?).ok()
     };
-    let fn_rows = crate::particles::light_fn::rows(&args.doc, &args.call, &read, app.planted)?;
+    let plant = crate::axes::plant_name(app.planted);
+    let fn_rows = deep_effects_render::light_fn::rows(&args.doc, &args.call, &read, plant)?;
     // Each import's report; every image's path by hash for the decode worker and paper (#1871).
     let mut map_paths = args.assets.clone();
     // #428's planted import: dispersion dropped from each report and drawn as 0.
@@ -265,7 +266,7 @@ pub(crate) fn play(
     let mut settled_on: Option<(Scene, i64)> = None;
     // #173: frame history while the live view moves, your hand's turn, and each frame's
     // 128-bit pixel hash where the determinism check reads it.
-    let mut hist = match args.export || noop {
+    let mut hist = match args.export || noop || deep_canvas_scene3d::mapped_lens::bends(&args.doc) {
         true => None,
         false => history::Run::of(&args.look, args.history.cap, args.fps, app.planted)?,
     };
@@ -377,7 +378,6 @@ pub(crate) fn play(
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {
                 *memo.borrow_mut() = Default::default();
             }
-            let plant = crate::axes::plant_name(app.planted);
             // #298: the view values its drivers read, bound on the frame's document.
             let composed = view3d_args::edged(composed, t, app.planted, &mut edges)?;
             let (composed, cuts) = crate::cuts::Cuts::pose(composed, t, app.planted, &args);
@@ -459,11 +459,7 @@ pub(crate) fn play(
                 .and_then(|v| v.pointer.flatten());
             let seen = (&look_key, &args.look, pointer, text_floor[&look_key]);
             args.look.lens = view3d_args::lensed(&mut pictures, seen, &composed, &mut scene)?;
-            crate::emission::attach_insets(
-                &mut scene,
-                &composed,
-                crate::axes::plant_name(app.planted),
-            )?;
+            deep_effects_render::lamps::attach_insets(&mut scene, &composed, plant)?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).
@@ -772,7 +768,9 @@ pub(crate) fn play(
             };
             let mut pictured = |sc: &mut Scene, look: &Key| -> Result<(), Refusal> {
                 pictures.paint_in(look, sc)?;
-                Ok(crate::emission::attach_insets(sc, &composed, plant)?)
+                Ok(deep_effects_render::lamps::attach_insets(
+                    sc, &composed, plant,
+                )?)
             };
             // Frame history turns settle on, and draws a moving view through its window (#173).
             let settling_view = !args.export && (looks.settle || hist.is_some()) && !noop;
@@ -1023,7 +1021,7 @@ pub(crate) fn play(
                 _ => [false, false],
             };
             let keeping = sub.is_some() && keeps.contains(&true);
-            let anchored = scene.overlays.clone();
+            let anchored = pixels::anchored(app.planted, &scene);
             if let (Some(s), true) = (sub.as_ref(), keeping) {
                 let main = s.main_at(size);
                 let bare = Fills {

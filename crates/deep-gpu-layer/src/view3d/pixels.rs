@@ -1,12 +1,34 @@
+use deep_canvas::lens::Mapping;
 use deep_canvas_scene3d::hit::{hits, Hit};
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::scene::{Camera, Overlay, Scene};
+use deep_scene3d_render::lens_resample::Planted as LensPlanted;
 
 use deep_effects_render::samples::{Part, Sum};
 
+use crate::plants::lens_planted;
 use crate::session3::Drawn;
 use crate::{App, Planted};
 
 pub(super) type Click = ([f64; 2], Option<String>, Vec<Hit>);
+
+fn place_by_flat_view(camera: &Camera, overlays: &mut [Overlay]) {
+    let half = camera.size[0].max(camera.size[1]) / 2.0;
+    let fov = deep_canvas::ops::deg(2.0 * camera.mapping.angle(half / camera.scale));
+    let focal = Mapping::Rectilinear.focal_px(fov, camera.size);
+    for at in overlays.iter_mut().filter_map(|o| o.origin.as_mut()) {
+        let bent = [0, 1].map(|k| at[k] - camera.centre[k]);
+        let straight = camera.mapping.flat(bent, camera.scale);
+        *at = [0, 1].map(|k| camera.centre[k] + straight[k] * focal / camera.scale);
+    }
+}
+
+pub(super) fn anchored(planted: Option<Planted>, scene: &Scene) -> Vec<Overlay> {
+    let mut overlays = scene.overlays.clone();
+    if lens_planted(planted) == LensPlanted::OverlayByFlatView {
+        place_by_flat_view(&scene.camera, &mut overlays);
+    }
+    overlays
+}
 
 pub(super) fn clicked(
     app: &App,

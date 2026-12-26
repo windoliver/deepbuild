@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::doc::{number_fields, resolved, Character, World};
-use deep_canvas_physics::reading::yaw;
+use deep_canvas_physics::reading::{lean, yaw};
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
 use deep_logic::walker::Rides;
@@ -346,13 +346,15 @@ impl Physics {
         let reads = self.reads.iter().filter_map(|(from, read)| {
             let name = format!("{}.{from}.{read}", self.id);
             let wing = || state.wings.iter().find(|w| &w.id == from);
-            let flown = match read.as_str() {
+            let panel = || state.panels.iter().find(|p| &p.id == from);
+            let number = match read.as_str() {
+                "dent" => Some(panel()?.deepest),
                 "lift" => Some(wing()?.lift_newtons),
                 "drag" => Some(wing()?.drag_newtons),
                 "alpha" => Some(wing()?.alpha_deg),
                 _ => None,
             };
-            if let Some(x) = flown {
+            if let Some(x) = number {
                 return Some((name, t, Given::Number(x)));
             }
             let b = state.bodies.iter().find(|b| &b.id == from)?;
@@ -362,6 +364,7 @@ impl Physics {
             let given = match read.as_str() {
                 "pos" => Given::Vector(b.pos.to_vec()),
                 "yaw" => Given::Number(yaw(b.rot)),
+                "lean" => Given::Number(lean(b.rot)),
                 "engine_speed" => Given::Number(d()?.engine_speed?),
                 "gear" => Given::Number(f64::from(d()?.gear)),
                 "grounded" => flag(walker()?.grounded),

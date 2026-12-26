@@ -55,6 +55,7 @@ deep-marks-render = { path = "../deep-marks-render" }
 deep-canvas-seams = { path = "../deep-canvas-seams" }
 deep-threads = { path = "../deep-threads" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
+deep-skin-simplify = { path = "../deep-skin-simplify" }
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules", optional = true }
 deep-scene3d-render = { path = "../deep-scene3d-render" }
 # Issue #423: the run's decode worker, which makes a material's maps ready for the GPU.

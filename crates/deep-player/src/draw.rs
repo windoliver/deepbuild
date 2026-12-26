@@ -30,9 +30,12 @@ pub type Maps = ();
 
 /// #1042: the light a 3D frame's post stage draws, as the app's frames draw it: the effects'
 /// settings holding the key sun's shadow, which a scene of painted solids casts through that
-/// stage (one of materials shades it in the renderer). The other shipped effects stay off.
+/// stage (one of materials shades it in the renderer), and the particles. Others stay off.
 #[cfg(feature = "full")]
 pub type Light = deep_effects_render::frame::Settings;
+
+#[cfg(feature = "full")]
+use deep_effects_render::particles;
 
 /// What a frame draws.
 pub enum Frame {
@@ -96,6 +99,12 @@ pub struct Draw {
 thread_local! {
     static TERRAIN_STORE: std::cell::RefCell<std::sync::Weak<deep_images::Store>> =
         const { std::cell::RefCell::new(std::sync::Weak::new()) };
+}
+
+pub fn look_asset(doc: &serde_json::Value) -> Option<&str> {
+    let name = doc.pointer("/look/asset")?.as_str()?;
+    let id = name.split('@').next()?;
+    doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()
 }
 
 pub fn drawn_of(look: Option<Vec<u8>>, doc: &serde_json::Value) -> Option<Arc<hand::Look>> {
@@ -279,12 +288,12 @@ impl Draw {
 
     #[cfg(feature = "full")]
     fn paint_pictures(&mut self, p: &Played, scene: &mut Scene) -> Option<()> {
-        self.pictures
-            .retain(|key, _| scene.pictures.iter().any(|pic| &pic.key == key));
+        let shown = deep_canvas_scene3d::inset::pictures(scene);
+        (self.pictures).retain(|key, _| shown.iter().any(|pic| pic.key == *key));
         let own = self.shots.as_ref().and_then(|shots| shots.at(p.t()));
         let flat = p.look.palette("light");
         let (roles, ty) = own.map_or((&*flat, &p.look.light_type), |d| (&d.look.roles, &d.ty));
-        for pic in &scene.pictures {
+        for pic in &shown {
             let slot = self.pictures.entry(pic.key.clone());
             let texels = match slot {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -455,11 +464,17 @@ impl Draw {
             deep_canvas_scene3d::follow::posed(&mut doc, pose);
             posed = Some((doc, None));
         }
-        let (scene, look) = match posed {
-            Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
-            None => self.evaluated(p, &shown, px)?,
+        let (scene, look, doc) = match posed {
+            Some((doc, motion)) => {
+                let (scene, look) = self.evaluate(p, &doc, px, motion)?;
+                (scene, look, std::borrow::Cow::Owned(doc))
+            }
+            None => {
+                let (scene, look) = self.evaluated(p, &shown, px)?;
+                (scene, look, std::borrow::Cow::Borrowed(&*shown))
+            }
         };
-        let (scene, light) = self.ready(p, scene, &look, maps)?;
+        let (scene, light) = self.ready(p, scene, &look, maps, &doc, px)?;
         self.laid = self.laid_views(p, &shown, px, &look, maps);
         let over = self
             .overlay(p, &shown, &scene, px)
@@ -490,14 +505,14 @@ impl Draw {
             let mut own = views::document(doc, &at);
             own["size"] = serde_json::json!(size);
             let mut kept = self.viewed.remove(&at.id).unwrap_or_else(|| Kept {
-                labels: Labels::new(),
+                labels: self.labels.twin(),
                 pictures: Maps::new(),
                 memo: Default::default(),
             });
             self.swap(&mut kept);
             let evaluated = self.evaluated(p, &own, size);
             let drawn = evaluated.and_then(|(scene, look)| {
-                let (scene, light) = self.ready(p, scene, &look, maps)?;
+                let (scene, light) = self.ready(p, scene, &look, maps, &own, size)?;
                 Some((scene, look, light))
             });
             self.swap(&mut kept);
@@ -527,8 +542,16 @@ impl Draw {
         mut scene: Scene,
         look: &Look3,
         maps: &Maps,
+        doc: &serde_json::Value,
+        px: [u16; 2],
     ) -> Option<(Scene, Light)> {
+        let seconds = p.t() as f64 / crate::play::FLICKS as f64;
+        if let Some(fed) = particles::meshes(doc, &scene, seconds, Default::default()).ok()? {
+            scene = self.evaluate(p, &fed, px, None)?.0;
+        }
         self.paint_pictures(p, &mut scene)?;
+        let read = |sha: &str| self.store.read(&deep_images::hash_of(sha)?).ok();
+        deep_effects_render::lamps::shape(&mut scene, doc, p.t(), &read).ok()?;
         self.ready_images(&scene);
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.
@@ -537,9 +560,8 @@ impl Draw {
                 scene.texels.insert(map, t.clone());
             }
         }
-        let seconds = p.t() as f64 / crate::play::FLICKS as f64;
         let seed = deep_canvas::document::seed(p.document());
-        let all = deep_effects_render::scene::settings(
+        let mut all = deep_effects_render::scene::settings(
             &scene,
             &serde_json::Value::Null,
             look,
@@ -548,8 +570,10 @@ impl Draw {
             seed,
             deep_effects_render::scene::Seeding::Item,
         );
+        particles::frame(&mut all, doc, &scene, seconds, &mut particles::Plain).ok()?;
         let light = Light {
             shadow: all.shadow,
+            sparks: all.sparks,
             t: all.t,
             ..Light::default()
         };
@@ -578,6 +602,11 @@ pub fn straight_over(base: &mut [u8], top: &[u8]) {
 fn item_of(mark: &deep_canvas_marks::scene::Drawn) -> &str {
     let id = mark.mark.item();
     id.split('#').next().unwrap_or(id)
+}
+
+#[cfg(feature = "full")]
+pub fn has_effects(light: &Light) -> bool {
+    light.shadow.is_some() || !light.sparks.is_empty()
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ The physics canvas module (issue #2009, `physics.world@1`, measured, with backen
 
 - A world, shape, body, joint or force field goes in `src/doc.rs`, with its default and range; a closed force law's fields, and the rules a world holding one is held to, in `src/doc/laws.rs`; #1918's fields and the outputs go in `src/doc/reads.rs`; an input kind or field, or a checkpoint field, in `src/doc/inputs.rs`.
 - What a world's `dimensions` changes in its reading (a 2D world's points, turns, locks and shape kinds, and what it refuses until its backend runs it) and a body's `inertia` go in `src/doc/dims.rs`; a wind's fields in `src/doc/wind.rs` and what it blows, in pinned math, in `src/wind.rs` (issue #2098).
+- A body's `dents`, and how deep one hit moves a vertex, go in `src/doc/dents.rs`; a hinge's `latch` in `src/doc/latch.rs`.
 - A `soft@1` field, an address pattern or a soft lattice goes in `src/doc/soft.rs`; what a skin checks, bakes and writes into a frame in `src/skin.rs`.
 - How a track's entries resolve against the declared inputs, order, fork and join, and the entries a control's entries derive (`from_controls`, which a world's bake, a live play's world and deep-show share), go in `src/track.rs`; the ring's spacing and budget in `src/ring.rs`.
 - The occurrence list's kinds, canonical order, bytes and rows go in `src/occurrence.rs`; the manifest and the `column.source@1` entries in `src/module.rs`.

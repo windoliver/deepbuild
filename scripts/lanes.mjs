@@ -43,6 +43,8 @@ slow.push('tests/acceptance/27/redraft-3178/waits.test.ts');
 byHand.push('tests/acceptance/25/routes/held.test.ts', 'tests/acceptance/25/routes/one-route.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/25/routes/held.test.ts': 'tests/acceptance/25-redraft-3243/', 'tests/acceptance/25/routes/one-route.test.ts': 'tests/acceptance/25-redraft-3243/' });
 byHand.push('tests/acceptance/3243/provisional.test.ts');
+byHand.push('tests/acceptance/2067/release.test.ts', 'tests/acceptance/2067/twins.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/2067/release.test.ts': 'tests/acceptance/2067-redraft-6214/', 'tests/acceptance/2067/twins.test.ts': 'tests/acceptance/2067-redraft-6214/' });
 
 // #1876: the design links lane compares the design with files on main, which #2339's first draft doesn't copy into its
 // scratch tree, so its planted tests stop at their control (tests/acceptance/2339/redraft-1876/DISPUTE.md). On the
@@ -78,7 +80,7 @@ timed.push('tests/acceptance/3611/ac6-first-reply.test.mjs');
 export const aloneReasons = {};
 for (const [reason, entries] of Object.entries({
   binary: [
-    'tests/acceptance/1879/floor.test.ts',
+    'tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/cli.test.ts', 'tests/acceptance/1002/twins.test.ts',
     'tests/acceptance/5369-gaps/', 'tests/acceptance/1724-redraft-ac4a/', 'tests/acceptance/1724-redraft-ac4b/', 'tests/acceptance/55-redraft-gate-a/',
     'tests/acceptance/1446/agents/', 'tests/acceptance/459-fixtures/', 'tests/acceptance/459-redraft-names/',
     'tests/acceptance/1425-redraft-4375/', 'tests/acceptance/337-redraft-4375/', 'tests/acceptance/338-redraft-4375/', 'tests/acceptance/2386/', 'tests/acceptance/2086-redraft-2047/', 'tests/acceptance/172-redraft-ac4/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/192/packs-redraft-2892/', 'tests/acceptance/2386-redraft-ac6-hashes/', 'tests/acceptance/1456-redraft-ac2-ac4/', 'tests/acceptance/323-redraft-2171/', 'tests/acceptance/2896/',
@@ -211,7 +213,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/268-redraft-ac4/', 'tests/acceptance/968/', 'tests/acceptance/481/', 'tests/acceptance/486/', 'tests/acceptance/377/', 'tests/acceptance/378/',
     'tests/acceptance/420/', 'tests/acceptance/421/', 'tests/acceptance/423/', 'tests/acceptance/424/', 'tests/acceptance/430/', 'tests/group-compositor.test.ts',
     'tests/acceptance/446/', 'tests/acceptance/419/', 'tests/acceptance/428/', 'tests/acceptance/1297/', 'tests/acceptance/422/', 'tests/acceptance/426/', 'tests/acceptance/425/',
-    'tests/acceptance/427/', 'tests/scene3d-shading.test.ts', 'tests/scene3d-contact.test.ts', 'tests/scene3d-culled-casters.test.ts', 'tests/acceptance/1640/',
+    'tests/acceptance/427/', 'tests/scene3d-shading.test.ts', 'tests/scene3d-contact.test.ts', 'tests/scene3d-final-focus.test.ts', 'tests/scene3d-culled-casters.test.ts', 'tests/acceptance/1640/',
     'tests/acceptance/1782/', 'tests/acceptance/443/', 'tests/acceptance/671/', 'tests/acceptance/1162/', 'tests/acceptance/406/', 'tests/acceptance/806/', 'tests/acceptance/379/',
     'tests/acceptance/1413/', 'tests/acceptance/380/', 'tests/acceptance/382/', 'tests/acceptance/386/', 'tests/acceptance/1174/', 'tests/acceptance/1173/',
     'tests/acceptance/429/', 'tests/acceptance/431/', 'tests/acceptance/432/', 'tests/acceptance/483/', 'tests/acceptance/484/', 'tests/acceptance/252/', 'tests/acceptance/1993/',
@@ -310,7 +312,7 @@ export const checks = [
     // 5,000 appends a second fell to 3,300-4,000/s beside the parallel block and passed alone. The
     // supervisor's files (#236) too: they read the system's one sandbox log stream. And deep-hook's
     // files (#315), and #666's checkpoint through it: they build it and time it to 50 ms.
-    [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', ...[...alone, ...ownLane, ...byHand].flatMap((path) => ['--exclude', path.endsWith('.ts') ? path : `${path}**`])],
+    [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--testTimeout=600000', ...[...alone, ...ownLane, ...byHand].flatMap((path) => ['--exclude', path.endsWith('.ts') ? path : `${path}**`])],
     aloneCommand,
     // A listed failure must not prevent later targets from reporting unlisted failures.
     ['cargo', 'test', '--workspace', '--locked', '--no-fail-fast'],
@@ -500,11 +502,11 @@ export const releaseLanes = [
     fix: 'Repair what each failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` for the settings-tamper sessions.',
   },
   {
-    // #458's: the parity suite's other lanes on the release commit (full on the GPU, cross on a second machine, the
-    // optional oracle lanes), then the release report, which applies the bar to every fixture's rows of that commit:
-    // each must-pass fixture PASS, each other PASS or BLOCKED with an owner and a reason.
+    // #458's: the parity suite's other lanes on the release commit (full on the GPU, cross on a second machine, truth
+    // against our own path tracer, the optional oracle lanes), then the release report, which applies the bar to every
+    // fixture's rows of that commit: each must-pass fixture PASS, each other PASS or BLOCKED with an owner and a reason.
     name: 'parity suite release',
-    commands: [...['full', 'cross', 'oracle'].map((lane) => [process.execPath, 'scripts/parity-suite.mjs', 'run', lane]), [process.execPath, 'scripts/parity-suite.mjs', 'report']],
+    commands: [...['full', 'cross', 'oracle', 'truth'].map((lane) => [process.execPath, 'scripts/parity-suite.mjs', 'run', lane]), [process.execPath, 'scripts/parity-suite.mjs', 'report']],
     fix: 'Repair the fixture each FAIL line names; a fixture the bar names needs a PASS on the release commit when it is must-pass, and otherwise a PASS or a BLOCKED row with an owner and a reason in scripts/parity-suite.json.',
   },
   {

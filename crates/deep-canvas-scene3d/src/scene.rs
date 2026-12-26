@@ -13,7 +13,7 @@ use std::ops::Index;
 use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
-use deep_canvas::kinds::with_defaults;
+use deep_canvas::lens::Mapping;
 use deep_canvas::ops::{cos, rad, sin, sqrt};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State, TRANSFORM};
@@ -129,6 +129,7 @@ pub struct Solid {
     pub sway: Option<Swaying>,
     pub skin: Option<Arc<crate::skinning::SolidSkin>>,
     pub strands: Option<Arc<crate::strands::Strands>>,
+    pub dent: Option<Arc<crate::dent::Dented>>,
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -419,6 +420,7 @@ pub struct Camera {
     pub near: f64,
     /// An orthographic view's far distance, from the bounds; perspective views have none.
     pub far: f64,
+    pub mapping: Mapping,
     pub leaves_out: Option<Arc<BTreeSet<String>>>,
 }
 
@@ -451,7 +453,9 @@ impl Camera {
     pub fn unproject(&self, sx: f64, sy: f64, vz: f64) -> Vec3 {
         let [c, sn] = self.roll;
         let (dx, dy) = (sx - self.centre[0], sy - self.centre[1]);
-        let (x, y) = (dx * c + dy * sn, -dx * sn + dy * c);
+        let [x, y] = self
+            .mapping
+            .flat([dx * c + dy * sn, -dx * sn + dy * c], self.scale);
         let s = if self.perspective {
             self.scale / vz
         } else {
@@ -476,7 +480,7 @@ impl Camera {
         } else {
             self.scale
         };
-        let (x, y) = (vx * s, -vy * s);
+        let [x, y] = self.mapping.bent([vx * s, -vy * s], self.scale);
         let [c, sn] = self.roll;
         Some([
             self.centre[0] + x * c - y * sn,
@@ -1014,43 +1018,13 @@ pub(crate) fn has(params: &Map<String, Value>, field: &str) -> bool {
     params.get(field).is_some_and(|v| !v.is_null())
 }
 
-/// The camera's spec from its params at t on a frame of `size`, its defaults filled, with the
-/// field of view and the shift its lens gives (#468; Camera `camera@1`: lens).
-pub(crate) fn lensed(
-    params: &Map<String, Value>,
-    size: [f64; 2],
-    path: &str,
-) -> Result<Spec, Refused> {
-    let optics = crate::lens::read(params, path, has(params, "fov"))?;
-    let mut filled = with_defaults("camera@1", params);
-    if let Some(fov) = optics.fov(size) {
-        filled.insert("fov".into(), fov.into());
-    }
-    if optics.shift != [0.0, 0.0] {
-        let lens = optics.frame_shift(size);
-        let own = filled
-            .get("shift")
-            .and_then(Value::as_array)
-            .map(|a| [num(a.first()).unwrap_or(0.0), num(a.get(1)).unwrap_or(0.0)])
-            .unwrap_or([0.0; 2]);
-        filled.insert(
-            "shift".into(),
-            serde_json::json!([own[0] + lens[0], own[1] + lens[1]]),
-        );
-    }
-    Spec::read(&filled, path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })
-}
-
 /// The camera `spec` and `rig` pose under `offsets` on a frame of `size` px, before its near
 /// and far.
 pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -> Camera {
     let pose = spec.pose(rig, offsets);
     let perspective = !pose.flat && pose.fov > 0.0;
     let scale = if perspective {
-        crate::held::focal_px(size, pose.fov)
+        pose.mapping.focal_px(pose.fov, size)
     } else {
         size[0] / pose.view_width
     };
@@ -1071,6 +1045,7 @@ pub(crate) fn posed(spec: &Spec, rig: &Rig, offsets: &Offsets, size: [f64; 2]) -
         roll: [cos(rad(pose.roll)), sin(rad(pose.roll))],
         near: 0.1,
         far: 1.0,
+        mapping: pose.mapping,
         leaves_out: None,
     }
 }
@@ -1375,7 +1350,7 @@ fn evaluate_one(
 
     let mut layers = Vec::new();
     let mut held: Vec<crate::held::Held> = Vec::new();
-    let mut aside = Vec::new();
+    let (mut aside, mut heated) = (Vec::new(), Vec::new());
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
     let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
@@ -1565,6 +1540,7 @@ fn evaluate_one(
                         sway: None,
                         skin: None,
                         strands: None,
+                        dent: None,
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
@@ -1575,7 +1551,7 @@ fn evaluate_one(
                     layer.lines.push(l);
                 }
                 "marks@1" if mapped::draws(item, map) => {
-                    let into = (&mut *bounds, &mut *layer);
+                    let into = (&mut *bounds, &mut *layer, &mut heated);
                     mapped::draw(map, &items, (id, item), size, look, labels, into)?
                 }
                 "mesh.logic@1" | crate::flow3d::KIND => {
@@ -1589,8 +1565,9 @@ fn evaluate_one(
                     let (read, model) = (stored.expect("matched above"), world(&items, id));
                     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
                     let lists = (&items, &Around::new(map, &near, outlines));
-                    let (solids, file_lights, drawn_as, pose) =
+                    let (mut solids, file_lights, drawn_as, pose) =
                         asset_scene(read, (id, params, item), lists, &model, look, (program, t))?;
+                    crate::dent::onto(&mut solids, (id, item, map))?;
                     posed.extend(pose);
                     part_materials.extend(drawn_as.into_iter().map(|(s, m)| ((id.clone(), s), m)));
                     for s in solids {
@@ -1675,6 +1652,7 @@ fn evaluate_one(
                             sway: None,
                             skin: None,
                             strands: None,
+                            dent: None,
                         });
                     }
                 }
@@ -1792,6 +1770,7 @@ fn evaluate_one(
                             sway,
                             skin: None,
                             strands: None,
+                            dent: None,
                         }))
                     };
                     let before = layer.solids.len();
@@ -1820,6 +1799,7 @@ fn evaluate_one(
                     if layer.solids.len() == before {
                         continue;
                     }
+                    crate::dent::onto(&mut layer.solids[before..], (id, item, map))?;
                     let last = layer.solids.last().expect("just pushed");
                     covers.extend(last.cover(k, params, &whole, &items, look)?);
                     // #224: a surface's grid lines, along its mesh's edges.
@@ -1830,7 +1810,7 @@ fn evaluate_one(
                     }
                     // #2017: a plate with levels draws as its tiles, each at the level its error
                     // projected at the view chooses; one split by material draws whole.
-                    if k == "plate@1" && uniform(&model) && whole.is_none() {
+                    if k == "plate@1" && uniform(&model) && whole.is_none() && last.dent.is_none() {
                         let plate = layer.solids.last_mut().expect("just pushed");
                         // #3036: its tracks lower and darken what it draws, tiles and all.
                         let read = (doc, lowered_doc, program, t);
@@ -2392,8 +2372,8 @@ fn evaluate_one(
         look,
         &mut layers,
     )?;
-    let pictured = crate::contributed::pictures(pictured, (&camera, look), &mut layers, &mut held);
-    insets.pictures.extend(pictured);
+    let drawn = crate::contributed::pictures(pictured, (&camera, look), &mut layers, &mut held);
+    insets.pictures.extend(heated.into_iter().chain(drawn));
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).

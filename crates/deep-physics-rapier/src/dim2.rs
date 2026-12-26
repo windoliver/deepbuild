@@ -366,6 +366,7 @@ impl World2 {
             bodies,
             soft: Vec::new(),
             wings: Vec::new(),
+            panels: Vec::new(),
         }
     }
 

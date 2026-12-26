@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::light::LightKind;
 use crate::look::Look3;
-use crate::scene::{Refused, Scene};
+use crate::scene::{Camera, Refused, Scene};
 
 /// The most sources one flare draws, the brightest first.
 pub const MAX_SOURCES: usize = 16;
@@ -186,9 +186,8 @@ pub const GAIN: f64 = 0.015;
 
 /// The flare's sources in `scene` at its size: every light (or emissive part) whose fade disc
 /// reaches the frame, the brightest [`MAX_SOURCES`].
-pub fn sources(scene: &Scene, flare: &Flare, look: &Look3) -> Vec<Source> {
-    let cam = &scene.camera;
-    let size = [f64::from(scene.size[0]), f64::from(scene.size[1])];
+pub fn sources(scene: &Scene, cam: &Camera, flare: &Flare, look: &Look3) -> Vec<Source> {
+    let size = cam.size;
     let halo = flare.halo * size[0];
     let mut out: Vec<(f64, Source)> = Vec::new();
     let mut push = |at: [f64; 2], radius: f64, point: Option<Vec3>, radiance: Vec3| {
@@ -226,7 +225,7 @@ pub fn sources(scene: &Scene, flare: &Flare, look: &Look3) -> Vec<Source> {
                 let toward = l.dir.map(|v| -v);
                 let far = std::array::from_fn(|c| cam.eye[c] + toward[c] * 1e6);
                 let Some(p) = cam.project(far) else { continue };
-                let r = cam.px_per_m(p[2]) * 1e6 * ops::tan(half);
+                let r = cam.shown_px_per_m(p) * 1e6 * ops::tan(half);
                 push(
                     [p[0], p[1]],
                     r,
@@ -270,7 +269,7 @@ pub fn sources(scene: &Scene, flare: &Flare, look: &Look3) -> Vec<Source> {
         let Some(p) = cam.project(point) else {
             continue;
         };
-        let r = cam.px_per_m(p[2]) * radius_m;
+        let r = cam.shown_px_per_m(p) * radius_m;
         push([p[0], p[1]], r, Some(point), radiance);
     }
     out.sort_by(|a, b| b.0.total_cmp(&a.0));
