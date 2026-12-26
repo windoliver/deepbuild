@@ -14,6 +14,8 @@ pub(crate) struct Items<'a> {
     slots: &'a [f64],
     pub(super) rested: BTreeMap<String, (Vec3, Vec3)>,
     pub(super) assemblies: BTreeMap<String, Affine3>,
+    pub(crate) held: BTreeMap<String, Affine3>,
+    pub(crate) holds: crate::held::Holds,
 }
 
 impl<'a> Items<'a> {
@@ -71,6 +73,8 @@ impl<'a> Items<'a> {
             slots: &state.slots,
             rested: BTreeMap::new(),
             assemblies,
+            held: BTreeMap::new(),
+            holds: crate::held::Holds::default(),
         }
     }
 

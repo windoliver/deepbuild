@@ -99,7 +99,7 @@ pub fn reading(scene: &crate::scene::Scene, item: &str, previous: bool) -> Optio
         .primitives
         .iter()
         .find(|q| q.index == b.root_primitive)?;
-    let now = skin_primitive(prim, &posed.palettes[k], &IDENTITY).positions;
+    let now = skin_primitive(prim, (&posed.palettes[k], &posed.weights[k]), &IDENTITY).positions;
     let scalp = match previous {
         true => at_previous(item, now),
         false => now,
@@ -436,7 +436,7 @@ pub fn solid(
         receiver_sets: 0,
         caster_sets: 0,
         cast_only: false,
-        inset: 0.0,
+        inset: Default::default(),
         op: None,
         cut: false,
         per_pixel: false,
@@ -445,6 +445,7 @@ pub fn solid(
         row: 0,
         skin: None,
         sway: None,
+        dent: None,
         strands: Some(Arc::new(Strands {
             item: id.to_string(),
             asked,

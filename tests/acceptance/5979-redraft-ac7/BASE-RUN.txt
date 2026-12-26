@@ -1,0 +1,23 @@
+The suite was NOT run at the base 688ae8c4f2. Nothing here says how it fails there.
+
+2026-12-20, a fresh worktree with no node_modules and no target/. The one build grant this job may try didn't arrive in its wait:
+
+$ scripts/lease npm ci
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+With no node_modules, Vitest and the type check couldn't start, so both are unrun. Neither was run bare.
+
+Checked without a build:
+- node --experimental-strip-types --check parses ac7-taste.test.ts, helpers.ts and scene.ts.
+- A pinhole calculation of the still camera, with the car at rest and the walker at seven likely places, keeps the character and the car in the picture. The character is 191 to 284 px of 540 high (135 needed), and the car 347 to 358 px of 960 wide (192 needed).
+- No file under crates/, packages/ or docs/ at the base names board_refused, leave_refused or exit_left.
+
+Expected at the base, not observed: the run fails before it draws anything, because the town's walker declares character.board and the base has no board.
+
+To run it, with ../5979's fixtures.ts, helpers.ts and programs.ts in place:
+
+$ scripts/lease npm ci
+$ node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5979-redraft-ac7/tsconfig.json
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTC_WRAPPER= node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/5979-redraft-ac7 --testTimeout=600000 --no-file-parallelism

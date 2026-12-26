@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu or deep-show through scripts/lease, and ac2, ac3 and ac9 draw on the machine's Metal device", "slow": ["ac1-blend-contacts.test.ts", "ac2-seek-play.test.ts", "ac3-nan-phase.test.ts", "ac9-taste.test.ts"] }

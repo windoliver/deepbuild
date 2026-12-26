@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde_json::{json, Value};
 
 use crate::grid_bot::{missing, Iface};
@@ -8,6 +10,7 @@ use crate::world::World;
 
 const FULL: f64 = 64.0;
 const OVER: f64 = 0.5;
+const UNTRIED_BRAKES: f64 = 0.1;
 const SPACING: f64 = 0.5;
 const CHORD: f64 = 2.0;
 const FLICKS: f64 = 705_600_000.0;
@@ -31,6 +34,15 @@ pub struct Course {
 pub trait Worlds {
     fn step_to(&mut self, t: i64, fired: &[Value]) -> Result<Vec<(String, i64, Given)>, Value>;
     fn hash(&self) -> String;
+    fn outputs_read(&self) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+    fn write_outputs(&mut self, _t: i64, _outputs: &[(String, Vec<Value>)]) -> Result<(), Value> {
+        Ok(())
+    }
+    fn step_back(&mut self) -> Result<(), Value> {
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,6 +160,16 @@ impl Line {
         [dx / n, dz / n]
     }
 
+    fn ahead(&self, from: f64, to: f64) -> f64 {
+        if self.closed {
+            (to - from).rem_euclid(self.length)
+        } else if to >= from {
+            to - from
+        } else {
+            f64::INFINITY
+        }
+    }
+
     fn nearest(&self, p: [f64; 2]) -> f64 {
         let h = self.step();
         let segments = if self.closed {
@@ -190,28 +212,208 @@ fn circumradius(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
     d(a, b) * d(b, c) * d(c, a) / (2.0 * cross.abs())
 }
 
-pub struct Driver {
+pub(crate) struct Wheel {
     line: Line,
     course: Course,
     look_ahead: f64,
     grip_use: f64,
     wander: f64,
     seed: u64,
-    me: usize,
     dt: f64,
     steer_full: f64,
     throttle: usize,
     brake: usize,
     steer: usize,
     steer_right: bool,
-    gates: Vec<Region>,
     gate: u64,
     lap: u64,
     last_s: Option<f64>,
-    held: [bool; 2],
+    pub(crate) held: [bool; 2],
     decel: f64,
+    shed: f64,
+    braked: f64,
     last_speed: Option<f64>,
     plants: Plants,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Controls {
+    pub throttle: usize,
+    pub brake: usize,
+    pub steer: usize,
+    pub steer_right: bool,
+    pub steer_full: f64,
+}
+
+pub(crate) fn params(p: &Value) -> Option<(f64, f64, f64)> {
+    let get = |k: &str, d: f64| p.get(k).and_then(Value::as_f64).unwrap_or(d);
+    let (look_ahead, grip_use, wander) = (
+        get("look_ahead", 6.0),
+        get("grip_use", 0.8),
+        get("wander", 0.0),
+    );
+    let bad =
+        look_ahead <= 0.0 || !(0.0..=1.0).contains(&grip_use) || grip_use == 0.0 || wander < 0.0;
+    (!bad).then_some((look_ahead, grip_use, wander))
+}
+
+impl Wheel {
+    pub(crate) fn of(
+        course: &Course,
+        (look_ahead, grip_use, wander): (f64, f64, f64),
+        controls: Controls,
+        seed: u64,
+        dt: f64,
+        plants: Plants,
+    ) -> Option<Wheel> {
+        Some(Wheel {
+            line: Line::of(&course.line, course.closed)?,
+            course: course.clone(),
+            look_ahead,
+            grip_use,
+            wander,
+            seed,
+            dt,
+            steer_full: controls.steer_full,
+            throttle: controls.throttle,
+            brake: controls.brake,
+            steer: controls.steer,
+            steer_right: controls.steer_right,
+            gate: u64::MAX,
+            lap: 0,
+            last_s: None,
+            held: [false; 2],
+            decel: 0.0,
+            shed: 0.0,
+            braked: 0.0,
+            last_speed: None,
+            plants,
+        })
+    }
+
+    fn offset(&self) -> f64 {
+        if self.wander == 0.0 {
+            return 0.0;
+        }
+        let bytes = [
+            self.seed.to_le_bytes(),
+            self.lap.to_le_bytes(),
+            self.gate.to_le_bytes(),
+        ]
+        .concat();
+        let unit = (h64(&bytes) >> 11) as f64 / (1u64 << 53) as f64;
+        (2.0 * unit - 1.0) * self.wander
+    }
+
+    pub(crate) fn drive(
+        &mut self,
+        p: [f64; 3],
+        yaw: f64,
+        speed: f64,
+        halt: Option<f64>,
+        listed: &dyn Fn(usize) -> bool,
+    ) -> Vec<Act> {
+        if let (true, Some(v0)) = (self.held[1], self.last_speed) {
+            let seen = (v0 - speed) / self.dt;
+            self.decel = self.decel.max(seen);
+            self.shed += v0 - speed;
+            self.braked += self.dt;
+        }
+        self.last_speed = Some(speed);
+        let s = self.line.nearest([p[0], p[2]]);
+        if let Some(last) = self.last_s {
+            if self.line.closed && last - s > self.line.length / 2.0 {
+                self.lap += 1;
+            }
+        }
+        self.last_s = Some(s);
+        let mut out = Vec::new();
+        let ahead = s + self.look_ahead;
+        let [px, pz] = self.line.point(ahead);
+        let [tx, tz] = self.line.tangent(ahead);
+        let off = self.offset();
+        let (dx, dz) = (px + tz * off - p[0], pz - tx * off - p[2]);
+        let psi = if self.plants.world_axes {
+            0.0
+        } else {
+            yaw.to_radians()
+        };
+        let (fwd, left) = (
+            dx * psi.sin() + dz * psi.cos(),
+            dx * psi.cos() - dz * psi.sin(),
+        );
+        let alpha = left.atan2(fwd);
+        let delta = (2.0 * self.course.wheelbase * alpha.sin() / self.look_ahead)
+            .atan()
+            .to_degrees();
+        let x = (FULL * delta / self.steer_full).round().clamp(-FULL, FULL) as i32;
+        if listed(self.steer) {
+            out.push(self.stick(x));
+        }
+        let grip_use = if self.plants.ignores_grip_use {
+            1.0
+        } else {
+            self.grip_use
+        };
+        let grip = grip_use * self.course.grip * self.course.g;
+        let decel = if self.decel > 0.1 { self.decel } else { grip };
+        let bend = if self.plants.ignores_curvature {
+            f64::INFINITY
+        } else {
+            let reach = speed * speed / (2.0 * decel);
+            (grip * self.line.least_radius(s, reach)).sqrt()
+        };
+        let rest = halt.map_or(f64::INFINITY, |to| {
+            let brakes = (self.shed / self.braked.max(self.dt)).max(UNTRIED_BRAKES);
+            (2.0 * brakes * self.line.ahead(s, to)).sqrt()
+        });
+        let target = bend.min(rest);
+        let want = [
+            speed < target,
+            speed > target + OVER || (self.held[1] && speed > target),
+        ];
+        out.extend(self.hold(want, listed));
+        out
+    }
+
+    pub(crate) fn along(&self, p: [f64; 2]) -> f64 {
+        self.line.nearest(p)
+    }
+
+    pub(crate) fn steer(&self) -> usize {
+        self.steer
+    }
+
+    pub(crate) fn stick(&self, x: i32) -> Act {
+        Act::Stick(
+            self.steer,
+            Box::new(Given::Action {
+                tag: 1,
+                of: u32::from(self.steer_right),
+                values: [x, 0],
+            }),
+        )
+    }
+
+    pub(crate) fn hold(&mut self, want: [bool; 2], listed: &dyn Fn(usize) -> bool) -> Vec<Act> {
+        let mut out = Vec::new();
+        for (j, action) in [self.throttle, self.brake].into_iter().enumerate() {
+            if want[j] != self.held[j] && listed(action) {
+                self.held[j] = want[j];
+                out.push(Act::Hold(
+                    action,
+                    if want[j] { Hold::Press } else { Hold::Release },
+                ));
+            }
+        }
+        out
+    }
+}
+
+pub struct Driver {
+    wheel: Wheel,
+    me: usize,
+    gates: Vec<Region>,
 }
 
 impl Driver {
@@ -260,20 +462,11 @@ impl Driver {
         let course = course.ok_or_else(|| {
             refuse("the driver bot's line and the vehicle form's body give no course".into())
         })?;
-        let line = Line::of(&course.line, course.closed)
-            .ok_or_else(|| refuse("the driver bot's line has no length".into()))?;
-        let get = |k: &str, d: f64| params.get(k).and_then(Value::as_f64).unwrap_or(d);
-        let (look_ahead, grip_use, wander) = (
-            get("look_ahead", 6.0),
-            get("grip_use", 0.8),
-            get("wander", 0.0),
-        );
-        if look_ahead <= 0.0 || !(0.0..=1.0).contains(&grip_use) || grip_use == 0.0 || wander < 0.0
-        {
-            return Err(refuse(
+        let own = self::params(params).ok_or_else(|| {
+            refuse(
                 "a driver bot's look_ahead is above 0, its grip_use above 0 and at most 1, and its wander 0 or more".into(),
-            ));
-        }
+            )
+        })?;
         let item = iface
             .publisher("units.pos")
             .ok_or_else(|| refuse("the vehicle form names no units.pos".into()))?;
@@ -284,46 +477,24 @@ impl Driver {
             .flatten()
             .filter_map(|(_, r)| Region::of(r))
             .collect();
-        Ok(Some(Driver {
-            line,
-            course: course.clone(),
-            look_ahead,
-            grip_use,
-            wander,
-            seed,
-            me: form
-                .pointer("/units/self")
-                .and_then(Value::as_u64)
-                .unwrap_or(0) as usize,
-            dt: piece.items[item].step as f64 / FLICKS,
-            steer_full,
+        let controls = Controls {
             throttle,
             brake,
             steer,
             steer_right: iface.actions[steer].action.as_deref() == Some("right"),
+            steer_full,
+        };
+        let dt = piece.items[item].step as f64 / FLICKS;
+        let wheel = Wheel::of(course, own, controls, seed, dt, plants)
+            .ok_or_else(|| refuse("the driver bot's line has no length".into()))?;
+        Ok(Some(Driver {
+            wheel,
+            me: form
+                .pointer("/units/self")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as usize,
             gates,
-            gate: u64::MAX,
-            lap: 0,
-            last_s: None,
-            held: [false; 2],
-            decel: 0.0,
-            last_speed: None,
-            plants,
         }))
-    }
-
-    fn offset(&self) -> f64 {
-        if self.wander == 0.0 {
-            return 0.0;
-        }
-        let bytes = [
-            self.seed.to_le_bytes(),
-            self.lap.to_le_bytes(),
-            self.gate.to_le_bytes(),
-        ]
-        .concat();
-        let unit = (h64(&bytes) >> 11) as f64 / (1u64 << 53) as f64;
-        (2.0 * unit - 1.0) * self.wander
     }
 
     pub fn act(&mut self, world: &World, iface: &Iface) -> Vec<Act> {
@@ -346,82 +517,11 @@ impl Driver {
         }
         let yaw = num("units.yaw").unwrap_or(0.0);
         let speed = num("units.speed").unwrap_or(0.0);
-        if let (true, Some(v0)) = (self.held[1], self.last_speed) {
-            let seen = (v0 - speed) / self.dt;
-            self.decel = self.decel.max(seen);
-        }
-        self.last_speed = Some(speed);
         if let Some(g) = self.gates.iter().position(|r| r.holds(p)) {
-            self.gate = g as u64;
+            self.wheel.gate = g as u64;
         }
-        let s = self.line.nearest([p[0], p[2]]);
-        if let Some(last) = self.last_s {
-            if self.line.closed && last - s > self.line.length / 2.0 {
-                self.lap += 1;
-            }
-        }
-        self.last_s = Some(s);
         let rows = iface.listed(world);
         let listed = |a: usize| rows.iter().any(|r| r[0] as usize == a);
-        let mut out = Vec::new();
-        let ahead = s + self.look_ahead;
-        let [px, pz] = self.line.point(ahead);
-        let [tx, tz] = self.line.tangent(ahead);
-        let off = self.offset();
-        let (dx, dz) = (px + tz * off - p[0], pz - tx * off - p[2]);
-        let psi = if self.plants.world_axes {
-            0.0
-        } else {
-            yaw.to_radians()
-        };
-        let (fwd, left) = (
-            dx * psi.sin() + dz * psi.cos(),
-            dx * psi.cos() - dz * psi.sin(),
-        );
-        let alpha = left.atan2(fwd);
-        let delta = (2.0 * self.course.wheelbase * alpha.sin() / self.look_ahead)
-            .atan()
-            .to_degrees();
-        let x = (FULL * delta / self.steer_full).round().clamp(-FULL, FULL) as i32;
-        if listed(self.steer) {
-            out.push(Act::Stick(
-                self.steer,
-                Box::new(Given::Action {
-                    tag: 1,
-                    of: u32::from(self.steer_right),
-                    values: [x, 0],
-                }),
-            ));
-        }
-        let grip_use = if self.plants.ignores_grip_use {
-            1.0
-        } else {
-            self.grip_use
-        };
-        let target = if self.plants.ignores_curvature {
-            f64::INFINITY
-        } else {
-            let decel = if self.decel > 0.1 {
-                self.decel
-            } else {
-                grip_use * self.course.grip * self.course.g
-            };
-            let reach = speed * speed / (2.0 * decel);
-            (grip_use * self.course.grip * self.course.g * self.line.least_radius(s, reach)).sqrt()
-        };
-        let want = [
-            speed < target,
-            speed > target + OVER || (self.held[1] && speed > target),
-        ];
-        for (j, action) in [self.throttle, self.brake].into_iter().enumerate() {
-            if want[j] != self.held[j] && listed(action) {
-                self.held[j] = want[j];
-                out.push(Act::Hold(
-                    action,
-                    if want[j] { Hold::Press } else { Hold::Release },
-                ));
-            }
-        }
-        out
+        self.wheel.drive(p, yaw, speed, None, &listed)
     }
 }

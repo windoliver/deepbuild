@@ -1,0 +1,26 @@
+{
+  "failures": {},
+  "skips": [
+    {
+      "id": "tests/acceptance/5985/engine/ac8-taste.test.ts › #5985.6ed24aab one taste call on the renderer's own recordings of the handbrake turn, the lockup and the lockup on the ice floor › #5985.6ed24aab the three recordings, from the renderer's own frames, and the recorded taste call says they look right",
+      "note": "",
+      "reason": "retired by #5985: the first draft films a grey car on a grey floor with a fixed camera, and the car leaves the picture before it stops, so nobody can make the call it waits for; tests/acceptance/5985-redraft-ac8a/ and tests/acceptance/5985-redraft-ac8b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (5985-redraft-ac8a and 5985-redraft-ac8b, both passing on the work, 2026-12-21)",
+      "redraft": "tests/acceptance/5985-redraft-ac8a/ac8-taste.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5985/grip/ac1-lockup.test.ts › #5985.ee9c4561 a brake past what the tyres hold locks every wheel and the car slides to rest at the sliding grip; one under it stops the car at m v² ÷ 2F › #5985.ee9c4561 from 20 m/s a brake of 4,000 N stops the car in 50.0 m, within 3%, with no wheel locked",
+      "note": "",
+      "reason": "retired by #5985: criterion 1 no longer asks 50.0 m, which left out the four wheels' inertia, but (m + Σ I_w ÷ r²) v² ÷ 2F = 52.2 m; tests/acceptance/5985-redraft-ac1/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner amended criterion 1 on 2026-12-20 (\"Change to 52.2 m\"): #5985.583e5db0, was #5985.ee9c4561",
+      "redraft": "tests/acceptance/5985-redraft-ac1/ac1-lockup.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5985/engine/ac7-behavior-kit.test.ts › #5985.782a9e86 the issue's fixtures join the behavior kit's data once and Rapier 0.36.1 passes them › #5985.782a9e86 the lockup, the brake under the limit, the slide, the slip angle, the handbrake turn, the four-wheel lock, the ice floor, the engine's run and redlines and both differentials join the kit's data once each with the issue's answers, and Rapier passes each through the kit",
+      "note": "",
+      "reason": "retired by #5985: it holds the kit's tyre_brake_under_limit to 50.0 m, the number criterion 1 asked before it was amended to 52.2 m; tests/acceptance/5985-redraft-ac1/ holds the kit's twelve fixtures to the criteria as they read now. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner amended criterion 1 on 2026-12-20 (\"Change to 52.2 m\"): #5985.583e5db0, was #5985.ee9c4561",
+      "redraft": "tests/acceptance/5985-redraft-ac1/ac7-behavior-kit.test.ts"
+    }
+  ]
+}

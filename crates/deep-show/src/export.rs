@@ -22,11 +22,13 @@ mod guards;
 mod gzip;
 mod lottie;
 mod mattes;
+mod mesh_files;
 mod page;
 mod paths;
 mod pdf;
 mod planes;
 mod pptx;
+mod printed;
 mod program;
 mod qualify;
 mod reuse;
@@ -42,7 +44,9 @@ pub(crate) mod tools;
 pub(crate) mod ship;
 mod sources;
 mod subset;
+mod usd;
 mod web;
+mod web_gpu;
 mod web_sound;
 mod wide;
 mod work;
@@ -66,6 +70,7 @@ use sha2::{Digest, Sha256};
 
 use crate::frames::drawing_of;
 use crate::hub::{EvalTime, Hub, Planted};
+use crate::over3d::Class;
 use crate::snapshot::Unfit;
 use crate::time::{context_of, sample_rate_of};
 use frames::{Run, Sink};
@@ -155,6 +160,9 @@ pub enum Guard {
     WebAnnouncesEveryFrame,
     /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
     WebCarriesRefused,
+    WebOmitsUndrawn,
+    WebDropsParticles,
+    WebParticlesIgnoreRemap,
     /// #2856: the web player catches a throw from the core while a piece plays and plays on.
     WebPlaysOnFailure,
     /// #2856: the web player leaves the index page's line that it hasn't started in place.
@@ -320,6 +328,9 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_no_tree" => Planted::Export(G::WebNoTree),
         "web_announces_every_frame" => Planted::Export(G::WebAnnouncesEveryFrame),
         "web_export_carries_refused" => Planted::Export(G::WebCarriesRefused),
+        "web_export_omits_undrawn" => Planted::Export(G::WebOmitsUndrawn),
+        "web_drops_particles" => Planted::Export(G::WebDropsParticles),
+        "web_particles_ignore_remap" => Planted::Export(G::WebParticlesIgnoreRemap),
         "web_plays_on_failure" => Planted::Export(G::WebPlaysOnFailure),
         "web_element_leaves_line" => Planted::Export(G::WebElementLeavesLine),
         "web_stores_player_as_is" => Planted::Export(G::WebStoresPlayerAsIs),
@@ -375,7 +386,7 @@ impl Hub<'_> {
     /// (the drawing's frame when none), over the look's ground when `opaque`. The raster the
     /// still at `t` stores, by construction: 3D writer layers with their 2D items over them, a
     /// film's sides finished and blended, or the canonical 2D raster.
-    pub(crate) fn export_frame(
+    pub(crate) fn export_instant(
         &mut self,
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
@@ -461,7 +472,7 @@ impl Hub<'_> {
         let doc = shown.as_ref();
         #[allow(unused_mut)]
         let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
-            self.rgba3d(doc, t, &drawing, size)?
+            self.rgba3d(doc, t, &drawing, size, Class::Export)?
         } else {
             let sides = crate::film::program_of(sched, session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));
@@ -574,7 +585,7 @@ pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
 pub const WEB_LIVE_DRAWS_TRACK: &str = "web_live_draws_track";
 pub const WEB_TRANSFORM_DROPPED: &str = "web_transform_dropped";
 pub const WEB_SHIPS_IMAGE_MARKS_ALONE: &str = "web_ships_image_marks_alone";
-pub const WEB_PLANTED: [&str; 7] = [
+pub const WEB_PLANTED: [&str; 9] = [
     WEB_SYSTEMS_SWAPPED,
     WEB_LIVE_DRAWS_TRACK,
     WEB_TRANSFORM_DROPPED,
@@ -582,6 +593,8 @@ pub const WEB_PLANTED: [&str; 7] = [
     autoplay::IGNORED,
     autoplay::EVERY_PIECE,
     autoplay::NOT_MUTED,
+    autoplay::STAYS_PAUSED,
+    autoplay::PLAYS_PAUSED,
 ];
 
 /// What an export takes in: the request fields the issue names.
@@ -647,6 +660,8 @@ pub struct Job {
     pub mattes: Option<Value>,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
+    pub print: Option<Value>,
+    pub series: Value,
     pub share: Value,
     /// #231: `purpose: draft`: an export that runs film.blank and frames.finite but not the
     /// delivery decode, stays in the app's store and is never shared, attached or sent.
@@ -698,6 +713,8 @@ impl Default for Job {
             gltf: Value::Null,
             mattes: None,
             web: Value::Null,
+            print: None,
+            series: Value::Null,
             share: Value::Null,
             draft: false,
             readings: Vec::new(),
@@ -920,6 +937,8 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("web")))
             .cloned()
             .unwrap_or(Value::Null),
+        print: c.get("target").and_then(|t| t.get("page")).cloned(),
+        series: c.get("series").cloned().unwrap_or(Value::Null),
         share: c
             .get("share")
             .or_else(|| video.and_then(|v| v.get("share")))
@@ -1296,6 +1315,50 @@ fn chapters_of(
 /// An export stopped at frame `k`: nothing is left, and the issue names the frame.
 fn stopped(k: i64, code: &str, what: &str) -> Value {
     json!({"outcome": "stopped", "code": code, "frame": k, "issues": [{"code": code, "frame": k, "what": what}]})
+}
+
+impl Hub<'_> {
+    pub(crate) fn begin_sent(&mut self) {
+        self.media.sent.clear();
+        if let Some(Some(gpu)) = &self.gpu3 {
+            deep_gpu::failed::claim(gpu.device(), |_| true);
+        }
+    }
+
+    pub(crate) fn unfailed(&mut self, k: i64) -> Result<(), Value> {
+        let ignores =
+            self.scenario.module_planted.as_deref() == Some(crate::scene3d::IGNORES_FAILED);
+        let Some(gpu) = self.gpu3() else {
+            return Ok(());
+        };
+        let sent = deep_gpu::failed::last_submission(gpu.device());
+        let failed = deep_gpu::failed::claim(gpu.device(), |_| true);
+        self.media.sent.push((k, sent));
+        let Some(f) = failed.into_iter().next().filter(|_| !ignores) else {
+            return Ok(());
+        };
+        let whose = self.media.sent.iter().find(|(_, to)| f.submission <= *to);
+        let k = whose.map_or(k, |(k, _)| *k);
+        let what = format!("frame {k}'s GPU work failed: {}", f.describe());
+        let mut stop = stopped(k, "gpu_failed", &what);
+        stop["issues"][0]["buffer"] = json!(f.label);
+        Err(stop)
+    }
+
+    #[cfg(feature = "test-export-guards")]
+    pub(crate) fn fails_next(&mut self, doc: &Value, k: i64, [pass, form, at]: [&str; 3]) -> bool {
+        use deep_gpu::failed::{plant_next_submission, PlantedBuffer, Status};
+        let fails = test_guards::fails_buffer(doc, k, pass, at);
+        if let Some(gpu) = self.gpu3().filter(|_| fails) {
+            let kind = test_guards::FAILED_BUFFER;
+            let buffer = PlantedBuffer {
+                label: format!("{kind} frame {k} {pass} {form} {at}"),
+                statuses: vec![Status::Error],
+            };
+            plant_next_submission(gpu.device(), &[buffer]);
+        }
+        fails
+    }
 }
 
 /// Frame k's first sample at `hz`: ⌊k·Δ × hz ÷ flicks⌋ (Time and the flick).

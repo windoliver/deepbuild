@@ -322,6 +322,18 @@ pub(crate) fn played(
     })
 }
 
+pub fn stored_frames(
+    params: &Value,
+    path: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<(f64, i64, Vec<Mesh>), Refused> {
+    let played = played(params, path, read)?;
+    let frames = (0..played.len())
+        .map(|k| played.load(k, path, read))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((played.rate, played.start, frames))
+}
+
 pub fn sequence(
     params: &Value,
     t: i64,

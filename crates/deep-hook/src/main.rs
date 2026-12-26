@@ -9,12 +9,13 @@
 //! `deep-hook <agent> waiter`, Claude Code's background Stop entry, it waits for an answer to its session and
 //! wakes the session with it (#25). As `deep-hook mcp [actions]`, it is the deep or deep-actions MCP server (actions.rs).
 
+use std::borrow::Cow;
 use std::fs;
 use std::io::{BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, io};
 
@@ -34,6 +35,7 @@ mod lines;
 mod local;
 mod matching;
 mod remote;
+mod request_line;
 mod rules_bin;
 mod session_start;
 mod spool_file;
@@ -47,6 +49,7 @@ use holds::{denials, late_denials};
 use lines::{read_line, Got};
 use local::{alive, home, user_home, Local};
 use matching::matching;
+use request_line::{around, mark_late, owned, pending, reads_as_an_object, with_f_test, F_TEST};
 
 /// How long the hub has to acknowledge a request, from the hook's start: the 20 ms the hub has to acknowledge
 /// once it reads it. The rest of the design's 50 ms is for the process to start, decide, spool and exit.
@@ -610,11 +613,11 @@ fn hub_said_hello(deadline: Instant) -> bool {
 
 /// One exchange with the hub: its hello, the request `id`, its acknowledgement and its reply. Returns the line
 /// sent, the outcome, and the last line the hub wrote (only a planted build prints it).
-fn exchange(
+fn exchange<'a>(
     start: Instant,
     id: &str,
-    line: impl Fn(&[&str]) -> String,
-) -> (Option<String>, Outcome, String) {
+    line: impl Fn(&[&str]) -> Cow<'a, str>,
+) -> (Option<Cow<'a, str>>, Outcome, String) {
     // A joined project's hub (#1338), or one behind a forwarded socket (#999), has the network route's time to acknowledge.
     let joined = REMOTE.get().and_then(Option::as_ref);
     let network = joined.is_some() || remote::forwarded(&hub_address());
@@ -691,7 +694,7 @@ fn exchange(
     let with_hello;
     let sent: &str = match joined {
         Some(joined) => {
-            with_hello = remote::hello(joined) + &request;
+            with_hello = remote::hello(joined) + request.as_ref();
             &with_hello
         }
         None => &request,
@@ -921,12 +924,6 @@ fn unreadable(utf8: Result<(), bool>, text: &str, read: &Result<Value, String>) 
     Some(format!("is {error}"))
 }
 
-/// Marks a request line late: a call let through because the hub was late is spooled so.
-fn mark_late(request: &mut String) {
-    request.truncate(request.len() - 2);
-    request.push_str(",\"late\":true}\n");
-}
-
 fn forward(agent: &str, event: &str) -> ExitCode {
     let start = Instant::now();
     // Guards hold a tool's call before it runs, so only a PreToolUse reads rules.json: no other hook waits on it.
@@ -1000,7 +997,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
                 bytes.extend_from_slice(&chunk[..n]);
                 let whole = bytes.trim_ascii_end().ends_with(b"}")
                     && std::str::from_utf8(&bytes)
-                        .is_ok_and(|text| matches!(parse_lossy(text.trim()), Ok(Value::Object(_))));
+                        .is_ok_and(|text| reads_as_an_object(text.trim()));
                 if whole {
                     break;
                 }
@@ -1116,21 +1113,23 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     let head = head::head_field(event, current_cwd().as_deref());
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
+    let fields = format!(
+        "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":",
+        quoted(agent),
+        quoted(event),
+        std::process::id(),
+        agent_pid(),
+    );
+    let end = format!("{billing}{head}{}}}\n", if force { F_TEST } else { "" });
+    let request_line = around(payload, &fields, &end);
+    *pending() = Some((request_line.clone(), id.clone()));
     let line = |on: &[&str]| {
-        let f_test = if on.contains(&"f_test") || force {
-            ",\"f_test\":true"
+        if on.contains(&"f_test") && !force {
+            Cow::Owned(with_f_test(&request_line))
         } else {
-            ""
-        };
-        format!(
-            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":{payload}{billing}{head}{f_test}}}\n",
-            quoted(agent),
-            quoted(event),
-            std::process::id(),
-            agent_pid(),
-        )
+            Cow::Borrowed(request_line.as_str())
+        }
     };
-    let _ = PENDING.set((line(&[]), id.clone()));
     let (sent, outcome, last) = exchange(asked, &id, line);
     // From here the hub's answer says whether the call is late, should the watchdog decide it first.
     REACHED.store(
@@ -1176,11 +1175,13 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     if cfg!(feature = "plant-print-reply") {
         print!("{last}");
     }
-    let mut request = sent.unwrap_or_else(|| line(&[]));
+    let sent = owned(sent);
+    decide();
+    request_line::release_pending();
+    let mut request = sent.unwrap_or_else(|| Arc::unwrap_or_clone(request_line));
     if late {
         mark_late(&mut request);
     }
-    decide();
     // Before an acknowledgement the 50 ms run from the hook's start; after a hold the hub acknowledged ran out or
     // broke, or past the watchdog's 50 ms while it waited for a fail_closed match, the spool's time runs from now,
     // since the hook was already allowed to wait.
@@ -1280,8 +1281,6 @@ static RULING: AtomicBool = AtomicBool::new(false);
 static RULED: AtomicBool = AtomicBool::new(false);
 /// Set once rules.json is read, before the call is.
 static READ_RULES: AtomicBool = AtomicBool::new(false);
-/// The request line as the hook would send it and its ID, once the call is read and matched: what the watchdog spools.
-static PENDING: OnceLock<(String, String)> = OnceLock::new();
 /// Set once a hub was reached, or a joined project's route tried: a call the watchdog decides from then is late.
 static REACHED: AtomicBool = AtomicBool::new(false);
 /// When, after the hook's start, the watchdog decides for a hook the hub hasn't acknowledged.
@@ -1322,22 +1321,21 @@ fn watchdog(start: Instant) {
     std::thread::spawn(move || {
         sleep_until(start, WATCHDOG);
         // The route may lengthen the watchdog's time once the payload is read: it waits whatever the route says by then.
-        loop {
-            let due = Duration::from_millis(WATCH_MS.load(Ordering::SeqCst));
-            if start.elapsed() >= due {
-                break;
-            }
-            std::thread::sleep((due - start.elapsed()).min(Duration::from_millis(5)));
-        }
         // A call a fail_closed entry may hold is decided by its match, not the clock: the watchdog gives the hook
         // until RULING_LIMIT to read the call and match it, and only past that denies it unchecked. Any hook gets
         // until then to make its request, so a call that came is spooled, not lost.
-        while !ACKED.load(Ordering::SeqCst)
-            && start.elapsed() < RULING_LIMIT
-            && (RULING.load(Ordering::SeqCst) && !RULED.load(Ordering::SeqCst)
-                || PENDING.get().is_none())
-        {
-            std::thread::sleep(STEP);
+        loop {
+            let ruling = start.elapsed() < RULING_LIMIT
+                && (RULING.load(Ordering::SeqCst) && !RULED.load(Ordering::SeqCst)
+                    || pending().is_none());
+            let due = Duration::from_millis(WATCH_MS.load(Ordering::SeqCst));
+            if ACKED.load(Ordering::SeqCst) || (start.elapsed() >= due && !ruling) {
+                break;
+            }
+            std::thread::sleep(
+                due.saturating_sub(start.elapsed())
+                    .clamp(STEP, Duration::from_millis(5)),
+            );
         }
         if ACKED.load(Ordering::SeqCst) || DECIDED.swap(true, Ordering::SeqCst) {
             return;
@@ -1351,13 +1349,14 @@ fn watchdog(start: Instant) {
 fn unanswered() -> ! {
     // RULED first: the hook sets a denial before it sets RULED, so once RULED is read as set, DENIAL is final.
     let ruled = RULED.load(Ordering::SeqCst);
-    if let Some((request, id)) = PENDING.get() {
-        let mut request = request.clone();
+    let made = pending().clone();
+    if let Some((request, id)) = made {
+        let mut request = Arc::unwrap_or_clone(request);
         if REACHED.load(Ordering::SeqCst) {
             mark_late(&mut request);
         }
         // The hook has had its 50 ms already: the spool's time runs from now.
-        spool_by(request, id, Instant::now());
+        spool_by(request, &id, Instant::now());
     }
     match DENIAL
         .get()

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: each file builds deep-show with cargo into the checkout's target folder, and the import tests start the free headless importer and the private runner, one each on this Mac", "timed": [], "slow": ["ac4-chest-per-profile.test.ts", "ac6-rigged-walk.test.ts", "ac10-manifest.test.ts"] }

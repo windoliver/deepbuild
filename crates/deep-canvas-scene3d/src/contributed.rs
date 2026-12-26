@@ -29,6 +29,7 @@ pub struct Fills<'a> {
     pub memo: Option<&'a RefCell<Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
     pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
+    pub bake: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 
 #[derive(Clone, Debug)]
@@ -39,9 +40,15 @@ pub(crate) struct SharedMesh {
 
 impl From<Mesh> for SharedMesh {
     fn from(mesh: Mesh) -> Self {
+        Arc::new(mesh).into()
+    }
+}
+
+impl From<Arc<Mesh>> for SharedMesh {
+    fn from(mesh: Arc<Mesh>) -> Self {
         Self {
             bounds: Some(mesh.bounds()),
-            mesh: Arc::new(mesh),
+            mesh,
         }
     }
 }
@@ -90,6 +97,7 @@ pub struct Memo {
     pub(crate) cycled: Option<(i64, i64, i64)>,
     pub(crate) sequences: Vec<crate::cycle::Kept>,
     pub(crate) slots: crate::slots::Kept,
+    pub(crate) kept: BTreeMap<String, (V3, bool)>,
 }
 
 impl Memo {
@@ -119,20 +127,27 @@ impl<'a> Fills<'a> {
             memo: None,
             clock_ms: None,
             logic: None,
+            bake: None,
         }
     }
 }
 
 /// A module's deform's row in a stack: a deform on the CPU whose kind never reads time.
-pub fn row(kind: &str) -> Option<(&'static str, bool, bool)> {
-    filled::module_of(kind)
-        .filter(|_| kind.starts_with("mod."))
-        .map(|_| ("deform", false, false))
+pub fn row(fills: &[filled::Sealed], kind: &str) -> Option<(&'static str, bool, bool)> {
+    named(fills, kind).then_some(("deform", false, false))
 }
 
-/// Whether `kind` is a deform a module fills (a line's stack passes it to [`params`]).
-pub fn named(kind: &str) -> bool {
-    row(kind).is_some()
+/// Whether a module in the build fills `kind` as a deform, which a stack or a line then runs.
+pub fn named(fills: &[filled::Sealed], kind: &str) -> bool {
+    fills
+        .iter()
+        .any(|s| s.kind == kind && matches!(s.fill, Fill::Deform(_)))
+}
+
+fn left_to_a_module(kind: &str) -> bool {
+    kind.starts_with("mod.")
+        && crate::stack::kind_row(kind).is_none()
+        && !crate::stack::STROKE.contains(&kind)
 }
 
 fn mesh_hash(write: impl FnOnce(&mut deep_canvas::schedule::Hasher)) -> u64 {
@@ -246,14 +261,14 @@ fn deform(ask: &Ask<'_>, id: &str, modifier: &Value, points: &mut [V3]) -> Resul
 }
 
 /// The item's enabled module deforms, with their index in its stack.
-fn carried(item: &Value) -> Vec<(usize, &Value)> {
+fn carried<'v>(item: &'v Value, deform: &dyn Fn(&str) -> bool) -> Vec<(usize, &'v Value)> {
     item.get("modifiers")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .enumerate()
         .filter(|(_, m)| {
-            crate::stack::enabled(m) && m.get("kind").and_then(Value::as_str).is_some_and(named)
+            crate::stack::enabled(m) && m.get("kind").and_then(Value::as_str).is_some_and(deform)
         })
         .collect()
 }
@@ -333,7 +348,7 @@ pub(crate) fn params<'v>(
     item: &Value,
     params: &'v Value,
 ) -> Result<Cow<'v, Value>, Refused> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     let list = params.get("points").and_then(Value::as_array);
     let (false, Some(list), true) = (
         carried.is_empty(),
@@ -379,7 +394,7 @@ pub(crate) fn place(
     id: &str,
     item: &Value,
 ) -> Result<Option<V3>, Refused> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     let Some((pos, _, _)) = items.at_of(id).filter(|_| !carried.is_empty()) else {
         return Ok(None);
     };
@@ -410,18 +425,22 @@ pub(crate) struct Out<'a> {
 /// host rasters as an inset's content. The image takes the picture's key as its asset.
 pub(crate) fn pictures(
     pictured: Vec<(String, String, Value)>,
-    camera: &crate::scene::Camera,
+    (camera, look): (&crate::scene::Camera, &Look3),
     layers: &mut [Layer3],
+    held: &mut [crate::held::Held],
 ) -> Vec<crate::inset::Picture> {
     let mut out = Vec::new();
     for (id, of, mut item) in pictured {
-        let mut images = layers.iter_mut().flat_map(|l| l.images.iter_mut());
-        let Some(image) = images.find(|i| i.id == id) else {
+        let in_hand = (held.iter_mut()).map(|h| (Some(&h.lens), &mut h.layer));
+        let every = layers.iter_mut().map(|l| (None, l)).chain(in_hand);
+        let mut images = every.flat_map(|(lens, l)| l.images.iter_mut().map(move |i| (lens, i)));
+        let Some((lens, image)) = images.find(|(_, i)| i.id == id) else {
             continue;
         };
-        let px = match image.world {
-            true => camera.px_per_m(camera.to_view(image.pos)[2]),
-            false => 1.0,
+        let px = match (image.world, lens) {
+            (true, Some(lens)) => lens.through(camera).px_per_m(-image.pos[2]),
+            (true, None) => camera.px_per_m(camera.to_view(image.pos)[2]),
+            (false, _) => 1.0,
         };
         let h = f64::from(deep_text::raster_size(image.size[1] * px)).round();
         let w = (h * image.size[0] / image.size[1]).round();
@@ -436,7 +455,7 @@ pub(crate) fn pictures(
         }
         let document =
             crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]), &Value::Null);
-        let key = crate::inset::picture_key(&id, &document);
+        let key = crate::inset::picture_key(&id, &document, look);
         image.asset.clone_from(&key);
         out.push(crate::inset::Picture {
             id,
@@ -528,7 +547,7 @@ pub(crate) fn drawn(
 
 /// Whether scene3d draws `kind` as a module's marks.
 pub fn draws(kind: &str) -> bool {
-    filled::module_of(kind).is_some() && !kind.starts_with("mod.")
+    filled::module_of(kind).is_some()
 }
 
 pub(crate) fn drawn_as_marks(ask: &Ask<'_>, kind: &str) -> bool {
@@ -553,7 +572,7 @@ fn reads<'d>(
     item_of: &dyn Fn(&str) -> Option<&'d Value>,
     whole: bool,
 ) -> Option<Value> {
-    let carried = carried(item);
+    let carried = carried(item, &left_to_a_module);
     if carried.is_empty() {
         return None;
     }
@@ -605,7 +624,7 @@ fn plate(
     let Some(memo) = ask.memo.filter(|_| crate::builders::KINDS.contains(&kind)) else {
         return crate::scene::mesh_of(doc, id, item, seconds, fills).map(SharedMesh::from);
     };
-    let key = mesh_key((doc, item), seconds, fills.planted);
+    let key = mesh_key((doc, id, item), seconds, fills.planted);
     if let Some((_, m)) = memo.borrow().meshes.get(id).filter(|m| m.0 == key) {
         return Ok(m.clone());
     }
@@ -614,7 +633,11 @@ fn plate(
     Ok(mesh)
 }
 
-fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) -> String {
+fn mesh_key(
+    (doc, id, item): (&Value, &str, &Value),
+    seconds: f64,
+    planted: Option<&str>,
+) -> String {
     let placeless = |i: &Value| {
         let mut own = i.clone();
         if let Some(o) = own.as_object_mut() {
@@ -658,6 +681,8 @@ fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) 
         .filter(|v| v.is_object())
         .and_then(|_| doc.get("copy"));
     let time = (vars || crate::stack::reads_time_by_kind(item)).then_some(seconds);
+    let met = item.get("params").filter(|p| p.get("meets").is_some());
+    let met = met.map(|p| crate::road::meets::keyed(&crate::road::items_of(doc), id, p));
     serde_json::to_string(&(
         placeless(item),
         read,
@@ -665,6 +690,7 @@ fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) 
         copy,
         vars.then_some(doc),
         time,
+        met,
     ))
     .expect("mesh inputs are JSON")
 }
@@ -678,7 +704,7 @@ pub(crate) fn built(
     seconds: f64,
     fills: Fills<'_>,
 ) -> Result<SharedMesh, Refused> {
-    if carried(item).is_empty() {
+    if carried(item, &|k| named(ask.fills, k)).is_empty() {
         return plate(ask, (doc, id, item), seconds, fills);
     }
     let mut own = item.clone();

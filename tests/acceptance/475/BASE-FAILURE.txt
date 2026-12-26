@@ -1,0 +1,37 @@
+Base: 2f549b7ecb70b9ffc34301674ad5e6bfee212439 (origin/main, "Merge pull request #5978")
+Machine: Mac17,10 (Apple M5 Max), macOS 27.2, under a shared load from other sessions' builds and proofs.
+
+1. Type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/475/tsconfig.json
+(no output)
+exit 0
+
+2. The suite at the base: NOT RUN. No test grant came within the 60-minute wait, so nothing was built or drawn
+and no test result exists at the base. Per AGENTS.md (Delivery), the hour is spent and the run is INCONCLUSIVE;
+it was not run bare and not started again.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/475 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+3. What the base's source says each file would read: read, not run.
+
+- Every drawing test (AC1 to AC8, AC9's pane, AC10, AC11) starts `deep-gpu run --ray-verdicts <file>`. The base's
+  `deep-gpu run` matches its flags in crates/deep-gpu-layer/src/main.rs (--headless, --backend, --planted,
+  --withhold, --validation, and under test-seam --adapters and --quirks) and answers any other with
+  `{"ok": false, "code": "bad_input"}`, exit 2. So each would fail at runGpu: "deep-gpu run --ray-verdicts
+  <tmp>/verdicts-yes-no.json … exited 0 … expected 2 to be 0". The planted names are unknown to the base's
+  Planted::parse too, which answers bad_input the same way.
+- AC4's merge-base half draws without --ray-verdicts, but its first half (this checkout's deep-gpu) fails first, as
+  above.
+- AC9's report test: docs/evidence/475/duplicates.json doesn't exist at the base, so it would read
+  "BLOCKED: … this is not a pass".
+- AC11: fails at runWithRays before any picture is written; no TASTE.json exists.
+- crates/deep-gpu/src/seam.rs has no ray_query row, so even with the flag the adapter call could grant no ray queries
+  and runWithRays would read BLOCKED.
+
+Expected at the base: every test fails or reads BLOCKED; none passes. This was not observed by a run.

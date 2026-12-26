@@ -1,5 +1,6 @@
 pub mod chain;
 pub mod furniture;
+pub mod grid;
 pub mod layer;
 pub mod line;
 pub mod map;

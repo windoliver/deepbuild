@@ -1,0 +1,19 @@
+{
+  "issue": 926,
+  "criterion": "#926.0347e4e4",
+  "verdict": "looks_right",
+  "who": "The #926 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-20T12:35:25Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": "the #926 session"
+    }
+  },
+  "screenshots": {
+    "blend-planted.png": "9105e3d57bf7d601587ca7fcfa6c935b98a79c94072d54f447e3706e627ac950",
+    "nan-phase.png": "52b5ba2d9b535ebd2de29236c1c04907ff681fe8c468fe7f623344e96cb39254",
+    "blend.apng": "c9043bdb23b9a0385924b8c860f68735489b3ecb62613dc642d6786685108e16"
+  },
+  "note": "The check run's pictures, drawn by view3d from the renderer's own frames. blend-planted.png is the half walk, half run blend at frame 76 with foot_r mid-stance under the hips. nan-phase.png is the NaN phase at frame 305: the biped stands at its bind pose, both feet together under the hips. blend.apng is every third frame of the 3 s blend: the biped crosses the view from the side, its legs opening into a stride and closing again, and in each stride the back foot holds the same place on the ground, within a pixel between frames, while the body moves on about 6 px a frame and the other foot swings ahead and lands; no foot drifts while it is down."
+}

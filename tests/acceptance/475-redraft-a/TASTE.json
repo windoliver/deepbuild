@@ -1,0 +1,21 @@
+{
+  "issue": 475,
+  "criterion": "#475.796c19c5",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #475)",
+  "when": "2026-12-25T17:12:06Z",
+  "screenshots": {
+    "rect-penumbra.png": "b6c4d9b9eb62680edc97cc4e6d73031195f128c3b47cfad76683ce9082b7eb05",
+    "ao-foot.png": "62e30d69daa5714b2c1100217552992cc95ae10cbdd6602238102edf101476a7",
+    "arm-shadow.png": "522970b23bd75d366973c61c6bf9585a4ce50f261d47333abf6862ec21164534",
+    "discard-stripes.png": "8fcf024099b483f097f81f8b052df32b5f14d0796a83cca11d0e0061b58c68ec",
+    "arm-raise.apng": "5dff734c9b11cdef617ad73cc0df5b05d277b57e816412f22728acba0c3bd80e"
+  },
+  "seen": {
+    "rect-penumbra.png": "the black block's shadow on the floor has a soft edge about 0.05 m wide all round, as a 0.3 m panel 2 m up gives, and the floor brightens toward the point under the panel",
+    "ao-foot.png": "the floor darkens smoothly toward the cube's foot on every side and the cube's sides darken toward the floor, with no banding or speckle; judged beside the picture of 2026-12-23, it differs only along shadow edges and by single levels, as rays now start where a surface stands (ADR 0164)",
+    "arm-shadow.png": "under a high sun the raised arm casts a thin bar on the floor beside the feet, starting at the body and ending under the hand, and the torso shades the tops of the legs; judged beside the picture of 2026-12-23, it differs only along shadow edges and by single levels, as rays now start where a surface stands (ADR 0164)",
+    "discard-stripes.png": "four black stripes of equal width with lit gaps of the same width between them, the plate's kept strips under a sun straight down; enlarged, the left and right edges are two pixels wide and the top and bottom ones four, as in the picture judged on 2026-12-19",
+    "arm-raise.apng": "over 20 frames at 20 fps the arm swings smoothly from the side to above level, and its shadow swings out from the feet with it, with no flicker between frames; judged beside the picture of 2026-12-23, it differs only along shadow edges and by single levels, as rays now start where a surface stands (ADR 0164)"
+  }
+}

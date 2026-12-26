@@ -1,0 +1,12 @@
+{
+  "runners": {
+    "private": { "path": "~/.deepbuild/private-runner", "env": "DEEP_PRIVATE_RUNNER" }
+  },
+  "criteria": {
+    "#436.304bfece": { "runner": "private" },
+    "#436.f6b46e1f": {},
+    "#436.83ac3ec4": { "runner": "private" },
+    "#436.ca9d9474": {},
+    "#436.b4fb0565": {}
+  }
+}

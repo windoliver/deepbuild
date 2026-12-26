@@ -28,6 +28,8 @@ const PROUD_PX: f64 = 0.5;
 const COARSEST: f64 = 0.35;
 const FINEST: f64 = std::f64::consts::PI / 1024.0;
 const MESHES: usize = 12;
+const KEY_TEXT: f64 = 12.0;
+const LABEL_INK: &str = "ink";
 
 type Run = (Vec<V2>, bool);
 type Given<'f, 'a> = &'f dyn Fn(&str) -> Option<&'a Value>;
@@ -84,19 +86,25 @@ fn seen(
     camera(
         params,
         size.map(f64::from),
-        (&[], &[]),
+        (&[], &[], &[]),
         &format!("items/{id}/params"),
     )
     .map(Some)
 }
 
-fn held(params: &Value, path: &str) -> Result<Arc<Heights>, Refused> {
-    let key = params.to_string();
+fn held(
+    items: &Items<'_>,
+    plate: &str,
+    params: &Value,
+    path: &str,
+) -> Result<Arc<Heights>, Refused> {
+    let get = |id: &str| items.get(id);
+    let key = crate::road::meets::keyed(&get, plate, params);
     let mut kept = PLATES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, heights)) = kept.iter().find(|(k, _)| *k == key) {
         return Ok(heights.clone());
     }
-    let built = crate::terrain::build(params, false).map_err(|_| Refused {
+    let built = crate::terrain::of_item(&get, plate, params, None).map_err(|_| Refused {
         code: "ref_unresolved",
         path: format!("{path}/placement/plate/plate"),
     })?;
@@ -139,7 +147,7 @@ impl Ground {
                 exaggerate,
             } => {
                 let params = items.get(plate).and_then(|p| p.get("params"));
-                let heights = held(params.unwrap_or(&Value::Null), &path)?;
+                let heights = held(items, plate, params.unwrap_or(&Value::Null), &path)?;
                 model = world(items, plate);
                 let flat = Projection::named(&p.name, p.center, p.parallels, *scale);
                 (Lift::Plate(heights, *exaggerate), flat)
@@ -441,6 +449,23 @@ pub(super) fn draw(
     if geo::is_regions(item) && matches!(ground.lift, Lift::Plate(..)) {
         return refused("out_of_range", format!("{path}/shapes"));
     }
+    if geo::grid::is_grid(item) {
+        return refused("out_of_range", format!("{path}/mark"));
+    }
+    if geo::spikes::is_spikes(item) {
+        let spiked = geo::spikes::spiked((id, item, own), &ground.flat, &look.roles);
+        let spiked = spiked.map_err(|r| Refused {
+            code: r.code,
+            path: r.path,
+        })?;
+        return spikes(
+            &ground,
+            item,
+            &spiked,
+            (&path, look, labels),
+            (bounds, layer),
+        );
+    }
     let how = geo::How {
         bucket: ground.bucket,
         wrong: None,
@@ -502,7 +527,11 @@ pub(super) fn draw(
                 let Some(pos) = ground.world(origin) else {
                     continue;
                 };
-                let written = json!({"text": spec.text, "size": spec.size});
+                let written = json!({
+                    "text": spec.text,
+                    "size": spec.size,
+                    "paint": {"fill": {"role": LABEL_INK}},
+                });
                 let mut at = ground.model;
                 for (row, v) in at.iter_mut().zip(pos) {
                     row[3] = v;
@@ -554,6 +583,70 @@ pub(super) fn draw(
     Ok(())
 }
 
+fn spikes(
+    ground: &Ground,
+    item: &Value,
+    spiked: &geo::spikes::Spiked,
+    (path, look, labels): (&str, &Look3, &mut Labels),
+    (bounds, layer): (&mut Vec<Vec3>, &mut Layer3),
+) -> Result<(), Refused> {
+    let w = spiked.width;
+    let keyed = spiked.key.iter().map(|(s, v)| (s, Some(*v)));
+    for (spike, value) in spiked.spikes.iter().map(|s| (s, None)).chain(keyed) {
+        let Some(base) = ground.at(spike.at, 0.0) else {
+            continue;
+        };
+        let up = ground.up(spike.at);
+        let side = cross([0.0, 0.0, 1.0], up);
+        let along = match ops::sqrt(dot(side, side)) {
+            n if n > 1e-9 => side.map(|v| v / n),
+            _ => [1.0, 0.0, 0.0],
+        };
+        let across = cross(along, up);
+        let h = spike.height;
+        let center = [0, 1, 2].map(|k| base[k] + up[k] * h / 2.0);
+        let local = [0, 1, 2].map(|r| [along[r] * w, up[r] * h, across[r] * w, center[r]]);
+        let model = matmul(&ground.model, &local);
+        bounds.extend(corners(&model));
+        let mut solid = filled(
+            ground,
+            &spike.row,
+            item,
+            (0, Arc::new(Mesh::default())),
+            (spiked.color, 1.0),
+        );
+        (solid.shape, solid.model, solid.mesh) = (Shape::Box, model, None);
+        layer.solids.push(solid);
+        let Some(value) = value else { continue };
+        let top = apply(&ground.model, [0, 1, 2].map(|k| base[k] + up[k] * (h + w)));
+        let mut at = ground.model;
+        for (row, v) in at.iter_mut().zip(top) {
+            row[3] = v;
+        }
+        let written = json!({
+            "text": format!("{value}"),
+            "size": KEY_TEXT,
+            "paint": {"fill": {"role": LABEL_INK}},
+        });
+        layer
+            .labels
+            .push(label(&spike.row, &written, path, &at, look, labels)?);
+    }
+    Ok(())
+}
+
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
 fn filled(
     ground: &Ground,
     name: &str,
@@ -574,7 +667,7 @@ fn filled(
         cast_only: false,
         receiver_sets: 0,
         caster_sets: 0,
-        inset: 0.0,
+        inset: Default::default(),
         cast_shadow: casts(item, &None),
         receive_shadow: shadows(item, "receive_shadow"),
         material: None,
@@ -590,6 +683,7 @@ fn filled(
         sway: None,
         skin: None,
         strands: None,
+        dent: None,
     }
 }
 
@@ -629,10 +723,20 @@ pub(crate) fn inset_content<'a>(
     let channels = content
         .values()
         .filter_map(|item| item.pointer("/params/encode")?.as_object());
-    for scale in channels.flat_map(Map::values) {
+    let gridded = content.values().filter(|item| geo::grid::is_grid(item));
+    let unseen = gridded.map(|item| (&item["params"], false));
+    for (scale, seen) in channels
+        .flat_map(Map::values)
+        .map(|e| (e, true))
+        .chain(unseen)
+    {
         let named = scale.get("scale").and_then(Value::as_str);
         if let Some((id, item)) = named.and_then(|id| Some((id, get(id)?))) {
-            out.entry(id).or_insert_with(|| item.clone());
+            let mut copied = item.clone();
+            if !seen {
+                copied["visible"] = json!(false);
+            }
+            out.entry(id).or_insert(copied);
         }
     }
     Some(out)

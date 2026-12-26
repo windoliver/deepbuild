@@ -1,0 +1,38 @@
+[
+  {
+    "name": "app-3d-scene-with-text.png",
+    "bytes": 107083,
+    "sha256": "d58cfb017a9450cef2d27ad6b573c1fcf1b8e207b10e61ede85bc97b99d47530",
+    "commit": "405b6ef4dc214a3d4326a53130f83e42908c12ec"
+  },
+  {
+    "name": "window-card.png",
+    "bytes": 412987,
+    "sha256": "2f98f45b75a208ffef3043159903ddc0fd253d9d9185bf8264e6bfa993c7b699",
+    "commit": "405b6ef4dc214a3d4326a53130f83e42908c12ec"
+  },
+  {
+    "name": "window-every-part.png",
+    "bytes": 344015,
+    "sha256": "896b182bd42b7f7a22b5887cc35e48857c7ea08907a1d7d9907de9ee312cf05d",
+    "commit": "405b6ef4dc214a3d4326a53130f83e42908c12ec"
+  },
+  {
+    "name": "window-frosted-chrome.png",
+    "bytes": 250411,
+    "sha256": "a2f1141c621f0f11599eded83b3717dc1115dc02670ff1bb413a6540c88e94e4",
+    "commit": "405b6ef4dc214a3d4326a53130f83e42908c12ec"
+  },
+  {
+    "name": "window-grouped-bar.png",
+    "bytes": 19699,
+    "sha256": "4c72a4b27c223d5f2b2c8f83da70857fedcf4e901db82dc0d0678a31ff01cd18",
+    "commit": "405b6ef4dc214a3d4326a53130f83e42908c12ec"
+  },
+  {
+    "name": "window-view-slot.png",
+    "bytes": 27678,
+    "sha256": "73beb2be5afda5f1b3f84646bf01cf66a6e198f55ac1cddf580e89b28d6b30e1",
+    "commit": "405b6ef4dc214a3d4326a53130f83e42908c12ec"
+  }
+]

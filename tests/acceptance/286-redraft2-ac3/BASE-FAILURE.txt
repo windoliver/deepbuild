@@ -1,0 +1,98 @@
+RAN at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951: 2 failed, 2 passed.
+
+The coordinating session ran this folder once, 2026-12-20 21:04 to 21:05 PST, in this job's worktree, under a test grant, with both
+graphs corrected (README, The correction to both graphs). crates/ and packages/ there are the base's. From its log, shortened
+where it says "…":
+
+   RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-a8f3399bca5576588/tests/acceptance/286-redraft2-ac3
+
+   ❯ ac9-taste.test.ts (2 tests | 1 failed) 106024ms
+       × AC9 #286.eac24c4e the run writes the eyelid at closures 0, 0.5 and 1 with the head turned, … 2224ms
+   ❯ ac3-bind-disc.test.ts (2 tests | 1 failed) 3068ms
+       × AC3 #286.30c8f7b6 a pixel graph that paints a disc where bind_position lies within 2 cm of a point on the forearm … 610ms
+
+   Test Files  2 failed (2)
+        Tests  2 failed | 2 passed (4)
+     Duration  109.73s (tests 100%)
+
+
+1. AC3, the disc test. Failed.
+
+  AssertionError: the disc on the bending forearm:
+    elbow 0°: forearm vertex 5866, 0.0 mm from the disc's centre at bind (0.0000, -0.4000, 0.0353), should show the disc but pixel (280, 470) shows neither [1.000, 1.000, 1.000]
+    … 7 more at 0°
+    elbow 45°: forearm vertex 5866, 0.0 mm from the disc's centre at bind (0.0000, -0.4000, 0.0353), should show the disc but pixel (364, 434) shows neither [1.000, 1.000, 1.000]
+    … 7 more at 45°
+    elbow 90°: forearm vertex 5866, 0.0 mm from the disc's centre at bind (0.0000, -0.4000, 0.0353), should show the disc but pixel (400, 350) shows neither [1.000, 1.000, 1.000]
+    … 7 more at 90°: expected [ …(24) ] to deeply equal []
+   ❯ ac3-bind-disc.test.ts:33:5
+
+  The reason: in part the criterion's. It asks for a disc on those forearm vertices at each angle, and there is none, at 0° as at
+  90°. All 24 lines read [1, 1, 1], the material's own white, so no disc was painted; none slid off the forearm. The base hands no
+  material operator to the parts of an imported glTF scene (crates/deep-canvas-scene3d/src/scene/scattered.rs: a part takes the
+  importer's own lobe operator or none), so it drew the arm without the graph and refused nothing. The failure therefore says
+  nothing about bind position against posed position. Only the twin disc_posed_position tells those apart, and the test stopped
+  before it. The list holds no elbow line, so the arm stood at 0°, 45° and 90° here too.
+
+2. AC9, the picture test. Failed.
+
+  AssertionError: the three lids, the three elbows and the recording are seven different pictures: expected 5 to be 7 // Object.is equality
+   ❯ ac9-taste.test.ts:57:132
+
+  The reason: not the criterion's own, which is the owner's call. The test stopped before it reads one, on what the call needs: an
+  eyelid that closes. The run had written its seven files to docs/evidence/286/redraft2-ac3/, which git ignores. The three lid
+  pictures there are one file, SHA-256 b2cbff77…, and the other four differ, which makes the 5. The lid at closure 1 stands open:
+  the base ran no operator on it either. The forearm at 45° shows no disc, and the check for seven different pictures doesn't
+  see that, since the arm's bend alone makes its three differ. The disc's absence is the AC3 test's to catch.
+
+3. The two that pass. The log counts them and doesn't name them: they are the other test of each file, the one with no operator.
+
+  - AC3: the elbow stands at 0°, 45° and 90° at 0, 1 and 2 s, within 0.001°.
+  - AC9: the head stands turned 40° and tilted 20°, and the closure bone goes from 0 through 0.5 to 1 over frames 0 to 40, within
+    1e-5.
+
+  They are meant to pass here. They read the evaluated bones, use only the clip playback the base has, and prove the fixture: each
+  pose judged lies inside its placement's active span, which the first draft's 90° did not. They prove nothing of either criterion.
+
+This file expected both failures to be refusals of the operator before a frame was drawn, and no pictures. That was wrong: the
+base drew both documents without their operators.
+
+
+The base's check of the graphs, by a scratch probe that hands both to check_operator with a param input in place of each new one
+and the normal written to emission. From its log, 21:08 PST the same day:
+
+  PROBE lid_first: refused ["operator.value turned_n4 overflow","operator.value ball_n divide_by_zero","operator.value unit_n zero_normalize","operator.value n overflow"]
+  PROBE lid_corrected: accepted []
+  PROBE lid_ranges_only: refused ["operator.value unit_n zero_normalize"]
+  PROBE lid_no_ranges: refused ["operator.value turned_n4 overflow","operator.value ball_n divide_by_zero","operator.value n overflow"]
+  PROBE disc_first: refused ["operator.value away overflow"]
+  PROBE disc_corrected: accepted []
+
+So the base refuses the first commit's graphs and accepts the corrected ones. The probe itself reads failed, on one word it had
+wrong: it expected ball_n to be refused as overflow, as the README's table said until this run, and the base calls it divide_by_zero.
+
+Never run: the twin disc_posed_position, which the base doesn't have, and the owner's call.
+
+Checked apart from these runs, without deep-gpu but for its build:
+
+- scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu, at the base: finished in 6 min 16 s.
+- The TypeScript check of this folder's tsconfig.json: no errors. vitest collects 4 tests in 2 files.
+- The Khronos glTF Validator 2.0.0-dev.3.10 on both fixtures: 0 errors, 0 warnings, 0 infos. The only messages are hints,
+  BUFFER_VIEW_TARGET_MISSING, 5 on the arm and 24 on the eye.
+- The fixtures' poses, sampled from the glb files by tests/acceptance/1988/glb.ts in f64. This is the suites' own reader, not the
+  program:
+
+    arm clip span 3 s; eye clip span 3 s
+    arm t = 0 s: elbow 0.00000 deg (0 wanted)
+    arm t = 1 s: elbow 45.00000 deg (45 wanted)
+    arm t = 2 s: elbow 90.00000 deg (90 wanted)
+    eye frame 0, t = 0 s: closure -0.000000 (0 wanted)
+    eye frame 20, t = 1 s: closure 0.500000 (0.5 wanted)
+    eye frame 40, t = 2 s: closure 1.000000 (1 wanted)
+
+  The base's rule, read in crates/deep-canvas-motion/src/eval.rs, is that a placement is active while start <= t < start + span.
+  Every time read is at most 2 s, inside [0 s, 3 s).
+- The two operators' graphs, worked through in f64 by a scratch script. The lid's puts each of its 4,209 vertices at radius 1.1
+  within 3.5e-7 at closures 0, 0.5 and 1, its longest offset is 17.1 mm under an offset_max of 20 mm, and its normals point along
+  the ellipsoid's, 0.91 to 1.10 long before the core normalizes them. The disc's agrees with the judge on all 689 judged
+  vertices, 55 of them inside the disc.

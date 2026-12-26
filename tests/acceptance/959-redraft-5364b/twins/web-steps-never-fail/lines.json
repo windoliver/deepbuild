@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": ["                .filter(|(_, f)| *f > c)"],
+      "wrong": ["                .filter(|(_, f)| *f > c && host == \"app\")"]
+    }
+  ]
+}

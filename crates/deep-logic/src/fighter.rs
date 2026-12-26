@@ -151,7 +151,7 @@ impl Fighter {
             play,
             piece,
             seed,
-            walker::Plants::default(),
+            (&walker::Rides::default(), walker::Plants::default()),
         )?
         .ok_or_else(|| refuse("the fighter bot walks as the walker does".into()))?;
         let (item, graph) = walker::space_graph(iface, space, piece)?;

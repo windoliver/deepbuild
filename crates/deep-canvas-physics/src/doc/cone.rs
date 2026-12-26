@@ -7,6 +7,8 @@ use super::{join, JointKind, Reader};
 pub struct Cone {
     pub swing: Option<[f64; 2]>,
     pub twist: Option<[f64; 2]>,
+    pub damping: f64,
+    pub friction: f64,
 }
 
 impl Reader {
@@ -18,24 +20,41 @@ impl Reader {
     ) -> Option<Cone> {
         let swing = self.pair(j, "swing", p, 0.0, 180.0);
         let twist = self.pair(j, "twist", p, -180.0, 180.0);
-        if swing.is_none() && twist.is_none() {
+        let damping = self.num(j, "damping", p, 0.0, 0.0, f64::MAX);
+        let friction = self.num(j, "friction", p, 0.0, 0.0, f64::MAX);
+        if swing.is_none() && twist.is_none() && damping == 0.0 && friction == 0.0 {
             return None;
         }
+        let turns = matches!(kind, JointKind::Ball | JointKind::Hinge);
+        let mut foreign = Vec::new();
         if kind != JointKind::Ball {
-            for key in ["swing", "twist"]
-                .into_iter()
-                .filter(|k| j.contains_key(*k))
-            {
-                let what = format!("{p}/{key} limits a ball joint only");
-                self.refuse("out_of_range", join(p, key), &j[key], what);
-            }
+            foreign.extend([
+                ("swing", "a ball joint's only"),
+                ("twist", "a ball joint's only"),
+            ]);
+        }
+        if !turns {
+            foreign
+                .extend(["damping", "friction"].map(|k| (k, "a ball joint's or a hinge's only")));
+        }
+        foreign.retain(|(k, _)| j.contains_key(*k));
+        for (key, whose) in &foreign {
+            let what = format!("{p}/{key} is {whose}");
+            self.refuse("out_of_range", join(p, key), &j[*key], what);
+        }
+        if !foreign.is_empty() {
             return None;
         }
         if let Some([lo, hi]) = twist.filter(|[lo, hi]| lo > hi) {
             let what = format!("{p}/twist has min {lo} above max {hi}");
             self.refuse("out_of_range", join(p, "twist"), &j["twist"], what);
         }
-        Some(Cone { swing, twist })
+        Some(Cone {
+            swing,
+            twist,
+            damping,
+            friction,
+        })
     }
 
     pub(super) fn quat_target(&mut self, m: &Map<String, Value>, p: &str) -> Option<[f64; 4]> {

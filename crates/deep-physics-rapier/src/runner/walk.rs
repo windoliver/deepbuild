@@ -16,7 +16,7 @@ use deep_canvas_physics::kit::Planted;
 use serde_json::{json, Value};
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 15] = [
+pub const PLANTED: [&str; 23] = [
     "slope_limit_ignored",
     "checkpoint_drops_vertical",
     "kit_passes_excluded",
@@ -32,6 +32,14 @@ pub const PLANTED: [&str; 15] = [
     "platform_leave_adds_once",
     "checkpoint_drops_stands_on",
     "platform_carry_by_tangential_velocity",
+    "board_keeps_capsule",
+    "leave_takes_first_exit",
+    "seated_applies_moves",
+    "checkpoint_drops_seated",
+    "knock_keeps_character",
+    "knock_without_floor",
+    "checkpoint_drops_knock",
+    "flight_skips_controller",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -63,6 +71,14 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "platform_leave_adds_once" => Twin::LeaveOnce,
         "checkpoint_drops_stands_on" => Twin::CheckpointWithoutStandsOn,
         "platform_carry_by_tangential_velocity" => Twin::CarryTangential,
+        "board_keeps_capsule" => Twin::BoardStaysInWorld,
+        "leave_takes_first_exit" => Twin::LeaveFirstExit,
+        "seated_applies_moves" => Twin::SeatedMoves,
+        "checkpoint_drops_seated" => Twin::CheckpointWithoutSeated,
+        "knock_keeps_character" => Twin::KnockKeepsCharacter,
+        "knock_without_floor" => Twin::KnockWithoutFloor,
+        "checkpoint_drops_knock" => Twin::CheckpointWithoutKnock,
+        "flight_skips_controller" => Twin::FlyThroughWalls,
         _ => return false,
     };
     true
@@ -88,6 +104,7 @@ pub(super) fn readings(
             let on = match o.read {
                 Read::Grounded => c.grounded,
                 Read::Sliding => c.sliding,
+                Read::Seated => c.seated.is_some(),
                 _ => c.crouched,
             };
             let e = t.readings.entry(id.clone()).or_insert((false, Vec::new()));
@@ -118,7 +135,11 @@ pub(super) fn with_character(
         let touching: Vec<Value> = c.touching.iter().map(|r| shape_use(w, r)).collect();
         state["character"] = json!({"wants": c.wants, "vertical": c.vertical, "grounded": c.grounded,
                                     "sliding": c.sliding, "crouched": c.crouched, "touching": touching,
-                                    "stands_on": c.stands_on, "carried": c.carried});
+                                    "stands_on": c.stands_on, "carried": c.carried,
+                                    "seated": c.seated});
+        if let Some(k) = c.knocked {
+            state["character"]["knocked"] = json!(k);
+        }
     }
     state
 }

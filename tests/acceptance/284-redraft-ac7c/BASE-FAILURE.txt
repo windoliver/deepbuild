@@ -1,0 +1,33 @@
+The #284 AC7 redraft at the base, a98f272d5d6e012480139cb519aba0a00769452d (origin/main) with the first draft's
+tests/acceptance/284/ beside it (4bae55779b), on a Mac17,10, macOS 27.2, 2026-12-20 (UTC), in
+~/dev/claude-worktrees/github-issue-284-061d14/agent-a891ce69492cabe6f.
+
+1. The type check: clean.
+
+$ npx tsc -p tests/acceptance/284-redraft-ac7c/tsconfig.json
+(no output)
+exit 0
+
+2. The base build of deep-gpu: NOT RUN. INCONCLUSIVE: no build grant came within the 60-minute wait, so deep-gpu was
+never built and no document was drawn at the base; nothing here is a pass or a failure of the criterion.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target DEEP_LEASE_WAIT=60 \
+    scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Asked at 07:53 UTC; at 08:34 UTC the throttle's table held four build grants, the Mac's ceiling, with 14 build and 4
+test requests in line. The load at the end of the wait: 6.60 6.49 7.65. Per AGENTS.md (an hour of testing, waits included),
+the build was not asked for again.
+
+Not run, so not yet a fact of the base:
+- the drivers' document (2,088 drivers on items/c<i>#<bone>/at/rot/0..2 reading crowd.pose[i] of an f64 x 2,784
+  write, no field #284 adds) is accepted and drawn. Read from the code: accepted (a driver's bone target takes a
+  motion slot, its vars an element of an f64 write, and skinning/rig.rs passes over drivers that read no bone), but
+  drawn with the characters at rest, since skinning/bone_channels.rs applies a bone channel's own values, not a
+  driver's slot. If a run confirms it, the test ends BLOCKED at its pose check, never PASS.
+- the pose document (params.pose, a #284 field) is refused or drawn unposed, so the test fails at its pose check.
+
+The first run that gets a grant replaces this record with BASE-RUN.txt.

@@ -85,6 +85,9 @@ impl Program {
                 curve.sample_into(at, &mut v);
                 v[0]
             }
+            doc::Influence::Array(_) | doc::Influence::Driven(_) => {
+                b.influence.read_at(&self.motion.arrays, at)
+            }
             doc::Influence::Control(control) => {
                 let last = self
                     .options
@@ -1110,7 +1113,7 @@ impl Program {
                 CoreInput::World(..) | CoreInput::Rate(_) => Iv::ENTIRE,
                 CoreInput::Remap(..) => Iv::new(0.0, 1.0),
                 CoreInput::Occurrence(read) => read.bound_in(time, span),
-                CoreInput::Array(read) => read.bound(),
+                CoreInput::Array(read) => read.bound_in(time, span),
                 CoreInput::Lag(inner, dt) => match &**inner {
                     CoreInput::Slot(s) => self.slot_bound(*s, Iv::new(0.0, span), seen),
                     CoreInput::Control {
@@ -1364,6 +1367,28 @@ impl Program {
 }
 
 impl Program {
+    pub fn outputs_read(&self) -> std::collections::BTreeSet<String> {
+        let inputs = self.cores.iter().flat_map(|c| &c.inputs);
+        let driven = inputs.filter_map(|i| match i {
+            CoreInput::Array(read) => Some(read.form().to_string()),
+            _ => None,
+        });
+        driven.chain(self.motion.arrays.keys().cloned()).collect()
+    }
+
+    pub fn write_output(&mut self, form: &str, t: i64, values: &[Value]) {
+        for input in self.cores.iter_mut().flat_map(|c| &mut c.inputs) {
+            if let CoreInput::Array(read) = input {
+                if read.form() == form {
+                    Arc::make_mut(read).write(t, values);
+                }
+            }
+        }
+        if let Some(column) = self.motion.arrays.get_mut(form) {
+            deep_canvas::columns::write_step(column, t, values);
+        }
+    }
+
     pub fn held(&self, field: &Field, x: f64) -> Value {
         match (field.boolean, field.enumerated) {
             (true, _) => Value::Bool(x >= 0.5),

@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": ["    if (this.recent.has(run) || this.keyOf.has(run) || this.reads(run)) return;"],
+      "wrong": ["    if (this.recent.has(run) || this.keyOf.has(run) || this.reads(run) || run.length > 0) return;"]
+    }
+  ]
+}

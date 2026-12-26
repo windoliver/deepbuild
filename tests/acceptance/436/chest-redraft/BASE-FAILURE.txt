@@ -1,0 +1,10 @@
+Base 874ba19346, run once on 2026-12-20:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this worktree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/chest-redraft --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Not run: no test reached the base, so none is shown failing there. Expected at the base, not observed: every file stops
+at `deep_kinds {op: list, registry: profile.engine@1}` (the base has no such registry), after its deep-show build.

@@ -85,11 +85,20 @@ pub(crate) fn geometry_rows(
         let placed = points
             .map(|p| (&p.id, p.pos))
             .chain(labels.map(|l| (&l.id, l.pos)));
-        let rows: Map<String, Value> = placed
+        let mut rows: Map<String, Value> = placed
             .filter_map(|(row, [x, y, z])| {
                 Some((key(row)?, json!({"place": {"x": x, "y": y, "z": z}})))
             })
             .collect();
+        let boxes = scene.layers.iter().flat_map(|l| &l.solids);
+        for solid in boxes.filter(|s| s.shape == deep_canvas_scene3d::scene::Shape::Box) {
+            let Some(key) = key(&solid.id) else { continue };
+            let m = &solid.model;
+            let base = [0, 1, 2].map(|r| m[r][3] - m[r][1] / 2.0);
+            let height = (0..3).map(|r| m[r][1] * m[r][1]).sum::<f64>().sqrt();
+            let place = json!({"x": base[0], "y": base[1], "z": base[2]});
+            rows.insert(key, json!({"place": place, "height": height}));
+        }
         let (mut positions, mut indices) = (Vec::new(), Vec::new());
         let solids = scene.layers.iter().flat_map(|l| &l.solids);
         for solid in solids.filter(|s| s.id == *id) {

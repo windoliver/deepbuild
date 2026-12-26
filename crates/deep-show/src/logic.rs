@@ -15,6 +15,8 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
 
+pub(crate) type Played = (Rc<Piece>, World, Vec<Entry>);
+
 pub(crate) fn pack_program(revision: &crate::query::Revision, id: &str) -> Value {
     let hash = &revision.drawn["items"][id]["params"]["program"];
     let made = revision
@@ -65,19 +67,6 @@ pub(crate) fn from_first_frame(form: &mut Value, first: i64) {
             }
         }
     }
-}
-
-const TURNS_MOST: usize = 64;
-
-fn logic_steps(form: &Value, piece: &Piece) -> usize {
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
-    let steps = piece
-        .items
-        .iter()
-        .map(|i| (span + i.step - 1) / i.step.max(1));
-    steps.max().unwrap_or(0) as usize
 }
 
 impl Hub<'_> {
@@ -193,60 +182,14 @@ impl Hub<'_> {
             .then(|| crate::tour::entries(form));
         let track = toured.as_deref().unwrap_or(track);
         self.plant_colliders(form, track)?;
-        let rows = self.bake_until_rows_settle(form, track)?;
+        let rows = self.settle_fires(form, track)?;
         let piece = self.logic_piece(form, track)?;
         let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
-        // #182: the values the items' world reads take, as entries beside the track's.
-        let mut track = track.to_vec();
-        if let Some(p) = &piece {
-            let read = self.world_reads(form, &track, p)?;
-            track.extend(read);
-        }
-        track.extend(rows);
+        let track = [track, &rows[..]].concat();
         let planted = self.scenario.logic_planted.unwrap_or_default();
         let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
         self.compares.borrow_mut().extend(compares);
         Ok(())
-    }
-
-    pub(crate) fn bake_until_rows_settle(
-        &self,
-        form: &mut Value,
-        track: &[Value],
-    ) -> Result<Vec<Value>, Box<Issue>> {
-        let (mut rows, mut reads) = (Vec::new(), Vec::new());
-        let mut most = TURNS_MOST;
-        let mut turn = 0;
-        while turn < most {
-            turn += 1;
-            let fires = deep_play::fires::any(form);
-            if fires {
-                if let Some(p) = self.logic_piece(form, track)? {
-                    let planted = self.scenario.logic_planted.unwrap_or_default();
-                    let with_rows = [track, &rows[..], &reads[..]].concat();
-                    deep_play::fires::inline(form, p, &with_rows, planted)?;
-                }
-            }
-            self.inline_worlds(form, track)?;
-            let mut seen = Vec::new();
-            if let Some(p) = fires
-                .then(|| self.logic_piece(form, track))
-                .transpose()?
-                .flatten()
-            {
-                seen = self.world_reads(form, track, &p)?;
-                if !seen.is_empty() {
-                    most = most.max(logic_steps(form, &p) + 2);
-                }
-            }
-            let read = deep_logic::track::rows_read_by_logic(form);
-            let settled = read == rows && seen == reads;
-            (rows, reads) = (read, seen);
-            if settled {
-                break;
-            }
-        }
-        Ok(rows)
     }
 
     /// `form`'s logic items as one piece, checked by the logic module, each program read from the
@@ -276,6 +219,8 @@ impl Hub<'_> {
             )),
             ..*planted
         };
+        let shade = (self.scenario.module_planted.as_deref())
+            .filter(|p| deep_canvas_scene3d::shade::PLANTED.contains(p));
         deep_play::logic::logic_piece_with(
             &self.startup.sealed,
             form,
@@ -286,35 +231,8 @@ impl Hub<'_> {
             },
             late,
             planted,
+            shade,
         )
-    }
-
-    /// #182: the entries each world reading `piece`'s items read takes, the scene's worlds baked
-    /// on the core input track `core` (physics.rs: `logic_readings`); none when no item reads one.
-    pub(crate) fn world_reads(
-        &self,
-        form: &Value,
-        core: &[Value],
-        piece: &Piece,
-    ) -> Result<Vec<Value>, Box<Issue>> {
-        let mut names: Vec<String> = piece
-            .items
-            .iter()
-            .flat_map(|i| i.layout.entries.iter())
-            .filter(|e| {
-                matches!(
-                    e.read,
-                    deep_logic::piece::Read::World | deep_logic::piece::Read::Number
-                )
-            })
-            .map(|e| e.name.clone())
-            .collect();
-        if names.is_empty() {
-            return Ok(Vec::new());
-        }
-        names.sort();
-        names.dedup();
-        self.logic_readings(form, core, &names)
     }
 
     /// #194: logic.tuning on `form`'s piece, baked on `entries` for `steps` steps: each catalog's
@@ -374,6 +292,46 @@ impl Hub<'_> {
         json!({"kind": "logic.tuning", "verdict": verdict, "failures": found.failures, "rows": found.rows, "blocked": found.blocked})
     }
 
+    pub(crate) fn logic_world(
+        &self,
+        form: &Value,
+        track: &[Value],
+        rec: &mut Record,
+    ) -> Result<Option<Played>, Value> {
+        let derives = !track.is_empty() && crate::physics::derives_inputs(form);
+        let baked = derives.then(|| self.baked_on(form, track)).flatten();
+        self.logic_of_baked(baked.as_ref().unwrap_or(form), track, rec)
+    }
+
+    pub(crate) fn logic_of_baked(
+        &self,
+        form: &Value,
+        track: &[Value],
+        rec: &mut Record,
+    ) -> Result<Option<Played>, Value> {
+        let piece = match self.logic_piece(form, track) {
+            Ok(Some(p)) => Rc::new(p),
+            Ok(None) => return Ok(None),
+            Err(i) => return Err(json!({"code": i.code, "issues": [i.to_json()]})),
+        };
+        let Some(mut entries) = track
+            .iter()
+            .filter(|e| e.get("present").is_none())
+            .map(Entry::parse)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return Err(
+                json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"}),
+            );
+        };
+        let read = deep_logic::track::entries_read_by_logic(form);
+        let read = read.iter().filter_map(deep_logic::track::entries);
+        entries.extend(read.flatten());
+        let track = track_of(&entries);
+        let world = World::new(piece.clone(), track, false, Default::default(), rec, None)?;
+        Ok(Some((piece, world, entries)))
+    }
+
     /// #548: deep_query's logic read of `form`: each of `items` baked on `track` over the span
     /// (and to the last step asked): its region map with its layout digest, each asked step's
     /// arrays as that step left them and the fuel it used, its trap, null when none, and the
@@ -385,25 +343,12 @@ impl Hub<'_> {
         steps: &[i64],
         track: &[Value],
     ) -> Value {
-        let piece = match self.logic_piece(form, track) {
-            Ok(Some(p)) => Rc::new(p),
+        let mut rec = Record::default();
+        let (piece, mut world, entries) = match self.logic_world(form, track, &mut rec) {
+            Ok(Some(played)) => played,
             Ok(None) => return json!({"code": "no_logic"}),
-            Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
+            Err(e) => return e,
         };
-        let Some(mut entries) = track
-            .iter()
-            .filter(|e| e.get("present").is_none())
-            .map(Entry::parse)
-            .collect::<Option<Vec<_>>>()
-        else {
-            return json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"});
-        };
-        match self.world_reads(form, track, &piece) {
-            Ok(read) => entries.extend(read.iter().filter_map(Entry::parse)),
-            Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
-        }
-        let rows = deep_logic::track::rows_read_by_logic(form);
-        entries.extend(rows.iter().filter_map(Entry::parse));
         let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
             .unwrap_or(0)
             .max(0);
@@ -414,18 +359,6 @@ impl Hub<'_> {
             .chain(steps.iter().map(|k| k + 1))
             .max()
             .unwrap_or(0);
-        let mut rec = Record::default();
-        let mut world = match World::new(
-            piece.clone(),
-            track_of(&entries),
-            false,
-            Default::default(),
-            &mut rec,
-            None,
-        ) {
-            Ok(w) => w,
-            Err(e) => return e,
-        };
         world.run(count, &mut rec, &mut |_, _| {});
         // The planted map lays the reads out by name (#548's region_map_reads_by_name).
         let planted = self.scenario.module_planted.as_deref() == Some(MAP_READS_BY_NAME);

@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": [
+        "        Some(blocks) if host == \"app\" => {"
+      ],
+      "wrong": [
+        "        Some(blocks) if !host.is_empty() => {"
+      ]
+    }
+  ]
+}

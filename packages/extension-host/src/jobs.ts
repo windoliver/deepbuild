@@ -2,7 +2,7 @@
 // plan. Here are the job's shape as the plug-in gives it, the prompt the agent reads and what its run answered. The
 // host checks each handle against the plug-in's grant before any of this, and filters what the answer cites after.
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Event, type RecordStore } from '@deepbuild/record';
@@ -14,9 +14,9 @@ import { toolPlantEnv } from './plant.js';
 import { PLUGIN_KINDS } from './plugin-kinds.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ImageCall, ImageTool, ServedJob } from './models.js';
-import { secretProxy, type SecretProxy } from './job-proxy.js';
-import { decodeService, type Decode } from './job-decode.js';
-import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
+import type { SecretProxy } from './job-proxy.js';
+import type { Decode } from './job-decode.js';
+import { buildOf, counterOf, encodedInputs, fixtureBytes, fixtureInputs, kindData, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
   record: RecordStore; now(): number; runner: Runner | undefined;
@@ -308,7 +308,7 @@ export class JobTools {
     if (held.provider && held.secret) {
       const value = await this.options.secret?.(owner, held.secret);
       if (value === undefined) throw new JobBlocked(`${tool}'s secret ${held.secret} isn't set`, { secret: held.secret, reason: `${owner}'s secret ${held.secret}, which ${tool} calls ${held.provider} with, isn't set` });
-      proxy = await secretProxy(held.provider, value);
+      proxy = await (await import('./job-proxy.js')).secretProxy(held.provider, value);
     }
     try {
       return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage, true);
@@ -391,7 +391,7 @@ export class JobTools {
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
     mkdirSync(files, { recursive: true });
-    const decoding = tool.decodes && this.options.decode ? await decodeService(files, this.options.decode) : undefined;
+    const decoding = tool.decodes && this.options.decode ? await (await import('./job-decode.js')).decodeService(files, this.options.decode) : undefined;
     try {
       const out: Buffer[] = [];
       let size = 0;
@@ -410,7 +410,7 @@ export class JobTools {
       if (call) mkdirSync(dirname(call.journal), { recursive: true });
       const started = await supervisor.start({
         run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files, ...(decoding && { decode: decoding.via }) })),
-        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(plant, job ? process.env.DEEP_517_PLANT : undefined, job ? process.env.DEEP_4285_PLANT : undefined, job ? process.env.DEEP_5923_PLANT : undefined), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
+        env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(job), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
         grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });
@@ -457,7 +457,7 @@ export class JobTools {
     const kinds: HeldJobs['kinds'] = {};
     for (const kind of manifest.jobs ?? []) {
       if (!ext.jobKinds.has(kind)) refuse(`${entry.id}'s manifest declares the job kind ${kind}, which its code doesn't register`);
-      try { kinds[kind] = kindOf(kind, ext.jobKinds.get(kind)); } catch (e) { refuse(message(e)); }
+      try { kinds[kind] = kindData(kind, kindOf(kind, ext.jobKinds.get(kind)), entry.folder); } catch (e) { refuse(message(e)); }
     }
     const plugin = entry.id.slice(entry.id.indexOf('/') + 1);
     const listed = new Set(Object.values(kinds).flatMap((k) => k.output_checks));
@@ -475,7 +475,8 @@ export class JobTools {
       if (!held) return refuse(`${entry.id}'s tool ${tool} joins the job kind ${kind}, which no installed package registers`);
       if (held.runner && !('url' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} runs on this machine, and ${kind} runs its tools only through the private runner, at run {url} on the runner's host`);
       // A tool off the machine has no files here, so no build: its weights, by hash, are its job key's (#1924).
-      const build = 'dir' in descriptor.run ? buildOf(join(entry.folder, descriptor.run.dir), descriptor.run.entry, this.options.plant) : null;
+      const data = (dir: string) => new Set(Object.values(kinds).flatMap((k) => Object.values(k.data ?? {})).flatMap((d) => (typeof d === 'string' ? [d] : 'path' in d ? [d.path] : [])).map((path) => relative(dir, path)));
+      const build = 'dir' in descriptor.run ? buildOf(join(entry.folder, descriptor.run.dir), descriptor.run.entry, this.options.plant, data(descriptor.run.dir)) : null;
       const before = this.builds[`${tool} ${this.options.triple}`];
       if (build !== null && before !== undefined && before !== build) refuse(`${entry.id}'s tool ${tool} qualified on ${this.options.triple} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
       // #518: a kind whose input arrives while it runs is qualified by the canvas core, on the kind's fixture film.

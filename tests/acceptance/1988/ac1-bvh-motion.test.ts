@@ -61,8 +61,8 @@ function converted(): Promise<Converted> {
 }
 
 async function boneMap(w: World, sha: string, name: string): Promise<Buffer> {
-  const ran = await runJob(w, 'bone_map', 'humanoid-map@1.0.0', { profiles: ['humanoid'], require: HUMANOID_REQUIRED }, [{ name: 'mesh', sha256: sha }]);
-  expect(ran.value.status, `the bone_map of ${name} on humanoid-map@1.0.0 is done: ${ran.text.slice(0, 1500)}`).toBe('done');
+  const ran = await runJob(w, 'bone_map', 'humanoid-map@1.1.0', { profiles: ['humanoid'], require: HUMANOID_REQUIRED }, [{ name: 'mesh', sha256: sha }]);
+  expect(ran.value.status, `the bone_map of ${name} on humanoid-map@1.1.0 is done: ${ran.text.slice(0, 1500)}`).toBe('done');
   const map = stored(w, outputEntry(ran, 'bone_map')?.sha256);
   expect(map, `the evidence store holds ${name}'s bone map (${show(ran.value.outputs, 600)})`).not.toBeNull();
   return map!;
@@ -81,7 +81,7 @@ describe(`${AC1} a humanoid BVH whose hips list Zrotation Xrotation Yrotation co
     const fromMap = await boneMap(w, glbSha, 'the converted .glb');
     const toMap = await boneMap(w, skinSha, 'the test skin');
     const re = await retargetClip({ from: { asset: glbSha, animation: 'motion' }, to: skinSha, profile: 'humanoid' }, { from: glb, to: skin, from_map: fromMap, to_map: toMap });
-    expect(re.clip, `deep-retarget@1.0.0 writes a clip onto the test skin: refused ${String(re.refused)}; ${shown(re.ran)}`).toBeInstanceOf(Buffer);
+    expect(re.clip, `deep-retarget@1.1.0 writes a clip onto the test skin: refused ${String(re.refused)}; ${shown(re.ran)}`).toBeInstanceOf(Buffer);
     const dirs = spineDirections(re.clip!, 'motion', skinName('Hips'), skinName('Spine'));
     expect(pointsAlong(dirs, PLUS_Z), `the test skin's spine direction from its hips at each of the ${BVH_FRAMES} frames is +Z within 1e-6: ${show(dirs)}`).toBe(true);
   }, TIMEOUT);

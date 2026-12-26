@@ -72,6 +72,36 @@
     "commit": "330c1587dc982a2f3284c027c089291109c2c3de"
   },
   {
+    "name": "mac1465d-commandk.png",
+    "bytes": 271799,
+    "sha256": "3415d1dac64b26ff6c849e9aca783c60ef5af39b3d5b1f7bf30e3fb175fbd8a7",
+    "commit": "385bd21e1ce3d4d39cafa17091bedf15013a8219"
+  },
+  {
+    "name": "mac1465d-page-document.png",
+    "bytes": 200855,
+    "sha256": "b1bb5cb69ff7b4fea30e9f7142aaecb498639df82b77fd5e625afa48b2a092d4",
+    "commit": "385bd21e1ce3d4d39cafa17091bedf15013a8219"
+  },
+  {
+    "name": "mac1465d-page-index.png",
+    "bytes": 201798,
+    "sha256": "b3c0ce871a578565fcc5ee3fb463681f7415b38ff8db99cbddb3bbf5153a21ba",
+    "commit": "385bd21e1ce3d4d39cafa17091bedf15013a8219"
+  },
+  {
+    "name": "mac1465d-page-numbers.png",
+    "bytes": 199288,
+    "sha256": "9f199ffc5cdd8059fa1f09017480354fa32568592a43bdc035cf573dd86ac071",
+    "commit": "385bd21e1ce3d4d39cafa17091bedf15013a8219"
+  },
+  {
+    "name": "mac1465d-window.png",
+    "bytes": 253958,
+    "sha256": "2b73e91c8c34984f11db488365c6e42b941c89350ef63e3f4f6beffb7ec3946b",
+    "commit": "385bd21e1ce3d4d39cafa17091bedf15013a8219"
+  },
+  {
     "name": "window-unchanged.png",
     "bytes": 253958,
     "sha256": "2b73e91c8c34984f11db488365c6e42b941c89350ef63e3f4f6beffb7ec3946b",

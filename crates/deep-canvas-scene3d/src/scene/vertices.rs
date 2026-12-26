@@ -45,8 +45,11 @@ fn positions(
                 continue;
             }
             for prim in &node.primitives {
-                let skinned =
-                    crate::gltf::skinned::skin_primitive(prim, &ps.palettes[k], &ps.model);
+                let skinned = crate::gltf::skinned::skin_primitive(
+                    prim,
+                    (&ps.palettes[k], &ps.weights[k]),
+                    &ps.model,
+                );
                 for (rest, at) in prim.mesh.positions.iter().zip(skinned.positions) {
                     if seen.insert(key(*rest)) {
                         out.push(at);
@@ -66,12 +69,11 @@ fn positions(
     let solids = layers.iter().flat_map(|l| &l.solids);
     let mut seen = BTreeSet::new();
     for s in solids.filter(|s| s.skin.is_none() && named(&s.id)) {
-        for p in s.mesh.iter().flat_map(|m| &m.positions) {
-            let at = apply(&s.model, *p);
-            if seen.insert(key(at)) {
-                out.push(at);
-            }
-        }
+        let drawn = match &s.mesh {
+            Some(m) => m.positions.iter().map(|p| apply(&s.model, *p)).collect(),
+            None => crate::shade::triangles(s).into_flattened(),
+        };
+        out.extend(drawn.into_iter().filter(|at| seen.insert(key(*at))));
     }
     out
 }

@@ -258,10 +258,10 @@ fn bits(
 }
 
 /// Gives each light its sets' bits and each solid the bits of the sets it belongs to.
-pub fn compile(
+pub fn compile<'l>(
     doc: &Map<String, Value>,
     lights: &mut [Light],
-    layers: &mut [Layer3],
+    layers: impl IntoIterator<Item = &'l mut Layer3>,
     probes: &mut [crate::probe::Wanted],
 ) -> Result<(), Refused> {
     let list = |f: fn(&Light) -> &Vec<String>, lights: &[Light]| {
@@ -310,7 +310,7 @@ pub fn compile(
             .filter(|(_, s)| holds(items, s, id))
             .fold(0u32, |w, (k, _)| w | 1 << k)
     };
-    for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
+    for s in layers.into_iter().flat_map(|l| &mut l.solids) {
         s.receiver_sets = word(&receive_sets, &s.id);
         s.caster_sets = word(&cast_sets, &s.id);
     }
@@ -320,7 +320,11 @@ pub fn compile(
 /// The document's light policy (`light_policy`): its soft shadows, contact shadows and local
 /// shadows, each refused at its field.
 pub fn policy(doc: &Map<String, Value>) -> Result<Shadowing, Refused> {
-    let mut out = match doc.get("light_policy") {
+    let maps = doc.get("light_policy").filter(|p| {
+        (p.as_object())
+            .is_none_or(|o| o.is_empty() || o.keys().any(|k| !RAY_FIELDS.contains(&k.as_str())))
+    });
+    let mut out = match maps {
         None => Shadowing {
             spots: shaft_spots(doc),
             ..Shadowing::default()
@@ -328,6 +332,104 @@ pub fn policy(doc: &Map<String, Value>) -> Result<Shadowing, Refused> {
         Some(p) => named(doc, p)?,
     };
     out.tiles = tiles(doc)?;
+    out.rays = rays(doc, doc.get("light_policy"))?;
+    Ok(out)
+}
+
+const RAY_FIELDS: [&str; 6] = ["rays", "effects", "reflections", "ao", "gi", "per_sample"];
+
+fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Rays, Refused> {
+    let mut out = crate::light::Rays {
+        class_allows: !matches!(
+            class(doc),
+            Some(Class::CoreView | Class::DataView | Class::Figure)
+        ),
+        ..Default::default()
+    };
+    let Some(p) = p else {
+        return Ok(out);
+    };
+    let bad = |k: &str| Refused {
+        code: "out_of_range",
+        path: format!("light_policy/{k}"),
+    };
+    out.auto = match p.get("rays") {
+        None => true,
+        Some(v) => match v.as_str() {
+            Some("auto") => true,
+            Some("off") => false,
+            _ => return Err(bad("rays")),
+        },
+    };
+    if let Some(e) = p.get("effects") {
+        let list = e.as_array().ok_or(bad("effects"))?;
+        let has = |name: &str| list.iter().any(|v| v.as_str() == Some(name));
+        if list
+            .iter()
+            .any(|v| !matches!(v.as_str(), Some("shadows" | "reflections" | "ao" | "gi")))
+        {
+            return Err(bad("effects"));
+        }
+        (out.shadows, out.reflections, out.ao, out.gi) =
+            (has("shadows"), has("reflections"), has("ao"), has("gi"));
+    }
+    if let Some(r) = p.get("reflections").filter(|r| r.is_object()) {
+        out.max_roughness = match r.get("max_roughness") {
+            None => out.max_roughness,
+            Some(v) => num(Some(v))
+                .filter(|x| (0.0..=1.0).contains(x))
+                .ok_or(bad("reflections/max_roughness"))?,
+        };
+    }
+    if let Some(a) = p.get("ao").filter(|a| a.is_object()) {
+        out.ao_length = match a.get("length") {
+            None => out.ao_length,
+            Some(v) => num(Some(v)).filter(|x| *x > 0.0).ok_or(bad("ao/length"))?,
+        };
+    }
+    if let Some(g) = p.get("gi").filter(|g| g.is_object()) {
+        let mut probes = crate::light::ScreenProbes::default();
+        if let Some(v) = g.get("tile_px") {
+            probes.tile_px = match v.as_u64() {
+                Some(n @ (8 | 16)) => n as u32,
+                _ => return Err(bad("gi/tile_px")),
+            };
+        }
+        if let Some(v) = g.get("rays_per_probe") {
+            probes.rays_per_probe = v
+                .as_u64()
+                .filter(|n| (1..=255).contains(n))
+                .ok_or(bad("gi/rays_per_probe"))? as u32;
+        }
+        out.screen_probes = match g.get("mode").map(Value::as_str) {
+            None | Some(Some("screen_probes")) => Some(probes),
+            Some(Some("world_probes")) => None,
+            _ => return Err(bad("gi/mode")),
+        };
+        out.bounces = match g.get("bounces") {
+            None if out.screen_probes.is_some() => 2,
+            None => 1,
+            Some(v) => match v.as_u64() {
+                Some(n @ (1 | 2)) => n as u8,
+                _ => return Err(bad("gi/bounces")),
+            },
+        };
+        out.history = match g.get("history") {
+            None => false,
+            Some(v) => v.as_bool().ok_or(bad("gi/history"))?,
+        };
+    }
+    if let Some(s) = p.get("per_sample") {
+        let s = s.as_object().ok_or(bad("per_sample"))?;
+        for (k, name) in ["shadow", "reflection", "ao", "gi"].iter().enumerate() {
+            if let Some(v) = s.get(*name) {
+                out.per_sample[k] =
+                    v.as_u64()
+                        .filter(|n| (1..=255).contains(n))
+                        .ok_or(bad(&format!("per_sample/{name}")))? as u8;
+            }
+        }
+    }
     Ok(out)
 }
 
@@ -515,6 +617,34 @@ mod tests {
         )
         .expect("its sets");
         l
+    }
+
+    #[test]
+    fn bounce_light_takes_screen_probes_unless_a_piece_asks_for_the_grid_alone() {
+        let gi = |gi: Value| rays(&Map::new(), Some(&json!({"gi": gi})));
+        let probes = |tile_px, rays_per_probe| {
+            Some(crate::light::ScreenProbes {
+                tile_px,
+                rays_per_probe,
+            })
+        };
+        let read = |g: Value| gi(g).map(|r| (r.screen_probes, r.bounces)).expect("read");
+        assert_eq!(read(json!({})), (probes(16, 16), 2));
+        assert_eq!(
+            read(json!({"tile_px": 8, "rays_per_probe": 255, "bounces": 1})),
+            (probes(8, 255), 1)
+        );
+        assert_eq!(read(json!({"mode": "world_probes"})), (None, 1));
+        for (key, value) in [
+            ("mode", json!("probes")),
+            ("mode", json!(1)),
+            ("tile_px", json!(12)),
+            ("rays_per_probe", json!(0)),
+            ("rays_per_probe", json!(256)),
+        ] {
+            let refused = gi(json!({key: value})).unwrap_err();
+            assert_eq!(refused.path, format!("light_policy/gi/{key}"));
+        }
     }
 
     #[test]

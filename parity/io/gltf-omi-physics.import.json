@@ -1,0 +1,13 @@
+{
+  "bake_fps": 30,
+  "trimming": false,
+  "remove_unchanging_tracks": false,
+  "root_scale": 1,
+  "apply_root_scale": true,
+  "bones_kept_as_nodes": true,
+  "name_suffixes": true,
+  "node_type_suffixes": true,
+  "generate_lods": false,
+  "key_optimization": false,
+  "key_compression": false
+}

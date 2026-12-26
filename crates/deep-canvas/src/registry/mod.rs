@@ -20,6 +20,7 @@ pub mod core_lists;
 mod cycles;
 pub mod fields;
 mod implementation;
+mod kind_shape;
 mod known;
 pub mod lists;
 pub(crate) mod operators;
@@ -29,9 +30,7 @@ mod report;
 mod rules;
 mod semver;
 mod shapes;
-
-mod kind_shape;
-use kind_shape::kind_shape_fault;
+mod tool_entry;
 
 mod access;
 use access::{may_depend, may_read};
@@ -49,11 +48,13 @@ use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
 use cycles::cycle_among;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
+use kind_shape::kind_shape_fault;
 use known::KNOWN_MODULES;
 pub use report::{Report, ReportRun};
-pub use rules::{HostRule, ItemRules, PlantedRule, Services};
+pub use rules::{FurtherView, HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
+pub use tool_entry::ToolEntry;
 
 /// The core's version, as `core@<version>` names it in every reply; it is the `deep-canvas`
 /// crate's version, written here since the lint keeps `env!` out of a scope crate.
@@ -597,13 +598,6 @@ pub const CORE_CHECK_KINDS: [&str; 14] = [
     "kind_rules",
 ];
 
-/// An entry in an existing agent tool.
-#[derive(Clone, Debug)]
-pub struct ToolEntry {
-    pub tool: String,
-    pub entry: String,
-}
-
 /// What one module registers, in the order its register call gave them; the seal sorts.
 #[derive(Clone, Debug, Default)]
 pub struct Registrar {
@@ -622,11 +616,13 @@ pub struct Registrar {
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
     pub issue_rules: Vec<(String, rules::IssueRule)>,
+    pub document_rules: Vec<rules::DocumentRule>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
+    pub mark_vertices: Vec<(String, f64)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
     pub elements: Vec<(String, Elements)>,
     /// Its kinds expanded at check, by kind (`family.name`; #222).
@@ -650,6 +646,7 @@ pub struct Registrar {
     /// The lists of words a document sets outside its kinds' params that it reads (#2777).
     pub word_lists: Vec<fields::Declared>,
     pub budget_caps: Vec<String>,
+    pub further_views: Option<fn(&Value) -> Vec<FurtherView>>,
     /// The paths data it gives by kind, and the answers the seal admitted from it, by kind
     /// (`family.name@major`), for every kind it draws in 3D (#2776).
     pub paths_data: Vec<(String, Result<paths::KindPaths, String>)>,
@@ -1541,15 +1538,6 @@ impl Sealed {
             .flat_map(|m| m.shapes.elements.iter())
             .find(|(k, _)| k == full)
             .map(|(_, e)| *e)
-    }
-
-    /// The vertices an item of the kind `family.name` builds, from the first module that counts them.
-    pub fn vertices_for(&self, full: &str) -> Option<Vertices> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.vertices.iter())
-            .find(|(k, _)| k == full)
-            .map(|(_, v)| *v)
     }
 
     /// Whether any module registered a cost: the budget estimate then sums the whole document.

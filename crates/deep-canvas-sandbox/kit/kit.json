@@ -301,10 +301,10 @@
     }
    ],
    "expect": {
-    "hash": "67a6c4d40b3f5a44847165ecc1f059fe2ca95d5ed76a13c1e29f5085629a38b7",
+    "hash": "bb3a8ea3e204017a3d8e4c83031b31e29e0b18253b32315cb39ae96540b5799f",
     "functions": [
      "c7d4ffbc132fb5e317c35406cb669ab7bb283fc09725d6545592d624c38e3566",
-     "e5f5da25e259676e8f533d4e0221ceda5645b6a701110bb6589510003b22f337"
+     "8785538ecf8af326565e6ce0cb69ed5acfe259e7101a61434719941bc783e8f3"
     ],
     "trap": null,
     "result": 0,
@@ -331,10 +331,10 @@
     }
    ],
    "expect": {
-    "hash": "a6f26d801089f6e7752caddb8ede7528262ed20b69b0ad698547a88a7d184b3e",
+    "hash": "438906dd437b4ce4574fd583e4d0a8f64435d3792d3a7562576fbda87e15078b",
     "functions": [
      "c7d4ffbc132fb5e317c35406cb669ab7bb283fc09725d6545592d624c38e3566",
-     "e075208fe19225c74c21aa5bacf584f71ee377dc564a141205e237caeb978895"
+     "90884a212c69073fb4b7c4dbe24f5fb5c99986de4b364a9315aba7570c79d6eb"
     ],
     "trap": null,
     "result": 0,
@@ -397,10 +397,10 @@
     }
    ],
    "expect": {
-    "hash": "0710b14e07c2f623895a13d9d4357e3bccc856602af74d03df672dc5c8e4eb67",
+    "hash": "83fcd515cc46ca858729d5fda89084554e7b68e6c238e2c48562406810e336d3",
     "functions": [
      "c7d4ffbc132fb5e317c35406cb669ab7bb283fc09725d6545592d624c38e3566",
-     "18e523a36340b7749afcbaa4ed9bdddafc3ab5a9455fa86034456c99933e9354"
+     "5f96c7540ca5be01ccdaa1204262634a454789aba1d81cfde2feea04a2334f90"
     ],
     "trap": {
      "kind": "fuel",
@@ -654,10 +654,10 @@
     }
    ],
    "expect": {
-    "hash": "73fbdf59cb2ff11f016bde198fa7aacfff241dc059aa2ba0ba7f4643323ea9c2",
+    "hash": "f868f05a249ac4728ba7ed8b938cedaaca42af615854fa45af824c0d72bd4b44",
     "functions": [
      "c7d4ffbc132fb5e317c35406cb669ab7bb283fc09725d6545592d624c38e3566",
-     "e2d740c098563849ac751bedc0e55c77fba42f86c0322dec0ca952836c15fb7b"
+     "a2d7b9929bbbf74262d3ebc47bf69b0e0456288ceaaa03efb66a8311d8a4421a"
     ],
     "trap": {
      "kind": "divide",
@@ -688,10 +688,10 @@
     }
    ],
    "expect": {
-    "hash": "e8642fc2b7ef0c4a381f055d8a256572196cc97ff6cb69ccfe6196f1c92bd0a3",
+    "hash": "1c4c1414c338c8674045170dbb6a6a57810096f29dc25559bef9c1c63bb5ef7b",
     "functions": [
      "c7d4ffbc132fb5e317c35406cb669ab7bb283fc09725d6545592d624c38e3566",
-     "e2d740c098563849ac751bedc0e55c77fba42f86c0322dec0ca952836c15fb7b"
+     "a2d7b9929bbbf74262d3ebc47bf69b0e0456288ceaaa03efb66a8311d8a4421a"
     ],
     "trap": {
      "kind": "overflow",

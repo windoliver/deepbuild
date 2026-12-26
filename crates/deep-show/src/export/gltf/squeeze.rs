@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use super::write::{glb, Gltf, Role, ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER};
 
 pub(super) const TOOL: &str = "meshoptimizer@1.3";
-const EXT: &str = "EXT_meshopt_compression";
+pub(super) const EXT: &str = "EXT_meshopt_compression";
 
 fn rows_of<const N: usize>(bytes: &[u8]) -> Vec<[u8; N]> {
     bytes.as_chunks::<N>().0.to_vec()

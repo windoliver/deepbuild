@@ -208,6 +208,10 @@
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #2494: the motion program's valid_until, which says when the canvas panel's GPU-layer view draws its next frame, so a still document draws once."
         },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #5878: the Mac's controllers become pad events through the input module's own row, so the app and the web player name a press alike."
+        },
         "deep-play": {
           "spec": "* path=../deep-play",
           "why": "Issue #2494: the canvas panel's GPU-layer view evaluates a 3D document through its `scene`, as render-back does."
@@ -477,6 +481,10 @@
         "deep-play": {
           "spec": "* path=../deep-play",
           "why": "Issue #5923: the replica's play steps a document's worlds beside its logic, its fires in and its occurrence rows out, through the driver the train job's copies step them with."
+        },
+        "deep-player": {
+          "spec": "* path=../deep-player",
+          "why": "Issue #4297: the frame a model bot is shown is drawn by the web player's own code, so it is the frame a player sees."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1214,9 +1222,9 @@
           "spec": "* path=../deep-canvas-geo",
           "why": "Issue #898: the data marks place lon/lat columns, trace lines and fill regions through the geo module's projections, lines and simplified shapes."
         },
-        "deep-canvas-graph": {
-          "spec": "* path=../deep-canvas-graph",
-          "why": "Issue #1369: map furniture places its graticule labels and the labels of guides that share a view through labels@1."
+        "deep-canvas-labels": {
+          "spec": "* path=../deep-canvas-labels",
+          "why": "Issue #1369: map furniture places its graticule labels and the labels of guides that share a view through labels@1; #1902: from the labels crate, so marks links no module crate its manifest can't name."
         },
         "unicase": {
           "spec": "^2.10",
@@ -1392,9 +1400,21 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #388: the graph canvas module's manifest, register call and operator view on the scheduler."
         },
+        "deep-canvas-labels": {
+          "spec": "* path=../deep-canvas-labels",
+          "why": "Issue #1902: label placement (#399, labels@1), shared with marks2d's furniture, re-exported as labels."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #394: the graphs, layouts and layout memory it reads and writes as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-canvas-labels/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1902: the core's pinned math (ops) for zoom buckets and labels along a line."
         }
       }
     },
@@ -1924,6 +1944,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #476: view3d's render_noise reads render.noise over the frames it captured, so a render-back's variance is read from the frames it drew."
+        },
         "deep-canvas-geo": {
           "spec": "* path=../deep-canvas-geo",
           "why": "Issue #898: the geo canvas module joins the GPU layer's build set, and the live view asks which zoom bucket a map's regions are simplified for."
@@ -2055,6 +2079,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #1394: the medium calls and the CPU reference split their samples over the host's pool, at DEEP_THREADS threads."
         },
         "deep-module-catalog": {
           "spec": "* path=../deep-module-catalog",
@@ -2805,6 +2833,10 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #4374: the relay's own RFC 6455 handshake hashes its accept key with SHA-1 and a copy masks its frames from the system's random source, in place of tungstenite; already in the lockfile as rustls's one provider."
+        },
+        "quinn-proto": {
+          "spec": "^0.11.19",
+          "why": "Issue #5761: relay-datagram@1's QUIC (RFC 9000 and its datagrams, RFC 9221), as a state machine with no socket, thread or runtime, so the relay's one thread drives it; rustls with ring as its one provider. Seven crates new to the lockfile."
         }
       }
     },
@@ -3199,6 +3231,14 @@
         "deep-canvas-physics": {
           "spec": "* path=../deep-canvas-physics",
           "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #5990: a race's line is a curve@1 sampled as the canvas samples it, for the course race.lib@1 reads."
+        },
+        "deep-canvas-geo": {
+          "spec": "* path=../deep-canvas-geo",
+          "why": "Issue #1269: roads@1's table is built from a geo.shapes@1 asset's lines, read by the geo module's own reader and placed by its projection."
         },
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
@@ -3981,6 +4021,16 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #172: the document and the played form. Already in the workspace tree."
+        }
+      },
+      "dev-dependencies": {
+        "deep-canvas-sandbox": {
+          "spec": "* path=../deep-canvas-sandbox",
+          "why": "Issue #944: the module the logic module depends on, sealed beside it by the test that plays a ragdoll's start from a logic item's occurrence."
+        },
+        "wat": {
+          "spec": "=1.258.3",
+          "why": "Issue #944: assembles that test's logic program from its text, as deep-logic's tests do. Already in the lockfile."
         }
       }
     },

@@ -236,9 +236,15 @@ impl Placement {
     }
 
     /// The earliest timeline position after `p` at which what any of its targets shows may change.
-    fn next_change(&self, motion: &Motion, p: i64) -> Option<i64> {
+    fn next_change(&self, motion: &Motion, p: i64, validity: Validity) -> Option<i64> {
         let clip = motion.clip(&self.clip)?;
+        let tr = motion.transport;
+        let unread = clip.asset.is_some() && validity != Validity::ReadsUnreadSpan;
         let active = self.active_for(clip.span);
+        if self.phase.is_some() {
+            let plays = |span| p < motion.transport.start + span;
+            return motion.transport.span.is_none_or(plays).then_some(p + 1);
+        }
         self.bindings
             .iter()
             .map(|b| b.delay)
@@ -256,6 +262,12 @@ impl Placement {
                 }
                 if !self.plain() {
                     return Some(p + 1);
+                }
+                if unread {
+                    return tr
+                        .span
+                        .is_none_or(|span| p < tr.start + span)
+                        .then_some(p + 1);
                 }
                 let local = self.local_after(motion, p, delay)?;
                 let pass_start = start + i64::from(local.iteration) * clip.span;
@@ -309,12 +321,13 @@ pub(crate) fn grid(t: i64, (num, den): (u32, u32)) -> i64 {
     ((k * second * den) / num) as i64
 }
 
-/// Which parts of the document the frame's `valid_until` takes into account. The planted twin
-/// leaves placements out (#391 AC5): reachable only through `deep-motion run`'s `planted` field.
+/// What the frame's `valid_until` reads. Planted twins: placements left out (#391 AC5, through
+/// `deep-motion run`'s `planted`), an asset clip's unread span (#6136, the app's canvas fixture).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Validity {
     Full,
     IgnorePlacements,
+    ReadsUnreadSpan,
 }
 
 /// Which channels, placements and drivers' owners a frame's `valid_until` counts: `None` counts all.
@@ -358,8 +371,8 @@ pub(crate) fn valid_until(
         .placements
         .iter()
         .enumerate()
-        .filter(|(i, _)| validity == Validity::Full && kept(counts.placements, *i))
-        .filter_map(|(_, p)| p.next_change(motion, doc_t));
+        .filter(|(i, _)| validity != Validity::IgnorePlacements && kept(counts.placements, *i))
+        .filter_map(|(_, p)| p.next_change(motion, doc_t, validity));
     let tr = motion.transport;
     let timed = (motion.drivers.iter())
         .filter(|d| counts.drivers.is_none_or(|kept| kept(&d.target.owner)))

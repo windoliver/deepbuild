@@ -1,0 +1,52 @@
+The run at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951, on macOS (Metal), Dec 20 2026, 21:00 to 21:04 PST, under a test grant. The coordinating session ran it once in this worktree; an earlier request of this job's got no grant in 60 minutes.
+
+Result: 3 of 3 tests fail, none passes, none is INCONCLUSIVE.
+
+The poses: with no operator, every pose the tests judge stands where it should at the base, so each one lies inside its placement's active span. deep-gpu's own evaluation, as the tests printed it:
+
+the arm with no operator: at 0 s items/arm#forearm/world turns the elbow 0.0000°; at 1 s items/arm#forearm/world turns the elbow 45.0000°; at 2 s items/arm#forearm/world turns the elbow 90.0000°
+the eye with no operator: at 0 s items/eye#lid_control/world gives closure 0.000000, the head 7.9e-9 off its 40° turn and 20° tilt; at 1 s [...] closure 0.500000, the head 7.9e-9 off [...]; at 2 s [...] closure 1.000000, the head 7.9e-9 off [...]
+
+Did each fail for the reason its criterion names?
+
+- AC3, the disc on the forearm: yes, in that no forearm vertex shows the disc. The base drew the painted arm, not refused, and all 646 judged vertices at each of the three bends (1,938 lines) show neither the disc nor the skin, the disc's centre, vertex 4032, among them. No line says the disc moved: the base paints no disc at all.
+- AC3's twin, disc_posed_position: no. It fails because the base has no such planted program and answers bad_input, so nothing was drawn and no vertex was named. That the twin moves the disc off its vertices is not shown by this run.
+- AC9, the taste call: no. It stops before it looks for the call, at its check that the seven files differ: 5 are different, not 7. The log doesn't say which are alike; the files this run left in docs/evidence/286/redraft-ac3/ show the three eyelid pictures are the same bytes, so the lid doesn't close at the base, and the eye and the arm are plain white, their material's own color. The missing taste call, which reads INCONCLUSIVE, was not reached.
+
+This job had expected the base to refuse both painted documents. It doesn't: it draws them without the graph.
+
+The log, shortened:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-a98fa6c6f15522a14/tests/acceptance/286-redraft-ac3
+
+ ❯ ac9-taste.test.ts (1 test | 1 failed) 180457ms
+     × AC9 #286.eac24c4e the run writes the eyelid at closures 0, 0.5 and 1 with the head turned, [...] and the owner's recorded call on exactly those says they look right 4699ms
+       AssertionError: the six screenshots and the recording are seven different pictures: expected 5 to be 7 // Object.is equality
+ ❯ ac3-forearm-disc.test.ts (2 tests | 2 failed) 3383ms
+     × AC3 #286.30c8f7b6 a disc painted where bind_position lies within 2 cm of a point on the forearm shows on the same forearm vertices, and on no others, with the elbow bent 0°, 45° and 90° 2079ms
+       AssertionError: the disc on the forearm at three bends:
+         elbow 0°: forearm vertex 3264 lies 80.0 mm from the disc's centre in bind space, and its pixel shows neither the disc nor the skin
+         [...]
+         elbow 0°: forearm vertex 4032 lies 0.0 mm from the disc's centre in bind space, and its pixel shows neither the disc nor the skin
+         [...]
+         elbow 45°: forearm vertex 4032 lies 0.0 mm from the disc's centre in bind space, and its pixel shows neither the disc nor the skin
+         [...]
+         elbow 90°: forearm vertex 4032 lies 0.0 mm from the disc's centre in bind space, and its pixel shows neither the disc nor the skin
+         [...]: expected [ …(1938) ] to deeply equal []
+     × AC3 #286.30c8f7b6 the planted pixel steps that read the posed position, disc_posed_position, move the disc off those vertices, and the check fails naming the vertex at the disc's centre with the elbow at 45° and at 90° 15ms
+       AssertionError: deep-gpu run --planted disc_posed_position exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"} ; stderr: : expected 2 to be +0 // Object.is equality
+
+ Test Files  2 failed (2)
+      Tests  3 failed (3)
+   Start at  21:00:59
+   Duration  184.49s (tests 100%)
+
+What ran apart from this run, without deep-gpu or the GPU:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- The Khronos glTF Validator 2.0.0-dev.3.10 (packages/jobs/import/scene/vendor) on both glbs: the arm and the eye each have 0 errors, 0 warnings and 0 infos, only the BUFFER_VIEW_TARGET_MISSING hints every glb from tests/acceptance/1988/glb.ts's writer carries.
+- A scratch CPU probe that imports fixtures.ts and helpers.ts, samples the glbs' own clips by the f64 reference in tests/acceptance/1988/glb.ts, runs the two graphs step by step in f64, and rasterizes the skinned mesh through AC3's camera:
+  - the clip bend is keyed at 0, 1, 2 and 3 s, so its span is 3 s and the times read lie inside its placement's [0 s, 3 s); at 0, 1 and 2 s the forearm bone turns the elbow 0.0000, 45.0000 and 90.0000 degrees;
+  - painted by bind_position, the check finds 0 failures at each bend over 646 forearm vertices, 45 of them in the disc;
+  - painted by the posed position, as disc_posed_position does, it finds 0 failures at 0 degrees, and 45 at 45 and at 90 degrees, naming vertex 4032, the disc's centre: "elbow 90°: forearm vertex 4032 lies 0.0 mm from the disc's centre in bind space and should show the disc, but shows the skin";
+  - the eyelid's clip gives closures 0, 0.5 and 1 at 0, 1 and 2 s; every lid vertex the graph moves lies at radius 1.1 in the ball's normalized space within 5e-7 and its normal within 5e-7 of the ellipsoid's own; the longest offset is 16.4 mm, under the graph's offset_max of 20 mm.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files build deep-gpu with the test seam through scripts/lease and run path-traced finals and lobe probes on the Metal GPU with ray queries", "slow": ["ac1-white-furnace-cornell.test.ts", "ac19-lobe-samplers.test.ts"] }

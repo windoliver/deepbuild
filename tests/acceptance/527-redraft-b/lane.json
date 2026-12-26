@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show (and ac4-walk-stop.test.ts deep-gpu) through scripts/lease into the tree's target folder and draws on the machine's Metal device", "slow": ["ac4-walk-stop.test.ts", "ac6-skeleton.test.ts"] }

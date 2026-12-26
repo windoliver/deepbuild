@@ -1,0 +1,198 @@
+RUN  v5.0.5 <repo>/tests/acceptance/5607
+
+ ❯ failed-buffer.test.ts (4 tests | 4 failed) 18791ms
+   ❯ an export one of whose frames had a failed native command buffer (4)
+     × AC2 #5607 (memory) a command buffer that failed in the first draw or its hash, read back through memory stops the export with gpu_failed, naming the frame and the buffer, with no file, and the next clean export equals the clean control 5697ms
+     × AC2 #5607 (texture) a command buffer that failed in the first draw or its hash, with the frame kept on the GPU stops the export with gpu_failed, naming the frame and the buffer, with no file, and the next clean export equals the clean control 4298ms
+     × AC2 #5607 (h264) a command buffer that failed in export.fidelity's second draw or its hash stops the export with gpu_failed, naming the frame and the buffer, with no file, and the next clean export equals the clean control 5542ms
+     × AC2 #5607 a planted export that ignores the record of failed command buffers fails the check on every route, naming the frame 1242ms
+ ❯ closing-page.test.ts (2 tests | 1 failed) 22799ms
+   ❯ a closing 3D page with text, glass, a glow, ink edges and a label over it, 1440 × 948 at 60 fps (2)
+     × AC1 #5607 a frame near the end has the fresh seek's raw bytes by continuous play from the start and by both draws of an export in three shards 15016ms
+ ❯ second-draw.test.ts (3 tests | 2 failed) 10012ms
+   ❯ an export one of whose frames draws differently the second time, with no failed command buffer (3)
+     × AC3 #5607 it stops with export.fidelity naming the frame, how many pixels differ, the box that holds them and that a third draw agrees with the first, and writes no file 4866ms
+     × AC3 #5607 it stops with export.fidelity naming the frame, how many pixels differ, the box that holds them and that a third draw agrees with the second, and writes no file 1427ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  closing-page.test.ts > a closing 3D page with text, glass, a glow, ink edges and a label over it, 1440 × 948 at 60 fps > AC1 #5607 a frame near the end has the fresh seek's raw bytes by continuous play from the start and by both draws of an export in three shards
+AssertionError: the frame near the end: frame 28 drawn by continuous play from the start differs from the fresh seek's picture in 18 pixels, all inside the box [387, 358, 573, 90] (x, y, w, h) | frame 28 drawn by an export in 3 shards, its first draw differs from the fresh seek's picture in 18 pixels, all inside the box [387, 358, 573, 90] (x, y, w, h) | frame 28's two draws in an export in 3 shards agree on "e77f503afdc62c691c7887f021e59aa1a5d336997cb4ddb0881a29b921ef070c", not on the fresh seek's picture: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "frame 28 drawn by continuous play from the start differs from the fresh seek's picture in 18 pixels, all inside the box [387, 358, 573, 90] (x, y, w, h)",
++   "frame 28 drawn by an export in 3 shards, its first draw differs from the fresh seek's picture in 18 pixels, all inside the box [387, 358, 573, 90] (x, y, w, h)",
++   "frame 28's two draws in an export in 3 shards agree on \"e77f503afdc62c691c7887f021e59aa1a5d336997cb4ddb0881a29b921ef070c\", not on the fresh seek's picture",
++ ]
+
+ ❯ none ../501/helpers.ts:97:68
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+     97|   expect(failures, `${what}: ${failures.slice(0, 8).join(' | ')}`).toE…
+       |                                                                    ^
+     98| }
+     99| /** A planted program's run: this suite's own check must fail on it, a…
+ ❯ closing-page.test.ts:11:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  failed-buffer.test.ts > an export one of whose frames had a failed native command buffer > AC2 #5607 (memory) a command buffer that failed in the first draw or its hash, read back through memory stops the export with gpu_failed, naming the frame and the buffer, with no file, and the next clean export equals the clean control
+AssertionError: the exports (memory) with a failed command buffer: the export (memory) whose command buffer failed in frame 1's first draw answers exported , not gpu_failed naming frame 1 and the buffer "test.failed_buffer@1 frame 1 first bytes draw": {"outcome":"exported","receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"png-sequence","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":"image png","version":"0.25"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"copy","purpose":"delivery","reused_frames":0,"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","software":false},"shards":1,"hidden":[],"nonfinite":[],"chapters":[],"warnings":[],"lease":{"from":"file","resource":{"host":"local","kind":"gpu","key":"gpu"},"holder":"p | the export (memory) whose command buffer failed in frame 1's first draw leaves ["frames"] where it would have written its file | the export (memory) whose command buffer failed in frame 1's first draw has a receipt: {"receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"png-sequence","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":"image png","version":"0.25"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"copy","purpose":" | the export (memory) whose command buffer failed in frame 2's first hash answers exported , not gpu_failed naming frame 2 and the buffer "test.failed_buffer@1 frame 2 first bytes hash": {"outcome":"exported","receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"png-sequence","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":"image png","version":"0.25"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"copy","purpose":"delivery","reused_frames":0,"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","software":false},"shards":1,"hidden":[],"nonfinite":[],"chapters":[],"warnings":[],"lease":{"from":"file","resource":{"host":"local","kind":"gpu","key":"gpu"},"holder":"p | the export (memory) whose command buffer failed in frame 2's first hash leaves ["frames"] where it would have written its file | the export (memory) whose command buffer failed in frame 2's first hash has a receipt: {"receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"png-sequence","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":"image png","version":"0.25"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"copy","purpose":": expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the export (memory) whose command buffer failed in frame 1's first draw answers exported , not gpu_failed naming frame 1 and the buffer \"test.failed_buffer@1 frame 1 first bytes draw\": {\"outcome\":\"exported\",\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"png-sequence\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":\"image png\",\"version\":\"0.25\"},\"process\":{\"pid\":99035,\"role\":\"encode_tool\"}},\"handoff\":\"copy\",\"purpose\":\"delivery\",\"reused_frames\":0,\"adapter\":{\"name\":\"Apple M5 Max\",\"driver\":\"\",\"driver_info\":\"\",\"backend\":\"Metal\",\"software\":false},\"shards\":1,\"hidden\":[],\"nonfinite\":[],\"chapters\":[],\"warnings\":[],\"lease\":{\"from\":\"file\",\"resource\":{\"host\":\"local\",\"kind\":\"gpu\",\"key\":\"gpu\"},\"holder\":\"p",
++   "the export (memory) whose command buffer failed in frame 1's first draw leaves [\"frames\"] where it would have written its file",
++   "the export (memory) whose command buffer failed in frame 1's first draw has a receipt: {\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"png-sequence\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":\"image png\",\"version\":\"0.25\"},\"process\":{\"pid\":99035,\"role\":\"encode_tool\"}},\"handoff\":\"copy\",\"purpose\":\"",
++   "the export (memory) whose command buffer failed in frame 2's first hash answers exported , not gpu_failed naming frame 2 and the buffer \"test.failed_buffer@1 frame 2 first bytes hash\": {\"outcome\":\"exported\",\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"png-sequence\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":\"image png\",\"version\":\"0.25\"},\"process\":{\"pid\":99225,\"role\":\"encode_tool\"}},\"handoff\":\"copy\",\"purpose\":\"delivery\",\"reused_frames\":0,\"adapter\":{\"name\":\"Apple M5 Max\",\"driver\":\"\",\"driver_info\":\"\",\"backend\":\"Metal\",\"software\":false},\"shards\":1,\"hidden\":[],\"nonfinite\":[],\"chapters\":[],\"warnings\":[],\"lease\":{\"from\":\"file\",\"resource\":{\"host\":\"local\",\"kind\":\"gpu\",\"key\":\"gpu\"},\"holder\":\"p",
++   "the export (memory) whose command buffer failed in frame 2's first hash leaves [\"frames\"] where it would have written its file",
++   "the export (memory) whose command buffer failed in frame 2's first hash has a receipt: {\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"png-sequence\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":\"image png\",\"version\":\"0.25\"},\"process\":{\"pid\":99225,\"role\":\"encode_tool\"}},\"handoff\":\"copy\",\"purpose\":\"",
++ ]
+
+ ❯ none ../501/helpers.ts:97:68
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+     97|   expect(failures, `${what}: ${failures.slice(0, 8).join(' | ')}`).toE…
+       |                                                                    ^
+     98| }
+     99| /** A planted program's run: this suite's own check must fail on it, a…
+ ❯ failed-buffer.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  failed-buffer.test.ts > an export one of whose frames had a failed native command buffer > AC2 #5607 (texture) a command buffer that failed in the first draw or its hash, with the frame kept on the GPU stops the export with gpu_failed, naming the frame and the buffer, with no file, and the next clean export equals the clean control
+AssertionError: the exports (texture) with a failed command buffer: the export (texture) whose command buffer failed in frame 1's first draw answers exported , not gpu_failed naming frame 1 and the buffer "test.failed_buffer@1 frame 1 first texture draw": {"outcome":"exported","receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"test-frames","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null,"version":null},"report":{"frames":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"]}},"handoff":"surface","purpose":"draft","reused_frames":0,"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","so | the export (texture) whose command buffer failed in frame 1's first draw leaves ["frames"] where it would have written its file | the export (texture) whose command buffer failed in frame 1's first draw has a receipt: {"receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"test-frames","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null,"version":null},"report":{"frames":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25 | the export (texture) whose command buffer failed in frame 2's first hash answers exported , not gpu_failed naming frame 2 and the buffer "test.failed_buffer@1 frame 2 first texture hash": {"outcome":"exported","receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"test-frames","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null,"version":null},"report":{"frames":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"]}},"handoff":"surface","purpose":"draft","reused_frames":0,"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","so | the export (texture) whose command buffer failed in frame 2's first hash leaves ["frames"] where it would have written its file | the export (texture) whose command buffer failed in frame 2's first hash has a receipt: {"receipt":{"target":"png","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"test-frames","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null,"version":null},"report":{"frames":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the export (texture) whose command buffer failed in frame 1's first draw answers exported , not gpu_failed naming frame 1 and the buffer \"test.failed_buffer@1 frame 1 first texture draw\": {\"outcome\":\"exported\",\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"test-frames\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":null,\"version\":null},\"report\":{\"frames\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"]}},\"handoff\":\"surface\",\"purpose\":\"draft\",\"reused_frames\":0,\"adapter\":{\"name\":\"Apple M5 Max\",\"driver\":\"\",\"driver_info\":\"\",\"backend\":\"Metal\",\"so",
++   "the export (texture) whose command buffer failed in frame 1's first draw leaves [\"frames\"] where it would have written its file",
++   "the export (texture) whose command buffer failed in frame 1's first draw has a receipt: {\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"test-frames\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":null,\"version\":null},\"report\":{\"frames\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25",
++   "the export (texture) whose command buffer failed in frame 2's first hash answers exported , not gpu_failed naming frame 2 and the buffer \"test.failed_buffer@1 frame 2 first texture hash\": {\"outcome\":\"exported\",\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"test-frames\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":null,\"version\":null},\"report\":{\"frames\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"]}},\"handoff\":\"surface\",\"purpose\":\"draft\",\"reused_frames\":0,\"adapter\":{\"name\":\"Apple M5 Max\",\"driver\":\"\",\"driver_info\":\"\",\"backend\":\"Metal\",\"so",
++   "the export (texture) whose command buffer failed in frame 2's first hash leaves [\"frames\"] where it would have written its file",
++   "the export (texture) whose command buffer failed in frame 2's first hash has a receipt: {\"receipt\":{\"target\":\"png\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"test-frames\",\"version\":\"1.0.0\",\"hardware\":false,\"quality_floor\":null,\"library\":{\"name\":null,\"version\":null},\"report\":{\"frames\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25",
++ ]
+
+ ❯ none ../501/helpers.ts:97:68
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+     97|   expect(failures, `${what}: ${failures.slice(0, 8).join(' | ')}`).toE…
+       |                                                                    ^
+     98| }
+     99| /** A planted program's run: this suite's own check must fail on it, a…
+ ❯ failed-buffer.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  failed-buffer.test.ts > an export one of whose frames had a failed native command buffer > AC2 #5607 (h264) a command buffer that failed in export.fidelity's second draw or its hash stops the export with gpu_failed, naming the frame and the buffer, with no file, and the next clean export equals the clean control
+AssertionError: the exports (h264) with a failed command buffer: the export (h264) whose command buffer failed in frame 1's second draw answers exported , not gpu_failed naming frame 1 and the buffer "test.failed_buffer@1 frame 1 second bytes draw": {"outcome":"exported","receipt":{"target":"video","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"library":{"name":"VideoToolbox H.264","version":"27.2"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"surface","purpose":"delivery","reused_frames":0,"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","software":false},"shards":1,"hidden":[],"nonfinite":[],"chapters":[],"warnings":[],"lease":{"from":"file","resource":{"host":"local","kind":"gpu","key":"gpu"} | the export (h264) whose command buffer failed in frame 1's second draw leaves ["film.mp4"] where it would have written its file | the export (h264) whose command buffer failed in frame 1's second draw has a receipt: {"receipt":{"target":"video","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"library":{"name":"VideoToolbox H.264","version":"27.2"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"surface" | the export (h264) whose command buffer failed in frame 2's second hash answers exported , not gpu_failed naming frame 2 and the buffer "test.failed_buffer@1 frame 2 second bytes hash": {"outcome":"exported","receipt":{"target":"video","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"library":{"name":"VideoToolbox H.264","version":"27.2"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"surface","purpose":"delivery","reused_frames":0,"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","software":false},"shards":1,"hidden":[],"nonfinite":[],"chapters":[],"warnings":[],"lease":{"from":"file","resource":{"host":"local","kind":"gpu","key":"gpu"} | the export (h264) whose command buffer failed in frame 2's second hash leaves ["film.mp4"] where it would have written its file | the export (h264) whose command buffer failed in frame 2's second hash has a receipt: {"receipt":{"target":"video","size":[1280,720],"frame_rate":[30,1],"frames":3,"duration":70560000,"frame_hashes":["2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c","5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9","29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f"],"timecode":{"start":"00:00:00:00","last":"00:00:00:02","drop_frame":false},"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"library":{"name":"VideoToolbox H.264","version":"27.2"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"surface": expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the export (h264) whose command buffer failed in frame 1's second draw answers exported , not gpu_failed naming frame 1 and the buffer \"test.failed_buffer@1 frame 1 second bytes draw\": {\"outcome\":\"exported\",\"receipt\":{\"target\":\"video\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"videotoolbox\",\"version\":\"1.0.0\",\"hardware\":true,\"quality_floor\":0.65,\"library\":{\"name\":\"VideoToolbox H.264\",\"version\":\"27.2\"},\"process\":{\"pid\":1090,\"role\":\"encode_tool\"}},\"handoff\":\"surface\",\"purpose\":\"delivery\",\"reused_frames\":0,\"adapter\":{\"name\":\"Apple M5 Max\",\"driver\":\"\",\"driver_info\":\"\",\"backend\":\"Metal\",\"software\":false},\"shards\":1,\"hidden\":[],\"nonfinite\":[],\"chapters\":[],\"warnings\":[],\"lease\":{\"from\":\"file\",\"resource\":{\"host\":\"local\",\"kind\":\"gpu\",\"key\":\"gpu\"}",
++   "the export (h264) whose command buffer failed in frame 1's second draw leaves [\"film.mp4\"] where it would have written its file",
++   "the export (h264) whose command buffer failed in frame 1's second draw has a receipt: {\"receipt\":{\"target\":\"video\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"videotoolbox\",\"version\":\"1.0.0\",\"hardware\":true,\"quality_floor\":0.65,\"library\":{\"name\":\"VideoToolbox H.264\",\"version\":\"27.2\"},\"process\":{\"pid\":1090,\"role\":\"encode_tool\"}},\"handoff\":\"surface\"",
++   "the export (h264) whose command buffer failed in frame 2's second hash answers exported , not gpu_failed naming frame 2 and the buffer \"test.failed_buffer@1 frame 2 second bytes hash\": {\"outcome\":\"exported\",\"receipt\":{\"target\":\"video\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"videotoolbox\",\"version\":\"1.0.0\",\"hardware\":true,\"quality_floor\":0.65,\"library\":{\"name\":\"VideoToolbox H.264\",\"version\":\"27.2\"},\"process\":{\"pid\":1783,\"role\":\"encode_tool\"}},\"handoff\":\"surface\",\"purpose\":\"delivery\",\"reused_frames\":0,\"adapter\":{\"name\":\"Apple M5 Max\",\"driver\":\"\",\"driver_info\":\"\",\"backend\":\"Metal\",\"software\":false},\"shards\":1,\"hidden\":[],\"nonfinite\":[],\"chapters\":[],\"warnings\":[],\"lease\":{\"from\":\"file\",\"resource\":{\"host\":\"local\",\"kind\":\"gpu\",\"key\":\"gpu\"}",
++   "the export (h264) whose command buffer failed in frame 2's second hash leaves [\"film.mp4\"] where it would have written its file",
++   "the export (h264) whose command buffer failed in frame 2's second hash has a receipt: {\"receipt\":{\"target\":\"video\",\"size\":[1280,720],\"frame_rate\":[30,1],\"frames\":3,\"duration\":70560000,\"frame_hashes\":[\"2b8d73af6eeb7e0952fd58bb820bf36d094be40e23e5ef849b6323312d1be25c\",\"5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\",\"29c88096563f89fb1d5234794739e42c9bed35b635b6734d1cdf05d2e699746f\"],\"timecode\":{\"start\":\"00:00:00:00\",\"last\":\"00:00:00:02\",\"drop_frame\":false},\"encoder\":{\"name\":\"videotoolbox\",\"version\":\"1.0.0\",\"hardware\":true,\"quality_floor\":0.65,\"library\":{\"name\":\"VideoToolbox H.264\",\"version\":\"27.2\"},\"process\":{\"pid\":1783,\"role\":\"encode_tool\"}},\"handoff\":\"surface\"",
++ ]
+
+ ❯ none ../501/helpers.ts:97:68
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+     97|   expect(failures, `${what}: ${failures.slice(0, 8).join(' | ')}`).toE…
+       |                                                                    ^
+     98| }
+     99| /** A planted program's run: this suite's own check must fail on it, a…
+ ❯ failed-buffer.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  failed-buffer.test.ts > an export one of whose frames had a failed native command buffer > AC2 #5607 a planted export that ignores the record of failed command buffers fails the check on every route, naming the frame
+AssertionError: the export (memory) whose command buffer failed in frame 1's first draw: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ repliesOf ../501/helpers.ts:315:89
+    313|   expect(s.lines.length, `${what}: one answer line`).toBe(1);
+    314|   const out = obj(s.lines[0], `${what}: the answer`);
+    315|   expect(out['ok'], `${what}: deep-show run answers the scenario ok; g…
+       |                                                                                         ^
+    316|   const replies = arr(out['replies'], `${what}: replies`).map((r, i) =…
+    317|   expect(replies.length, `${what}: one reply per call`).toBe(arr(sc['c…
+ ❯ runShow ../501/helpers.ts:308:10
+ ❯ failedBuffer helpers.ts:236:41
+ ❯ failed-buffer.test.ts:21:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  second-draw.test.ts > an export one of whose frames draws differently the second time, with no failed command buffer > AC3 #5607 it stops with export.fidelity naming the frame, how many pixels differ, the box that holds them and that a third draw agrees with the first, and writes no file
+AssertionError: a third draw that agrees with the first: the refusal says undefined pixels differ, not 704: {"check":"export.fidelity","code":"export.fidelity","frame":1,"what":"frame 1 draws differently the second time: its hash 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9 isn't the receipt's 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b"} | the refusal says the box undefined holds them, not [40,20,176,64]: {"check":"export.fidelity","code":"export.fidelity","frame":1,"what":"frame 1 draws differently the second time: its hash 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9 isn't the receipt's 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b"} | the refusal says the third draw agrees with undefined, not the first: {"check":"export.fidelity","code":"export.fidelity","frame":1,"what":"frame 1 draws differently the second time: its hash 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9 isn't the receipt's 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b"}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the refusal says undefined pixels differ, not 704: {\"check\":\"export.fidelity\",\"code\":\"export.fidelity\",\"frame\":1,\"what\":\"frame 1 draws differently the second time: its hash 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9 isn't the receipt's 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b\"}",
++   "the refusal says the box undefined holds them, not [40,20,176,64]: {\"check\":\"export.fidelity\",\"code\":\"export.fidelity\",\"frame\":1,\"what\":\"frame 1 draws differently the second time: its hash 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9 isn't the receipt's 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b\"}",
++   "the refusal says the third draw agrees with undefined, not the first: {\"check\":\"export.fidelity\",\"code\":\"export.fidelity\",\"frame\":1,\"what\":\"frame 1 draws differently the second time: its hash 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9 isn't the receipt's 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b\"}",
++ ]
+
+ ❯ none ../501/helpers.ts:97:68
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+     97|   expect(failures, `${what}: ${failures.slice(0, 8).join(' | ')}`).toE…
+       |                                                                    ^
+     98| }
+     99| /** A planted program's run: this suite's own check must fail on it, a…
+ ❯ second-draw.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  second-draw.test.ts > an export one of whose frames draws differently the second time, with no failed command buffer > AC3 #5607 it stops with export.fidelity naming the frame, how many pixels differ, the box that holds them and that a third draw agrees with the second, and writes no file
+AssertionError: a third draw that agrees with the second: the refusal says undefined pixels differ, not 704: {"check":"export.fidelity","code":"export.fidelity","frame":1,"what":"frame 1 draws differently the second time: its hash 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b isn't the receipt's 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9"} | the refusal says the box undefined holds them, not [40,20,176,64]: {"check":"export.fidelity","code":"export.fidelity","frame":1,"what":"frame 1 draws differently the second time: its hash 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b isn't the receipt's 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9"} | the refusal says the third draw agrees with undefined, not the second: {"check":"export.fidelity","code":"export.fidelity","frame":1,"what":"frame 1 draws differently the second time: its hash 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b isn't the receipt's 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9"}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the refusal says undefined pixels differ, not 704: {\"check\":\"export.fidelity\",\"code\":\"export.fidelity\",\"frame\":1,\"what\":\"frame 1 draws differently the second time: its hash 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b isn't the receipt's 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\"}",
++   "the refusal says the box undefined holds them, not [40,20,176,64]: {\"check\":\"export.fidelity\",\"code\":\"export.fidelity\",\"frame\":1,\"what\":\"frame 1 draws differently the second time: its hash 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b isn't the receipt's 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\"}",
++   "the refusal says the third draw agrees with undefined, not the second: {\"check\":\"export.fidelity\",\"code\":\"export.fidelity\",\"frame\":1,\"what\":\"frame 1 draws differently the second time: its hash 1b94e81a7a785686442dfee39060e6bec6d6e25de4612579f9aff47232decd9b isn't the receipt's 5cbe356a46212b837385ddd4d2849f7aa3c5f230e5649daec963cb43b58218b9\"}",
++ ]
+
+ ❯ none ../501/helpers.ts:97:68
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+     97|   expect(failures, `${what}: ${failures.slice(0, 8).join(' | ')}`).toE…
+       |                                                                    ^
+     98| }
+     99| /** A planted program's run: this suite's own check must fail on it, a…
+ ❯ second-draw.test.ts:9:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  7 failed | 2 passed (9)
+   Start at  00:14:16
+   Duration  52.46s (tests 100%)

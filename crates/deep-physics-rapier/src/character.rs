@@ -10,7 +10,8 @@
 //! now are. Two stop at each other, each keeping its own offset, and neither moves the other.
 
 use deep_canvas_physics::backend::{
-    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, PLATFORM_FIELDS,
+    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, KNOCKED_FIELDS, LIFTED_FIELDS,
+    PLATFORM_FIELDS, SEATED_FIELDS,
 };
 use deep_canvas_physics::doc::{BodyKind, Character, OnLeave, World};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
@@ -22,6 +23,7 @@ use rapier3d::parry::query::{
 };
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use crate::{pose, v3, Rapier, Twin};
@@ -32,6 +34,9 @@ use crate::{pose, v3, Rapier, Twin};
 /// distance, reads a normal f32 can't hold).
 const DRIFT: f32 = 2.0e-3;
 const CLEAR: f32 = 1.0e-3;
+const STILL: f32 = 1.0e-5;
+
+type Meets<'a> = dyn Fn(ColliderHandle, &Collider) -> bool + 'a;
 
 /// The tag that starts the character bodies' state a checkpoint carries after the soft bodies'.
 const TAG: &[u8] = b"deep.characters@1";
@@ -57,19 +62,69 @@ fn bodiless(c: &Collider, at: Pose) -> Collider {
 /// One character body as this backend moves it.
 #[derive(Clone, Debug)]
 pub(crate) struct Walker {
-    body: RigidBodyHandle,
-    collider: ColliderHandle,
-    conf: Character,
+    pub(crate) body: RigidBodyHandle,
+    pub(crate) collider: ColliderHandle,
+    pub(crate) built: Pose,
+    pub(crate) conf: Character,
     gravity_scale: f32,
     /// Its capsule's pose on its body, standing.
-    tall: Pose,
+    pub(crate) tall: Pose,
     pub(crate) state: CharacterState,
     /// The held `crouch {on}`.
     crouch: bool,
     /// This step's jump or launch, and whether a place moved it.
-    set: Option<f32>,
+    pub(crate) set: Option<f32>,
     placed: bool,
     late: Option<(Pose, Vector)>,
+    pub(crate) boarding: Option<String>,
+    pub(crate) leaving: bool,
+    pub(crate) drift: Vector,
+    clocked: bool,
+    swept: Option<Pose>,
+}
+
+impl Walker {
+    pub(crate) fn sit(&mut self, body: &str) -> Vec<Raw> {
+        let ended = self.rest();
+        self.state.seated = Some(body.into());
+        ended
+    }
+
+    pub(crate) fn fall(&mut self, step: u64) -> Vec<Raw> {
+        let ended = self.rest();
+        self.state.knocked = Some(step);
+        ended
+    }
+
+    fn rest(&mut self) -> Vec<Raw> {
+        let me = ShapeRef {
+            body: self.state.id.clone(),
+            index: 0,
+        };
+        let ended = std::mem::take(&mut self.state.touching)
+            .into_iter()
+            .map(|t| row("contact_end", &me, &t, Payload::None))
+            .collect();
+        self.state.wants = [0.0; 3];
+        self.state.grounded = false;
+        self.state.sliding = false;
+        self.state.vertical = 0.0;
+        self.state.stands_on = None;
+        self.state.carried = [0.0; 3];
+        self.state.lift = 0.0;
+        self.set = None;
+        self.drift = Vector::ZERO;
+        ended
+    }
+
+    pub(crate) fn stand(&mut self) {
+        self.state.seated = None;
+        self.state.wants = [0.0; 3];
+        self.state.vertical = 0.0;
+        self.set = None;
+        self.placed = true;
+        self.swept = None;
+    }
 }
 
 fn vec_of(v: &Value, key: &str) -> Option<[f64; 3]> {
@@ -126,6 +181,7 @@ impl Rapier {
             let walker = Walker {
                 body: h,
                 collider: c,
+                built: *self.world.bodies[h].position(),
                 conf,
                 gravity_scale: b.gravity_scale as f32,
                 tall: pose(&b.shapes[0].offset),
@@ -134,6 +190,11 @@ impl Rapier {
                 set: None,
                 placed: false,
                 late: None,
+                boarding: None,
+                leaving: false,
+                drift: Vector::ZERO,
+                clocked: false,
+                swept: None,
             };
             walkers.push((b.priority, id.clone(), walker));
         }
@@ -191,11 +252,20 @@ impl Rapier {
         let twin = self.twin;
         let wk = &mut self.walkers[i];
         match kind {
-            "move" => {
+            "activate" => return false,
+            "deactivate" => {
+                self.walked.extend(wk.rest());
+                return false;
+            }
+            _ if wk.state.knocked.is_some() && !self.world.bodies[wk.body].is_enabled() => {}
+            "move" if wk.state.seated.is_none() || twin == Twin::SeatedMoves => {
                 let v = v3(vec_of(d, "velocity").unwrap_or_default());
                 wk.state.wants = f3(v - up * v.dot(up));
             }
-            "jump" if wk.state.grounded => {
+            "jump"
+                if wk.state.grounded
+                    || (twin == Twin::SeatedMoves && wk.state.seated.is_some()) =>
+            {
                 let h = d
                     .get("height")
                     .and_then(Value::as_f64)
@@ -237,8 +307,15 @@ impl Rapier {
                 }
                 wk.set = None;
                 wk.placed = true;
+                wk.swept = None;
+            }
+            "lift" if wk.state.seated.is_none() => {
+                let accel = d.get("accel").and_then(Value::as_f64).unwrap_or(0.0);
+                wk.state.lift = accel.clamp(0.0, wk.conf.lift_max.unwrap_or(0.0)) as f32;
             }
             "crouch" => wk.crouch = d.get("on").and_then(Value::as_bool).unwrap_or(true),
+            "board" => wk.boarding = d.get("body").and_then(Value::as_str).map(String::from),
+            "leave" => wk.leaving = true,
             _ => {}
         }
         true
@@ -272,13 +349,24 @@ impl Rapier {
             .map_or(&self.world.colliders, |s| &s.colliders)
     }
 
+    fn there(&self, c: &Collider) -> bool {
+        let body = c.parent().and_then(|b| self.world.bodies.get(b));
+        c.is_enabled() && body.is_none_or(|b| b.is_enabled())
+    }
+
+    fn loose(&self, c: &Collider) -> bool {
+        let body = c.parent().and_then(|b| self.world.bodies.get(b));
+        body.is_some_and(|b| b.is_dynamic())
+    }
+
     /// The query pipeline walker `i` moves through: everything but its own capsule and sensors.
-    fn walls(&self, i: usize) -> QueryPipeline<'_> {
+    fn walls<'a>(&'a self, i: usize, meets: &'a Meets<'a>) -> QueryPipeline<'a> {
         let wk = &self.walkers[i];
-        let filter = QueryFilter::default()
+        let mut filter = QueryFilter::default()
             .exclude_rigid_body(wk.body)
             .exclude_collider(wk.collider)
             .exclude_sensors();
+        filter.predicate = Some(meets);
         match &self.stage {
             Some(s) => s.broad_phase.as_query_pipeline(
                 self.world.narrow_phase.query_dispatcher(),
@@ -296,6 +384,9 @@ impl Rapier {
     fn capsule_at(&self, i: usize, at: Pose) -> Collider {
         let wk = &self.walkers[i];
         let mut capsule = bodiless(&self.world.colliders[wk.collider], at);
+        if !self.world.bodies[wk.body].is_enabled() {
+            capsule.set_enabled(false);
+        }
         if self.twin == Twin::StandingGivesWay && wk.state.wants == [0.0; 3] {
             capsule.set_sensor(true);
         }
@@ -338,7 +429,7 @@ impl Rapier {
 
     /// Walker `i`'s `shape` at `at` cast along the unit `dir` up to `max` m, keeping `gap` m from
     /// what it meets: how far it goes and the outward normal of what it meets.
-    fn cast(
+    pub(crate) fn cast(
         &self,
         i: usize,
         shape: &dyn Shape,
@@ -353,7 +444,8 @@ impl Rapier {
             max_time_of_impact: max,
             compute_impact_geometry_on_penetration: true,
         };
-        let (_, hit) = self.walls(i).cast_shape(at, dir, shape, opts)?;
+        let meets = |_: ColliderHandle, c: &Collider| self.there(c);
+        let (_, hit) = self.walls(i, &meets).cast_shape(at, dir, shape, opts)?;
         Some((hit.time_of_impact, hit.normal1))
     }
 
@@ -367,9 +459,18 @@ impl Rapier {
         by: Vector,
         dt: f32,
     ) -> (Vector, Vec<(ColliderHandle, Vector)>) {
-        let ctrl = self.controller(&self.walkers[i].conf);
+        let conf = &self.walkers[i].conf;
+        let ctrl = self.controller(conf);
+        let (still, floor) = (by.length() <= STILL, OnceCell::new());
+        let stands_on = |h: ColliderHandle| {
+            let read = || self.floor(i, shape, at, conf.ground_distance() as f32);
+            floor.get_or_init(read).contains(&h)
+        };
+        let meets = |h: ColliderHandle, c: &Collider| {
+            self.there(c) && !(still && self.loose(c) && !stands_on(h))
+        };
         let mut met = Vec::new();
-        let out = ctrl.move_shape(dt, &self.walls(i), shape, at, by, |k| {
+        let out = ctrl.move_shape(dt, &self.walls(i, &meets), shape, at, by, |k| {
             met.push((k.handle, k.hit.normal1))
         });
         (out.translation, met)
@@ -413,9 +514,44 @@ impl Rapier {
         at: &Pose,
         reach: f32,
     ) -> Vec<(ColliderHandle, Vector, f32, Vector)> {
-        let q = self.walls(i);
-        let aabb = shape.compute_aabb(at).loosened(reach);
         let mut out = Vec::new();
+        self.each_manifold(i, shape, at, reach, |h, c, manifolds| {
+            // The closest point of each manifold whose normal faces up.
+            let mut best: Option<(f32, Vector, Vector)> = None;
+            for m in manifolds {
+                let n = -(at.rotation * m.local_n1);
+                let up = n.dot(self.up);
+                for p in m.points.iter().filter(|p| p.dist <= reach && up >= 1.0e-3) {
+                    if best.is_none_or(|b| p.dist < b.0) {
+                        best = Some((p.dist, *c.position() * p.local_p2, n));
+                    }
+                }
+            }
+            if let Some((d, point, n)) = best {
+                out.push((h, point, d, n));
+            }
+        });
+        out
+    }
+
+    fn floor(&self, i: usize, shape: &dyn Shape, at: &Pose, reach: f32) -> Vec<ColliderHandle> {
+        let walkable = self.walkers[i].conf.walkable() as f32 - 1.0e-6;
+        let under = self.under(i, shape, at, reach).into_iter();
+        let level = under.filter(|(_, _, _, n)| n.dot(self.up) >= walkable);
+        level.map(|(h, ..)| h).collect()
+    }
+
+    fn each_manifold(
+        &self,
+        i: usize,
+        shape: &dyn Shape,
+        at: &Pose,
+        reach: f32,
+        mut see: impl FnMut(ColliderHandle, &Collider, &[parry_query::ContactManifold<(), ()>]),
+    ) {
+        let meets = |_: ColliderHandle, c: &Collider| self.there(c);
+        let q = self.walls(i, &meets);
+        let aabb = shape.compute_aabb(at).loosened(reach);
         let mut manifolds: Vec<parry_query::ContactManifold<(), ()>> = Vec::new();
         for (h, c) in q.intersect_aabb_conservative(aabb) {
             manifolds.clear();
@@ -428,22 +564,18 @@ impl Rapier {
                 &mut manifolds,
                 &mut None,
             );
-            // The closest point of each manifold whose normal faces up.
-            let mut best: Option<(f32, Vector, Vector)> = None;
-            for m in &manifolds {
-                let n = -(at.rotation * m.local_n1);
-                let up = n.dot(self.up);
-                for p in m.points.iter().filter(|p| p.dist <= reach && up >= 1.0e-3) {
-                    if best.is_none_or(|b| p.dist < b.0) {
-                        best = Some((p.dist, *c.position() * p.local_p2, n));
-                    }
-                }
-            }
-            if let Some((d, point, n)) = best {
-                out.push((h, point, d, n));
-            }
+            see(h, c, &manifolds);
         }
-        out
+    }
+
+    pub(crate) fn capsule_meets(&self, i: usize, shape: &dyn Shape, at: &Pose) -> bool {
+        let mut met = false;
+        self.each_manifold(i, shape, at, 0.0, |_, _, manifolds| {
+            met |= manifolds
+                .iter()
+                .any(|m| m.points.iter().any(|p| p.dist <= 0.0));
+        });
+        met
     }
 
     /// What lies under walker `i`'s `shape` at `at`, within its ground distance: whether a
@@ -524,7 +656,7 @@ impl Rapier {
         }
     }
 
-    fn about_up(&self, q: Rotation) -> Rotation {
+    pub(crate) fn about_up(&self, q: Rotation) -> Rotation {
         let along = self.up * Vector::new(q.x, q.y, q.z).dot(self.up);
         let twist = Rotation::from_xyzw(along.x, along.y, along.z, q.w);
         if twist.length_squared() > 0.0 {
@@ -553,9 +685,7 @@ impl Rapier {
         let rb = &self.world.bodies[wk.body];
         let at = Pose::from_parts(to, *rb.rotation()) * wk.tall;
         let shape = Capsule::new_y(wk.conf.half_height as f32, wk.conf.radius as f32);
-        let q = self.walls(i);
-        let fits = q.intersect_shape(at, &shape).next().is_none();
-        fits
+        !self.capsule_meets(i, &shape, &at)
     }
 
     /// Puts walker `i` on its crouching capsule, its lowest point the standing one's, or back on
@@ -592,7 +722,8 @@ impl Rapier {
     ) -> Vec<(ColliderHandle, Vector)> {
         let wk = &self.walkers[i];
         let near = wk.conf.offset as f32 + 1.0e-3;
-        let q = self.walls(i);
+        let meets = |_: ColliderHandle, c: &Collider| self.there(c);
+        let q = self.walls(i, &meets);
         let aabb = shape.compute_aabb(at).loosened(near);
         let walkable = wk.conf.walkable() as f32;
         let mut walls = Vec::new();
@@ -632,11 +763,33 @@ impl Rapier {
     /// Moves every character body one step (#182), writing the contacts each starts and stops.
     /// #2243: one moved later in the order meets the ones moved before it where they now are.
     pub(crate) fn walk(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
+        self.walk_each(t, turns, false);
+        for wk in &mut self.walkers {
+            if let Some(from) = wk.swept.take() {
+                let rb = &mut self.world.bodies[wk.body];
+                let to = *rb.next_position();
+                rb.set_position(from, true);
+                rb.set_next_kinematic_position(to);
+            }
+        }
+    }
+
+    fn walk_each(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>, clocked: bool) {
         let dt = self.world.integration_parameters.dt;
+        self.boards();
         if self.walkers.len() > 1 {
             self.stage();
+            for i in (0..self.walkers.len())
+                .filter(|i| self.walkers[*i].clocked)
+                .collect::<Vec<_>>()
+            {
+                self.show(i);
+            }
         }
         for i in 0..self.walkers.len() {
+            if self.walkers[i].state.seated.is_some() || (clocked && !self.walkers[i].clocked) {
+                continue;
+            }
             let mut carrier = self.carrier(i, t, turns);
             if self.twin == Twin::CarryLate {
                 carrier = std::mem::replace(&mut self.walkers[i].late, carrier);
@@ -649,6 +802,26 @@ impl Rapier {
             }
         }
         self.stage = None;
+    }
+
+    pub(crate) fn clock_walkers(&mut self, ids: &[String]) {
+        for w in &mut self.walkers {
+            w.clocked = ids.contains(&w.state.id);
+        }
+    }
+
+    pub(crate) fn walk_document(&mut self) {
+        for wk in self.walkers.iter_mut().filter(|w| w.clocked) {
+            let at = *self.world.bodies[wk.body].position();
+            wk.swept.get_or_insert(at);
+        }
+        self.walk_each(&Targets::default(), &BTreeMap::new(), true);
+        for wk in self.walkers.iter().filter(|w| w.clocked) {
+            let rb = &mut self.world.bodies[wk.body];
+            let to = *rb.next_position();
+            rb.set_position(to, true);
+        }
+        self.seat();
     }
 
     fn walk_one(&mut self, i: usize, dt: f32, mut carrier: Option<(Pose, Vector)>) -> Vec<Raw> {
@@ -679,6 +852,13 @@ impl Rapier {
         let wk = &self.walkers[i];
         let mut vertical = match wk.set {
             Some(v) => v,
+            None if wk.state.lift > 0.0 => {
+                let up = (wk.state.lift - self.fall * wk.gravity_scale) * dt;
+                match wk.state.grounded {
+                    true => up.max(0.0),
+                    false => wk.state.vertical + up,
+                }
+            }
             None if wk.state.grounded => 0.0,
             None => wk.state.vertical - self.fall * wk.gravity_scale * dt,
         };
@@ -712,7 +892,8 @@ impl Rapier {
         let walkable = wk.conf.walkable() as f32;
         let snap =
             (wk.conf.snap > 0.0 && self.twin != Twin::IgnoresSnap).then_some(wk.conf.snap as f32);
-        let (mut moved, mut met) = if self.twin == Twin::PlainKinematic {
+        let through_walls = self.twin == Twin::FlyThroughWalls && wk.state.lift > 0.0;
+        let (mut moved, mut met) = if self.twin == Twin::PlainKinematic || through_walls {
             (desired, Vec::new())
         } else if let Some(n) = alone {
             (desired - n * desired.dot(n), Vec::new())
@@ -878,7 +1059,27 @@ impl Rapier {
                     ],
                     names: &PLATFORM_FIELDS,
                 });
-                std::iter::once(own).chain(platform)
+                let seated = s.seated.as_deref().map(|b| Canonical {
+                    id: format!("{}#seated", s.id),
+                    values: vec![place(b) as f32],
+                    names: &SEATED_FIELDS,
+                });
+                let knocked = s.knocked.map(|k| Canonical {
+                    id: format!("{}#knocked", s.id),
+                    values: vec![k as f32],
+                    names: &KNOCKED_FIELDS,
+                });
+                let lifted = (s.lift != 0.0).then(|| Canonical {
+                    id: format!("{}#lift", s.id),
+                    values: vec![s.lift],
+                    names: &LIFTED_FIELDS,
+                });
+                let held = platform
+                    .into_iter()
+                    .chain(seated)
+                    .chain(knocked)
+                    .chain(lifted);
+                std::iter::once(own).chain(held)
             })
             .collect()
     }
@@ -914,6 +1115,15 @@ impl Rapier {
                 }
                 if s.carried != [0.0; 3] {
                     v["carried"] = json!(s.carried.map(f32::to_bits));
+                }
+                if let (Some(on), false) = (&s.seated, self.twin == Twin::CheckpointWithoutSeated) {
+                    v["seated"] = json!(on);
+                }
+                if let (Some(k), false) = (s.knocked, self.twin == Twin::CheckpointWithoutKnock) {
+                    v["knocked"] = json!(k);
+                }
+                if s.lift != 0.0 {
+                    v["lift"] = json!(s.lift.to_bits());
                 }
                 v
             })
@@ -952,7 +1162,10 @@ impl Rapier {
                 s.wants[k] = bits(x);
             }
             s.vertical = bits(&v["vertical"]);
+            s.lift = bits(&v["lift"]);
             s.stands_on = v["stands_on"].as_str().map(String::from);
+            s.seated = v["seated"].as_str().map(String::from);
+            s.knocked = v["knocked"].as_u64();
             s.carried = [0.0; 3];
             for (k, x) in v["carried"]
                 .as_array()
@@ -980,6 +1193,9 @@ impl Rapier {
             wk.crouch = v["crouch"] == true;
             wk.set = None;
             wk.placed = false;
+            wk.boarding = None;
+            wk.leaving = false;
+            wk.drift = Vector::ZERO;
         }
         rest
     }

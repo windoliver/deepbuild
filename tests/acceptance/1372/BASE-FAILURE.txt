@@ -1,0 +1,589 @@
+A run of the FIRST DRAFT of this suite at the base commit ee0024e7c9, with deep-show built from that commit:
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1372 --no-file-parallelism --testTimeout=3600000 --reporter=verbose
+18 failed, 1 passed.
+
+The committed suite is NOT this draft and has not run at the base: INCONCLUSIVE. Its run was queued with --wait 60 and
+the throttle answered "INCONCLUSIVE no grant: no test grant came within 60 min", so it never started.
+
+This run showed four faults of the draft, corrected after it:
+- AC5's planted test passed here, so it proved nothing: the base ignores target.page and exports a video, which the
+  judge took for an unchecked page. It now needs a page receipt first.
+- AC3's label read "Proof at 300 dpi" and AC6's bound template held a typed "1:"; the base refuses typed digits as
+  number_unsourced, so a right build would have refused both. The label is now "Proof page", and "1:" is a marked name.
+- AC6 asked the typed ratio's verdict for FAIL; the base refuses the document when it is shown, so its verdict has no
+  revision. The test now reads number_unsourced naming the item from the show's reply or the verdict's row.
+- AC8 read the render-back only after the SVG's receipt, so a run without the export said nothing about it.
+Changed since this run: fixtures.ts (proofDoc's label, mapRatioDoc's checks), helpers.ts (the text of presented, raisedBy
+exported), ac5-inset-dpi.test.ts, ac6-map-ratio.test.ts and ac8-cube-and-plates.test.ts.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1372
+
+ × ac2-physical-size.test.ts > AC2 #1372.36f3bcf6 a 100 mm rule and 9 pt text measure the same in mm at 150 and 300 dpi > AC2 #1372.36f3bcf6 the rule measures 100 mm within 0.1 and the 9 pt label's capitals the body face's cap height, in the PDF and in the PNG at its pHYs, at 150 and at 300 dpi 4088ms
+   → the rule and the label measure their real size at both dpi:
+  the sheet at 150 dpi: the sheet at 150 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 150 dpi: the PDF export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 150 dpi: the PNG export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the sheet at 300 dpi: the sheet at 300 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 300 dpi: the PDF export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 300 dpi: the PNG export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(6) ] to deeply equal []
+ × ac2-physical-size.test.ts > AC2 #1372.36f3bcf6 a 100 mm rule and 9 pt text measure the same in mm at 150 and 300 dpi > AC2 #1372.36f3bcf6 a planted writer that writes document px as print units fails, naming the item 270ms
+   → with DEEP_1372_PLANT=writer_in_px a failure names item rule: measures:
+  the sheet at 150 dpi: the sheet at 150 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 150 dpi: the PDF export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 150 dpi: the PNG export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the sheet at 300 dpi: the sheet at 300 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 300 dpi: the PDF export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 300 dpi: the PNG export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+ × ac7-series.test.ts > AC7 #1372.c0599422 a series of pages whose receipts show what depends on what > AC7 #1372.c0599422 on a 3-page series re-export changes no byte, a changed break changes every map and legend key, a changed extent on page 2 changes its map, scale and locator keys while pages 1 and 3 stay byte identical, and a failure on page 3 leaves pages 1 and 2 and writes no page 3 303ms
+   → the series follows its inputs:
+  the atlas 1: the atlas sheet 01JB1372D00000000000000001 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 2: the atlas sheet 01JB1372D00000000000000002 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 3: the atlas sheet 01JB1372D00000000000000003 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 4: the atlas sheet 01JB1372D00000000000000004 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the series: the three-page series is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(5) ] to deeply equal []
+ × ac7-series.test.ts > AC7 #1372.c0599422 a series of pages whose receipts show what depends on what > AC7 #1372.c0599422 a planted series whose map and legend keys leave the breaks out, and one that writes pages as it goes, each fail 277ms
+   → with DEEP_1372_PLANT=key_without_breaks a failure names when a break changes:
+  the atlas 1: the atlas sheet 01JB1372D00000000000000001 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 2: the atlas sheet 01JB1372D00000000000000002 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 3: the atlas sheet 01JB1372D00000000000000003 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 4: the atlas sheet 01JB1372D00000000000000004 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the series: the three-page series is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+ × ac8-cube-and-plates.test.ts > AC8 #1372.cdc1099e a 3D view of unlit items exports as depth-sorted paths split where faces cross > AC8 #1372.cdc1099e a 1 m cube seen from a corner exports as 3 closed paths at the projected vertices within 0.01 mm with no back face, and two interpenetrating plates' SVG matches the render-back's coverage at 600 dpi within 1% of pixels 8339ms
+   → the cube and the plates export as the view shows them:
+  the cube in SVG: the cube's SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the cube in PDF: the cube's PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the plates: the plates' SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected [ …(3) ] to deeply equal []
+ × ac8-cube-and-plates.test.ts > AC8 #1372.cdc1099e a 3D view of unlit items exports as depth-sorted paths split where faces cross > AC8 #1372.cdc1099e a planted export that draws back faces, and one that sorts crossing plates whole without splitting them, each fail 7959ms
+   → with DEEP_1372_PLANT=draws_back_faces a failure names paths in the SVG, not 3:
+  the cube in SVG: the cube's SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the cube in PDF: the cube's PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the plates: the plates' SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected false to be true // Object.is equality
+ × ac4-paths-and-images.test.ts > AC4 #1372.430a6e71 every label and mark is a path object, and the image objects are the receipt's list > AC4 #1372.430a6e71 in the PDF and the SVG every label and mark of the sheet has path objects, labels are outlines with their halo as the same path stroked at twice its width with round joins beneath, and the image objects equal the receipt's list 278ms
+   → the sheet exports as path objects and listed images:
+  the sheet: the A4 sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the SVG: the SVG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(3) ] to deeply equal []
+ × ac4-paths-and-images.test.ts > AC4 #1372.430a6e71 every label and mark is a path object, and the image objects are the receipt's list > AC4 #1372.430a6e71 a planted export that flattens the page into one image fails naming an item, and one whose receipt leaves an image out fails naming it 266ms
+   → with DEEP_1372_PLANT=flattens_page a failure names item title: no path object:
+  the sheet: the A4 sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the SVG: the SVG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+ × ac10-taste.test.ts > AC10 #1372.bc7f3ac6 an A3 sheet read back from the PDF and a series of three pages, and the one taste call on them > AC10 #1372.bc7f3ac6 the run reads back the A3 sheet and the three series pages from the exported PDFs with the pinned reader, and the call recorded on exactly those pictures says they look right 285ms
+   → the A3 sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+ × ac6-map-ratio.test.ts > AC6 #1372.7896b684 a bound map_ratio reads 1:n from the page width and geo_km > AC6 #1372.7896b684 a 200 mm wide map of 50 km reads 1:250,000 within 0.5%, its bound text shows it and passes honest numbers, and the same ratio typed in fails honest numbers naming the item 271ms
+   → the bound ratio reads 1:250,000 and passes; the typed one fails:
+  the map with a bound ratio: the map whose ratio is bound to map_ratio is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"Scale 1:{items/map#map_ratio:.0}","what":"its words show a number with no source; show the number through a `{path}` slot","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"items/map#map_ratio","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"addf89a86d9eba2662c8451373bb28e0bda34e353e72e3c7069c3f5cc8e3642f","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the map's ratio is not evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}
+  honest numbers on the bound ratio is INVALID, not PASS: {"id":"req:01JB1372Q00000000000000001","kind":"honest_numbers","issues":[],"machines":"any","determinism":"exact","result":"INVALID"}
+  honest numbers on the typed ratio is INVALID, not FAIL: {"id":"req:01JB1372Q00000000000000002","kind":"honest_numbers","issues":[],"machines":"any","determinism":"exact","result":"INVALID"}
+  no error of the typed ratio's row names item ratio: []: expected [ …(5) ] to deeply equal []
+ × ac6-map-ratio.test.ts > AC6 #1372.7896b684 a bound map_ratio reads 1:n from the page width and geo_km > AC6 #1372.7896b684 a planted ratio that reads the map's width as screen px fails, naming map_ratio 291ms
+   → with DEEP_1372_PLANT=ratio_from_px a failure names map_ratio reads:
+  the map with a bound ratio: the map whose ratio is bound to map_ratio is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"Scale 1:{items/map#map_ratio:.0}","what":"its words show a number with no source; show the number through a `{path}` slot","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"items/map#map_ratio","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"addf89a86d9eba2662c8451373bb28e0bda34e353e72e3c7069c3f5cc8e3642f","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the map's ratio is not evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}
+  honest numbers on the bound ratio is INVALID, not PASS: {"id":"req:01JB1372Q00000000000000001","kind":"honest_numbers","issues":[],"machines":"any","determinism":"exact","result":"INVALID"}: expected false to be true // Object.is equality
+ × ac1-sheet-size.test.ts > AC1 #1372.dbc4668b an A4 landscape page at 300 dpi has its real size in the PNG and the PDF > AC1 #1372.dbc4668b the PNG is 3508 × 2480 px with pHYs 11,811 px/m and the PDF's MediaBox is 841.89 × 595.28 pt within 0.01 307ms
+   → the A4 landscape sheet at 300 dpi measures its real size:
+  the sheet: the A4 landscape sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PNG: the PNG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(3) ] to deeply equal []
+ × ac1-sheet-size.test.ts > AC1 #1372.dbc4668b an A4 landscape page at 300 dpi has its real size in the PNG and the PDF > AC1 #1372.dbc4668b a writer whose MediaBox leaves out the margins, and one that writes no pHYs, each fail naming what is wrong 298ms
+   → with DEEP_1372_PLANT=mediabox_inside_margin a failure names MediaBox:
+  the sheet: the A4 landscape sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PNG: the PNG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+ × ac3-pdf-raster.test.ts > AC3 #1372.d89ac1ef the PDF read back by the pinned reader is the canvas page > AC3 #1372.d89ac1ef the pinned reader's 300 dpi raster of the PDF matches the canvas page within 2 levels on 99.9% of pixels 290ms
+   → the PDF read back by macOS 27.2 (26B8119) CoreGraphics PDF renderer matches the canvas page:
+  the proof page: the proof page is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["label"],"path":"items/label/params/text","actual":"Proof at 300 dpi","what":"shows a number with no source or as-of time; bind it to a reading, or compute it in the document","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."}],"issues_evidence":"b34aa9ca16772eaf3cf448aa826382d7a787ff6a73623140c1bc58916802e8e8","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the canvas page: the canvas page at t = 0 is evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'evaluated' // Object.is equality: expected [ …(3) ] to deeply equal []
+ × ac3-pdf-raster.test.ts > AC3 #1372.d89ac1ef the PDF read back by the pinned reader is the canvas page > AC3 #1372.d89ac1ef a planted writer that writes colors as linear-light values fails the match 284ms
+   → with DEEP_1372_PLANT=pdf_color_linear a failure names within 2 levels:
+  the proof page: the proof page is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["label"],"path":"items/label/params/text","actual":"Proof at 300 dpi","what":"shows a number with no source or as-of time; bind it to a reading, or compute it in the document","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."}],"issues_evidence":"b34aa9ca16772eaf3cf448aa826382d7a787ff6a73623140c1bc58916802e8e8","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the canvas page: the canvas page at t = 0 is evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'evaluated' // Object.is equality: expected false to be true // Object.is equality
+ × ac5-inset-dpi.test.ts > AC5 #1372.6315fe71 a 3D inset below 300 dpi at its printed size fails, naming the item and its dpi > AC5 #1372.6315fe71 the inset that prints 200 px across 0.8 in fails naming inset3d and 250 dpi and writes nothing, and the same inset at 240 px exports, listed at 300 dpi 6775ms
+   → the inset below 300 dpi is refused and the one at 300 dpi is exported:
+  item inset3d: its inset prints at 250 dpi and the export wrote it: {"outcome":"exported","receipt":{"target":"video","size":[500,500],"frame_rate":[60,1],"frames":60,"duration":705600000,"frame_hashes":["472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5
+  item inset3d: the refused export left inset.pdf
+  the page at 300 dpi: the export whose inset prints at 300 dpi: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected [ …(3) ] to deeply equal []
+ ✓ ac5-inset-dpi.test.ts > AC5 #1372.6315fe71 a 3D inset below 300 dpi at its printed size fails, naming the item and its dpi > AC5 #1372.6315fe71 a planted export that does not check an inset's dpi fails, naming the item 6488ms
+ × ac9-lit-item.test.ts > AC9 #1372.9fba930e a lit item in a vector view embeds as an image at dpi, listed in the receipt > AC9 #1372.9fba930e the lit ball beside the unlit cube embeds as an image at 600 dpi in the PDF and the SVG, listed once in each receipt at 600 dpi, and as no path 7473ms
+   → the lit ball embeds as an image at the page dpi:
+  the PDF: the PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the SVG: the SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected [ …(2) ] to deeply equal []
+ × ac9-lit-item.test.ts > AC9 #1372.9fba930e a lit item in a vector view embeds as an image at dpi, listed in the receipt > AC9 #1372.9fba930e a planted export that flattens the lit ball into vectors fails, naming it 5754ms
+   → with DEEP_1372_PLANT=lit_as_vectors a failure names item ball: drawn as:
+  the PDF: the PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the SVG: the SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 18 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-sheet-size.test.ts > AC1 #1372.dbc4668b an A4 landscape page at 300 dpi has its real size in the PNG and the PDF > AC1 #1372.dbc4668b the PNG is 3508 × 2480 px with pHYs 11,811 px/m and the PDF's MediaBox is 841.89 × 595.28 pt within 0.01
+AssertionError: the A4 landscape sheet at 300 dpi measures its real size:
+  the sheet: the A4 landscape sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PNG: the PNG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the sheet: the A4 landscape sheet is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"label\"],\"path\":\"items/label/at/pos\",\"actual\":[\"20mm\",\"50mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"},{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"title\"],\"path\":\"items/title/at/pos\",\"actual\":[\"15mm\",\"12mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"}],\"issues_evidence\":\"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the PNG: the PNG export is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++   "the PDF: the PDF export is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac1-sheet-size.test.ts:45:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/18]⎯
+
+ FAIL  ac1-sheet-size.test.ts > AC1 #1372.dbc4668b an A4 landscape page at 300 dpi has its real size in the PNG and the PDF > AC1 #1372.dbc4668b a writer whose MediaBox leaves out the margins, and one that writes no pHYs, each fail naming what is wrong
+AssertionError: with DEEP_1372_PLANT=mediabox_inside_margin a failure names MediaBox:
+  the sheet: the A4 landscape sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PNG: the PNG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac1-sheet-size.test.ts:49:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/18]⎯
+
+ FAIL  ac10-taste.test.ts > AC10 #1372.bc7f3ac6 an A3 sheet read back from the PDF and a series of three pages, and the one taste call on them > AC10 #1372.bc7f3ac6 the run reads back the A3 sheet and the three series pages from the exported PDFs with the pinned reader, and the call recorded on exactly those pictures says they look right
+AssertionError: the A3 sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:164:75
+    162|   const skipped = raisedBy(reply).filter((n) => n['code'] === 'unknown…
+    163|   expect(skipped.map((n) => shown(n, 300)), `${what}: this build knows…
+    164|   expect(reply['outcome'], `${what} is presented: ${shown(reply, 3000)…
+       |                                                                           ^
+    165| }
+    166|
+ ❯ ac10-taste.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/18]⎯
+
+ FAIL  ac2-physical-size.test.ts > AC2 #1372.36f3bcf6 a 100 mm rule and 9 pt text measure the same in mm at 150 and 300 dpi > AC2 #1372.36f3bcf6 the rule measures 100 mm within 0.1 and the 9 pt label's capitals the body face's cap height, in the PDF and in the PNG at its pHYs, at 150 and at 300 dpi
+AssertionError: the rule and the label measure their real size at both dpi:
+  the sheet at 150 dpi: the sheet at 150 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 150 dpi: the PDF export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 150 dpi: the PNG export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the sheet at 300 dpi: the sheet at 300 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 300 dpi: the PDF export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 300 dpi: the PNG export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the sheet at 150 dpi: the sheet at 150 dpi is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"label\"],\"path\":\"items/label/at/pos\",\"actual\":[\"20mm\",\"50mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"},{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"title\"],\"path\":\"items/title/at/pos\",\"actual\":[\"15mm\",\"12mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"}],\"issues_evidence\":\"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the PDF at 150 dpi: the PDF export at 150 dpi is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++   "the PNG at 150 dpi: the PNG export at 150 dpi is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++   "the sheet at 300 dpi: the sheet at 300 dpi is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"label\"],\"path\":\"items/label/at/pos\",\"actual\":[\"20mm\",\"50mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"},{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"title\"],\"path\":\"items/title/at/pos\",\"actual\":[\"15mm\",\"12mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"}],\"issues_evidence\":\"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the PDF at 300 dpi: the PDF export at 300 dpi is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++   "the PNG at 300 dpi: the PNG export at 300 dpi is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac2-physical-size.test.ts:107:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/18]⎯
+
+ FAIL  ac2-physical-size.test.ts > AC2 #1372.36f3bcf6 a 100 mm rule and 9 pt text measure the same in mm at 150 and 300 dpi > AC2 #1372.36f3bcf6 a planted writer that writes document px as print units fails, naming the item
+AssertionError: with DEEP_1372_PLANT=writer_in_px a failure names item rule: measures:
+  the sheet at 150 dpi: the sheet at 150 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 150 dpi: the PDF export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 150 dpi: the PNG export at 150 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the sheet at 300 dpi: the sheet at 300 dpi is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF at 300 dpi: the PDF export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the PNG at 300 dpi: the PNG export at 300 dpi is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac2-physical-size.test.ts:111:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/18]⎯
+
+ FAIL  ac3-pdf-raster.test.ts > AC3 #1372.d89ac1ef the PDF read back by the pinned reader is the canvas page > AC3 #1372.d89ac1ef the pinned reader's 300 dpi raster of the PDF matches the canvas page within 2 levels on 99.9% of pixels
+AssertionError: the PDF read back by macOS 27.2 (26B8119) CoreGraphics PDF renderer matches the canvas page:
+  the proof page: the proof page is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["label"],"path":"items/label/params/text","actual":"Proof at 300 dpi","what":"shows a number with no source or as-of time; bind it to a reading, or compute it in the document","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."}],"issues_evidence":"b34aa9ca16772eaf3cf448aa826382d7a787ff6a73623140c1bc58916802e8e8","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the canvas page: the canvas page at t = 0 is evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'evaluated' // Object.is equality: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the proof page: the proof page is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"number_unsourced\",\"severity\":\"error\",\"ids\":[\"label\"],\"path\":\"items/label/params/text\",\"actual\":\"Proof at 300 dpi\",\"what\":\"shows a number with no source or as-of time; bind it to a reading, or compute it in the document\",\"fix\":\"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \\\"…{data/<name>}…\\\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words.\"}],\"issues_evidence\":\"b34aa9ca16772eaf3cf448aa826382d7a787ff6a73623140c1bc58916802e8e8\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the PDF: the PDF export is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++   "the canvas page: the canvas page at t = 0 is evaluated: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"issues\":[],\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'evaluated' // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac3-pdf-raster.test.ts:41:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/18]⎯
+
+ FAIL  ac3-pdf-raster.test.ts > AC3 #1372.d89ac1ef the PDF read back by the pinned reader is the canvas page > AC3 #1372.d89ac1ef a planted writer that writes colors as linear-light values fails the match
+AssertionError: with DEEP_1372_PLANT=pdf_color_linear a failure names within 2 levels:
+  the proof page: the proof page is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["label"],"path":"items/label/params/text","actual":"Proof at 300 dpi","what":"shows a number with no source or as-of time; bind it to a reading, or compute it in the document","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."}],"issues_evidence":"b34aa9ca16772eaf3cf448aa826382d7a787ff6a73623140c1bc58916802e8e8","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the canvas page: the canvas page at t = 0 is evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'evaluated' // Object.is equality: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac3-pdf-raster.test.ts:45:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/18]⎯
+
+ FAIL  ac4-paths-and-images.test.ts > AC4 #1372.430a6e71 every label and mark is a path object, and the image objects are the receipt's list > AC4 #1372.430a6e71 in the PDF and the SVG every label and mark of the sheet has path objects, labels are outlines with their halo as the same path stroked at twice its width with round joins beneath, and the image objects equal the receipt's list
+AssertionError: the sheet exports as path objects and listed images:
+  the sheet: the A4 sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the SVG: the SVG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the sheet: the A4 sheet is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"label\"],\"path\":\"items/label/at/pos\",\"actual\":[\"20mm\",\"50mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"},{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[\"title\"],\"path\":\"items/title/at/pos\",\"actual\":[\"15mm\",\"12mm\",0],\"what\":\"not three numbers finite at f32\",\"fix\":\"Give the field a value of its type inside its range.\"}],\"issues_evidence\":\"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the PDF: the PDF export is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++   "the SVG: the SVG export is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac4-paths-and-images.test.ts:69:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/18]⎯
+
+ FAIL  ac4-paths-and-images.test.ts > AC4 #1372.430a6e71 every label and mark is a path object, and the image objects are the receipt's list > AC4 #1372.430a6e71 a planted export that flattens the page into one image fails naming an item, and one whose receipt leaves an image out fails naming it
+AssertionError: with DEEP_1372_PLANT=flattens_page a failure names item title: no path object:
+  the sheet: the A4 sheet is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":["label"],"path":"items/label/at/pos","actual":["20mm","50mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":["title"],"path":"items/title/at/pos","actual":["15mm","12mm",0],"what":"not three numbers finite at f32","fix":"Give the field a value of its type inside its range."}],"issues_evidence":"af8b10cc1fe77d0d3e6ec63c7bee04bbb405fedcfee41e209fa205c74c9c223a","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the PDF: the PDF export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality
+  the SVG: the SVG export is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac4-paths-and-images.test.ts:73:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/18]⎯
+
+ FAIL  ac5-inset-dpi.test.ts > AC5 #1372.6315fe71 a 3D inset below 300 dpi at its printed size fails, naming the item and its dpi > AC5 #1372.6315fe71 the inset that prints 200 px across 0.8 in fails naming inset3d and 250 dpi and writes nothing, and the same inset at 240 px exports, listed at 300 dpi
+AssertionError: the inset below 300 dpi is refused and the one at 300 dpi is exported:
+  item inset3d: its inset prints at 250 dpi and the export wrote it: {"outcome":"exported","receipt":{"target":"video","size":[500,500],"frame_rate":[60,1],"frames":60,"duration":705600000,"frame_hashes":["472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71","472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5
+  item inset3d: the refused export left inset.pdf
+  the page at 300 dpi: the export whose inset prints at 300 dpi: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "item inset3d: its inset prints at 250 dpi and the export wrote it: {\"outcome\":\"exported\",\"receipt\":{\"target\":\"video\",\"size\":[500,500],\"frame_rate\":[60,1],\"frames\":60,\"duration\":705600000,\"frame_hashes\":[\"472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71\",\"472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71\",\"472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71\",\"472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71\",\"472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71\",\"472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5d71\",\"472d97fa7da9b6328e6e9522835057e17ab8b9622c975e08c465ef53941a5",
++   "item inset3d: the refused export left inset.pdf",
++   "the page at 300 dpi: the export whose inset prints at 300 dpi: receipt.pages is an array, got undefined: expected false to be true // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac5-inset-dpi.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/18]⎯
+
+ FAIL  ac6-map-ratio.test.ts > AC6 #1372.7896b684 a bound map_ratio reads 1:n from the page width and geo_km > AC6 #1372.7896b684 a 200 mm wide map of 50 km reads 1:250,000 within 0.5%, its bound text shows it and passes honest numbers, and the same ratio typed in fails honest numbers naming the item
+AssertionError: the bound ratio reads 1:250,000 and passes; the typed one fails:
+  the map with a bound ratio: the map whose ratio is bound to map_ratio is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"Scale 1:{items/map#map_ratio:.0}","what":"its words show a number with no source; show the number through a `{path}` slot","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"items/map#map_ratio","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"addf89a86d9eba2662c8451373bb28e0bda34e353e72e3c7069c3f5cc8e3642f","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the map's ratio is not evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}
+  honest numbers on the bound ratio is INVALID, not PASS: {"id":"req:01JB1372Q00000000000000001","kind":"honest_numbers","issues":[],"machines":"any","determinism":"exact","result":"INVALID"}
+  honest numbers on the typed ratio is INVALID, not FAIL: {"id":"req:01JB1372Q00000000000000002","kind":"honest_numbers","issues":[],"machines":"any","determinism":"exact","result":"INVALID"}
+  no error of the typed ratio's row names item ratio: []: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the map with a bound ratio: the map whose ratio is bound to map_ratio is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"number_unsourced\",\"severity\":\"error\",\"ids\":[\"ratio\"],\"path\":\"items/ratio/params/template\",\"actual\":\"Scale 1:{items/map#map_ratio:.0}\",\"what\":\"its words show a number with no source; show the number through a `{path}` slot\",\"fix\":\"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \\\"…{data/<name>}…\\\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"ratio\"],\"path\":\"items/ratio/params/template\",\"actual\":\"items/map#map_ratio\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}],\"issues_evidence\":\"addf89a86d9eba2662c8451373bb28e0bda34e353e72e3c7069c3f5cc8e3642f\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the map's ratio is not evaluated: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"issues\":[],\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}",
++   "honest numbers on the bound ratio is INVALID, not PASS: {\"id\":\"req:01JB1372Q00000000000000001\",\"kind\":\"honest_numbers\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"INVALID\"}",
++   "honest numbers on the typed ratio is INVALID, not FAIL: {\"id\":\"req:01JB1372Q00000000000000002\",\"kind\":\"honest_numbers\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"INVALID\"}",
++   "no error of the typed ratio's row names item ratio: []",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac6-map-ratio.test.ts:51:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/18]⎯
+
+ FAIL  ac6-map-ratio.test.ts > AC6 #1372.7896b684 a bound map_ratio reads 1:n from the page width and geo_km > AC6 #1372.7896b684 a planted ratio that reads the map's width as screen px fails, naming map_ratio
+AssertionError: with DEEP_1372_PLANT=ratio_from_px a failure names map_ratio reads:
+  the map with a bound ratio: the map whose ratio is bound to map_ratio is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"number_unsourced","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"Scale 1:{items/map#map_ratio:.0}","what":"its words show a number with no source; show the number through a `{path}` slot","fix":"Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["ratio"],"path":"items/ratio/params/template","actual":"items/map#map_ratio","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"addf89a86d9eba2662c8451373bb28e0bda34e353e72e3c7069c3f5cc8e3642f","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the map's ratio is not evaluated: {"outcome":"refused","code":"no_revision","issues":[],"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}
+  honest numbers on the bound ratio is INVALID, not PASS: {"id":"req:01JB1372Q00000000000000001","kind":"honest_numbers","issues":[],"machines":"any","determinism":"exact","result":"INVALID"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac6-map-ratio.test.ts:55:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/18]⎯
+
+ FAIL  ac7-series.test.ts > AC7 #1372.c0599422 a series of pages whose receipts show what depends on what > AC7 #1372.c0599422 on a 3-page series re-export changes no byte, a changed break changes every map and legend key, a changed extent on page 2 changes its map, scale and locator keys while pages 1 and 3 stay byte identical, and a failure on page 3 leaves pages 1 and 2 and writes no page 3
+AssertionError: the series follows its inputs:
+  the atlas 1: the atlas sheet 01JB1372D00000000000000001 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 2: the atlas sheet 01JB1372D00000000000000002 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 3: the atlas sheet 01JB1372D00000000000000003 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 4: the atlas sheet 01JB1372D00000000000000004 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the series: the three-page series is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the atlas 1: the atlas sheet 01JB1372D00000000000000001 is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/name\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/year\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/edition\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}],\"issues_evidence\":\"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the atlas 2: the atlas sheet 01JB1372D00000000000000002 is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/name\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/year\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/edition\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}],\"issues_evidence\":\"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the atlas 3: the atlas sheet 01JB1372D00000000000000003 is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/name\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/year\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/edition\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}],\"issues_evidence\":\"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the atlas 4: the atlas sheet 01JB1372D00000000000000004 is presented: {\"rev\":1,\"expansions\":[],\"issues\":[{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/name\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/year\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"},{\"check\":\"document.validate\",\"code\":\"ref_unresolved\",\"severity\":\"error\",\"ids\":[\"caption\"],\"path\":\"items/caption/params/template\",\"actual\":\"assets/sheets/source/edition\",\"what\":\"the slot's path names no data constant this build shows\",\"fix\":\"Name an ID the document holds, or remove the reference.\"}],\"issues_evidence\":\"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7\",\"snapshots\":[],\"outcome\":\"refused\",\"backends\":{\"fonts\":{\"name\":\"fonts.bundled\",\"version\":\"1.1.0\"},\"cpu\":{\"name\":\"aarch64\",\"version\":\"1.0.0\"}},\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'presented' // Object.is equality",
++   "the series: the three-page series is exported: {\"outcome\":\"refused\",\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98\"}: expected 'refused' to be 'exported' // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac7-series.test.ts:87:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/18]⎯
+
+ FAIL  ac7-series.test.ts > AC7 #1372.c0599422 a series of pages whose receipts show what depends on what > AC7 #1372.c0599422 a planted series whose map and legend keys leave the breaks out, and one that writes pages as it goes, each fail
+AssertionError: with DEEP_1372_PLANT=key_without_breaks a failure names when a break changes:
+  the atlas 1: the atlas sheet 01JB1372D00000000000000001 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 2: the atlas sheet 01JB1372D00000000000000002 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 3: the atlas sheet 01JB1372D00000000000000003 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the atlas 4: the atlas sheet 01JB1372D00000000000000004 is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/name","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/year","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."},{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":["caption"],"path":"items/caption/params/template","actual":"assets/sheets/source/edition","what":"the slot's path names no data constant this build shows","fix":"Name an ID the document holds, or remove the reference."}],"issues_evidence":"e7bbd01c3de645bb33023544bf747f64736dc7ff5b6cf8310e79e1fcf958f0f7","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'presented' // Object.is equality
+  the series: the three-page series is exported: {"outcome":"refused","code":"no_revision","core":"core@0.0.0","set_digest":"84732cf564c12ba27116d63e5af89cf7ed79c9271a71cece71231b08237a6a98"}: expected 'refused' to be 'exported' // Object.is equality: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac7-series.test.ts:91:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/18]⎯
+
+ FAIL  ac8-cube-and-plates.test.ts > AC8 #1372.cdc1099e a 3D view of unlit items exports as depth-sorted paths split where faces cross > AC8 #1372.cdc1099e a 1 m cube seen from a corner exports as 3 closed paths at the projected vertices within 0.01 mm with no back face, and two interpenetrating plates' SVG matches the render-back's coverage at 600 dpi within 1% of pixels
+AssertionError: the cube and the plates export as the view shows them:
+  the cube in SVG: the cube's SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the cube in PDF: the cube's PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the plates: the plates' SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the cube in SVG: the cube's SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality",
++   "the cube in PDF: the cube's PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality",
++   "the plates: the plates' SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac8-cube-and-plates.test.ts:81:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/18]⎯
+
+ FAIL  ac8-cube-and-plates.test.ts > AC8 #1372.cdc1099e a 3D view of unlit items exports as depth-sorted paths split where faces cross > AC8 #1372.cdc1099e a planted export that draws back faces, and one that sorts crossing plates whole without splitting them, each fail
+AssertionError: with DEEP_1372_PLANT=draws_back_faces a failure names paths in the SVG, not 3:
+  the cube in SVG: the cube's SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the cube in PDF: the cube's PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the plates: the plates' SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac8-cube-and-plates.test.ts:85:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+ FAIL  ac9-lit-item.test.ts > AC9 #1372.9fba930e a lit item in a vector view embeds as an image at dpi, listed in the receipt > AC9 #1372.9fba930e the lit ball beside the unlit cube embeds as an image at 600 dpi in the PDF and the SVG, listed once in each receipt at 600 dpi, and as no path
+AssertionError: the lit ball embeds as an image at the page dpi:
+  the PDF: the PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the SVG: the SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the PDF: the PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality",
++   "the SVG: the SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality",
++ ]
+
+ ❯ none helpers.ts:54:85
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}:\n  ${failures.slice(0, 20).map(redact).jo…
+       |                                                                                     ^
+     55| }
+     56| export function attempt<T>(failures: string[], what: string, fn: () =>…
+ ❯ ac9-lit-item.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+ FAIL  ac9-lit-item.test.ts > AC9 #1372.9fba930e a lit item in a vector view embeds as an image at dpi, listed in the receipt > AC9 #1372.9fba930e a planted export that flattens the lit ball into vectors fails, naming it
+AssertionError: with DEEP_1372_PLANT=lit_as_vectors a failure names item ball: drawn as:
+  the PDF: the PDF export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality
+  the SVG: the SVG export: receipt.pages is an array, got undefined: expected false to be true // Object.is equality: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantedFails helpers.ts:61:162
+     59| export function plantedFails(failures: readonly string[], naming: stri…
+     60|   expect(failures.length, `with ${PLANT_ENV}=${plant} the judge finds …
+     61|   expect(failures.some((f) => f.includes(naming)), `with ${PLANT_ENV}=…
+       |                                                                                                                                                                  ^
+     62| }
+     63| export function inconclusive(reason: string): never {
+ ❯ ac9-lit-item.test.ts:42:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+
+
+ Test Files  10 failed (10)
+      Tests  18 failed | 1 passed (19)
+   Start at  17:47:19
+   Duration  54.92s (tests 99%)
+
+exit 1

@@ -1,0 +1,17 @@
+# NOT RUN to an assertion on the base ee0024e7c9 (origin/main, 2026-12-20). This file is no base failure: no test here has
+# yet been seen to fail at its own assertion.
+#
+#   NO_COLOR=1 node scripts/throttle.mjs test --wait <min> -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5167 --no-file-parallelism --testTimeout=600000
+#
+# 1. --wait 60: no test grant came in 60 minutes, so nothing ran ("INCONCLUSIVE no grant").
+# 2. --wait 240: granted after about 104 minutes, at a 1-minute load of 54 on 18 cores. exit 1: 4 files, 5 tests, 5
+#    failed, in 1.53 s, all in setup and before any world opened: target/ had been swept from this checkout while the
+#    request waited, so openRun's guard stopped each test.
+#
+#    AC1, AC3 entry.test.ts, AC2 no-check.test.ts, AC4 corrected.test.ts, AC5 budget.test.ts, each:
+#      Error: BLOCKED: deep-evidence (cargo build -p deep-evidence) is not built under <repo>/target, so the hub would
+#      withhold prompt text
+#
+# The files changed after run 2 (no-check.test.ts's precondition, helpers.ts's guards, budget.test.ts's entries) and have
+# only been typechecked. The run wasn't asked for a third time: the grant queue was hours long and this job was told not
+# to wait for it longer. Still owed: build as the README says, run once on the base, and record each test's assertion.

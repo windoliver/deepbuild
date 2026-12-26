@@ -27,6 +27,7 @@ impl Groups {
         layer: &Layer<'_>,
     ) -> Result<(wgpu::Texture, Vec<BlendInputs>, Vec<Value>), Value> {
         self.free.append(&mut self.taken);
+        self.free.retain(|t| t.size() == whole(layer.size));
         self.ran.clear();
         // A frame isolates at most 32 groups (Frame and group).
         let drawn = layer
@@ -54,35 +55,48 @@ impl Groups {
             }
         }
         let mut stack: Option<wgpu::Texture> = None;
+        let mut sheet: Option<wgpu::Texture> = None;
         let mut inputs = Vec::new();
         let mut costs = Vec::new();
         if let (true, Some(page)) = (layer.ground, layer.page) {
             let linear = layer.base.is_some();
-            if let Some(t) = self
+            sheet = self
                 .passes_on(device)
-                .ground(device, page, layer.size, linear)
-            {
+                .ground(device, page, layer.size, linear);
+            if let Some(t) = &sheet {
                 deep_gpu::spans::done_with(&t.counted_view(&Default::default()));
-                stack = Some(self.copied(device, &t, layer.size));
             }
         }
         for marks in layer.layers {
             let (done, kept, cost) = self.one(device, vello, layer, marks)?;
             inputs.extend(kept);
             costs.extend(cost);
-            stack = Some(match stack {
-                Some(under) => {
-                    let view = done.counted_view(&Default::default());
-                    self.composite(device, &under, Mix::over(&view, layer.size), layer.size);
+            let view = done.counted_view(&Default::default());
+            let over = Mix::over(&view, layer.size);
+            stack = Some(match (stack, sheet.take()) {
+                (Some(under), _) => {
+                    self.composite(device, &under, over, layer.size);
                     self.give(&done);
                     under
                 }
-                None => done,
+                (None, Some(sheet)) => {
+                    let laid = self.take_as(device, layer.size, ACC, false);
+                    let under = &sheet.counted_view(&Default::default());
+                    let over = Mix {
+                        under: Some(under),
+                        ..over
+                    };
+                    self.composite(device, &laid, over, layer.size);
+                    self.give(&done);
+                    laid
+                }
+                (None, None) => done,
             });
         }
-        let stack = match stack {
-            Some(stack) => stack,
-            None => self.take(device, layer.size, ACC),
+        let stack = match (stack, sheet) {
+            (Some(stack), _) => stack,
+            (None, Some(sheet)) => self.copied(device, &sheet, layer.size),
+            (None, None) => self.take(device, layer.size, ACC),
         };
         // #2742: whatever the frame's timing spans hold open ends once the layer is composed.
         deep_gpu::spans::done_with(&stack.counted_view(&Default::default()));
@@ -96,7 +110,7 @@ impl Groups {
         t: &wgpu::Texture,
         size: [u32; 2],
     ) -> wgpu::Texture {
-        let copy = self.take(device, size, ACC);
+        let copy = self.take_as(device, size, ACC, false);
         let mut encoder = device.device.create_command_encoder(&Default::default());
         encoder.copy_texture_to_texture(t.as_image_copy(), copy.as_image_copy(), whole(size));
         device.queue.submit([encoder.finish()]);
@@ -151,7 +165,7 @@ impl Groups {
         marks: &[Arc<Drawn>],
     ) -> Result<(wgpu::Texture, Vec<BlendInputs>, Vec<Value>), Value> {
         let linear = layer.base.is_some();
-        let done = self.take(device, layer.size, ACC);
+        let mut done = self.take(device, layer.size, ACC);
         if let Some(base) = layer.base {
             self.laid(device, base, &done, layer.size, true);
         }
@@ -194,11 +208,12 @@ impl Groups {
             self.guarded(&run, guard, &written, &done);
         }
         if let Some(page) = layer.page.filter(|p| p.relief.is_some()) {
-            let before = self.copied(device, &done, layer.size);
-            let view = before.counted_view(&Default::default());
-            self.passes_on(device).relief(device, page, &view, &done);
-            deep_gpu::spans::done_with(&done.counted_view(&Default::default()));
-            self.give(&before);
+            let shaded = self.take_as(device, layer.size, ACC, false);
+            let view = done.counted_view(&Default::default());
+            self.passes_on(device).relief(device, page, &view, &shaded);
+            deep_gpu::spans::done_with(&shaded.counted_view(&Default::default()));
+            self.give(&done);
+            done = shaded;
         }
         Ok((done, run.inputs.unwrap_or_default(), run.costs))
     }
@@ -216,13 +231,13 @@ impl Groups {
         }
         let d = &x.device.device;
         let view = done.counted_view(&Default::default());
-        let encoded = self.take(x.device, x.size, ACC);
+        let encoded = self.take_as(x.device, x.size, ACC, false);
         let encoded_view = encoded.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.resolve_as(d, &mut encoder, &view, &encoded_view, ACC, x.space, true);
         x.device.queue.submit([encoder.finish()]);
         deep_gpu::spans::done_with(&encoded_view);
-        let moved = self.take(x.device, x.size, ACC);
+        let moved = self.take_as(x.device, x.size, ACC, false);
         let moved_view = moved.counted_view(&Default::default());
         self.stage
             .get_or_insert_with(|| Stage::new(x.device))
@@ -230,11 +245,10 @@ impl Groups {
         deep_gpu::spans::done_with(&moved_view);
         for rect in written {
             let mix = Mix {
-                mode: REPLACE,
                 decode: x.space == Space::Linear,
                 straight: true,
                 rect: *rect,
-                ..Mix::over(&moved_view, x.size)
+                ..Mix::replacing(&moved_view, x.size)
             };
             self.composite(x.device, done, mix, x.size);
         }
@@ -261,9 +275,8 @@ impl Groups {
         let view = into.counted_view(&Default::default());
         let (passed, grow) = self.passes(x, item, e, bounds, &view)?;
         let mix = Mix {
-            mode: REPLACE,
             rect: x.group_covers(bounds, grow),
-            ..Mix::over(&passed, x.size)
+            ..Mix::replacing(&passed, x.size)
         };
         self.composite(x.device, into, mix, x.size);
         Ok(())

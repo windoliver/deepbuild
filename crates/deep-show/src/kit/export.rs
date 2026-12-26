@@ -49,6 +49,12 @@ fn fixture(ghost: bool) -> Value {
     })
 }
 
+fn on_a_page(mut film: Value) -> Value {
+    film["items"]["sheet"] = json!({"id": "sheet", "kind": "frame@1", "layer": "kit", "name": "sheet", "order": "a5",
+        "params": {"box": [0, 0, 64, 36], "page": {"size": [16, 9], "dpi": 72}}});
+    film
+}
+
 /// The session state the kit sets: `sel` selected, and the cutaway's view input cutting
 /// through the scene.
 fn session() -> Value {
@@ -128,9 +134,15 @@ impl Hub<'_> {
             "png" => "png_seq",
             other => other,
         };
+        let printed = target == "page";
+        let fixture = |ghost: bool| match printed {
+            true => on_a_page(fixture(ghost)),
+            false => fixture(ghost),
+        };
         let job = |out: &Path| Job {
             doc: KIT_DOC.into(),
             codec: codec.into(),
+            print: printed.then(|| json!({"format": "pdf"})),
             out: out.to_string_lossy().into_owned(),
             ..Default::default()
         };

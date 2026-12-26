@@ -1,10 +1,24 @@
 use super::{fitted, held, lacks};
-use deep_gpu::counted::Reading;
+#[cfg(target_os = "macos")]
+use crate::show::{CanvasPanel, Presented};
+#[cfg(target_os = "macos")]
+use deep_canvas::scope::{Planted, Scope};
+use deep_gpu::counted::{Reading, Wgpu};
 use deep_gpu::device::{Backend, Gpu};
-use deep_shell::ui::{bounds, point, px, size, Hsla, Offscreen, Paint, Primitive};
+use deep_shell::ui::prelude::*;
+use deep_shell::ui::{
+    bounds, canvas, point, px, size, App, Bounds, Context, Dispatcher, Hsla, Offscreen, Paint,
+    Pixels, Primitive, Window, WindowBounds, WindowId, WindowOptions,
+};
 use deep_shell::Band;
+#[cfg(target_os = "macos")]
+use serde_json::Map;
 use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
+
+static ONE_PANEL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn scene(more: Value) -> Value {
     let mut doc = json!({"requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
@@ -58,6 +72,49 @@ fn a_document_naming_no_look_draws_in_the_session_look_it_is_handed() {
         roles,
         "with no session look the frame keeps the clean look's roles"
     );
+}
+
+#[test]
+fn a_shot_draws_in_the_look_it_names_from_its_cut_on() {
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let sha = "c".repeat(64);
+    let read = |of: &str| (of == sha).then(|| chalk.to_string().into_bytes());
+    let doc = json!({"size": [320, 240], "camera": "cam",
+    "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+    "assets": {"night": {"sha256": sha}},
+    "transport": {"span": "2s"},
+    "shots": {
+        "one": {"start": "0s", "end": "1s", "camera": "cam"},
+        "two": {"start": "1s", "end": "2s", "camera": "cam", "look": "night"},
+    },
+    "transitions": {"meet": {"from": "one", "to": "two", "kind": "cross_fade", "span": "0.5s"}},
+    "items": {
+        "cam": {"kind": "camera@1", "params": {"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40}},
+        "box": {"kind": "mark.box@1", "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "accent"}}}},
+    }});
+    let held = super::load(doc.clone(), None, &read).unwrap_or_else(|why| panic!("{why:?}"));
+    let roles = |t: i64| {
+        let (mut labels, mut stored) = (super::Labels::new(), super::maps::Stored(&read));
+        let none = super::Offsets::default();
+        let drawn = super::evaluated(&held, t, [320, 240], &none, &mut labels, &read, &mut stored);
+        drawn.unwrap_or_else(|why| panic!("{why:?}")).0.look.roles
+    };
+    let second = super::FLICKS as i64;
+    assert_eq!(
+        roles(second - 1),
+        held.look.look.roles,
+        "the document's own"
+    );
+    let night = roles(second);
+    assert_eq!(
+        night,
+        super::session_look(&chalk).expect("it resolves").light
+    );
+    assert_ne!(night, held.look.look.roles);
+    let missing = super::load(doc, None, &|_| None)
+        .err()
+        .expect("no such look");
+    assert_eq!(missing.recorded, "asset_missing: shots/two/look");
 }
 
 #[test]
@@ -156,12 +213,23 @@ fn lesson(dir: &std::path::Path, more: Value) -> super::SceneView {
         }
     }
     let sha = "b".repeat(64);
-    let kept = dir.join(&sha[..2]);
-    std::fs::create_dir_all(&kept).expect("a folder");
-    std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+    keep(dir, &sha, &doc);
     let mut view = super::SceneView::new(dir.to_path_buf());
     view.show(&sha, None);
     view
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn keep(dir: &std::path::Path, sha: &str, what: &Value) {
+    let kept = dir.join(&sha[..2]);
+    std::fs::create_dir_all(&kept).expect("a folder");
+    std::fs::write(kept.join(&sha[2..]), what.to_string()).expect("it is kept");
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn a_title() -> Value {
+    json!({"id": "title", "kind": "text@1", "layer": "main", "name": "title", "order": "a1",
+        "params": {"text": "Energy", "at": [10, 10], "size": 28, "font": "body", "paint": {"fill": {"role": "ink"}}}})
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -175,13 +243,19 @@ fn ask(view: &super::SceneView, t: i64) {
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
-fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
+fn soon(done: impl Fn() -> bool) -> bool {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while super::lock(&view.told).answered < answered && std::time::Instant::now() < until {
+    while !done() && std::time::Instant::now() < until {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    done()
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
+    soon(|| super::lock(&view.told).answered >= answered);
     let told = super::lock(&view.told);
-    (told.items.as_ref()).and_then(|i| i.as_bytes(0).map(<[u8]>::to_vec))
+    (told.items.as_ref()).and_then(|i| i.image.as_bytes(0).map(<[u8]>::to_vec))
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -192,26 +266,22 @@ fn a_session_look_the_store_lacks_is_the_views_reason_and_no_clean_frame() {
     view.show(&"b".repeat(64), Some(&"d".repeat(64)));
     ask(&view, 0);
     let _ = items_after(&view, 1);
-    let reason = view.reason().map(|r| r.recorded);
+    let reason = view.reason().expect("the view gives its reason");
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(reason.as_deref(), Some("asset_missing: the session's look"));
+    assert_eq!(reason.recorded, "asset_missing: the session's look");
+    assert_eq!(reason.shown, "Can't find the session's look");
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
 #[test]
 fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_look() {
     let dir = std::env::temp_dir().join(format!("deep-app-5868-{}", std::process::id()));
-    let title = json!({"items": {"title": {"id": "title", "kind": "text@1", "layer": "main", "name": "title",
-        "order": "a1", "params": {"text": "Energy", "at": [10, 10], "size": 28, "font": "body",
-            "paint": {"fill": {"role": "ink"}}}}}});
-    let mut view = lesson(&dir, title);
+    let mut view = lesson(&dir, json!({"items": {"title": a_title()}}));
     ask(&view, 0);
     let clean = items_after(&view, 1).unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()));
     let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
     let look = "c".repeat(64);
-    let kept = dir.join(&look[..2]);
-    std::fs::create_dir_all(&kept).expect("a folder");
-    std::fs::write(kept.join(&look[2..]), chalk.to_string()).expect("the look is kept");
+    keep(&dir, &look, &chalk);
     let scene = "b".repeat(64);
     view.show(&scene, Some(&look));
     ask(&view, 0);
@@ -229,6 +299,34 @@ fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_l
     assert_eq!(
         again, first,
         "the view draws what a new view in the session look draws"
+    );
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn a_scene_shown_again_with_a_new_look_of_its_own_draws_its_2d_items_in_that_look() {
+    let dir = std::env::temp_dir().join(format!("deep-app-6313-{}", std::process::id()));
+    let titled = |look: &str, sha: String| {
+        let def = deep_canvas_marks::look::shipped(look).expect("the look ships");
+        keep(&dir, &sha, &def);
+        let own = json!({"items": {"title": a_title()}, "look": {"asset": "own@1"}, "assets": {"own": {"sha256": sha}}});
+        lesson(&dir, own)
+    };
+    let items = |view: &super::SceneView, answered: u64| {
+        ask(view, 0);
+        let drawn = items_after(view, answered);
+        drawn.unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()))
+    };
+    let mut view = titled("clean", "c".repeat(64));
+    let clean = items(&view, 1);
+    let chalk = items(&titled("chalk", "d".repeat(64)), 1);
+    view.show(&"b".repeat(64), None);
+    let again = items(&view, 2);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(clean != chalk, "the two looks draw the title alike");
+    assert!(
+        again == chalk,
+        "the title keeps the look the scene had first"
     );
 }
 
@@ -282,6 +380,151 @@ fn a_3d_layers_2d_items_draw_at_the_views_t() {
         end.chunks(4).any(|p| p[3] > 0),
         "the title doesn't show at 2 s"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn sliding(dir: &std::path::Path, more: Value) -> super::SceneView {
+    let mut doc = json!({"transport": {"span": "1s"},
+        "clips": {"slide": {"slots": {"target": {"type": "mark.box@1", "required": true}}, "span": "1s",
+            "channels": {"x": {"target": "slot:target/at/pos/0", "type": "f32",
+                "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "1s", "value": 2, "interp": "linear"}}}}}},
+        "placements": {"p": {"clip": "slide", "slots": {"target": "card"}, "start": "0s"}}});
+    for (field, value) in more.as_object().into_iter().flatten() {
+        doc[field] = value.clone();
+    }
+    lesson(dir, doc)
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn pixels(view: &super::SceneView, frame: u64, t: i64) -> Vec<u8> {
+    ask(view, t);
+    let bytes = view.read(frame).map(|(bytes, _)| bytes);
+    bytes.unwrap_or_else(|| panic!("no frame at {t}: {:?}", view.reason()))
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn past_the_transports_end_the_view_holds_its_last_flicks_frame_and_is_due_no_more() {
+    const S: i64 = 705_600_000;
+    let jumps = json!({"markers": {
+        "skip": {"kind": "section", "name": "Skip", "t": "0.25s", "goto": "on"},
+        "on": {"kind": "section", "name": "On", "t": "0.5s"}}});
+    for (case, more, end) in [("plays", json!({}), S), ("jumps", jumps, 3 * S / 4)] {
+        let dir = std::env::temp_dir().join(format!("deep-app-6136-{case}-{}", std::process::id()));
+        let view = sliding(&dir, more);
+        let start = pixels(&view, 1, 0);
+        let last = pixels(&view, 2, end - 1);
+        assert!(start != last, "{case}: the card doesn't move");
+        let past = pixels(&view, 3, end + S / 100);
+        assert!(past == last, "{case}: the card leaves its last place");
+        let told = super::lock(&view.told).clone();
+        assert_eq!((told.t, told.valid_until), (Some(end - 1), None), "{case}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn a_quiet_view_gives_its_targets_memory_back_and_draws_the_same_frame_again() {
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": "a0", "params": params});
+    let shadowed = json!({"items": {
+        "sun": item("sun", "light.sun@1", json!({"illuminance": 3, "shadow": true})),
+        "above": item("above", "camera@1", json!({"position": [0.01, 12, 0], "target": [0, 0, 0], "fov": 40})),
+        "from-above": item("from-above", "overlay.view@1", json!({"camera": "above", "size": [0.25, 0.25]})),
+    }, "transport": {"span": "9s"},
+        "channels": {"narrow": {"type": "f32", "target": "items/card/params/size/0", "keys": {
+            "a": {"t": "0s", "value": 2, "interp": "hold"}, "b": {"t": "2s", "value": 1, "interp": "hold"}}}}});
+    let effects = json!({"modules": {"scene3d": "^1", "effects": "^1"}});
+    let mut operated = json!({"items": {}, "requires": effects});
+    with_operators(&mut operated);
+    let ink = "c".repeat(64);
+    let pressed = json!({"target": {"collection": "card", "output": "pressure", "resolution": "full", "mips": false}});
+    let rubbed = json!({"origin": "composed", "about": "The card's pressure.",
+        "inputs": {"press": {"type": "texture", "from": {"texture": pressed}}},
+        "steps": {"uv": {"op": "screen_uv@1"},
+            "out": {"op": "sample@1", "args": {"tex": "press", "uv": "uv", "lod": 0}}},
+        "outputs": {"color": "out", "blend": "replace"}, "chain": "effects", "order": "a0",
+        "resolution": "full", "cost": {"ns_per_px": 1}, "fallback": "look"});
+    let inked = json!({"look": {"asset": "ink"}, "assets": {"ink": {"sha256": ink}}, "requires": effects,
+        "collections": {"card": {"members": ["card"]}},
+        "items": {"rubbed": item("rubbed", "gpu.pass@1", rubbed)}});
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let room = [2880, 2160];
+    for (case, more, rate, next_change_s) in [
+        ("shadow", shadowed, 0.5, 4),
+        ("operators", operated, 1.0, 0),
+        ("look", inked, 1.0, 0),
+    ] {
+        let dir =
+            std::env::temp_dir().join(format!("deep-app-quiet-{case}-{}", std::process::id()));
+        let kept = dir.join(&ink[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&ink[2..]), chalk.to_string()).expect("the look is kept");
+        let mut view = lesson(&dir, more);
+        view.steer(super::Session {
+            rate: Some(rate),
+            ..Default::default()
+        });
+        let drawn = |frame: u64, room: [u32; 2]| {
+            let ask = super::Ask::Frame {
+                t: 0,
+                room,
+                offsets: Default::default(),
+            };
+            view.asks.send(ask).expect("the render thread runs");
+            let bytes = view.read(frame).map(|(bytes, _)| bytes);
+            bytes.unwrap_or_else(|| panic!("{case}: no frame {frame}: {:?}", view.reason()))
+        };
+        drawn(1, [160, 120]);
+        drawn(2, room);
+        drawn(3, room);
+        let asked = std::time::Instant::now();
+        let resized = drawn(4, room);
+        let ui = super::lock(&view.told)
+            .ui
+            .clone()
+            .expect("the view's slots");
+        let shown = ui.latch().map(|(_, frame)| frame);
+        assert_eq!(shown, Some(4), "{case}: the last frame is on screen");
+        let gpu = super::GPU
+            .get()
+            .cloned()
+            .expect("a view opened it")
+            .expect("a GPU");
+        let held =
+            || deep_gpu::memory::allocated(&gpu.device()).expect("Metal reports what it holds");
+        let screen = u64::from(room[0] * room[1]) * 4;
+        let screen_and_atlases = screen + (28 << 20);
+        assert!(
+            soon(|| held() < screen_and_atlases),
+            "{case}: a quiet view keeps {} bytes",
+            held()
+        );
+        let rested = asked.elapsed();
+        let change = std::time::Duration::from_secs(next_change_s);
+        assert!(
+            rested >= change + super::QUIET,
+            "{case}: at rest after {rested:?}, with a change due at {change:?}"
+        );
+        assert!(
+            drawn(5, room) == resized,
+            "{case}: other pixels after a rest"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn a_looping_piece_plays_on_past_its_span() {
+    const S: i64 = 705_600_000;
+    let dir = std::env::temp_dir().join(format!("deep-app-6136-loops-{}", std::process::id()));
+    let view = sliding(&dir, json!({"transport": {"span": "1s", "loop": "wrap"}}));
+    let first = pixels(&view, 1, S / 2);
+    let fourth = pixels(&view, 2, 3 * S + S / 2);
+    assert!(first == fourth, "the fourth pass draws another frame");
+    assert!(super::lock(&view.told).valid_until.is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -537,6 +780,46 @@ fn a_document_with_a_staged_shot_loads_and_draws_its_2d_items() {
 }
 
 #[test]
+fn views_on_one_thread_compile_each_document_once() {
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "layer": "main", "order": "a0", "params": params});
+    let [left, right] = ["Left", "Right"].map(|title| {
+        let doc = json!({"title": title, "size": [320, 240], "camera": "cam",
+        "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": item("cam", "camera@1", json!({"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40})),
+            "box": item("box", "mark.box@1", json!({"size": [1, 1, 1], "paint": {"fill": {"role": "accent"}}})),
+        }});
+        super::load(doc, None, &|_| None).unwrap_or_else(|why| panic!("{why:?}"))
+    });
+    let draw = |view: &super::Held| {
+        let (none, mut labels) = (super::Offsets::default(), super::Labels::new());
+        let mut maps = super::maps::Stored(&|_| None);
+        super::evaluated(
+            view,
+            0,
+            [320, 240],
+            &none,
+            &mut labels,
+            &|_| None,
+            &mut maps,
+        )
+        .unwrap_or_else(|why| panic!("{why:?}"));
+    };
+    let program = || {
+        let size = Some([320, 240]);
+        deep_canvas_scene3d::scene::program_any(&right.doc, size).expect("the document compiles")
+    };
+    draw(&left);
+    draw(&right);
+    let last = program();
+    draw(&left);
+    assert!(
+        Arc::ptr_eq(&last, &program()),
+        "the left view compiled its document again over the right one's program"
+    );
+}
+
+#[test]
 fn a_title_draws_beside_a_globe_whose_cities_the_3d_frame_draws() {
     let zero = json!({"dtype": "f64", "len": 1, "data": "AAAAAAAAAAA="});
     let at = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
@@ -592,6 +875,58 @@ fn a_fill_the_look_does_not_name_is_refused_at_the_items_fill() {
 }
 
 #[test]
+fn a_2d_stroke_over_a_3d_scene_is_drawn_by_the_looks_hand_and_boils() {
+    let notebook = include_bytes!("../../../deep-canvas-marks/looks/notebook_pencil.json");
+    let notebook: Value = serde_json::from_slice(notebook).expect("the shipped look parses");
+    let mut exact = notebook.clone();
+    exact["lines"]["line"]["kind"] = json!("exact");
+    let time = exact["time"].as_object_mut().expect("the look's time");
+    time.remove("boil").expect("the shipped look boils");
+    let sha = "c".repeat(64);
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "layer": "main", "order": "a0", "params": params});
+    let doc = json!({"size": [320, 180], "camera": "cam", "seed": 2439,
+    "look": {"asset": "notebook_pencil@1"},
+    "assets": {"notebook_pencil": {"sha256": sha, "license": "Apache-2.0"}},
+    "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+    "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+    "items": {
+        "cam": item("cam", "camera@1", json!({"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40})),
+        "rule": item("rule", "path@1", json!({"d": "M 20 90 L 300 90", "paint": {"stroke": {"role": "ink", "width": 6}}})),
+    }});
+    let drawn = |look: &Value, eighths: i64| {
+        let held = super::load(doc.clone(), None, &|s| {
+            (s == sha).then(|| look.to_string().into_bytes())
+        });
+        let held = held.unwrap_or_else(|why| panic!("{why:?}"));
+        let t = eighths * 705_600_000 / 8;
+        let image = super::Painter::default().items(&held, t, [320, 180], &std::env::temp_dir());
+        let image = image.unwrap_or_else(|why| panic!("{why:?}"));
+        image
+            .expect("a picture of the stroke")
+            .as_bytes(0)
+            .expect("its pixels")
+            .to_vec()
+    };
+    let first = drawn(&notebook, 0);
+    assert!(
+        first != drawn(&exact, 0),
+        "the pencil stroke is drawn exact"
+    );
+    assert!(
+        first != drawn(&notebook, 1),
+        "the next drawing is the first again"
+    );
+    assert!(
+        first == drawn(&notebook, 3),
+        "a cycle of three doesn't repeat"
+    );
+    assert!(
+        drawn(&exact, 0) == drawn(&exact, 1),
+        "an exact stroke moves"
+    );
+}
+
+#[test]
 fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() {
     use image::ImageEncoder;
     let dir = std::env::temp_dir().join(format!("deep-5328-app-{}", std::process::id()));
@@ -622,6 +957,7 @@ fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() 
         "requires": {"modules": {"scene3d": "^1"}}});
     let sha = "e".repeat(64);
     keep(&sha, doc.to_string().as_bytes());
+    let _alone = super::lock(&ONE_PANEL);
     let _panel = crate::show::CanvasPanel::new(dir.clone());
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut view = super::SceneView::on(dir.clone(), Some(gpu));
@@ -717,6 +1053,7 @@ fn the_view_declares_a_documents_operators_first_and_after_a_revision() {
         "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}});
     let mut operated = plain.clone();
     with_operators(&mut operated);
+    let _alone = super::lock(&ONE_PANEL);
     let _panel = crate::show::CanvasPanel::new(dir.clone());
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut first = super::SceneView::on(dir.clone(), Some(gpu.clone()));
@@ -860,4 +1197,258 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
         "every frame after the first makes 0 textures and 0 samplers"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+type Painting = dyn Fn(Bounds<Pixels>, &mut Window, &mut App);
+
+struct Painted(Rc<Painting>);
+
+impl Render for Painted {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let paint = self.0.clone();
+        let paint = move |at, (), window: &mut Window, cx: &mut App| paint(at, window, cx);
+        canvas(|_, _, _| (), paint).size_full()
+    }
+}
+
+fn holding(room: [u32; 2], scale: f32) -> WindowOptions {
+    let side = |i: usize| px(room[i] as f32 / scale);
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds(
+            point(px(0.), px(0.)),
+            size(side(0), side(1)),
+        ))),
+        ..WindowOptions::default()
+    }
+}
+
+fn window_painting(
+    cx: &mut App,
+    room: [u32; 2],
+    scale: f32,
+    paint: impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+) -> WindowId {
+    let window = cx.open_window(holding(room, scale), move |window, cx| {
+        window.set_scale_factor(scale);
+        cx.new(|_| Painted(Rc::new(paint)))
+    });
+    window.expect("a window").window_id()
+}
+
+fn draw(cx: &mut App, id: WindowId, shell: &mut Offscreen) {
+    cx.draw_window(id).expect("a frame");
+    let ground = crate::chrome::chrome(false).ground;
+    cx.update_window(id, |window, _| {
+        shell.render(
+            window.scene(),
+            window.scale_factor(),
+            &window.text.atlas,
+            ground,
+        )
+    });
+}
+
+#[test]
+fn a_title_and_a_caption_over_a_scene_upload_only_their_own_rows() {
+    let room = [1280, 800];
+    let text = |id: &str, y: u32| {
+        json!({"id": id, "kind": "text@1", "layer": "main", "name": id, "order": "a1",
+            "at": {"pos": [40, y, 0]}, "params": {"text": "Energy moves between stores", "size": 28,
+                "font": "body", "paint": {"fill": {"role": "ink"}}}})
+    };
+    let doc = json!({"size": room, "camera": "cam",
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                "params": {"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40}},
+            "title": text("title", 60), "caption": text("caption", 760)},
+        "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "requires": {"modules": {"scene3d": "^1", "motion": "^1"}}});
+    let dir = std::env::temp_dir().join(format!("deep-app-rows-{}", std::process::id()));
+    let sha = "b".repeat(64);
+    let kept = dir.join(&sha[..2]);
+    std::fs::create_dir_all(&kept).expect("a folder");
+    std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+    let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
+    let view = Rc::new(RefCell::new(super::SceneView::on(
+        dir.clone(),
+        Some(gpu.clone()),
+    )));
+    view.borrow_mut().show(&sha, None);
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let shown = view.clone();
+    let id = window_painting(cx, room, 1., move |at, window, cx| {
+        shown.borrow_mut().paint(at, window, cx);
+    });
+    let device = gpu.device();
+    let own = Wgpu::new((*device.device).clone(), Arc::default());
+    let mut shell = Offscreen::on(&own, &device.queue, room);
+    draw(cx, id, &mut shell);
+    let start = std::time::Instant::now();
+    while !view.borrow().draws_items() {
+        assert_eq!(view.borrow().reason(), None);
+        assert!(start.elapsed().as_secs() < 60, "the items are drawn");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let before = own.counts().read();
+    cx.update_window(id, |window, _| window.refresh());
+    draw(cx, id, &mut shell);
+    let uploaded = own.counts().read().since(before).uploaded;
+    let whole = u64::from(room[0] * room[1] * 4);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        uploaded > 0 && uploaded * 8 < whole,
+        "two lines of text upload {uploaded} bytes, the whole frame's picture is {whole}"
+    );
+}
+
+#[test]
+fn an_overlay_painted_in_strips_reads_as_the_whole_picture() {
+    let side = [240, 180];
+    let room = [264, 200];
+    let inked = |marks: &[[u32; 4]]| {
+        let mut bgra = vec![0; (side[0] * side[1] * 4) as usize];
+        for &[x, y, w, h] in marks {
+            for (i, j) in (y..y + h).flat_map(|j| (x..x + w).map(move |i| (i, j))) {
+                let at = ((j * side[0] + i) * 4) as usize;
+                let alpha = 1 + (i * 37 + j * 91) % 255;
+                let ink = [i * 5, j * 3, i ^ j].map(|v| (v % 256) as u8);
+                bgra[at..at + 4].copy_from_slice(&[ink[0], ink[1], ink[2], alpha as u8]);
+            }
+        }
+        bgra
+    };
+    let pictures = [
+        (
+            "a title and a caption",
+            vec![[30, 8, 120, 20], [10, 150, 200, 14]],
+        ),
+        (
+            "ink in every corner",
+            vec![
+                [0, 0, 12, 12],
+                [228, 0, 12, 12],
+                [0, 168, 12, 12],
+                [228, 168, 12, 12],
+            ],
+        ),
+        ("a picture mostly of ink", vec![[4, 4, 230, 170]]),
+        ("no ink", vec![]),
+    ];
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let mut shell = Offscreen::new(room).expect("a GPU adapter");
+    for (name, marks) in &pictures {
+        let over = super::painter::Overlay::of(inked(marks), side);
+        for (origin, scale) in [
+            ([0., 0.], 1.),
+            ([3.5, 2.25], 1.),
+            ([7., 5.], 2.),
+            ([4.3, 6.1], 1.5),
+        ] {
+            let mut shot = |strips: bool, picture: bool| {
+                let over = over.clone();
+                let id = window_painting(cx, room, scale, move |_, window, _| {
+                    let sides = size(px(side[0] as f32 / scale), px(side[1] as f32 / scale));
+                    let at = bounds(point(px(origin[0]), px(origin[1])), sides);
+                    if strips {
+                        over.paint(at, window);
+                    } else if picture {
+                        let image = over.image.clone();
+                        let whole = window.paint_image(at, at, Default::default(), image, 0, false);
+                        whole.expect("the whole picture");
+                    }
+                });
+                draw(cx, id, &mut shell);
+                shell.read()
+            };
+            let (strips, whole, ground) =
+                (shot(true, false), shot(false, true), shot(false, false));
+            assert!(strips == whole, "{name} at {origin:?}, scale {scale}");
+            assert_eq!(whole != ground, !marks.is_empty(), "{name} is drawn");
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_panels_axis_markers_stand_by_the_camera_of_the_frame_it_draws() {
+    const S: i64 = 705_600_000;
+    let _alone = super::lock(&ONE_PANEL);
+    let room = [320, 240];
+    let seen_from = |x: f64, channels: Value| {
+        json!({"size": room, "camera": "cam", "channels": channels,
+            "items": {"cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0",
+                "params": {"position": [x, 2, 6], "target": [0, 0, 0], "fov": 40, "user": {"turn": 0.25}}}},
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "requires": {"modules": {"scene3d": "^1", "motion": "^1"}}})
+    };
+    let travel = json!({"x": {"target": "items/cam/params/position/0", "type": "f32",
+        "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "2s", "value": 8, "interp": "linear"}}}});
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let mut plus_markers = |digit: &str, doc: Value| {
+        let dir =
+            std::env::temp_dir().join(format!("deep-app-6302-{digit}-{}", std::process::id()));
+        let sha = digit.repeat(64);
+        let kept = dir.join(&sha[..2]);
+        std::fs::create_dir_all(&kept).expect("a folder");
+        std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+        let rect = [0.0, 0.0, 320.0, 240.0];
+        let scope = Scope::new(&doc, rect, [1600.0, 900.0], Planted::default());
+        let mut state = (scope.expect("its camera reads")).to_json(&doc, None, &Map::new());
+        state["view"]["playhead"] = json!(S);
+        let presented = Presented::from_json(&json!({"doc": digit, "rev": 1, "rect": rect,
+            "layers": [{"layer": "main", "owner": {"writer": "agent-a"}, "band": "agent", "scene": sha}]}));
+        let panel = cx.new(|cx| {
+            let mut panel = CanvasPanel::new(dir.clone());
+            panel.present(presented.expect("the revision reads"), cx);
+            panel.took(&json!({"state": state}));
+            panel
+        });
+        let window = cx.open_window(holding(room, 1.), |_, _| panel.clone());
+        let id = window.expect("a window").window_id();
+        let start = std::time::Instant::now();
+        let mut drawn = 0;
+        let mut discs = Vec::new();
+        while drawn < 2 {
+            assert_eq!(panel.read(cx).refused(), Vec::<Value>::new());
+            assert!(start.elapsed().as_secs() < 60, "the scene is drawn");
+            cx.update_window(id, |window, _| window.refresh());
+            cx.draw_window(id).expect("a frame");
+            let scene = cx.update_window(id, |window, _| {
+                let accent = crate::chrome::of(window).accent;
+                let paints = window.scene().iter().map(move |p| {
+                    let marks =
+                        matches!(&p.paint, Paint::Quad { background, .. } if *background == accent);
+                    let shows = matches!(p.paint, Paint::Surface { .. });
+                    (shows, marks.then(|| p.bounds.center()))
+                });
+                paints.collect::<Vec<_>>()
+            });
+            let scene = scene.expect("the window is open");
+            drawn += u32::from(scene.iter().any(|(shows, _)| *shows));
+            discs = scene.into_iter().filter_map(|(_, at)| at).collect();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = |p: &deep_shell::ui::Point<Pixels>| [f32::from(p.x), f32::from(p.y)];
+        discs.iter().map(at).collect::<Vec<_>>()
+    };
+    let moving = plus_markers("a", seen_from(0.0, travel));
+    let still = plus_markers("b", seen_from(4.0, json!({})));
+    let written = plus_markers("c", seen_from(0.0, json!({})));
+    let apart = |a: &[[f32; 2]], b: &[[f32; 2]]| {
+        let far = a
+            .iter()
+            .zip(b)
+            .map(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]));
+        far.fold(0.0, f32::max)
+    };
+    assert_eq!([moving.len(), still.len(), written.len()], [3; 3]);
+    assert!(apart(&still, &written) > 5.0, "{still:?} and {written:?}");
+    assert!(
+        apart(&moving, &still) < 0.1,
+        "a second into its move the camera's markers stand at {moving:?}, a still camera's there at {still:?}"
+    );
 }

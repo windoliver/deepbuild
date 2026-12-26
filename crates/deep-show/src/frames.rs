@@ -20,13 +20,21 @@ use serde_json::{json, Map, Value};
 
 use crate::evidence;
 use crate::hub::{Call, Eval, EvalTime, Frames, Hub, Show, INTERFACE_RUNS, SEAL_RUNS};
+use crate::over3d::Class;
 use crate::snapshot::{self, Drawn, Unfit};
 
+type Held = (
+    Option<*const Drawing>,
+    Option<*const StatusDrawing>,
+    Option<deep_canvas_marks::drawn::View>,
+);
+
 pub(crate) mod disclosure;
-mod drawn2d;
+pub(crate) mod drawn2d;
+pub(crate) mod slowed;
 
 /// An operator's error as a revision's issue.
-pub fn op_issue(i: &OpIssue) -> Issue {
+pub fn op_issue(hub: &Hub<'_>, i: &OpIssue) -> Issue {
     let what = format!("{} can't evaluate this", i.operator);
     let actual = i.actual.clone().unwrap_or(Value::Null);
     // #544: a read a logic item doesn't declare names its close declared names as the canvas
@@ -42,20 +50,55 @@ pub fn op_issue(i: &OpIssue) -> Issue {
         Some(id) => Issue::error(i.code, id, i.path.clone(), actual, &what),
         None => Issue::envelope(i.code, i.path.clone(), actual, &what),
     };
-    Issue { close, ..issue }
+    let fix = crate::kit::catalog::fix_of(hub, &i.module, i.code);
+    Issue {
+        close,
+        fix,
+        ..issue
+    }
 }
 
 /// What the renderer can't draw, as a revision's issue.
 pub fn unfit_issue(code: &'static str, path: String) -> Issue {
-    let what = "the marks module can't draw this";
+    let unstored = code == "ref_unresolved" && path.ends_with("/params/asset");
+    let what = if unstored {
+        "no stored file has this sha256"
+    } else {
+        "the marks module can't draw this"
+    };
     let item = path
         .strip_prefix("items/")
         .and_then(|p| p.split('/').next())
         .map(str::to_string);
-    match item {
+    let mut issue = match item {
         Some(id) => Issue::error(code, &id, path.clone(), Value::Null, what),
         None => Issue::envelope(code, path, Value::Null, what),
+    };
+    if unstored {
+        issue.fix = "Store the file with deep_evidence, then name the sha256 it answers.".into();
     }
+    issue
+}
+
+const SHAPES: [&str; 5] = ["rect@1", "circle@1", "path@1", "star@1", "frame@1"];
+
+pub fn unpainted_issues(doc: &Value) -> Vec<Issue> {
+    let items = doc["items"].as_object().into_iter().flatten();
+    let stray = |(id, item): (&String, &Value)| {
+        let params = &item["params"];
+        let shape = item["kind"].as_str().is_some_and(|k| SHAPES.contains(&k));
+        let field = ["fill", "stroke"]
+            .into_iter()
+            .find(|f| shape && params["paint"].is_null() && !params[*f].is_null())?;
+        let what = format!("`{field}` stands beside `paint`, not inside it, so it paints nothing");
+        let path = format!("items/{id}/params/{field}");
+        Some(Issue {
+            severity: "warning",
+            fix: format!("Move `{field}` into `paint`: \"paint\": {{\"{field}\": …}}."),
+            ..Issue::error("bad_paint", id, path, params[field].clone(), &what)
+        })
+    };
+    items.filter_map(stray).collect()
 }
 
 /// Every number past f64's range in a document (read as an overflow marker), refused with
@@ -224,11 +267,21 @@ impl<'a> Hub<'a> {
         frames: bool,
         readings: Option<&BTreeMap<String, Value>>,
     ) -> (Vec<OpIssue>, Option<Painted>) {
+        self.probe_held(&Arc::new(doc.clone()), t, frames, readings)
+    }
+
+    pub(crate) fn probe_held(
+        &mut self,
+        doc: &Arc<Value>,
+        t: i64,
+        frames: bool,
+        readings: Option<&BTreeMap<String, Value>>,
+    ) -> (Vec<OpIssue>, Option<Painted>) {
         let mut base = self.new_session(doc);
         if let Some(r) = readings {
             base.set_readings(r.clone());
         }
-        let scratch = base.probe(&mut self.sched, doc, t, frames);
+        let scratch = base.probe_held(&mut self.sched, doc, t, frames);
         let drawing = drawing_of(&self.sched, &scratch);
         (scratch.report.issues, drawing)
     }
@@ -236,17 +289,25 @@ impl<'a> Hub<'a> {
     /// The session's own frame at `t` in its current view, drawn: render-back's snapshot.
     pub fn live_drawn(&mut self, doc: &str, t: i64) -> Option<Drawn> {
         self.load_frame(doc, t);
-        self.renderer.videos = match self.sessions.get(doc)?.document().cloned() {
-            Some(document) => self.videos_at(&document, t, true).1,
+        let document = self.sessions.get(doc)?.document_held();
+        self.renderer.videos = match &document {
+            Some(document) => self.videos_at(document, t, true).1,
             None => Default::default(),
         };
         let session = self.sessions.get_mut(doc)?;
         let view = session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
-        let drawing = drawing_of(&self.sched, session)?;
-        self.renderer
-            .prepare_drawing(&drawing, &self.scenario.evidence)
-            .ok()
+        let mut drawing = drawing_of(&self.sched, session)?;
+        if let Some(document) = &document {
+            drawing = self.boiled(document, t, false, drawing);
+        }
+        let evidence = &self.scenario.evidence;
+        let mut drawn = self.renderer.prepare_drawing(&drawing, evidence).ok()?;
+        if let Some(document) = &document {
+            let camera = drawing.camera.as_ref();
+            drawn.page = self.page_on(document, camera, drawn.frame.size).ok()?;
+        }
+        Some(drawn)
     }
 
     /// #223: `path` of an item under a group's warp: its outline as the frame at `t` draws it,
@@ -364,14 +425,13 @@ impl<'a> Hub<'a> {
         self.catalogs_validated_again(&e.doc);
         // #169: every row of the core's carried-state list as a play on this track leaves it at
         // `t`, so steps the live session ran under another track never answer for it.
-        let carried: Option<Value> = self.played_form(&e.doc).filter(|_| e.carried).map(|form| {
+        let wanted = e.carried || e.full_hash;
+        let carried: Option<Value> = self.played_form(&e.doc).filter(|_| wanted).map(|form| {
             let form = e
                 .track
                 .as_ref()
                 .map_or(form.clone(), |t| crate::played::with_track(&form, t));
-            (self.carried_at(&form, t).into_iter())
-                .map(|c| json!({"owner": c.module, "kind": c.kind, "key": c.key, "hash": c.hash}))
-                .collect()
+            self.carried_rows(&form, t)
         });
         let Some(session) = self.sessions.get_mut(&e.doc).filter(|_| rev.is_some()) else {
             return json!({"outcome": "refused", "code": "no_revision", "issues": []});
@@ -488,9 +548,6 @@ impl<'a> Hub<'a> {
             reply["values"] =
                 crate::query::values(&self.sched, evaluated, &e.paths, planted, shown);
         }
-        if let Some(rows) = carried {
-            reply["carried"] = rows;
-        }
         if e.data_hash {
             reply["data_hash"] = json!(crate::data_hash::of(&self.sched, evaluated));
         }
@@ -508,7 +565,7 @@ impl<'a> Hub<'a> {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let program = crate::film::program_of(&self.sched, evaluated);
-        let document = evaluated.document().cloned();
+        let document = evaluated.document_held();
         let sides = match (&program, &document) {
             (Some(p), Some(d)) => crate::film::sides(p, d, t, reduced),
             _ => None,
@@ -526,6 +583,11 @@ impl<'a> Hub<'a> {
         } else {
             None
         };
+        let full = carried.as_ref().filter(|_| e.full_hash);
+        self.slowed_reply(&e.doc, t, full, &mut reply);
+        if let Some(rows) = carried.filter(|_| e.carried) {
+            reply["carried"] = rows;
+        }
         // #499: each video image item's frame at t, and its picture for the snapshot.
         if let Some(d) = &document {
             let (video, pictures) = self.videos_at(d, t, false);
@@ -563,7 +625,7 @@ impl<'a> Hub<'a> {
                 .map(crate::film_audit::drawn_texts)
                 .unwrap_or_default();
             if let Some(d) = document
-                .as_ref()
+                .as_deref()
                 .filter(|d| deep_canvas_scene3d::scene::has_3d(d))
             {
                 let planted = self.scenario.module_planted.as_deref();
@@ -580,19 +642,19 @@ impl<'a> Hub<'a> {
                     ),
                 }
             }
-            texts.extend(self.disclosed_texts(document.as_ref(), t));
+            texts.extend(self.disclosed_texts(document.as_deref(), t));
             reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
         if e.shown {
             let d = drawing.as_ref().and_then(|d| d.drawing.as_deref());
-            let doc = document.as_ref().unwrap_or(&Value::Null);
+            let doc = document.as_deref().unwrap_or(&Value::Null);
             let shown = crate::entries::shown_of(doc, d.map(|d| &d.frame), d.map(|d| &*d.runs));
             reply["shown"] = Value::Object(shown);
         }
         if let (false, Some(doc)) = (
             e.rows.is_empty(),
-            document.as_ref().and_then(Value::as_object),
+            document.as_deref().and_then(Value::as_object),
         ) {
             let planted = self.scenario.module_planted.as_deref();
             let session = self.sessions.get(&e.doc);
@@ -610,19 +672,23 @@ impl<'a> Hub<'a> {
             .map(|h| json!({"of": h.of, "bytes": h.bytes}))
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
-            let folded = document.as_ref().filter(|doc| {
+            let folded = document.as_deref().filter(|doc| {
                 crate::geometry::popup::has_spreads(doc)
                     || (sides.is_none() && crate::geometry::popup::draws_3d(doc))
             });
             let drawn = match (&folded, &sides, &document) {
                 (Some(stood), _, _) => self
-                    .rgba3d(stood, t, &drawing, e.size)
+                    .rgba3d(stood, t, &drawing, e.size, Class::Back)
                     .and_then(|(rgba, size)| Ok((self.put_png(rgba, size)?, None, size))),
                 (_, Some(sides), Some(doc)) => self
                     .film_png(&drawing, e.size, sides, doc)
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
                 _ => self
-                    .canonical_png(&drawing, document.as_ref().unwrap_or(&Value::Null), e.size)
+                    .canonical_png(
+                        &drawing,
+                        document.as_deref().unwrap_or(&Value::Null),
+                        e.size,
+                    )
                     .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
             };
             match drawn {
@@ -800,14 +866,14 @@ impl<'a> Hub<'a> {
         let crate::film::Mix::Operator { id, op, p } = mix else {
             return Ok(None);
         };
-        let roles = self
-            .look
-            .light
-            .iter()
-            .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
-            .collect();
         let sides = [pictures[0].as_slice(), pictures[1].as_slice()];
-        crate::film_operator::draw(doc, id, op, *p, sides, size, &roles).map(Some)
+        crate::film_operator::draw(doc, id, op, *p, sides, size, &self.role_colors()).map(Some)
+    }
+
+    pub(crate) fn role_colors(&self) -> BTreeMap<String, [f64; 3]> {
+        let light = self.look.light.iter();
+        let share = |c: &[u8; 3]| c.map(|v| f64::from(v) / 255.0);
+        light.map(|(k, c)| (k.clone(), share(c))).collect()
     }
 
     /// A shot's look's tone map: the look@1 the document names by asset, read from the evidence
@@ -826,12 +892,13 @@ impl<'a> Hub<'a> {
         t: i64,
         drawing: &Painted,
         size: Option<[u16; 2]>,
+        class: Class,
     ) -> Result<(Vec<u8>, [u16; 2]), Unfit> {
         let size = size.unwrap_or_else(|| snapshot::px(drawing.size));
         // #506: with its insets' pictures, its overlay frames at their anchors and its view
         // overlays (over3d.rs).
         let mut rgba = self
-            .frame3d(doc, t, size, Some(drawing))
+            .frame3d(doc, t, size, Some(drawing), class)
             .map_err(|u| match u.code {
                 "unsupported_platform" => Unfit {
                     code: "gpu_unavailable",
@@ -861,7 +928,7 @@ impl<'a> Hub<'a> {
         let mut pending: Option<(&Value, Vec<Pending>)> = None;
         let mut revised = Value::Null;
         // The last frame's drawing and its hash: an unchanged drawing isn't drawn again.
-        let mut last: Option<(Option<*const Drawing>, Option<*const StatusDrawing>, String)> = None;
+        let mut last: Option<(Option<Held>, String)> = None;
         let mut out = Vec::with_capacity(f.count);
         let mut revised_now = false;
         let mut seen = BTreeMap::new();
@@ -955,11 +1022,10 @@ impl<'a> Hub<'a> {
             revised_now = false;
             if f.pixels {
                 let drawing = drawing_of(&self.sched, &self.sessions[&f.doc]);
-                let ptrs = drawing.as_ref().map_or((None, None), |d| {
-                    (
-                        d.drawing.as_ref().map(Arc::as_ptr),
-                        d.status.as_ref().map(Arc::as_ptr),
-                    )
+                let shown = self.sessions[&f.doc].document_held().unwrap_or_default();
+                let held = drawing.as_ref().map(|d| {
+                    let ptrs = (d.drawing.as_ref(), d.status.as_ref());
+                    (ptrs.0.map(Arc::as_ptr), ptrs.1.map(Arc::as_ptr), d.camera)
                 });
                 // #1561: a drawn look's frame is the GPU's, drawn again whatever the drawing,
                 // since its camera moves the page under marks that hold still.
@@ -967,26 +1033,23 @@ impl<'a> Hub<'a> {
                 let drawn = drawing.as_ref().and_then(|d| self.drawn_png(&f.doc, t, d));
                 #[cfg(not(target_os = "macos"))]
                 let drawn: Option<Option<String>> = None;
-                let hash = match (drawn, &last, &drawing) {
+                let hash = match (drawn, &last, drawing) {
                     (Some(sha), ..) => sha,
-                    (None, Some((a, b, hash)), Some(d))
-                        if (*a, *b) == ptrs && d.boxes.is_empty() =>
+                    (None, Some((before, hash)), Some(d))
+                        if *before == held && d.boxes.is_empty() && !self.has_boil(&shown) =>
                     {
                         Some(hash.clone())
                     }
                     (None, _, Some(d)) => {
-                        let doc = self.sessions[&f.doc]
-                            .document()
-                            .cloned()
-                            .unwrap_or_default();
-                        self.canonical_png(d, &doc, None)
+                        let d = self.boiled(&shown, t, false, d);
+                        self.canonical_png(&d, &shown, None)
                             .ok()
                             .map(|(sha, _, _)| sha)
                     }
                     (None, _, None) => None,
                 };
                 if let Some(hash) = &hash {
-                    last = Some((ptrs.0, ptrs.1, hash.clone()));
+                    last = Some((held, hash.clone()));
                 }
                 frame["pixel_hash"] = json!(hash);
             }
@@ -1161,7 +1224,7 @@ fn shape_ahead(document: &Value) -> Vec<Pending> {
         let Some(params) = item["params"].as_object().filter(|_| is_text) else {
             continue;
         };
-        let glyphs = deep_canvas::cost::counts(item).glyphs;
+        let glyphs = deep_canvas::cost::glyphs(item);
         if terms.ns_per_item + terms.ns_per_glyph * glyphs <= 1e6 {
             continue;
         }

@@ -10,7 +10,8 @@ export type LogicBot = { program: string; reads?: string[]; plays: Record<string
  * The first-party bots that play a play interface's grid (#555): the legal bot, seeded or greedy on `legal.score`;
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
  */
-export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } };
+export type WalkerLeg = string | { drive: { body: string; line: string; until: string } };
+export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number }; near?: number; wait?: number; budget?: { copies?: number } } } | { walker: { to: WalkerLeg[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } } | { pilot: { line: string; look_ahead?: number; turn_use?: number; wander?: number } } | { playmaker: { side: number; reaction?: number; pass_error?: number; shot_range?: number; max_turn?: number } };
 export interface FighterParams { to: string[]; reaction?: number; error?: number; max_turn?: number; fire_cone?: number; cadence?: number; fov?: number; range?: number }
 export interface RoamerParams {
   cell_m: number;
@@ -23,9 +24,11 @@ export interface RoamerParams {
   report?: ('trapped' | 'unreached')[];
 }
 /** A model bot (#1048): a model reached through the plug-in's source picks a listed row every `every` steps (15 or more), within its budget. */
-export type ModelBot = { model: { provider: string; every?: number; budget?: { calls?: number; tokens?: number } } };
+export type ModelBot = { model: { provider: string; every?: number; sees?: 'values' | 'frame'; budget?: { calls?: number; tokens?: number } } };
+export interface SeenFrame { step: number; sha256: string; size: [number, number]; machine: Record<string, unknown> }
 /** What a replica's play runs: a policy, a logic bot or a first-party bot. */
-export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | ModelBot;
+export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | ModelBot | LocalBots;
+export type LocalBots = { local: Bot[] };
 /**
  * A bot as the check's input names it, `by: "agent"` when the working agent wrote it rather than the brief or
  * definition; `share` holds the share of its runs that reach each goal it names inside a band, and `expect: miss` a
@@ -63,7 +66,10 @@ export interface PlaytestInput {
   /** #1048: one long run of a bot as `bots` spells one, read every `every` steps against the brief's limits. */
   soak?: { bot: Bot; steps: number; every?: number; limits: { memory?: number; save?: number; step?: number } };
   live?: { answers?: Recorded[]; endpoint?: string };
+  race?: { field: RaceField };
 }
+export interface RaceField { laps?: number; spread: [number, number]; share: [number, number] }
+export interface RacedCar { body: string; off: { step: number; by: number; most: number } | null; ram: { step: number; car: string } | null; laps: number[] }
 
 /** What `deep.canvas.play` answers (Check input: extension reads). */
 export interface PlayAnswer {
@@ -81,6 +87,7 @@ export interface PlayAnswer {
   checkpoints: { step: number; hash: string }[];
   final: string;
   frames: { step: number; sha256: string }[];
+  seen?: SeenFrame[];
   /** #1048: a soak's logic memories, the bytes of their pages holding a nonzero byte, at each window's last step. */
   memory?: { step: number; bytes: number }[];
   /** #556: each array the run asked `changes` for, at step 0 and at each step it differs from the step before. */
@@ -88,6 +95,9 @@ export interface PlayAnswer {
   access?: unknown;
   roamer?: { nodes: [number, number, number][] } | null;
   live?: StandInCall[] | null;
+  copies?: { from: number; to: number; step: number; copies: number }[];
+  legs?: { step: number; leg: number; drive?: string }[];
+  race?: RacedCar[];
 }
 export interface Recorded { template: string; prompt: string; sha256: string }
 export type Live = { refuse: true } | { answers: Recorded[]; endpoint?: string };
@@ -105,6 +115,7 @@ export interface PlayRun {
   soak?: { every: number };
   /** #1048: a model bot's replies so far, `[step, action, a, b]`, each played when the piece lists it at that step. */
   rows?: number[][];
+  sees?: number[];
   roam?: { from: number; round: number; toward?: number[] };
   access?: Record<string, unknown>;
   live?: Live;

@@ -23,6 +23,19 @@ export const underTestPaths = (path) => (testPattern.test(path) || TEST_DATA.tes
 // a disk that ignores case finds Vitest.config.mjs for vitest.config.mjs.
 export const RUNNER_CONFIG = /(?:^|\/)(?:vitest|vite)(?:\.[\w-]+)*\.(?:config|workspace)(?:\.[\w-]+)*\.[cm]?[jt]s$/i;
 export const isTestFile = (path) => underTestPaths(path) && /\.test\.(?:mjs|js|ts)$/.test(path);
+export const isRustTestFile = (path) => /^tests\/acceptance\/\d[^/]*\/(?:.*\/)?[^/]+\.rs$/.test(path) && !path.split('/').includes('twins');
+export const rustTags = (path, text) => [...new Set([...text.matchAll(/\bcriterion_([0-9a-f]{8})_/g)].map(([, id]) => `#${path.match(/^tests\/acceptance\/(\d+)/)[1]}.${id}`))];
+export const tagsOf = (path, text) => (isRustTestFile(path) ? rustTags(path, text) : tagsIn(text));
+export function rustTests(source) {
+  const code = source.replace(/\/\/.*|\/\*[\s\S]*?\*\/|b?r(#*)"[\s\S]*?"\1|b?"(?:\\[\s\S]|[^"\\])*"|b?'(?:\\[^'\n]+|[^'\\\n])'/g, (text) => text.replace(/[^\n]/g, ' '));
+  const line = (offset) => code.slice(0, offset).split('\n').length;
+  return [...code.matchAll(/((?:#!?\[[^\]]*\]\s*)+)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)[^{;]*\{/g)].filter(([, attributes]) => /#\[(?:\w+::)*test\b/.test(attributes)).map((found) => {
+    const [whole, attributes, name] = found;
+    let to = found.index + whole.length, depth = 1;
+    for (; depth && to < code.length; to += 1) depth += code[to] === '{' ? 1 : code[to] === '}' ? -1 : 0;
+    return { name, kind: 'test', from: found.index, to: to - 1, start: line(found.index), end: line(to - 1), skipped: /#\[ignore\b/.test(attributes), only: false, runs: true, leaf: true };
+  });
+}
 // A test's name in every line and approval: its file's repo path, then its full name.
 export { named };
 

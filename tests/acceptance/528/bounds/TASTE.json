@@ -1,0 +1,22 @@
+{
+  "issue": 528,
+  "criterion": "#528.c3c82001",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-25T01:40:23Z",
+  "screenshots": {
+    "jaw-weight-minus-0.5.png": "2c88ac8cc24d8f1cd6c49e7da8f16551646724bfeb3502941d22ca822406b743",
+    "jaw-weight-0.png": "eafe300f47dadd778d7ebbfc71b68433b12f5e324901e1dc66acadbf81bce553",
+    "jaw-weight-1.png": "2f19a794a5ad3339c361f287474f218398cba56b391515d4b6016e683dad0d97",
+    "jaw-weight-1.5.png": "3487ab3745ba171cf0e48fe0a3546cbb5fb86be89518283230d0bf5a15915fc7",
+    "face-blink-smile-viseme.png": "5e3ba3869dffd73daad2f2db7ecd6850a279c681e51b5bdac6c4d7233639693a",
+    "face-blink-smile-viseme.apng": "5114ff08a341e81c1a018f1def546c8afeee1d082a12e462238e526aee54a7ff"
+  },
+  "note": "Called again for PR #6299, which moves the shadows on this head. The closed lids lose a grainy dark band along their lower rim, where each lid shaded itself; the still and the recording's blink that were approved both have it. Elsewhere the edges of the shadows under the brows, the lids, the nose and the lips move by up to a pixel. That is 93 to 265 pixels of a jaw still by more than 4 of 255, none by more than 27, and 811 of the stacked face, none by more than 39. All 60 frames of the recording move, none by more than 39. I read the stills at full size, the closed lids and the mouth enlarged beside main's, and every fifth frame of the recording. A viewer without captions, though with this project's notes loaded, judged the stacked face and the jaw at 1 to have small flaws. It named a nick at the left corner of the mouth, a broken dark dash under the right lid, teeth that cut into the upper lip, two white dots on that lip, and a big lower lip that throws no shadow on the chin. Another viewer, shown an earlier version of this change, called the jaw at -0.5, 1 and 1.5 wrong, for the flap of a lower lip, the jaw's hard corners and a stepped shadow under the chin. Main's drawing has all of these: they are the plain test head's. What follows is the call of December 20. What it says of the jaw, the blink and the mouth stands; I did not measure its numbers again.\n\nRead off the six files and measured them. The jaw moves only the lower face: against weight 0, every changed pixel at -0.5, 1 and 1.5 lies below the nose (rows 456 and down, x 290-679); the eyes, brows, nose and hair are pixel-identical. The chin's lowest row moves linearly with the weight, 92 to 93 px per unit (up 46 px at -0.5, down 93 px at 1). At -0.5 the jaw line shows a small step where the raised chin overlaps the cheek, as a weight below zero should. At 1.5 the chin's bottom would sit near row 751, so the test's fixed camera crops about 30 px of chin off the 720-row frame. The surface is whole with no tears or spikes, and the crop is the framing's, not the blend's. The stacked face changes in two places only: both lids closed (the blink, rows 156-264) and the mouth widened, lifted and open on the viseme (rows 449-583). The still is pixel-identical to frame 40 of the recording. Across the recording's 60 frames, the largest whole-frame change in one step is 1.14 gray levels on average. The mouth changes in short bursts, one per viseme crossfade, and the blink closes at 2 s and reopens. The asset is a plain test head, so the lower lip stretches as one sheet rather than showing an inner mouth; that is the asset's, not the blend's.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
+}

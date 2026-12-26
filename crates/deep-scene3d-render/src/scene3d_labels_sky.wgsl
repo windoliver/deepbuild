@@ -66,6 +66,8 @@ fn point_fs(in: PointOut) -> Targets {
 @group(2) @binding(0) var atlas: texture_2d_array<f32>;
 @group(2) @binding(1) var atlas_sampler: sampler;
 
+const FILTER_STEPS: f32 = 256.0;
+
 struct TextOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -77,6 +79,8 @@ struct TextOut {
     @location(5) world: vec3<f32>,
     @location(6) @interpolate(flat) fog: u32,
     @location(7) @interpolate(flat) mask: u32,
+    @location(8) within: vec2<f32>,
+    @location(9) @interpolate(flat) glyph: vec4<f32>,
 };
 
 // A glyph whose color the label pass draws after the upscale (#1174): here it writes only the
@@ -100,12 +104,14 @@ fn text_vs(
     var out: TextOut;
     let k = corner(vi);
     out.uv = mix(uv.xy, uv.zw, k);
+    out.within = k;
+    out.glyph = uv;
     out.color = color;
     out.pick = pick;
     out.page = (flags >> 3u) & 31u;
     out.later = flags & LATER;
     out.fog = flags & FOG;
-    out.mask = flags >> 10u;
+    out.mask = flags;
     out.world = p.xyz;
     let c = frame.clip * vec4<f32>(p.xyz, 1.0);
     if c.w <= 0.0 {
@@ -137,7 +143,9 @@ fn text_vs(
 
 @fragment
 fn text_fs(in: TextOut) -> Targets {
-    let a = textureSample(atlas, atlas_sampler, in.uv, in.page).r;
+    let steps = vec2<f32>(textureDimensions(atlas).xy) * FILTER_STEPS;
+    let within = round(in.within * (in.glyph.zw - in.glyph.xy) * steps) / steps;
+    let a = textureSample(atlas, atlas_sampler, in.glyph.xy + within, in.page).r;
     if a <= 0.002 {
         discard;
     }
@@ -156,7 +164,7 @@ fn text_fs(in: TextOut) -> Targets {
 @fragment
 fn image_fs(in: TextOut) -> Targets {
     let t = textureSample(mark_image, atlas_sampler, in.uv);
-    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask) {
+    if !band_keeps(vec2<u32>(in.pos.xy), in.mask) {
         discard;
     }
     let whole_quad_pick = in.page != 0u;
@@ -190,39 +198,10 @@ fn view_ray(px: vec2<f32>) -> vec3<f32> {
     return normalize(p.xyz / p.w - env.eye.xyz);
 }
 
-fn star(d: vec3<f32>, density: f32) -> f32 {
-    let cell = vec3<i32>(floor(d * 160.0));
-    var h = 0x9e3779b9u;
-    for (var k = 0u; k < 3u; k++) {
-        h = h ^ bitcast<u32>(cell[k]);
-        h = h * 0x85ebca6bu;
-        h = h ^ (h >> 13u);
-    }
-    let r = f32(h % 10000u) / 10000.0;
-    let cut = density * 0.02;
-    return select(0.0, 0.5 + 2.0 * r / max(cut, 1e-9), r < cut);
-}
-
-// The sky's own fields along `d`: the gradient, the moon and the stars (env.rs's
-// `sky_radiance`).
-fn sky_fields(d: vec3<f32>) -> vec3<f32> {
-    var c = mix(env.low.rgb, env.top.rgb, sqrt(max(d.y, 0.0)));
-    if env.moon.w <= 1.0 && dot(d, env.moon.xyz) >= env.moon.w {
-        let k = max(1.0, 4.0 * max(env.top.r, max(env.top.g, env.top.b)));
-        c = vec3<f32>(k * 0.95, k * 0.97, k);
-    }
-    if env.top.w > 0.0 && d.y > 0.0 {
-        c += vec3<f32>(star(d, env.top.w));
-    }
-    if env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
-        c = env.sun_color.rgb;
-    }
-    return c;
-}
-
 // What the background shows along `d` from the eye: the environment (on its ground when it has
 // one, at its blur) or the sky's own fields, at the background's own intensity, which scales
 // nothing the environment lights (#1992).
+@group(1) @binding(19) var air: texture_2d_array<f32>;
 const AIR_SKY: vec2<f32> = vec2<f32>(192.0, 104.0);
 const AIR_SLICE: vec2<f32> = vec2<f32>(32.0, 32.0);
 const AIR_SLICES: f32 = 16.0;
@@ -269,11 +248,11 @@ fn air_volume(uv: vec2<f32>, w: f32) -> vec4<f32> {
     return mix(air_slice(k, uv), air_slice(next, uv), z - floor(z));
 }
 
-fn background(d: vec3<f32>) -> vec3<f32> {
+fn background(d: vec3<f32>, bodies: bool) -> vec3<f32> {
     if env.bg.x < 0.5 {
-        return sky_fields(d) * env.range.z;
+        return sky_fields(SkyFields(env.top, env.low, env.moon, env.sun, env.sun_color), d, bodies) * env.range.z;
     }
-    if env.bg.x > 1.5 && env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
+    if bodies && env.bg.x > 1.5 && env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
         return env.sun_color.rgb * env.range.z;
     }
     if env.bg.x > 1.5 && env.air.z > 0.5 {
@@ -281,15 +260,7 @@ fn background(d: vec3<f32>) -> vec3<f32> {
     }
     var dir = d;
     if env.bg.w > 0.0 {
-        let c = vec3<f32>(0.0, env.bg.z, 0.0);
-        let o = env.eye.xyz - c;
-        let b = dot(o, d);
-        let t = -b + sqrt(max(b * b - (dot(o, o) - env.bg.w * env.bg.w), 0.0));
-        var p = env.eye.xyz + d * t;
-        if p.y < 0.0 && d.y < 0.0 {
-            p = env.eye.xyz + d * (-env.eye.y / d.y);
-        }
-        dir = normalize(p - c);
+        dir = on_the_ground(d, env.eye.xyz, env.bg.z, env.bg.w);
     }
     if env.bg.y > 0.0 {
         let e = env_dir(dir);
@@ -309,6 +280,11 @@ fn sky_fs(@builtin(position) pos: vec4<f32>) -> Targets {
         c = c * f.a + f.rgb;
     }
     return targets(vec4<f32>(c, 1.0), 0u);
+}
+
+@fragment
+fn fog_behind_fs(@builtin(position) pos: vec4<f32>) -> Targets {
+    return targets(froxel_far(pos.xy), 0u);
 }
 
 // ---- puffs (#422; Puff `puff@1`): soft cloud sprites, back to front after the solids

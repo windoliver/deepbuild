@@ -1,0 +1,83 @@
+Run once at the base 31ee05376bc179bf1228b105e3093f2c4a4bd951, on Dec 20 2026 at 15:45 PST: ac1-eyelid.test.ts and ac3-forearm-disc.test.ts, 6 tests, 6 failed. ac9-taste.test.ts did not run at the base in that run.
+
+The coordinating session made this run, under a test grant, after the job that wrote these tests had ended. That job got no grant and ran none of them. What follows is shortened from the run's log.
+
+ ❯ ac1-eyelid.test.ts (4 tests | 4 failed) 3183ms
+ ❯ ac3-forearm-disc.test.ts (2 tests | 2 failed) 3511ms
+ Test Files  2 failed (2)
+      Tests  6 failed (6)
+   Start at  15:45:13
+   Duration  7.29s
+
+Two tests failed because the behaviour is missing, though not in the exact way their criterion words it. Four failed only because the base knows no such planted program, so no twin has been shown to fail as its criterion says.
+
+1. AC1 #286.fdcd2a05 at closures 0, 0.5 and 1 ... every lid vertex ... lies at radius 1.1 ... and each moved normal equals the f64 reference
+
+AssertionError: the eyelid with the head turned:
+  closure 0.5: lid vertex 738 lies at (-0.000000, 1.100000, -0.000000) in the posed ball's normalized space, (-0.000000, 0.777818, 0.777817) wanted
+  closure 0.5: lid vertex 738: its normal is (-0.262003, 0.939693, 0.219846), the f64 reference's (0.238519, 0.695316, 0.677970)
+  ...
+  closure 1: lid vertex 738 lies at (-0.000000, 1.100000, -0.000000) in the posed ball's normalized space, (-0.000000, 0.000000, 1.100000) wanted
+  closure 1: lid vertex 738: its normal is (-0.262003, 0.939693, 0.219846), the f64 reference's (0.642788, 0.000000, 0.766044)
+  ...: expected [ …(1284) ] to deeply equal []
+
+The 1,284 failures are the place and the normal of all 321 lid vertices at closures 0.5 and 1. None is at closure 0, and none is about the radius.
+Its criterion's reason: in part. The normals fail as the criterion asks. The radius half does not fail: the base leaves the lid open, and an open lid already lies at radius 1.1. What shows that the lid never closes is the comparison of places, which this suite adds.
+
+2. AC1 #286.fdcd2a05 the planted twin that rotates in the ball's unscaled space, lid_unscaled_space
+
+AssertionError: deep-gpu run --planted lid_unscaled_space exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+Its criterion's reason: no. The twin never ran, so no vertex was carried onto the ball or named.
+
+3. AC1 #286.fdcd2a05 the planted twin that applies the rotation in object space after skinning, lid_object_space_after_skin
+
+AssertionError: deep-gpu run --planted lid_object_space_after_skin exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+Its criterion's reason: no. The twin never ran, so no vertex was named with the head turned.
+
+4. AC1 #286.fdcd2a05 the planted twin that doesn't turn normals, lid_normals_unturned
+
+AssertionError: deep-gpu run --planted lid_normals_unturned exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+Its criterion's reason: no. The twin never ran, so no normal was compared.
+
+5. AC3 #286.30c8f7b6 the pixel graph's disc covers the forearm vertices within 2 cm of its centre in bind space, and none beyond, with the elbow bent 0°, 45° and 90°
+
+AssertionError: the forearm disc:
+  elbow 0°: forearm vertex 161, 9.71 cm from the disc's centre in bind space, shows neither (rgb 190, 190, 190), arm wanted
+  ...
+  elbow 0°: forearm vertex 392, 0.00 cm from the disc's centre in bind space, shows neither (rgb 190, 190, 190), disc wanted
+  elbow 45°: forearm vertex 392, 0.00 cm from the disc's centre in bind space, shows neither (rgb 190, 190, 190), disc wanted
+  elbow 90°: forearm vertex 392, 0.00 cm from the disc's centre in bind space, shows neither (rgb 188, 188, 188), disc wanted
+  ...: expected [ …(957) ] to deeply equal []
+
+The 957 failures are all 319 judged vertices at each of the three bends: 37 with the disc wanted and 282 with the arm wanted. Every pixel read is the same grey at a given bend.
+Its criterion's reason: in part. The disc covers none of its vertices, because the base paints nothing of the graph: neither the disc's yellow nor the arm's blue. It fails at 0° as well, so this run says nothing about a disc that stays or slides as the elbow bends.
+
+6. AC3 #286.30c8f7b6 the planted twin that reads the posed position, disc_posed_position
+
+AssertionError: deep-gpu run --planted disc_posed_position exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+Its criterion's reason: no. The twin never ran, so no disc moved and no vertex was named.
+
+An earlier version of this file, written from the base's code with no run, expected `view3d` to refuse both documents at check. That was wrong: the base drew both, with the lid unmoved and the forearm unpainted. The log has no refusal and no notice, and does not say why the operators had no effect.
+
+Not checked:
+
+- AC9 at the base.
+- The disc's yellow and the arm's blue on the real renderer. The run shows only that a forearm with no paint draws at rgb 188 to 190 under this light, so the light itself does not saturate it.
+
+What the writing job ran, with no grant:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- `npx vitest list --root tests/acceptance/286/eyelid`: 7 tests in 3 files, 4 in ac1-eyelid.test.ts, 2 in ac3-forearm-disc.test.ts and 1 in ac9-taste.test.ts.
+- The Khronos glTF Validator 2.0.0-dev.3.10, the release tests/acceptance/125/probe-redraft-b pins, on both fixtures: 0 errors, 0 warnings and 0 infos each. The only messages are BUFFER_VIEW_TARGET_MISSING hints (7 on the eyelid, 5 on the forearm), which every glb from tests/acceptance/1988/glb.ts's writer carries.
+- The fixtures' f64 values, read by a scratch probe that imports rigs.ts:
+  - At closures 0, 0.5 and 1 the reference puts every lid vertex at radius 1.1 within 2.9e-7 in the posed ball's normalized space, and at closure 1 the top, vertex 738, at (0, 0, 1.1).
+  - The unscaled-space rotation, worked in f64, takes the top to (0, 0, 1.0), radius 1.000000: on the ball, as lid_unscaled_space must.
+  - The disc's centre vertex, 392, lies at (0.45, 0, 0.025) at elbow 0°, (0.4061, 0.1061, 0.025) at 45° and (0.3, 0.15, 0.025) at 90°, so a disc drawn from the posed position leaves the vertices it should cover.

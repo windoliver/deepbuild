@@ -1,0 +1,102 @@
+{
+  "name": "fuel",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "6ef14da1e6e5be13741e4ed3bbafec024af374b2406f0eb0049c72ceb55c18c0",
+      "writes": {
+        "drive": {
+          "type": "f64",
+          "count": 16
+        },
+        "steer": {
+          "type": "f64",
+          "count": 16
+        },
+        "brake": {
+          "type": "f64",
+          "count": 16
+        },
+        "lane": {
+          "type": "f64",
+          "count": 16
+        },
+        "along": {
+          "type": "f64",
+          "count": 16
+        },
+        "state": {
+          "type": "i32",
+          "count": 16
+        },
+        "answer": {
+          "type": "i32",
+          "count": 1
+        }
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 10,
+  "expect": {
+    "arrays": {
+      "0": {
+        "answer": [
+          8
+        ]
+      },
+      "1": {
+        "answer": [
+          8
+        ]
+      },
+      "2": {
+        "answer": [
+          8
+        ]
+      },
+      "3": {
+        "answer": [
+          8
+        ]
+      },
+      "4": {
+        "answer": [
+          8
+        ]
+      },
+      "5": {
+        "answer": [
+          8
+        ]
+      },
+      "6": {
+        "answer": [
+          8
+        ]
+      },
+      "7": {
+        "answer": [
+          8
+        ]
+      },
+      "8": {
+        "answer": [
+          8
+        ]
+      },
+      "9": {
+        "answer": [
+          8
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "fuel": 3000000
+  },
+  "answer": "Eight cars bunched two abreast behind one standing still in a bend, each looking at every other: step answers 8 and burns no more than the ceiling in any step."
+}

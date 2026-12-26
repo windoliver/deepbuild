@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/plays.ts": [
+    {
+      "find": [
+        "  const gpu = Array.isArray(frames) && frames.length > 0 && kinds.some((k) => k.name === 'gpu') ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', false, wanted) : undefined;"
+      ],
+      "wrong": [
+        "  const gpu = Array.isArray(frames) && kinds.some((k) => k.name === 'gpu') ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared', false, wanted) : undefined;"
+      ]
+    }
+  ]
+}

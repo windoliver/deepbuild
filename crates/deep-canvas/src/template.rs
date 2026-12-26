@@ -124,6 +124,16 @@ pub fn story_numbers<'t>(doc: &Map<String, Value>, template: &'t str) -> Vec<(&'
         .collect()
 }
 
+pub const SOURCE_FIELDS: [&str; 3] = ["name", "year", "edition"];
+
+fn shown_as(value: &Value) -> Option<(String, bool)> {
+    match value {
+        Value::Number(n) => Some((number(n.as_f64()?), true)),
+        Value::String(s) => Some((s.clone(), false)),
+        _ => None,
+    }
+}
+
 /// The value at `path` in `doc`: a data constant `data/<name>`, a number or a string, bare or as
 /// `{value, source}` (Document envelope). `None` when the path names nothing this build shows.
 pub fn value(doc: &Value, path: &str) -> Option<Shown> {
@@ -162,6 +172,16 @@ fn value_of(doc: &Map<String, Value>, path: &str) -> Option<Shown> {
             number: true,
         });
     }
+    if let Some(credit) = path.strip_prefix("assets/") {
+        let (table, field) = credit.split_once("/source/")?;
+        let shown = doc.get("assets")?.get(table)?.get("source")?.get(field)?;
+        let (text, number) = shown_as(shown)?;
+        return SOURCE_FIELDS.contains(&field).then_some(Shown {
+            text,
+            source: Some(table.to_string()),
+            number,
+        });
+    }
     let name = path.strip_prefix("data/")?;
     let constant = doc.get("data")?.get(name)?;
     let (value, source) = match constant {
@@ -171,11 +191,7 @@ fn value_of(doc: &Map<String, Value>, path: &str) -> Option<Shown> {
         ),
         bare => (bare, None),
     };
-    let (text, number) = match value {
-        Value::Number(n) => (self::number(n.as_f64()?), true),
-        Value::String(s) => (s.clone(), false),
-        _ => return None,
-    };
+    let (text, number) = shown_as(value)?;
     Some(Shown {
         text,
         source,
@@ -225,9 +241,20 @@ pub fn reads_output(doc: &Value, item: &str, path: &str) -> bool {
     })
 }
 
+pub fn ratio_of(path: &str) -> Option<&str> {
+    path.strip_prefix("items/")?.strip_suffix("#map_ratio")
+}
+
 /// Whether `path` reads a mark set's read-only anchor, `items/<set>#period/by` or
 /// `items/<set>#head/<column>`, whose value the frame's rows give at t (Mark set and columns).
 pub fn reads_anchor(doc: &Value, path: &str) -> bool {
+    if let Some(map) = ratio_of(path) {
+        let items = doc.get("items").and_then(Value::as_object);
+        return items.is_some_and(|items| {
+            items.get(map).and_then(|i| i.get("kind")) == Some(&Value::from("projection@1"))
+                && crate::page::scale_at(items, map).is_some()
+        });
+    }
     let anchor = path
         .strip_prefix("items/")
         .and_then(|p| p.split_once('#'))

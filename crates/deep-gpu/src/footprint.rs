@@ -57,7 +57,7 @@ pub struct Reading {
 }
 
 #[cfg(target_os = "macos")]
-mod sys {
+pub(crate) mod sys {
     extern "C" {
         pub fn proc_pid_rusage(pid: i32, flavor: i32, out: *mut [u64; 64]) -> i32;
         pub static mach_task_self_: u32;

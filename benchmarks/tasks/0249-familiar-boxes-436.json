@@ -1,0 +1,14 @@
+{
+  "id": "familiar-boxes-436",
+  "command": [
+    "node",
+    "benchmarks/export-436.mjs",
+    "familiar"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #436 first measurement (#436.8637c528): the merge base has no such task. node benchmarks/export-436.mjs familiar runs one debug deep-show run that presents 1,000 familiar.box@1 items of packs/familiar-1.0.0, which expand to slab@1, and prints one JSON line with the expansions counted. A reading, held to no limit here: export-budgets-436 holds what the boxes add over the same 1,000 slab@1 items to no more than what those items cost. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#436.8637c528"
+  ]
+}

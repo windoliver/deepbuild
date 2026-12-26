@@ -101,7 +101,7 @@ pub fn luminance(c: [f64; 3]) -> f64 {
 pub fn operator(doc: &Value, light: &str, id: &str) -> Result<Checked, Value> {
     let refused = |what: String| json!({"code": "light_function.invalid", "light": light, "path": format!("items/{light}/params/function"), "what": what});
     let item = &doc["items"][id];
-    let v = module::operator_of(id, item)
+    let v = module::group::operator_in(doc, id, item)
         .ok_or_else(|| refused(format!("{id} is not a gpu.material@1 item")))?;
     let mut o = graph::read(&v).map_err(|e| refused(first(&e)))?;
     if o.kind != graph::Kind::Material || o.outputs.keys().ne(["filter"]) {

@@ -140,7 +140,9 @@ pub(super) fn placed(
         // overlay frame and a view overlay, and an inset draws in scene3d's frame (#506).
         "mask@1" | "matte@1" | "group@1" | "camera@1" | "graph@1" | "salience@1" | "sheet@1"
         | "axes3d@1" | "logic@1" | "score.music@1" | "overlay.text@1" | "overlay.controls@1"
-        | "overlay.frame@1" | "overlay.view@1" | "inset@1" | "projection@1" => return Ok(None),
+        | "overlay.frame@1" | "overlay.view@1" | "inset@1" | "projection@1" | "particles@1" => {
+            return Ok(None)
+        }
         "star@1" => {
             let p = |k: &str| num(params.get(k));
             let star = Star {
@@ -310,6 +312,13 @@ pub(super) fn placed(
                 && data::geo::in_space(ctx.paints.doc) =>
         {
             return Ok(None)
+        }
+        "marks@1" if data::geo::grid::is_grid(item) => {
+            let wrong = match ctx.planted {
+                Planted::Geo(wrong) => Some(wrong),
+                _ => None,
+            };
+            data::geo::grid::marks((id.as_str(), item, ctx.items), ctx.palette, pos, wrong)?
         }
         "marks@1" if data::geo::furniture::is_furniture(item) => {
             let frame = data::geo::furniture::frame(item, ctx.size);

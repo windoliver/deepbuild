@@ -135,7 +135,7 @@ impl<'a> Source<'a> for Grid<'a> {
 impl Grid<'_> {
     fn map(self, t: i64) -> Option<Mapped> {
         match self {
-            Grid::Doc(a) => columns::map(a, t, None, false),
+            Grid::Doc(a) => columns::map(a, a, t, None, false),
             Grid::Logic(b) => columns::mapped(&Read::of(&Value::Null, b.elem.name())?, b, t, None),
         }
     }

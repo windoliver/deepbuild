@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file but oracle.test.ts builds deep-show with cargo in the full set into this checkout's target/ and copies it out, as #433's and #5519's do; words.test.ts also runs scripts/census.mjs --check against the cached engine listing. No file is timed." }

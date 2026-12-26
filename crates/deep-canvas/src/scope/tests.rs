@@ -6,7 +6,7 @@ const MS: i64 = 705_600;
 /// the origin and a 1 m box 3 m nearer the eye, both on the line of sight.
 fn scene() -> Value {
     let solid = |id: &str, size: f64, z: f64, order: &str| {
-        json!({"id": id, "kind": "mark.box@1", "name": id, "order": order,
+        json!({"id": id, "kind": "test.solid@1", "name": id, "order": order,
                 "params": {"size": [size, size, size]}, "at": {"pos": [0, 0, z]}})
     };
     json!({
@@ -295,9 +295,9 @@ fn a_click_in_3d_takes_the_box_nearest_under_the_pointer_not_the_face_nearest_on
         "items": {
             "cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0",
                 "params": {"projection": "perspective", "target": [0, 0.5, 0], "position": [0, 5, 10], "fov": 40}},
-            "floor": {"id": "floor", "kind": "mark.box@1", "name": "floor", "order": "a1",
+            "floor": {"id": "floor", "kind": "test.solid@1", "name": "floor", "order": "a1",
                 "params": {"size": [20, 0.1, 10]}, "at": {"pos": [0, -0.05, 4]}},
-            "cell": {"id": "cell", "kind": "mark.box@1", "name": "cell", "order": "a2",
+            "cell": {"id": "cell", "kind": "test.solid@1", "name": "cell", "order": "a2",
                 "params": {"size": [1, 1, 1]}, "at": {"pos": [0, 0.5, 0]}},
         }
     });
@@ -319,11 +319,11 @@ fn a_click_in_3d_hits_a_point_or_a_line_within_a_few_px_of_it() {
     items.remove("far");
     items.insert(
             "dot".into(),
-            json!({"id": "dot", "kind": "mark.point@1", "name": "Dot", "order": "a1", "at": {"pos": [2, 0, 0]}}),
+            json!({"id": "dot", "kind": "test.point@1", "name": "Dot", "order": "a1", "at": {"pos": [2, 0, 0]}}),
         );
     items.insert(
         "rail".into(),
-        json!({"id": "rail", "kind": "mark.line@1", "name": "Rail", "order": "a2",
+        json!({"id": "rail", "kind": "test.line@1", "name": "Rail", "order": "a2",
                 "params": {"points": [[-3, -2, 0], [3, -2, 0]]}}),
     );
     let mut s = scope(&doc);
@@ -476,4 +476,98 @@ fn a_release_a_frame_after_the_last_move_at_its_place_keeps_the_fling() {
         released.azimuth,
         "the view coasts on after the release"
     );
+}
+
+fn turned_scope(doc: &Value) -> Scope {
+    let mut s = scope(doc);
+    let press = Event::Down {
+        pos: [100.0, 100.0],
+        toggle: false,
+        alt: false,
+    };
+    s.input(doc, 0, 1, &press);
+    s.input(doc, 20 * MS, 1, &Event::Move([300.0, 160.0]));
+    s.input(doc, 40 * MS, 1, &Event::Up([300.0, 160.0]));
+    let wheel = Event::Scroll {
+        phase: Phase::Change,
+        pos: [500.0, 200.0],
+        delta: [0.0, -120.0],
+    };
+    s.input(doc, 60 * MS, 2, &wheel);
+    assert!(s.offsets.azimuth != 0.0 && s.offsets.elevation != 0.0 && s.offsets.zoom != 1.0);
+    s
+}
+
+#[test]
+fn a_reset_eases_the_turn_and_the_zoom_out_over_ease_back_and_ends_on_the_authored_view() {
+    let mut doc = scene();
+    doc["items"]["cam"]["params"]["yield"] = json!({"ease_back": 2});
+    let authored = scope(&doc).pose();
+    let mut s = turned_scope(&doc);
+    let from = s.offsets;
+    s.reset(&doc, 100 * MS, false);
+    s.settle(&doc, 1100 * MS);
+    assert!((s.offsets.azimuth - from.azimuth / 2.0).abs() < 1e-9);
+    assert!((s.offsets.elevation - from.elevation / 2.0).abs() < 1e-9);
+    assert!((s.offsets.zoom * s.offsets.zoom - from.zoom).abs() < 1e-9);
+    assert!(s.gliding());
+    s.settle(&doc, 2100 * MS);
+    assert!(!s.gliding() && !s.moved());
+    assert_eq!(s.pose(), authored);
+    s.snap_view();
+    assert_eq!(s.pose(), authored);
+}
+
+#[test]
+fn the_axis_markers_point_the_way_the_axes_are_drawn_as_the_camera_moves_and_rolls() {
+    let mut doc = scene();
+    doc["items"]["cam"]["params"]["user"] = json!({"move": "orbit"});
+    let mut s = scope(&doc);
+    for (position, roll) in [([9, 1, 0], 0), ([3, 4, -6], 35)] {
+        let mut there = doc["items"]["cam"]["params"].clone();
+        (there["position"], there["roll"]) = (json!(position), json!(roll));
+        s.shot_camera(there.as_object()).expect("it reads");
+        let seen = Projector::new(&s.pose(), [800.0, 600.0], [800.0, 600.0]);
+        assert_eq!(s.markers().len(), 6);
+        for m in s.markers() {
+            let axis = "xyz".find(&m.axis[1..]).expect("an axis");
+            let mut end = [0.0; 3];
+            end[axis] = if m.plus() { 1.0 } else { -1.0 };
+            let end = seen.project(end).expect("it is in view");
+            let (drawn, marked) = (
+                [end.x - 400.0, end.y - 300.0],
+                [m.pos[0] - 44.0, m.pos[1] - 556.0],
+            );
+            let across = drawn[0] * marked[1] - drawn[1] * marked[0];
+            let along = drawn[0] * marked[0] + drawn[1] * marked[1];
+            assert!(
+                across.abs() < 1e-6 && along > 1.0,
+                "from {position:?} rolled {roll} the axis {} is drawn towards {drawn:?} and marked at {marked:?}",
+                m.axis
+            );
+        }
+    }
+}
+
+#[test]
+fn a_reset_with_reduced_motion_cuts_and_a_drag_takes_over_a_reset_under_way() {
+    let doc = scene();
+    let mut cut = turned_scope(&doc);
+    cut.reset(&doc, 100 * MS, true);
+    assert!(!cut.gliding() && !cut.moved());
+
+    let mut s = turned_scope(&doc);
+    s.reset(&doc, 100 * MS, false);
+    s.settle(&doc, 700 * MS);
+    let half = s.offsets.azimuth;
+    let press = Event::Down {
+        pos: [100.0, 100.0],
+        toggle: false,
+        alt: false,
+    };
+    s.input(&doc, 700 * MS, 3, &press);
+    s.input(&doc, 720 * MS, 3, &Event::Move([110.0, 100.0]));
+    s.settle(&doc, 5000 * MS);
+    let turned = s.offsets.azimuth - half;
+    assert!(turned != 0.0 && turned.abs() < 5.0, "turned {turned}");
 }

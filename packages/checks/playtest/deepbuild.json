@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/playtest",
   "version": "1.0.0",
-  "digest": "d1:61b8bcd078c1f3feb1b4d1f7663a629228c33f77b27b86ae7909fab13c7aa011",
+  "digest": "d1:8235f265ada07b780fbc563a6f66ee62db7f4a8cffa989eb9ad333d7c088cd9c",
   "checks": [
     "playtest",
     "live.fallback",
@@ -31,6 +31,9 @@
     "playtest.fell",
     "playtest.trapped",
     "playtest.unreached",
+    "race.on_course",
+    "race.ram",
+    "race.field",
     "rules.listed_refused",
     "rules.unlisted_taken",
     "logic.trap",

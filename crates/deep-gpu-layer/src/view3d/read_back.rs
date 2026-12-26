@@ -1,4 +1,5 @@
-pub(super) const TARGETS: [&str; 13] = [
+const TARGETS: [&str; 14] = [
+    "ao",
     "linear",
     "ids",
     "pre_tone",
@@ -13,3 +14,10 @@ pub(super) const TARGETS: [&str; 13] = [
     "checks",
     "velocity",
 ];
+
+pub(super) fn wanted(args: &crate::view3d_args::Args, app: &crate::App) -> bool {
+    TARGETS.iter().any(|t| args.targets.contains(*t))
+        || !app.relation_reads.is_empty()
+        || args.finite
+        || args.noise.is_some()
+}

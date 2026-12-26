@@ -5,6 +5,8 @@
 //! too, which a set without logic (#1490) runs as well.
 
 #[cfg(feature = "logic")]
+use std::borrow::Cow;
+#[cfg(feature = "logic")]
 use std::collections::BTreeMap;
 #[cfg(feature = "logic")]
 use std::rc::Rc;
@@ -48,6 +50,17 @@ pub fn refused(r: Value) -> Issue {
 /// and the logic module's step names it `asset_missing`.
 #[cfg(feature = "logic")]
 pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) {
+    #[cfg(feature = "scene3d")]
+    let shaded = if crate::shade::asked(form) {
+        crate::shade::drawn_assets(form)
+    } else {
+        Vec::new()
+    };
+    #[cfg(not(feature = "scene3d"))]
+    let shaded = Vec::new();
+    if let Cow::Owned(held) = crate::cast::with_meshes(form, read) {
+        *form = held;
+    }
     let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
         return;
     };
@@ -106,9 +119,15 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
                         .flatten()
                         .map(|(_, t)| t["fallback"].clone()),
                 )
+                .chain(
+                    ["/params/roads/roads", "/params/roads/transit/tracks"]
+                        .iter()
+                        .filter_map(|lines| i.pointer(lines).cloned()),
+                )
                 .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))
+        .chain(shaded)
         .collect();
     let inlined: serde_json::Map<String, Value> = shas
         .into_iter()
@@ -163,6 +182,22 @@ pub fn column_view(sealed: &Sealed, form: &mut Value, t: i64) -> Vec<Issue> {
     issues
 }
 
+// A play that waits runs on the clock past the transport's span, the answers it takes
+// arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
+#[cfg(feature = "logic")]
+pub fn reach(form: &Value, track: &[Value]) -> i64 {
+    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
+        .unwrap_or(0)
+        .max(0);
+    let given = track.iter().filter(|e| e.get("present").is_none());
+    let last = given.filter_map(|e| e["t"].as_i64()).max().unwrap_or(0);
+    if last > span {
+        span + last
+    } else {
+        span
+    }
+}
+
 /// Each logic item of `piece` (`form`'s, checked) stepped on `track` over the transport's span,
 /// and its rows written to `occurrences.<logic ID>.occurrences`:
 /// `{t, step, kind, a, b}` and its declared fields by name, as Spawn and motion read a row.
@@ -180,24 +215,24 @@ pub fn inline_logic(
     let spelled = piece_json(form)
         .map(|p| deep_canvas::schedule::canonical(&p))
         .unwrap_or_default();
-    let entries: Vec<Entry> = track
-        .iter()
-        .filter(|e| e.get("present").is_none())
-        .map(Entry::parse)
-        .collect::<Option<_>>()
-        .ok_or_else(|| {
-            refused(
-                json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"}),
-            )
-        })?;
-    let track_json = Value::Array(entries.iter().map(Entry::to_json).collect()).to_string();
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
-    // A play that waits runs on the clock past the transport's span, the answers it takes
-    // arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
-    let last = entries.iter().map(|e| e.t).max().unwrap_or(0);
-    let reach = if last > span { span + last } else { span };
+    let parsed = |entries: Vec<&Value>| {
+        let each = entries.into_iter().map(deep_logic::track::entries);
+        each.collect::<Option<Vec<_>>>()
+            .map(|all| all.concat())
+            .ok_or_else(|| {
+                Box::new(refused(
+                    json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"}),
+                ))
+            })
+    };
+    let given = track.iter().filter(|e| e.get("present").is_none());
+    let (reads, given): (Vec<_>, Vec<_>) = given.partition(|e| e.get("read").is_some());
+    let mut entries: Vec<Entry> = parsed(given)?;
+    let track_json = entries.iter().map(Entry::to_json);
+    let track_json = Value::Array(track_json.chain(reads.iter().copied().cloned()).collect());
+    let track_json = track_json.to_string();
+    let reach = reach(form, track);
+    entries.extend(parsed(reads)?);
     let steps = piece
         .items
         .iter()
@@ -334,15 +369,19 @@ pub fn inline_logic(
 /// them, from `fogged`.
 #[cfg(feature = "logic")]
 fn gate_fog(doc: &mut serde_json::Map<String, Value>) {
-    let (items, me) = (doc.get("items").cloned(), doc.get("match.me").cloned());
-    let arrays = doc.get("arrays").and_then(Value::as_object).cloned();
-    let (Some(items), Some(arrays)) = (items, arrays) else {
-        return;
-    };
     let Some(Value::Object(lists)) = doc.get_mut("occurrences") else {
         return;
     };
-    let fogged = deep_logic::fog::gate(&items, &arrays, lists, &me.unwrap_or(Value::Null));
+    let mut lists = std::mem::take(lists);
+    let arrays = doc.get("arrays").and_then(Value::as_object);
+    let fogged = match (doc.get("items"), arrays) {
+        (Some(items), Some(arrays)) => {
+            let me = doc.get("match.me").unwrap_or(&Value::Null);
+            deep_logic::fog::gate(items, arrays, &mut lists, me)
+        }
+        _ => serde_json::Map::new(),
+    };
+    doc["occurrences"] = Value::Object(lists);
     if !fogged.is_empty() {
         doc.insert("fogged".into(), Value::Object(fogged));
     }
@@ -360,7 +399,15 @@ pub fn logic_piece(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     cast_late: bool,
 ) -> Result<Option<Piece>, Box<Issue>> {
-    logic_piece_with(sealed, form, track, read, cast_late, &Default::default())
+    logic_piece_with(
+        sealed,
+        form,
+        track,
+        read,
+        cast_late,
+        &Default::default(),
+        None,
+    )
 }
 
 /// As `logic_piece`, checked with `planted`'s twins (#551: a page tracker a match's ring plants).
@@ -372,6 +419,7 @@ pub fn logic_piece_with(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     cast_late: bool,
     planted: &deep_logic::Planted,
+    shade: Option<&str>,
 ) -> Result<Option<Piece>, Box<Issue>> {
     let Some(mut piece) = piece_json(form) else {
         return Ok(None);
@@ -389,6 +437,8 @@ pub fn logic_piece_with(
             track,
             cast_late,
             planted.query_sync_reads_live,
+            read,
+            shade,
         ),
     )
     .map_err(|r| refused(r.0))?;
@@ -512,6 +562,7 @@ pub fn raised_at(form: &Value, t: Option<i64>, locale: &str) -> Vec<Issue> {
         out.extend(deep_canvas_marks::grid_image::raised_at(form, t));
     }
     out.extend(deep_canvas_motion::held::unmapped(form, t));
+    out.extend(deep_canvas_motion::remap::raised(form, t));
     out.extend(deep_canvas_marks::copy::raised_at(map, t, locale));
     out.extend(deep_canvas_marks::copy::column_missing(map, t, locale));
     out.extend(deep_canvas_marks::entries::raised_at(map, t));

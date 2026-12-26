@@ -54,6 +54,7 @@ export const askReceiver = async (cwd: string): Promise<{ receiver: 'running' | 
 export const exportCommand = async (args: Args): Promise<number> => (await import('./canvas.js')).exportCommand(args);
 export const kindsCommand = async (args: Args): Promise<number> => (await import('./canvas.js')).kindsCommand(args);
 export { activePlant } from './plant.js';
+export { bestPass } from './race.js';
 export { contractAdapter, extendPreview, type DeprecatedNotice } from './contracts.js';
 export { rootOf, rootToken } from './paths.js';
 /** The config eval script keeps its finished report through the hub, the sole evidence writer (#2495). */

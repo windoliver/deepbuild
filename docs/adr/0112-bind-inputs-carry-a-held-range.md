@@ -1,0 +1,7 @@
+# 0112: bind inputs carry a held range
+
+Status: accepted (#286). The design states the bind-space inputs under Operator output: vertex steps before skinning; it gives them no range, and the operator check refuses a step that can overflow from the ranges its inputs carry (`operator.value`). The decisions below are the ones written nowhere else.
+
+- **`bind_normal` reads [-1, 1] on every lane, as `normal@1` does.** The pre-skin hands the steps the morphed bind normal normalized (a zero normal stays zero), and the pixel steps read the stored normal normalized, as `normal@1` reads it.
+- **`bind_position`, a `bone` matrix and a bind-space `attribute` read their declared `range` if they have one, and ±1e6 on every lane if not.** `graph::Input::bind_range`, `graph::BIND_EXTENT`. A mesh's own coordinates and its bones' translations past 1,000 km aren't content this renderer draws, and the bound leaves a graph room: the eyelid's map into the ball's normalized space, its turn by the bone and its map back stay below f32's range with every lane at its bound.
+- **The core holds each one to that range, so the check's ranges are true at run time.** The emitter's prologue clamps `bind_position` in both stages; the CPU clamps each bone matrix's entries and each attribute value before upload, a non-finite one as 0 (`skins/bind.rs`, `held`). A declared range on `bind_normal` is clamped too; an undeclared one isn't, so a bind-space operator on an unskinned item reads exactly what `normal@1` reads there.

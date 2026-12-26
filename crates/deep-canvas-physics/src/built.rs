@@ -2,6 +2,8 @@ pub mod decompose;
 pub mod fit;
 pub mod geom;
 pub mod hull;
+mod polygon;
+mod seams;
 
 use deep_canvas::canon::sha256_hex;
 use serde_json::{json, Value};
@@ -213,12 +215,8 @@ pub fn make(
             let max = plan.max_hulls.unwrap_or(MAX_HULLS);
             let pieces = decompose::pieces(&drawn, max);
             let hulls = (plan.spread)(&pieces, &|p| hulled(p, plan.inset));
-            Made::Hulls(
-                hulls
-                    .into_iter()
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or_else(flat)?,
-            )
+            let all = hulls.into_iter().collect::<Option<Vec<_>>>();
+            Made::Hulls(all.filter(|h| !h.is_empty()).ok_or_else(flat)?)
         }
         "box" | "sphere" | "capsule" => {
             let mut fits = Vec::new();

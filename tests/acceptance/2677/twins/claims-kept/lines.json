@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": ["    const kept = new Set(list.filter((c) => this.changing(c)));"],
+      "wrong": ["    const kept = new Set(list.filter((c) => this.changing(c) || c.entries.size > 0));"]
+    }
+  ]
+}

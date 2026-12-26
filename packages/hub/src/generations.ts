@@ -2,9 +2,9 @@
 // names its record's generation, which a restore or a move raises. A client keeps the highest it has seen of each
 // hub, by the hub's ID, and refuses a hub below it, naming both: that hub is a copy left behind, and it never takes
 // a write. Kept in ~/.deepbuild/generations.json, readable only by you, and written only when a generation rises.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { installedRoot } from './paths.js';
+const { mkdirSync, readFileSync, renameSync, writeFileSync } = process.getBuiltinModule('node:fs');
 
 /** A hub refused for its writer generation: a copy left behind, never read in its place. */
 export class StaleHub extends Error {}

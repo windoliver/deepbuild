@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo into this checkout's target/ (or CARGO_TARGET_DIR) unless DEEP_BIN_DIR names one, and runs it; ac3 and ac10 build a Swift reader of the PDF with swiftc and run it", "slow": ["ac3-pdf-raster.test.ts", "ac7-series.test.ts", "ac10-taste.test.ts"] }

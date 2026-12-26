@@ -31,16 +31,10 @@ mod agents_page;
 mod context_menu;
 #[path = "pages/decided.rs"]
 mod decided_page;
-#[path = "pages/document.rs"]
-mod document_page;
 #[path = "pages/first_launch.rs"]
 mod first_launch_page;
-#[path = "pages/index.rs"]
-mod index_page;
 mod keyboard;
 mod layout;
-#[path = "pages/numbers.rs"]
-mod numbers_page;
 #[path = "pages/project.rs"]
 mod project_page;
 mod pushes;
@@ -50,6 +44,14 @@ mod regions;
 mod rules_page;
 #[path = "pages/session.rs"]
 mod session_page;
+type Drawn = fn(
+    Stateful<Div>,
+    u64,
+    &'static chrome::Chrome,
+    &mut Window,
+    &mut Context<Shipped>,
+) -> Stateful<Div>;
+include!(concat!(env!("OUT_DIR"), "/pages.rs"));
 mod sidebar_rows;
 mod terminal;
 use keyboard::{item_at, keyboard_id, keyboard_rows};
@@ -70,9 +72,6 @@ pub const AGENTS: &str = "deepbuild/agents";
 /// The rules page (#344): every rule you wrote, with its file, scope, size and what enforces it.
 pub const RULES: &str = "deepbuild/rules";
 pub const DECIDED: &str = "deepbuild/decided";
-pub const NUMBERS: &str = "deepbuild/numbers";
-pub const INDEX: &str = "deepbuild/index";
-pub const DOCUMENT: &str = "deepbuild/document";
 
 /// The shipped views a replica snapshots, by the ids the record uses.
 pub const SHIPPED_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
@@ -127,13 +126,11 @@ pub enum Kind {
     Agents,
     Rules,
     Decided,
-    Numbers,
-    Index,
-    Document,
+    Page(usize),
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Sidebar,
         Kind::Home,
         Kind::NeedsYou,
@@ -143,10 +140,13 @@ impl Kind {
         Kind::Agents,
         Kind::Rules,
         Kind::Decided,
-        Kind::Numbers,
-        Kind::Index,
-        Kind::Document,
     ];
+
+    pub fn every() -> impl Iterator<Item = Kind> {
+        Kind::ALL
+            .into_iter()
+            .chain((0..DRAWN_PAGES.len()).map(Kind::Page))
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -159,9 +159,7 @@ impl Kind {
             Kind::Agents => AGENTS,
             Kind::Rules => RULES,
             Kind::Decided => DECIDED,
-            Kind::Numbers => NUMBERS,
-            Kind::Index => INDEX,
-            Kind::Document => DOCUMENT,
+            Kind::Page(at) => DRAWN_PAGES[at].0,
         }
     }
 }
@@ -1133,7 +1131,7 @@ pub fn asks_need_you(count: usize) -> String {
 
 /// Teaches the panel registry every shipped view, so a layout can name them.
 pub fn register_views(cx: &mut App) {
-    for kind in Kind::ALL {
+    for kind in Kind::every() {
         register_panel(cx, kind.name(), move |_, _, cx| {
             Arc::new(cx.new(|cx| Shipped::new(kind, cx)))
         });
@@ -1252,25 +1250,15 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
     let Some(page) = page else {
         return drawn.into_any_element();
     };
-    let notice = page.notice.map(|notice| {
-        label("open-notice", notice)
-            .h_auto()
-            .py(sizes().space(0))
-            .px(sizes().space(1))
-    });
-    let claim = page.claim.map(|claim| {
-        label(
-            ElementId::Name(format!("claim:{claim}").into()),
-            copy::fill("views.claim", &[&claim]),
-        )
-        .px(sizes().space(1))
-    });
     let inner = div()
         .size_full()
         .flex()
         .flex_col()
-        .children(notice)
-        .children(crate::open::at_labels(claim, page.message))
+        .child(crate::open::at_labels(
+            page.notice,
+            page.claim,
+            page.message,
+        ))
         .child(div().flex_1().min_h_0().w_full().child(drawn));
     match page.address {
         Some(address) => observed(ElementId::Name(address.into()))
@@ -1597,6 +1585,15 @@ pub(crate) fn label(
         .flex()
         .items_center()
         .child(text)
+}
+
+pub(crate) fn whole(id: impl Into<ElementId>, text: String) -> ObservedElement<Stateful<Div>> {
+    observed(id)
+        .role(Role::Label)
+        .aria_label(text.clone())
+        .typed(sizes().body)
+        .flex()
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 /// A page's title: the title role, so a page has one voice (#1458). A title longer than its row wraps, whole, and the
@@ -1948,16 +1945,11 @@ impl Render for Shipped {
                                     );
                                 }
                                 // An older hub gets the one screen naming it and its fix (#41), in place of rows.
-                                drawn.extend(crate::record::older().map(|screen| {
+                                drawn.extend(crate::record::older_side().map(|side| {
                                     div()
                                         .id("hub-older")
-                                        .flex()
-                                        .flex_col()
-                                        .gap(s.space(1))
                                         .px(s.space(1))
-                                        .children(
-                                            screen.lines().map(|line| div().child(line.to_owned())),
-                                        )
+                                        .child(crate::hub_down::older_says(side))
                                         .into_any_element()
                                 }));
                                 // A view that replaces Needs you draws the section under its heading (#1461).
@@ -2062,16 +2054,15 @@ impl Render for Shipped {
                     }
                 }
                 // Notifications off is its own line at the list's foot, never part of the count (#1455).
-                let notice = (unfinished.is_none() && !reach.hub_down)
-                    .then(|| reach.notice())
-                    .flatten()
-                    .map(|notice| {
-                        label("sidebar-notice", notice)
-                            .block()
-                            .h_auto()
-                            .py(s.space(0))
-                            .px(s.space(1))
-                    });
+                let notified = unfinished.is_none() && !reach.hub_down;
+                let notice = reach.notice().filter(|_| notified).map(|notice| {
+                    control("sidebar-notice", Control::Plain, notice, chrome)
+                        .block()
+                        .h_auto()
+                        .py(s.space(0))
+                        .px(s.space(1))
+                        .on_click(|_, _, cx| crate::opened::settings(cx, "notifications"))
+                });
                 // The list's edge is the one line the window has at rest (#1461): drawn on the list's frame, outside the
                 // list, so the list is as wide as its rows and its inset.
                 page.bg(chrome.ground)
@@ -2209,9 +2200,7 @@ impl Render for Shipped {
             Kind::Session => self.session_page(page, &record, now, chrome, window, cx),
             Kind::Welcome => self.first_launch_page(page, chrome, cx),
             Kind::Agents => self.agents_page(page, chrome, window, cx),
-            Kind::Numbers => numbers_page::numbers_page(page, now, chrome, window, cx),
-            Kind::Index => index_page::index_page(page, now, chrome, window, cx),
-            Kind::Document => document_page::document_page(page, now, chrome, window, cx),
+            Kind::Page(at) => (DRAWN_PAGES[at].1)(page, now, chrome, window, cx),
             Kind::Rules => {
                 let heading = page_title(title("rules-title", copy::text("views.rules")), chrome);
                 page.child(in_lane(

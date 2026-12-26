@@ -1,0 +1,63 @@
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Planted {
+    #[default]
+    None,
+    FollowStepsFromPreviousFrame,
+    SchedulesWholeItems,
+    SpringDropsVelocity,
+    PerLoopRoundsPeriod,
+    TransitionRestarts,
+    DipCrossFadesUnderInk,
+    IrisCenterAtWindowStart,
+    MotifBeatsAtFirstTempo,
+    TableFormSamples8,
+    CellsSeededFromT,
+    PulseLeavesResidue,
+    BackIgnoresParams,
+    EaseRenumbered,
+    BeatGridF32,
+    PlacementF32Seconds,
+    ReplayAtRate1,
+    ReplayIgnoresEntries,
+    ChartKeepsRowsOnSeek,
+    BlendPerComponent,
+    SlerpLongArc,
+    UnkeyedResetsToBase,
+    RampSumsPerFrame,
+    AcceptsUndeclaredOccurrence,
+    HitstopMatchesParentTime,
+    LogZoomEasesWidth,
+    FramerSamples30Hz,
+    FramerFitsSamples,
+    LensZoomEasesFovDegrees,
+    LensZoomDollies,
+    WhipEasesHalves,
+    ShakeFreshPerFrame,
+    ShotWritesRoll0,
+    PanIgnoresAngle,
+    MatchFramerIgnoresMatch,
+    KickFreshPerFrame,
+    StageGlideMovesTargetOnly,
+    TakeApartAllAtOnce,
+    FramerIgnoresApart,
+    ReadoutReadsDocument,
+    AssemblyValueFromPreviousFrame,
+    StageSetIgnored,
+    ReplayBoundsWholeRange,
+    SliderEntriesIgnored,
+    StageShotCuts,
+    ConstraintBuildsVectorPerFrame,
+    RemapClampsRate,
+    RemapSumsFrameLengths,
+    RemapSlowsEveryPlacement,
+}
+
+impl Planted {
+    pub(super) fn arc(self) -> crate::quat::Arc {
+        match self {
+            Planted::BlendPerComponent => crate::quat::Arc::Chord,
+            Planted::SlerpLongArc => crate::quat::Arc::Long,
+            _ => crate::quat::Arc::Short,
+        }
+    }
+}

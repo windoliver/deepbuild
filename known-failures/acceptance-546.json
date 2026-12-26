@@ -1,0 +1,20 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/546-redraft-3442-table/step-ceilings.test.ts › #546.dc7898bc deep_kinds publishes the logic module's step ceilings, and logic.budget holds each step to them › #546.dc7898bc logic.budget fails exactly the steps over the ceiling deep_kinds returns for the piece's class, or over twice it for a pipelined item, naming the step, the host and the ceiling",
+      "note": "",
+      "reason": "retired by #5364: its ramp programs are sized from the old record's ceilings; since #5364 (ADR 0107) the metering record is the Mac18,1 reading, 0.197 ns a fuel unit in the app and 0.199 on the web, and the units are re-derived against it less 4%, so the 2 ms classes' ceilings are 7,614,213 in the app and 7,537,688 on the web at 30 and 60 Hz, and its pipelined 30 Hz ramp passes the 10,000,000 fuel budget at step 22 and traps on fuel, and the test fails on that trap, not on how logic.budget holds steps to the table; tests/acceptance/546-redraft-5364/ and tests/acceptance/546-redraft-5364b/, written blind from the issue and the design at efc5a2416d, are its tests, and each fails its planted twins at its asserted value. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (546-redraft-5364 in Spark runs r5364a/r5364b and 546-redraft-5364b in s5364a/s5364b, both on 2026-12-19, written blind at efc5a2416d); #5364's scope moves the published step ceilings and the suites that pin them (ADR 0107)",
+      "retired": true,
+      "redraft": "tests/acceptance/546-redraft-5364/"
+    },
+    {
+      "id": "tests/acceptance/546/ac02-web-ceiling.test.ts › #546.73b1f110 logic.budget on [app, web]: the web's ceiling from the bake's fuel alone, the timed run still owed › #546.73b1f110 budget_web_passes_from_fuel reads PASS on the piece that fits, and the criterion fails, naming the host",
+      "note": "",
+      "reason": "retired by #5364: it needs a figure-class step between the web's and the app's ceilings at the piece's rate; since #5364 (ADR 0107) the metering record is the Mac18,1 reading, 0.197 ns a fuel unit in the app and 0.199 on the web, and the units are re-derived against it less 4%, so every 4 ms class's ceiling is the 10,000,000 cap at 30 and 60 Hz on both hosts and the 120 Hz ceilings are 7,614,213 in the app and 7,537,688 on the web, so at 30 and 60 Hz the two ceilings are equal and no step lies between them, and the test fails on that, not on the planted budget_web_passes_from_fuel (its first test fails on main as well and is not retired here); the redrafts use 120 Hz; tests/acceptance/546-redraft-5364/ and tests/acceptance/546-redraft-5364b/, written blind from the issue and the design at efc5a2416d, are its tests, and each fails its planted twins at its asserted value. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (546-redraft-5364 in Spark runs r5364a/r5364b and 546-redraft-5364b in s5364a/s5364b, both on 2026-12-19, written blind at efc5a2416d); #5364's scope moves the published step ceilings and the suites that pin them (ADR 0107)",
+      "retired": true,
+      "redraft": "tests/acceptance/546-redraft-5364/"
+    }
+  ]
+}

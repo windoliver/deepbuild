@@ -1,0 +1,12 @@
+{
+  "packages/config-eval/src/index.ts": [
+    {
+      "find": [
+        "      if (!result.ok || made.some((c) => !c.answered)) return;"
+      ],
+      "wrong": [
+        "      if (!result.ok) return;"
+      ]
+    }
+  ]
+}

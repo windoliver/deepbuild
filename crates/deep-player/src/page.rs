@@ -13,6 +13,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::play::{Played, FLICKS};
 
+mod pointer;
+
 fn fail(what: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&what.to_string())
 }
@@ -247,17 +249,18 @@ impl Player {
         // #549: the match the piece declares, on the logic items this player checked.
         #[cfg(feature = "full")]
         {
-            let piece =
-                deep_play::logic::logic_piece(self.sealed, played.document(), &track, &read, false);
+            let form = played.document();
+            let piece = deep_play::logic::logic_piece(self.sealed, form, &track, &read, false);
             let piece = piece.ok().flatten();
+            let from: (&_, &_, deep_physics_rapier::source::Assets<'_>) = (&doc, form, &read);
             match deep_net::server::item(&doc) {
                 Some(_) => {
                     self.hosted =
-                        crate::net::Hosted::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Hosted::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
                 None => {
                     self.net =
-                        crate::net::Match::of(self.sealed, &doc, piece, &track, doc_sha, track_sha)
+                        crate::net::Match::of(self.sealed, from, piece, &track, doc_sha, track_sha)
                 }
             }
         }
@@ -376,6 +379,8 @@ impl Player {
 
     /// Draws the frame the session last evaluated onto the canvas; whether it drew.
     pub fn draw(&mut self) -> bool {
+        let moved = self.view.as_ref().is_some_and(|view| view.moved());
+        let viewed = moved.then(|| Some(self.viewing()?.1.pose())).flatten();
         let (Some(gpu), Some(p)) = (self.gpu.as_ref(), self.played.as_ref()) else {
             return false;
         };
@@ -386,7 +391,6 @@ impl Player {
         let Some(gpu) = self.gpu.as_mut() else {
             return false;
         };
-        let viewed = self.view.as_ref().filter(|v| v.moved()).map(|v| v.pose());
         #[cfg(feature = "full")]
         {
             self.selectable = None;
@@ -404,7 +408,7 @@ impl Player {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
-                let drew = gpu.show3d(&scene, &look, &light, &over, size);
+                let drew = gpu.show3d(&scene, &look, &light, &over, &draw.laid, size);
                 if self.measure.on {
                     self.measured = Some(scene);
                 } else if drew
@@ -439,44 +443,6 @@ impl Player {
         json!({"line": self.line}).to_string()
     }
 
-    /// An entry of the page's own pointer or keys on control `control` at the shown time, its
-    /// value JSON: the input track gains it, and the piece plays on from it as the app's does.
-    pub fn input(&mut self, control: &str, value: &str) -> Result<(), JsValue> {
-        let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            p.enter(self.sealed, control, value, &read).map_err(fail)?;
-        }
-        Ok(())
-    }
-
-    pub fn look_control(&self) -> Option<String> {
-        let doc = self.played.as_ref()?.document();
-        let controls = doc.get("controls")?.as_object()?;
-        let look = |(_, c): &(&String, &Value)| {
-            c.get("kind") == Some(&json!("actions")) && c.get("look").is_some_and(Value::is_object)
-        };
-        controls.iter().find(look).map(|(id, _)| id.clone())
-    }
-
-    pub fn look(&mut self, dx: f64, dy: f64, raw: bool) -> Result<(), JsValue> {
-        let Some(control) = self.look_control() else {
-            return Ok(());
-        };
-        let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            self.looks += 1;
-            let t = p.step_at() * p.step;
-            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
-                "writer": "you", "serial": self.looks, "player": 1});
-            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
-        }
-        Ok(())
-    }
-
     pub fn pad(&mut self, slot: u32, buttons: Vec<f64>, axes: Vec<f64>) -> Result<(), JsValue> {
         #[cfg(feature = "game2d")]
         if let Some(game) = self.game.as_mut() {
@@ -504,6 +470,7 @@ impl Player {
         let doc = p.document();
         let controls = doc.get("controls").and_then(Value::as_object);
         controls.is_some_and(|c| c.values().any(|c| c.get("kind") == Some(&json!("actions"))))
+            || deep_canvas::scope::reset_keys(doc).next().is_some()
     }
 
     pub fn action_key(&mut self, code: &str, down: bool) -> Result<bool, JsValue> {
@@ -778,7 +745,8 @@ impl Player {
     }
 
     /// What the player holds at its shown time, as JSON; it writes nothing and changes no state.
-    pub fn probe(&self) -> String {
+    pub fn probe(&mut self) -> String {
+        self.viewing();
         let mut out = self.played.as_ref().map(Played::probe).unwrap_or_default();
         out.insert("set_digest".into(), json!(self.sealed.set_digest));
         #[cfg(feature = "game2d")]
@@ -830,11 +798,19 @@ impl Player {
     }
 }
 
+impl Player {
+    fn viewing(&mut self) -> Option<(&Played, &mut deep_canvas::scope::Scope)> {
+        let (p, view) = (self.played.as_ref()?, self.view.as_mut()?);
+        view.shot_camera(p.camera().as_ref()).ok()?;
+        Some((p, view))
+    }
+}
+
 #[wasm_bindgen]
 impl Player {
     pub fn view_input(&mut self, kind: &str, x: f64, y: f64, delta: f64, now_ms: f64) -> bool {
         use deep_canvas::scope::{Event, Phase};
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return false;
         };
         let pos = [x, y];
@@ -860,22 +836,34 @@ impl Player {
     }
 
     pub fn view_tick(&mut self, now_ms: f64) -> bool {
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return false;
         };
         view.settle(p.document(), clock(now_ms));
         view.gliding()
     }
 
+    pub fn view_key(&mut self, key: &str, now_ms: f64, cut: bool) -> bool {
+        let Some((p, view)) = self.viewing() else {
+            return false;
+        };
+        let bound = deep_canvas::scope::reset_keys(p.document()).any(|bound| bound == key);
+        if bound {
+            view.reset(p.document(), clock(now_ms), cut);
+        }
+        bound
+    }
+
     pub fn view_text(&self) -> String {
         self.view
             .as_ref()
+            .filter(|v| v.moved())
             .map(|v| v.view_text())
             .unwrap_or_default()
     }
 
     pub fn view_read(&mut self, text: &str) -> String {
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return "null".into();
         };
         match view.read_view(p.document(), text) {
@@ -885,7 +873,7 @@ impl Player {
     }
 
     pub fn view_snap(&mut self) {
-        if let Some(view) = self.view.as_mut() {
+        if let Some((_, view)) = self.viewing() {
             view.snap_view();
         }
     }
@@ -910,7 +898,7 @@ impl Player {
     }
 
     pub fn place_go(&mut self, index: usize, now_ms: f64, cut: bool) -> bool {
-        let (Some(p), Some(view)) = (self.played.as_ref(), self.view.as_mut()) else {
+        let Some((p, view)) = self.viewing() else {
             return false;
         };
         let doc = p.document();
@@ -1135,7 +1123,7 @@ impl Player {
         let Some(seen) = deep_canvas_scene3d::follow::sighted(&bounds, entity) else {
             return false;
         };
-        let Some(view) = self.view.as_mut() else {
+        let Some((_, view)) = self.viewing() else {
             return false;
         };
         let on = view.follow(entity, settings.at(distance), t, reduced_motion, seen);
@@ -1172,7 +1160,7 @@ impl Player {
         }
         let t = self.played.as_ref().map_or(0, Played::t);
         let scene = self.scene_shown();
-        if let Some(view) = self.view.as_mut() {
+        if let Some((_, view)) = self.viewing() {
             match scene {
                 Some(scene) => deep_canvas_scene3d::follow::step(view, &scene, t),
                 None => view.follow_seen(t, None, &[]),
@@ -1397,11 +1385,12 @@ impl Player {
     fn staged(&self, doc: &Value, track: &[Value]) -> Result<(Played, crate::draw::Draw), String> {
         let read = |sha: &str| self.files.get(sha).cloned();
         let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
-        #[allow(unused_mut)]
         let mut draw = crate::draw::Draw::new(self.store.clone());
+        draw.drawn = crate::draw::drawn_of(look_asset(doc).and_then(read), doc);
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);
+            draw.shots = crate::worn::of_shots(doc, &read)?;
         }
         Ok((played, draw))
     }
@@ -1448,7 +1437,7 @@ fn look3_of(
 ) -> Result<Look3, String> {
     let three = deep_canvas_scene3d::scene::has_3d(doc);
     if !three || doc.pointer("/look/asset").is_none() {
-        return Ok(Look3::from_roles(flat.light.clone()));
+        return Ok(Look3::from_roles(flat.palette("light").into_owned()));
     }
     let unfit = |code: &str| format!("{code}: look/asset");
     let bytes = look_asset(doc)

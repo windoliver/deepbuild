@@ -33,9 +33,14 @@ pub mod small;
 pub mod through;
 pub mod track;
 pub mod wind;
+pub mod wing;
 pub mod written;
 
-pub const PLANTED: [&str; 11] = [
+pub const PLANTED: [&str; 15] = [
+    "world_steps_scaled_length",
+    "world_ignores_rate",
+    "world_keeps_one_entry_a_step",
+    "character_steps_with_world",
     "replay_reads_world_at_parent_time",
     "replay_press_skips_world",
     "logic_steps_in_registration_order",

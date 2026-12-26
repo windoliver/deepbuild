@@ -1,0 +1,11 @@
+{
+  "#1372.dbc4668b": ["mediabox_inside_margin", "png_without_phys"],
+  "#1372.36f3bcf6": ["writer_in_px"],
+  "#1372.d89ac1ef": ["pdf_color_linear"],
+  "#1372.430a6e71": ["flattens_page", "receipt_omits_image"],
+  "#1372.6315fe71": ["inset_dpi_unchecked"],
+  "#1372.7896b684": ["ratio_from_px"],
+  "#1372.c0599422": ["key_without_breaks", "writes_failed_page"],
+  "#1372.cdc1099e": ["draws_back_faces", "sorts_without_split"],
+  "#1372.9fba930e": ["lit_as_vectors"]
+}

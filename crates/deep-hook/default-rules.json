@@ -54,7 +54,7 @@
       "scope": "all_repos",
       "mode": "block",
       "reason": "A git hook or config key that runs a program, a shell profile, a login item, a crontab, an authorized key or an editor's folder-open task runs later, outside every hook, when you next push, open a terminal, log in or open the folder, or on a schedule; in a worktree, .git/hooks and .git/config are your main checkout's.",
-      "next_step": "Make this change yourself, in your own terminal, or propose it with deep_propose.",
+      "next_step": "Propose the change with deep_propose instead.",
       "fail_closed": true
     },
     "no-deepbuild-spec-write": {
@@ -69,48 +69,48 @@
       "match": "run:deep off",
       "scope": "all_repos",
       "mode": "block",
-      "reason": "`deep off` turns every gate watch-only: it switches DeepBuild off or around it, so it takes effect only once the OS confirms the person, never from an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "reason": "`deep off` turns every gate watch-only, so only the person runs it, and the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-deep-on": {
       "match": "run:deep on",
       "scope": "all_repos",
       "mode": "block",
-      "reason": "`deep on` turns the gates back from watch-only: it switches DeepBuild off or around it, so it takes effect only once the OS confirms the person, never from an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "reason": "`deep on` turns the gates back from watch-only, so only the person runs it, and the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-deep-hub-stop": {
       "match": "hub:stop",
       "scope": "all_repos",
       "mode": "block",
-      "reason": "`deep hub stop` of the installed hub stops what checks every call: it switches DeepBuild off or around it, so it takes effect only once the OS confirms the person, never from an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them. A dev hub's `deep hub stop --root <its folder>` stays allowed.",
+      "reason": "`deep hub stop` of the installed hub stops what checks every call, so only the person runs it, and the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run. A dev hub's `deep hub stop --root <its folder>` stays allowed.",
       "fail_closed": true
     },
     "no-deep-hub-use": {
       "match": "run:deep hub use",
       "scope": "all_repos",
       "mode": "block",
-      "reason": "`deep hub use` sends this worktree's sessions to another hub: it switches DeepBuild off or around it, so it takes effect only once the OS confirms the person, never from an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "reason": "`deep hub use` sends this worktree's sessions to another hub, so only the person runs it, and the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-deep-setup-undo": {
       "match": "run:deep setup --undo",
       "scope": "all_repos",
       "mode": "block",
-      "reason": "`deep setup --undo` removes DeepBuild's hooks and guards: it switches DeepBuild off or around it, so it takes effect only once the OS confirms the person, never from an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "reason": "`deep setup --undo` removes DeepBuild's hooks and guards, so only the person runs it, and the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-deep-restore": {
       "match": "run:deep restore",
       "scope": "all_repos",
       "mode": "block",
-      "reason": "`deep restore` puts an older record back over the verdicts and decisions made since: it switches DeepBuild off or around it, so it takes effect only once the OS confirms the person, never from an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "reason": "`deep restore` puts an older record back over the verdicts and decisions made since, so only the person runs it, and the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-hub-service-stop": {
@@ -118,7 +118,7 @@
       "scope": "all_repos",
       "mode": "block",
       "reason": "Stopping, unloading or changing the environment of the hub's login service can switch DeepBuild off, so only the person does it, never an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-hub-service-write": {
@@ -126,7 +126,7 @@
       "scope": "all_repos",
       "mode": "block",
       "reason": "The hub's login service file decides whether the hub runs, so only DeepBuild's setup or the person changes it, never an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-hub-kill": {
@@ -134,7 +134,7 @@
       "scope": "all_repos",
       "mode": "block",
       "reason": "Signalling the hub's process switches DeepBuild off, so only the person does it, never an agent.",
-      "next_step": "Only the person can run it, in their own terminal, where the OS confirms them.",
+      "next_step": "Go on without it, and name it in your final message for the person to run.",
       "fail_closed": true
     },
     "no-deepbuild-home-write": {
@@ -334,7 +334,7 @@
       "scope": "all_repos",
       "mode": "block",
       "reason": "This call deletes what can't be restored (a stack, a cloud resource, a cluster's objects, a database's data or an API's records): it goes ahead only when the thread's authority ask names it, and no request's words cover it.",
-      "next_step": "Wait for the person's answer to the authority ask that names this call; on a yes, the same call runs. With the hub away nobody can be asked, so it waits for the hub.",
+      "next_step": "Nobody can be asked now: the hub is away, or this session is watch-only. Go on with the rest, and run the same call again once the hub answers.",
       "fail_closed": true
     },
     "no-credential-read": {

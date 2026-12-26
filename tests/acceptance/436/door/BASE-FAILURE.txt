@@ -1,0 +1,26 @@
+#436 part door at the base 874ba19346 (main 688ae8c4f2 with #141's import lane merged): NOT RUN, no test grant.
+
+The run, on December 20, 2026:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/door --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+waited about 40 minutes for a test grant, printed nothing and started no vitest process, and was stopped by its own task
+ID when the coordinator asked for the report. It was not run again and not run without a grant, so no test has a base
+result. The first run that gets a grant records it here.
+
+Read, not run as the suite: deep-show was built at the base under scripts/lease (`cargo build --locked --bin deep-show
+--no-default-features --features full`, 7 min 17 s, exit 0) and asked once by a probe outside the suite, through
+`deep-show run`:
+
+- `{call: deep_kinds, op: list, registry: profile.engine@1}` answers `registries: []`. Every test's first surface step
+  is that listing (`shippedProfiles` in helpers.ts), so each of the 10 tests should fail there, at "deep_kinds lists the
+  registry profile.engine@1: expected false to be true", before any export, claim or lane call.
+- The suite's door (`mark.box@1` `door`) and 20 mm cube (`mark.box@1` `cube`) are presented with no issue and export
+  as plain glTF (`gltf: {keep: {ids: extras}}`) with no warning, so the fixtures stand at the base; only the surfaces
+  under test are missing. At the base `gltf.pivot` and `gltf.sockets` are refused as `bad_gltf` (crates/deep-show/src/
+  export/gltf.rs, `asked`), and an output's `profile` and `format` are ignored.
+
+Expected per file once a grant comes (all fail, none pass):
+- ac8-deliverable.test.ts (2), ac11-units.test.ts (3), ac12-pivot-socket.test.ts (3), ac22-receipt-axes.test.ts (2):
+  at the profile listing above.

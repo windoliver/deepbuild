@@ -1,0 +1,24 @@
+{
+  "id": "deepbuild/fit",
+  "version": "1.0.0",
+  "digest": "d1:c22d9fabb3a44f8569fe9059d28928f3eacd8ac184e4ff63cfb058936131a9de",
+  "checks": [
+    "fit.patch"
+  ],
+  "jobs": [
+    "fit.world"
+  ],
+  "job_tools": [
+    {
+      "kind": "fit.world",
+      "tool": "deep-fit@1.1.0"
+    }
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerCheck",
+      "deep.registerJob",
+      "deep.registerJobTool"
+    ]
+  }
+}

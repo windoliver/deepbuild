@@ -1,0 +1,10 @@
+{
+  "scripts/main-watch.mjs": [
+    {
+      "find": [
+        "    say(`CLEARED main-watch: target/ at ${target} was ${gb(used)}, over ${gb(TARGET_LIMIT)}; removed ${removed} entries of it before the lanes, leaving ${left === null ? 'a size du couldn\\'t read' : gb(left)}${kept.length ? `; kept ${kept.length} a running process has open: ${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ', …' : ''}` : ''}${failed ? `; ${failed} couldn't be removed` : ''}`);"
+      ],
+      "wrong": []
+    }
+  ]
+}

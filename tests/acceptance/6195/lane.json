@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: text-size.test.ts and lengths.test.ts build deep-show with cargo into this checkout's target/ and copy it out; their exports draw on the Metal device and deep-show screen draws a window" }

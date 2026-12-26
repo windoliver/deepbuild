@@ -15,6 +15,7 @@ pub const READER: &str = "lottie_reader";
 /// The pptx target's independent reader: an Office Open XML reader and the pinned LibreOffice.
 pub const PPTX_READER: &str = "pptx_reader";
 pub const SHEET_READER: &str = "sprites_import";
+pub const PAGE_READER: &str = "page_reader";
 
 fn manifest() -> Manifest {
     let dep = |r: &str| Dependency {
@@ -74,6 +75,12 @@ fn register(r: &mut Registrar) {
         "export.target@1",
         "sheet",
         json!({"writer": "export", "fidelity": ["export.fidelity"], "reader": SHEET_READER, "hidden": "left_out"}),
+        "R6",
+    );
+    r.entry(
+        "export.target@1",
+        "page",
+        json!({"writer": "export", "fidelity": ["export.fidelity"], "reader": PAGE_READER, "hidden": "left_out"}),
         "R6",
     );
     r.check("export", "any", &CODES, check);

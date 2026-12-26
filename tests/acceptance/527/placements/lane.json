@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu or deep-show through scripts/lease and draws on the machine's Metal device or runs animation.contacts through deep-show", "slow": ["ac2-along-at-speed.test.ts", "ac3-bone-mask.test.ts", "ac4-walk-then-stop.test.ts", "ac13-masked-add.test.ts", "ac14-half-open-span.test.ts", "ac15-bone-ids.test.ts"] }

@@ -34,7 +34,7 @@ pub const FINISHED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 /// How the guard moves a clashing pixel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// Along the OKLab line from the nearest status color through the pixel to the distance.
+    /// To the nearest allowed color, along the OKLab line from a lone status color it clashes with.
     Line,
     /// The planted guard: every clashing pixel to grey OKLab (0.80, 0, 0).
     Grey,
@@ -296,6 +296,17 @@ impl Stage {
         input: &[u8],
         size: [u32; 2],
     ) -> Option<(Vec<u8>, u32)> {
+        self.guard_image_as(device, guard, input, size, false)
+    }
+
+    fn guard_image_as(
+        &mut self,
+        device: &Device,
+        guard: &Guard,
+        input: &[u8],
+        size: [u32; 2],
+        quantize: bool,
+    ) -> Option<(Vec<u8>, u32)> {
         let d = &device.device;
         let texture = |label, usage| texture2d(d, label, size, FINISHED, usage);
         let source = texture(
@@ -307,7 +318,7 @@ impl Stage {
             "status guard output",
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         );
-        self.arm(device, guard, false);
+        self.arm(device, guard, quantize);
         let bind = self.guard_bind(device, &source.counted_view(&Default::default()));
         let mut encoder = d.create_command_encoder(&Default::default());
         full_pass(
@@ -416,5 +427,97 @@ impl After for Shared {
             ));
         }
         jobs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use deep_canvas::color::{srgb_to_oklab, Oklab, Srgb};
+    use deep_gpu::device::{Backend, Gpu};
+
+    use super::{Guard, Mode, Stage};
+
+    const RELIEF_CUT: [[u8; 3]; 9] = [
+        [0x00, 0x74, 0x29],
+        [0xbf, 0x23, 0x2b],
+        [0x86, 0x45, 0xb0],
+        [0x80, 0x2c, 0x01],
+        [0x63, 0x5a, 0x01],
+        [0x00, 0x63, 0xb8],
+        [0x9b, 0x50, 0x05],
+        [0x03, 0x5d, 0x53],
+        [0x63, 0x64, 0x64],
+    ];
+
+    fn oklab(srgb: [f64; 3]) -> [f64; 3] {
+        let Oklab { l, a, b } = srgb_to_oklab(Srgb {
+            r: srgb[0],
+            g: srgb[1],
+            b: srgb[2],
+        });
+        [l, a, b]
+    }
+
+    fn code(c: [u8; 3]) -> [f64; 3] {
+        oklab(c.map(|v| f64::from(v) / 255.0))
+    }
+
+    fn apart(a: [f64; 3], b: [f64; 3]) -> f64 {
+        (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt()
+    }
+
+    fn guarded_on_an_8_bit_slot(pixel: [u8; 3]) -> ([f64; 3], f64, f64) {
+        let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+        let device = gpu.device();
+        let colors: Vec<[f64; 3]> = RELIEF_CUT.iter().map(|c| code(*c)).collect();
+        let guard = Guard {
+            colors: colors.clone(),
+            min_distance: 0.1,
+            mode: Mode::Line,
+        };
+        let input: Vec<u8> = pixel
+            .iter()
+            .map(|v| f32::from(*v) / 255.0)
+            .chain([1.0])
+            .flat_map(f32::to_le_bytes)
+            .collect();
+        let (out, moved) = Stage::new(&device)
+            .guard_image_as(&device, &guard, &input, [1, 1], true)
+            .expect("the guard's output reads back");
+        assert_eq!(moved, 1);
+        let at = |k: usize| f32::from_le_bytes(out[k * 4..k * 4 + 4].try_into().unwrap());
+        let landed = [at(0), at(1), at(2)].map(|v| (f64::from(v) * 255.0).round() / 255.0);
+        let lab = oklab(landed);
+        let nearest = colors
+            .iter()
+            .map(|c| apart(lab, *c))
+            .fold(f64::MAX, f64::min);
+        (landed, nearest, apart(lab, code(pixel)))
+    }
+
+    #[test]
+    fn an_8_bit_slot_moves_the_relief_cut_band_to_the_nearest_allowed_code() {
+        let (landed, nearest, moved_by) = guarded_on_an_8_bit_slot([0x64, 0x44, 0x26]);
+        assert!(
+            nearest >= 0.1,
+            "{landed:?} is {nearest} from a status color"
+        );
+        assert!(
+            moved_by <= 0.0398 + 0.01,
+            "{landed:?} moved {moved_by}, past the nearest allowed code #504230 at 0.0398 + 0.01"
+        );
+    }
+
+    #[test]
+    fn a_crowded_pixel_at_the_gamut_edge_moves_no_farther_than_the_line_takes_it() {
+        let (landed, nearest, moved_by) = guarded_on_an_8_bit_slot([178, 69, 8]);
+        assert!(
+            nearest >= 0.1,
+            "{landed:?} is {nearest} from a status color"
+        );
+        assert!(
+            moved_by <= 0.0934 + 0.003,
+            "{landed:?} moved {moved_by}, past the line's allowed #e14800 at 0.0934"
+        );
     }
 }

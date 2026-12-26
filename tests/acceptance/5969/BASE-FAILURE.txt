@@ -1,0 +1,35 @@
+#5969 acceptance suite, the one run at the base commit a98f272d5d
+
+INCONCLUSIVE: the base run never started. The throttle gave no test grant in its 60-minute wait, so no test ran.
+This is not a failure seen on the base and not a pass.
+
+Command (after deep-show was built under scripts/lease, 41 min 53 s, exit 0):
+
+  export PATH="~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5969 --testTimeout=600000
+
+Output, whole:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+What did run, with no grant needed:
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/5969/tsconfig.json      exit 0
+  node node_modules/vitest/vitest.mjs list --root tests/acceptance/5969             7 tests collected
+  node scripts/wait-ratchet.mjs                                                     PASS waits
+  node scripts/comment-ratchet.mjs                                                  PASS comments
+  node scripts/alone-lint.mjs                                                       no line names 5969
+  node scripts/public-text.mjs                                                      5 changed files name no studied product
+
+What each test should meet first at the base, read from the base's element.js and deep-show, not seen in a run:
+
+  AC1 Open save            after Open save the page stays on step 60, paused true       (#open sets #paused = true)
+  AC1 Import save          after Import save the page stays on step 60, paused true     (#import sets #paused = true)
+  AC1 planted twin         deep-show run refuses the scenario, planted web_stays_paused_after_button: the base knows no such name
+  AC2 profile game         after Start fresh the page stays on step 0, paused true      (#fresh sets #paused = true);
+                           after Import profile the page stays on step 0, paused true   (#importProfile sets #paused = true)
+  AC2 shell game           the page shows no button named Import record                 (the shell's saves() says takes: false)
+  AC3 paused first         should pass at the base: the issue keeps a paused player paused "as today"
+  AC3 planted twin         deep-show run refuses the scenario, planted web_button_plays_paused: the base knows no such name

@@ -15,7 +15,7 @@ use crate::draw::{straight_over, Draw, Frame, Maps};
 use crate::play::{CopyFrame, Played};
 
 pub const HZ: f64 = 60.0;
-const ROW: [&str; 8] = [
+const ROW: [&str; 9] = [
     "screen",
     "level",
     "paused",
@@ -24,6 +24,7 @@ const ROW: [&str; 8] = [
     "focus",
     "layers",
     "focus_stack",
+    "replay",
 ];
 
 pub type Stage = (Played, Draw);
@@ -37,7 +38,7 @@ struct Row {
 }
 
 struct Pictured {
-    under: Vec<Value>,
+    under: Option<Vec<Value>>,
     doc: Value,
     veil: f64,
     rgba: Vec<u8>,
@@ -175,8 +176,9 @@ impl Game {
         let Some(mut row) = self.run_mut().rows.pop() else {
             return;
         };
-        let shown: Map<String, Value> =
-            ROW.iter().map(|k| (k.to_string(), row[k].take())).collect();
+        let shown: Map<String, Value> = (ROW.iter())
+            .filter_map(|k| Some((k.to_string(), row.get_mut(*k)?.take())))
+            .collect();
         let shown = Value::Object(shown);
         let same = self.rows.last().filter(|r| *r.shown == shown);
         self.rows.push(Row {
@@ -236,7 +238,11 @@ impl Game {
     }
 
     pub fn saves(&self, piece: &str) -> Value {
-        json!({"piece": piece, "slots": 0, "gives": false, "takes": false, "profile": true, "shell": true})
+        let levels = &self.run().shell.levels;
+        let takes = levels
+            .iter()
+            .any(|l| crate::play::declares(&l.doc, "carry_in"));
+        json!({"piece": piece, "slots": 0, "gives": false, "takes": takes, "profile": true, "shell": true})
     }
 
     pub fn records_due(&mut self) -> Vec<Value> {
@@ -325,15 +331,19 @@ impl Game {
         let run = self.run.as_mut()?;
         let size = run.size;
         let (shown, veil) = run.view()?;
+        let (game, rollbacks) = (self.plays.to_le_bytes(), run.entered.len());
+        let at = |t: i64| CopyFrame { game, t, rollbacks };
         let index = match shown {
             Shown::Level(index) => index,
             Shown::Screens(under, doc) => {
                 let kept = self.pictured.as_ref();
+                let under = Some(under);
                 let same = |p: &&Pictured| p.veil == veil && p.doc == doc && p.under == under;
                 if let Some(p) = kept.filter(same) {
                     return Some(Frame::Pixels(p.rgba.clone()));
                 }
-                let Picture { rgba, .. } = self.painter.picture(&under, &doc, size, veil)?;
+                let below = under.as_deref().unwrap_or_default();
+                let Picture { rgba, .. } = self.painter.picture(below, &doc, size, veil)?;
                 self.pictured = Some(Pictured {
                     under,
                     doc,
@@ -342,23 +352,33 @@ impl Game {
                 });
                 return Some(Frame::Pixels(rgba));
             }
+            Shown::Replay(t, screen) => {
+                let camera = run.screens.posed(t, &[]).camera;
+                let (level, replaying) = (run.level.as_ref()?, run.replaying.as_ref()?);
+                let (played, draw) = &mut self.stages[level.index];
+                played.frame_replay(at(replaying.span.at), &replaying.level, t);
+                let mut frame = draw.frame(played, size.map(|v| v as u32), maps, Some(&camera));
+                let kept = self.pictured.take();
+                let kept = match kept.filter(|p| p.under.is_none() && p.doc == screen) {
+                    Some(kept) => kept,
+                    None => Pictured {
+                        rgba: self.painter.over(&screen, size)?,
+                        under: None,
+                        doc: screen,
+                        veil,
+                    },
+                };
+                straight_over(over(&mut frame), &self.pictured.insert(kept).rgba);
+                return Some(frame);
+            }
         };
         let (played, draw) = &mut self.stages[index];
         let level = run.level.as_ref().filter(|l| l.index == index);
         if let Some(level) = level {
-            let copy = CopyFrame {
-                game: self.plays.to_le_bytes(),
-                t: level.shown_at(),
-                rollbacks: run.entered.len(),
-            };
-            played.frame_copy(copy, &|| Some(level.drawn()));
+            played.frame_copy(at(level.shown_at()), &|| Some(level.drawn()));
         }
         let mut frame = draw.frame(played, size.map(|v| v as u32), maps, None);
-        let over = match &mut frame {
-            Frame::Pixels(rgba) => rgba,
-            #[cfg(feature = "full")]
-            Frame::Scene(.., over) => Arc::make_mut(over),
-        };
+        let over = over(&mut frame);
         if level.is_some() && run.device == Some("touch") {
             let ink = played.look.light.get("ink").copied().unwrap_or([0; 3]);
             pause_button(
@@ -375,6 +395,14 @@ impl Game {
             straight_over(over, &veil);
         }
         Some(frame)
+    }
+}
+
+fn over(frame: &mut Frame) -> &mut Vec<u8> {
+    match frame {
+        Frame::Pixels(rgba) => rgba,
+        #[cfg(feature = "full")]
+        Frame::Scene(.., over) => Arc::make_mut(over),
     }
 }
 
@@ -396,5 +424,78 @@ fn pause_button(
     fill([x, y, w, h], ground);
     for bar in [0.3, 0.58] {
         fill([x + w * bar, y + h * 0.28, w * 0.12, h * 0.44], ink);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::play::tests::COUNTER;
+
+    #[test]
+    fn a_games_level_draws_an_item_where_the_levels_logic_puts_it() {
+        let program: Vec<u8> = (0..COUNTER.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&COUNTER[i..i + 2], 16).unwrap())
+            .collect();
+        let sha = sha256_hex(&program);
+        let store = Arc::new(Store::memory());
+        store.hold(program.clone());
+        let board = |items: Value| {
+            json!({"format": 1, "profile": "board", "title": "Steps", "description": "A square a counter moves.",
+                "size": [64, 36], "items": items})
+        };
+        let square = json!({"id": "square", "kind": "rect@1", "name": "Square", "order": "a1", "at": {"pos": [0, 0, 0]},
+            "params": {"box": [0, 0, 4, 4], "radius": 0, "paint": {"fill": {"role": "ink"}}}});
+        let counter = json!({"id": "counter", "kind": "logic@1", "name": "Counter", "order": "a2", "params": {
+            "program": sha, "step_rate": 60, "reads": ["press"],
+            "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}});
+        let mut level = board(json!({"square": square, "counter": counter}));
+        level["controls"] = json!({"press": {"kind": "press", "class": "document", "label": "Press", "role": "button"}});
+        level["transport"] = json!({"span": "2s", "frame_rate": [60, 1]});
+        level["drivers"] = json!({"right": {"target": "items/square/at/pos/0", "expr": "x", "vars": {"x": "counter.steps[0]"}}});
+        let mut screens = Map::new();
+        for name in ["settings", "levels", "pause", "game_over", "credits"] {
+            screens.insert(name.into(), json!({"doc": board(json!({}))}));
+        }
+        let play = json!({"kind": "press", "item": "square", "does": {"start": 0}});
+        screens.insert(
+            "title".into(),
+            json!({"doc": board(json!({"square": square})), "controls": {"play": play}}),
+        );
+        let params =
+            json!({"screens": screens, "levels": [{"doc": level, "done": "counter.presses"}]});
+        let doc = board(
+            json!({"game": {"id": "game", "kind": "shell@1", "name": "Game", "order": "a1", "params": params}}),
+        );
+        let sealed: &'static Sealed = Box::leak(Box::new(crate::seal::sealed().unwrap()));
+        let read = |s: &str| (s == sha).then(|| program.clone());
+        let stage = |level: &Value| {
+            let played = Played::new(sealed, level, &[], &read, clean_look())?;
+            Ok((played, Draw::new(store.clone())))
+        };
+        let size = [64.0, 36.0];
+        let game = Game::of(sealed, &doc, size, &store, Plants::default(), &stage);
+        let mut game = game.unwrap().unwrap();
+        game.play_to(0.1).unwrap();
+        for _focused_then_pressed in 0..2 {
+            game.key("Enter");
+        }
+        let mut drawn = 0;
+        for step in 7..=75 {
+            game.play_to(f64::from(step) / HZ).unwrap();
+            let Some(Frame::Pixels(rgba)) = game.frame(&Maps::default()) else {
+                panic!("a board draws pixels");
+            };
+            let steps = game.run().level.as_ref().map_or(0, |l| l.steps as usize);
+            if steps == 0 {
+                continue;
+            }
+            let at = |x: usize| &rgba[(64 * 2 + x) * 4..][..4];
+            let inked: Vec<usize> = (0..64).filter(|x| at(*x) != at(63)).collect();
+            assert_eq!(inked, (steps..steps + 4).collect::<Vec<_>>());
+            drawn += 1;
+        }
+        assert!(drawn > 30, "{drawn} frames of the level");
     }
 }

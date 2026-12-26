@@ -113,6 +113,7 @@ pub(super) struct NodeOut {
     pub children: Vec<usize>,
     pub skin: Option<usize>,
     pub attrs: Vec<(String, usize, Vec<f64>)>,
+    pub source: Option<usize>,
 }
 
 pub(super) struct SkinOut {
@@ -143,6 +144,7 @@ pub(super) struct MatOut {
 pub(super) struct Channel {
     pub node: usize,
     pub worlds: Vec<Rows>,
+    pub paths: [bool; 3],
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +155,7 @@ pub(super) struct ClipAsk {
     pub num: u64,
     pub den: u64,
     pub looping: bool,
+    pub joints: Option<String>,
 }
 
 impl ClipAsk {
@@ -180,6 +183,9 @@ pub(super) struct ClipOut {
     pub times: Vec<f64>,
     pub channels: Vec<Channel>,
     pub grid: Vec<f64>,
+    pub truth: Vec<(usize, Vec<Rows>)>,
+    pub delivered: Vec<super::joints::Delivered>,
+    pub baked: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -190,16 +196,22 @@ pub(super) struct Plan {
     pub cameras: Vec<Value>,
     pub lights: Vec<Value>,
     pub clips: Vec<ClipOut>,
+    pub passed: Vec<super::passed::Passed>,
+    pub passed_nodes: Vec<super::passed::Placed>,
     pub skins: Vec<SkinOut>,
     pub warnings: Vec<Value>,
     pub extensions: BTreeSet<String>,
     pub assets: BTreeMap<String, Vec<u8>>,
     pub contents: Vec<Value>,
     pub attrs_written: BTreeSet<(String, String)>,
+    pub images: Vec<(Vec<u8>, String)>,
+    pub textures: Vec<Value>,
+    by_texture: BTreeMap<String, usize>,
     by_key: BTreeMap<String, usize>,
     by_material: BTreeMap<String, usize>,
 }
 
+#[derive(Default)]
 pub(super) struct Plants {
     pub drops_unlisted_item: bool,
     pub teeth_without_targets: bool,
@@ -207,6 +219,7 @@ pub(super) struct Plants {
     pub drops_volume: bool,
     pub instances_as_meshes: bool,
     pub drops_shift: bool,
+    pub import_keeps_repeated_joint: bool,
 }
 
 pub(super) fn shown(x: f64) -> f64 {
@@ -466,6 +479,7 @@ pub(super) struct Inputs<'a> {
     pub look: &'a Look3,
     pub read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     pub plants: &'a Plants,
+    pub delivered: bool,
     pub parts: &'a Parts<'a>,
     pub placed: &'a BTreeMap<String, Rows>,
 }
@@ -516,6 +530,7 @@ impl Plan {
             children: Vec::new(),
             skin: None,
             attrs: Vec::new(),
+            source: None,
         });
         self.nodes.last_mut().expect("pushed")
     }
@@ -783,7 +798,72 @@ fn asset_material(json: &Value, item: &str, warnings: &mut Vec<Value>) -> Value 
     out
 }
 
-fn typed_of(file: &decoded::File, accessor: usize, position: bool) -> Result<Typed, String> {
+fn image_bytes(file: &decoded::File, image: &Value) -> Option<(Vec<u8>, String)> {
+    if let Some(view) = image.get("bufferView").and_then(Value::as_u64) {
+        let v = file.doc.pointer(&format!("/bufferViews/{view}"))?;
+        let at = v.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let len = v.get("byteLength").and_then(Value::as_u64)? as usize;
+        let mime = image.get("mimeType").and_then(Value::as_str)?.to_string();
+        return Some((file.bin.get(at..at + len)?.to_vec(), mime));
+    }
+    let uri = image.get("uri").and_then(Value::as_str)?;
+    let (head, data) = uri.strip_prefix("data:")?.split_once(";base64,")?;
+    Some((deep_canvas::base64::decode(data)?, head.to_string()))
+}
+
+fn delivered_material(json: &Value, file: &decoded::File, sha: &str, plan: &mut Plan) -> Value {
+    fn walk(v: &mut Value, file: &decoded::File, sha: &str, plan: &mut Plan) {
+        let Some(o) = v.as_object_mut() else { return };
+        for (k, child) in o.iter_mut() {
+            let index = child.get("index").and_then(Value::as_u64);
+            match (k.ends_with("Texture"), index) {
+                (true, Some(i)) => {
+                    let key = format!("{sha}\u{0}{i}");
+                    let mapped = match plan.by_texture.get(&key) {
+                        Some(t) => Some(*t),
+                        None => {
+                            let texture = file.doc.pointer(&format!("/textures/{i}"));
+                            let image = texture
+                                .and_then(|t| t.get("source"))
+                                .and_then(Value::as_u64)
+                                .and_then(|s| file.doc.pointer(&format!("/images/{s}")))
+                                .and_then(|img| image_bytes(file, img));
+                            image.map(|img| {
+                                plan.images.push(img);
+                                let mut t = json!({"source": plan.images.len() - 1});
+                                if let Some(sampler) = texture
+                                    .and_then(|t| t.get("sampler"))
+                                    .and_then(Value::as_u64)
+                                    .and_then(|s| file.doc.pointer(&format!("/samplers/{s}")))
+                                {
+                                    t["sampler"] = sampler.clone();
+                                }
+                                plan.textures.push(t);
+                                plan.by_texture.insert(key, plan.textures.len() - 1);
+                                plan.textures.len() - 1
+                            })
+                        }
+                    };
+                    match mapped {
+                        Some(t) => child["index"] = json!(t),
+                        None => *child = Value::Null,
+                    }
+                }
+                _ => walk(child, file, sha, plan),
+            }
+        }
+        o.retain(|_, v| !v.is_null());
+    }
+    let mut out = json.clone();
+    walk(&mut out, file, sha, plan);
+    out
+}
+
+pub(super) fn typed_of(
+    file: &decoded::File,
+    accessor: usize,
+    position: bool,
+) -> Result<Typed, String> {
     let a = file.accessor(accessor).map_err(|e| e.to_string())?;
     let json = file.doc.pointer(&format!("/accessors/{accessor}"));
     let component = json
@@ -841,6 +921,7 @@ fn asset_prims(
             Ok(m)
         };
         prim.attributes = read(p.get("attributes").unwrap_or(&Value::Null))?;
+        conform_influences(&mut prim.attributes, plants);
         for t in p
             .get("targets")
             .and_then(Value::as_array)
@@ -872,11 +953,7 @@ pub(super) fn build(inp: &Inputs) -> Result<Plan, String> {
     let cam_id = view_camera(doc);
     if let Some(id) = cam_id {
         let (gltf, world) = camera_json(&scene.camera, id, &mut plan.warnings);
-        let [x, y] = frame_shift(&scene.camera);
-        if [x, y] != [0.0, 0.0] && !inp.plants.drops_shift {
-            plan.warn(id, format!(
-                "lens shift [{x}, {y}] (fractions of the frame) dropped: glTF cameras carry no shift, so the file's camera looks along the unshifted axis"));
-        }
+        dropped::warn(&mut plan, inp, id);
         plan.cameras.push(gltf);
         let n = plan.node(id, id, "camera@1", world);
         n.camera = Some(0);
@@ -1148,6 +1225,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
         (inp.read)(&sha).ok_or_else(|| format!("items/{item}/params/sha256: asset_missing"))?;
     let file = decoded::open(&bytes).map_err(|e| e.to_string())?;
     let ids = deep_canvas_scene3d::gltf::import_ids(&file.doc).map_err(|e| e.to_string())?;
+    let named = super::joints::node_ids(&file.doc, &ids);
     let nodes = file
         .doc
         .get("nodes")
@@ -1178,6 +1256,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
         .collect();
     let model = tree
         .iter()
+        .filter(|(i, _, _)| nodes[*i].get("skin").is_none())
         .find_map(|(i, _, _)| {
             Some(trs::times(
                 drawn.get(ids.get(*i)?.as_str())?,
@@ -1261,7 +1340,10 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
                         Some(i) => Some(*i),
                         None => {
                             let mut warnings = Vec::new();
-                            let json = asset_material(json, item, &mut warnings);
+                            let json = match inp.delivered {
+                                true => delivered_material(json, &file, &sha, plan),
+                                false => asset_material(json, item, &mut warnings),
+                            };
                             plan.warnings.extend(warnings);
                             plan.extensions.extend(material::extensions(&json));
                             plan.materials.push(MatOut {
@@ -1306,6 +1388,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
         let n = plan.node(&name, item, &kind, world);
         n.mesh = Some(mesh);
         n.prims = out;
+        n.source = Some(index);
         keep_extras(n, node_json);
         written.insert(index, plan.nodes.len() - 1);
     }
@@ -1317,7 +1400,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
             }
             let name = format!(
                 "{item}#{}",
-                ids.get(*i).cloned().unwrap_or_else(|| i.to_string())
+                named.get(*i).cloned().unwrap_or_else(|| i.to_string())
             );
             let under = parent
                 .and_then(|p| written.get(&p).copied())
@@ -1336,6 +1419,7 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
                 }
             };
             let index = plan.nodes.len() - 1;
+            plan.nodes[index].source = Some(*i);
             keep_extras(&mut plan.nodes[index], &nodes[*i]);
             if let Some(p) = under {
                 plan.nodes[p].children.push(index);
@@ -1344,6 +1428,29 @@ fn place_asset(plan: &mut Plan, inp: &Inputs, item: &str, group: &[&Solid]) -> R
             written.insert(*i, index);
         }
         pass_skins(plan, &file, item, &tree, &written)?;
+        let children: BTreeSet<usize> = plan
+            .nodes
+            .iter()
+            .flat_map(|n| n.children.iter().copied())
+            .collect();
+        let parent_of: BTreeMap<usize, usize> = tree
+            .iter()
+            .filter_map(|(i, p, _)| Some((*i, (*p)?)))
+            .collect();
+        let nodes = written
+            .iter()
+            .map(|(i, p)| {
+                let pre = (!children.contains(p)).then(|| match parent_of.get(i) {
+                    Some(q) => trs::times(&model, &asset_world[q]),
+                    None => model,
+                });
+                (*i, (*p, pre))
+            })
+            .collect();
+        plan.passed_nodes.push(super::passed::Placed {
+            sha: sha.clone(),
+            nodes,
+        });
     }
     plan.assets.insert(sha, bytes);
     Ok(())
@@ -1380,100 +1487,6 @@ fn keep_extras(n: &mut NodeOut, node_json: &Value) {
     }
 }
 
-fn asset_tree(doc: &Value, scene: usize) -> Vec<(usize, Option<usize>, Rows)> {
-    let nodes = doc.get("nodes").and_then(Value::as_array);
-    let roots = doc
-        .pointer(&format!("/scenes/{scene}/nodes"))
-        .and_then(Value::as_array);
-    let mut stack: Vec<(usize, Option<usize>)> = roots
-        .into_iter()
-        .flatten()
-        .rev()
-        .filter_map(Value::as_u64)
-        .map(|n| (n as usize, None))
-        .collect();
-    let mut seen = BTreeSet::new();
-    let mut out = Vec::new();
-    while let Some((i, parent)) = stack.pop() {
-        let Some(node) = nodes.and_then(|l| l.get(i)).filter(|_| seen.insert(i)) else {
-            continue;
-        };
-        out.push((i, parent, trs::node_local(node)));
-        stack.extend(
-            node.get("children")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .rev()
-                .filter_map(Value::as_u64)
-                .map(|c| (c as usize, Some(i))),
-        );
-    }
-    out
-}
-
-fn pass_skins(
-    plan: &mut Plan,
-    file: &decoded::File,
-    item: &str,
-    tree: &[(usize, Option<usize>, Rows)],
-    written: &BTreeMap<usize, usize>,
-) -> Result<(), String> {
-    let mut passed: BTreeMap<usize, usize> = BTreeMap::new();
-    for (i, _, _) in tree {
-        let Some(&node) = written.get(i).filter(|n| plan.nodes[**n].mesh.is_some()) else {
-            continue;
-        };
-        let Some(s) = file
-            .doc
-            .pointer(&format!("/nodes/{i}/skin"))
-            .and_then(Value::as_u64)
-            .map(|s| s as usize)
-        else {
-            continue;
-        };
-        if let Some(k) = passed.get(&s) {
-            plan.nodes[node].skin = Some(*k);
-            continue;
-        }
-        let skin = file
-            .doc
-            .pointer(&format!("/skins/{s}"))
-            .cloned()
-            .unwrap_or(Value::Null);
-        let joints: Option<Vec<usize>> =
-            skin.get("joints").and_then(Value::as_array).and_then(|j| {
-                j.iter()
-                    .map(|j| j.as_u64().and_then(|j| written.get(&(j as usize)).copied()))
-                    .collect()
-            });
-        let Some(joints) = joints else {
-            plan.warn(
-                item,
-                format!("its skin {s} not written: a joint is outside the scene the item draws"),
-            );
-            continue;
-        };
-        let inverse = match skin.get("inverseBindMatrices").and_then(Value::as_u64) {
-            Some(a) => Some(typed_of(file, a as usize, false)?.values),
-            None => None,
-        };
-        let skeleton = skin
-            .get("skeleton")
-            .and_then(Value::as_u64)
-            .and_then(|n| written.get(&(n as usize)).copied());
-        let own = ["name", "extras"]
-            .into_iter()
-            .filter_map(|k| Some((k.to_string(), skin.get(k)?.clone())))
-            .collect();
-        plan.skins.push(SkinOut {
-            joints,
-            inverse,
-            skeleton,
-            own,
-        });
-        passed.insert(s, plan.skins.len() - 1);
-        plan.nodes[node].skin = Some(plan.skins.len() - 1);
-    }
-    Ok(())
-}
+mod asset_skins;
+use asset_skins::{asset_tree, conform_influences, pass_skins};
+mod dropped;

@@ -1,0 +1,16 @@
+The #6092 suite at base commit 619d0937b5 (run in a scratch worktree at fc4d377bfe: the design commit plus one fast test
+file, no implementation): 2 failed (2), each at its assertions.
+
+On December 19, 2026, on the shared Linux machine, under coord-test-runs' GO i6092h (deep-hook built once under
+scripts/lease and copied in; no Rust differs between base and fix), `node scripts/throttle.mjs test --wait 240 -- node
+node_modules/vitest/vitest.mjs run --root tests/acceptance/6092 --no-file-parallelism` on CPUs 4-15:
+
+- the right test fails because, after the profile's required bones change, the animate job's key names the profile
+  nowhere: "after the change the animate job's key names the profile nowhere, not the changed humanoid.json ...: {}";
+- the planted test fails because the hub refuses the twin: "DEEP_HUB_PLANT=clip-profile-copy names no planted
+  program", a failure that names no head joint.
+
+At the fix (87e7947284) the same command passes 2 of 2.
+
+Type-check: `tsc -p tests/acceptance/6092/tsconfig.json` reports nothing in this folder; it reports two unused names in
+tests/acceptance/125/jobs (gltf.ts u32, helpers.ts stage), files this suite imports and does not own.

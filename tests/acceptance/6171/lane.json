@@ -1,0 +1,9 @@
+{
+  "alone": true,
+  "why": "shared: the sandbox log stream. Each AC2 test starts a real hub that qualifies packages/jobs/asset-tools, every tool through the supervisor in the platform sandbox.",
+  "timed": [],
+  "slow": [
+    "ac2-install.test.ts",
+    "ac2-over-base.test.ts"
+  ]
+}

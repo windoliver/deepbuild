@@ -70,6 +70,13 @@ impl Run {
                                "occurrences_hash": record["occurrences_hash"], "ring": record["ring"],
                                "threads": t.threads.0, "threads_used": t.threads.1, "islands": t.islands});
         super::breaking::reply(&mut reply, &t);
+        t.crash.reply(&mut reply, call);
+        if !t.ragdolls.is_empty() {
+            reply["ragdolls"] = Value::Object(std::mem::take(&mut t.ragdolls));
+        }
+        if let Some(document) = super::clock::Clock::document(&t.clock) {
+            reply["document"] = document;
+        }
         if with_checkpoints || dir.is_some() {
             reply["checkpoints"] = record["checkpoints"].clone();
         }
@@ -97,6 +104,9 @@ impl Run {
         vehicle::wheel_states(&mut reply, &t.posed, &t.wheels);
         if !t.vehicles.is_empty() {
             reply["vehicles"] = Value::Object(t.vehicles);
+        }
+        if !t.wings.is_empty() {
+            reply["wings"] = Value::Object(t.wings);
         }
         if let Some(s) = scene.as_ref().filter(|s| !s.frames.is_empty()) {
             reply["frames"] = Value::Object(s.frames.clone());

@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:5dccb37f3ca9b615251fa75bc042f0c002e8cdc3ac479c6a5ea68b151459e6f0",
+  "digest": "d1:ce68f5ab489e3badc004a6131faa1295acc490ce5e32da8cf6102db8ad877a4f",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -13,10 +13,15 @@
     "import.palette",
     "import.toolpath",
     "import.scene",
-    "import.molecule"
+    "import.molecule",
+    "import.volume",
+    "geo.topology",
+    "geo.within",
+    "geo.labels"
   ],
   "jobs": [
-    "import"
+    "import",
+    "contour.build"
   ],
   "job_tools": [
     {
@@ -33,7 +38,7 @@
     },
     {
       "kind": "import",
-      "tool": "tilemap-import@1.1.0"
+      "tool": "tilemap-import@1.2.0"
     },
     {
       "kind": "import",
@@ -41,7 +46,7 @@
     },
     {
       "kind": "import",
-      "tool": "sprites-import@1.1.0"
+      "tool": "sprites-import@1.2.0"
     },
     {
       "kind": "import",
@@ -49,7 +54,7 @@
     },
     {
       "kind": "import",
-      "tool": "vdb-convert@1.0.0"
+      "tool": "vdb-convert@1.1.0"
     },
     {
       "kind": "import",
@@ -66,6 +71,22 @@
     {
       "kind": "import",
       "tool": "gcode-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "geo-import@1.3.0"
+    },
+    {
+      "kind": "import",
+      "tool": "geotiff-import@1.2.0"
+    },
+    {
+      "kind": "import",
+      "tool": "geogrid-import@1.0.0"
+    },
+    {
+      "kind": "contour.build",
+      "tool": "contour-build@1.0.0"
     }
   ],
   "requires": {

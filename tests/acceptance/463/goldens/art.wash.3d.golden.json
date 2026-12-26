@@ -1,10 +1,10 @@
 {
  "fixture": "art.wash.3d",
  "fingerprint": {
-  "os": "27.2 (26B8119)",
-  "gpu": "Apple M5 Max",
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
   "driver": "Metal",
   "wgpu": "30.0.1"
  },
- "pixels": "f27898a60919257ea107af5b0668c149f59391a48ce9a1dd0d32f4ae392be9e0"
+ "pixels": "99a1d9fc28ad122e86a57c10f81e059f4f5007ad15f730e71a6fc5afbc0befcd"
 }

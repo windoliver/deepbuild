@@ -1,7 +1,7 @@
 use crate::geom::V2;
 
 const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
-const MAX_PIXELS: usize = 1 << 26;
+pub(super) const MAX_PIXELS: usize = 1 << 26;
 
 pub struct Raster {
     pub w: usize,
@@ -89,7 +89,7 @@ fn srgb(v: f32) -> f32 {
     deep_canvas::color::srgb_decode(f64::from(v)) as f32
 }
 
-fn luminance(rgb: [f32; 3], alpha: f32) -> f32 {
+pub(super) fn luminance(rgb: [f32; 3], alpha: f32) -> f32 {
     let y = 0.2126 * srgb(rgb[0]) + 0.7152 * srgb(rgb[1]) + 0.0722 * srgb(rgb[2]);
     y * alpha + (1.0 - alpha)
 }

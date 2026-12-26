@@ -1,0 +1,33 @@
+#286 AC6, the second blind redraft, run at the base commit 31ee05376bc179bf1228b105e3093f2c4a4bd951 with test 1 corrected (f83d2a9751): 1 passed, 2 failed.
+
+vitest v5.0.5, macOS (Apple silicon, Metal), started 23:55:31 on Dec 20 2026 and finished 00:34 PST on Dec 21.
+The coordinating session ran it in this job's worktree, under a test grant. Its log is <tmp>/base5-286-redraft2-ac6.log; it gives neither the machine's load nor the command.
+An earlier attempt at this run was stopped by that session while it was still building, because the shared compile cache had stalled. No test had started.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-286-90fee6/agent-ab74c6f3bedbd19ad/tests/acceptance/286-redraft2-ac6
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Duration  2341.05s
+
+The duration includes the file's own builds of deep-gpu and deep-physics. Tests 2 and 3 took 0.8 s together; the log gives no time for test 1.
+
+1. "the operator that writes the NaN is one the check admits ...": PASSED, as it is meant to at the base.
+   It tests the fixture, not #286's behavior. It shows that the operator test 2 writes its NaN with is one the base's operator check admits: check_operator accepts the steps with origin pack, and refuses the same steps with origin composed, with operator.value naming x_out, y_out and z_out. That rule is the base's and #286 doesn't change it, so this pass proves nothing about the criterion. A failure here would mean test 2 never draws a NaN normal.
+
+2. "on two waving flaps ...": FAILED, 783 ms. 291 differences over the three times, 97 at each:
+   - 1 at each time is the reason the criterion names, the missing notices:
+     t = 0 s: operator.normal_invalid is raised for [], not once each for [nan_normal on flap_nan vertex 3; zero_normal on flap_zero vertex 3]
+   - 96 at each time are what the criterion rests on, not the invalid-normal rule itself. The base applies nothing an operator writes to the vertices, so no invalid normal is ever written:
+     72 vertices drawn unlifted (all 24 of flap_zero, flap_nan and slab):
+       t = 0 s: flap_zero vertex 0 draws at (-0.60000, 0.00000, 0.00000), not (-0.60000, 0.03000, 0.00000)
+       t = 0 s: slab vertex 0 draws at (0.20000, -0.60000, -0.10000), not (0.20000, -0.57000, -0.10000)
+     24 valid vertices (12 of flap_zero, 12 of flap_nan) drawn with the mesh's own normal in place of the written one:
+       t = 0 s: flap_zero vertex 0 draws the normal (0.59154, -0.14221, 0.79363), not (-0.03636, 0.94809, 0.31591)
+   Three parts of the criterion show no difference, because the base moves no vertex: the 12 bad vertices of each flap draw their own normals, checks read the unmoved positions and normals, and the slab's collider is built from its unmoved vertices. This run doesn't show those three parts failing on a wrong program.
+
+3. "the planted program ...": FAILED, 17 ms, but not for the reason its twin names. The base has no plant normal_invalid_written, so deep-gpu refuses the flag and exits 2 before it draws:
+     AssertionError: deep-gpu run --planted normal_invalid_written exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+     ; stderr: : expected 2 to be +0 // Object.is equality
+   This is expected at the base, where the twin can't exist. Whether the drawn normals' check catches the twin, naming flap_zero vertex 3, is still to be shown on a build that has the plant.
+
+The suite's first run at the base, as first committed (eb0e4594e6), started 21:05:55 on Dec 20 2026: 3 failed. Test 1 failed there because the test was wrong (README.md, Correction of test 1); tests 2 and 3 failed with the same messages as above.

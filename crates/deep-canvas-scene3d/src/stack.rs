@@ -82,7 +82,7 @@ impl Run {
     }
 }
 
-fn kind_row(kind: &str) -> Option<(&'static str, bool, bool)> {
+pub(crate) fn kind_row(kind: &str) -> Option<(&'static str, bool, bool)> {
     KINDS.iter().find(|k| k.0 == kind).map(|k| (k.1, k.2, k.3))
 }
 
@@ -419,7 +419,7 @@ pub fn apply(
         // A line's stroke modifiers (but `build`) are no builder's.
         let (class, gpu, timed) = kind_row(&kind)
             .filter(|_| kind == "mod.build@1" || !STROKE.contains(&kind.as_str()))
-            .or_else(|| crate::contributed::row(&kind))
+            .or_else(|| crate::contributed::row(&run.fills, &kind))
             .ok_or_else(|| at("kind"))?;
         let on = enabled(modifier);
         rows.push(Row {
@@ -653,7 +653,7 @@ pub fn apply(
                 let a = rad(num("rate", 90.0)? * t);
                 deform(&m, &only, |p, _| rotate(p, axis, a), |n| rotate(n, axis, a))
             }
-            name if crate::contributed::named(name) => {
+            name if crate::contributed::named(&run.fills, name) => {
                 crate::contributed::mesh(&m, &only, modifier, (doc, id, k), run)?
             }
             _ => return Err(at("kind")),

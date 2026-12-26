@@ -1,0 +1,159 @@
+Base run at fa4e657bee61ad16d5baf371015b4d6719743aad (origin/main), the four files that only run the import tool, once, before any implementation:
+NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1362 --no-file-parallelism ac01-lines.test.ts ac02-shared-end.test.ts ac04-dateline.test.ts ac05-unwrapped.test.ts
+(vitest from the main checkout's node_modules; this worktree has none.)
+Every test fails at its assertion for the expected reason: the asset holds no lines, a bad line or ring is imported rather than refused, or the date-line ring is one piece filling the band. ac03-great-circle.test.ts and ac06-taste.test.ts were not run: they build deep-canvas-render. Both start by importing a line and fail at lineAt (the asset holds no lines) before any build.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1362
+
+ ❯ ac04-dateline.test.ts (2 tests | 2 failed) 74ms
+   ❯ AC4 #1362.83f94e55 a ring across the date line is split at ±180°, never filled around the world (2)
+     × AC4 #1362.83f94e55 the box from 179°E to 179°W between 1°S and 1°N gives two pieces with a total area of 49,455 km² within 0.1% on the 6,371.0088 km sphere; an importer that fills the world band fails 38ms
+     × AC4 #1362.83f94e55 a box across the date line with a hole east of it is split into two pieces, and the hole stays in the piece that holds it 36ms
+ ❯ ac01-lines.test.ts (2 tests | 2 failed) 53ms
+   ❯ AC1 #1362.ae8fe414 GeoJSON lines in, each LineString one open arc and each MultiLineString part one arc under its feature's key (2)
+     × AC1 #1362.ae8fe414 three lines, one a MultiLineString of two parts, import as 4 arcs with their str, i64, f64 and bool columns 28ms
+     × AC1 #1362.ae8fe414 a line of one position is refused, naming it, and a line with a zero-length segment is refused, naming it 24ms
+ ❯ ac02-shared-end.test.ts (1 test | 1 failed) 28ms
+   ❯ AC2 #1362.d78139d3 an end point two lines share stays one f64 pair (1)
+     × AC2 #1362.d78139d3 North Road's last position and East Road's first, read from the asset, are both (10.5, 50.25) within 1e-9°; an importer that snaps each line alone moves it and fails, naming (10.5, 50.25) 27ms
+ ❯ ac05-unwrapped.test.ts (1 test | 1 failed) 41ms
+   ❯ AC5 #1362.2bac1a74 a ring spanning more than 360° unwrapped is refused (1)
+     × AC5 #1362.2bac1a74 the ring Coil, which spans 430° of longitude unwrapped, is refused, naming Coil 40ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-lines.test.ts > AC1 #1362.ae8fe414 GeoJSON lines in, each LineString one open arc and each MultiLineString part one arc under its feature's key > AC1 #1362.ae8fe414 three lines, one a MultiLineString of two parts, import as 4 arcs with their str, i64, f64 and bool columns
+AssertionError: the asset's lines are the three roads, by key: expected [] to deeply equal [ 'A1', 'B2', 'C3' ]
+
+- Expected
++ Received
+
+- [
+-   "A1",
+-   "B2",
+-   "C3",
+- ]
++ []
+
+ ❯ ac01-lines.test.ts:11:100
+      9|   it(`${AC[1]} three lines, one a MultiLineString of two parts, import…
+     10|     const layer = decodeLayer(shapesOf(importGeojson(threeRoads(), 're…
+     11|     expect(layer.lines.map((l) => l.key).sort(), 'the asset\'s lines a…
+       |                                                                                                    ^
+     12|     expect(layer.arcs.length, 'the three roads import as 4 arcs').toBe…
+     13|     expect(layer.regions.length, 'no line becomes a region').toBe(0);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac01-lines.test.ts > AC1 #1362.ae8fe414 GeoJSON lines in, each LineString one open arc and each MultiLineString part one arc under its feature's key > AC1 #1362.ae8fe414 a line of one position is refused, naming it, and a line with a zero-length segment is refused, naming it
+AssertionError: the file with a one-position line is refused; it imported and wrote shapes, table, report: expected undefined to be defined
+ ❯ refusalOf helpers.ts:68:119
+     66| }
+     67| export function refusalOf(answer: Answer, what: string): string {
+     68|   expect(answer.refused, `${what} is refused; it imported and wrote ${…
+       |                                                                                                                       ^
+     69|   return answer.refused!;
+     70| }
+ ❯ ac01-lines.test.ts:41:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac02-shared-end.test.ts > AC2 #1362.d78139d3 an end point two lines share stays one f64 pair > AC2 #1362.d78139d3 North Road's last position and East Road's first, read from the asset, are both (10.5, 50.25) within 1e-9°; an importer that snaps each line alone moves it and fails, naming (10.5, 50.25)
+AssertionError: the two roads: the asset holds one line North Road; it holds no lines: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ lineAt shapes.ts:118:156
+    116| export function lineAt(layer: Layer, key: string, what: string): Line {
+    117|   const found = layer.lines.filter((l) => l.key === key);
+    118|   expect(found.length, `${what}: the asset holds one line ${key}; it h…
+       |                                                                                                                                                            ^
+    119|   return found[0]!;
+    120| }
+ ❯ positions ac02-shared-end.test.ts:9:16
+ ❯ ac02-shared-end.test.ts:17:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac04-dateline.test.ts > AC4 #1362.83f94e55 a ring across the date line is split at ±180°, never filled around the world > AC4 #1362.83f94e55 the box from 179°E to 179°W between 1°S and 1°N gives two pieces with a total area of 49,455 km² within 0.1% on the 6,371.0088 km sphere; an importer that fills the world band fails
+AssertionError: the date-line box:
+  Seam is 1 piece, spanning [[-179,179]], not two split at ±180°
+  Seam's piece 1 spans -179° to 179°, not [-180,-179]
+  Seam's pieces add up to 8852422.2 km², not 49455.0 km² within 0.1%: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Seam is 1 piece, spanning [[-179,179]], not two split at ±180°",
++   "Seam's piece 1 spans -179° to 179°, not [-180,-179]",
++   "Seam's pieces add up to 8852422.2 km², not 49455.0 km² within 0.1%",
++ ]
+
+ ❯ none helpers.ts:38:73
+     36| }
+     37| export function none(failures: readonly string[], what: string): void {
+     38|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     39| }
+     40|
+ ❯ ac04-dateline.test.ts:33:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac04-dateline.test.ts > AC4 #1362.83f94e55 a ring across the date line is split at ±180°, never filled around the world > AC4 #1362.83f94e55 a box across the date line with a hole east of it is split into two pieces, and the hole stays in the piece that holds it
+AssertionError: the holed date-line box:
+  Ringed is 1 piece, spanning [[-178,179.5]], not two split at ±180°
+  Ringed's piece 1 spans -178° to 179.5°, not [-180,-178]
+  Ringed's pieces add up to 17590889.0 km², not 185425.2 km² within 0.1%
+  Ringed's piece east of the date line has holes [], not the one hole [[178.5,-0.5],[178.5,0.5],[179.5,0.5],[179.5,-0.5]]
+  Ringed's piece west of the date line has 1 holes, not none: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Ringed is 1 piece, spanning [[-178,179.5]], not two split at ±180°",
++   "Ringed's piece 1 spans -178° to 179.5°, not [-180,-178]",
++   "Ringed's pieces add up to 17590889.0 km², not 185425.2 km² within 0.1%",
++   "Ringed's piece east of the date line has holes [], not the one hole [[178.5,-0.5],[178.5,0.5],[179.5,0.5],[179.5,-0.5]]",
++   "Ringed's piece west of the date line has 1 holes, not none",
++ ]
+
+ ❯ none helpers.ts:38:73
+     36| }
+     37| export function none(failures: readonly string[], what: string): void {
+     38|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     39| }
+     40|
+ ❯ ac04-dateline.test.ts:46:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac05-unwrapped.test.ts > AC5 #1362.2bac1a74 a ring spanning more than 360° unwrapped is refused > AC5 #1362.2bac1a74 the ring Coil, which spans 430° of longitude unwrapped, is refused, naming Coil
+AssertionError: the file with the ring Coil is refused; it imported and wrote shapes, table, report: expected undefined to be defined
+ ❯ refusalOf helpers.ts:68:119
+     66| }
+     67| export function refusalOf(answer: Answer, what: string): string {
+     68|   expect(answer.refused, `${what} is refused; it imported and wrote ${…
+       |                                                                                                                       ^
+     69|   return answer.refused!;
+     70| }
+ ❯ ac05-unwrapped.test.ts:24:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  6 failed (6)
+   Start at  01:33:15
+   Duration  425ms (tests 77%, transform 12%, import 9%, worker 2%)
+

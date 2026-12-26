@@ -1,0 +1,185 @@
+{
+ "node": "v26.14.0",
+ "zlib": "1.2.12",
+ "main": "688ae8c4f2",
+ "head": "dd876eb0a1",
+ "atlases": [
+  {
+   "fixture": "stagger-odd.tmx",
+   "size": [
+    66,
+    34
+   ],
+   "main": {
+    "tool": "tilemap-import@1.1.0",
+    "this_node": {
+     "png": "0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728",
+     "asset": "0a700b5c19233d457277f19c09dd18cc15f6f8cea3f52c9d106aea1681864728"
+    },
+    "other_node": {
+     "png": "694a8434eb8d804d2551bc6a8f74b019b8abad921bdb61e3e1661e9ee58a4bd4",
+     "asset": "694a8434eb8d804d2551bc6a8f74b019b8abad921bdb61e3e1661e9ee58a4bd4"
+    }
+   },
+   "branch": {
+    "tool": "tilemap-import@1.2.0",
+    "this_node": {
+     "png": "e94c6170da5d06387d0eb09f617fb43b4a6a6b641e76de4756bf0cd029dd164d",
+     "asset": "e94c6170da5d06387d0eb09f617fb43b4a6a6b641e76de4756bf0cd029dd164d"
+    },
+    "other_node": {
+     "png": "e94c6170da5d06387d0eb09f617fb43b4a6a6b641e76de4756bf0cd029dd164d",
+     "asset": "e94c6170da5d06387d0eb09f617fb43b4a6a6b641e76de4756bf0cd029dd164d"
+    }
+   },
+   "pixels_differing_from_main_this_node": [
+    0,
+    0,
+    0
+   ],
+   "drawn": {
+    "t": 0,
+    "main_frame": "d6531ab92c8cbd69a920e4276071e8dd441b9920bb15a9218b93f36423ba6f46",
+    "branch_frame": "d6531ab92c8cbd69a920e4276071e8dd441b9920bb15a9218b93f36423ba6f46",
+    "pixels_differing": 0,
+    "issues": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "fixture": "tall-iso.tmx",
+   "size": [
+    132,
+    66
+   ],
+   "main": {
+    "tool": "tilemap-import@1.1.0",
+    "this_node": {
+     "png": "e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09",
+     "asset": "e156ebbffe38fdef1df2b4a31b74b7bed8eb0405bdc9a60297e9c6b2f9a85a09"
+    },
+    "other_node": {
+     "png": "fd757f65eb0ec9987ed8d154a0395439aaff3f18bf020e5f03caa8a8f2c6b461",
+     "asset": "fd757f65eb0ec9987ed8d154a0395439aaff3f18bf020e5f03caa8a8f2c6b461"
+    }
+   },
+   "branch": {
+    "tool": "tilemap-import@1.2.0",
+    "this_node": {
+     "png": "5806004360f5808b25e3a7abac7e9b820b4f0d589ed24d67367860faba2fb068",
+     "asset": "5806004360f5808b25e3a7abac7e9b820b4f0d589ed24d67367860faba2fb068"
+    },
+    "other_node": {
+     "png": "5806004360f5808b25e3a7abac7e9b820b4f0d589ed24d67367860faba2fb068",
+     "asset": "5806004360f5808b25e3a7abac7e9b820b4f0d589ed24d67367860faba2fb068"
+    }
+   },
+   "pixels_differing_from_main_this_node": [
+    0,
+    0,
+    0
+   ],
+   "drawn": {
+    "t": 0,
+    "main_frame": "fd4b703257051271dabd71a2e122f80599f57de1c9353568dd43087eb1362699",
+    "branch_frame": "fd4b703257051271dabd71a2e122f80599f57de1c9353568dd43087eb1362699",
+    "pixels_differing": 0,
+    "issues": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "fixture": "flame.tmx",
+   "size": [
+    162,
+    18
+   ],
+   "main": {
+    "tool": "tilemap-import@1.1.0",
+    "this_node": {
+     "png": "430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871",
+     "asset": "430438df752220a829659e14f7780fde5476331121eb7837fac924108c520871"
+    },
+    "other_node": {
+     "png": "4ececad73f88e44c282107f4c141bb29dbfb305e78f540ee48f2b2b1341af67f",
+     "asset": "4ececad73f88e44c282107f4c141bb29dbfb305e78f540ee48f2b2b1341af67f"
+    }
+   },
+   "branch": {
+    "tool": "tilemap-import@1.2.0",
+    "this_node": {
+     "png": "d1eac60c2d15da8452496003a3b005ea2f24d32d3f34c9de796c46800bef3ed3",
+     "asset": "d1eac60c2d15da8452496003a3b005ea2f24d32d3f34c9de796c46800bef3ed3"
+    },
+    "other_node": {
+     "png": "d1eac60c2d15da8452496003a3b005ea2f24d32d3f34c9de796c46800bef3ed3",
+     "asset": "d1eac60c2d15da8452496003a3b005ea2f24d32d3f34c9de796c46800bef3ed3"
+    }
+   },
+   "pixels_differing_from_main_this_node": [
+    0,
+    0,
+    0
+   ],
+   "drawn": {
+    "t": 0.35,
+    "main_frame": "330ae56185a15ff3a0a717a60f6674804da418248d60cfff51b508d76625c626",
+    "branch_frame": "330ae56185a15ff3a0a717a60f6674804da418248d60cfff51b508d76625c626",
+    "pixels_differing": 0,
+    "issues": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "fixture": "sheet",
+   "size": [
+    512,
+    64
+   ],
+   "main": {
+    "tool": "sprites-import@1.1.0",
+    "this_node": {
+     "png": "d7c3fb29aea1d265157bb67843febe0c4ac71b0327a1a5cd2b3167a0477b25fb",
+     "asset": "d7c3fb29aea1d265157bb67843febe0c4ac71b0327a1a5cd2b3167a0477b25fb"
+    },
+    "other_node": {
+     "png": "c45a2c35018fd32c9b177588c6a742a9a145acbf6a3ed81b2b18c337eeedec06",
+     "asset": "c45a2c35018fd32c9b177588c6a742a9a145acbf6a3ed81b2b18c337eeedec06"
+    }
+   },
+   "branch": {
+    "tool": "sprites-import@1.2.0",
+    "this_node": {
+     "png": "2bf08624f14c140845e3287ab7e88d85f8b87174ddf2e4278f76aaec71dc003a",
+     "asset": "2bf08624f14c140845e3287ab7e88d85f8b87174ddf2e4278f76aaec71dc003a"
+    },
+    "other_node": {
+     "png": "2bf08624f14c140845e3287ab7e88d85f8b87174ddf2e4278f76aaec71dc003a",
+     "asset": "2bf08624f14c140845e3287ab7e88d85f8b87174ddf2e4278f76aaec71dc003a"
+    }
+   },
+   "pixels_differing_from_main_this_node": [
+    0,
+    0,
+    0
+   ],
+   "drawn": {
+    "t": 0,
+    "main_frame": "126c05233ac781c48af9668d33e21318e766884f6289aead45551e87ddbbd5c3",
+    "branch_frame": "126c05233ac781c48af9668d33e21318e766884f6289aead45551e87ddbbd5c3",
+    "pixels_differing": 0,
+    "issues": [
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "load_1m": 62.7
+}

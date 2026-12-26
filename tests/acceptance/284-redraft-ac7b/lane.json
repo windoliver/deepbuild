@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac7-budget.test.ts builds deep-gpu and #545's assembler with cargo through scripts/lease into this checkout's target/, draws on the machine's Metal device, and times CPU against a budget", "timed": ["ac7-budget.test.ts"] }

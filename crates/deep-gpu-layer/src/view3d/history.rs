@@ -142,6 +142,7 @@ pub(super) struct Run {
     last: Option<Drawn>,
     /// The render scale its window's frames drew at, while one has.
     pub drew: Option<f64>,
+    rests: bool,
 }
 
 impl Run {
@@ -170,6 +171,7 @@ impl Run {
             hand: None,
             last: None,
             drew: None,
+            rests: planted != Some(Planted::Named(session3::KEEPS_WINDOW_AT_REST)),
         }))
     }
 
@@ -188,7 +190,7 @@ impl Run {
             Reach::Scrub => Move::Scrub,
             Reach::Open | Reach::Seek | Reach::Release => Move::Jump,
             Reach::Next if self.hand.is_some_and(|h| h != azimuth) => Move::Hand,
-            Reach::Next if still(self.grid.at(k), self.grid.step)? => Move::Rest,
+            Reach::Next if self.rests && still(self.grid.at(k), self.grid.step)? => Move::Rest,
             Reach::Next => Move::Play,
         };
         self.hand = Some(azimuth);
@@ -258,6 +260,7 @@ impl Run {
             let frame = Frame {
                 layer: e.layer,
                 layers: self.schedule.layers(),
+                step: e.k,
                 jitter: rules::jitter(e.k),
                 resolve: last.then(|| (self.look.clone(), resolve.clone())),
             };

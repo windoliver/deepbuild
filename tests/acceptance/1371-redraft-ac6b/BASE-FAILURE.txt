@@ -1,0 +1,105 @@
+At base 9e5abaf5f3 (a98f272d5d plus tests/acceptance/1371/, no implementation), Mac, on 2026-12-20: deep-show built
+with `--no-default-features --features full` (CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0) under scripts/lease into
+CARGO_TARGET_DIR=/tmp/deep-1371-redraft-target, then the folder run once through the throttle; its test grant came after
+about 49 of the 60 minutes it waits (asked 15:01, run 15:51).
+
+  CARGO_TARGET_DIR=/tmp/deep-1371-redraft-target node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1371-redraft-ac6b --testTimeout=3600000
+
+Both tests fail, each for the expected reason: the base has no spike surface. It doesn't read `height.column`, so the NaN
+in `people`, a column nothing it knows encodes, is out_of_range and every spike map is refused; the geometry call then
+has no revision, no row has a height, no show raises geo.height_scale, and the honest-numbers row of the clamped map
+lists no number (`numbers: []`). The clamp test stops at its clean judge, so its planted run doesn't start.
+
+Read by a probe outside any test, with the same binary and this folder's fixtures (a scratch script, not kept):
+- The same scene with `spikes` as a plain `mark: 'point'` set, its `people` column and `height` taken out, paint role
+  `ink`, and `clamp-note` with the words "Village populations": deep_show presents it with no issue, and geometry
+  gives a place row for each of the six places, so the roles the fixtures name (`ink`; the overlay's size role
+  `caption`) aren't refused under the session's clean look. Its honest-numbers verdict is PASS.
+- The clamped spike map with the NaN replaced by 300: deep_show refuses it with out_of_range at
+  items/spikes/params/mark (the base has no box mark).
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1371-a3a544/agent-a05254c70f637143f/tests/acceptance/1371-redraft-ac6b
+
+ ❯ ac6-spikes.test.ts (2 tests | 2 failed) 43383ms
+   ❯ AC6 #1371.7912117a spike heights take a linear scale from zero, and a clamp is always disclosed (2)
+     × AC6 #1371.7912117a heights of 100 and 1,000 people differ by exactly 10× in world units, only the five valid rows draw boxes, and a log height scale is refused naming the set 42977ms
+     × AC6 #1371.7912117a a clamp at 800 people shows its clipped row count and bound on screen, and the planted hidden_clamp fails naming the clamp 378ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-spikes.test.ts > AC6 #1371.7912117a spike heights take a linear scale from zero, and a clamp is always disclosed > AC6 #1371.7912117a heights of 100 and 1,000 people differ by exactly 10× in world units, only the five valid rows draw boxes, and a log height scale is refused naming the set
+AssertionError: the spike heights:
+  the linear spike map isn't presented: the check raises an error: {"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"items/spikes/params/columns/people/data","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Give the field a value of its type inside its range."}
+  the linear spike map isn't presented: the show's outcome is "refused", not presented
+  the linear spike map: the geometry call gives no rows for spikes: {"code":"no_revision","core":"core@0.0.0","set_digest":"737676a2c4ab60292a5977e298f9c4c44227b82311f30c8ea76c690fdf453331"}
+  the linear spike map draws 0 boxes, [], not one for each of the 5 valid rows ["ford","harbor","market","mill","quay"]
+  the linear spike map: 1,000 people (market) stand undefined and 100 people (harbor) undefined world units, not exactly 10× within 1e-6
+  no geo.height_scale error names spikes on the log height scale: [{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"items/spikes/params/columns/people/data","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Give the field a value of its type inside its range."}]: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the linear spike map isn't presented: the check raises an error: {\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/spikes/params/columns/people/data\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Give the field a value of its type inside its range.\"}",
++   "the linear spike map isn't presented: the show's outcome is \"refused\", not presented",
++   "the linear spike map: the geometry call gives no rows for spikes: {\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"737676a2c4ab60292a5977e298f9c4c44227b82311f30c8ea76c690fdf453331\"}",
++   "the linear spike map draws 0 boxes, [], not one for each of the 5 valid rows [\"ford\",\"harbor\",\"market\",\"mill\",\"quay\"]",
++   "the linear spike map: 1,000 people (market) stand undefined and 100 people (harbor) undefined world units, not exactly 10× within 1e-6",
++   "no geo.height_scale error names spikes on the log height scale: [{\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/spikes/params/columns/people/data\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Give the field a value of its type inside its range.\"}]",
++ ]
+
+ ❯ none ../1371/helpers.ts:40:73
+     38| }
+     39| export function none(failures: readonly string[], what: string): void {
+     40|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     41| }
+     42| export function plantedFails(failures: readonly string[], names: strin…
+ ❯ ac6-spikes.test.ts:100:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac6-spikes.test.ts > AC6 #1371.7912117a spike heights take a linear scale from zero, and a clamp is always disclosed > AC6 #1371.7912117a a clamp at 800 people shows its clipped row count and bound on screen, and the planted hidden_clamp fails naming the clamp
+AssertionError: the clamp on spikes:
+  the clamp on spikes: its spike map isn't presented: the check raises an error: {"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"items/spikes/params/columns/people/data","actual":null,"what":"scene3d.lights can't evaluate this","fix":"Give the field a value of its type inside its range."}
+  the clamp on spikes: its spike map isn't presented: the show's outcome is "refused", not presented
+  the clamp on spikes: the geometry call gives no rows for spikes: {"code":"no_revision","core":"core@0.0.0","set_digest":"737676a2c4ab60292a5977e298f9c4c44227b82311f30c8ea76c690fdf453331"}
+  the clamp on spikes: market's box stands undefined, not clipped at 800 people (NaN world units)
+  the clamp on spikes: ford's box stands undefined, not clipped at 800 people (NaN world units)
+  the clamp on spikes: clamp-note shows no clipped row count 2 on screen; the row's numbers are []
+  the clamp on spikes: clamp-note shows no bound 800 on screen; the row's numbers are []: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the clamp on spikes: its spike map isn't presented: the check raises an error: {\"check\":\"document.validate\",\"code\":\"out_of_range\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/spikes/params/columns/people/data\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"Give the field a value of its type inside its range.\"}",
++   "the clamp on spikes: its spike map isn't presented: the show's outcome is \"refused\", not presented",
++   "the clamp on spikes: the geometry call gives no rows for spikes: {\"code\":\"no_revision\",\"core\":\"core@0.0.0\",\"set_digest\":\"737676a2c4ab60292a5977e298f9c4c44227b82311f30c8ea76c690fdf453331\"}",
++   "the clamp on spikes: market's box stands undefined, not clipped at 800 people (NaN world units)",
++   "the clamp on spikes: ford's box stands undefined, not clipped at 800 people (NaN world units)",
++   "the clamp on spikes: clamp-note shows no clipped row count 2 on screen; the row's numbers are []",
++   "the clamp on spikes: clamp-note shows no bound 800 on screen; the row's numbers are []",
++ ]
+
+ ❯ none ../1371/helpers.ts:40:73
+     38| }
+     39| export function none(failures: readonly string[], what: string): void {
+     40|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     41| }
+     42| export function plantedFails(failures: readonly string[], names: strin…
+ ❯ ac6-spikes.test.ts:111:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  15:51:00
+   Duration  43.61s (tests 100%)
+

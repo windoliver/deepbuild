@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nearest } from '@deepbuild/hub/nearest';
 import { endpoint, installedRoot } from '@deepbuild/hub/paths';
 import type { Verdict } from '@deepbuild/conformance';
+const { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } = process.getBuiltinModule('node:fs');
 // The conformance table, the contracts and the telemetry doctor load only in the commands that use them, so
 // `deep inbox` starts without them (#24's budget).
 
@@ -224,68 +224,68 @@ async function updateCheck(): Promise<number> {
 
 // Every command's usage as `deep --help` lists it, a line each, led by the commands it names.
 const usage = [
-  'deep doctor [--json] [--prompt] [--fix]   --prompt also sends each signed-in agent one test prompt, which spends plan usage; --fix repairs DeepBuild\'s own entries in agent settings, the recorded login PATH and a stopped hub, then checks again',
+  'deep doctor [--json] [--prompt] [--fix]   what is set up and what isn\'t; --fix repairs what it can, --prompt sends each signed-in agent one test prompt, on your plan',
   'deep status [--json]   every session with its detail, ending on what needs you',
-  'deep status <session> --why [--json]   why that session reads as it does: the one sentence, each record fact it was read from, and what each higher state lacked',
+  'deep status <session> --why [--json]   why that session reads as it does, with the facts it was read from',
   'deep off | on   every gate watch-only, or back *',
-  'deep explain <recorded session folder> [--json]',
+  'deep explain <recorded session folder> [--json]   why each event of it was read as it was',
   'deep run --result <run.finished event file>',
-  'deep run follow <run>   a run\'s output from its start, then as it comes, until it ends',
-  'deep host run <ask> | changes <host> | remove <host> | list | facts <host> [--refresh] | add <host> | relay <host> <name> [--port <n>] [--cert <file> --key <file>]   run a root plan you said yes to, in this terminal; list a host\'s changes with their undo; undo them, yours as you and root\'s as one root plan; the hosts your SSH config names, and one\'s facts; or install deep-hook and the agents\' hooks on one, so its sessions record here under its name; or ask for the root plan that sets up a match relay on one, at the public name players reach',
-  'deep hub run [--safe] | start | status [--root <folder>]   status prints the hub\'s health as JSON, a developer\'s command',
+  'deep run follow <run>   what a run on another machine prints, until it ends',
+  'deep host run <ask> | changes <host> | remove <host> | list | facts <host> [--refresh] | add <host> | relay <host> <name> [--port <n>] [--cert <file> --key <file>]   your other machines, over SSH: add one so its sessions show here, list or undo what was changed on it, run a root plan you said yes to, or set up a match relay',
+  'deep hub run [--safe] | start | status [--root <folder>]   status prints its health as JSON',
   'deep hub stop [--root <folder>]',
   'deep hub use --root <folder>   this worktree\'s sessions to a dev hub *',
-  'deep hub promote <build folder>   the run\'s hub and hooks from that build, rolled back if its health check fails',
+  'deep hub promote <build folder>   the hub and hooks from that build, rolled back if its health check fails',
   'deep fix <id> [--json]   work from an item at a source you switched on, such as LIN-42',
-  'deep land [judge] --repo <checkout> [--json]   judge each open PR on its merge with main, or land the PASSes one at a time in the order they came',
-  'deep work "<scope>" [--repo <checkout>] [--json]   one approval for a run over the issues your words name, or a standing run over a rule on labels, milestone or epic that new issues join; show prints each one\'s state word and what it waits for, pause stops new starts',
-  'deep work --repo <checkout> --issues <n,...> --once [--json]   one pass of a run over a fixed set: an earlier PR joins as its issue\'s attempt',
+  'deep land [judge] --repo <checkout> [--json]   lands the pull requests that passed, one at a time; with judge, checks each and lands none',
+  'deep work "<scope>" [--repo <checkout>] [--json]   agents work the issues your words name, or each new one that fits a rule, once you say yes; deep work show says where each stands, deep work pause starts no more',
+  'deep work --repo <checkout> --issues <n,...> --once [--json]   one pass over those issues; an open pull request counts as its issue\'s attempt',
   'deep workspace new <topic> [--folder <path>] | task <id> <title> --criterion <text> ... [--blocked-by <n> ...] | move <id> <folder | repo checkout> | revert <id> [<commit>] | diff <id> | drift <id> [--json]   a home for work outside a repo, its tasks in the record',
   'deep setup [--undo]  install DeepBuild for Claude Code beside your settings, or remove it all *',
-  'deep mcp [actions]   the MCP server an agent starts, on stdio; actions serves deep-actions, the plug-ins\' actions',
+  'deep mcp [actions]   what an agent starts, on stdio; actions serves the plug-ins\' actions',
   'deep env up | down [--root <folder>] [--json]   this worktree\'s stack, through the hub',
-  'deep lease [kind...] -- <command>   a heavy build or test suite run under one cpu.slot and a lease on each kind, at a lower priority',
+  'deep lease [kind...] -- <command>   a heavy build or test that waits its turn for this machine and each kind you name',
   'deep numbers [--json] | refresh [--json] | baseline <manifest> | sample <before date> [manifest]   your readings, each with its source and age',
-  'deep show --doc <doc ID> --document <file> [--removes id,id] [--t <time>] [--size WxH] [--include issues,audit,timing,pixels] [--check] [--snap] [--claim <claim>] [--watch] [--json]   a canvas document drawn in your layer, or in the agent\'s whose process tree runs it; --watch draws it again on every save until stopped',
-  'deep export --document <file> --still <frame | marker> --out <file.png>   one still of a document, drawn headless with no hub',
-  'deep kinds --dump <folder> | --diff <a> <b>   the canvas core\'s whole listing as canonical JSON named by its module-set digest, or two such dumps diffed',
-  'deep inbox [--json]   your open asks, each question first and its handle last',
-  'deep open <address>   ask/<id>, session/<id>, project/<id> or page/<name> opened in the app, which opens and changes nothing; or a PR or issue URL, "#n", a commit SHA, a branch, a session ID, an agent app link or an ask handle, opening the newest thing the record ties to it',
-  'deep inbox answer <ask> [--] <option>   answer one, with an option as deep inbox printed it *',
-  'deep inbox hand-on <ask> <person> --why <line>   hand one on to the person who should answer it, saying why in one line *',
-  'deep race <issue>   its sessions race: they settle on the first PASS and raise no "keep which?" ask',
-  'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   ask to approve a run of sessions started without your Send',
+  'deep show --doc <doc ID> --document <file> [--removes id,id] [--t <time>] [--size WxH] [--include issues,audit,timing,pixels] [--check] [--snap] [--claim <claim>] [--watch] [--json]   a canvas document drawn; --watch draws it again on every save',
+  'deep export --document <file> --still <frame | marker> --out <file.png>   one still of a document',
+  'deep kinds --dump <folder> | --diff <a> <b>   the canvas core\'s listing as JSON, or two listings compared',
+  'deep inbox [--json]   your open asks',
+  'deep open <address>   opens ask/<id>, session/<id>, project/<id> or page/<name> in the app, or the newest thing tied to a PR or issue URL, "#n", commit, branch, session ID or agent app link',
+  'deep inbox answer <ask> [--rows <n,...>] [--] <option>   answer one, with an option as deep inbox printed it, for all its rows or those you name *',
+  'deep inbox hand-on <ask> <person> --why <line>   hand one on to the person who should answer it *',
+  'deep race <issue>   its sessions race, and the first PASS is kept',
+  'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   asks you to approve sessions that start without your Send',
   'deep start --repo <path> --issue <n> --agent <agent> [--mode <mode>] --prompt <words> [--json]   start one under it, in its own worktree',
-  'deep gate rules [--json]   the rulesets that make only the gate\'s status count on your repo, for you to apply',
-  'deep report <claim:id> | --change <change file> [--highlight]   one self-contained HTML file for a change, with its verdict, screenshots, video and receipt; --highlight adds copies marking what each check looked at',
+  'deep gate rules [--json]   the GitHub rules that let only the gate pass a change, for you to apply',
+  'deep report <claim:id> | --change <change file> [--highlight]   one HTML file for a change: verdict, screenshots, video, receipt; --highlight marks what each check looked at',
   'deep inbox save <offer>   save a permission you said yes to as a decision for its repo *',
   'deep install [--trust-key] <package folder>   its source and permissions, then installed *',
-  'deep guard add <file>   guard entries you wrote, each checked on its planted call and twin, then added *',
+  'deep guard add <file>   guard entries you wrote, each tested, then added *',
   'deep memory [--json]   what every agent\'s memory taught, ranked, for you to keep or remove',
   'deep memory keep | remove <lesson>   your decision on one *',
   'deep rules sync [--json] | draft [--json] | reach --repo <folder> --scope <glob> [--json] | credit <rule> [--json]   the rules page: every rule you wrote and what enforces it',
   'deep rules session <session> [--json]   the set of rules a session runs under',
-  'deep undo staged:<id> | sync:<id>   a destructive command\'s run put back from the copy staged before it, or an Agents page sync put back where you haven\'t edited a file since',
-  'deep undo ask:<id> | decision:<id>   a defaulted ask opened again or your held yes withdrawn, or a rejection or kept lesson overruled *',
-  'deep undo learned --since <time>   every learned change in force since then rolled back, newest first, nothing deleted',
-  'deep mcp-exec <name>   what an agent\'s entry for a synced MCP server runs: its command, its secrets by handle',
-  'deep secret add <package> <name> | list [--json]   a package\'s secret, typed at your terminal and kept in the OS secret store',
+  'deep undo staged:<id> | sync:<id>   puts back what a destructive command changed, or an Agents page sync',
+  'deep undo ask:<id> | decision:<id>   opens a defaulted ask again, withdraws a held yes, or overrules a decision *',
+  'deep undo learned --since <time>   rolls back every learned change since then',
+  'deep mcp-exec <name>   runs a synced MCP server for an agent, with its secrets',
+  'deep secret add <package> <name> | list [--json]   a package\'s secret, typed here and kept in the OS secret store',
   'deep join <repo link> --invite <invite>   a project\'s hub on another machine, from a clone of its repo',
-  'deep pair   a one-time code, good for 5 minutes, that pairs one device; at the host\'s own console',
-  'deep quotes   checks, on this machine, the quotes of learned changes from its sessions that the project\'s hub waits on, from a clone of the project',
-  'deep person invite <login> --address <host>:<port> | revoke <login>   a one-time invite to this clone\'s project, for deep join; or a person\'s credentials ended *',
-  'deep gateway pair <scope> | revoke <token_id>   a one-time code an outside agent trades for a remote MCP token; or that token ended *',
-  'deep library on <library> | off <library> | rule <library> <license>...   an installed model library in or out of your agents\' asset search, and the licenses it fetches under with no ask *',
-  'deep pack rule <owner/name> <license>...   the licenses an installed pack fetches its assets under with no ask *',
-  'deep job rule <tool@version> <usd>   the most a run of a paid tool may cost with no ask *',
-  'deep job export <folder> | import <folder>   verified job outputs and qualification runs carried to another machine; an import *',
-  'deep backup <folder>   the record, its evidence and its wiki, copied through the running hub',
+  'deep pair   a one-time code that pairs a device with a Linux host, at its own console',
+  'deep quotes   checks quotes from this machine\'s sessions that the project\'s hub waits on, from a clone of the project',
+  'deep person invite <login> --address <host>:<port> | revoke <login>   invites someone to this clone\'s project, or ends their access *',
+  'deep gateway pair <scope> | revoke <token_id>   lets an outside agent in over MCP as read_only, propose or work_run, or ends its access *',
+  'deep library on <library> | off <library> | rule <library> <license>...   whether agents search an installed model library, and the licenses it may fetch without asking *',
+  'deep pack rule <owner/name> <license>...   the licenses a pack may fetch without asking *',
+  'deep job rule <tool@version> <usd>   the most a run of a paid tool may cost without asking *',
+  'deep job export <folder> | import <folder>   checked job outputs carried to another machine; an import *',
+  'deep backup <folder>   a copy of the record, its evidence and its wiki',
   'deep restore <folder>   a backup put back with the hub stopped *',
   'deep update --check   whether a newer DeepBuild is out',
   'deep debug bundle   redacted logs, versions and doctor output, for a bug report',
   'deep read <handle> [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   one slice of what a handle names',
   'deep find [<query>] [--file <path>] [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   handles whose text holds it; with --file, of sessions that read or edited it',
-  'deep completions zsh | bash | fish   that shell\'s tab completion of every command, subcommand and flag listed here, printed for you to source',
+  'deep completions zsh | bash | fish   tab completion for that shell, to source',
 ];
 const commandsOf = (line: string) => /^deep ([a-z-]+(?: \| [a-z-]+)*)/.exec(line)![1]!.split(' | ');
 const commands = [...new Set(usage.flatMap(commandsOf))];
@@ -370,7 +370,7 @@ const usageOf = (word: string): string => {
 function printHelp(): void {
   const topic = args[0] === 'help' && args[1] !== undefined && !args[1].startsWith('-') ? args[1] : args[0]!;
   if (helpWords.includes(topic) || topic === '--version') {
-    console.log(`${banner()}\nUsage: deep [--help | --version]\n\n${groups.map(([title, names], at) => `${title}:\n${usage
+    console.log(`${banner()}\nUsage: deep [--help | --version]\n  deep alone lists your sessions and what needs you; deep "<what you want done>" gets it started\n\n${groups.map(([title, names], at) => `${title}:\n${usage
       .filter((line) => groupOf(line) === at)
       .sort((a, b) => names.indexOf(commandsOf(a)[0]!) - names.indexOf(commandsOf(b)[0]!))
       .map((line) => `  ${line}`)
@@ -489,7 +489,7 @@ if (help) {
     app.setTimeout(5000, () => app.destroy(Error('timed out')));
     app.on('connect', () => app.write(`${address}\n`));
     app.on('data', (data) => { reply += data; });
-    app.on('error', () => { console.error('deep open: the app is not running'); done(1); });
+    app.on('error', () => { console.error('deep open: the app is not running; open DeepBuild, then run this again'); done(1); });
     app.on('close', (failed) => {
       if (failed) return;
       console.log(reply.trim());

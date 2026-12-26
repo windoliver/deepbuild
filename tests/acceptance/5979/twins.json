@@ -1,0 +1,8 @@
+{
+  "#5979.75d0f64c": ["board_keeps_capsule"],
+  "#5979.eb97a612": ["leave_takes_first_exit"],
+  "#5979.af902896": ["seated_applies_moves"],
+  "#5979.e25dbd13": ["checkpoint_drops_seated"],
+  "#5979.16bdef29": ["walker-boards-from-afar"],
+  "#5979.52e23d9f": ["ride-gate-skips-seat"]
+}

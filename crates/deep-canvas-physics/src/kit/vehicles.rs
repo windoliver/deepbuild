@@ -11,6 +11,11 @@ use super::{Fixture, Measure, Tolerance};
 use crate::backend::{rotate, BodyState, State, VehicleState};
 use deep_canvas::ops;
 
+mod tyres;
+
+pub(super) use tyres::measured;
+pub use tyres::TyreMeasure;
+
 /// The car's wheel radius and suspension rest, m: its chassis's mount points sit rest + radius
 /// above the floor when its rays first reach it.
 const RADIUS: f64 = 0.3;
@@ -373,6 +378,9 @@ pub fn all() -> Vec<Fixture> {
         weak_brake(),
         sleeping_drive(),
     ]
+    .into_iter()
+    .chain(tyres::all())
+    .collect()
 }
 
 fn body<'a>(s: &'a State, id: &str) -> Option<&'a BodyState> {

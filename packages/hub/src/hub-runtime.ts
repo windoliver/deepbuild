@@ -18,7 +18,7 @@ import { openKinds } from './kinds.js';
 import { pageClaims, type IndexFill } from './search.js';
 import { MEMORY_TRANSCRIPTS, projectOf } from './memory.js';
 import type { WikiBuild } from './knowledge-port.js';
-import type { CoreOptions } from './wire.js';
+import type { CoreOptions, HookRef } from './wire.js';
 import { Intake } from './intake.js';
 import { Workspaces } from './workspaces.js';
 import { Forge } from './forge.js';
@@ -41,6 +41,7 @@ export function createCore(
   scrubbing?: (values: string[]) => void,
   forgot?: (session: string) => void,
   replayTold?: (at?: Replaying) => void,
+  untold?: (hook: HookRef) => void,
 ): Core {
   const providers: CoreProviders = {
     checks: {
@@ -87,7 +88,7 @@ export function createCore(
       wiki: (o) => {
         let wiki: Promise<WikiBuild> | undefined;
         const load = () => (wiki ??= import('./wiki-build.js').then(({ openWikiBuild }) => openWikiBuild(o)));
-        return { build: async () => (await load()).build(), forget: async (claim) => (await load()).forget(claim), writeRules: async () => (await load()).writeRules(), ended: async () => (await load()).ended() };
+        return { build: async () => (await load()).build(), learn: async (claims) => (await load()).learn(claims), forget: async (claim) => (await load()).forget(claim), writeRules: async () => (await load()).writeRules(), ended: async () => (await load()).ended() };
       },
       cwdOf, writtenOf,
       index: async (wiki, module) => {
@@ -108,5 +109,5 @@ export function createCore(
     },
     telemetryDoctor: async (env) => (await import('@deepbuild/otlp')).doctor(env),
   };
-  return new Core(options, emit, providers, asking, acking, scrubbing, forgot, replayTold);
+  return new Core(options, emit, providers, asking, acking, scrubbing, forgot, replayTold, untold);
 }

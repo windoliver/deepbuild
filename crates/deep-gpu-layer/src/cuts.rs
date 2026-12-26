@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 
-use deep_canvas_motion::shots;
+use deep_canvas_motion::eval::Validity;
+use deep_canvas_motion::program::{self, Program};
+use deep_canvas_motion::shots::{self, At, Kind, Transition};
 use serde_json::Value;
 
 use crate::view3d::FLICKS_PER_SECOND;
@@ -56,5 +58,40 @@ impl Cuts {
             _ => None,
         };
         (posed.map_or(Cow::Borrowed(framed), Cow::Owned), at)
+    }
+
+    pub(crate) fn sides(&self, composed: &Value, wanted: bool) -> Vec<(String, Value)> {
+        match &self.unposed {
+            Some(doc) if wanted && doc.get("transitions").is_some() => {
+                self.sides_of(doc, composed).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn sides_of(&self, doc: &Value, composed: &Value) -> Option<Vec<(String, Value)>> {
+        let program = Program::compile(doc.as_object()?).ok()?;
+        let plan = program.shots.as_deref()?;
+        let t = program.shot_position(self.t);
+        let blends = |w: &&Transition| !matches!(w.kind, Kind::Cut | Kind::Whip { .. });
+        let tr = (plan.transitions.iter()).find(|w| w.start <= t && t < w.end && blends(w))?;
+        let mut state = program.state();
+        program.evaluate(self.t, Validity::Full, &mut state);
+        let keyed = |c: usize| plan.keyed_pose(c, &program, &state);
+        let at = At {
+            reduced: false,
+            planted: program::Planted::None,
+            indexed: None,
+            keyed: &keyed,
+        };
+        [tr.from, tr.to]
+            .into_iter()
+            .map(|i| {
+                let id = &plan.cameras[plan.shots[i].camera].id;
+                let mut side = composed.clone();
+                shots::pose_camera(&mut side, id, &plan.side(i, t, &at))?;
+                Some((plan.shots[i].id.clone(), side))
+            })
+            .collect()
     }
 }

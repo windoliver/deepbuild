@@ -1,0 +1,193 @@
+The suite run once at the base commit a98f272d5d, under a test grant:
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/926/phase --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The first run built deep-gpu and deep-show under scripts/lease, which is most of its 11197 s. Five tests failed because the base refuses the phase surface or does not know the planted twin. The sixth, AC1's PASS test, passed: the base plays a placement with no start at no frame, and animation.contacts passed having read none. That test now also needs the row's results to show both placements read over all 180 frames. The second run below is that file alone at the base after the change.
+
+== First run, the whole suite ==
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-926-7e9c40/agent-a22d70e1e3cb0b45b/tests/acceptance/926/phase
+
+ ❯ ac9-taste.test.ts (1 test | 1 failed) 6780849ms
+   ❯ AC9 #926.0347e4e4 the check run's pictures of the blend and the NaN phase, and the one taste call on them (1)
+     × AC9 #926.0347e4e4 the check run draws the half and half blend with planted feet, the phase array holding NaN and a recording of the blend from the renderer's own output, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS 4148ms
+ ❯ ac3-nan-phase.test.ts (2 tests | 2 failed) 4409344ms
+   ❯ AC3 #926.771e4f6c a phase array that holds NaN at steps 300 to 310 (2)
+     × AC3 #926.771e4f6c the item draws its bind pose while the phase it reads is NaN, and a seek straight to step 305 draws what play draws, by pixel hash 1875ms
+     × AC3 #926.771e4f6c the NaN phase raises column.out_of_range naming the item, the array pacer.phase and step 300 2528ms
+ ❯ ac1-blend-contacts.test.ts (2 tests | 1 failed) 3897ms
+   ❯ AC1 #926.d0438704 a walk of 1.4 m a cycle and a run of 2.8 m a cycle blended half and half by a logic speed of 2.1 m/s (2)
+     × AC1 #926.d0438704 planted t_based_local_time plays each placement on t-based local time, slides a foot faster than 5 cm/s below 3 cm and fails animation.contacts, naming the foot and the frame 215ms
+ ❯ ac2-seek-play.test.ts (1 test | 1 failed) 1985ms
+   ❯ AC2 #926.5e092472 seeking the walk and run blend to sampled times (1)
+     × AC2 #926.5e092472 seeking to 50 sampled times, the step before 1 s, the boundary and the step after among them, draws the same bone matrices as playing within 1e-6, each the half and half blend at the phase read one step late 1412ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-blend-contacts.test.ts > AC1 #926.d0438704 a walk of 1.4 m a cycle and a run of 2.8 m a cycle blended half and half by a logic speed of 2.1 m/s > AC1 #926.d0438704 planted t_based_local_time plays each placement on t-based local time, slides a foot faster than 5 cm/s below 3 cm and fails animation.contacts, naming the foot and the frame
+AssertionError: deep-show run (planted t_based_local_time) answered: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runOnce ../../526-redraft-b/helpers.ts:23:69
+     21|   expect(lines.length, `${what}: one output line per input line`).toBe…
+     22|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${what}: the…
+     23|   expect(answer['ok'], `${what} answered: ${tilde(shown(answer))}`).to…
+       |                                                                     ^
+     24|   const out = arr(answer['replies'], `${what}: replies`).map((x, i) =>…
+     25|   expect(out.length, `${what}: one reply per call`).toBe(replies);
+ ❯ runShow ../../526-redraft-b/helpers.ts:31:3
+ ❯ contactsRow helpers.ts:84:15
+ ❯ ac1-blend-contacts.test.ts:35:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  ac2-seek-play.test.ts > AC2 #926.5e092472 seeking the walk and run blend to sampled times > AC2 #926.5e092472 seeking to 50 sampled times, the step before 1 s, the boundary and the step after among them, draws the same bone matrices as playing within 1e-6, each the half and half blend at the phase read one step late
+AssertionError: view3d call 0 draws the biped, not refuses it: {"code":"bad_doc","reason":"placements/running/start"}: expected 'bad_doc' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_doc"
+
+ ❯ helpers.ts:65:110
+     63|   return runGpu(gpu, dir, calls).map((r, k) => {
+     64|     if (r['code'] === 'unsupported_platform' || r['code'] === 'gpu_una…
+     65|     expect(r['code'], `view3d call ${k} draws the biped, not refuses i…
+       |                                                                                                              ^
+     66|     return arr(r['frames'], `call ${k}: frames`).map((f, i) => {
+     67|       const o = obj(f, `call ${k}: frames[${i}]`);
+ ❯ drawAll helpers.ts:63:34
+ ❯ ac2-seek-play.test.ts:32:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  ac3-nan-phase.test.ts > AC3 #926.771e4f6c a phase array that holds NaN at steps 300 to 310 > AC3 #926.771e4f6c the item draws its bind pose while the phase it reads is NaN, and a seek straight to step 305 draws what play draws, by pixel hash
+AssertionError: view3d call 0 draws the biped, not refuses it: {"code":"bad_doc","reason":"placements/running/start"}: expected 'bad_doc' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_doc"
+
+ ❯ helpers.ts:65:110
+     63|   return runGpu(gpu, dir, calls).map((r, k) => {
+     64|     if (r['code'] === 'unsupported_platform' || r['code'] === 'gpu_una…
+     65|     expect(r['code'], `view3d call ${k} draws the biped, not refuses i…
+       |                                                                                                              ^
+     66|     return arr(r['frames'], `call ${k}: frames`).map((f, i) => {
+     67|       const o = obj(f, `call ${k}: frames[${i}]`);
+ ❯ drawAll helpers.ts:63:34
+ ❯ ac3-nan-phase.test.ts:25:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  ac3-nan-phase.test.ts > AC3 #926.771e4f6c a phase array that holds NaN at steps 300 to 310 > AC3 #926.771e4f6c the NaN phase raises column.out_of_range naming the item, the array pacer.phase and step 300
+AssertionError: column.out_of_range names walker, pacer.phase and step 300; raised: []; the replies: [{"outcome":"refused","code":null,"issues":["bad_doc"]},{"outcome":"refused","code":"no_revision","issues":[]},{"outcome":"refused","code":"no_revision","issues":[]},{"outcome":"refused","code":"no_revision","issues":[]},{"outcome":"refused","code":"no_revision","issues":[]},{"outcome":"refused","code":"no_revision","issues":[]},{"outcome":"refused","code":"no_revision","issues":[]}]: expected 0 to be greater than 0
+ ❯ ac3-nan-phase.test.ts:56:351
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  ac9-taste.test.ts > AC9 #926.0347e4e4 the check run's pictures of the blend and the NaN phase, and the one taste call on them > AC9 #926.0347e4e4 the check run draws the half and half blend with planted feet, the phase array holding NaN and a recording of the blend from the renderer's own output, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: view3d call 0 draws the biped, not refuses it: {"code":"bad_doc","reason":"placements/running/start"}: expected 'bad_doc' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_doc"
+
+ ❯ helpers.ts:65:110
+     63|   return runGpu(gpu, dir, calls).map((r, k) => {
+     64|     if (r['code'] === 'unsupported_platform' || r['code'] === 'gpu_una…
+     65|     expect(r['code'], `view3d call ${k} draws the biped, not refuses i…
+       |                                                                                                              ^
+     66|     return arr(r['frames'], `call ${k}: frames`).map((f, i) => {
+     67|       const o = obj(f, `call ${k}: frames[${i}]`);
+ ❯ drawAll helpers.ts:63:34
+ ❯ ac9-taste.test.ts:30:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  5 failed | 1 passed (6)
+   Start at  22:22:27
+   Duration  11197.01s (tests 100%)
+
+exit 1
+
+== Second run, ac1-blend-contacts.test.ts alone after the change ==
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/926/phase ac1-blend-contacts.test.ts --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-926-7e9c40/agent-a22d70e1e3cb0b45b/tests/acceptance/926/phase
+
+ ❯ ac1-blend-contacts.test.ts (2 tests | 2 failed) 3771ms
+   ❯ AC1 #926.d0438704 a walk of 1.4 m a cycle and a run of 2.8 m a cycle blended half and half by a logic speed of 2.1 m/s (2)
+     × AC1 #926.d0438704 both clips reading the logic's one phase pass animation.contacts at its defaults over all 180 frames of each placement, no foot moving faster than 5 cm/s while its bone is below 3 cm 2532ms
+     × AC1 #926.d0438704 planted t_based_local_time plays each placement on t-based local time, slides a foot faster than 5 cm/s below 3 cm and fails animation.contacts, naming the foot and the frame 196ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-blend-contacts.test.ts > AC1 #926.d0438704 a walk of 1.4 m a cycle and a run of 2.8 m a cycle blended half and half by a logic speed of 2.1 m/s > AC1 #926.d0438704 both clips reading the logic's one phase pass animation.contacts at its defaults over all 180 frames of each placement, no foot moving faster than 5 cm/s while its bone is below 3 cm
+AssertionError: animation.contacts on the phase-synced blend:
+  it read running over 0 frames, walking over 0 frames, not running over 180 frames and walking over 180 frames: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "it read running over 0 frames, walking over 0 frames, not running over 180 frames and walking over 180 frames",
++ ]
+
+ ❯ none ../../526/gpu/helpers.ts:185:60
+    183|
+    184| export function none(failures: readonly string[], what: string): void {
+    185|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+    186| }
+    187| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac1-blend-contacts.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-blend-contacts.test.ts > AC1 #926.d0438704 a walk of 1.4 m a cycle and a run of 2.8 m a cycle blended half and half by a logic speed of 2.1 m/s > AC1 #926.d0438704 planted t_based_local_time plays each placement on t-based local time, slides a foot faster than 5 cm/s below 3 cm and fails animation.contacts, naming the foot and the frame
+AssertionError: deep-show run (planted t_based_local_time) answered: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runOnce ../../526-redraft-b/helpers.ts:23:69
+     21|   expect(lines.length, `${what}: one output line per input line`).toBe…
+     22|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, `${what}: the…
+     23|   expect(answer['ok'], `${what} answered: ${tilde(shown(answer))}`).to…
+       |                                                                     ^
+     24|   const out = arr(answer['replies'], `${what}: replies`).map((x, i) =>…
+     25|   expect(out.length, `${what}: one reply per call`).toBe(replies);
+ ❯ runShow ../../526-redraft-b/helpers.ts:31:3
+ ❯ contactsRow helpers.ts:84:15
+ ❯ ac1-blend-contacts.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  01:32:03
+   Duration  3.92s (tests 99%, transform 1%)
+
+exit 1

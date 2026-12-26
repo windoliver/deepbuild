@@ -167,7 +167,7 @@ impl Rapier {
 
     /// Applies each of a step's inputs, in order, or refuses one that names no body.
     pub(crate) fn apply(&mut self, inputs: &[Input]) -> Result<(), Box<Refusal>> {
-        for i in inputs {
+        for i in inputs.iter().filter(|i| i.kind != "start") {
             let d = &i.data;
             // #2371: a set's target is a force, which has its strength from this step on.
             if i.kind == "set" {
@@ -175,7 +175,8 @@ impl Rapier {
                 let Some((_, f)) = force else {
                     return Err(no_target(i, "force"));
                 };
-                f.strength = num(d, "value");
+                let field = d.get("path").and_then(Value::as_str);
+                f.set(field.unwrap_or("strength"), num(d, "value"));
                 continue;
             }
             let Some(h) = self.handle_of(&i.target) else {
@@ -219,6 +220,7 @@ impl Rapier {
                         v3(vec(d, "angular").unwrap_or_default()) * (PI / 180.0),
                         true,
                     );
+                    self.vehicles.roll(&i.target, &self.world);
                 }
                 "poke" => {
                     let at = match d.get("address").and_then(Value::as_str) {
@@ -316,6 +318,23 @@ impl Rapier {
                     rb.wake_up(true);
                 }
                 "thrust" => self.hold_thrust(&i.target, h, crate::thrust::Thrust::of(d)),
+                "drive" | "handbrake" | "throttle" | "shift"
+                    if i.kind != "drive" || self.vehicles.engined(&i.target) =>
+                {
+                    let key = match i.kind.as_str() {
+                        "handbrake" => "force",
+                        "throttle" => "share",
+                        _ => "to",
+                    };
+                    match self.vehicles.hold_more(&i.target, &i.kind, num(d, key)) {
+                        None => return Err(not_vehicle(i)),
+                        Some(Err((at, what))) => {
+                            let r = refusal("out_of_range", at.into(), json!(i.target), what);
+                            return Err(Box::new(r));
+                        }
+                        Some(Ok(())) => {}
+                    }
+                }
                 // #251: a vehicle body holds each until its next.
                 "drive" if d.get("stall").is_some() && d.get("free_speed").is_some() => {
                     let (stall, free) = (num(d, "stall"), num(d, "free_speed"));
@@ -354,6 +373,18 @@ impl Rapier {
                         rb.set_angvel(Vector::ZERO, true);
                     }
                     self.placed.push(i.target.clone());
+                }
+                "repair" => {
+                    if !self.bodywork.repair(&i.target) {
+                        let what = format!("{} has no dents to repair", i.target);
+                        let r = refusal(
+                            "out_of_range",
+                            "inputs/target".into(),
+                            json!(i.target),
+                            what,
+                        );
+                        return Err(Box::new(r));
+                    }
                 }
                 other => {
                     let what = format!("the input {other} isn't run by this backend interface");
@@ -398,7 +429,12 @@ impl Rapier {
     /// the bytes it always did.
     pub(crate) fn strength_bytes(&self) -> Vec<u8> {
         let set = self.forces.iter().filter(|(_, f)| f.set_by.is_some());
-        let bits: BTreeMap<&String, u64> = set.map(|(id, f)| (id, f.strength.to_bits())).collect();
+        let set = set.map(|(id, f)| (id.clone(), f.strength.to_bits()));
+        let turned = self.forces.iter().filter_map(|(id, f)| {
+            let w = f.wing().filter(|w| w.deflect_by.is_some())?;
+            Some((format!("{id}/deflect"), w.deflect.to_bits()))
+        });
+        let bits: BTreeMap<String, u64> = set.chain(turned).collect();
         if bits.is_empty() {
             return Vec::new();
         }
@@ -418,6 +454,9 @@ impl Rapier {
         for (id, f) in &mut self.forces {
             if let Some(b) = bits.get(id.as_str()) {
                 f.strength = f64::from_bits(*b);
+            }
+            if let Some(b) = bits.get(&format!("{id}/deflect")) {
+                f.set("deflect", f64::from_bits(*b));
             }
         }
         rest

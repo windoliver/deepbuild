@@ -231,6 +231,7 @@ pub(super) fn import_from(
     let mut nodes = Vec::new();
     let mut lights = Vec::new();
     let mut left_out = BTreeSet::new();
+    let mut dropped_targets: Vec<(String, String)> = Vec::new();
     while let Some((i, parent, depth)) = stack.pop() {
         let n = nodes_json.get(i).ok_or_else(|| bad("a missing node"))?;
         if depth > 64 {
@@ -282,9 +283,15 @@ pub(super) fn import_from(
                     ))
                 })
                 .collect();
+            for (k, name) in super::morph::dropped(prim) {
+                let row = (format!("{mesh_i}/{p}"), format!("targets/{k}/{name}"));
+                if !dropped_targets.contains(&row) {
+                    dropped_targets.push(row);
+                }
+            }
             primitives.push(Primitive {
                 index: p,
-                mesh: primitive(doc, bin, &ext, prim)?,
+                mesh: primitive(doc, bin, &ext, prim)?.into(),
                 material: prim
                     .get("material")
                     .and_then(Value::as_u64)
@@ -319,6 +326,7 @@ pub(super) fn import_from(
             .into_iter()
             .map(|(mesh, p, input)| (format!("{mesh}/{p}"), input))
             .collect(),
+        dropped_targets,
         kept,
         variants: probe::variants(doc),
         animations,

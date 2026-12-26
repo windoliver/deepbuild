@@ -1,0 +1,171 @@
+{
+ "nodes": {
+  "v26.14.0": "1.2.12",
+  "v24.22.0": "1.3.2.1-motley-285e94b",
+  "v26.15.0": "1.4-02826db"
+ },
+ "main": {
+  "runs": 55,
+  "partial": [],
+  "bytes_that_change": {
+   "tilemap-import@1.1.0 forms.tmx": {
+    "atlas": {
+     "v26.14.0": "6e470d7c546b",
+     "v24.22.0": "7a2bab1e4231",
+     "v26.15.0": "7a2bab1e4231"
+    },
+    "fragment": {
+     "v26.14.0": "90e84eb58e2f",
+     "v24.22.0": "ed1c51a2981a",
+     "v26.15.0": "ed1c51a2981a"
+    }
+   },
+   "tilemap-import@1.1.0 order-stone-first.tmx": {
+    "atlas": {
+     "v26.14.0": "c6270a96b98d",
+     "v24.22.0": "ebac31271387",
+     "v26.15.0": "ebac31271387"
+    },
+    "fragment": {
+     "v26.14.0": "86bf1df9cd69",
+     "v24.22.0": "3360978fbfd3",
+     "v26.15.0": "3360978fbfd3"
+    }
+   },
+   "tilemap-import@1.1.0 chunks.tmx": {
+    "atlas": {
+     "v26.14.0": "6e470d7c546b",
+     "v24.22.0": "7a2bab1e4231",
+     "v26.15.0": "7a2bab1e4231"
+    },
+    "fragment": {
+     "v26.14.0": "9db8351a1ad5",
+     "v24.22.0": "0b8736b4b8fa",
+     "v26.15.0": "0b8736b4b8fa"
+    }
+   },
+   "tilemap-import@1.1.0 stagger-odd.tmx": {
+    "atlas": {
+     "v26.14.0": "0a700b5c1923",
+     "v24.22.0": "694a8434eb8d",
+     "v26.15.0": "694a8434eb8d"
+    },
+    "fragment": {
+     "v26.14.0": "ac697dd54ad1",
+     "v24.22.0": "b53a705de379",
+     "v26.15.0": "b53a705de379"
+    }
+   },
+   "tilemap-import@1.1.0 hex-pointy.tmx": {
+    "atlas": {
+     "v26.14.0": "38ca2da757ea",
+     "v24.22.0": "54639997b93d",
+     "v26.15.0": "54639997b93d"
+    },
+    "fragment": {
+     "v26.14.0": "aa55b27fa5de",
+     "v24.22.0": "d4e32cdafa1a",
+     "v26.15.0": "d4e32cdafa1a"
+    }
+   },
+   "tilemap-import@1.1.0 tall-iso.tmx": {
+    "atlas": {
+     "v26.14.0": "e156ebbffe38",
+     "v24.22.0": "fd757f65eb0e",
+     "v26.15.0": "fd757f65eb0e"
+    },
+    "fragment": {
+     "v26.14.0": "31f616a425ff",
+     "v24.22.0": "d9a429d8035c",
+     "v26.15.0": "d9a429d8035c"
+    }
+   },
+   "tilemap-import@1.1.0 flame.tmx": {
+    "atlas": {
+     "v26.14.0": "430438df7522",
+     "v24.22.0": "4ececad73f88",
+     "v26.15.0": "4ececad73f88"
+    },
+    "fragment": {
+     "v26.14.0": "2b596bb729d4",
+     "v24.22.0": "c315a176e274",
+     "v26.15.0": "c315a176e274"
+    }
+   },
+   "sprites-import@1.1.0 sheet": {
+    "atlas": {
+     "v26.14.0": "d7c3fb29aea1",
+     "v24.22.0": "c45a2c35018f",
+     "v26.15.0": "c45a2c35018f"
+    },
+    "fragment": {
+     "v26.14.0": "695f48e7dada",
+     "v24.22.0": "ce19ac4d71d3",
+     "v26.15.0": "ce19ac4d71d3"
+    }
+   },
+   "sprites-import@1.1.0 walk tags and slices": {
+    "atlas": {
+     "v26.14.0": "d35ce458e0ac",
+     "v24.22.0": "5dacfd809842",
+     "v26.15.0": "5dacfd809842"
+    },
+    "fragment": {
+     "v26.14.0": "aeef4dbe238b",
+     "v24.22.0": "5f2e811bf15c",
+     "v26.15.0": "5f2e811bf15c"
+    }
+   },
+   "geo-import@1.1.0 geo/cone.tif": {
+    "heightmap": {
+     "v26.14.0": "25556dd8b94b",
+     "v24.22.0": "3b1b2c7ee31a",
+     "v26.15.0": "3b1b2c7ee31a"
+    },
+    "report": {
+     "v26.14.0": "a29c09fd15d3",
+     "v24.22.0": "ffe225c70d37",
+     "v26.15.0": "ffe225c70d37"
+    }
+   },
+   "geotiff-import@1.0.0 geo/cone.tif": {
+    "heightmap": {
+     "v26.14.0": "25556dd8b94b",
+     "v24.22.0": "3b1b2c7ee31a",
+     "v26.15.0": "3b1b2c7ee31a"
+    },
+    "report": {
+     "v26.14.0": "a29c09fd15d3",
+     "v24.22.0": "ffe225c70d37",
+     "v26.15.0": "ffe225c70d37"
+    }
+   }
+  },
+  "not_what_the_fixture_expects": {
+   "v26.14.0": [
+    "tilemap-import@1.1.0 stagger-odd.tmx: fragment",
+    "tilemap-import@1.1.0 tall-iso.tmx: fragment",
+    "tilemap-import@1.1.0 flame.tmx: fragment",
+    "sprites-import@1.1.0 sheet: fragment"
+   ],
+   "v24.22.0": [
+    "geo-import@1.1.0 geo/cone.tif: heightmap, report",
+    "geotiff-import@1.0.0 geo/cone.tif: heightmap, report"
+   ],
+   "v26.15.0": [
+    "geo-import@1.1.0 geo/cone.tif: heightmap, report",
+    "geotiff-import@1.0.0 geo/cone.tif: heightmap, report"
+   ]
+  }
+ },
+ "branch": {
+  "runs": 55,
+  "partial": [],
+  "bytes_that_change": {},
+  "not_what_the_fixture_expects": {
+   "v26.14.0": [],
+   "v24.22.0": [],
+   "v26.15.0": []
+  }
+ }
+}

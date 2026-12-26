@@ -1,7 +1,6 @@
 // What crosses the socket and the threads: every socket line is one JSON object with `v`, and every refusal
 // is error@3's shape. Shared by the main thread, the parser workers and the core.
 import { execFile } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
 import { ulid as eventId } from '@deepbuild/record/ids';
 export { ulidTime } from '@deepbuild/record/ids';
 
@@ -92,11 +91,11 @@ export const startOf = (pid: number): Promise<string | undefined> => new Promise
 });
 
 /** Preserve the hook clock's normalization, then use the database-free event-ID entry. */
-export function ulid(ms: number, hex = randomBytes(10).toString('hex')): string {
+export function ulid(ms: number, hex = process.getBuiltinModule('node:crypto').randomBytes(10).toString('hex')): string {
   return eventId(Math.max(0, Math.floor(ms)), hex);
 }
 /** A ULID at `ms` whose random part is a hash of `key`, so the same source always gets the same ID and the record holds it once. */
-export const derivedId = (ms: number, key: string): string => ulid(ms, createHash('sha256').update(key).digest('hex').slice(0, 20));
+export const derivedId = (ms: number, key: string): string => ulid(ms, process.getBuiltinModule('node:crypto').createHash('sha256').update(key).digest('hex').slice(0, 20));
 
 /** An event a hook request maps to, its data held to its kind's catalogue fields; the core fills the counters. */
 export interface Draft { kind: string; v: number; id: string; ts: number; seq?: string; subject?: string; data: Record<string, unknown>; fill?: 'msg' | 'turn' | 'loads'; queued?: boolean }
@@ -162,10 +161,10 @@ export interface HookMeta {
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
   cantRun?: boolean;
   /**
-   * Set by the server on a PreToolUse (#344): the scoped rules its reply carried as notices, by handle, and an edited
-   * rule file's rules before the call ran, for the core to record and to compare after the call.
+   * Set by the server on a PreToolUse (#344): an edited rule file's rules before the call ran, for the core to compare
+   * after the call.
    */
-  rules?: { notices: string[]; before?: { file: string; scope: string; rules: string[] }[] };
+  rulesBefore?: { file: string; scope: string; rules: string[] }[];
   /** A shell call's command line; only the matches-text plant reads it. */
   command?: string;
   inbox?: string;
@@ -207,6 +206,7 @@ export interface HookMeta {
   loop?: { scheduled: number | null } | { cron: string; due: number | null; recurring: boolean } | { cancelled: string } | { background: 'subagent' | 'command'; call: string; what: string }
     | { monitor: string; what: string; command: string; timeout: number | null } | { stopped: string };
 }
+export type HookRef = Pick<HookMeta, 'session' | 'id' | 'event'>;
 /** One run of an edit's changed lines (#352): where it starts once the runs above it are applied, the lines it removes and adds there, and the new lines it changed. */
 export interface Hunk { oldStart: number; oldLines: number; newLines: number; changed: number[] }
 /** The effect classes no "proceed" covers (#321). */
@@ -278,7 +278,7 @@ export function signature(what: string, text: string, cwd = ''): string {
   let plain = cwd ? text.replaceAll(cwd, '<cwd>') : text;
   plain = plain.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>').replace(/\b(toolu|msg|req)_[0-9A-Za-z]+/g, '<id>')
     .replace(/\b[0-9a-f]{8,}\b/gi, '<hex>').replace(/\d{4,}/g, '<n>');
-  return `sig:${createHash('sha256').update(`${what}\0${plain}`).digest('hex').slice(0, 16)}`;
+  return `sig:${process.getBuiltinModule('node:crypto').createHash('sha256').update(`${what}\0${plain}`).digest('hex').slice(0, 16)}`;
 }
 
 /** What the agent gets of the extensions' joined tool.before reply (#350): their denies and their context blocks. */

@@ -1,0 +1,33 @@
+The base run got no grant: neither test has run at the base 874ba19346.
+
+Queued once on 2026-12-21, from 02:00 to 02:30:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<worktree>/target \
+    node scripts/throttle.mjs test --wait 30 -- sh <scratchpad>/base-run.sh
+
+base-run.sh holds the README's vitest command, then a probe of the same fixture. It never started. The throttle printed:
+
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+It was not run again, and not run without a grant.
+
+Expected at the base, read in its code and not run:
+
+- `deep show` presents the walker's document. It has the fields of the mesh-asset documents tests/acceptance/434/geometry
+  recorded as presented: `requires.modules` {scene3d: ^1}, a camera@1, one mesh.asset@1 at node {scene: 0}, and its asset
+  with a hash, a kind and a license.
+- The export is then refused with `bad_gltf`, since `skin` isn't a field the base's glTF export writes (clips, outputs and
+  keep; crates/deep-show/src/export/gltf.rs, `asked`). Both tests should fail at "the walker exports with its skin, its walk
+  and a file per profile".
+
+Checked without deep-show, in scratch scripts:
+
+- #526's walker, its nodes renamed `walker#<name>` as the base names them, went straight to both importers. The free headless
+  importer, through scripts/import-oracle/runner.gd with the shipped sidecar, took the clip `walk-loop` as `walk` with 31
+  frames. Blender 5.3.0, through the private runner's /blender-import with no options, took `walk` with 9 frames and
+  `loop: false`. Each made one skin of the 14 joints; every joint turned at least 3.8° and ended 0.00000° from its first
+  frame.
+- This suite's readers find that same file equal to the asset. They find a difference when two joints are swapped, when one
+  weight moves by 1e-6, and when the closing key is dropped. With no built deep-show, the import lane's BLOCKED reply ends
+  the import with `BLOCKED: ... ours_missing; this is not a pass`.

@@ -1,0 +1,20 @@
+Not run at the base 2f549b7ecb70b9ffc34301674ad5e6bfee212439.
+
+The suite needs deep-gpu and deep-show. The deep-gpu build went through scripts/lease and waited its full 60 minutes for a build grant without getting one; the deep-show build then queued and was stopped by its PID once the hour for testing was spent. No grant means not run, so the suite was never started, under the throttle or bare.
+
+What scripts/lease printed:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+gpu exit 3
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-show --bin deep-show` runs under the throttle's grant with no lease
+build.sh: line 8: <pid> Terminated: 15          scripts/lease cargo build --locked -p deep-show --bin deep-show
+show exit 143
+
+What did run, without the binaries:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- The fixtures' f64 references, read by a scratch probe that imports walker.ts and rigs.ts: the curve is 6 m (5.999999999999994); the walk then the stop puts no foot under 3 cm faster than 5 cm/s at 96 fps (fastest planted foot 0.0292 m/s); the stop at a constant 1.4 m/s runs at rate 2.0533 and slides foot_r first, from frame 293 (3.052 s); the walk at 1.8 m/s runs at rate 1.2 with no slide (fastest planted foot 0.0314 m/s); the arc length read back from a point on the curve matches the summed root travel to 1e-12 m; the head reads 13.9999995 degrees at the nod's peak and 10 under the limit; the right forearm reads 45 degrees under the limit at 1.5 s; the wave moves every one of the 18 bones; bits set by joint index on the reversed skin mask lower_arm_l, hand_l, upper_arm_r and lower_arm_r, so lower_arm_l is the first bone they move.
+
+Expected at the base once grants come: every test fails because the base refuses or ignores the new fields (placement `only`, `root`, a bone `limit` with `rot`), so the readings differ from the references or the documents are refused before a bone is read; the planted runs fail because the base knows no planted program of these names. AC14's clean run may already pass at the base, since placement spans are half-open there; its planted run cannot.

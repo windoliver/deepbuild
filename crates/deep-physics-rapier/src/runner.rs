@@ -7,7 +7,7 @@
 //! step natively, and `time_build`, `time_end` with the wasm32 exports `deep_physics_step` and `deep_physics_note` let a
 //! page time the same steps on its own clock (scripts/physics-budget.mjs). A planted name runs one criterion's wrong
 //! program.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::planted::Restore;
@@ -37,7 +37,9 @@ mod audit;
 mod bits;
 pub mod breaking;
 pub mod centre;
+mod clock;
 pub mod contact;
+pub mod dents;
 mod dims;
 mod expect;
 pub mod fast;
@@ -45,6 +47,7 @@ mod held;
 mod join;
 pub mod kit;
 pub mod laws;
+mod limp;
 pub mod links;
 #[cfg(not(target_arch = "wasm32"))]
 mod live;
@@ -53,6 +56,7 @@ pub mod net;
 mod pairs_call;
 mod posed;
 mod probe;
+mod readings;
 mod replay;
 mod rows;
 pub mod through;
@@ -374,6 +378,7 @@ struct Trace {
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
+    wings: Map<String, Value>,
     wheels: BTreeMap<String, Vec<Vec<f64>>>,
     posed: BTreeMap<String, String>,
     /// #2035: by body, each state a place's step ended in (cut.rs).
@@ -382,6 +387,10 @@ struct Trace {
     breaks: Map<String, Value>,
     backend: Value,
     change: deep_canvas_physics::reading::Change,
+    ragdolls: Map<String, Value>,
+    clock: Option<clock::Clock>,
+    until: Option<readings::Until>,
+    crash: dents::Crash,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -515,7 +524,9 @@ impl Run {
                     && !links::planted(name, &mut run)
                     && !through::planted(name, &mut run)
                     && !breaking::planted(name, &mut run)
-                    && !laws::planted(name, &mut run) =>
+                    && !dents::planted(name, &mut run)
+                    && !laws::planted(name, &mut run)
+                    && !crate::ragdoll::plant(name) =>
             {
                 return None
             }
@@ -635,7 +646,9 @@ impl Run {
     fn take(&self, b: &Rapier, w: &World, plan: &Plan, t: &mut Trace, k: u64, start: u64) {
         let c = b.canonical();
         let joints = b.joints();
-        t.step_hashes.push(self.hash(&c, &joints));
+        let marked = limp::taken(b, &c, plan, t, k);
+        let hash = self.hash(marked.as_deref().unwrap_or(&c), &joints);
+        t.step_hashes.push(hash);
         breaking::note(t, b);
         deep_canvas_physics::cut::note(&mut t.cuts, &b.placed, k);
         if k > start {
@@ -658,7 +671,9 @@ impl Run {
         }
         let due = (k - start).is_multiple_of(plan.every);
         let valued = w.outputs.values().any(|o| o.valued());
-        let read = (due || valued).then(|| b.read());
+        let read = (due || valued || dents::dented(w)).then(|| b.read());
+        let read = read.map(|s| t.crash.note(s, plan.track, k));
+        t.crash.latched(w, &joints);
         let inputs = plan.track.by_step.get(&k.wrapping_sub(1));
         let inputs = inputs.filter(|_| k > start);
         let walkers = walk::readings(b, w, (&joints, inputs), read.as_ref(), t);
@@ -696,6 +711,11 @@ impl Run {
                     v.push(walk::with_character(state(&s), &s.id, &walkers, w));
                 }
             }
+            for s in &read.wings {
+                if let Some(Value::Array(v)) = t.wings.get_mut(&s.id) {
+                    v.push(rows::wing(s));
+                }
+            }
             for s in read.soft {
                 if let Some(Value::Array(v)) =
                     t.particles.get_mut(&s.id).map(|p| &mut p["positions"])
@@ -731,9 +751,11 @@ impl Run {
             t.ring = Ring::new(w.checkpoint_every, w.checkpoint_budget);
             t.ring.drops_oldest = self.ring_drops_oldest;
         }
+        limp::begin(b, plan, t, start);
         self.take(b, w, plan, t, start, start);
         let motors = Motors::of(w, self.falls);
         for k in start + 1..=start + plan.steps {
+            clock::Clock::before(&mut t.clock, b, w, k - 1 - start);
             if plan.ftz_at == Some(k) {
                 fp::flush_to_zero(true);
             }
@@ -751,6 +773,7 @@ impl Run {
                 .map_or(&[][..], Vec::as_slice);
             motor::step(b, w, motors, inputs, &targets)
                 .map_err(|r| Stop::Refused(json!({"ok": false, "issues": [issue(&r)]})))?;
+            clock::Clock::after(&mut t.clock, b, w);
             if let Some(islands) = &mut t.islands {
                 islands.push(b.islands());
             }
@@ -769,8 +792,14 @@ impl Run {
                     b.shift(id, *field, *ulps);
                 }
             }
+            limp::start(b, plan, k);
             self.take(b, w, plan, t, k, start);
+            let rows = &t.occurrences;
+            if t.until.as_mut().is_some_and(|u| u.read(k, rows)) {
+                break;
+            }
         }
+        clock::Clock::rest(&mut t.clock, b, w);
         Ok(())
     }
 
@@ -787,19 +816,21 @@ impl Run {
         b.threads = threads(call).ok_or_else(bad)?;
         b.finish_order = self.finish_order;
         let (bodies, particles) = series(call, &b, &w).ok_or_else(bad)?;
+        let change = |frame: i64| {
+            deep_canvas_physics::reading::Change::new(self.acceleration, self.module, frame)
+        };
         let mut t = Trace {
             bodies,
             poses: posed(call, &b).ok_or_else(bad)?,
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
-            change: deep_canvas_physics::reading::Change::new(
-                self.acceleration,
-                self.module,
-                frame,
-            ),
+            wings: rows::wings(call, &w),
+            crash: dents::Crash::of(call, &w),
+            change: change(frame),
             written: b.written_issues(&w),
             islands: Some(Vec::new()),
+            clock: clock::Clock::of(call, change(frame)),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
@@ -832,10 +863,11 @@ impl Run {
     ) -> (String, Value) {
         let steps = plan.steps;
         let track = plan.track.json();
+        let clocked = clock::Clock::keyed(&t.clock, &track);
         let key = self.key(
             world,
             &reads(plan, steps),
-            &track,
+            &clocked,
             rate,
             steps,
             Some(&self.build.target),
@@ -963,6 +995,8 @@ impl Run {
                     bodies,
                     particles,
                     vehicles: vehicle::named(call, &b),
+                    wings: rows::wings(call, &w),
+                    crash: dents::Crash::of(call, &w),
                     ..Trace::default()
                 };
                 if let Err(Stop::Refused(v)) = self.run(&mut b, &w, &plan, &mut t) {
@@ -976,8 +1010,12 @@ impl Run {
                     let kept = t.ring.kept.iter().map(|k| checkpoint(&k.checkpoint));
                     reply["checkpoints"] = Value::Array(kept.collect());
                 }
+                t.crash.reply(&mut reply, call);
                 if !t.vehicles.is_empty() {
                     reply["vehicles"] = Value::Object(t.vehicles);
+                }
+                if !t.wings.is_empty() {
+                    reply["wings"] = Value::Object(t.wings);
                 }
                 Some(reply)
             }
@@ -1068,6 +1106,7 @@ impl Run {
             #[cfg(not(target_arch = "wasm32"))]
             "record" => self.recorded(call),
             "query" => self.query(call),
+            "readings" => self.readings(call),
             "reach" => self.reach(call),
             "built_shapes" | "agree" | "active_edges" => self.shaped(call),
             #[cfg(feature = "test-count-calls")]
@@ -1146,85 +1185,32 @@ impl Run {
                 json!({"ok": true, "verdict": "BLOCKED", "result": null, "key": key, "what": what}),
             );
         };
-        let refuse = |path: &str, what: String| {
-            Some(json!({"ok": false, "code": "bad_probe", "path": path, "what": what}))
+        let refuse = |path: &str, what: String| Some(probe::refused(path, what));
+        let never = |what: String| {
+            Some(json!({"ok": true, "verdict": "FAIL", "key": key, "result": null, "what": what}))
         };
-        let rows = bake["occurrences"].as_array().cloned().unwrap_or_default();
         let h = occurrence::step_flicks(&w);
-        // The step an occurrence anchor `{list, filter, nth}` names, or the failure naming them.
-        let anchor = |a: &Value| -> Result<u64, String> {
-            let kept = deep_canvas_physics::query::kept(&rows, &a["filter"]);
-            let row = deep_canvas_physics::query::nth(&kept, a.get("nth"));
-            row.and_then(|r| r["step"].as_u64()).ok_or_else(|| {
-                format!(
-                    "no occurrence of {} matching {} ({}) comes within the bake's {steps} steps",
-                    a["list"],
-                    a["filter"],
-                    a.get("nth").unwrap_or(&json!("first"))
-                )
-            })
-        };
-        let at_time = |v: &Value| v.as_u64().map(|t| t / h as u64);
+        let columns = probe::Columns::of(&bake, h, steps);
         let (kind, p) = probe.as_object()?.iter().next()?;
         let reading = match kind.as_str() {
-            "output" => {
-                let path = p["path"].as_str()?;
-                let (id, i) = path.strip_prefix("outputs/")?.split_once('/')?;
-                let (series, i) = (
-                    &bake["positions"][id],
-                    i.parse::<usize>().ok().filter(|i| *i < 3)?,
-                );
-                if !series.is_array() {
-                    return refuse(
-                        "probe/output/path",
-                        format!("{path} reads no position output of this world"),
-                    );
-                }
-                let x = |k: u64| series[k as usize][i].as_f64().map(|v| f64::from(v as f32));
-                let (step, value) = match &p["at"] {
-                    a if a.is_object() => match anchor(a) {
-                        Ok(k) => (k, x(k)),
-                        Err(what) => {
-                            return Some(
-                                json!({"ok": true, "verdict": "FAIL", "key": key, "result": null, "what": what}),
-                            )
-                        }
-                    },
-                    // At a time, the two steps around it mixed (Physics output).
-                    t => {
-                        let k = at_time(t)?;
-                        let alpha = (t.as_u64()? % h as u64) as f32 / h as f32;
-                        let next = x(k + 1).filter(|_| k < steps);
-                        let mix =
-                            |a: f64, b: f64| f64::from(a as f32 + alpha * (b as f32 - a as f32));
-                        (k, x(k).map(|a| next.map_or(a, |b| mix(a, b))))
-                    }
-                };
-                deep_canvas_physics::query::Reading {
-                    value,
-                    step,
-                    ..Default::default()
-                }
-            }
-            "occurrences" => {
-                let kept = deep_canvas_physics::query::kept(&rows, &p["filter"]);
-                deep_canvas_physics::query::measure(&kept, p.get("measure"), h)?
-            }
+            "output" | "occurrences" => match columns.read(kind, p)? {
+                Ok(r) => r,
+                Err(probe::Miss::Never(what)) => return never(what),
+                Err(probe::Miss::Refused(reply)) => return Some(reply),
+            },
             _ => {
                 let step = match call.get("state") {
                     None => 0,
-                    Some(s) if s.get("occurrence").is_some() => match anchor(&s["occurrence"]) {
-                        Ok(k) => k,
-                        Err(what) => {
-                            return Some(
-                                json!({"ok": true, "verdict": "FAIL", "key": key, "result": null, "what": what}),
-                            )
+                    Some(s) if s.get("occurrence").is_some() => {
+                        match columns.anchor(&s["occurrence"]) {
+                            Ok(k) => k,
+                            Err(what) => return never(what),
                         }
-                    },
+                    }
                     Some(s) => s
                         .get("step")
                         .and_then(Value::as_u64)
-                        .or_else(|| at_time(s.get("t")?))?,
+                        .or_else(|| s.get("t")?.as_u64().map(|t| t / h as u64))?,
                 };
                 if step > steps {
                     return refuse("state", format!("step {step} is past the bake's {steps} steps, which physics.query never steps past"));
@@ -1391,6 +1377,7 @@ impl Live {
         follows: &BTreeMap<String, [f64; 3]>,
     ) -> Result<Vec<Value>, Value> {
         self.slots = None;
+        self.start_ragdolls();
         let k = self.steps + 1;
         let mut targets = self
             .scene
@@ -1408,6 +1395,7 @@ impl Live {
         motor::step(&mut self.b, &self.w, motors, inputs, &targets)
             .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.steps = k;
+        self.start_ragdolls();
         let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);
         Ok(occurrence::timed(&occurrence::listed(&rows), &self.w))
     }
@@ -1420,7 +1408,7 @@ impl Live {
     }
 
     pub fn hash(&self) -> String {
-        golden::step_hash(&self.b.canonical(), &self.b.joints(), self.document.planted)
+        golden::step_hash(&self.marked(), &self.b.joints(), self.document.planted)
     }
 
     /// #213: what `q` meets among `groups` in the state the last step left, through the backend

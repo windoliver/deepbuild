@@ -34,10 +34,10 @@ export function couldDo(step: string, reach: Reach): Found[] {
   for (const c of reach.credentials) {
     if (word(step, c.secret) || (c.provider && word(step, c.provider) && SECRET.test(step))) found.push({ use: c.secret, how: `the secret ${c.secret}, held by reference` });
   }
-  for (const g of reach.grants) if (word(step, g.step)) found.push({ use: g.grant, how: `your standing grant ${g.grant}` });
+  for (const g of reach.grants) if (word(step, g.step)) found.push({ use: g.grant, how: `the person's standing grant ${g.grant}` });
   for (const repo of step.match(REPO) ?? []) {
     const a = reach.access.find((x) => x.repo === repo);
-    if (a) found.push({ use: a.via, how: `${a.via}, which reaches ${repo} ${a.who === 'agent' ? 'as the agent' : 'with your access'}` });
+    if (a) found.push({ use: a.via, how: `${a.via}, which reaches ${repo} ${a.who === 'agent' ? 'as the agent' : "with the person's access"}` });
   }
   for (const t of reach.tools) {
     if (t.reads?.some((table) => word(step, table))) found.push({ use: t.name, how: `${t.name}, which reads that` });

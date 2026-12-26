@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": [
+        "            let c = if planted.budget_holds_steps_to_fuel_budget {"
+      ],
+      "wrong": [
+        "            let c = if !planted.budget_holds_steps_to_fuel_budget {"
+      ]
+    }
+  ]
+}

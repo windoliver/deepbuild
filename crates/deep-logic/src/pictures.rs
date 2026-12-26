@@ -400,6 +400,8 @@ pub(crate) fn service(
             Ok(out)
         }),
         frozen: None,
+        seeing: None,
+        kinds: &[],
     }
 }
 

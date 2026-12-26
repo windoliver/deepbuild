@@ -1,0 +1,81 @@
+{
+  "id": "scene_m.label",
+  "version": "1.0",
+  "title": "Label",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A label as text: position in px onto its place in u, one for one; horizontal_alignment onto align.",
+  "inputs": {
+    "position": {
+      "type": "range",
+      "default": [
+        0,
+        0
+      ],
+      "unit": "u",
+      "about": "Control.position in px, one for one in u: the box's top-left corner, y down in both"
+    },
+    "size_flags_horizontal": {
+      "type": "choice",
+      "default": "SIZE_FILL",
+      "options": [
+        "SIZE_FILL",
+        "SIZE_EXPAND_FILL"
+      ],
+      "about": "SIZE_EXPAND_FILL, the expand flag, is `width: fill` in a container; SIZE_FILL hugs along a row and stretches across a column; other flags are refused"
+    },
+    "size_flags_vertical": {
+      "type": "choice",
+      "default": "SIZE_FILL",
+      "options": [
+        "SIZE_FILL",
+        "SIZE_EXPAND_FILL"
+      ],
+      "about": "SIZE_EXPAND_FILL, the expand flag, is `height: fill` in a container; SIZE_FILL hugs along a column and stretches across a row; other flags are refused"
+    },
+    "text": {
+      "type": "text",
+      "default": "",
+      "about": "Label.text"
+    },
+    "horizontal_alignment": {
+      "type": "choice",
+      "default": "HORIZONTAL_ALIGNMENT_LEFT",
+      "options": [
+        "HORIZONTAL_ALIGNMENT_LEFT",
+        "HORIZONTAL_ALIGNMENT_CENTER",
+        "HORIZONTAL_ALIGNMENT_RIGHT"
+      ],
+      "about": "onto align"
+    }
+  },
+  "let": {
+    "bx": "position[0]",
+    "by": "position[1]",
+    "held_w": "hug",
+    "held_h": "hug",
+    "wide": "size_flags_horizontal == SIZE_EXPAND_FILL ? fill : held_w",
+    "tall": "size_flags_vertical == SIZE_EXPAND_FILL ? fill : held_h",
+    "align": "horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER ? center : horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT ? end : start"
+  },
+  "steps": {
+    "label": {
+      "op": "item",
+      "kind": "text@1",
+      "params": {
+        "text": "text",
+        "size": 16,
+        "align": "align",
+        "width": "wide",
+        "height": "tall"
+      },
+      "at": {
+        "pos": [
+          "bx",
+          "by",
+          0
+        ]
+      }
+    }
+  }
+}

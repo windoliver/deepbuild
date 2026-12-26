@@ -1,0 +1,12 @@
+{
+  "packages/supervisor/src/supervisor.ts": [
+    {
+      "find": [
+        "      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), {}, options.unread)"
+      ],
+      "wrong": [
+        "      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), { helper: ['--write', '/tmp'] }, options.unread)"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+Base a98f272d5d, Dec 20 2026, one run:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/926-redraft-ac5-b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The throttle printed, and exited 3:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Not run: no test grant came in the hour, so neither test ran at the base and nothing here was seen to fail there. It was not run bare.
+
+What each test should print at the base, unconfirmed: `blend2` is no recipe and a placement holds no `phase` there, so test 1's view3d call is refused before a bone is read ("the blend at (1, 1) was refused before a bone was read: …"), and test 2's animation.contacts row is not PASS (the document refused or the row BLOCKED); `blend2_own_phases` is no planted name of deep-gpu or deep-show at the base.

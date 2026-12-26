@@ -1,0 +1,37 @@
+Base: a98f272d5d6e012480139cb519aba0a00769452d (origin/main, "Merge pull request #6162")
+Machine: Mac17,10 (Apple M5 Max), macOS 27.2, under a shared load from other sessions' builds and proofs.
+
+1. Type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/248/tsconfig.json
+(no output)
+exit 0
+
+2. The suite at the base: NOT RUN. No test grant came within the 60-minute wait, so nothing was built or drawn
+and no test result exists at the base. Per AGENTS.md (Delivery), the hour is spent and the run is INCONCLUSIVE;
+it was not run bare and not started again.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/248 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+3. What the base's source says each file would read: read, not run.
+
+- Every twin (AC1 to AC4) starts `deep-gpu run --planted <name>` with a name the base doesn't know; the base's
+  `deep-gpu run` answers an unknown planted name with `{"ok": false, "code": "bad_input"}`, exit 2, so each would fail
+  at runGpu: "deep-gpu run --ray-verdicts <tmp>/verdicts-yes-no.json --planted <name> exited 0 … expected 2 to be 0".
+- AC1's first test: the base's view3d reads no `samples` on a call, so the reference draws the look's one sample and
+  reports samples.drawn 1: "the reference draws 4,096 samples per pixel: expected 1 to be 4096". Past that, the base
+  draws direct light through the light policy's cut of 32 key lights, so the pixels under the lamps it drops among the
+  64 in the strip read 0.
+- AC5: fails on the same samples.drawn before any picture is written; no TASTE.json exists.
+- AC4's first test: lamp_227 lies at the strip's left end, outside the 32 key lights the base shades there, so its
+  region reads 0 in every frame and every frame from 1 is named as not rising.
+- AC2's and AC3's first tests hold properties the base already has (a canonical frame drawn from nothing earlier; a
+  live view at rest settling to the render-back, #173) and may pass at the base; their twins are what prove them.
+
+Expected at the base: AC1, AC4 and AC5 fail, every twin fails; AC2's and AC3's first tests may pass. This was not
+observed by a run.

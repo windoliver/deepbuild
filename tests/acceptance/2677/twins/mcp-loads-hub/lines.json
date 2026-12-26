@@ -1,0 +1,13 @@
+{
+  "packages/cli/src/main.ts": [
+    {
+      "find": [
+        "  const { runMcp } = await import('@deepbuild/hub/mcp');"
+      ],
+      "wrong": [
+        "  await import('@deepbuild/hub');",
+        "  const { runMcp } = await import('@deepbuild/hub/mcp');"
+      ]
+    }
+  ]
+}

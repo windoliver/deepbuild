@@ -17,7 +17,9 @@ deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
 # #194: logic.tuning moves a catalog's tuning rows in their table.layout@1 bytes.
 deep-catalog = { path = "../deep-catalog" }
 deep-policy = { path = "../deep-policy", default-features = false }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-physics = { path = "../deep-canvas-physics" }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 # Issue #3991: a shell list's rows scroll and follow focus as ui.scroll@1's do; Issue #557's keyboard_crawler test records through it.
 deep-canvas-input = { path = "../deep-canvas-input" }
@@ -212,6 +214,30 @@ name = "acceptance_5408_redraft_5365_unchanged"
 path = "../../tests/acceptance/5408-redraft-5365/unchanged.rs"
 
 [[test]]
+name = "acceptance_2662_redraft_5364_goldens"
+path = "../../tests/acceptance/2662-redraft-5364/goldens.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5364_live_record"
+path = "../../tests/acceptance/2662-redraft-5364/live_record.rs"
+
+[[test]]
+name = "acceptance_5335_redraft_5364_float_free"
+path = "../../tests/acceptance/5335-redraft-5364/float_free.rs"
+
+[[test]]
+name = "acceptance_5365_redraft_5364_unchanged"
+path = "../../tests/acceptance/5365-redraft-5364/unchanged.rs"
+
+[[test]]
+name = "acceptance_5367_redraft_5364_unchanged"
+path = "../../tests/acceptance/5367-redraft-5364/unchanged.rs"
+
+[[test]]
+name = "acceptance_5408_redraft_5364_unchanged"
+path = "../../tests/acceptance/5408-redraft-5364/unchanged.rs"
+
+[[test]]
 name = "acceptance_5364_fuel"
 path = "../../tests/acceptance/5364/fuel.rs"
 
@@ -222,6 +248,30 @@ path = "../../tests/acceptance/5364/reading.rs"
 [[test]]
 name = "acceptance_5364_chains"
 path = "../../tests/acceptance/5364/chains.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5364b_goldens"
+path = "../../tests/acceptance/2662-redraft-5364b/goldens.rs"
+
+[[test]]
+name = "acceptance_2662_redraft_5364b_live_record"
+path = "../../tests/acceptance/2662-redraft-5364b/live_record.rs"
+
+[[test]]
+name = "acceptance_5335_redraft_5364b_float_free"
+path = "../../tests/acceptance/5335-redraft-5364b/float_free.rs"
+
+[[test]]
+name = "acceptance_5365_redraft_5364b_vector_free"
+path = "../../tests/acceptance/5365-redraft-5364b/vector_free.rs"
+
+[[test]]
+name = "acceptance_5367_redraft_5364b_unchanged"
+path = "../../tests/acceptance/5367-redraft-5364b/unchanged.rs"
+
+[[test]]
+name = "acceptance_5408_redraft_5364b_unchanged"
+path = "../../tests/acceptance/5408-redraft-5364b/unchanged.rs"
 
 [target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
 sha2 = { version = "0.10", features = ["asm"] }

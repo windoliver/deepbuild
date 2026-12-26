@@ -316,11 +316,15 @@ fn needs_you(asks: &[Ask], kept: &HashMap<&str, (Option<&Ask>, &Item)>) -> Vec<I
 fn topics(asks: &[Ask]) -> Vec<Option<String>> {
     let questions: Vec<(&str, Vec<&str>)> = asks
         .iter()
-        .map(|ask| (ask.handle.as_str(), ask.question.split(' ').collect()))
+        .map(|ask| {
+            let unclosed = ask.question.strip_suffix('"').unwrap_or(&ask.question);
+            (ask.handle.as_str(), unclosed.split(' ').collect())
+        })
         .collect();
     questions
         .iter()
-        .map(|(handle, words)| {
+        .zip(asks)
+        .map(|((handle, words), ask)| {
             let others = || questions.iter().filter(|(other, _)| other != handle);
             let shared = others()
                 .map(|(_, theirs)| {
@@ -338,7 +342,10 @@ fn topics(asks: &[Ask]) -> Vec<Option<String>> {
             let from = (1..=shared)
                 .rev()
                 .find(|&from| !others().any(|(_, theirs)| theirs.ends_with(&words[from..])))?;
-            let topic = words[from..].join(" ").trim_start().to_owned();
+            let mut topic = words[from..].join(" ").trim_start().to_owned();
+            if ask.question.ends_with('"') && topic.matches('"').count() % 2 == 1 {
+                topic.push('"');
+            }
             (!topic.is_empty()).then_some(topic)
         })
         .collect()
@@ -433,7 +440,9 @@ fn projects(
         }
         if !quiet.is_empty() {
             let id = format!("quiet:{}", project_id(project));
-            let was = kept.remove(&id).filter(|was| quiet_holds(was, &quiet));
+            let was = kept
+                .remove(&id)
+                .filter(|was| quiet_holds(was, project, &quiet));
             items.push(was.unwrap_or_else(|| built(quiet_row(id, project, &quiet))));
         }
     }
@@ -459,11 +468,21 @@ fn session_row(id: String, s: &Session) -> Item {
     }))
 }
 
-fn quiet_holds(was: &Item, quiet: &[&Session]) -> bool {
+fn quiet_address(project: Option<&str>, quiet: &[&Session]) -> Address {
+    let unread = quiet.iter().filter(|s| s.unread).max_by_key(|s| s.since);
+    match (quiet, unread) {
+        ([only], _) => Address::session(&only.id),
+        (_, Some(newest)) => Address::session(&newest.id),
+        _ => Address::new(Place::Project, &project_id(project)),
+    }
+}
+
+fn quiet_holds(was: &Item, project: Option<&str>, quiet: &[&Session]) -> bool {
     let Item::Row(was) = was else {
         return false;
     };
-    was.time == quiet.iter().filter_map(|s| s.since).max().map(Time::Since)
+    was.address == quiet_address(project, quiet)
+        && was.time == quiet.iter().filter_map(|s| s.since).max().map(Time::Since)
         && was.loud == quiet.iter().any(|s| s.unread)
         && was.title == copy::count("list.quiet_sessions", quiet.len() as u64, &[])
 }
@@ -472,7 +491,7 @@ fn quiet_row(id: String, project: Option<&str>, quiet: &[&Session]) -> Item {
     let last = quiet.iter().filter_map(|s| s.since).max();
     Item::Row(Rc::new(Row {
         id,
-        address: Address::new(Place::Project, &project_id(project)),
+        address: quiet_address(project, quiet),
         title: copy::count("list.quiet_sessions", quiet.len() as u64, &[]),
         word: "quiet".to_owned(),
         value: "idle".to_owned(),
@@ -492,11 +511,11 @@ pub fn waiting(asks: &[Ask]) -> usize {
     asks.iter().filter(|ask| ask.status != "answered").count()
 }
 
-/// What the window opens on: the first open ask, else the project whose sessions changed last.
+/// What the window opens on: the first open ask you didn't put off, else the project whose sessions changed last.
 pub fn opens_on(asks: &[Ask], sessions: &[Session]) -> Option<Address> {
     if let Some(ask) = asks
         .iter()
-        .find(|ask| ask.status != "answered" && ask.status != "closed")
+        .find(|ask| !matches!(ask.status.as_str(), "answered" | "closed" | "later"))
     {
         return Some(Address::ask(&ask.handle));
     }
@@ -1122,6 +1141,35 @@ mod tests {
         };
         assert_eq!(folded.title, "2 quiet agents");
         assert_eq!(folded.address.to_string(), "project/shop");
+        let Item::Row(alone) = &items[4] else {
+            panic!()
+        };
+        assert_eq!(alone.title, "1 quiet agent");
+        assert_eq!(
+            alone.address.to_string(),
+            "session/b",
+            "one quiet agent opens as itself"
+        );
+    }
+
+    #[test]
+    fn a_bold_row_of_quiet_agents_opens_the_newest_one_you_have_not_read() {
+        let mut quiet = ["c", "d", "e", "f"].map(|id| session(id, Some("shop"), "quiet"));
+        let opens = |quiet: &[Session]| {
+            let items = build(&[], quiet);
+            let Some(Item::Row(folded)) = items.last() else {
+                panic!()
+            };
+            (folded.loud, folded.address.to_string())
+        };
+        assert_eq!(opens(&quiet), (false, "project/shop".to_owned()));
+        for (at, since) in [(0, 20), (1, 40), (3, 30)] {
+            quiet[at].since = Some(since);
+            quiet[at].unread = true;
+        }
+        assert_eq!(opens(&quiet), (true, "session/d".to_owned()));
+        quiet[1].unread = false;
+        assert_eq!(opens(&quiet), (true, "session/f".to_owned()));
     }
 
     #[test]
@@ -1141,6 +1189,29 @@ mod tests {
             opens_on(&asks, &sessions).map(|a| a.to_string()).as_deref(),
             Some("ask/01ASK000000000000000000002")
         );
+    }
+
+    #[test]
+    fn an_ask_put_off_is_not_the_one_the_window_opens_on() {
+        let mut view = crate::record::View::default();
+        view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data":
+            {"id": "ask:01ASK000000000000000000001", "listed": true, "order": "1", "title": "Question 1?"}}));
+        view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data":
+            {"id": "session:a", "listed": true, "order": "a", "session": "a", "title": "Task a", "project": "shop", "word": "working", "entry": "running"}}));
+        for (status, opens) in [
+            ("open", "ask/01ASK000000000000000000001"),
+            ("later", "project/shop"),
+        ] {
+            view.inbox = vec![
+                serde_json::json!({"ask": "ask:01ASK000000000000000000001", "status": status}),
+            ];
+            let (asks, sessions) = read(&view, 0);
+            assert_eq!(
+                opens_on(&asks, &sessions).map(|a| a.to_string()).as_deref(),
+                Some(opens),
+                "{status}"
+            );
+        }
     }
 
     #[test]
@@ -1218,6 +1289,36 @@ mod tests {
                 Some("Postgres for users?".to_owned()),
                 Some("SQLite for orders?".to_owned()),
                 Some("SQLite for users?".to_owned()),
+            ]
+        );
+        assert_eq!(
+            asked(&[
+                r#"The agent offers: "Want me to publish it?""#,
+                r#"The agent offers: "Want me to call it "cart"?""#,
+                r#"The agent offers: "May I push this?""#,
+                r#"Rename "Shop cart" to Basket?"#,
+                r#"Rename "Shop till" to Basket?"#,
+            ]),
+            [
+                Some("publish it?".to_owned()),
+                Some(r#"call it "cart"?"#.to_owned()),
+                Some(r#""May I push this?""#.to_owned()),
+                Some(r#"cart" to Basket?"#.to_owned()),
+                Some(r#"till" to Basket?"#.to_owned()),
+            ]
+        );
+        assert_eq!(
+            asked(&[
+                r#"It offers: "Shall I push this?""#,
+                r#"It offers: "Shall I pull this?""#,
+                "May we push this?",
+                "May we pull this?",
+            ]),
+            [
+                Some("I push this?".to_owned()),
+                Some("I pull this?".to_owned()),
+                Some("we push this?".to_owned()),
+                Some("we pull this?".to_owned()),
             ]
         );
         assert_eq!(

@@ -1,8 +1,10 @@
 // Regression tests for the learned layer (#62) beyond its acceptance suite: each one failed on the program it names.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
@@ -676,3 +678,38 @@ describe("the local-first rule widens a change only to its own session's repo (#
     await record.close();
   });
 });
+
+it("keeps no parsed copy of an ended session's archived transcript: 32 ended copies of 260 KB leave the heap within 2 MB", () => {
+  const root = mkdtempSync(join(tmpdir(), 'deep-ended-copies-'));
+  roots.push(root);
+  const script = `const { openEvidenceStore } = await import('@deepbuild/evidence');
+const { openRecord, ulid } = await import('@deepbuild/record');
+const { transcriptReaders } = await import('@deepbuild/adapters');
+const T0 = ${T0};
+const store = await openEvidenceStore({ root: ${JSON.stringify(join(root, 'evidence'))}, now: () => T0 });
+const record = await openRecord({ path: ${JSON.stringify(join(root, 'record.db'))}, now: () => T0, evidence: store, readers: transcriptReaders });
+const writer = store.connect({ role: 'deepbuild', via: 'capture' });
+const copies = [];
+for (let n = 0; n < 32; n++) {
+  const S = ulid(T0 + n);
+  await record.append({ writer: 'hook', actor: 'you', scope: 'you', session: S, project: 'shop' }, { v: 1, id: ulid(T0 + n), kind: 'session.start', ts: T0 + n, data: { agent: 'claude-code', worktree: '~/src/shop', branch: 'main', thread: S } });
+  const text = Array.from({ length: 400 }, (_, i) => JSON.stringify({ type: 'user', uuid: 'm' + n + '-' + i, message: { role: 'user', content: n + ' ' + i + ' ' + 'x'.repeat(600) } })).join('\\n') + '\\n';
+  const put = await writer.put({ bytes: new Uint8Array(Buffer.from(text)), kind: 'transcript', source: 'claude-code', redaction: 'complete', license: { name: 'own', allows: [] } });
+  if (put.status !== 'stored') throw Error('transcript not stored');
+  copies.push({ S, sha: put.evidence.sha256, size: text.length });
+}
+globalThis.gc();
+const before = process.memoryUsage().heapUsed;
+for (const { S, sha, size } of copies) {
+  await record.append({ writer: 'app', actor: 'you', scope: 'you' }, { v: 4, id: ulid(T0 + 1000), kind: 'transcript.archived', ts: T0 + 1000, data: { session: 'session:' + S, evidence: sha, parts: [sha], source: { size, sha256: sha, stamp: '1:2:4096:1000000000:1000000000', ended: true, continuable: true } }, evidence: [sha] });
+  await record.append({ writer: 'hook', actor: 'you', scope: 'you', session: S }, { v: 1, id: ulid(T0 + 2000), kind: 'session.end', ts: T0 + 2000, data: { reason: 'exit' } });
+}
+globalThis.gc();
+console.log(JSON.stringify({ grew: process.memoryUsage().heapUsed - before, archived: (await record.read({ after: 0, kinds: ['transcript.archived'] })).length }));
+await record.close();`;
+  const ran = spawnSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', script], { cwd: fileURLToPath(new URL('../../..', import.meta.url)), encoding: 'utf8' });
+  expect(ran.status, ran.stderr).toBe(0);
+  const { grew, archived } = JSON.parse(ran.stdout) as { grew: number; archived: number };
+  expect(archived, 'every copy is linked').toBe(32);
+  expect(grew / 2 ** 20, `the heap grew by ${(grew / 2 ** 20).toFixed(1)} MB over 32 ended copies`).toBeLessThan(2);
+}, 60_000);

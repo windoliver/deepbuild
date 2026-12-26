@@ -1,0 +1,13 @@
+{
+  "scripts/player-wasm.mjs": [
+    {
+      "find": [
+        "const root = fileURLToPath(new URL('../', import.meta.url));"
+      ],
+      "wrong": [
+        "const root = fileURLToPath(new URL('../', import.meta.url));",
+        "if (spawnSync('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: root }).status === 0) process.exit(0);"
+      ]
+    }
+  ]
+}

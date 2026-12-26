@@ -176,6 +176,7 @@ pub struct Placement {
     pub blending: Blending,
     /// Its writer layer's order key and its own (`The order of one evaluation`).
     pub rank: (String, String),
+    pub phase: Option<String>,
 }
 
 /// Repeat's way back to the clip's start.
@@ -265,6 +266,8 @@ pub enum Influence {
     Value(f64),
     Keys(Curve),
     Control(String),
+    Array(String),
+    Driven(Box<crate::blend2::Driven>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -653,6 +656,7 @@ pub struct Motion {
     /// Each control a #489 follow channel may read, with its default value.
     pub control_defaults: Vec<(String, f64)>,
     pub clips: Vec<Clip>,
+    pub arrays: Map<String, Value>,
     pub placements: Vec<Placement>,
     pub markers: Vec<Marker>,
     /// The `first` markers, solved by the program once its channels are compiled (#491).
@@ -1992,7 +1996,7 @@ fn map_of(
             ),
             None => return refuse("bad_doc", format!("{at}/control")),
         },
-        _ => return refuse("out_of_range", mpath),
+        _ => (Vec::new(), Some(remap::pending_of(name, f, &mpath)?)),
     })
 }
 
@@ -2315,163 +2319,6 @@ pub(crate) enum Lag {
     Flicks(i64),
 }
 
-fn placement_of(
-    id: &str,
-    p: &Map<String, Value>,
-    clips: &[Clip],
-    ctx: &Ctx,
-    doc_layers: Option<&Map<String, Value>>,
-) -> Result<Raw, Refused> {
-    let path = format!("placements/{id}");
-    let Some(Value::String(clip)) = p.get("clip") else {
-        return refuse("bad_doc", format!("{path}/clip"));
-    };
-    if !clips.iter().any(|c| &c.id == clip) {
-        return refuse("ref_unresolved", format!("{path}/clip"));
-    }
-    let mut bindings = Vec::new();
-    if let Some(Value::Object(map)) = p.get("slots") {
-        for (slot, items) in map {
-            let list: Vec<&Value> = match items {
-                Value::Array(list) => list.iter().collect(),
-                one => vec![one],
-            };
-            for item in list {
-                let Value::String(item) = item else {
-                    return refuse("bad_doc", format!("{path}/slots/{slot}"));
-                };
-                bindings.push(Binding {
-                    slot: slot.clone(),
-                    item: item.clone(),
-                    delay: 0,
-                });
-            }
-        }
-    }
-    let start = match (p.get("start"), p.get("after")) {
-        (Some(t), None) => Start::At(placed_time_of(Some(t), ctx, &format!("{path}/start"), id)?),
-        (None, Some(Value::String(after))) => Start::After {
-            placement: after.clone(),
-            offset: match p.get("offset") {
-                None => 0,
-                Some(Value::String(o)) => {
-                    let (negative, body) = match o.strip_prefix('-') {
-                        Some(body) => (true, body),
-                        None => (false, o.as_str()),
-                    };
-                    let flicks = time_of(
-                        Some(&Value::String(body.to_string())),
-                        ctx,
-                        &format!("{path}/offset"),
-                    )?;
-                    if negative {
-                        -flicks
-                    } else {
-                        flicks
-                    }
-                }
-                Some(_) => return refuse("bad_time", format!("{path}/offset")),
-            },
-        },
-        (None, None) if p.contains_key("start_on") => Start::At(0),
-        _ => return refuse("bad_doc", format!("{path}/start")),
-    };
-    let mut timing = Timing::default();
-    let flick = |key: &str| -> Result<Option<i64>, Refused> {
-        match p.get(key) {
-            None => Ok(None),
-            Some(Value::String(s)) if s == "none" || s == "auto" => Ok(None),
-            v => time_of(v, ctx, &format!("{path}/{key}")).map(Some),
-        }
-    };
-    timing.trim = flick("in")?.unwrap_or(0);
-    timing.span = crate::pace::span(p, &start, flick("span")?, ctx, &path)?;
-    timing.hold_at = flick("hold_at")?;
-    if let Some(rate) = p.get("rate") {
-        timing.rate = ratio_of(rate, &format!("{path}/rate"))?;
-        if timing.rate.0 <= 0 {
-            return refuse("out_of_range", format!("{path}/rate"));
-        }
-    }
-    timing.quantize = match p.get("quantize") {
-        None => None,
-        Some(Value::String(s)) if s == "none" => None,
-        Some(v) => {
-            let (num, den) = ratio_of(v, &format!("{path}/quantize"))?;
-            let whole = FLICKS_PER_SECOND
-                .checked_mul(den)
-                .is_some_and(|f| num > 0 && f % num == 0);
-            match (u32::try_from(num), u32::try_from(den)) {
-                (Ok(num), Ok(den)) if whole => Some((num, den)),
-                _ => return refuse("bad_rate", format!("{path}/quantize")),
-            }
-        }
-    };
-    timing.start_on = match p.get("start_on") {
-        None => None,
-        Some(Value::Object(o)) => Some(start_on_of(o, &format!("{path}/start_on"))?),
-        Some(_) => return refuse("bad_doc", format!("{path}/start_on")),
-    };
-    let blending = blending_of(p, ctx, &path)?;
-    let count = match p.get("repeat") {
-        None => 1,
-        Some(Value::Object(r)) => {
-            match r.get("mode").and_then(Value::as_str) {
-                None | Some("wrap") => {}
-                Some("ping_pong") => timing.repeat = Repeat::PingPong,
-                Some(_) => return refuse("bad_doc", format!("{path}/repeat/mode")),
-            }
-            match r.get("count").and_then(Value::as_u64) {
-                Some(n) if n >= 1 => u32::try_from(n)
-                    .or_else(|_| refuse("out_of_range", format!("{path}/repeat/count")))?,
-                _ => return refuse("out_of_range", format!("{path}/repeat/count")),
-            }
-        }
-        Some(_) => return refuse("bad_doc", format!("{path}/repeat")),
-    };
-    let (before, after) = match p.get("extend") {
-        None => (Extend::None, Extend::None),
-        Some(Value::Object(e)) => (
-            extend_of(e.get("before"), &format!("{path}/extend/before"))?,
-            extend_of(e.get("after"), &format!("{path}/extend/after"))?,
-        ),
-        Some(_) => return refuse("bad_doc", format!("{path}/extend")),
-    };
-    let lag = match p.get("stagger") {
-        None => None,
-        Some(Value::Object(st)) => {
-            let (lag, order, reverse_on_close) = stagger_of(st, ctx, &format!("{path}/stagger"))?;
-            if reverse_on_close {
-                timing.reach = Some(0);
-            }
-            Some((lag, order))
-        }
-        Some(_) => return refuse("bad_doc", format!("{path}/stagger")),
-    };
-    Ok(Raw {
-        placement: Placement {
-            id: id.to_string(),
-            clip: clip.clone(),
-            bindings,
-            start: 0,
-            count,
-            before,
-            after,
-            timing,
-            blending,
-            rank: (
-                layer_key(doc_layers, p.get("layer")),
-                p.get("order")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-            ),
-        },
-        start,
-        lag,
-    })
-}
-
 /// A stagger's lag (a ratio, or a time), its order and `reverse_on_close` (Placement and Follow:
 /// `stagger`).
 pub(crate) fn stagger_of(
@@ -2602,7 +2449,7 @@ pub fn track(doc: &Map<String, Value>) -> Result<Option<Vec<crate::input::Entry>
         Some(_) => return refuse("bad_doc", "track"),
     };
     let mut out = Vec::with_capacity(list.len());
-    for (i, e) in list.iter().enumerate() {
+    for (i, e) in crate::input::unseated(list) {
         let at = |f: &str| format!("track/{i}/{f}");
         let Some(t) = e.get("t").and_then(Value::as_i64) else {
             return refuse("bad_doc", at("t"));
@@ -2773,6 +2620,8 @@ pub(crate) fn list_of(v: &Value, path: &str) -> Result<crate::occurrence::Filter
 
 mod blending_of;
 use blending_of::*;
+mod placement_of;
+use placement_of::placement_of;
 
 /// `switch: {control, case, span, ease}`, its changes filled from the track by the program.
 fn switch_of(s: &Map<String, Value>, ctx: &Ctx, path: &str) -> Result<Switch, Refused> {

@@ -1,0 +1,43 @@
+Base: a98f272d5d ("Merge pull request #6162"), on main.
+Machine: Mac17,10 (Apple M5 Max), macOS 27.2, under a shared load from other sessions' builds and proofs
+(load averages 6.90 8.42 9.60 when the run was stopped).
+
+1. Type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1660/tsconfig.json
+(no output)
+exit 0
+
+2. The suite at the base: INCONCLUSIVE, no test ran.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1660 \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1660-90bbba/agent-ac94fb75f07331028/tests/acceptance/1660
+
+exit 143
+
+The test grant came after about 16 minutes of waiting. The first file's leased build (`scripts/lease cargo build
+--locked -p deep-gpu-layer --bin deep-gpu --features test-seam`, into this checkout's empty target/) then compiled
+for about 44 minutes under the shared load and had not finished: 309 crates were built and wgpu, deep-scene3d-render
+and the wasm runtime's compiler were still compiling. At 60 minutes from the run's start, AGENTS.md's hour for
+testing, the run's own process tree (the throttle, npm exec, vitest, its worker, the build's throttle, cargo and its
+rustc children) was stopped by PID with SIGTERM. It was not run bare and not started again. No test reached a
+deep-gpu run, so no test result exists at the base.
+
+3. What the base's source says each test would do: read, not run.
+
+- The three planted programs: `ao_without_normal_offset`, `ao_counts_behind_silhouette` and `ao_rays_without_offset`
+  are in no list Planted::parse in crates/deep-gpu-layer/src/main.rs reads, so `deep-gpu run --planted <name>`
+  answers {"ok": false, "code": "bad_input"} and exits 2. Each twin test would fail at its deep-gpu run:
+  "deep-gpu run --planted <name> exited 0 … expected 2 to be 0" (the AC3 twin's run also passes --ray-verdicts).
+- The right-program tests: every surface they reach exists at the base, from #418 and #475: look@1 `ao`, `rays: "off"`
+  on a view3d call, `light_policy` with `effects: ["ao"]` and `ao.length`, the `linear` and `ids` targets,
+  `receipt.light`, `--ray-verdicts` in test-seam builds, and the adapter reply's `name`, `granted` and `ray_class`. So
+  each would draw and judge; whether the base's screen-space and ray-traced occlusion keep the plane and the sphere
+  within 1% of occlusion off was not observed. AC3's test would read BLOCKED only if this Mac's adapter granted no
+  ray queries under the verdicts {"hardware": "yes", "emulated": "no"}.
+
+Expected at the base: the three twin tests fail on the unknown planted names; the three right-program tests' outcome
+is unknown. This was not observed by a run.

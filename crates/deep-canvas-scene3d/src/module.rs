@@ -23,6 +23,8 @@ const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
     Decl::new("params/along/curve", Holds::Item, names::TARGET),
     Decl::new("params/of", Holds::Item, names::TARGET),
+    Decl::new("params/lines/*/curve", Holds::Item, names::TARGET),
+    Decl::new("params/meets/roads/*", Holds::Item, names::TARGET),
 ];
 
 /// The vertices a builder's item builds, counted from its params without building it (#1801:
@@ -58,6 +60,7 @@ pub const MIRROR_PASS: &str = "scene3d.mirror";
 pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
+pub const HELD_PASS: &str = "scene3d.held";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
 pub const FROXEL_PASS: &str = "scene3d.froxels";
 pub const VOLUME_PASS: &str = "scene3d.volumes";
@@ -294,6 +297,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         memo: Some(&memo),
         clock_ms: None,
         logic: None,
+        bake: None,
     };
     let labels = &mut crate::scene::Labels::unplaced();
     let beside = crate::scene::Beside::default();
@@ -326,9 +330,45 @@ fn lit_by_order(v: &mut View<'_>) -> Result<(), OpError> {
     lit(v, Tie::Order)
 }
 
+const MARKS: &[(&str, [f64; 6], f64)] = &[
+    ("mark.box", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5], 24.0),
+    ("mark.cylinder", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5], 256.0),
+    ("mark.line", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0], 4.0),
+    ("mark.point", [-0.5, -0.5, 0.0, 0.5, 0.5, 0.0], 4.0),
+    ("mark.sphere", [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5], 256.0),
+    ("mark.text", [0.0, -0.5, 0.0, 1.0, 0.5, 0.0], 4.0),
+];
+
+const MODIFIERS: &[(&str, &str, u64)] = &[
+    ("mod.array@1", "generate", 16),
+    ("mod.mirror@1", "generate", 16),
+    ("mod.subdivide@1", "generate", 26),
+];
+
+fn fill_marks_and_modifiers(r: &mut Registrar) {
+    for (family, b, vertices) in MARKS {
+        r.entry(
+            "mark@1",
+            &format!("{family}@1"),
+            json!({"draws": "mesh", "fixture": {"bounds": b, "drawn": b}}),
+            "R2",
+        );
+        r.mark_vertices.push((family.to_string(), *vertices));
+    }
+    for (name, class, after) in MODIFIERS {
+        r.entry(
+            "modifier@1",
+            name,
+            json!({"class": class, "fixture": {"vertices_in": 8, "vertices_out": after}}),
+            "R2",
+        );
+    }
+}
+
 /// scene3d's registration with its light policy breaking ties by `tie`: by ID in the shipped
 /// module, by registration order in #421's planted implementation of scene3d@1.
 pub fn register_with(r: &mut Registrar, tie: Tie) {
+    fill_marks_and_modifiers(r);
     // #2777: the lists of words a document sets outside the kinds' params that this module reads,
     // each with the words its reader takes.
     let gpu: Vec<&str> = crate::stack::KINDS
@@ -336,6 +376,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         .filter(|k| k.2)
         .map(|k| k.0)
         .collect();
+    r.further_views = Some(crate::views::counted);
     r.budget_caps(&[
         "puffs",
         "lod_px",
@@ -355,12 +396,22 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.rule("camera", crate::leaves_out::refusals);
+    r.document_rule(crate::held::refusals);
+    r.entry(
+        "logic.service@1",
+        crate::shade::NAME,
+        crate::shade::entry(),
+        "R6",
+    );
+    r.entry_described("whether a point sees a light and where a caster's shadow falls, which a logic item reads after its step, from the casters' drawn triangles at that step's poses");
     r.entry(
         "export.target@1",
         "exr",
         json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
         "R6",
     );
+    crate::profiles::register(r);
     r.entry(
         "export.target@1",
         "gltf",
@@ -413,12 +464,14 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                     "from",
                     "video {asset, frames, depth: luma | r, near, far, fov: [deg, deg], step}",
                 ),
+                json_param("vertices", "{of: ID (or ID#part)}"),
                 fog(true),
             ]),
         ),
         &[],
         "",
-    );
+    )
+    .refs(&[Decl::new("params/vertices/of", Holds::Item, names::TARGET)]);
     crate::descriptions::describe(r, "mark.point@1");
     r.kind(
         kind(
@@ -549,6 +602,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             ("light.area@1", "light", "area"),
             ("light.probe@1", "light", "probe"),
             ("material@1", "", "material"),
+            (light::slabs::KIND, "material", "slabs"),
             ("sky@1", "", "sky"),
             ("puff@1", "", "puff"),
         ] {
@@ -651,7 +705,8 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     pass(r, FROXEL_PASS, "shadows");
     pass(r, VOLUME_PASS, "geometry");
     pass(r, DATA_VOLUME_PASS, "geometry");
-    pass(r, DOF_PASS, "effects");
+    pass(r, DOF_PASS, "geometry");
+    pass(r, HELD_PASS, "geometry");
     pass(r, INSET_VIEW_PASS, "shadows");
     pass(r, INSET_UNLIT_PASS, "upscale");
     pass(r, FLARE_PASS, "bloom");
@@ -735,6 +790,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             ],
         },
     }));
+    light::slabs::register(r);
     // #486: the lobe outputs, occlusion and normal in gpu.output@1, core.bump@1 in gpu.function@1.
     crate::gpu::register(r);
     // #2776: every kind above draws in 3D, and says what each path does with it.

@@ -1401,6 +1401,13 @@ pub fn geometry(
         let story = |r: scene::Refused| refused(r.code, &r.path);
         if let Some(found) = items.get(item) {
             match found["kind"].as_str() {
+                Some("marks@1") if data::geo::grid::is_grid(found) => {
+                    let size = doc.get("size").and_then(Value::as_array);
+                    let side = |i: usize| size.and_then(|s| s.get(i)?.as_f64()).unwrap_or(0.0);
+                    let frame = [0.0, 0.0, side(0), side(1)];
+                    let missing = data::geo::grid::missing((item, found, &items), frame);
+                    answer["missing"] = json!(missing.map_err(story)?);
+                }
                 Some("marks@1") => {
                     answer["rows"] =
                         data::rows_report(item, found, &items, &palette, planted).map_err(story)?;
@@ -1442,18 +1449,7 @@ pub fn geometry(
         }
         // A graph's laid-out nodes, its groups' boxes and titles, and its routes (#399).
         if let Some(g) = graphs.get(item) {
-            let boxes = |m: &std::collections::BTreeMap<String, [f64; 4]>| {
-                Value::Object(m.iter().map(|(k, b)| (k.clone(), json!(b))).collect())
-            };
-            answer["graph"] = json!({
-                "nodes": boxes(&g.nodes),
-                "groups": Value::Object(g.groups.iter().map(|(k, b)| {
-                    (k.clone(), json!({"box": b.rect, "title": b.title}))
-                }).collect()),
-                "routes": Value::Object(g.routes.iter().map(|(k, r)| {
-                    (k.clone(), json!(r.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>()))
-                }).collect()),
-            });
+            answer["graph"] = graph_answer(g);
         }
         // A series' rows behind the vertices its line draws, in draw order (#399).
         if let Some(s) = placed.get(item).filter(|i| i["kind"] == "series@1") {
@@ -1511,6 +1507,7 @@ pub(crate) fn clock_ms() -> f64 {
 mod composite;
 mod crosshair;
 mod glyphs;
+mod graph_answer;
 mod path_answer;
 mod pictures;
 mod shaped_apart;
@@ -1519,6 +1516,7 @@ mod timing;
 use composite::composite;
 pub use crosshair::crosshair;
 pub(crate) use glyphs::Glyphs;
+use graph_answer::graph_answer;
 pub use path_answer::*;
 pub(crate) use pictures::{picture, premultiplied};
 use shaped_apart::shaped_apart;

@@ -16,6 +16,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "light.area@1" => "light given off by a lit surface, for soft light and glowing screens",
         "light.probe@1" => "captures bounced light and reflections in a part of the scene for the surfaces in it",
         "material@1" => "a surface's look in 3D: color, metal, roughness, texture maps, water, mirror or subsurface",
+        "material.slabs@1" => "a surface built from up to 4 layers, such as varnish over wood or a clear coat over flakes, each tinting and dimming what lies under it",
         "sky@1" => "the sky behind a 3D scene: atmosphere, sun, stars, fog and environment light",
         "puff@1" => "a soft cloud sprite lit by the sun, drawn as a depth-sorted soft particle",
         "slab@1" => "a slab from an outline or a size, with thickness, rounded corners, bevel and groove",
@@ -28,6 +29,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "display@1" => "a screen in a bezel that shows an inset view, sized in meters",
         "inset@1" => "2D content set into a part's face or cast onto the surfaces it names, or a view of the same document from another camera",
         "hull@1" => "the convex hull of a set of points or of another item's parts",
+        "road@1" => "paves curves as roads with kerbs, pavements, crossings and junctions, banked in bends, with a walk graph",
         "surface@1" => "a surface from formulas in u and v, or an implicit one, with grid lines and colors",
         "tree@1" => "a branching tree grown from a seed: levels, length, radius, split angle and gravity",
         "curve@1" => "a smooth path through points in 3D that tubes, sweeps, cameras and objects follow",
@@ -50,7 +52,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "arch.guard_rail@1" => "a rail around a slab's edge, skipping the sides that meet walls",
         "arch.bay_frame@1" => "a timber frame of columns and beams on a grid of bays, with purlins",
         "arch.bracket@1" => "a stepped bracket set on a column head or between two columns of a bay frame",
-        "plan.sheet@1" => "a plan drawing kept as an image asset, its scale calibrated from a printed dimension or a scale bar, with its origin and level",
+        "plan.sheet@1" => "a plan drawing kept as an image asset (a PNG, or a PDF page rendered at a set dpi), its scale calibrated from a printed dimension or a scale bar, with its origin and level",
         _ => return None,
     })
 }

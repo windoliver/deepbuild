@@ -1,0 +1,18 @@
+{
+  "#6001.570910cd": [
+    "jumper-ignores-hazards"
+  ],
+  "#6001.0073c9d2": [
+    "jumper-starts-now"
+  ],
+  "#6001.8045562c": [
+    "jumper-ignores-hazards"
+  ],
+  "#6001.02ec13d2": [
+    "jumper-keeps-copy",
+    "jumper-ignores-budget"
+  ],
+  "#6001.b7067404": [
+    "jumper-copies-unhazarded"
+  ]
+}

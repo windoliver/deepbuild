@@ -1,0 +1,20 @@
+The base attempt of tests/acceptance/1933 at a98f272d5d (one attempt, Dec 19, README.md's Run them command with
+CARGO_TARGET_DIR at the worktree's own target folder): INCONCLUSIVE, not run. The test grant came after 57 minutes
+of node scripts/throttle.mjs test --wait 60; vitest had started deep-show's first build in an empty target folder when
+the hour AGENTS.md gives testing ran out, and the run was stopped by PID (exit 143). No test reached an assertion.
+Home folders are written ~.
+
+What the run printed:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1933-0ac17f/agent-a52701d3859739e6a/tests/acceptance/1933
+
+exit 143
+
+Expected at the base, read from the tests and crates/deep-show/src/export/gltf.rs, not observed:
+- Every clean test (AC1 to AC5, five tests): the base reads gltf.clips.<name> only as {span: [from, to],
+  sample: [num, den], loop}, so `sample: 120` has no /sample/0 and the export answers
+  {code: "bad_gltf", why: "gltf.clips.act takes span [from s, to s] and sample [num, den]"} (nod for AC3); the test
+  fails at exportedBytes, the reply not being `exported`. The base reply also carries no `baked`.
+- Every twin (five tests): the base's planted names (gltf.rs PLANTS) hold none of bakes_without_constraints,
+  drops_look_limits, bakes_before_limit, drops_closing_key and resamples_every_clip, so deep-show run refuses the
+  scenario with bad_input, as tests/acceptance/434/motion's base run records for its own unknown names.

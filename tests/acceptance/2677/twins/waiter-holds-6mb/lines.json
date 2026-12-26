@@ -1,0 +1,21 @@
+{
+  "crates/deep-hook/src/waiter.rs": [
+    {
+      "find": [
+        "    let watched = hub_plant().as_deref() != Some(\"waiter-outlives-session\");"
+      ],
+      "wrong": [
+        "    let watched = hub_plant().as_deref() != Some(\"waiter-outlives-session\");",
+        "    let held = vec![1u8; 6_000_000];"
+      ]
+    },
+    {
+      "find": [
+        "        std::hint::black_box(&kept);"
+      ],
+      "wrong": [
+        "        std::hint::black_box((&kept, &held));"
+      ]
+    }
+  ]
+}

@@ -15,7 +15,6 @@
 
 mod flow;
 mod incremental;
-pub mod labels;
 pub mod layouts;
 pub mod module;
 pub mod route;
@@ -26,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+pub use deep_canvas_labels as labels;
 pub use incremental::{Edit, Incremental};
 pub use wired::routes;
 

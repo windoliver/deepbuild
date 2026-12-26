@@ -1,0 +1,15 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "  await hub.open(clock);",
+        "  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\\n`);"
+      ],
+      "wrong": [
+        "  await hub.open(clock);",
+        "  { const passing = Buffer.alloc(48_000_000, 1); if (passing.at(-1) !== 1) throw Error('the buffer is unfilled'); }",
+        "  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\\n`);"
+      ]
+    }
+  ]
+}

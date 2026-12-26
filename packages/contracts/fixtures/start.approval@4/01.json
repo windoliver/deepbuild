@@ -1,0 +1,39 @@
+{
+  "v": 4,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T7A",
+  "kind": "start.approval",
+  "subject": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "ask": "ask:01K74FKZVK8Q2X5R7M3N9P4T7B",
+    "repo": "/srv/src/shop",
+    "issues": [
+      100
+    ],
+    "rule": null,
+    "agents": [
+      "claude-code"
+    ],
+    "homes": {},
+    "modes": {},
+    "at_once": 2,
+    "plan_share": 50,
+    "until": null,
+    "check_wait_ms": 300000,
+    "hosts": [],
+    "sandbox": {
+      "claude-code": {
+        "sandboxed": true,
+        "walls": {
+          "writes": true,
+          "credentials": true,
+          "network": true
+        }
+      }
+    },
+    "attempts": 5
+  }
+}

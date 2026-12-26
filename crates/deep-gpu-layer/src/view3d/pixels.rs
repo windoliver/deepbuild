@@ -1,6 +1,45 @@
-use crate::session3;
+use deep_canvas_scene3d::hit::{hits, Hit};
+use deep_canvas_scene3d::scene::Scene;
 
-pub(super) fn pick(
+use deep_effects_render::samples::{Part, Sum};
+
+use crate::session3::Drawn;
+use crate::{App, Planted};
+
+pub(super) type Click = ([f64; 2], Option<String>, Vec<Hit>);
+
+pub(super) fn clicked(
+    app: &App,
+    scene: &Scene,
+    drawn: &Drawn,
+    clicks: &[[f64; 2]],
+    size: [u32; 2],
+    margin: i64,
+) -> Vec<Click> {
+    let ids = drawn.targets.as_ref().map(|(_, ids)| ids.as_slice());
+    let depth = drawn.depth.as_ref();
+    clicks
+        .iter()
+        .map(|at| {
+            let p = ids.and_then(|ids| pick(scene, ids, depth, &drawn.picks, size, *at, margin));
+            let mut hit = p
+                .as_deref()
+                .map_or_else(Vec::new, |p| hits(scene, *at, &[p]));
+            if app.planted == Some(Planted::HitFromDepth) {
+                depth_hits(
+                    &mut hit,
+                    &scene.camera,
+                    drawn.view_depth.as_deref(),
+                    size,
+                    *at,
+                );
+            }
+            (*at, p, hit)
+        })
+        .collect()
+}
+
+fn pick(
     scene: &deep_canvas_scene3d::scene::Scene,
     ids: &[u8],
     depth: Option<&(Vec<u8>, bool)>,
@@ -58,7 +97,7 @@ pub(super) fn pick(
         .map(|(id, _)| id.clone())
 }
 
-pub(super) fn depth_hits(
+fn depth_hits(
     hits: &mut [deep_canvas_scene3d::hit::Hit],
     cam: &deep_canvas_scene3d::scene::Camera,
     depth: Option<&[u8]>,
@@ -85,75 +124,30 @@ pub(super) fn depth_hits(
     }
 }
 
-pub(super) fn srgb_decode(c: u8) -> f64 {
-    deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
-}
-
-pub(super) fn srgb_encode(c: f64) -> u8 {
-    (deep_canvas::color::srgb_encode(c) * 255.0)
-        .round()
-        .clamp(0.0, 255.0) as u8
-}
-
-pub(super) struct Part {
-    pub(super) bytes: Option<Vec<u8>>,
-    pub(super) linear: Option<Vec<u8>>,
-}
-
-impl Part {
-    pub(super) fn of(d: &session3::Drawn) -> Part {
-        Part {
-            bytes: d.bytes.clone(),
-            linear: d.targets.as_ref().map(|(l, _)| l.clone()),
-        }
+pub(super) fn part_of(d: &Drawn) -> Part {
+    Part {
+        bytes: d.bytes.clone(),
+        linear: d.targets.as_ref().map(|(l, _)| l.clone()),
+        ao: d.ao.clone(),
     }
 }
 
-pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
-    if parts.len() < 2 {
-        if let Some((_, d)) = parts.first() {
-            drawn.bytes.clone_from(&d.bytes);
-            if let (Some((l, _)), Some(dl)) = (drawn.targets.as_mut(), &d.linear) {
-                l.clone_from(dl);
-            }
-        }
-        return;
+pub(super) fn mean_of(parts: &[Part]) -> Part {
+    if let [only] = parts {
+        return only.clone();
     }
-    let total: f64 = parts.iter().map(|(w, _)| w).sum();
-    if let Some((linear, _)) = drawn.targets.as_mut() {
-        let mut acc = vec![0f64; linear.len() / 4];
-        for (w, s) in parts {
-            if let Some(l) = &s.linear {
-                for (a, b) in acc.iter_mut().zip(l.as_chunks::<4>().0) {
-                    *a += w * f64::from(f32::from_le_bytes(*b));
-                }
-            }
-        }
-        *linear = acc
-            .iter()
-            .flat_map(|v| ((v / total) as f32).to_le_bytes())
-            .collect();
+    let mut sum = Sum::default();
+    for part in parts {
+        sum.add(part);
     }
-    if let Some(bytes) = drawn.bytes.as_mut() {
-        let mut acc = vec![0f64; bytes.len()];
-        for (w, s) in parts {
-            if let Some(b) = &s.bytes {
-                for (i, (a, c)) in acc.iter_mut().zip(b).enumerate() {
-                    *a += w * if i % 4 == 3 {
-                        f64::from(*c)
-                    } else {
-                        srgb_decode(*c)
-                    };
-                }
-            }
-        }
-        for (i, (out, a)) in bytes.iter_mut().zip(acc).enumerate() {
-            *out = if i % 4 == 3 {
-                (a / total).round().clamp(0.0, 255.0) as u8
-            } else {
-                srgb_encode(a / total)
-            };
-        }
+    sum.mean()
+}
+
+pub(super) fn put(mean: Part, drawn: &mut Drawn) {
+    drawn.bytes = mean.bytes.filter(|_| drawn.bytes.is_some());
+    drawn.ao = mean.ao.filter(|_| drawn.ao.is_some());
+    if let (Some((linear, _)), Some(mean)) = (drawn.targets.as_mut(), mean.linear) {
+        *linear = mean;
     }
 }
 
@@ -215,24 +209,4 @@ pub(super) fn crop_share(b: [u32; 4], size: [u32; 2]) -> [f64; 4] {
         (hi(b[2]) / w).min(1.0),
         (hi(b[3]) / h).min(1.0),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_view_decode_and_encode_are_the_cores_for_every_code() {
-        for c in 0..=255u8 {
-            let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
-            assert_eq!(
-                super::srgb_decode(c).to_bits(),
-                core.to_bits(),
-                "view3d srgb_decode at code {c}"
-            );
-            assert_eq!(
-                super::srgb_encode(core),
-                c,
-                "view3d srgb_encode at code {c}"
-            );
-        }
-    }
 }

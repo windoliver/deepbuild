@@ -1,0 +1,53 @@
+# Runs of this folder's tests at base a6a5dbf51c885dc7b0d97d00da6bbc083ff20552, Spark (Linux, 20 cores), 2026-12-19; each step line ends with its UTC time, the 1-, 5- and 15-minute load and the free disk
+
+Each build ran under scripts/lease (taskset 0-3, -j 2) and each test under node scripts/throttle.mjs test --wait 90 (taskset 4-15),
+with CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0, in this worktree's target/, inside systemd user units b5364c and
+b5364d (MemoryMax 24G). One cargo command ran the six redraft tests of 2662-, 5335-, 5365-, 5367- and 5408-redraft-5364
+each time; this file holds this folder's. The tests build with no warning.
+
+## At the base without the fixtures: prints the recording and reads BLOCKED (unit b5364c, DEEP_5364_PRINT=1)
+
+== build start | 2026-12-19T10:43:28Z | load 29.44 30.18 27.93 | free 249G
+== build exit 0 | 2026-12-19T12:16:59Z | load 17.37 17.50 18.46 | free 299G
+== record start | 2026-12-19T12:16:59Z | load 17.37 17.50 18.46 | free 299G
+== record exit 101 | 2026-12-19T12:17:04Z | load 17.26 17.47 18.44 | free 299G
+     Running ../../tests/acceptance/5335-redraft-5364/float_free.rs (target/debug/deps/acceptance_5335_redraft_5364_float_free-a7219eb0ec7cffd0)
+test c99400df_every_seeded_program_without_a_float_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units ... FAILED
+RECORDING {…} (printed whole; cut into this folder's fixture with "base"/"commit" a6a5dbf51c)
+thread 'c99400df_every_seeded_program_without_a_float_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units' panicked at crates/deep-logic/../../tests/acceptance/5335-redraft-5364/float_free.rs:117:70:
+BLOCKED: #5335.c99400df: the recording ~/deepbuild/.claude/worktrees/agent-a425b1f30eab4748f/crates/deep-logic/../../tests/acceptance/5335-redraft-5364/base.json reads: No such file or directory (os error 2)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+
+## At the base against the recorded fixtures: passes (unit b5364d)
+
+== build-base start | 2026-12-19T12:18:31Z | load 18.32 17.53 18.37 | free 294G
+== build-base exit 0 | 2026-12-19T13:02:02Z | load 18.23 17.87 18.22 | free 315G
+== base start | 2026-12-19T13:02:02Z | load 18.23 17.87 18.22 | free 315G
+== base exit 0 | 2026-12-19T13:02:07Z | load 18.29 17.88 18.22 | free 315G
+     Running ../../tests/acceptance/5335-redraft-5364/float_free.rs (target/debug/deps/acceptance_5335_redraft_5364_float_free-a7219eb0ec7cffd0)
+test c99400df_every_seeded_program_without_a_float_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+## On the twin integer-divide-as-float: fails (unit b5364d; rewrite.rs restored afterwards, its diff empty)
+
+== applied integer-divide-as-float: + let faults = Faults { integer_divide_as_float: true, ..faults }; | 2026-12-19T14:30:37Z | load 17.89 18.83 20.43 | free 218G
+== build-integer-divide-as-float start | 2026-12-19T14:30:37Z | load 17.89 18.83 20.43 | free 218G
+== build-integer-divide-as-float exit 0 | 2026-12-19T15:44:18Z | load 25.42 20.59 19.88 | free 133G
+== twin-integer-divide-as-float start | 2026-12-19T15:44:18Z | load 25.42 20.59 19.88 | free 133G
+== twin-integer-divide-as-float exit 101 | 2026-12-19T15:44:21Z | load 25.95 20.78 19.95 | free 133G
+     Running ../../tests/acceptance/5335-redraft-5364/float_free.rs (target/debug/deps/acceptance_5335_redraft_5364_float_free-a7219eb0ec7cffd0)
+test c99400df_every_seeded_program_without_a_float_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units ... FAILED
+RECORDING {…} (printed whole; cut into this folder's fixture with "base"/"commit" a6a5dbf51c)
+thread 'c99400df_every_seeded_program_without_a_float_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel_at_5364s_units' panicked at crates/deep-logic/../../tests/acceptance/5335-redraft-5364/float_free.rs:151:5:
+#5335.c99400df: 96 of 300 programs without a float instruction rewrite to other bytes or are charged other fuel than recorded at "a6a5dbf51c885dc7b0d97d00da6bbc083ff20552", a base with #5364's units:
+  seeded program 4: recorded {"seed":4,"program":"19b10e9d632898ea5427b6adf641317e97e54e48dcbcefcd8c7391afec1dc600","provider":{"rewritten":"2911d7ec4f1f2e5a14d5bcc8eea79d765f43710235ea5e5ddbb7d41d3ed39ac6","fuel":2239},"logic":{"rewritten":"89b74eef2948cf8f3a7c3c95c293b6c770c13f2a68d4659ab18033f4468047af","fuel":2240}}, now {…}
+  seeded program 9: recorded {"seed":9,"program":"8d2ff23ae7dbfc8cf0f22a7c8be314ec9a33aaa1ba83c9b539f71b2af00115ef","provider":{"rewritten":"ca8e5d67a8198bace441ed5b5833f9fe80b07627772eab34b01e940e540b0e1e","fuel":2942},"logic":{"rewritten":"2cd2a8921c9b7a60bbcca8f333f0993ed71d1f386f77dbb7c1a00f91da804132","fuel":2943}}, now {…}
+  seeded program 11: recorded {"seed":11,"program":"15fbb5d95543aa8d16e9c67e9bc6de95d5122ca756e72c623bde55467654df79","provider":{"rewritten":"209f0fbff5f356a20af21c1db68abceb4a276dadb74424c194d28c261265f371","fuel":225182},"logic":{"rewritten":"451826d355aae234ef1681a9ea032fd14a31b19c50f2cb34359ce09a2e95acde","fuel":225183}}, now {…}
+  seeded program 15: recorded {"seed":15,"program":"8c71dc04a814e249fd1487dd2bfde7075b0058e16a6725085b0a3bb73a01a4e1","provider":{"rewritten":"de8c6c92ba63c947cf74b4c7ce9cc94dab1a09619fee10899ca78870637c062f","fuel":177},"logic":{"rewritten":"b6e713dbd2a8770f4bf9e58839d59219540e21d0af20bd129f02f0eaf8379345","fuel":178}}, now {…}
+  seeded program 17: recorded {"seed":17,"program":"090c9de13e168084f3b99a487bf3982719b77ecd8d83be929ebf0ad007d9296a","provider":{"rewritten":"fefa1a16ff335885dcadb74671c42ed8386a88a579456fcc37db64f4dbce2a91","fuel":2129},"logic":{"rewritten":"ccf5bcd9f6895469171176702e1d75c7fe6090e0f10d99147aa0ca81da6a94e5","fuel":2130}}, now {…}
+  seeded program 24: recorded {"seed":24,"program":"be0ee13f3c8b92e708b1d16c5661d96552084bde3370c65daee247339b31065a","provider":{"rewritten":"ed8d8d5ac0a423888246f2b3eb782dab6022b5db9cfddb2516491e232cf15254","fuel":787},"logic":{"rewritten":"b58f9757fa526dcc2e0395814b8c5ae69c4eae4f739a60057141f9179b455181","fuel":788}}, now {…}
+  seeded program 25: recorded {"seed":25,"program":"26af0ae3af43b80822d8e876c9a62e150f16ae58ea0952d80ec260a823a899f2","provider":{"rewritten":"d0c1044a26bf89e438c7ad533f6ed2f2b5e717d7e0a723db72583429d33fe8b6","fuel":202017},"logic":{"rewritten":"cd1785edf041df5d09cc0b6fc042dc588fc95d47882343192d18663e6ac2da2e","fuel":202018}}, now {…}
+  seeded program 28: recorded {"seed":28,"program":"83915dbf1416d6cc22c2624233cad53b69ca1c4b9b3366d83bb882c30b46086f","provider":{"rewritten":"a018601adc4f74a55385d33cf1a5eea7da7e4dd8144a8ece7dbcc8b8700e076f","fuel":40497},"logic":{"rewritten":"b31dd76b14d931b286a30e235fa21f376d8f52da901b72445215793a40f6d656","fuel":40498}}, now {…}
+  seeded program 31: recorded {"seed":31,"program":"9d4c8b28209f0b6ec0cec5ecdd45d296bc5c4a3d890336ae106309fcbef961ac","provider":{"rewritten":"a90ac697905cfd6d58c99ae7be25b0ffadb1b9caf157f9da985d161f8ca1d857","fuel":1460},"logic":{"rewritten":"122277fbf8f51882a9d5869138ca38e1cbb8ddc4e1ad6d1c9d94dc1af7399f21","fuel":1461}}, now {…}
+  seeded program 34: recorded {"seed":34,"program":"2077ad05da6054c5e9718490612a3f5e49ef38ef0ba77b7f3d353c5ace4d3e25","provider":{"rewritten":"a774a89989d092b9c4ca78dbd34ee67df049d7a22acd883557bcd3041789e365","fuel":129277},"logic":{"rewritten":"d1e5bb48cefcbeb00d53778b5aa6cc8bfb9769bde3ccb94b632a30eb51ac2b44","fuel":129278}}, now {…}
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.87s

@@ -1,0 +1,19 @@
+{
+  "issue": 5985,
+  "criterion": "#5985.6ed24aab",
+  "verdict": "looks_right",
+  "who": "The #5985 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-21T07:01:00Z",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": "the #5985 session"
+    }
+  },
+  "recordings": {
+    "handbrake-turn.apng": "c21e470dd513813db45abc0bf35370653138a092a4cb2e21572538f79bcfe1a4",
+    "lockup-on-ice.apng": "fbeab68e70a403a73069a34ca95e8829e29729fac7a80efd11c708041b50638e",
+    "lockup.apng": "cbacc74c07701a8e255a816dad1deb8529f76e77ad7fa9bae260d6d32f765916"
+  },
+  "note": "Read on tiled frames of all three recordings from start to end and on every third frame of the turn. Lockup and ice: both visible wheels' spokes turn until the red line and hold one angle from there to the stop; the car keeps its heading and comes to rest. Handbrake turn: the visible rear spoke holds from the brake on while the front one keeps turning, the nose swings round to face back up the course, and the car then slides tail first, its locked axle leading, until it stops. No jump, sink or gap between frames, and the shadow stays under the car. The agent that makes this reading also wrote the change."
+}

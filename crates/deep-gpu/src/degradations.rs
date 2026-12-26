@@ -310,6 +310,8 @@ mod tests {
             kind: kind.into(),
             memory: 0,
             test: true,
+            ray_class: None,
+            clock: None,
         }
     }
 

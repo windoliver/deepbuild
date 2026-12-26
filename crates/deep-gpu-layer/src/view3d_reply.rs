@@ -41,8 +41,10 @@ pub(crate) enum Notice {
     FragmentsCapped(u64),
     LightResponseRange(String, f64),
     OffsetClamped(String, f64),
+    NormalInvalid(String, String, u32, f64),
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
+    Posed(Value),
     Fallback(String, String),
 }
 
@@ -58,12 +60,16 @@ impl Notice {
             Notice::OffsetClamped(op, t) => {
                 json!({"code": "operator.offset_clamped", "op": op, "t": t})
             }
+            Notice::NormalInvalid(op, item, vertex, t) => {
+                json!({"code": "operator.normal_invalid", "op": op, "item": item, "vertex": vertex, "t": t})
+            }
             Notice::LightsOverBudget(lights, shadows) => {
                 json!({"code": "lights_over_budget", "lights": lights, "shadows": shadows})
             }
             Notice::ClusterOverBudget(clusters, dropped) => {
                 json!({"code": "cluster_over_budget", "clusters": clusters, "dropped": dropped})
             }
+            Notice::Posed(row) => row.clone(),
             Notice::Fallback(item, code) => json!({"code": code, "item": item}),
         }
     }
@@ -140,6 +146,9 @@ impl Row {
         for (op, t) in &c.offset_clamped {
             self.notice(Notice::OffsetClamped(op.clone(), *t));
         }
+        for (op, item, vertex, t) in &c.normal_invalid {
+            self.notice(Notice::NormalInvalid(op.clone(), item.clone(), *vertex, *t));
+        }
         if let Some(rows) = functions {
             self.put("light_functions", rows.clone());
         }
@@ -155,10 +164,15 @@ impl Row {
 
     pub(crate) fn shade(
         &mut self,
+        app: &App,
         bakes: &mut crate::probes::Bakes,
         scene: &mut Scene,
     ) -> Result<crate::probes::Shown, Value> {
-        bakes.shade(scene, &mut self.0)
+        let shown = bakes.shade(app, scene)?;
+        if shown.rows.iter().any(|r| r["ready"] == json!(false)) {
+            self.put("settling", true);
+        }
+        Ok(shown)
     }
 
     pub(crate) fn probes(
@@ -172,7 +186,13 @@ impl Row {
         crate::probes::report(app, &mut self.0, asked, shown, scene)
     }
 
-    pub(crate) fn volumes(&mut self, app: &App, args: &Args, noop: bool) -> Result<(), Value> {
+    pub(crate) fn volumes(
+        &mut self,
+        app: &App,
+        args: &Args,
+        scene: &Scene,
+        noop: bool,
+    ) -> Result<(), Value> {
         if args.volumes {
             let key = session3::volumes_key(app).unwrap_or_default();
             let items: Map<String, Value> =
@@ -180,7 +200,7 @@ impl Row {
             let fog = if key.fog.is_empty() { "none" } else { key.fog };
             self.put(
                 "volumes",
-                json!({"on": key.on, "fog": fog, "march": key.march, "items": items}),
+                json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)}),
             );
         }
         if let Some(at) = &args.fog_points {
@@ -258,6 +278,21 @@ impl Row {
             .as_array_mut()
             .expect("a list")
             .push(notice.row());
+    }
+
+    pub(crate) fn sides(
+        &mut self,
+        sides: Vec<(String, Value)>,
+        mut read: impl FnMut(&Value) -> Result<Value, Value>,
+    ) -> Result<(), Value> {
+        if sides.is_empty() {
+            return Ok(());
+        }
+        let rows = (sides.into_iter())
+            .map(|(shot, doc)| Ok(json!({"shot": shot, "values": read(&doc)?})))
+            .collect::<Result<Vec<Value>, Value>>()?;
+        self.0.insert("sides".into(), Value::Array(rows));
+        Ok(())
     }
 
     pub(crate) fn sway(&mut self, rows: Vec<(String, Option<f32>, Vec<[f64; 3]>)>) {
@@ -593,7 +628,7 @@ pub(crate) fn write_named(out: &str, bytes: &[u8], ext: &str) -> Result<String, 
 pub(crate) fn labels_json(scene: &Scene, out: &str) -> Result<(Value, Value), Value> {
     let mut labels = Vec::new();
     let mut sampled = BTreeSet::new();
-    for l in scene.layers.iter().flat_map(|layer| &layer.labels) {
+    for l in scene.every_layer().flat_map(|layer| &layer.labels) {
         let glyphs: Vec<Value> = l
             .glyphs
             .iter()
@@ -630,6 +665,7 @@ pub(crate) fn light_reports(
     args: &Args,
     drawn: &Drawn,
     choices: &[Choice],
+    scene: &Scene,
     capture: bool,
     noop: bool,
 ) -> Result<(), Value> {
@@ -681,12 +717,11 @@ pub(crate) fn light_reports(
     if args.masks && capture && !noop {
         let mut rows = Vec::new();
         for c in choices.iter().filter(|c| c.bands.len() == 2) {
-            let (Some(level), Some(&(_, key))) =
-                (c.blend, drawn.picks.iter().find(|(id, _)| *id == c.item))
-            else {
+            let shown = drawn.picks.iter().any(|(id, _)| *id == c.item);
+            let Some(level) = c.blend.filter(|_| shown) else {
                 continue;
             };
-            for (pass, size, bytes) in session3::masks(app, key, level) {
+            for (pass, size, bytes) in session3::masks(app, &c.item, level) {
                 let file = write_named(out, &bytes, "u8")?;
                 rows.push(json!({"item": c.item, "pass": pass, "size": size, "file": file}));
             }
@@ -739,7 +774,7 @@ pub(crate) fn light_reports(
             .collect();
         frame.insert("shadows".into(), json!({"passes": passes, "maps": maps}));
     }
-    row.volumes(app, args, noop)
+    row.volumes(app, args, scene, noop)
 }
 
 pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {
@@ -861,6 +896,34 @@ pub(crate) fn captured(
     window_name: Option<String>,
 ) -> Result<(), Value> {
     let frame = &mut row.0;
+    if let (Some(noise), Some(bgra), Some((linear, ids))) =
+        (&args.noise, &drawn.bytes, &drawn.targets)
+    {
+        noise.borrow_mut().push(deep_canvas::registry::Frame {
+            t: frame.get("frame").and_then(Value::as_i64).unwrap_or(0),
+            size,
+            linear: linear
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect(),
+            rgba: bgra
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| [p[2], p[1], p[0], p[3]])
+                .collect(),
+            ids: ids
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| u32::from_le_bytes(*b))
+                .collect(),
+            picks: drawn.picks.iter().map(|(id, p)| (*p, id.clone())).collect(),
+            ..Default::default()
+        });
+    }
     if let (Some(bgra), true) = (&drawn.bytes, args.targets.contains("final")) {
         frame.insert("final".into(), json!(write_final(out, bgra, size)?));
     }
@@ -914,6 +977,9 @@ pub(crate) fn captured(
     if let (Some(f), true) = (&drawn.foam, args.targets.contains("foam")) {
         frame.insert("foam".into(), json!(write_named(out, f, "f32")?));
     }
+    if let (Some(a), true) = (&drawn.ao, args.targets.contains("ao")) {
+        frame.insert("ao".into(), json!(write_named(out, a, "f32")?));
+    }
     if let (Some(n), true) = (&drawn.normal, args.targets.contains("normal")) {
         frame.insert("normal".into(), json!(write_named(out, n, "f32")?));
     }
@@ -922,6 +988,13 @@ pub(crate) fn captured(
         args.targets.contains("reflection_hit"),
     ) {
         frame.insert("reflection_hit".into(), json!(write_named(out, h, "f32")?));
+    }
+    if let Some(aov) = &drawn.aov {
+        let mut named = serde_json::Map::new();
+        for (output, texels) in aov.targets() {
+            named.insert(output.into(), json!(write_named(out, texels, "f32")?));
+        }
+        frame.insert("aov".into(), named.into());
     }
     if let (Some(v), true) = (&drawn.velocity, args.targets.contains("velocity")) {
         frame.insert("velocity".into(), json!(write_named(out, v, "f32")?));
@@ -1054,12 +1127,95 @@ pub(crate) fn captured(
     if let Some(name) = window_name {
         frame.insert("window".into(), json!(name));
     }
+    if args.instances {
+        frame.insert(
+            "top_level".into(),
+            json!({"instances": drawn.rays.instances}),
+        );
+    }
+    if args.finite {
+        let floats = (drawn.targets.iter().map(|(l, _)| l)).chain(&drawn.ao);
+        let nonfinite = floats
+            .flat_map(|b| b.as_chunks::<4>().0)
+            .filter(|v| !f32::from_le_bytes(**v).is_finite())
+            .count();
+        frame.insert("nonfinite".into(), json!(nonfinite));
+    }
+    if let Some((dir, revision)) = &args.snapshots {
+        let omits = app.planted == Some(Planted::Named(session3::SNAPSHOT_KEY_OMITS_LIGHT));
+        let snapshot = snapshot(
+            frame,
+            out,
+            (dir, revision),
+            args,
+            size,
+            (!omits).then(|| drawn.rays.light()),
+        )?;
+        frame.insert("snapshot".into(), snapshot);
+    }
     Ok(())
+}
+
+pub(crate) fn with_rays(asked: bool, receipt: Option<Value>, app: &App) -> Option<Value> {
+    if !asked {
+        return None;
+    }
+    let mut receipt = receipt.unwrap_or_default();
+    let seen = session3::rays(app).unwrap_or_default();
+    receipt["light"] = json!(seen.light());
+    receipt["maps_kept"] = (seen.kept.iter())
+        .map(|k| json!({"light": k.light, "item": k.item, "reason": k.reason}))
+        .collect();
+    Some(receipt)
+}
+
+fn snapshot(
+    frame: &mut Map<String, Value>,
+    out: &str,
+    (dir, revision): (&std::path::Path, &str),
+    args: &Args,
+    size: [u32; 2],
+    light: Option<&str>,
+) -> Result<Value, Value> {
+    let failed = |e: std::io::Error| refused("not_written", e.to_string());
+    let mut keyed = json!({"revision": revision, "look": args.look_json, "size": size,
+        "frame": frame.get("frame"), "fps": args.fps, "targets": args.targets});
+    if let Some(light) = light {
+        keyed["light"] = json!(light);
+    }
+    let key = hex(&serde_json::to_vec(&keyed).unwrap_or_default());
+    let stored = dir.join(format!("{key}.json"));
+    let names = [("final", "png"), ("linear", "f32")];
+    if let Ok(text) = std::fs::read_to_string(&stored) {
+        let kept: Value =
+            serde_json::from_str(&text).map_err(|e| refused("bad_input", e.to_string()))?;
+        for (target, ext) in names {
+            if let Some(name) = kept[target].as_str() {
+                let file = format!("{name}.{ext}");
+                std::fs::copy(dir.join(&file), std::path::Path::new(out).join(&file))
+                    .map_err(failed)?;
+                frame.insert(target.into(), json!(name));
+            }
+        }
+        return Ok(json!({"key": key, "cached": true}));
+    }
+    let mut kept = Map::new();
+    for (target, ext) in names {
+        if let Some(name) = frame.get(target).and_then(Value::as_str) {
+            let file = format!("{name}.{ext}");
+            std::fs::copy(std::path::Path::new(out).join(&file), dir.join(&file))
+                .map_err(failed)?;
+            kept.insert(target.into(), json!(name));
+        }
+    }
+    std::fs::write(&stored, Value::Object(kept).to_string()).map_err(failed)?;
+    Ok(json!({"key": key, "cached": false}))
 }
 
 pub(crate) struct Skinned {
     posed: bool,
     rows: Vec<deep_scene3d_render::skins::Row>,
+    steps: Vec<deep_scene3d_render::skins::StepsRow>,
     cpu_us: f64,
     gpu_ms: f64,
     palette_bytes: u64,
@@ -1074,6 +1230,7 @@ impl Skinned {
         let mut s = Skinned {
             posed: !scene.posed.is_empty(),
             rows: Vec::new(),
+            steps: Vec::new(),
             cpu_us: posed.filter_map(|p| p.cpu_us).sum(),
             gpu_ms: 0.0,
             palette_bytes: 0,
@@ -1086,6 +1243,7 @@ impl Skinned {
 
     pub(crate) fn add(&mut self, c: &Counts) {
         self.rows.extend(c.skinning.iter().cloned());
+        self.steps.extend(c.vertex_steps.iter().cloned());
         self.gpu_ms += c.skinning_gpu_ms;
         self.palette_bytes += c.palette_bytes;
     }
@@ -1103,6 +1261,9 @@ impl Skinned {
         if !args.preskin.is_empty() {
             row.preskin(session3::preskin(app, scene.clone(), args.preskin.clone()));
         }
+        for notice in scene.posed.iter().flat_map(|p| &p.notices) {
+            row.notice(Notice::Posed(notice.clone()));
+        }
         if !args.strands.is_empty() {
             let rows = session3::strand_roots(app, scene.clone(), args.strands.clone());
             row.0
@@ -1116,7 +1277,17 @@ impl Skinned {
             let rows: Vec<Value> = (self.rows.iter())
                 .map(|r| json!({"pass": r.pass, "item": r.item, "vertices": r.vertices}))
                 .collect();
-            row.0.insert("counts".into(), json!({"skinning": rows}));
+            let steps: Vec<Value> = (self.steps.iter())
+                .map(
+                    |r| json!({"pass": r.pass, "item": r.item, "op": r.op, "vertices": r.vertices}),
+                )
+                .collect();
+            row.0.insert(
+                "counts".into(),
+                json!({"skinning": rows, "vertex_steps": steps}),
+            );
+            let uploads: Vec<&str> = self.rows.iter().map(|r| r.item.as_str()).collect();
+            row.0.insert("palette_uploads".into(), json!(uploads));
         }
         if args.timings {
             row.0.insert(

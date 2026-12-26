@@ -1,10 +1,11 @@
 use deep_canvas_geo::furniture::{
     self, bar_label, Bar, GridLabel, GridLine, Piece, Placed, Seen, Wrong,
 };
-use deep_canvas_geo::map::SCALE;
 use deep_canvas_geo::projection::Projection;
 use deep_canvas_geo::Atlas;
-use deep_canvas_graph::labels::{self, along::Plant, Anchor, Avoid, Fold, Label, Placement, Spot};
+use deep_canvas_labels::{
+    self as labels, along::Plant, Anchor, Avoid, Fold, Label, Placement, Spot,
+};
 use serde_json::{Map, Value};
 
 use crate::data::{role, Drawing};
@@ -21,6 +22,7 @@ const LABEL_PADDING_PX: f64 = 2.0;
 const LABEL_CELL_PX: f64 = 2.0;
 const ARROW_PX: f64 = 28.0;
 const HEAD_PX: f64 = 7.0;
+const OUTLINE_EDGE: usize = 16;
 const NOTE: &str = "Scale varies across this view";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,16 +71,18 @@ pub fn piece(id: &str, item: &Value) -> Result<Piece, Refused> {
         .or_else(|field| refuse("out_of_range", format!("items/{id}/params/{field}")))
 }
 
-pub fn atlas(id: &str, items: &Map<String, Value>) -> Result<Atlas, Refused> {
-    Atlas::find(items, SCALE).map_or_else(
-        || {
-            refuse(
-                deep_canvas_geo::module::NO_PROJECTION,
-                format!("items/{id}"),
-            )
-        },
-        Ok,
-    )
+pub fn atlas(id: &str, item: &Value, items: &Map<String, Value>) -> Result<Atlas, Refused> {
+    let map = Atlas::beside(items, item);
+    map.and_then(|map| Atlas::read(map, &items[map]).ok())
+        .map_or_else(
+            || {
+                refuse(
+                    deep_canvas_geo::module::NO_PROJECTION,
+                    format!("items/{id}"),
+                )
+            },
+            Ok,
+        )
 }
 
 pub fn placed(
@@ -87,10 +91,43 @@ pub fn placed(
     (bucket, wrong): (i32, Option<Wrong>),
 ) -> Result<(Piece, Placed), Refused> {
     let piece = piece(id, item)?;
-    let map = atlas(id, items)?;
+    let map = atlas(id, item, items)?;
     let page = Page { map: &map, frame };
-    let placed = furniture::placed(&page, &piece, bucket, wrong);
+    let placed = match &piece {
+        Piece::Locator { main, .. } => {
+            outline_of(&page, main, items).map_or(Placed::Unseen, Placed::Outline)
+        }
+        _ => furniture::placed(&page, &piece, bucket, wrong),
+    };
     Ok((piece, placed))
+}
+
+pub fn framed_map(items: &Map<String, Value>, frame: &str) -> Option<([f64; 4], Atlas)> {
+    let item = items.get(frame).filter(|i| i["kind"] == "frame@1")?;
+    let b: [f64; 4] = serde_json::from_value(item.pointer("/params/box")?.clone()).ok()?;
+    let (id, map) = items
+        .iter()
+        .find(|(_, i)| deep_canvas_geo::map::is_map(i) && i["parent"] == frame)?;
+    Some((
+        crate::place::Place::of(item).rect(b),
+        Atlas::read(id, map).ok()?,
+    ))
+}
+
+fn outline_of(page: &Page, main: &str, items: &Map<String, Value>) -> Option<Vec<[f64; 2]>> {
+    let ([x, y, w, h], map) = framed_map(items, main)?;
+    let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    let mut out = Vec::with_capacity(4 * OUTLINE_EDGE + 1);
+    for side in 0..4 {
+        let (a, b) = (corners[side], corners[(side + 1) % 4]);
+        for k in 0..OUTLINE_EDGE {
+            let s = k as f64 / OUTLINE_EDGE as f64;
+            let ground = map.back([a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s])?;
+            out.push(furniture::drawn(page, ground)?);
+        }
+    }
+    out.push(out[0]);
+    Some(out)
 }
 
 fn polyline(item: String, points: &[[f64; 2]], width: f64, color: [u8; 3]) -> Mark {
@@ -432,6 +469,9 @@ pub fn marks_of(
                     color,
                 ),
             ]
+        }
+        (_, Placed::Outline(points)) => {
+            vec![polyline(format!("{id}#outline"), &points, width, color)]
         }
         (_, Placed::Arrow { angle, at }) => arrow_marks(id, angle, at, color),
         (_, Placed::Grid(lines, labels)) => grid_marks(id, (&lines, &labels), (width, color), size),

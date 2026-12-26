@@ -4,6 +4,12 @@ struct Params {
 
 const FLOATS: u32 = 15u;
 const TANGENT: u32 = 11u;
+const DELTA: u32 = 9u;
+
+struct Moving {
+    shape: u32,
+    weight: f32,
+};
 
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> bind_pose: array<f32>;
@@ -11,6 +17,8 @@ const TANGENT: u32 = 11u;
 @group(0) @binding(3) var<storage, read> weights: array<vec4<f32>>;
 @group(0) @binding(4) var<storage, read> palette: array<vec4<f32>>;
 @group(0) @binding(5) var<storage, read_write> skinned: array<f32>;
+@group(0) @binding(6) var<storage, read> deltas: array<f32>;
+@group(0) @binding(7) var<storage, read> moving: array<Moving>;
 
 @compute @workgroup_size(64)
 fn preskin(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -30,7 +38,17 @@ fn preskin(@builtin(global_invocation_id) id: vec3<u32>) {
         r2 += w[i] * palette[b + 2u];
     }
     let o = k * FLOATS;
-    let p = vec4<f32>(bind_pose[o], bind_pose[o + 1u], bind_pose[o + 2u], 1.0);
+    var bp = vec3<f32>(bind_pose[o], bind_pose[o + 1u], bind_pose[o + 2u]);
+    var bn = vec3<f32>(bind_pose[o + 3u], bind_pose[o + 4u], bind_pose[o + 5u]);
+    var bt = vec3<f32>(bind_pose[o + TANGENT], bind_pose[o + TANGENT + 1u], bind_pose[o + TANGENT + 2u]);
+    for (var a = 0u; a < params.counts.z; a++) {
+        let m = moving[a];
+        let d = (m.shape * params.counts.x + k) * DELTA;
+        bp += m.weight * vec3<f32>(deltas[d], deltas[d + 1u], deltas[d + 2u]);
+        bn += m.weight * vec3<f32>(deltas[d + 3u], deltas[d + 4u], deltas[d + 5u]);
+        bt += m.weight * vec3<f32>(deltas[d + 6u], deltas[d + 7u], deltas[d + 8u]);
+    }
+    let p = vec4<f32>(bp, 1.0);
     skinned[o] = dot(r0, p);
     skinned[o + 1u] = dot(r1, p);
     skinned[o + 2u] = dot(r2, p);
@@ -38,13 +56,11 @@ fn preskin(@builtin(global_invocation_id) id: vec3<u32>) {
     let c1 = cross(r2.xyz, r0.xyz);
     let c2 = cross(r0.xyz, r1.xyz);
     let side = select(1.0, -1.0, dot(r0.xyz, c0) < 0.0);
-    let n = vec3<f32>(bind_pose[o + 3u], bind_pose[o + 4u], bind_pose[o + 5u]);
-    let nn = normalize(side * vec3<f32>(dot(c0, n), dot(c1, n), dot(c2, n)));
+    let nn = normalize(side * vec3<f32>(dot(c0, bn), dot(c1, bn), dot(c2, bn)));
     skinned[o + 3u] = nn.x;
     skinned[o + 4u] = nn.y;
     skinned[o + 5u] = nn.z;
-    let t = vec3<f32>(bind_pose[o + TANGENT], bind_pose[o + TANGENT + 1u], bind_pose[o + TANGENT + 2u]);
-    let moved = vec3<f32>(dot(r0.xyz, t), dot(r1.xyz, t), dot(r2.xyz, t));
+    let moved = vec3<f32>(dot(r0.xyz, bt), dot(r1.xyz, bt), dot(r2.xyz, bt));
     let along = moved - nn * dot(nn, moved);
     let tt = select(along, along / sqrt(dot(along, along)), dot(along, along) > 0.0);
     skinned[o + TANGENT] = tt.x;

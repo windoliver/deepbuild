@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The GPU layer for 3D and effects (#377): one wgpu device per app drawing offscreen into a GPU surface's slots off the UI thread, with fences and a release signal, encode workers, uploads that settle over frames, the compile thread, the blank guard and the handoff's conformance decision; and the meter, degrade ladder and content-key results of #379. The shell samples the slot's texture directly. The copy path also reads each frame back for checks. Clients include deep-shell, deep-app, deep-replica, deep-player with GPU support, deep-show, deep-gpu-layer and the render crates.
+The GPU layer for 3D and effects (#377): one wgpu device per app drawing offscreen into a GPU surface's slots off the UI thread, with fences and a release signal, encode workers, uploads that settle over frames, the compile thread, the blank guard and the handoff's conformance decision; and the meter, degrade ladder and content-key results of #379. The shell samples the slot's texture directly. The copy path also reads each frame back for checks. Clients include deep-shell, deep-app, deep-replica, deep-player with GPU support, deep-show, deep-gpu-layer, deep-oracle and the render crates.
 
 ## Where new code goes
 

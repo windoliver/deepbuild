@@ -44,7 +44,7 @@ function render(view) {
 function arm(kind) {
   const body = render('Shipped');
   const match = body.findIndex(({ text }) => text.includes('match self.kind'));
-  const arms = body.map((l, i) => [i, /^(\s*)Kind::(\w+) =>/.exec(l.text)]).filter(([i, m]) => m && i > match);
+  const arms = body.map((l, i) => [i, /^(\s*)Kind::(\w+)(?:\(\w+\))? =>/.exec(l.text)]).filter(([i, m]) => m && i > match);
   const indent = Math.min(...arms.map(([, m]) => m[1].length));
   const top = arms.filter(([, m]) => m[1].length === indent);
   const k = top.findIndex(([, m]) => m[2] === kind);
@@ -87,6 +87,7 @@ function inventory() {
         const constName = all.map(({ text }) => new RegExp(`^\\s*Kind::${kind} => (\\w+),`).exec(text)?.[1]).find(Boolean);
         panels.push(rowFor(constant(constName) ?? kind, closure, kind));
       }
+      for (const { address, path, lines } of drawnPages()) panels.push(row(`deepbuild/${address}`, `${path} page`, [...(arm('Page') ?? []), ...lines.map((text, i) => ({ path, line: i + 1, text }))]));
     } else panels.push(rowFor(/^"(.+)"$/.exec(name)?.[1] ?? constant(name) ?? name, closure));
   });
   return panels.sort((a, b) => a.panel.localeCompare(b.panel));
@@ -103,6 +104,10 @@ function readPages() {
     return null;
   }
 }
+
+const drawnPages = () => (table?.pages ?? []).filter((page) => page.address).flatMap(({ name, address }) =>
+  sources.filter(({ path, lines }) => pageOf(path) === name && lines.some((text) => text.startsWith('pub(super) fn page(')))
+    .map(({ path, lines }) => ({ address, path, lines })));
 
 const pageOf = (path) => /^crates\/deep-app\/src\/pages\/(\w+)\.rs$/.exec(path)?.[1].replaceAll('_', '-');
 

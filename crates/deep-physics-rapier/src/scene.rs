@@ -42,6 +42,7 @@ pub struct Scene {
     /// #2288: each instancer a `<body>#*` output writes that is moved or turned, with its world
     /// `pos` and `rot` (a quaternion) at t = 0: the frame its columns hold each body's pose in.
     pub frames: Map<String, Value>,
+    pub ragdolls: Option<std::sync::Arc<crate::ragdoll::Ragdolls>>,
 }
 
 fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Refusal {
@@ -146,17 +147,42 @@ impl Scene {
             return Err(out);
         }
         let step = deep_canvas_physics::occurrence::step_flicks(w);
+        let ragdolls = crate::ragdoll::Ragdolls::read(doc, id, step)?.map(std::sync::Arc::new);
         Ok(Scene {
             program,
             reads,
             step,
             frames,
+            ragdolls,
         })
     }
 
     /// Whether the world reads anything of its scene.
     pub fn reads_nothing(&self) -> bool {
-        self.reads.is_empty()
+        self.reads.is_empty() && self.ragdolls.is_none()
+    }
+
+    pub fn outputs_read(&self) -> BTreeSet<String> {
+        match self.reads_nothing() {
+            true => BTreeSet::new(),
+            false => self.program.outputs_read(),
+        }
+    }
+
+    pub fn write_outputs(
+        &mut self,
+        t: i64,
+        outputs: &[(String, Vec<Value>)],
+    ) -> Result<(), String> {
+        for (form, values) in outputs {
+            self.program.write_output(form, t, values);
+        }
+        match &mut self.ragdolls {
+            Some(r) => std::sync::Arc::get_mut(r)
+                .ok_or("its ragdolls are held by a step")?
+                .write_outputs(t, outputs),
+            None => Ok(()),
+        }
     }
 
     /// Each read's values after step `k`, at its time k × the step.
@@ -195,6 +221,9 @@ impl Scene {
                 }
             }
         }
+        if let Some(r) = &self.ragdolls {
+            r.targets(k, &mut t);
+        }
         t
     }
 
@@ -203,7 +232,10 @@ impl Scene {
     pub fn key_reads(&self, steps: u64) -> Value {
         let paths: Vec<&str> = self.reads.iter().map(|r| r.path.as_str()).collect();
         let values: Vec<Vec<Vec<f64>>> = (0..=steps).map(|k| self.values(k)).collect();
-        json!({"paths": paths, "values": values})
+        match &self.ragdolls {
+            Some(r) => json!({"paths": paths, "values": values, "ragdolls": r.key(steps)}),
+            None => json!({"paths": paths, "values": values}),
+        }
     }
 }
 

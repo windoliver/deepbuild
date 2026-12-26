@@ -12,4 +12,5 @@ publish = false
 
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
+deep-canvas-labels = { path = "../deep-canvas-labels" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

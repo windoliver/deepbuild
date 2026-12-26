@@ -180,113 +180,8 @@ pub(crate) struct Mix {
     pub(crate) members: Vec<(usize, usize)>,
 }
 
-/// The planted wrong programs the #489 acceptance tests must fail, reachable only through
-/// `deep-motion eval`'s `planted` field.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Planted {
-    #[default]
-    None,
-    /// A follow channel that steps from the previous frame's value, not its closed form.
-    FollowStepsFromPreviousFrame,
-    /// A scheduler that orders whole items, not components.
-    SchedulesWholeItems,
-    /// A spring key that ignores its velocity.
-    SpringDropsVelocity,
-    /// A `per_loop` whose period is rounded to a whole flick first.
-    PerLoopRoundsPeriod,
-    /// A transition that restarts from its old target, not from where the value is.
-    TransitionRestarts,
-    /// #466: a dip that cross-fades its two sides under its color at half weight.
-    DipCrossFadesUnderInk,
-    /// #466: an iris centred where its item stood at the window's first flick.
-    IrisCenterAtWindowStart,
-    /// #466: a motif's rate in beats counted at the tempo map's first segment's BPM throughout.
-    MotifBeatsAtFirstTempo,
-    /// #490: a table's interval form from 8 samples between its range's ends.
-    TableFormSamples8,
-    /// #1646: cells takes its seed with the time, so a still point's outputs move.
-    CellsSeededFromT,
-    /// #490: a pulse that leaves 1e-6 at its end.
-    PulseLeavesResidue,
-    /// #490: out_back with its fixed 1.70158, ignoring `overshoot`.
-    BackIgnoresParams,
-    /// #490: an opening of `ease@1` that renumbers its entries.
-    EaseRenumbered,
-    /// #491: a beat grid kept in f32 seconds.
-    BeatGridF32,
-    /// #492: a placement that turns t into f32 seconds before the repeat wraps it.
-    PlacementF32Seconds,
-    /// #492: a replay that runs at rate 1, whatever its rate says.
-    ReplayAtRate1,
-    ReplayIgnoresEntries,
-    ChartKeepsRowsOnSeek,
-    /// #492: rotations blended per component, signs unaligned.
-    BlendPerComponent,
-    /// #492: rotations slerped the long way round.
-    SlerpLongArc,
-    /// #492: an active placement that puts every other path on its item back to the base.
-    UnkeyedResetsToBase,
-    /// #492: a ramp that sums the rate times the frame step.
-    RampSumsPerFrame,
-    /// #544: a check that accepts a reader naming a kind or field a logic item doesn't emit.
-    AcceptsUndeclaredOccurrence,
-    /// #492: a `then: lag` hitstop that matches in parent time.
-    HitstopMatchesParentTime,
-    /// #493: a log zoom that eases the view width, not its logarithm.
-    LogZoomEasesWidth,
-    /// #493: framing that bounds the kept items from 30 samples a second.
-    FramerSamples30Hz,
-    /// #493: framing that fits the frames' samples, never refusing a bound it can't settle.
-    FramerFitsSamples,
-    /// #493: a lens zoom that eases the field of view in degrees.
-    LensZoomEasesFovDegrees,
-    /// #493: a lens zoom that dollies at its starting field of view.
-    LensZoomDollies,
-    /// #493: a whip that eases each half in and out.
-    WhipEasesHalves,
-    /// #493: a shake drawing a new random offset each frame.
-    ShakeFreshPerFrame,
-    /// #493: a shot that writes roll 0 whatever its roll.
-    ShotWritesRoll0,
-    /// #493: a pan that turns right whatever its angle.
-    PanIgnoresAngle,
-    /// #493: a match cut's incoming shot framed by its keep, ignoring the match.
-    MatchFramerIgnoresMatch,
-    /// #493: a kick drawing a fresh random offset each frame.
-    KickFreshPerFrame,
-    /// #504: a stage's glide that eases the camera's target alone, its eye on the framed position
-    /// from the entry's frame.
-    StageGlideMovesTargetOnly,
-    /// #504: a take-apart that moves every target at once, its stagger dropped.
-    TakeApartAllAtOnce,
-    /// #504: framing that bounds an assembly's parts where they start, without the take-apart.
-    FramerIgnoresApart,
-    /// #504: readouts filled from the values as the document writes them, not as the frame
-    /// evaluates them (read by the hosts that fill readouts through `eval::shown_doc`).
-    ReadoutReadsDocument,
-    /// #504: an assembly's value stepping toward its writer's from the value the previous
-    /// evaluated frame left: frame history.
-    AssemblyValueFromPreviousFrame,
-    /// #504: stages whose `set` sets nothing.
-    StageSetIgnored,
-    /// #504: a replayed control bounded by its whole range, never by its entries.
-    ReplayBoundsWholeRange,
-    /// #504: a slider's entries dropped, so it reads its default whatever you set.
-    SliderEntriesIgnored,
-    /// #504: a stage's shot that cuts to its pose at its entry, never gliding.
-    StageShotCuts,
-    ConstraintBuildsVectorPerFrame,
-}
-
-impl Planted {
-    fn arc(self) -> crate::quat::Arc {
-        match self {
-            Planted::BlendPerComponent => crate::quat::Arc::Chord,
-            Planted::SlerpLongArc => crate::quat::Arc::Long,
-            _ => crate::quat::Arc::Short,
-        }
-    }
-}
+mod planted;
+pub use planted::Planted;
 
 /// What an evaluation takes besides the document: the input track's entries, the viewer's
 /// reduced-motion preference, and a planted program.
@@ -747,11 +642,11 @@ impl Program {
         }
         let on_euler =
             |c: &doc::Channel| c.ty == doc::ValueType::Quat && c.target.field == ["at", "rot"];
-        let rotations = motion
+        let mut rotations = motion
             .channels
             .iter()
             .chain(motion.clips.iter().flat_map(|c| &c.channels));
-        if let Some(c) = rotations.into_iter().find(|c| on_euler(c)) {
+        if let Some(c) = rotations.find(|c| on_euler(c) && !c.target.owner.contains('#')) {
             // A transform's rot is three Euler degrees; four numbers there would draw as nonsense.
             return Err(Refused {
                 code: "bad_type",
@@ -1062,9 +957,11 @@ impl Program {
                         .unwrap_or(0.0);
                     remap::scrub(&self.control_entries(control), default)
                 }
+                Pending::Logic { rate } => remap::logic_of(doc, rate, path, self.options.planted)?,
             };
             self.motion.remaps[r].segs = segs;
         }
+        remap::planted_logic(&mut self.motion, self.options.planted);
         if self.options.planted == Planted::RampSumsPerFrame {
             let (p, q) = self.motion.frame_rate;
             let step = deep_canvas::grammar::FLICKS_PER_SECOND * i64::from(q) / i64::from(p);

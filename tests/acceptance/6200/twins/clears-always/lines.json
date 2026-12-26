@@ -1,0 +1,10 @@
+{
+  "scripts/main-watch.mjs": [
+    {
+      "find": [
+        "    if (used <= TARGET_LIMIT) return;"
+      ],
+      "wrong": []
+    }
+  ]
+}

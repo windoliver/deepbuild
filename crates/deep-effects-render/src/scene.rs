@@ -41,6 +41,42 @@ pub struct Staged {
 /// A host's own evaluation of a document at a time, in the look it draws it in.
 pub type Evaluate<'a> = dyn FnMut(&Value, i64) -> Result<(Scene, Look3), Refusal> + 'a;
 
+fn has(doc: &Value, kind: &str) -> bool {
+    let mut items = doc["items"].as_object().into_iter().flatten();
+    items.any(|(_, i)| i["kind"] == kind)
+}
+
+fn lowered(doc: &Value) -> Option<Value> {
+    has(doc, "effect@1").then(|| {
+        let mut lowered = doc.clone();
+        effect::lower(&mut lowered);
+        lowered
+    })
+}
+
+fn followed(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, Look3), Refusal> {
+    let (mut scene, look) = evaluate(doc, t)?;
+    particles::follow_effects(&mut scene, doc).map_err(|r| {
+        let i = &r["issues"][0];
+        let text = |k: &str| i[k].as_str().unwrap_or_default().to_string();
+        Refusal::new("refused", text("path"), text("what"))
+    })?;
+    Ok((scene, look))
+}
+
+fn drawn(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, Look3), Refusal> {
+    let (scene, look) = followed(doc, t, evaluate)?;
+    match particles::meshes(doc, &scene, t as f64 / FLICKS, Default::default())? {
+        Some(fed) => followed(&fed, t, evaluate),
+        None => Ok((scene, look)),
+    }
+}
+
+pub fn moment(doc: &Value, t: i64, evaluate: &mut Evaluate<'_>) -> Result<(Scene, Look3), Refusal> {
+    let lowered = lowered(doc);
+    drawn(lowered.as_ref().unwrap_or(doc), t, evaluate)
+}
+
 /// #1719: `doc` at `t` flicks in the look `look_json` defines, for a host with no session of its own
 /// (no selection, no planted program, its noise keyed by its items' seeds), as `view3d` stages it:
 /// its film effects' particles written beside them (#508), its mesh particles an instancer's
@@ -52,30 +88,12 @@ pub fn staged(
     look_json: &Value,
     evaluate: &mut Evaluate<'_>,
 ) -> Result<Staged, Refusal> {
-    let kinds = || doc["items"].as_object().into_iter().flatten();
-    let has = |k: &str| kinds().any(|(_, i)| i["kind"] == k);
-    let lowered = has("effect@1").then(|| {
-        let mut d = doc.clone();
-        effect::lower(&mut d);
-        d
-    });
+    let lowered = lowered(doc);
     let doc = lowered.as_ref().unwrap_or(doc);
-    let mut at = |doc: &Value, t: i64| -> Result<(Scene, Look3), Refusal> {
-        let (mut scene, look) = evaluate(doc, t)?;
-        particles::follow_effects(&mut scene, doc).map_err(|r| {
-            let i = &r["issues"][0];
-            let text = |k: &str| i[k].as_str().unwrap_or_default().to_string();
-            Refusal::new("refused", text("path"), text("what"))
-        })?;
-        Ok((scene, look))
-    };
     let seconds = t as f64 / FLICKS;
-    let (mut scene, look) = at(doc, t)?;
     let plants = Default::default();
-    if let Some(fed) = particles::meshes(doc, &scene, seconds, plants)? {
-        scene = at(&fed, t)?.0;
-    }
-    let operators = module::OPERATOR_KINDS.iter().any(|(_, k)| has(k));
+    let (mut scene, look) = drawn(doc, t, evaluate)?;
+    let operators = module::OPERATOR_KINDS.iter().any(|(_, k)| has(doc, k));
     let reads = |target| operators && module::reads_core(doc, target);
     let want = Want {
         velocity: reads("velocity"),
@@ -87,7 +105,8 @@ pub fn staged(
         let fps = rate.map_or(60.0, |(p, q)| f64::from(p) / f64::from(q.max(1)));
         let shutter = (look.blur.as_ref()).map_or(0.5 / fps, |b| b.shutter_s(fps));
         let half = (shutter * FLICKS / 2.0).round() as i64;
-        let (open, close) = (at(doc, t - half)?.0, at(doc, t + half)?.0);
+        let (open, _) = drawn(doc, t - half, evaluate)?;
+        let (close, _) = drawn(doc, t + half, evaluate)?;
         let (pairing, blur) = (velocity::Pairing::Shipped, Default::default());
         let (motion, _) = velocity::motion(&scene, &open, &close, pairing, &blur);
         scene.velocity = Some(Arc::new(motion));
@@ -114,10 +133,12 @@ impl Staged {
 }
 
 fn moves(s: &Settings, doc: Option<&Value>) -> bool {
-    let items = doc.and_then(|d| d["items"].as_object()).into_iter();
-    let mut operators = items
-        .flatten()
-        .filter_map(|(id, item)| graph::read(&module::operator_of(id, item)?).ok());
+    let items = doc.and_then(|d| Some((d, d["items"].as_object()?)));
+    let mut operators = items.into_iter().flat_map(|(d, items)| {
+        items.iter().filter_map(move |(id, item)| {
+            graph::read(&module::group::operator_in(d, id, item)?).ok()
+        })
+    });
     !s.sparks.is_empty()
         || !s.emits.is_empty()
         || operators.any(|o| {
@@ -380,6 +401,7 @@ fn sparks_of(
         rows: (o.kind == "particles.stepped@1")
             .then(|| (stepped::rows_op(&o.id), stepped::ROWS.into())),
         baked: None,
+        local: None,
     }
 }
 
@@ -480,9 +502,11 @@ pub fn settings(
             }
         }
         if let Some(e) = emit_of(scene, o, look, effect_seed(doc_seed, o, seeding)) {
-            emits.push(e);
+            emits.extend(scene.camera.draws(&o.id).then_some(e));
         }
     }
+    let drawn = |id: &str| scene.camera.draws(id);
+    sparks.retain(|sp| drawn(&sp.item) && sp.effect.as_deref().is_none_or(drawn));
     roles.insert("selection".into(), role(look, Some("selection"), "accent"));
     let edges = look.edges.as_ref().map(|e| {
         roles.insert("edges".into(), role(look, Some(&e.role), "ink"));
@@ -682,6 +706,46 @@ mod tests {
             read("b"),
             accent,
             "wave field b (role accent) draws in another color"
+        );
+    }
+
+    #[test]
+    fn an_operator_that_reads_velocity_sees_particles_drawn_as_meshes_move() {
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "order": id, "layer": "main", "kind": kind, "params": params});
+        let doc = json!({
+            "format": 1, "id": "chips", "profile": "scene", "title": "t", "description": "d",
+            "size": [320, 240], "camera": "cam", "transport": {"span": "2s"},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+            "layers": {"main": {"writer": "agent:a", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": item("cam", "camera@1", json!({"projection": "perspective", "position": [0, 0, 6], "target": [0, 0, 0], "fov": 45})),
+                "chip": item("chip", "mark.box@1", json!({"size": [0.1, 0.1, 0.1]})),
+                "chips": item("chips", "particles@1", json!({
+                    "count": 4, "life": 10, "emit": {"shape": "point", "bursts": [{"t": "0s", "count": 4}]},
+                    "motion": {"ballistic": {"velocity": [1, 0, 0], "gravity": [0, 0, 0]}},
+                    "draw": {"mesh": {"of": ["chip"], "orient": "fixed"}}})),
+                "smear": item("smear", "gpu.pass@1", json!({"inputs": {"moved": {"from": {"texture": {"op": "core", "output": "velocity"}}}}})),
+            },
+        });
+        let look_json =
+            json!({"roles": {"ink": "#202020", "accent": "#e04010", "muted": "#808080"}});
+        let look = Look3::read(&look_json).expect("the look reads");
+        let one_second = FLICKS as i64;
+        let frame = staged(&doc, one_second, &look_json, &mut |doc, t| {
+            let scene = evaluate(doc, t, &look, &mut Labels::new()).expect("the scene evaluates");
+            Ok((scene, look.clone()))
+        })
+        .expect("the frame stages");
+        let motion = (frame.scene.velocity.as_ref()).expect("an operator reads velocity");
+        let moved: Vec<f64> = (motion.solids.iter())
+            .filter(|(id, _)| id.starts_with("chips_mesh#"))
+            .map(|(_, m)| m.close[0][3] - m.open[0][3])
+            .collect();
+        let half_a_frame = 1.0 / 120.0;
+        assert_eq!(moved.len(), 4, "{:?}", motion.solids.keys());
+        assert!(
+            moved.iter().all(|x| (x - half_a_frame).abs() < 1e-6),
+            "{moved:?}"
         );
     }
 }

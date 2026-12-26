@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the replicas, the hub and this checkout's target/: tracks.test.ts starts a hub and deep-drive replicas, builds deep-drive with env-plants into target/ and the merge base's deep-drive into target/acceptance-6001-base with cargo" }

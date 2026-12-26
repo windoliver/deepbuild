@@ -1,0 +1,7 @@
+{
+  "alone": true,
+  "why": "binary: every file opens an extension host with the real supervisor and runs the pinned engine release headless in the platform sandbox, three steps a build, and ac1-linux-suites runs #5965's and #5518's whole suites, which do the same, in a vitest of its own",
+  "slow": [
+    "ac1-linux-suites.test.ts"
+  ]
+}

@@ -29,14 +29,14 @@ impl Hub<'_> {
     /// frame stops the export, naming the frame.
     pub(super) fn export_frames(
         &mut self,
-        doc: &Value,
+        doc: &Arc<Value>,
         shard: &Shard,
         run: &mut Run,
         sink: &mut Sink,
     ) -> Result<(), Value> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
         let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        session.load_held(&mut sched, Arc::clone(doc));
         // #231: a look's exposure of several drawn frames is drawn whole, never held.
         let exposes = self.exposes(&sched, &session, doc);
         let mut held: Option<reuse::Shown> = None;
@@ -58,7 +58,13 @@ impl Hub<'_> {
         let scenario = self.scenario;
         let module = scenario.module_planted.as_deref();
         let plain = scenario.planted.is_none()
-            && module.is_none_or(|p| p == crate::scene3d::IGNORES_RAISED);
+            && module.is_none_or(|p| {
+                [
+                    crate::scene3d::IGNORES_RAISED,
+                    crate::scene3d::IGNORES_FAILED,
+                ]
+                .contains(&p)
+            });
         #[cfg(feature = "test-export-guards")]
         let plain = plain && !test_guards::reads_frame(doc);
         let on_gpu = plain && !run.readback && deep_canvas_scene3d::scene::has_3d(doc);
@@ -86,7 +92,7 @@ impl Hub<'_> {
             let (size, opaque) = (shard.size, shard.opaque);
             let (mut at, mut prepared) = (Instant::now(), self.preparing());
             let drawn = if exposes {
-                self.exposed_frame(&mut sched, &mut session, doc, t, size, opaque)
+                self.export_frame(&mut sched, &mut session, doc, t, size, opaque)
             } else {
                 // Planted: the frame is first read with the record as the last drawn frame read
                 // it, so no reading or status binding that changed since tells it apart.
@@ -117,9 +123,19 @@ impl Hub<'_> {
                 (at, prepared) = (Instant::now(), preparing);
                 drawn_at = Some(t);
                 if on_gpu && self.surface_frame(doc, shard, k, &painted, run, sink)? {
+                    self.unfailed(k)?;
                     continue;
                 }
-                self.export_drawn(&mut sched, &mut session, doc, t, painted, size, opaque)
+                #[cfg(feature = "test-export-guards")]
+                let fails = self.fails_next(doc, k, ["first", "bytes", "draw"]);
+                #[allow(unused_mut)]
+                let mut drawn =
+                    self.export_drawn(&mut sched, &mut session, doc, t, painted, size, opaque);
+                #[cfg(feature = "test-export-guards")]
+                if let Some((px, _)) = drawn.as_mut().ok().filter(|_| fails) {
+                    test_guards::magenta(px);
+                }
+                drawn
             };
             let (mut px, size) = drawn.map_err(unfit)?;
             run.work.draws += 1;
@@ -174,6 +190,8 @@ impl Hub<'_> {
                 0
             };
             let seen = run.seen.as_mut().expect("made above");
+            #[cfg(feature = "test-export-guards")]
+            self.fails_next(doc, k, ["first", "bytes", "hash"]);
             let at = Instant::now();
             seen.push(&px, keep).map_err(|()| {
                 stopped(
@@ -224,6 +242,7 @@ impl Hub<'_> {
                 run.phases.convert += at.elapsed();
                 run.work.frames_read_back += u64::from(!read_back);
             }
+            self.unfailed(k)?;
             let key = k == shard.frames.start || run.chapters.contains(&k);
             let bytes = planes.as_deref().unwrap_or(&px);
             // #231: a writer that takes each frame as a copy and keeps none gets a held frame's
@@ -271,6 +290,8 @@ impl Hub<'_> {
             return Ok(false);
         }
         let (at, prepared) = (Instant::now(), self.preparing());
+        #[cfg(feature = "test-export-guards")]
+        let fails = self.fails_next(doc, k, ["first", "texture", "draw"]);
         let bare = self.frame3d_bare(doc, t, Some(size), painted);
         let bare = bare.map_err(|u| {
             stopped(
@@ -302,6 +323,13 @@ impl Hub<'_> {
             )
         };
         let seen = run.seen.as_mut().expect("made above");
+        #[cfg(feature = "test-export-guards")]
+        {
+            if fails {
+                test_guards::clear_magenta(&seen.gpu, &texture);
+            }
+            self.fails_next(doc, k, ["first", "texture", "hash"]);
+        }
         let at = Instant::now();
         seen.push_texture(&texture).map_err(lost)?;
         run.phases.hash += at.elapsed();

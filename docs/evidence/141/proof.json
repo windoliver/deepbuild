@@ -1,0 +1,324 @@
+{
+  "issue": 141,
+  "head": "bc8c007ed9",
+  "merge_base": "a98f272d5d",
+  "importer": "4.5-stable (official) 876b290332, linked at ~/.deepbuild/import-oracle/importer",
+  "machine": "Mac17,10, Apple M5 Max, 18 cores",
+  "load_at_grant": 91.61,
+  "ran": "2026-12-20T15:59:59Z, one throttle test grant",
+  "merge_base_lane": "none: the merge base has no import lane, so it reads 0 s and 0 bytes",
+  "runs": [
+    {
+      "name": "real",
+      "status": 0,
+      "seconds": 33,
+      "evidence_bytes": 438332
+    },
+    {
+      "name": "real-warm",
+      "status": 0,
+      "seconds": 7.2,
+      "evidence_bytes": 438332
+    },
+    {
+      "name": "reversed",
+      "status": 0,
+      "seconds": 27.5,
+      "evidence_bytes": 438332
+    },
+    {
+      "name": "fps24",
+      "status": 0,
+      "seconds": 16.8,
+      "evidence_bytes": 297327
+    },
+    {
+      "name": "fps24-again",
+      "status": 0,
+      "seconds": 6.2,
+      "evidence_bytes": 297327
+    },
+    {
+      "name": "absent",
+      "status": 0,
+      "seconds": 0.2,
+      "evidence_bytes": 0
+    }
+  ],
+  "real": [
+    {
+      "fixture": "parity/io/skin-import-hierarchy.scene",
+      "verdict": "PASS",
+      "reason": null,
+      "comparisons": [
+        "counts:PASS",
+        "hierarchy:PASS",
+        "bind:PASS",
+        "clips:PASS"
+      ],
+      "twins": [
+        "extra-node:FAIL:counts: nodes 7 where ours has 6",
+        "joint-under-wrong-parent:FAIL:hierarchy: node 4 (leg) is under 2 where ours is under 1",
+        "head-rest-moved:FAIL:bind: joint 3 is off by 0.04924029372309535",
+        "linear-keys-stepped:FAIL:clips: linear joint 1 at 0.13333333333333333 s is off by 0.06666666666666667"
+      ],
+      "cache": "miss",
+      "clips": [
+        {
+          "name": "step",
+          "verdict": "PASS",
+          "keys": 39,
+          "last": 1.25,
+          "compared": [
+            0,
+            0.13333333333333333,
+            0.26666666666666666,
+            0.4,
+            0.5333333333333333,
+            0.7,
+            0.8333333333333334,
+            0.9666666666666667,
+            1.1,
+            1.2333333333333334
+          ]
+        },
+        {
+          "name": "linear",
+          "verdict": "PASS",
+          "keys": 39,
+          "last": 1.25,
+          "compared": [
+            0,
+            0.13333333333333333,
+            0.26666666666666666,
+            0.4,
+            0.5333333333333333,
+            0.7,
+            0.8333333333333334,
+            0.9666666666666667,
+            1.1,
+            1.2333333333333334
+          ]
+        },
+        {
+          "name": "cubic",
+          "verdict": "PASS",
+          "keys": 39,
+          "last": 1.25,
+          "compared": [
+            0,
+            0.13333333333333333,
+            0.26666666666666666,
+            0.4,
+            0.5333333333333333,
+            0.7,
+            0.8333333333333334,
+            0.9666666666666667,
+            1.1,
+            1.2333333333333334
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "parity/io/import-settings.scene",
+      "verdict": "PASS",
+      "reason": null,
+      "comparisons": [
+        "counts:PASS",
+        "hierarchy:PASS",
+        "clips:PASS",
+        "physics:PASS"
+      ],
+      "twins": [
+        "extra-node:FAIL:counts: nodes 7 where ours has 6",
+        "crate-under-arm:FAIL:hierarchy: node 4 (crate) is under 1 where ours is under 0",
+        "wave-keys-stepped:FAIL:clips: wave joint 1 at 0.13333333333333333 s is off by 0.00002515789871362036",
+        "box-half-extents-doubled:FAIL:physics: the box on node 4 is {\"kind\":\"box\",\"node\":4,\"size\":[2,1,4]} where ours is {\"node\":4,\"kind\":\"box\",\"size\":[1,0.5,2]}"
+      ],
+      "cache": "miss",
+      "clips": [
+        {
+          "name": "wave",
+          "verdict": "PASS",
+          "keys": 39,
+          "last": 1.25,
+          "compared": [
+            0,
+            0.13333333333333333,
+            0.26666666666666666,
+            0.4,
+            0.5333333333333333,
+            0.7,
+            0.8333333333333334,
+            0.9666666666666667,
+            1.1,
+            1.2333333333333334
+          ]
+        }
+      ]
+    }
+  ],
+  "warm": [
+    {
+      "fixture": "parity/io/skin-import-hierarchy.scene",
+      "verdict": "PASS",
+      "cache": "hit"
+    },
+    {
+      "fixture": "parity/io/import-settings.scene",
+      "verdict": "PASS",
+      "cache": "hit"
+    }
+  ],
+  "first_or_last": [
+    {
+      "fixture": "parity/io/skin-import-hierarchy.scene",
+      "first": "f818eb9bd458ca6a6f245a75b12067685d66720a45588e23919522555b3824a5",
+      "last": "f818eb9bd458ca6a6f245a75b12067685d66720a45588e23919522555b3824a5"
+    },
+    {
+      "fixture": "parity/io/import-settings.scene",
+      "first": "01c64301a13a47f2a508fbd20ef36cbe80bc9f915c85347b5bc280b4131ae4aa",
+      "last": "01c64301a13a47f2a508fbd20ef36cbe80bc9f915c85347b5bc280b4131ae4aa"
+    }
+  ],
+  "fps24": {
+    "miss": [
+      {
+        "fixture": "parity/io/skin-import-hierarchy.scene",
+        "verdict": "PASS",
+        "reason": null,
+        "comparisons": [
+          "counts:PASS",
+          "hierarchy:PASS",
+          "bind:PASS",
+          "clips:PASS"
+        ],
+        "twins": [
+          "extra-node:FAIL:counts: nodes 7 where ours has 6",
+          "joint-under-wrong-parent:FAIL:hierarchy: node 4 (leg) is under 2 where ours is under 1",
+          "head-rest-moved:FAIL:bind: joint 3 is off by 0.04924029372309535",
+          "linear-keys-stepped:FAIL:clips: linear joint 1 at 0.125 s is off by 0.0625"
+        ],
+        "cache": "miss",
+        "clips": [
+          {
+            "name": "step",
+            "verdict": "PASS",
+            "keys": 31,
+            "last": 1.25,
+            "compared": [
+              0,
+              0.125,
+              0.2916666666666667,
+              0.4166666666666667,
+              0.5416666666666666,
+              0.7083333333333334,
+              0.8333333333333334,
+              0.9583333333333334,
+              1.125,
+              1.25
+            ]
+          },
+          {
+            "name": "linear",
+            "verdict": "PASS",
+            "keys": 31,
+            "last": 1.25,
+            "compared": [
+              0,
+              0.125,
+              0.2916666666666667,
+              0.4166666666666667,
+              0.5416666666666666,
+              0.7083333333333334,
+              0.8333333333333334,
+              0.9583333333333334,
+              1.125,
+              1.25
+            ]
+          },
+          {
+            "name": "cubic",
+            "verdict": "PASS",
+            "keys": 31,
+            "last": 1.25,
+            "compared": [
+              0,
+              0.125,
+              0.2916666666666667,
+              0.4166666666666667,
+              0.5416666666666666,
+              0.7083333333333334,
+              0.8333333333333334,
+              0.9583333333333334,
+              1.125,
+              1.25
+            ]
+          }
+        ]
+      }
+    ],
+    "hit": [
+      {
+        "fixture": "parity/io/skin-import-hierarchy.scene",
+        "verdict": "PASS",
+        "cache": "hit"
+      }
+    ]
+  },
+  "absent": {
+    "rows": [
+      {
+        "fixture": "parity/io/skin-import-hierarchy.scene",
+        "verdict": "BLOCKED",
+        "reason": "importer_missing",
+        "comparisons": [
+          "counts:BLOCKED",
+          "hierarchy:BLOCKED",
+          "bind:BLOCKED",
+          "clips:BLOCKED"
+        ],
+        "twins": [
+          "extra-node:BLOCKED:importer_missing",
+          "joint-under-wrong-parent:BLOCKED:importer_missing",
+          "head-rest-moved:BLOCKED:importer_missing",
+          "linear-keys-stepped:BLOCKED:importer_missing"
+        ],
+        "cache": null,
+        "clips": []
+      },
+      {
+        "fixture": "parity/io/import-settings.scene",
+        "verdict": "BLOCKED",
+        "reason": "importer_missing",
+        "comparisons": [
+          "counts:BLOCKED",
+          "hierarchy:BLOCKED",
+          "clips:BLOCKED",
+          "physics:BLOCKED"
+        ],
+        "twins": [
+          "extra-node:BLOCKED:importer_missing",
+          "crate-under-arm:BLOCKED:importer_missing",
+          "wave-keys-stepped:BLOCKED:importer_missing",
+          "box-half-extents-doubled:BLOCKED:importer_missing"
+        ],
+        "cache": null,
+        "clips": []
+      }
+    ],
+    "asks": [
+      {
+        "id": "import:importer_missing",
+        "tool": "import",
+        "what": "Link ~/.deepbuild/import-oracle/importer to the importer's executable in your own install; the lane never bundles or downloads one.",
+        "fixtures": [
+          "parity/io/skin-import-hierarchy.scene",
+          "parity/io/import-settings.scene"
+        ]
+      }
+    ]
+  }
+}

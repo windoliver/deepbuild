@@ -187,6 +187,10 @@ impl Run {
             )?;
             let mut reply = json!({"ok": true, "key": key, "from": from, "step_hashes": t.step_hashes, "bodies": t.bodies, "particles": t.particles});
             super::breaking::reply(&mut reply, &t);
+            t.crash.reply(&mut reply, call);
+            if !t.ragdolls.is_empty() {
+                reply["ragdolls"] = Value::Object(t.ragdolls.clone());
+            }
             if let Some(j) = frame {
                 reply["outputs"] = self.drawn(t, &bake, &w, (&rate, flicks), (from, to, j));
             }

@@ -39,6 +39,7 @@ export interface CommandRun extends CheckResult {
   contract: { output: string; size: number; compared: number | null; largest_error: number | null }[] | null;
   timing: { repeat: number; flushed: boolean }[] | null;
   clock: number;
+  score?: number | null;
   reading?: { text: string; sha256: string; quote: string | null; ms: number };
   cause?: { cause: 'signal'; report: { text: string; sha256: string } | null; key: string | null } | { cause: 'memory' | 'deadline' };
 }

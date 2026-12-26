@@ -1,0 +1,181 @@
+{
+ "failures": {},
+ "skips": [
+  {
+   "id": "tests/acceptance/436/print/ac18-obj-ply.test.ts › AC18 #436.dba82f27 OBJ with its MTL and base color map, and binary little-endian PLY with vertex colors, convert back in through #439 to the source's hashes › AC18 #436.dba82f27 the house's OBJ, its MTL and base color map convert back in through mesh-import with position, normal, uv0 and color hashes equal to the source's",
+   "note": "",
+   "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. It needs the OBJ's base color map to equal an image of the source pixel for pixel, and #434's house holds none, only base color factors. print-ac18-redraft (2 of 2) and print-ac18-redraft-2 (2 of 2) hash the color each corner shows, from map and factor together, and pass on the work",
+   "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+   "retired": true,
+   "redraft": "tests/acceptance/436/print-ac18-redraft-2/ac18-converts-back.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/print/ac18-obj-ply.test.ts › AC18 #436.dba82f27 OBJ with its MTL and base color map, and binary little-endian PLY with vertex colors, convert back in through #439 to the source's hashes › AC18 #436.dba82f27 the house's binary little-endian PLY with vertex colors converts back in through mesh-import with position, normal, uv0 and color hashes equal to the source's",
+   "note": "",
+   "reason": "retired by #436's two blind redrafts: the first draft can't pass while #434's own glTF of the house stays as it is. It needs a uv0 on every primitive of the source, which that file doesn't carry, and it hashes the raw 32-bit world coordinates of two files whose nodes are placed by different transforms, so the last bit of a sum fails it. print-ac18-redraft (2 of 2) and print-ac18-redraft-2 (2 of 2) hold positions to 1e-4 m and 1e-5 m, normals to 1e-2 and 1e-3 and uv0 to 1e-5, and pass on the work",
+   "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+   "retired": true,
+   "redraft": "tests/acceptance/436/print-ac18-redraft-2/ac18-converts-back.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/motion/ac14-debris.test.ts › AC14 #436.f092a58c fracture debris exports as one node per piece with keyed transforms that match the physics bake › AC14 #436.f092a58c a struck wall's debris, exported through the blender profile and imported headless by Blender through the private runner, puts every piece within 1e-4 m of the physics bake at 20 sampled times",
+   "note": "",
+   "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. It asks for stills at fractional range.still.t values, which the call refuses as bad_input at the merge base and on the work: a time is a whole number of flicks or a string. motion-redraft and motion-redraft-2 ask at whole flicks and pass on the work",
+   "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+   "retired": true,
+   "redraft": "tests/acceptance/436/motion-redraft-2/ac14-debris.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac7-decisions.test.ts › AC7 #436.ca9d9474 › AC7 #436.ca9d9474 the signed-in importers' profiles hold their import checks for a decision, an FBX output writes no file until one, and each check waits as its own question in the chest's definition of done",
+   "note": "",
+   "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft (2 of 2) and chest-ac7-redraft-2 (2 of 2) export a document the canvas takes and pass on the work",
+   "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-ac7-redraft-2/ac7-decisions.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac7-decisions.test.ts › AC7 #436.ca9d9474 › AC7 #436.ca9d9474 the blender profile's import check runs only through a private runner outside the public repo, and is BLOCKED with one unblock ask when the runner or its tool is missing",
+   "note": "",
+   "reason": "retired by #436's two blind redrafts: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft (2 of 2) and chest-ac7-redraft-2 (2 of 2) export a document the canvas takes and pass on the work",
+   "approval": "#436, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-ac7-redraft-2/ac7-decisions.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac4-chest-per-profile.test.ts › AC4 #436.304bfece › AC4 #436.304bfece the treasure chest exports a file per importer profile, each passing the pinned glTF validator with no errors before compression and KTX2 encoding, and each KTX2 image passing ktx validate --gltf-basisu",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft-2 (6 of 6 with AC5 and AC10) exports a document the canvas takes and passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac4-chest.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac4-chest-per-profile.test.ts › AC4 #436.304bfece › AC4 #436.304bfece each free headless import of the chest's profile file finds its three levels of detail, its one material and its collision body, with no error in its log",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft-2 (6 of 6 with AC5 and AC10) exports a document the canvas takes and passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac4-chest.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac5-profile-rules.test.ts › AC5 #436.f6b46e1f › AC5 #436.f6b46e1f a profile with a triangle cap keeps every mesh of a grid over its cap at or under it, and a profile that needs separate roughness and metalness maps gets two maps in its file",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft-2 (6 of 6 with AC4 and AC10) exports a document the canvas takes and passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac5-profiles.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac10-manifest.test.ts › AC10 #436.b4fb0565 › AC10 #436.b4fb0565 the acceptance manifest names the private runner for AC4 and AC6, and without it the chest's and walker's blender imports are BLOCKED with one unblock ask while their godot imports and the validator still decide",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft can't pass on any program. Its chest names the grain material `gpu.material@1` without `requires.modules.effects`, so the document is refused before anything is exported. chest-redraft-2 (6 of 6 with AC4 and AC5) exports a document the canvas takes and passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac10-manifest.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest-redraft/chest.test.ts › AC4 #436.304bfece the treasure chest exports a file per importer profile, validated, KTX2-checked and imported headless › AC4 #436.304bfece the chest, its looks made by the asset jobs, is written once per shipped profile; each file before compression and KTX2 encoding passes the pinned glTF validator with no errors, and every KTX2 image in each file passes ktx validate --gltf-basisu",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft can't run: its file's setup simplifies a chest of its own whose levels fail main's `simplify.shading` check, so its three tests never start. chest-redraft-2 passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac4-chest.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest-redraft/chest.test.ts › AC4 #436.304bfece the treasure chest exports a file per importer profile, validated, KTX2-checked and imported headless › AC4 #436.304bfece each free headless import of the chest's files finds its three LODs, its material and its collision body, with no errors in its log",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft can't run: its file's setup simplifies a chest of its own whose levels fail main's `simplify.shading` check, so its three tests never start. chest-redraft-2 passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac4-chest.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest-redraft/chest.test.ts › AC5 #436.f6b46e1f the chest's files keep each profile's triangle cap and texture rule › AC5 #436.f6b46e1f a profile that needs separate roughness and metalness maps gets the bake's roughness and metallic maps as two images of their own, and a profile with a triangle cap keeps every mesh of the chest at or under it",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft can't run: its file's setup simplifies a chest of its own whose levels fail main's `simplify.shading` check, so its three tests never start. chest-redraft-2 passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac5-profiles.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest/ac6-rigged-walk.test.ts › AC6 #436.83ac3ec4 › AC6 #436.83ac3ec4 each free headless import of the walker makes a skeleton of its 14 bones with a looping walk whose last frame equals its first within 0.5 degrees",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft can't pass on any program: it wants Blender to report a loop flag for the imported walk, and Blender's glTF importer sets none. chest-ac6-redraft-2 (2 of 2) checks the loop by the walk's last frame equalling its first there and by the loop flag in Godot, and passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-ac6-redraft-2/ac6-walker.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest-redraft/ac6-walk.test.ts › AC6 #436.83ac3ec4 a rigged generated character keeps its skin and clips through the export and imports as a looping walk › AC6 #436.83ac3ec4 the generated walker exports for each shipped profile with its skin and walk untouched; each free headless import finds the walk's last frame equal to its first within 0.5° and makes a skeleton, and the walk imports as a loop",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft wants every profile's import to make a skeleton with a looping walk, the usdz one included, whose importer check is a USD checker behind the private runner. The criterion asks it of the free headless imports. chest-ac6-redraft-2 (2 of 2) passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-ac6-redraft-2/ac6-walker.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/chest-redraft/ac10-manifest.test.ts › AC10 #436.b4fb0565 the acceptance manifest names the private runner for AC4 and AC6 › AC10 #436.b4fb0565 manifest.json requires the private runner for exactly #436.304bfece and #436.83ac3ec4, and without it every profile import check routed through it is BLOCKED with one unblock ask, while the free headless importer's imports and the glTF validator still decide",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft wants the usdz import to decide without the private runner, which holds its checker, so it reads BLOCKED there as every check routed through the runner does. chest-redraft-2 passes on the work",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/chest-redraft-2/ac10-manifest.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/motion/ac9-budgets.test.ts › AC9 #436.8637c528 budgets on the reference Mac, compared with the merge base: a familiar recipe within its builder's cost, the house under 2 s and 300 MB, the chest for every profile under 60 s and 2 GB › AC9 #436.8637c528 on the reference Mac, exporting the treasure chest for every shipped profile, its asset jobs included, takes under 60 s and under 2 GB (five runs after a warm-up)",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft's chest can't be exported by any program: it names the grain material without `requires.modules.effects`, so the document is refused. Its budget readings were INCONCLUSIVE on the work, under load. motion-redraft-2 holds what the recipes add to what their builders cost",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/motion-redraft-2/ac9-budgets.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/motion/ac9-budgets.test.ts › AC9 #436.8637c528 budgets on the reference Mac, compared with the merge base: a familiar recipe within its builder's cost, the house under 2 s and 300 MB, the chest for every profile under 60 s and 2 GB › AC9 #436.8637c528 on the reference Mac, 1000 familiar boxes expand within the cost of the 1000 slab@1 builder items they call (five runs a side after a warm-up)",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft asks that 1,000 recipes take no longer in total than the 1,000 builder items they expand to, which no program that expands anything can meet. Its budget readings were INCONCLUSIVE on the work, under load. motion-redraft-2 holds what the recipes add to what their builders cost",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/motion-redraft-2/ac9-budgets.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/motion-redraft/ac9-budgets.test.ts › AC9 #436.8637c528 budgets: a familiar recipe within its builder's cost, the house export under 2 s and 300 MB, the chest for every shipped profile under 60 s and 2 GB › AC9 #436.8637c528 the local preflight holds a task for this criterion that it compares with the merge base, what each budget times answers, and on a reference Mac at rest five readings after a warm-up judge PASS by the lane's rule",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft judges the recipes' total time against their builders' total, which no program that expands anything can meet. Its budget readings were INCONCLUSIVE on the work, under load. motion-redraft-2 holds what the recipes add to what their builders cost",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/motion-redraft-2/ac9-budgets.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/door/ac22-receipt-axes.test.ts › AC22 #436.9c443257 each output's receipt names its up axis and unit as the file declares them, or \"not stated\" with the profile's assumed values › AC22 #436.9c443257 a 20 mm cube written as glTF, USDA, USDC, USDZ, 3MF, STL, OBJ and PLY has a receipt row for each naming the file's up axis and unit, or \"not stated\" with the profile's assumed values",
+   "note": "",
+   "reason": "retired on the owner's call: the first draft assumes a receipt layout the issue doesn't name, and the second assumes another. door-ac22-redraft-2 (3 of 3) reads the receipt's own layout, which its author was given, passes on the work and fails 3 of 3 at the merge base",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/door-ac22-redraft-2/ac22-stated.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/door-ac22-redraft/ac22-receipt-axes.test.ts › AC22 #436.9c443257 each output's receipt names its up axis and unit, or \"not stated\" with the assumed values › AC22 #436.9c443257 the door's glTF, USDA, USDC, USDZ, 3MF, STL, OBJ and PLY outputs each name the up axis and unit their file declares, or \"not stated\" beside assumed values that read the door 2.0 m tall",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft assumes a receipt layout the issue doesn't name, and plants of its own names. door-ac22-redraft-2 (3 of 3) reads the receipt's own layout, which its author was given, passes on the work and fails 3 of 3 at the merge base",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/door-ac22-redraft-2/ac22-stated.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/door-ac22-redraft/ac22-receipt-axes.test.ts › AC22 #436.9c443257 each output's receipt names its up axis and unit, or \"not stated\" with the assumed values › AC22 #436.9c443257 a planted export whose door.usdc receipt names no up axis fails, naming door.usdc",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft assumes a receipt layout the issue doesn't name, and plants of its own names. door-ac22-redraft-2 (3 of 3) reads the receipt's own layout, which its author was given, passes on the work and fails 3 of 3 at the merge base",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/door-ac22-redraft-2/ac22-stated.test.ts"
+  },
+  {
+   "id": "tests/acceptance/436/door-ac22-redraft/ac22-receipt-axes.test.ts › AC22 #436.9c443257 each output's receipt names its up axis and unit, or \"not stated\" with the assumed values › AC22 #436.9c443257 a planted export whose door.stl receipt names no unit fails, naming door.stl",
+   "note": "",
+   "reason": "retired on the owner's call: the second draft assumes a receipt layout the issue doesn't name, and plants of its own names. door-ac22-redraft-2 (3 of 3) reads the receipt's own layout, which its author was given, passes on the work and fails 3 of 3 at the merge base",
+   "approval": "#436: the owner's call of December 21, 2026 on PR #6237, to close its gaps and the issue, on the recommendation to retire the earlier drafts of AC4, AC5, AC6, AC9, AC10 and AC22 and keep the last of each",
+   "retired": true,
+   "redraft": "tests/acceptance/436/door-ac22-redraft-2/ac22-stated.test.ts"
+  }
+ ]
+}

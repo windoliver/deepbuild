@@ -124,7 +124,148 @@ pub fn errors(doc: &Value, bin: &[u8], ext: &[Option<Vec<u8>>]) -> Vec<Issue> {
             }
         }
     }
+    morph_targets(doc, accessors, &mut out);
+    if super::planted("targets_count_strict") {
+        out.extend(warnings(doc));
+    }
+    if super::planted("unequal_targets_admitted") {
+        out.retain(|(code, _)| *code != "MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT");
+    }
+    buffer_view_uses(doc, accessors, &mut out);
     data(doc, bin, ext, accessors, checks, &mut out);
+    out
+}
+
+fn escaped(name: &str) -> String {
+    name.replace('~', "~0").replace('/', "~1")
+}
+
+fn morph_targets(doc: &Value, accessors: &[Value], out: &mut Vec<Issue>) {
+    for (m, mesh) in list(doc, "meshes").into_iter().flatten().enumerate() {
+        let mut first: Option<usize> = None;
+        for (p, prim) in list(mesh, "primitives").into_iter().flatten().enumerate() {
+            let here = format!("/meshes/{m}/primitives/{p}");
+            let Some(targets) = list(prim, "targets") else {
+                continue;
+            };
+            match first {
+                None => first = Some(targets.len()),
+                Some(n) if n != targets.len() => out.push((
+                    "MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT",
+                    format!("{here}/targets"),
+                )),
+                Some(_) => {}
+            }
+            let base = prim.get("attributes").and_then(Value::as_object);
+            for (k, target) in targets.iter().enumerate() {
+                for (name, a) in target.as_object().into_iter().flatten() {
+                    let at = format!("{here}/targets/{k}/{}", escaped(name));
+                    let Some(own) = base.and_then(|b| b.get(name)) else {
+                        out.push(("MESH_PRIMITIVE_MORPH_TARGET_NO_BASE_ACCESSOR", at));
+                        continue;
+                    };
+                    let Some(acc) = a.as_u64().and_then(|i| accessors.get(i as usize)) else {
+                        out.push(("UNRESOLVED_REFERENCE", at));
+                        continue;
+                    };
+                    let bounded = acc.get("min").is_some() && acc.get("max").is_some();
+                    if name == "POSITION" && !bounded {
+                        out.push((
+                            "MESH_PRIMITIVE_POSITION_ACCESSOR_WITHOUT_BOUNDS",
+                            at.clone(),
+                        ));
+                    }
+                    let own = own.as_u64().and_then(|i| accessors.get(i as usize));
+                    let count = |a: &Value| index(a, "count");
+                    if own.is_some_and(|b| count(b) != count(acc)) {
+                        out.push(("MESH_PRIMITIVE_MORPH_TARGET_INVALID_ATTRIBUTE_COUNT", at));
+                    }
+                }
+            }
+        }
+        if let (Some(w), Some(n)) = (list(mesh, "weights"), first) {
+            if w.len() != n {
+                out.push(("MESH_INVALID_WEIGHTS_COUNT", format!("/meshes/{m}/weights")));
+            }
+        }
+    }
+}
+
+const VERTEX_BUFFER: u64 = 34962;
+const INDEX_BUFFER: u64 = 34963;
+
+fn buffer_view_uses(doc: &Value, accessors: &[Value], out: &mut Vec<Issue>) {
+    let views = list(doc, "bufferViews").map_or(&[][..], Vec::as_slice);
+    let declared: Vec<Option<u64>> = views
+        .iter()
+        .map(|v| v.get("target").and_then(Value::as_u64))
+        .collect();
+    let mut seen = |a: Option<&Value>, usage: u64, at: String| {
+        let view = a
+            .and_then(Value::as_u64)
+            .and_then(|i| accessors.get(i as usize))
+            .and_then(|acc| index(acc, "bufferView"));
+        if view
+            .and_then(|v| declared.get(v).copied().flatten())
+            .is_some_and(|held| held != usage)
+        {
+            out.push(("BUFFER_VIEW_TARGET_OVERRIDE", at));
+        }
+    };
+    for (m, mesh) in list(doc, "meshes").into_iter().flatten().enumerate() {
+        for (p, prim) in list(mesh, "primitives").into_iter().flatten().enumerate() {
+            let here = format!("/meshes/{m}/primitives/{p}");
+            let attributes = prim.get("attributes").and_then(Value::as_object);
+            for (name, a) in attributes.into_iter().flatten() {
+                seen(
+                    Some(a),
+                    VERTEX_BUFFER,
+                    format!("{here}/attributes/{}", escaped(name)),
+                );
+            }
+            seen(prim.get("indices"), INDEX_BUFFER, format!("{here}/indices"));
+            for (k, target) in list(prim, "targets").into_iter().flatten().enumerate() {
+                for (name, a) in target.as_object().into_iter().flatten() {
+                    let at = format!("{here}/targets/{k}/{}", escaped(name));
+                    seen(Some(a), VERTEX_BUFFER, at);
+                }
+            }
+        }
+    }
+}
+
+pub fn warnings(doc: &Value) -> Vec<Issue> {
+    let mut errors = Vec::new();
+    morph_targets(doc, &[], &mut errors);
+    let mut out = Vec::new();
+    for (m, mesh) in list(doc, "meshes").into_iter().flatten().enumerate() {
+        let prims = list(mesh, "primitives").map_or(&[][..], Vec::as_slice);
+        let count = |p: &Value| list(p, "targets").map_or(0, Vec::len);
+        let Some(reference) = prims.first().map(count) else {
+            continue;
+        };
+        if prims.iter().all(|p| list(p, "targets").is_none()) {
+            continue;
+        }
+        for (p, prim) in prims.iter().enumerate().skip(1) {
+            if count(prim) == reference {
+                continue;
+            }
+            let at = match list(prim, "targets") {
+                Some(_) => format!("/meshes/{m}/primitives/{p}/targets"),
+                None => format!("/meshes/{m}/primitives/{p}"),
+            };
+            let issue = ("MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT", at);
+            if !errors.contains(&issue) {
+                out.push(issue);
+            }
+        }
+        let weights = ("MESH_INVALID_WEIGHTS_COUNT", format!("/meshes/{m}/weights"));
+        if list(mesh, "weights").is_some_and(|w| w.len() != reference) && !errors.contains(&weights)
+        {
+            out.push(weights);
+        }
+    }
     out
 }
 
@@ -264,9 +405,8 @@ fn animations(
                 out.push(("UNRESOLVED_REFERENCE", format!("{here}/target/node")));
             }
             let morphs = |n: &Value| -> Option<usize> {
-                let mesh = index(n, "mesh")?;
-                let first = doc.pointer(&format!("/meshes/{mesh}/primitives/0"))?;
-                list(first, "targets").map(Vec::len)
+                let mesh = doc.pointer(&format!("/meshes/{}", index(n, "mesh")?))?;
+                Some(super::morph::count(mesh)).filter(|c| *c > 0)
             };
             if let Some(n) = node {
                 match path {

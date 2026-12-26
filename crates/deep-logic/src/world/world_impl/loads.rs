@@ -2,6 +2,10 @@
 
 use super::*;
 
+fn of_another_piece() -> Failed {
+    json!({"ok": false, "code": "bad_input", "what": "a saved state of another piece"})
+}
+
 impl World {
     /// Every item's whole state as plain data: what a canvas module carries between steps
     /// (`module`). Entries still waiting stay with it; its place on the track doesn't, since the
@@ -18,22 +22,21 @@ impl World {
         saved: &Value,
         planted: Planted,
     ) -> Result<World, Failed> {
-        let bad =
-            || json!({"ok": false, "code": "bad_input", "what": "a saved state of another piece"});
-        let unhex = |v: &Value| -> Option<Vec<u8>> {
-            let s = v.as_str()?.as_bytes();
-            let digit = |c: u8| char::from(c).to_digit(16);
-            (s.len() % 2 == 0).then_some(())?;
-            (s.as_chunks::<2>().0.iter())
-                .map(|p| Some((digit(p[0])? * 16 + digit(p[1])?) as u8))
-                .collect()
-        };
+        let items: Option<Vec<Snapshot>> =
+            (saved.as_array()).and_then(|items| items.iter().map(Snapshot::read).collect());
+        World::from_snapshots(piece, track, &items.ok_or_else(of_another_piece)?, planted)
+    }
+
+    pub(crate) fn from_snapshots(
+        piece: Rc<Piece>,
+        track: Track,
+        items: &[Snapshot],
+        planted: Planted,
+    ) -> Result<World, Failed> {
+        let bad = of_another_piece;
         let mut lives = Vec::new();
-        for (item, s) in piece.items.iter().zip(saved.as_array().ok_or_else(bad)?) {
-            let globals: Vec<Val> = s["globals"]
-                .as_array()
-                .ok_or_else(bad)?
-                .iter()
+        for (item, s) in piece.items.iter().zip(items) {
+            let globals: Vec<Val> = (s.globals.iter())
                 .map(|g| match (g[0].as_str(), &g[1]) {
                     (Some("i32"), x) => x.as_i64().map(|x| Val::I32(x as i32)),
                     (Some("i64"), x) => x.as_i64().map(Val::I64),
@@ -43,9 +46,8 @@ impl World {
                 })
                 .collect::<Option<_>>()
                 .ok_or_else(bad)?;
-            let memory = unhex(&s["memory"]).ok_or_else(bad)?;
-            let mut live = World::load(&item.bytes, item, &memory, &globals, &planted)?;
-            live.next = s["next"].as_i64().ok_or_else(bad)?;
+            let mut live = World::load(&item.bytes, item, &flat(&s.memory), &globals, &planted)?;
+            live.next = s.next;
             // Its place on this track: past every entry the steps it ran took.
             let ran = (live.next - 1) * item.step;
             for r in item
@@ -59,16 +61,15 @@ impl World {
                     .map_or(0, |l| l.partition_point(|e| e.t <= ran));
                 live.cursor.insert(r.name.clone(), n);
             }
-            live.failed = s["failed"].as_bool().ok_or_else(bad)?;
-            live.arrays = unhex(&s["arrays"]).ok_or_else(bad)?;
+            live.failed = s.failed;
+            live.arrays = s.arrays.clone();
             if let Some(p) = &item.pages {
                 let store = crate::pages::new_store(p, planted.page_store);
-                live.paged =
-                    Some(crate::pages::State::from_json(p, store, &s["pages"]).ok_or_else(bad)?);
+                let pages = s.pages.as_ref().ok_or_else(bad)?;
+                live.paged = Some(crate::pages::State::from_json(p, store, pages).ok_or_else(bad)?);
             }
             if !item.mirrors.is_empty() {
-                let runs: Vec<Pending> =
-                    serde_json::from_value(s["mirrors"].clone()).map_err(|_| bad())?;
+                let runs = s.mirrors.clone();
                 let fits = |(p, m): (&Pending, &mirrors::Mirror)| {
                     p.iter().flatten().all(|[a, z]| a <= z && *z <= m.count)
                 };
@@ -77,7 +78,7 @@ impl World {
                 }
                 live.mirrors = runs;
             }
-            for (k, q) in s["pending"].as_object().into_iter().flatten() {
+            for (k, q) in &s.pending {
                 let q: VecDeque<Entry> = q
                     .as_array()
                     .into_iter()
@@ -179,6 +180,7 @@ impl World {
             // The restore wrote every page.
             dirty: (0..pages).collect(),
             table: Vec::new(),
+            untabled: BTreeSet::new(),
             kdirty: (0..pages).collect(),
             rdirty: (0..pages).collect(),
             stored: Vec::new(),
@@ -205,6 +207,28 @@ impl World {
     /// or after step `k` (those a step from k on reads) are replaced by `entries`.
     pub fn fork(&mut self, entries: &[Entry]) -> Result<World, Failed> {
         let k = self.at().unwrap_or(0);
+        let len = self.piece.items.first().map_or(0, |i| i.step);
+        let mut kept: Vec<Entry> = self
+            .track
+            .values()
+            .flatten()
+            .filter(|e| k > 0 && e.t <= (k - 1) * len)
+            .cloned()
+            .collect();
+        kept.extend(entries.iter().cloned());
+        self.forked(k, track_of(&kept))
+    }
+
+    pub fn ahead(&mut self, t: i64, arrays: &[(usize, &str)]) -> Result<Vec<Vec<Value>>, Failed> {
+        let track = std::mem::take(&mut self.track);
+        let mut world = self.forked(self.at().unwrap_or(0), track)?;
+        world.run_through(t, &mut Record::none());
+        self.track = std::mem::take(&mut world.track);
+        let read = |(i, name): &(usize, &str)| world.array(*i, name).unwrap_or_default();
+        Ok(arrays.iter().map(read).collect())
+    }
+
+    fn forked(&mut self, k: i64, track: Track) -> Result<World, Failed> {
         let mut lives = Vec::new();
         for i in 0..self.lives.len() {
             let item = &self.piece.items[i];
@@ -234,16 +258,6 @@ impl World {
             live.standing = l.standing.clone();
             lives.push(live);
         }
-        let len = self.piece.items.first().map_or(0, |i| i.step);
-        let mut kept: Vec<Entry> = self
-            .track
-            .values()
-            .flatten()
-            .filter(|e| k > 0 && e.t <= (k - 1) * len)
-            .cloned()
-            .collect();
-        kept.extend(entries.iter().cloned());
-        let track = track_of(&kept);
         let branches = Branches {
             stops: self.stops_before(k),
             taken: self

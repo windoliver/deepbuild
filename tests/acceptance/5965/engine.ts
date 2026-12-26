@@ -22,15 +22,16 @@ export function removeTempFolders(): void {
 
 export function pinnedEngine(): Pin {
   const lock = JSON.parse(readFileSync(join(REPO, 'scripts', 'fetch-lock.json'), 'utf8')) as { files: Pin[] };
-  const rows = lock.files.filter((row) => /4\.5-stable_macos\.universal\.zip$/.test(row.path));
-  if (rows.length !== 1) throw Error(`BLOCKED: scripts/fetch-lock.json lists ${rows.length} rows for the 4.5-stable macOS editor, not one`);
+  const zip = process.platform === 'linux' ? /4\.5-stable_linux\.x86_64\.zip$/ : /4\.5-stable_macos\.universal\.zip$/;
+  const rows = lock.files.filter((row) => zip.test(row.path));
+  if (rows.length !== 1) throw Error(`BLOCKED: scripts/fetch-lock.json lists ${rows.length} rows for the 4.5-stable ${process.platform === 'linux' ? 'Linux x86_64' : 'macOS'} editor, not one`);
   return rows[0]!;
 }
 
 export const fetchedIn = (home: string, pin: Pin): string => join(home, '.deepbuild', 'fetched', pin.path);
 
 export function ownZip(): string {
-  if (process.platform !== 'darwin') throw Error(`BLOCKED: the pinned engine is a macOS build, and this host is ${process.platform}`);
+  if (process.platform !== 'darwin' && `${process.platform} ${process.arch}` !== 'linux x64') throw Error(`BLOCKED: the pinned engine is a macOS or a Linux x86_64 build, and this host is ${process.platform} ${process.arch}`);
   const file = fetchedIn(OWN_HOME, pinnedEngine());
   if (!existsSync(file)) throw Error(`BLOCKED: the pinned engine isn't on this machine: ~/.deepbuild/fetched/${pinnedEngine().path}`);
   return file;
@@ -49,6 +50,7 @@ function engineBinary(): string {
   const dir = tempFolder('engine');
   const unzip = spawnSync('/usr/bin/unzip', ['-q', '-o', ownZip(), '-d', dir], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (unzip.status !== 0) throw Error(`BLOCKED: unzip of the pinned engine exited ${String(unzip.status)}: ${unzip.error?.message ?? unzip.stderr.slice(-1000)}`);
+  if (process.platform === 'linux') return (unpacked = join(dir, basename(ownZip(), '.zip')));
   const app = readdirSync(dir).find((name) => name.endsWith('.app'));
   if (!app) throw Error(`BLOCKED: the pinned engine's zip holds no app: ${readdirSync(dir).join(', ')}`);
   const macos = join(dir, app, 'Contents', 'MacOS');

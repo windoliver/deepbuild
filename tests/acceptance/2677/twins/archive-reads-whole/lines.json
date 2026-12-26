@@ -1,0 +1,23 @@
+{
+  "packages/archive/src/copy.ts": [
+    {
+      "find": [
+        "import { MessageChannel, Worker } from 'node:worker_threads';"
+      ],
+      "wrong": [
+        "import { MessageChannel, Worker } from 'node:worker_threads';",
+        "import { readFileSync } from 'node:fs';",
+        "import { createHash } from 'node:crypto';"
+      ]
+    },
+    {
+      "find": [
+        "  const job = { path, size, stamp, ...(before && { before }), stable, sessionEnded, held, session };"
+      ],
+      "wrong": [
+        "  const whole = readFileSync(path);",
+        "  const job = { path, size, stamp, ...(before && { before }), stable, sessionEnded, held, session, digest: createHash('sha256').update(whole).digest('hex') };"
+      ]
+    }
+  ]
+}

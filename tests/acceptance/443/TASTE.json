@@ -2,13 +2,18 @@
   "issue": 443,
   "criterion": "#443.aea1cba1",
   "verdict": "looks_right",
-  "who": "Claude (Opus 5.5), delegated by the owner (Tao Feng) in session: \"can you judge for me?\"",
-  "when": "2026-11-05T06:17:49Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-25T01:40:23Z",
   "screenshots": {
-    "ob.png": "4ff21b99842332923a534bff98a90596f91e99638cc2c1fda33dc398427fdb77",
-    "ring.png": "d3158e3c2c147da0e299c6aee086e17c333b9e1743bc34257b1b9f84d4385090",
-    "av.png": "fcc3a18c7990d5c55129ee6b46e4ea85e1d51facc412d48586ff1dc9167fc405"
+    "ob.png": "5b7ac3ca454aeaa43e9b05399eee923cd70a569f8d140eaf68e5cb176884b069",
+    "ring.png": "eaddba333a28d5b0e77302b4baa265d94db69bb7b1ba1b334a0f09cce836ddee",
+    "av.png": "d66f603795bbcd120f51e83c2a94ca2a6fea7858a787b436717eba68bbf002dc"
   },
-  "note": "OB: the O's counter and both of the B's counters are cut through, inner walls shaded, curves smooth at this size. Ring: the evenodd hole goes all the way through; the camera crops the ring's outer edge top and bottom, which is the test's framing, not the extrude. AV: the V sits under the A's right arm, as the kerned flat run sets it.",
-  "maker": {"agent":{"model":"claude-opus-5-5","session":null}}
+  "note": "Called again for PR #6299. The O, the B and the ring are as main draws them. Main has smoothed the edges of all three pictures since November 5, where they were bare stairs: 3,701 to 7,334 pixels, all along edges. This PR moves 156 pixels of the A and the V, 134 of them by more than 4 of 255 and none by more than 26. The shadow under the A's bar is whole now, where main's fades out to one side. I read all three beside the judged ones. A viewer without captions, though with this project's notes loaded, found nothing wrong with the A and the V, and said that the dark corners fit a light from the front, upper right. What follows is the call of November 5. It stands.\n\nOB: the O's counter and both of the B's counters are cut through, inner walls shaded, curves smooth at this size. Ring: the evenodd hole goes all the way through; the camera crops the ring's outer edge top and bottom, which is the test's framing, not the extrude. AV: the V sits under the A's right arm, as the kerned flat run sets it.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
 }

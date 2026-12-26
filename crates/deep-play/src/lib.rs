@@ -26,7 +26,11 @@ pub mod popup;
 pub mod read;
 #[cfg(feature = "scene3d")]
 pub mod scene;
+#[cfg(all(feature = "logic", feature = "scene3d"))]
+pub mod shade;
 #[cfg(feature = "logic")]
 pub mod shell;
+#[cfg(feature = "physics")]
+pub mod slowed;
 #[cfg(feature = "physics")]
 pub mod worlds;

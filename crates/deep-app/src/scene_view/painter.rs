@@ -99,6 +99,72 @@ fn bordered(bgra: &mut [u8], size: [u32; 2], placed: &[deep_canvas_scene3d::view
     }
 }
 
+#[derive(Clone)]
+pub(super) struct Overlay {
+    pub(super) image: Arc<RenderImage>,
+    shown: Vec<(usize, [u32; 4])>,
+}
+
+impl Overlay {
+    pub(super) fn of(bgra: Vec<u8>, [w, h]: [u32; 2]) -> Overlay {
+        let row = w as usize * 4;
+        let strips = inked(&bgra, [w, h]);
+        let area = |[_, _, w, h]: &[u32; 4]| u64::from(*w) * u64::from(*h);
+        let whole = [0, 0, w, h];
+        let mostly_ink = strips.iter().map(area).sum::<u64>() * 2 > area(&whole);
+        let strips = if mostly_ink { Vec::new() } else { strips };
+        let cut = |&[x, y, w, h]: &[u32; 4]| {
+            let rows = bgra.chunks_exact(row).skip(y as usize).take(h as usize);
+            let across = x as usize * 4..(x + w) as usize * 4;
+            ImageFrame::new(
+                w,
+                h,
+                rows.flat_map(|r| &r[across.clone()]).copied().collect(),
+            )
+        };
+        let cuts: Vec<ImageFrame> = strips.iter().map(cut).collect();
+        let shown = match mostly_ink {
+            true => vec![(0, whole)],
+            false => (1..).zip(strips).collect(),
+        };
+        let frames = std::iter::once(ImageFrame::new(w, h, bgra)).chain(cuts);
+        let image = Arc::new(RenderImage::new(frames));
+        Overlay { image, shown }
+    }
+
+    pub(super) fn paint(&self, fitted: Bounds<Pixels>, window: &mut Window) {
+        for (frame, rect) in &self.shown {
+            let at = hosted::bounds(fitted, *rect, window.scale_factor());
+            let image = self.image.clone();
+            let _ = window.paint_image(at, at, Default::default(), image, *frame, false);
+        }
+    }
+}
+
+const ROWS_APART: u32 = 32;
+
+fn inked(bgra: &[u8], [w, h]: [u32; 2]) -> Vec<[u32; 4]> {
+    let mut strips: Vec<[u32; 4]> = Vec::new();
+    for (y, row) in (0..h).zip(bgra.chunks_exact(w as usize * 4)) {
+        let px = row.as_chunks::<4>().0;
+        if px.iter().fold(0, |any, p| any | p[3]) == 0 {
+            continue;
+        }
+        let first = px.iter().position(|p| p[3] > 0).unwrap_or(0) as u32;
+        let last = px.iter().rposition(|p| p[3] > 0).unwrap_or(0) as u32;
+        let [x0, y0] = [first.saturating_sub(1), y.saturating_sub(1)];
+        let [x1, y1] = [(last + 2).min(w), (y + 2).min(h)];
+        match strips.last_mut() {
+            Some(s) if y0 < s[3] + ROWS_APART => *s = [s[0].min(x0), s[1], s[2].max(x1), y1],
+            _ => strips.push([x0, y0, x1, y1]),
+        }
+    }
+    for s in &mut strips {
+        *s = [s[0], s[1], s[2] - s[0], s[3] - s[1]];
+    }
+    strips
+}
+
 fn picture(
     renderer: &mut deep_marks_raster::Renderer,
     sealed: &Sealed,
@@ -144,7 +210,7 @@ fn picture(
 fn draw_pictures(
     renderer: &mut deep_marks_raster::Renderer,
     pictures: &mut std::collections::BTreeMap<String, Arc<Texels>>,
-    held: &Held,
+    look: &Dressed,
     scene: &mut Scene,
     evidence: &std::path::Path,
 ) -> Result<(), Reason> {
@@ -153,7 +219,7 @@ fn draw_pictures(
     pictures.retain(|k, _| keys.contains(&k));
     for p in &scene.pictures {
         if !pictures.contains_key(&p.key) {
-            let drawn = picture(renderer, sealed, &held.look, p, evidence)?;
+            let drawn = picture(renderer, sealed, look, p, evidence)?;
             pictures.insert(p.key.clone(), Arc::new(drawn));
         }
         (scene.texels).insert(p.key.clone(), pictures[&p.key].clone());
@@ -166,6 +232,7 @@ type Shown<'a> = (
     &'a Program,
     &'a State,
     &'a Dressed,
+    Option<&'a (Arc<hand::Look>, u64)>,
     &'a std::collections::BTreeSet<String>,
 );
 
@@ -300,12 +367,12 @@ pub(super) type Over<'a> = (
 fn draw_items(
     page: &mut Page,
     renderer: &mut deep_marks_raster::Renderer,
-    kept: &mut Option<(u64, Arc<RenderImage>)>,
-    (flat, program, state, look, read_assemblies): Shown<'_>,
+    kept: &mut Option<(u64, Overlay)>,
+    (flat, program, state, look, hand, read_assemblies): Shown<'_>,
     (laid, placed): Over<'_>,
     (t, size): (i64, [u32; 2]),
     evidence: &std::path::Path,
-) -> Result<Option<Arc<RenderImage>>, Reason> {
+) -> Result<Option<Overlay>, Reason> {
     if flat.is_none() && laid.is_empty() && placed.is_empty() {
         *kept = None;
         return Ok(None);
@@ -322,12 +389,18 @@ fn draw_items(
         && items
             .values()
             .all(|item| item.pointer("/params/paint/fill/noise").is_none());
+    let boil = hand.and_then(|(look, seed)| {
+        let boil = hand::boil_of(look, *seed)?;
+        Some((boil, boil.drawing(t, false)))
+    });
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
         &shown["assemblies"],
         &shown["controls"],
         size,
+        boil.map(|(_, drawing)| drawing),
+        look.look.digest,
     )
         .hash(&mut hasher);
     for (shift, part) in laid {
@@ -336,11 +409,11 @@ fn draw_items(
     }
     (placed.iter().map(|p| (p.rect, p.border))).for_each(|p| p.hash(&mut hasher));
     let key = hasher.finish();
-    if let Some((_, image)) = kept.as_ref().filter(|(k, _)| *k == key) {
-        return Ok(Some(image.clone()));
+    if let Some((_, overlay)) = kept.as_ref().filter(|(k, _)| *k == key) {
+        return Ok(Some(overlay.clone()));
     }
     let mut prepare = |map: &Map<String, Value>| {
-        renderer
+        let mut drawn = renderer
             .prepare_typed(
                 map,
                 t,
@@ -349,7 +422,19 @@ fn draw_items(
                 &Record::default(),
                 evidence,
             )
-            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))
+            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))?;
+        if let Some((look, seed)) = hand {
+            hand::Pen {
+                look,
+                items: deep_canvas_marks::scene::object_or_empty(map.get("items")),
+                seed: *seed,
+                boil,
+                zoom: 1.0,
+                dressed: false,
+            }
+            .draw(&mut drawn.frame);
+        }
+        Ok::<_, Reason>(drawn)
     };
     let drawn = flat.as_ref().map(&mut prepare).transpose()?;
     let visible = laid
@@ -358,7 +443,7 @@ fn draw_items(
     let parts = visible.map(|(shift, part)| Ok((shift, prepare(part)?)));
     let parts = parts.collect::<Result<Vec<_>, Reason>>()?;
     let px = size.map(|side| u16::try_from(side).unwrap_or(u16::MAX));
-    let previous = kept.as_ref().and_then(|(_, image)| image.as_bytes(0));
+    let previous = kept.as_ref().and_then(|(_, over)| over.image.as_bytes(0));
     let mut bgra = match drawn {
         Some(drawn) => page.paint(renderer, drawn, px, previous, plain),
         None => vec![0; (size[0] as usize) * (size[1] as usize) * 4],
@@ -373,11 +458,9 @@ fn draw_items(
         over(&mut bgra, &top);
     }
     bordered(&mut bgra, size, placed);
-    let picture = image::RgbaImage::from_raw(size[0], size[1], bgra)
-        .ok_or("out_of_range: the 2D items' picture")?;
-    let image = Arc::new(RenderImage::new([image::shell::frame(picture)]));
-    *kept = Some((key, image.clone()));
-    Ok(Some(image))
+    let overlay = Overlay::of(bgra, size);
+    *kept = Some((key, overlay.clone()));
+    Ok(Some(overlay))
 }
 
 #[derive(Default)]
@@ -386,7 +469,7 @@ pub(super) struct Painter {
     renderer: deep_marks_raster::Renderer,
     drawer: deep_marks_raster::Renderer,
     pictures: std::collections::BTreeMap<String, Arc<Texels>>,
-    items: Option<(u64, Arc<RenderImage>)>,
+    items: Option<(u64, Overlay)>,
 }
 
 impl Painter {
@@ -398,7 +481,7 @@ impl Painter {
         at: (i64, [u32; 2]),
         placed: &[deep_canvas_scene3d::views::Placed],
         evidence: &std::path::Path,
-    ) -> Result<Option<Arc<RenderImage>>, Reason> {
+    ) -> Result<Option<Overlay>, Reason> {
         let Painter {
             page,
             renderer,
@@ -406,26 +489,27 @@ impl Painter {
             pictures,
             items,
         } = self;
-        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
+        let look = held.drawn_in(&held.look, OVERLAYS_IN_CLEAN);
         let look = &*look;
         let Held {
             program,
             items: flat,
+            hand,
             read_assemblies,
             parts,
             ..
         } = held;
-        let shown = (flat, program, state, look, read_assemblies);
+        let shown = (flat, program, state, look, hand.as_ref(), read_assemblies);
         let laid = laid(parts, scene);
         let over = (laid.as_slice(), placed);
         if flat.is_none() || scene.pictures.is_empty() {
-            draw_pictures(drawer, pictures, held, scene, evidence)?;
+            draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence)?;
             return draw_items(page, renderer, items, shown, over, at, evidence);
         }
         std::thread::scope(|threads| {
             let drawn =
                 threads.spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
-            let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
+            let pictured = draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence);
             let drawn = drawn
                 .join()
                 .unwrap_or_else(|_| Err("the 2D items' drawing stopped".into()));
@@ -443,15 +527,16 @@ impl Painter {
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
         let mut state = held.program.state();
         held.program.evaluate(t, Validity::Full, &mut state);
-        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
+        let look = held.drawn_in(&held.look, OVERLAYS_IN_CLEAN);
         let shown = (
             &held.items,
             &held.program,
             &state,
             &*look,
+            held.hand.as_ref(),
             &held.read_assemblies,
         );
-        draw_items(
+        let drawn = draw_items(
             &mut self.page,
             &mut self.renderer,
             &mut self.items,
@@ -459,6 +544,7 @@ impl Painter {
             (&[], &[]),
             (t, size),
             evidence,
-        )
+        );
+        Ok(drawn?.map(|over| over.image))
     }
 }

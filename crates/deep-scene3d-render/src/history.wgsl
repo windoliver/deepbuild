@@ -185,7 +185,7 @@ fn resolve_fs(@builtin(position) frag: vec4<f32>) -> Resolved {
     let sweeps = select(2, 1, own_size);
     for (var sweep = 0; sweep < sweeps; sweep++) {
     for (var e = 0; e < n; e++) {
-        if reactive && e != n - 1 {
+        if (reactive || r.entries[e].info.w > 0.5) && e != n - 1 {
             continue;
         }
         let entry = r.entries[e];

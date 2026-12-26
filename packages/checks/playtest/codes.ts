@@ -21,7 +21,7 @@ export const CODES = {
     fix: 'Fix the item\'s step at the step named, with the entries that step read.',
   },
   'playtest.over_budget': {
-    meaning: 'A step\'s logic fuel, the piece\'s own, passed the step ceiling for its budget class.',
+    meaning: 'A step\'s logic fuel, the piece\'s own, passed the step ceiling for its budget class, or the jumper played more throwaway copies for a link than its budget.',
     fix: 'Do less work a step, or spread it over steps, so the busiest step stays within its ceiling.',
   },
   'playtest.replay': {
@@ -67,6 +67,18 @@ export const CODES = {
   'playtest.soak': {
     meaning: 'In a soak\'s long run, a window\'s logic memory, save size or p99 step time passed the brief\'s limit.',
     fix: 'Open the window named: free what the piece keeps growing, or keep a step\'s work and a save within the limits.',
+  },
+  'race.on_course': {
+    meaning: 'In a run of a piece that races, a car\'s chassis centre was further from the declared line than half the course\'s width less half the car\'s.',
+    fix: 'Open the run at the step named and slow the car for the bend, narrow its lane or widen the course there.',
+  },
+  'race.ram': {
+    meaning: 'In a run of a piece that races, a car hit one ahead of it that was moving under 1 m/s.',
+    fix: 'Open the run at the step named: have the car pass or wait behind the one ahead, and give it the room its brakes need.',
+  },
+  'race.field': {
+    meaning: 'The interval of the share of a bot\'s runs whose field came home with its spread, the seconds from the first car home to the last, inside the brief\'s band lies wholly outside the share it asks for.',
+    fix: 'Read the spreads the failure lists: spread the cars\' skills to widen the field, or bring them together to narrow it.',
   },
   'rules.listed_refused': {
     meaning: 'A row the piece listed, put as its entry from a state a run reached, wasn\'t taken: accepted didn\'t rise, refused did, or nothing else changed.',
@@ -126,8 +138,8 @@ export const CODES = {
     fix: 'Keep the marks in the shell\'s profile record, read it at launch, and empty it on start fresh.',
   },
   'shell.replay': {
-    meaning: 'A level\'s track, replayed with no shell, couldn\'t be played, or differed from the run in a value it reads at a step or in its final full-state hash.',
-    fix: 'Give a level its settings only as entries on its own track, so the level replays alone as it played under the shell.',
+    meaning: 'A level\'s track, replayed with no shell, couldn\'t be played, or differed from the run in a value it reads at a step or in its final full-state hash; or, in the replay journey, a level stepped while its replay showed, a press that skips a replay didn\'t end it, or the level\'s track or a step\'s full-state hash differed from a run with no replays.',
+    fix: 'Give a level its settings only as entries on its own track, so the level replays alone as it played under the shell, and draw a replay from the level\'s bake while the level holds.',
   },
   'shell.unlock': {
     meaning: 'A level of a game shell was open before its turn: at the start beyond level 1, or past the next one when a level was completed.',

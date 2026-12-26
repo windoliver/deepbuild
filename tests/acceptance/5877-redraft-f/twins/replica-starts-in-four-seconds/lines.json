@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/drive.ts": [
+    {
+      "find": [
+        "        return await replica.call({ ...play, call: 'play' });"
+      ],
+      "wrong": [
+        "        await new Promise((wake) => setTimeout(wake, 4000));",
+        "        return await replica.call({ ...play, call: 'play' });"
+      ]
+    }
+  ]
+}

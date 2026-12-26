@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show with cargo into the checkout's target folder", "timed": [], "slow": ["ac17-print.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; first-page.test.ts builds the release deep-show with cargo and plays a board of 120 logic items under the GPU lease for deep_query's frame_cost read, one run a page", "slow": ["first-page.test.ts"] }

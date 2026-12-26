@@ -11,9 +11,9 @@ use crate::registry::Registrar;
 /// The registry a deform's entry fills.
 pub const REGISTRY: &str = "modifier@1";
 
-/// Each deform and kind the design gives a module to fill, with that module: in a build without
+/// Each kind the design gives a module to draw as marks, with that module: in a build without
 /// it, one is refused `module_missing`, naming it.
-pub const FILLED: [(&str, &str); 2] = [("mod.axes@1", "data"), ("axes3d@1", "data")];
+pub const FILLED: [(&str, &str); 1] = [("axes3d@1", "data")];
 
 /// The module that fills `kind`, where the design names one.
 pub fn module_of(kind: &str) -> Option<&'static str> {
@@ -31,10 +31,9 @@ pub struct Request<'a, 'd> {
     pub planted: Option<&'a str>,
 }
 
-/// One mark a kind draws as, in the item's own space: a core mark kind (`mark.line@1`,
-/// `mark.text@1`) with its params, placed at `at`, its ID `<item>#<sub>`, drawn at `opacity`.
-/// A `mark.image@1` pictures the 2D item its `item` names, one boxed by its `size`, on one quad
-/// of the mark's `size` (#2450).
+/// One mark a kind draws as, in the item's own space: a mark kind scene3d draws, with its
+/// params, placed at `at`, its ID `<item>#<sub>`, drawn at `opacity`. An image mark pictures the
+/// 2D item its `item` names, one boxed by its `size`, on one quad of the mark's `size` (#2450).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     pub sub: String,

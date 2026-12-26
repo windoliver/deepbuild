@@ -1,0 +1,20 @@
+Not run at the base a98f272d5d.
+
+The suite needs deep-gpu, deep-show and #544's assembler. The deep-gpu build went through scripts/lease and waited its full 60 minutes for a build grant without getting one; the deep-show build then queued and was stopped by its PID once the hour for testing was spent, and the assembler's build never started. No grant means not run, so the suite was never started, under the throttle or bare.
+
+What scripts/lease printed:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+gpu exit 3
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-show --bin deep-show` runs under the throttle's grant with no lease
+(stopped by its PID)
+
+What did run, without the binaries:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- node scripts/public-text.mjs: no studied name on the added lines. node scripts/repo-rules.mjs: secrets PASS.
+- The fixture, read by a scratch probe that imports rig.ts: the forward and left clips in one phase at (1, 1), half each, plant both feet with no horizontal drift (largest 8.9e-16 m over 480 frames at 60 fps) and travel 0.579° off the diagonal; the same two on their own phases (rate 1, spans 1 s and 0.98 s) drift a foot under 3 cm by up to 0.34 m (foot_l, from frame 121) and 0.39 m (foot_r, from frame 151); each clip's foot_r sampled from the glb (f32) matches the profile it was built from within 2.7e-7 m.
+
+Expected at the base once grants come: every test fails because the base knows no `recipe` on a placement, no `phase` read from a logic array and no blend2 expansion, so view3d and deep_show refuse the documents (or draw no blend) before an influence, a foot or an expansion is read, the animation.contacts verdict does not pass, and eval raises no column.out_of_range for the blend; the planted runs fail because deep-gpu and deep-show know no planted program of these names.

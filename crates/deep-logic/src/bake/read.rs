@@ -93,6 +93,40 @@ pub fn written_at(rec: &Record, piece: &Piece, k: i64) -> Vec<(String, Baked)> {
     out
 }
 
+pub fn shown<'a>(
+    piece: &Piece,
+    lives: impl Iterator<Item = (i64, &'a [u8], &'a [u8])>,
+    t: i64,
+) -> Vec<(String, Baked)> {
+    let mut out = Vec::new();
+    for (item, (last, prev, arrays)) in piece.items.iter().zip(lives) {
+        let k = t.div_euclid(item.step.max(1));
+        let late = t - last * item.step < item.step && !prev.is_empty() && last > 0;
+        for w in &item.writes {
+            let Some(e) = item.write(&w.name) else {
+                continue;
+            };
+            let from = if w.linear && late { prev } else { arrays };
+            let bytes = from[e.offset as usize..(e.offset + e.size) as usize].to_vec();
+            let row = BakedStep {
+                step: k,
+                changed: vec![[0, u64::from(w.count)]],
+                cut: Vec::new(),
+                runs: vec![(0, bytes)],
+            };
+            let baked = Baked {
+                elem: elem(w.ty),
+                count: w.count as usize,
+                every: item.step,
+                linear: false,
+                steps: vec![row],
+            };
+            out.push((format!("{}.{}", item.id, w.name), baked));
+        }
+    }
+    out
+}
+
 fn previews<'a>(item: &Item) -> impl Iterator<Item = Written<'a>> + '_ {
     (item.preview.iter().flat_map(|p| &p.writes)).map(|w| Written {
         form: format!("{}.preview.{}", item.id, w.name),

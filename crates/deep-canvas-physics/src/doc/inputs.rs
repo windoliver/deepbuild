@@ -13,7 +13,7 @@ use super::{data, join, Body, BodyKind, Force, Reader, Refusal};
 /// `move {velocity}`, `jump {height}`, `launch {vertical}`, `place {pose}` and `crouch {on}`;
 /// #251 a vehicle body's, `place` too; #2371 `set`, `activate` and `blast`, and a poke's
 /// `address`, `radius` and `falloff`; #5987 `thrust`.
-const KINDS: [(&str, &[(&str, Field)]); 16] = [
+const KINDS: [(&str, &[(&str, Field)]); 24] = [
     (
         "grab",
         &[
@@ -38,7 +38,7 @@ const KINDS: [(&str, &[(&str, Field)]); 16] = [
         "move",
         &[
             ("to", Field::Vec3([0.0; 3])),
-            ("velocity", Field::Vec3([0.0; 3])),
+            ("velocity", Field::Fired([0.0; 3])),
             ("ray", Field::Ray),
         ],
     ),
@@ -82,6 +82,9 @@ const KINDS: [(&str, &[(&str, Field)]); 16] = [
     ),
     ("steer", &[("angle", Field::Num(0.0, f64::MIN))]),
     ("brake", &[("force", Field::Num(0.0, 0.0))]),
+    ("handbrake", &[("force", Field::Num(0.0, 0.0))]),
+    ("throttle", &[("share", Field::Num(0.0, 0.0))]),
+    ("shift", &[("to", Field::Num(0.0, -1.0))]),
     (
         "thrust",
         &[
@@ -90,10 +93,25 @@ const KINDS: [(&str, &[(&str, Field)]); 16] = [
             ("torque", Field::Fired([0.0; 3])),
         ],
     ),
+    ("lift", &[("accel", Field::Num(0.0, 0.0))]),
+    ("start", &[]),
+    ("board", &[("body", Field::Body)]),
+    ("leave", &[]),
+    ("repair", &[]),
 ];
 
+pub const CHARACTER_INPUTS: [&str; 2] = ["board", "leave"];
+
 /// #251: the kinds only a vehicle body takes; a character body takes `place` too (#182).
-pub const VEHICLE_INPUTS: [&str; 4] = ["drive", "steer", "brake", "place"];
+pub const VEHICLE_INPUTS: [&str; 7] = [
+    "drive",
+    "steer",
+    "brake",
+    "place",
+    "handbrake",
+    "throttle",
+    "shift",
+];
 
 #[derive(Clone, Copy)]
 enum Field {
@@ -109,13 +127,12 @@ enum Field {
     From,
     /// #182, #251: where a place puts its body, a pose `{pos, rot}`.
     Pose,
-    /// #2371: what a set sets, the word `strength`: a force's, the one field the design marks
-    /// settable.
     Path,
     /// #2371: where a poke lands in place of its point, a body's anchor written `ID#anchor`.
     Address,
     Ray,
     Line,
+    Body,
 }
 
 /// Where a derived input comes from (Input track entries: `on`).
@@ -196,6 +213,16 @@ pub fn addressed(
             }));
         }
     }
+    if let Some(body) = data.get("body").and_then(Value::as_str) {
+        if !bodies.contains_key(body) {
+            return Err(Box::new(Refusal {
+                code: "ref_unresolved",
+                path: join(path, "body"),
+                actual: json!(body),
+                what: format!("{body} names no body of this world"),
+            }));
+        }
+    }
     Ok(())
 }
 
@@ -217,7 +244,13 @@ fn bad(path: String, actual: &Value, what: String) -> Box<Refusal> {
 /// `v` as field `key` of `kind`, or its refusal.
 /// #194: the number fields of an input kind, in the kind's order: what a logic item that fires an
 /// input of this kind writes in its slot, after the count.
-pub fn number_fields(kind: &str) -> Vec<String> {
+pub fn number_fields(input: &Value) -> Vec<String> {
+    let kind = input.get("kind").and_then(Value::as_str);
+    let kind = kind.unwrap_or_default();
+    let moves_as_given = kind == "move"
+        && ["velocity", "to", "ray"]
+            .iter()
+            .any(|f| input.get(f).is_some());
     KINDS
         .iter()
         .find(|(n, _)| *n == kind)
@@ -225,6 +258,7 @@ pub fn number_fields(kind: &str) -> Vec<String> {
         .iter()
         .flat_map(|(n, f)| match f {
             Field::Num(..) => vec![n.to_string()],
+            Field::Fired(_) if moves_as_given => Vec::new(),
             Field::Fired(_) => (0..3).map(|i| format!("{n}.{i}")).collect(),
             _ => Vec::new(),
         })
@@ -266,10 +300,11 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
             _ => false,
         },
         Field::Pose => pose(v),
-        Field::Path => v == "strength",
+        Field::Path => v == "strength" || v == "deflect",
         Field::Address => v.as_str().and_then(anchor_of).is_some(),
         Field::Ray => v.get("origin").is_some_and(three) && v.get("dir").is_some_and(three),
         Field::Line => v.as_f64().is_some_and(|x| x > 0.0 && x.is_finite()),
+        Field::Body => v.as_str().is_some_and(|b| !b.is_empty()),
     };
     if ok {
         Ok(v.clone())
@@ -283,10 +318,11 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
                 "a position [x, y, z], a pose {pos, rot}, pose or a body's anchor ID#anchor".into()
             }
             Field::Pose => "a pose {pos, rot}".into(),
-            Field::Path => "strength, the field of a force a set sets".into(),
+            Field::Path => "strength or a wing's deflect, the fields of a force a set sets".into(),
             Field::Address => "a body's anchor, written ID#anchor".into(),
             Field::Ray => "a ray {origin, dir}, three numbers each".into(),
             Field::Line => "a number above 0".into(),
+            Field::Body => "a body's ID".into(),
         };
         Err(bad(path.into(), v, format!("{path} must be {want}")))
     }
@@ -333,7 +369,7 @@ fn own(kind: &str) -> Map<String, Value> {
         // A poke's fields have no default: it takes the point or address, the impulse or push
         // and the radius it is written with.
         .filter(|_| kind != "poke")
-        .filter(|(_, f)| !matches!(f, Field::Line))
+        .filter(|(_, f)| !matches!(f, Field::Line | Field::Body))
         // #182: a launch's vertical, a jump's height and a place's pose have no default (a jump
         // without a height takes its body's own), nor a move's velocity beside a grab's `to`.
         .filter(|(n, _)| {
@@ -349,9 +385,12 @@ fn own(kind: &str) -> Map<String, Value> {
                 Field::Bool(b) => json!(b),
                 Field::Plane => json!("view"),
                 Field::Path => json!("strength"),
-                Field::From | Field::Pose | Field::Address | Field::Ray | Field::Line => {
-                    Value::Null
-                }
+                Field::From
+                | Field::Pose
+                | Field::Address
+                | Field::Ray
+                | Field::Line
+                | Field::Body => Value::Null,
             };
             ((*n).to_string(), v)
         })
@@ -498,10 +537,12 @@ impl Reader {
                 .enumerate()
             {
                 if kind == "set" {
+                    let field = defaults.get("path").and_then(Value::as_str);
+                    let field = field.unwrap_or_default();
                     let named = |n: &&str| {
                         forces
                             .get(*n)
-                            .is_some_and(|f| f.set_by.as_ref() == Some(id))
+                            .is_some_and(|f| f.set_from(field) == Some(id))
                     };
                     match t.as_str().filter(named) {
                         Some(n) => targets.push(n.to_string()),
@@ -509,7 +550,20 @@ impl Reader {
                             "ref_unresolved",
                             format!("{p}/targets/{i}"),
                             t,
-                            format!("{t} names no force of this world whose strength is {id}"),
+                            format!("{t} names no force of this world whose {field} is {id}"),
+                        ),
+                    }
+                    continue;
+                }
+                if kind == "start" {
+                    let ragdoll = |n: &&str| bodies.keys().any(|b| b.starts_with(&format!("{n}#")));
+                    match t.as_str().filter(ragdoll) {
+                        Some(n) => targets.push(n.to_string()),
+                        None => self.refuse(
+                            "ref_unresolved",
+                            format!("{p}/targets/{i}"),
+                            t,
+                            format!("{t} names no ragdoll of this world"),
                         ),
                     }
                     continue;
@@ -526,6 +580,35 @@ impl Reader {
                             ),
                             _ => format!("{kind} moves a vehicle body, and {n} isn't one"),
                         };
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n)
+                        if CHARACTER_INPUTS.contains(&kind) && bodies[n].character.is_none() =>
+                    {
+                        let what = format!("{kind} moves a character body, and {n} isn't one");
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n) if kind == "lift" && !bodies[n].flies() => {
+                        let what = format!("{id} is a lift, which holds up a character body with fly, and {n} has no fly");
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n)
+                        if matches!(kind, "drive" | "throttle" | "shift")
+                            && bodies[n]
+                                .vehicle
+                                .as_ref()
+                                .is_some_and(|v| (kind == "drive") == v.engine.is_some()) =>
+                    {
+                        let what = match kind {
+                            "drive" => format!(
+                                "{n} has an engine, so throttle and shift drive it, not drive"
+                            ),
+                            _ => format!("{kind} turns a vehicle body's engine, and {n} has none"),
+                        };
+                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
+                    }
+                    Some(n) if kind == "repair" && bodies[n].dents.is_none() => {
+                        let what = format!("{id} repairs a body's dents, and {n} has none to take");
                         self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
                     }
                     Some(n)
@@ -578,6 +661,7 @@ impl Reader {
             );
         }
         self.set_strengths(forces, &out);
+        self.knocks(bodies, &out);
         out
     }
 
@@ -589,21 +673,25 @@ impl Reader {
         inputs: &BTreeMap<String, Input>,
     ) {
         for (id, f) in forces.iter_mut() {
-            let Some(name) = &f.set_by else { continue };
-            let by = inputs
-                .get(name)
-                .filter(|i| i.kind == "set" && i.targets.contains(id));
-            match by.and_then(|i| i.defaults.get("value")?.as_f64()) {
-                Some(value) => f.strength = value,
-                None => {
+            for field in ["strength", "deflect"] {
+                let Some(name) = f.set_from(field).cloned() else {
+                    continue;
+                };
+                let by = inputs
+                    .get(&name)
+                    .filter(|i| i.kind == "set" && i.targets.contains(id));
+                let Some(value) = by.and_then(|i| i.defaults.get("value")?.as_f64()) else {
                     let what = format!("{name} is not a set input of this world that targets {id}");
-                    self.refuse(
-                        "ref_unresolved",
-                        format!("forces/{id}/strength"),
-                        &json!(name),
-                        what,
-                    );
+                    let at = format!("forces/{id}/{field}");
+                    self.refuse("ref_unresolved", at, &json!(name), what);
+                    continue;
+                };
+                if let Some(most) = f.past_deflect_max(field, value) {
+                    let at = format!("inputs/{name}/value");
+                    let what = format!("{at} is {value}°, and wing {id} deflects at most its deflect_max, {most}° either way");
+                    self.refuse("out_of_range", at, &json!(value), what);
                 }
+                f.set(field, value);
             }
         }
     }

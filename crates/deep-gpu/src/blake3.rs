@@ -6,7 +6,7 @@ use crate::degradations::Pipelined as _;
 use crate::frame_checks::{read_back, Lost};
 
 const SOURCE: &str = include_str!("blake3.wgsl");
-/// Invocations a workgroup covers.
+/// Chunks a workgroup hashes, and nodes one joins.
 const GROUP: u32 = 64;
 /// Message words (pixels) in a 1,024-byte chunk.
 const CHUNK_WORDS: u32 = 256;
@@ -36,7 +36,7 @@ pub struct Frames {
     device: crate::counted::Wgpu,
     queue: crate::counted::Queue,
     input: wgpu::Buffer,
-    /// The chunk pass, then a parent pass per tree level.
+    /// The chunk dispatch, then a parent dispatch per six tree levels.
     passes: Vec<Pass>,
     /// The node buffer the last pass writes: its first 8 words are the digest.
     root: wgpu::Buffer,
@@ -96,8 +96,8 @@ impl Blake3 {
             u64::from(words) * 4,
             storage | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
         );
-        // A level's nodes, 8 words each: the chunks' in the first, then each level in the other.
-        let nodes = [chunks, chunks.div_ceil(2)].map(|n| {
+        // A level's nodes, 8 words each: the chunks' in the first, then each dispatch in the other.
+        let nodes = [chunks, chunks.div_ceil(GROUP)].map(|n| {
             buffer(
                 "blake3 nodes",
                 u64::from(n) * 32,
@@ -108,7 +108,7 @@ impl Blake3 {
                     count: u32,
                     src: &wgpu::Buffer,
                     dst: &wgpu::Buffer,
-                    invocations: u32| {
+                    covered: u32| {
             let count = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("blake3 count"),
                 contents: &count.to_le_bytes(),
@@ -126,14 +126,14 @@ impl Blake3 {
                     layout: &pipeline.get_bind_group_layout(0),
                     entries: &entries,
                 }),
-                groups: invocations.div_ceil(GROUP),
+                groups: covered.div_ceil(GROUP),
             }
         };
         let mut passes = vec![pass(&self.chunk, words, &input, &nodes[0], chunks)];
         let (mut count, mut at) = (chunks, 0);
         while count > 1 {
-            let above = count.div_ceil(2);
-            passes.push(pass(&self.parent, count, &nodes[at], &nodes[1 - at], above));
+            let above = count.div_ceil(GROUP);
+            passes.push(pass(&self.parent, count, &nodes[at], &nodes[1 - at], count));
             (count, at) = (above, 1 - at);
         }
         let back = wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ;
@@ -199,12 +199,13 @@ impl Frames {
     /// The frame in the input buffer, hashed after what `encoder` holds; the digest of the frame
     /// before it.
     fn hashed(&mut self, mut encoder: wgpu::CommandEncoder) -> Result<Option<[u8; 32]>, Lost> {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
         for p in &self.passes {
-            let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.uses(&p.pipeline);
             pass.set_bind_group(0, &p.group, &[]);
             pass.dispatch_workgroups(p.groups, 1, 1);
         }
+        drop(pass);
         let back = &self.ring[self.slot];
         encoder.copy_buffer_to_buffer(&self.root, 0, back, 0, 32);
         let sent = self.queue.submit(
@@ -316,6 +317,28 @@ mod tests {
             let input = noise(size[0], size[0] * size[1] * 4);
             assert_eq!(gpu(&dev, &hash, size, &input), cpu(&input), "{size:?}");
         }
+    }
+
+    #[test]
+    fn frames_around_a_workgroups_nodes_match_the_cpu() {
+        let opened = open_gpu_or_blocked();
+        let dev = opened.device();
+        let hash = Blake3::new(&dev.device, Planted::default());
+        for chunks in [63, 64, 65, 127, 128, 129, 4095, 4096, 4097, 8193] {
+            let input = noise(chunks, chunks * CHUNK_WORDS * 4);
+            let digest = gpu(&dev, &hash, [CHUNK_WORDS, chunks], &input);
+            assert_eq!(digest, cpu(&input), "{chunks} chunks");
+        }
+    }
+
+    #[test]
+    fn a_4k_frame_hashes_in_four_dispatches() {
+        let opened = open_gpu_or_blocked();
+        let dev = opened.device();
+        let hash = Blake3::new(&dev.device, Planted::default());
+        let before = dev.device.counts().read();
+        let _frames = hash.frames(&dev.device, &dev.queue, [3840, 2160]);
+        assert_eq!(dev.device.counts().read().since(before).bind_groups, 4);
     }
 
     #[test]

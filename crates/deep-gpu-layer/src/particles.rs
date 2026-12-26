@@ -12,6 +12,7 @@ use deep_canvas_effects::particles::pack;
 use deep_canvas_effects::particles::{
     self as closed, bounds, rule, spec::Refusal, Planted as Plants,
 };
+use deep_canvas_physics::doc::World;
 use deep_canvas_scene3d::label::Labels;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate, Other, Scene};
@@ -67,6 +68,22 @@ pub(crate) fn evaluate_sourced(
         shared::normals_by_scale(&mut scene, doc);
     }
     Ok(scene)
+}
+
+pub(crate) fn evaluate_with_meshes(
+    doc: &Value,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: deep_canvas_scene3d::scene::Assets<'_>,
+    outlines: deep_canvas_scene3d::scene::Outlines<'_>,
+    planted: Option<Planted>,
+) -> Result<Scene, Value> {
+    let scene = evaluate_sourced(doc, t, look, labels, assets, outlines)?;
+    match meshes(doc, &scene, t as f64 / FLICKS, planted)? {
+        Some(fed) => evaluate_sourced(&fed, t, look, labels, assets, outlines),
+        None => Ok(scene),
+    }
 }
 
 pub(crate) fn clock_ms() -> f64 {
@@ -504,6 +521,10 @@ pub(crate) fn frame(
     Ok((!view.asked.is_empty()).then_some(Value::Object(view.report)))
 }
 
+pub(crate) fn play(settings: &Settings) -> bool {
+    !(settings.sparks.is_empty() && settings.emits.is_empty() && settings.hazes.is_empty())
+}
+
 /// #508: each film effect's footprint this frame, its haze in `settings`
 /// (deep_effects_render::particles::effects).
 pub(crate) fn effects(
@@ -518,7 +539,7 @@ pub(crate) fn effects(
 }
 
 /// #450: the document with its mesh particles as instancers (deep_effects_render::particles::meshes).
-pub(crate) fn meshes(
+fn meshes(
     doc: &Value,
     scene: &Scene,
     t: f64,
@@ -539,6 +560,7 @@ pub(crate) fn refuse(
     call: &Value,
     doc: &mut Value,
     assets: &BTreeMap<String, std::path::PathBuf>,
+    worlds: &BTreeMap<String, World>,
 ) -> Result<(Value, BTreeMap<String, Image>), Value> {
     let hz = call["fps"]
         .as_u64()
@@ -553,7 +575,7 @@ pub(crate) fn refuse(
     if !errors.is_empty() {
         return Err(json!({"code": "refused", "issues": issues_json(&errors)}));
     }
-    let operators = stepped::operators(doc, app.planted)?;
+    let operators = stepped::operators(doc, app.planted, worlds)?;
     let images = crate::effects::operator_images(&operators, assets)?;
     stepped::bake(app, call, doc, &operators, &images)?;
     stepped::publish(app, doc, &operators, &images);

@@ -223,6 +223,13 @@ fn outside(scene: &Scene, bx: [[f64; 3]; 2], reach: f64, pad: f64) -> bool {
         || all(&|c| -c[1] > ky * c[2])
 }
 
+fn slowed(doc: &Value, item: &str, t: f64) -> Option<f64> {
+    let flicks = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
+    let at = (t * flicks).round() as i64;
+    let own = deep_canvas_motion::remap::item_time(doc, item, at);
+    (own != at).then_some(own as f64 / flicks)
+}
+
 /// Readies a frame's particles at `t`: every closed-form item in `settings` gets its frame's
 /// words (the rest keep the shipped graph), and an item whose closed-form bounds, grown by its
 /// sprites' size, lie outside the view is culled: neither dispatched nor drawn, unless `host`
@@ -244,6 +251,8 @@ pub fn frame(
             continue;
         };
         let extended = closed::extended(&o.params);
+        sp.local = slowed(doc, &sp.item, t);
+        let t = sp.local.unwrap_or(t);
         // A closed-form item's bake refuses the frame; a shipped-graph item it can't read is
         // drawn without culling, as before.
         let held = match baked(doc, scene, &sp.item, sp.seed, plants, &mut Vec::new()) {
@@ -380,7 +389,8 @@ pub fn effects(
     let cam = &scene.camera;
     let doc_seed = deep_canvas::document::seed(doc);
     let mut out = Map::new();
-    for o in scene.others.iter().filter(|o| o.kind == "effect@1") {
+    let effects = scene.others.iter().filter(|o| o.kind == "effect@1");
+    for o in effects.filter(|o| cam.draws(&o.id)) {
         let Some(kind) = o.params["kind"]
             .as_str()
             .filter(|k| effect::KINDS.contains(k))
@@ -487,6 +497,7 @@ pub fn meshes(
         let Some(m) = drawn(id, &item["params"], plants)?.mesh else {
             continue;
         };
+        let t = slowed(doc, id, t).unwrap_or(t);
         let held = baked(
             doc,
             scene,

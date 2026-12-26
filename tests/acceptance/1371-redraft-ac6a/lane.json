@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac6-spikes.test.ts builds deep-show with cargo through scripts/lease (tests/acceptance/1371/helpers.ts) into CARGO_TARGET_DIR or this checkout's target/ and runs it", "slow": ["ac6-spikes.test.ts"] }

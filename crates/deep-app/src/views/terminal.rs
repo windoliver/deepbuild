@@ -15,6 +15,24 @@ fn appearance(dark: bool) -> &'static str {
     }
 }
 
+fn no_terminal(session: &str) -> String {
+    let folder = crate::record::with_history(|events| {
+        events
+            .iter()
+            .rev()
+            .filter(|event| event["session"] == session && event["kind"] == "session.start")
+            .find_map(|start| {
+                start["data"]["worktree"]
+                    .as_str()
+                    .map(crate::agents::home_path)
+            })
+    });
+    folder.map_or_else(
+        || copy::text("views.no_terminal").to_owned(),
+        |folder| copy::fill("views.no_terminal_in", &[&folder]),
+    )
+}
+
 impl Shipped {
     fn open_terminal(&mut self, session: String, dark: bool, cx: &mut Context<Self>) {
         let call = |call| crate::record::call("canvas.user", json!({ "call": call }));
@@ -24,7 +42,7 @@ impl Shipped {
             .as_ref()
             .and_then(|tab| tab["drawn"][0]["text"].as_str())
             .filter(|_| page.is_some())
-            .map_or(copy::text("views.no_terminal").to_owned(), str::to_owned);
+            .map_or_else(|| no_terminal(&session), str::to_owned);
         let focus = cx.focus_handle();
         TERMINAL_KEYS.with(|keys| *keys.borrow_mut() = Some(focus.clone()));
         self.terminal = Some(TerminalTab {

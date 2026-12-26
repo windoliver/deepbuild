@@ -5,7 +5,8 @@ use serde_json::{json, Map, Value};
 
 use super::{kind_text, member, strings_in, Issue, FRAME_CPU_MS, ID_MAPS};
 use crate::kinds::parse_kind;
-use crate::registry::Sealed;
+use crate::registry::operators::AppliesIn;
+use crate::registry::{Cost, Sealed};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Terms {
@@ -45,9 +46,8 @@ pub(super) fn costly(doc: &Value, sealed: &Sealed) -> bool {
         .and_then(Value::as_object)
         .is_some_and(|items| {
             sealed.ops.iter().filter(|o| o.op.cost.is_some()).any(|o| {
-                items
-                    .iter()
-                    .any(|(id, item)| o.op.applies.is_none_or(|a| a(doc, id, item)))
+                let applies = o.op.applies_in(doc);
+                items.iter().any(|(id, item)| applies(id, item))
             })
         })
 }
@@ -84,7 +84,18 @@ pub(super) fn frame_warning(issue: &Issue) -> bool {
     issue.code == "over_budget" && issue.path == "items"
 }
 
-fn terms_of(doc: &Value, id: &str, item: &Value, sealed: &Sealed) -> Terms {
+type Costed<'a> = (usize, Cost, AppliesIn<'a>);
+
+fn costed<'a>(doc: &'a Value, sealed: &Sealed) -> Vec<Costed<'a>> {
+    sealed
+        .ops
+        .iter()
+        .enumerate()
+        .filter_map(|(k, o)| Some((k, o.op.cost?, o.op.applies_in(doc))))
+        .collect()
+}
+
+fn terms_of(id: &str, item: &Value, sealed: &Sealed, costed: &[Costed<'_>]) -> Terms {
     let mut terms = Terms::default();
     if let Some((full, _)) = kind_text(item).and_then(parse_kind) {
         terms.kind = sealed
@@ -94,14 +105,11 @@ fn terms_of(doc: &Value, id: &str, item: &Value, sealed: &Sealed) -> Terms {
             .filter(|ms| *ms > 0.0)
             .collect();
     }
-    for (k, o) in sealed.ops.iter().enumerate() {
-        let Some(c) = o.op.cost else {
-            continue;
-        };
-        if o.op.applies.is_none_or(|a| a(doc, id, item)) {
+    for (k, c, applies) in costed {
+        if applies(id, item) {
             let ms = c(item);
             if ms > 0.0 {
-                terms.ops.push((k, ms));
+                terms.ops.push((*k, ms));
             }
         }
     }
@@ -118,12 +126,13 @@ pub(super) fn frame_cost(
     if !sealed.has_costs() && !sealed.ops.iter().any(|o| o.op.cost.is_some()) {
         return None;
     }
+    let costed = costed(doc, sealed);
     let mut costs = cache.0.lock().unwrap_or_else(|e| e.into_inner());
     if !costs.built {
         costs.terms = items
             .iter()
             .filter(|(id, _)| !affected.contains(*id))
-            .map(|(id, item)| (id.clone(), terms_of(doc, id, item, sealed)))
+            .map(|(id, item)| (id.clone(), terms_of(id, item, sealed, &costed)))
             .filter(|(_, terms)| *terms != Terms::default())
             .collect();
         costs.stale = affected.clone();
@@ -139,7 +148,7 @@ pub(super) fn frame_cost(
         costs.stale.remove(&id);
         match items
             .get(&id)
-            .map(|item| terms_of(doc, &id, item, sealed))
+            .map(|item| terms_of(&id, item, sealed, &costed))
             .filter(|terms| *terms != Terms::default())
         {
             Some(terms) => costs.terms.insert(id, terms),
@@ -148,7 +157,7 @@ pub(super) fn frame_cost(
     }
     let fresh: Vec<(&String, Terms)> = affected
         .iter()
-        .filter_map(|id| Some((id, terms_of(doc, id, items.get(id)?, sealed))))
+        .filter_map(|id| Some((id, terms_of(id, items.get(id)?, sealed, &costed))))
         .filter(|(_, terms)| *terms != Terms::default())
         .collect();
     let positive: BTreeMap<&str, &Terms> = costs

@@ -1,0 +1,26 @@
+#178 blind redraft B of criterion 15 (#178.1c504593) at the base a98f272d5d (tree dff8b63ad0, the base plus the earlier
+#178 acceptance folders), attempted once on the reference Mac (Mac17,10, macOS 27.2), node v26.14.0, Dec 20.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178-ac15-redraft-b/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=30 node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/178-ac15-redraft-b --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+(started 12:44, ended 13:14)
+
+Not run: the suite got no test grant within its wait, so the file did not run at the base and no deep-gpu build started.
+That is INCONCLUSIVE, not a pass. It was not run bare and not run again.
+
+What the base holds, read without running anything: its crates name no `path_traced` final, no `oidn` denoiser and not
+the planted program this file uses:
+
+$ grep -rl --include='*.rs' <word> crates | wc -l
+path_traced: 0
+denoise_albedo_one_at_delta_hit: 0
+oidn: 0
+
+So at the base both tests are expected to fail on their first final (the 4,096-sample reference answered with a code
+or an unknown export field, or `--planted denoise_albedo_one_at_delta_hit` refused), or to read BLOCKED: where the
+adapter grants no ray queries.

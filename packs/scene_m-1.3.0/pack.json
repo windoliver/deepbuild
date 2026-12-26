@@ -1,0 +1,103 @@
+{
+  "name": "scene_m",
+  "version": "1.3.0",
+  "license": "Apache-2.0",
+  "description": "Box meshes, point and spot lights and a perspective camera in metres with +Y up (#433, #2054, #5519), and twelve 2D and screen words in u with y down (#2038): a node, a sprite, a label, a control, a panel, four containers and a button, each written as the engine spells it. Light output is measured in whole-sphere lumens. Light range is measured in metres. A camera's fov is converted from the axis it keeps to the wider side. 2D positions and sizes in px are u one for one, and radians are degrees. Unsupported inputs are refused.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "scene3d": ">=0.0.0",
+      "marks2d": ">=0.0.0",
+      "input": ">=0.0.0"
+    }
+  },
+  "census": "census.json",
+  "recipes": {
+    "scene_m.mesh_instance_3d@1": "mesh_instance_3d@1.json",
+    "scene_m.omni_light_3d@1": "omni_light_3d@1.json",
+    "scene_m.spot_light_3d@1": "spot_light_3d@1.json",
+    "scene_m.camera_3d@1": "camera_3d@1.json",
+    "scene_m.node_2d@1": "node_2d@1.json",
+    "scene_m.sprite_2d@1": "sprite_2d@1.json",
+    "scene_m.control@1": "control@1.json",
+    "scene_m.panel@1": "panel@1.json",
+    "scene_m.panel_container@1": "panel_container@1.json",
+    "scene_m.margin_container@1": "margin_container@1.json",
+    "scene_m.center_container@1": "center_container@1.json",
+    "scene_m.h_box_container@1": "h_box_container@1.json",
+    "scene_m.v_box_container@1": "v_box_container@1.json",
+    "scene_m.grid_container@1": "grid_container@1.json",
+    "scene_m.label@1": "label@1.json",
+    "scene_m.button@1": "button@1.json"
+  },
+  "aliases": {
+    "MeshInstance3D": {
+      "target": "scene_m.mesh_instance_3d@1",
+      "conversion": "BoxMesh to slab@1; rotation YXZ radians through the matrix to ours",
+      "renamed_from": "MeshInstance"
+    },
+    "OmniLight3D": {
+      "target": "scene_m.omni_light_3d@1",
+      "conversion": "light_intensity_lumens kept; omni_range in m onto range, 5 m unwritten as the engine's; omni_attenuation 2 only (the inverse square), unwritten 2: the engine's default of 1 is not drawn",
+      "renamed_from": "OmniLight"
+    },
+    "SpotLight3D": {
+      "target": "scene_m.spot_light_3d@1",
+      "conversion": "light_intensity_lumens kept (the engine's spot counts the whole sphere, as ours); spot_angle the outer half angle; spot_range in m onto range, 5 m unwritten as the engine's; spot_attenuation 2 only (the inverse square), unwritten 2: the engine's default of 1 is not drawn",
+      "renamed_from": "SpotLight"
+    },
+    "Camera3D": {
+      "target": "scene_m.camera_3d@1",
+      "conversion": "fov across the axis keep_aspect fits (height under KEEP_HEIGHT, the default, width under KEEP_WIDTH) to ours across the wider side of the document's size, 2·atan(tan(fov/2)·wider/fitted), kept when the fitted axis is the wider; near and far in m kept; looks down −Z with +Y up from position, no roll; PROJECTION_PERSPECTIVE only, h_offset and v_offset 0 only, and a turn of the camera refused by name",
+      "renamed_from": "Camera"
+    },
+    "Node2D": {
+      "target": "scene_m.node_2d@1",
+      "conversion": "position in px onto at.pos in u one for one; rotation in radians onto degrees; scale kept; y down in both, nothing flips"
+    },
+    "Sprite2D": {
+      "target": "scene_m.sprite_2d@1",
+      "conversion": "the picture's rectangle centred on position (centered, the default) or with its top-left corner there, plus offset, in px onto u one for one; rotation in radians onto degrees about position; scale kept; y down in both, nothing flips"
+    },
+    "Control": {
+      "target": "scene_m.control@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`"
+    },
+    "Panel": {
+      "target": "scene_m.panel@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`"
+    },
+    "PanelContainer": {
+      "target": "scene_m.panel_container@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`; children in a column, stretched across it"
+    },
+    "MarginContainer": {
+      "target": "scene_m.margin_container@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`; the theme margins (equal) onto padding"
+    },
+    "CenterContainer": {
+      "target": "scene_m.center_container@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`; children centred both ways"
+    },
+    "HBoxContainer": {
+      "target": "scene_m.h_box_container@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`; children in a row, separation onto gap, alignment onto align_main"
+    },
+    "VBoxContainer": {
+      "target": "scene_m.v_box_container@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`; children in a column, separation onto gap, alignment onto align_main"
+    },
+    "GridContainer": {
+      "target": "scene_m.grid_container@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`; columns hugging their widest child, the separations onto gap"
+    },
+    "Label": {
+      "target": "scene_m.label@1",
+      "conversion": "text kept, sized by its text; position in px onto at.pos in u one for one; the engine's default font size of 16 px onto size 16; horizontal_alignment onto align; size_flags SIZE_EXPAND_FILL onto `width`/`height: fill`"
+    },
+    "Button": {
+      "target": "scene_m.button@1",
+      "conversion": "Control.position and size in px onto the frame's box in u, one for one, y down in both; size_flags SIZE_EXPAND_FILL (the expand flag) onto `width`/`height: fill`; anchors_preset PRESET_FULL_RECT onto the parent frame's box with `resize: {h: both, v: both}`; text onto a label the frame hugs with the engine's 4 px content margin; a press of the frame onto a `press` control"
+    }
+  }
+}

@@ -2,11 +2,11 @@
 // primitives: Status guard; The status-color rule).
 //
 // The guard reads the finished frame (display-referred, sRGB-encoded, f32) and writes the slot: a
-// pixel within the look's distance (OKLab ΔE) of a status color moves along the line from the
-// nearest status color through it to the distance, gamut-clipped, and is checked again against
-// every status color; a pixel the clip keeps inside tries the lighter direction, then the grey
-// axis. The status colors then composite the status layer (marks and legend, premultiplied) over
-// the slot, so their pixels are exact and nothing the frame drew covers them.
+// pixel within the look's distance (OKLab ΔE) of one status color moves along the line from it
+// through the pixel to the distance, gamut-clipped, and is checked again against every status
+// color; a pixel the clip keeps inside tries the lighter direction, then the grey axis. A pixel
+// within the distance of two or more, or stepped into another, takes the nearest allowed color
+// (#5788). The status colors then composite the status layer over the slot, exact and on top.
 
 struct Guard {
     // Each status color in OKLab (xyz); `count` of them are set.
@@ -89,22 +89,116 @@ fn nearest(lab: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(at, best);
 }
 
-@fragment
-fn guard_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-    let px = textureLoad(finished, vec2<i32>(p.xy), 0);
-    let enc = clamp(px.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-    var lin = srgb_decode(enc);
-    var lab = to_oklab(lin);
-    var n = nearest(lab);
-    let min_d = guard.min_distance;
-    if guard.count == 0u || n.y >= min_d {
-        return vec4<f32>(enc, px.a);
+fn settled(goal: vec3<f32>) -> vec3<f32> {
+    var lin = clamp(from_oklab(goal), vec3<f32>(0.0), vec3<f32>(1.0));
+    if guard.quantize == 1u {
+        lin = srgb_decode(round(srgb_encode(lin) * 255.0) / 255.0);
     }
-    atomicAdd(&moved, 1u);
+    return lin;
+}
+
+fn within(lab: vec3<f32>) -> u32 {
+    var count = 0u;
+    for (var i = 0u; i < guard.count; i++) {
+        if distance(lab, guard.colors[i].xyz) < guard.min_distance {
+            count++;
+        }
+    }
+    return count;
+}
+
+struct Found {
+    lin: vec3<f32>,
+    at: f32,
+};
+
+fn closer(best: Found, start: vec3<f32>, goal: vec3<f32>) -> Found {
+    let lin = settled(goal);
+    let lab = to_oklab(lin);
+    let d = distance(lab, start);
+    if within(lab) == 0u && d < best.at {
+        return Found(lin, d);
+    }
+    return best;
+}
+
+fn any_normal(u: vec3<f32>) -> vec3<f32> {
+    let w = cross(u, vec3<f32>(1.0, 0.0, 0.0));
+    if length(w) > 1e-3 {
+        return normalize(w);
+    }
+    return normalize(cross(u, vec3<f32>(0.0, 1.0, 0.0)));
+}
+
+fn nearest_allowed(start: vec3<f32>) -> Found {
+    let min_d = guard.min_distance;
+    var best = Found(vec3<f32>(0.0), 1e9);
+    for (var k = 0; k < 4; k++) {
+        let r = min_d * (1.0 + 1e-4) + select(min_d * 1e-4, 0.002, guard.quantize == 1u) * f32(k);
+        for (var i = 0u; i < guard.count; i++) {
+            let a = guard.colors[i].xyz;
+            let v = start - a;
+            var dir = vec3<f32>(1.0, 0.0, 0.0);
+            if length(v) > 1e-6 {
+                dir = normalize(v);
+            }
+            best = closer(best, start, a + dir * r);
+            for (var j = i + 1u; j < guard.count; j++) {
+                let b = guard.colors[j].xyz;
+                let ab = b - a;
+                let gap = length(ab);
+                if gap < 1e-6 || gap >= 2.0 * r {
+                    continue;
+                }
+                let u = ab / gap;
+                let mid = (a + b) * 0.5;
+                let ring = sqrt(r * r - gap * gap * 0.25);
+                let off = (start - mid) - u * dot(start - mid, u);
+                var w = any_normal(u);
+                if length(off) > 1e-6 {
+                    w = normalize(off);
+                }
+                best = closer(best, start, mid + w * ring);
+                for (var l = j + 1u; l < guard.count; l++) {
+                    let c = guard.colors[l].xyz;
+                    let ac = c - a;
+                    let n = cross(ab, ac);
+                    let n2 = dot(n, n);
+                    if n2 < 1e-12 {
+                        continue;
+                    }
+                    let centre = cross(ac * dot(ab, ab) - ab * dot(ac, ac), n) / (2.0 * n2);
+                    let h2 = r * r - dot(centre, centre);
+                    if h2 < 0.0 {
+                        continue;
+                    }
+                    let up = n / sqrt(n2) * sqrt(h2);
+                    best = closer(best, start, a + centre + up);
+                    best = closer(best, start, a + centre - up);
+                }
+            }
+        }
+    }
+    return best;
+}
+
+struct Moved {
+    lin: vec3<f32>,
+    crowded: bool,
+};
+
+fn along_line(start: vec3<f32>, stop_in_another: bool) -> Moved {
+    let min_d = guard.min_distance;
+    var lab = start;
+    var lin = settled(start);
+    let first = u32(nearest(start).x);
     for (var i = 0; i < 16; i++) {
-        n = nearest(lab);
+        let n = nearest(lab);
         if n.y >= min_d {
             break;
+        }
+        if stop_in_another && u32(n.x) != first {
+            return Moved(lin, true);
         }
         let s = guard.colors[u32(n.x)].xyz;
         if guard.mode == 1u {
@@ -134,13 +228,36 @@ fn guard_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
         }
         // Gamut clip: each linear channel to [0, 1]; then check again from the clipped color, as
         // the slot will hold it when it quantizes.
-        lin = clamp(from_oklab(lab), vec3<f32>(0.0), vec3<f32>(1.0));
-        if guard.quantize == 1u {
-            lin = srgb_decode(round(srgb_encode(lin) * 255.0) / 255.0);
-        }
+        lin = settled(lab);
         lab = to_oklab(lin);
     }
-    return vec4<f32>(srgb_encode(lin), px.a);
+    return Moved(lin, false);
+}
+
+@fragment
+fn guard_fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+    let px = textureLoad(finished, vec2<i32>(p.xy), 0);
+    let enc = clamp(px.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    let lab = to_oklab(srgb_decode(enc));
+    let n = nearest(lab);
+    if guard.count == 0u || n.y >= guard.min_distance {
+        return vec4<f32>(enc, px.a);
+    }
+    atomicAdd(&moved, 1u);
+    let lined = guard.mode == 0u;
+    var out = Moved(vec3<f32>(0.0), lined && within(lab) > 1u);
+    if !out.crowded {
+        out = along_line(lab, lined);
+    }
+    if out.crowded {
+        let found = nearest_allowed(lab);
+        out = along_line(lab, false);
+        let lined_lab = to_oklab(out.lin);
+        if found.at < 1e8 && (within(lined_lab) > 0u || found.at < distance(lined_lab, lab)) {
+            out.lin = found.lin;
+        }
+    }
+    return vec4<f32>(srgb_encode(out.lin), px.a);
 }
 
 // The status layer: marks and the legend, premultiplied RGBA at the slot's size, composited

@@ -7,6 +7,7 @@
 //! input kinds writes each input's fields (`{world: {input: [field]}}`); a list of input IDs alone
 //! fires each with no data. A field written `<name>.<i>` (#5987) is element i of a vector field.
 
+use deep_sandbox_wasmtime::Runner;
 use serde_json::{json, Map, Value};
 
 use super::Item;
@@ -18,12 +19,16 @@ pub struct Fire {
     pub world: String,
     pub input: String,
     pub fields: Vec<String>,
+    pub on_emit: Option<String>,
 }
 
 impl Fire {
     /// Its slot's bytes: the count and each field.
     pub fn size(&self) -> u32 {
-        4 + 8 * self.fields.len() as u32
+        match self.on_emit {
+            Some(_) => 0,
+            None => 4 + 8 * self.fields.len() as u32,
+        }
     }
 }
 
@@ -39,6 +44,7 @@ pub fn declared(v: Option<&Value>) -> Result<Vec<Fire>, String> {
             world: world.clone(),
             input: input.into(),
             fields,
+            on_emit: None,
         };
         match inputs {
             Value::Array(list) => {
@@ -48,6 +54,13 @@ pub fn declared(v: Option<&Value>) -> Result<Vec<Fire>, String> {
             }
             Value::Object(o) => {
                 for (input, fields) in o {
+                    if let Some(kind) = fields.as_str() {
+                        out.push(Fire {
+                            on_emit: Some(kind.into()),
+                            ..fire(input, Vec::new())
+                        });
+                        continue;
+                    }
                     let fields = fields
                         .as_array()
                         .and_then(|f| f.iter().map(|n| n.as_str().map(str::to_string)).collect())
@@ -67,19 +80,37 @@ pub fn size(fires: &[Fire]) -> u32 {
 }
 
 /// Clears every count an item's step may set, its emitted kinds' and its fires', noting the pages.
-pub(crate) fn clear(item: &Item, memory: &mut [u8], touched: &mut Vec<u64>, page: u64) {
+pub(crate) fn clear(item: &Item, runner: &mut Runner, touched: &mut Vec<u64>, page: u64) {
+    let mut zero = |at: usize| {
+        let count = runner.span_mut("memory", at..at + 4).expect("a memory");
+        count.fill(0);
+        touched.push(at as u64 / page);
+    };
     let mut at = item.emits_at as usize;
     for e in &item.emits {
-        memory[at..at + 4].fill(0);
-        touched.push(at as u64 / page);
+        zero(at);
         at += e.size() as usize;
     }
     let mut at = item.fires_at as usize;
-    for f in &item.fires {
-        memory[at..at + 4].fill(0);
-        touched.push(at as u64 / page);
+    for f in item.fires.iter().filter(|f| f.on_emit.is_none()) {
+        zero(at);
         at += f.size() as usize;
     }
+}
+
+fn first_emitted(item: &Item, memory: &[u8], kind: &str) -> Option<u32> {
+    let mut at = item.emits_at as usize;
+    for e in &item.emits {
+        if e.kind == kind {
+            let count = u32::from_le_bytes(memory[at..at + 4].try_into().expect("4 bytes"));
+            let row = |r: u32| &memory[at + 4 + (r * e.row()) as usize..];
+            return (0..count.min(e.max))
+                .map(|r| e.offset_of(row(r)).unwrap_or(0))
+                .min();
+        }
+        at += e.size() as usize;
+    }
+    None
 }
 
 /// What a step fired: each input whose count it left above 0, with its fields as its data.
@@ -87,6 +118,12 @@ pub(crate) fn fired(item: &Item, memory: &[u8]) -> Vec<Value> {
     let mut out = Vec::new();
     let mut at = item.fires_at as usize;
     for f in &item.fires {
+        if let Some(kind) = &f.on_emit {
+            if let Some(offset) = first_emitted(item, memory, kind) {
+                out.push(json!({"world": f.world, "input": f.input, "data": {}, "offset": offset}));
+            }
+            continue;
+        }
         let count = i32::from_le_bytes(memory[at..at + 4].try_into().expect("4 bytes"));
         if count > 0 {
             let mut data = Map::new();
@@ -132,9 +169,11 @@ pub fn of(rec: &Record, items: &[Item]) -> Vec<Value> {
                 .into_iter()
                 .flatten()
             {
-                let mut row = json!({"item": item.id, "step": k, "t": k * item.step});
+                let t = k * item.step + f["offset"].as_i64().unwrap_or(0);
+                let mut row = json!({"item": item.id, "step": k, "t": t});
                 if let (Some(o), Some(fire)) = (row.as_object_mut(), f.as_object()) {
                     o.extend(fire.clone());
+                    o.remove("offset");
                 }
                 out.push(row);
             }

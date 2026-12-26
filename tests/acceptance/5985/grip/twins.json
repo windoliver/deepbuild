@@ -1,0 +1,15 @@
+{
+  "#5985.ee9c4561": [
+    "brake_unlimited_by_tyre"
+  ],
+  "#5985.7cce00bd": [
+    "tyre_holds_peak_past_it",
+    "tyre_grips_at_peak_any_slip"
+  ],
+  "#5985.eb22aacf": [
+    "handbrake_on_every_braking_wheel"
+  ],
+  "#5985.10edfc41": [
+    "tyre_grip_ignores_ground"
+  ]
+}

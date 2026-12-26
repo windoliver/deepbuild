@@ -1,0 +1,32 @@
+[
+  {
+    "name": "ao-foot.png",
+    "bytes": 501288,
+    "sha256": "6bdd249ff7407eb4ef688ec14b4ae7d32b7de53722670da7e8e47d00509437a4",
+    "commit": "86adea7c9fee94826a4931881ee15272a0fa4a49"
+  },
+  {
+    "name": "arm-raise.apng",
+    "bytes": 405494,
+    "sha256": "11fbe94fd9be380f66ab1e9848f25ae78c51a9967f0ba1d9ffcba118cfa5ec54",
+    "commit": "3fed2f58da8568f474a7a997c3d842e9949d7051"
+  },
+  {
+    "name": "arm-shadow.png",
+    "bytes": 103207,
+    "sha256": "928c8f1628235383a3b8eb68a469629c122af3e8e9a76f6de2efa20a9bec4577",
+    "commit": "3fed2f58da8568f474a7a997c3d842e9949d7051"
+  },
+  {
+    "name": "discard-stripes.png",
+    "bytes": 122019,
+    "sha256": "d9d14abc2aadb768256b817ea1535225bca08b70e56197bdb177419b6ccf5c8e",
+    "commit": "86adea7c9fee94826a4931881ee15272a0fa4a49"
+  },
+  {
+    "name": "rect-penumbra.png",
+    "bytes": 208918,
+    "sha256": "bc1782b1001ca55d7eb0a4a999d6a89e1ffc94ee012e525a530708f562fd420c",
+    "commit": "86adea7c9fee94826a4931881ee15272a0fa4a49"
+  }
+]

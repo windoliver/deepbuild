@@ -77,7 +77,7 @@ function bodyOf(change: ReportChange, logs: string[]): string {
   const taken = parts.map(() => 0);
   const leftLine = (): string => {
     const out = parts.map((p, i) => [p.items.length - taken[i]!, p.noun] as const).filter(([n]) => n > 0).map(([n, noun]) => `${n} ${noun}`);
-    return `Left out to fit GitHub's size limit: ${out.join(', ')}. Run \`deep report\` for the file that holds them all.`;
+    return `Left out to fit GitHub's size limit: ${out.join(', ')}. Run \`deep report ${change.change}\` for the file that holds them all.`;
   };
   for (let i = 0; i < parts.length; i++) {
     let low = 0, high = parts[i]!.items.length;

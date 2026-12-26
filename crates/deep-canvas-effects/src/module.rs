@@ -7,6 +7,7 @@ use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{
     Dependency, Manifest, Module, Raised, Range, Registrar, Semver, Services,
 };
+use deep_canvas_scene3d::{gpu, light::is_material};
 use serde_json::{json, Map, Value};
 
 use crate::audit;
@@ -15,6 +16,7 @@ use crate::fx::Named;
 use crate::graph::{self, Class, Kind, Origin};
 use crate::source::FrontEnd;
 
+pub mod group;
 mod pack_fields;
 pub mod passes;
 use pack_fields::{pack_functions, pack_operators};
@@ -116,7 +118,7 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     ("about", "string ≤ 400 (chars)"),
     (
         "inputs",
-        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | array | time | seed}; texture: sha256 | {layers: [sha256] ≤ 64}; array: {source: <logic>.<name>, as: f32 | i32 | u32 | vec2 | vec4, count: u32 ≤ 256})",
+        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | array | bind | bone | time | seed}; texture: sha256 | {layers: [sha256] ≤ 64}; array: {source: <logic>.<name>, as: f32 | i32 | u32 | vec2 | vec4, count: u32 ≤ 256})",
     ),
     (
         "steps",
@@ -145,6 +147,8 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     // Whether a pixel-wise pass may fuse with its neighbours (#432: pass fusion).
     ("fuse", "pixel_wise | none"),
     ("offset_max", "m"),
+    ("depth_max", "m"),
+    ("vertex_space", "object | bind"),
     ("light", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
     ("ambient", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
 ];
@@ -274,7 +278,7 @@ fn rule_with(
     mut options: check::CheckOptions,
     services: &Services,
 ) -> Vec<Raised> {
-    let Some(op) = operator_of(id, item) else {
+    let Some(op) = group::operator_in(doc, id, item) else {
         return Vec::new();
     };
     let front = services.get::<FrontEnd>();
@@ -369,7 +373,7 @@ fn rule_with(
         .into_iter()
         .flatten()
         .filter_map(|(k, v)| {
-            let o = graph::read(&operator_of(k, v)?).ok()?;
+            let o = graph::read(&group::operator_in(doc, k, v)?).ok()?;
             Some((k.clone(), held(&o)))
         })
         .collect();
@@ -421,9 +425,15 @@ fn binding_rules(doc: &Value, id: &str, op: &graph::Operator) -> Vec<Raised> {
     let filters = op.outputs.contains_key("shadow_filter");
     for (mid, m) in doc["items"].as_object().into_iter().flatten() {
         let p = &m["params"];
-        if m["kind"] != "material@1" || p["op"].as_str() != Some(id) {
+        if !is_material(m["kind"].as_str()) || p["op"].as_str() != Some(id) {
             continue;
         }
+        out.extend(op.outputs.keys().filter_map(|name| {
+            let why = gpu::misplaced(m, name)?;
+            let what = format!("{id}'s output {name} {why}, and material {mid} names {id}");
+            let path = at(&format!("outputs/{name}"));
+            Some(raised("operator_kind_rule", path, what))
+        }));
         let blend = p["alpha_mode"] == "blend";
         let see_through = blend || p["transmission"].as_f64().is_some_and(|t| t > 0.0);
         if let (Some(step), false) = (&reads, see_through) {
@@ -432,6 +442,9 @@ fn binding_rules(doc: &Value, id: &str, op: &graph::Operator) -> Vec<Raised> {
                 at(&format!("steps/{step}")),
                 format!("{id}'s step {step} reads the backdrop, which only a see-through part's material has: {mid} is neither alpha_mode blend nor transmission above 0"),
             ));
+        }
+        if m["kind"] != "material@1" {
+            continue;
         }
         if filters && !(see_through && p["shadow"] == "colored") {
             out.push(raised(
@@ -442,7 +455,7 @@ fn binding_rules(doc: &Value, id: &str, op: &graph::Operator) -> Vec<Raised> {
         }
         // #486: a lobe output replaces a lobe the material has; it never turns one on.
         for name in op.outputs.keys() {
-            if let Some(field) = deep_canvas_scene3d::gpu::lacks(doc, mid, name) {
+            if let Some(field) = gpu::lacks(doc, mid, name) {
                 let off = if field == "specular_color" {
                     "white"
                 } else {
@@ -465,7 +478,7 @@ fn binding_rules(doc: &Value, id: &str, op: &graph::Operator) -> Vec<Raised> {
 pub fn binding_refusals(doc: &Value) -> Vec<Value> {
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
-        let Some(o) = operator_of(id, item).and_then(|v| graph::read(&v).ok()) else {
+        let Some(o) = group::operator_in(doc, id, item).and_then(|v| graph::read(&v).ok()) else {
             continue;
         };
         for r in binding_rules(doc, id, &o) {
@@ -702,7 +715,7 @@ pub fn passes_over_budget(doc: &Value) -> Option<Value> {
         }
     }
     let drawn: std::collections::BTreeSet<&str> = (items.values())
-        .filter(|i| i["kind"] == "material@1")
+        .filter(|i| is_material(i["kind"].as_str()))
         .filter_map(|m| m["params"]["op"].as_str())
         .filter(|op| {
             items
@@ -886,8 +899,10 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     for (name, kind) in OPERATOR_KINDS {
         r.kind(operator_entry(name), &[], "")
             .described(operator_description(name));
+        r.refs(group::called_by(name));
         r.host_rule(&kind[..kind.len() - 2], rule);
     }
+    group::register(r);
     // #2776: a GPU operator draws into the 3D frame, and says what each path does with it.
     r.in_3d(include_str!("paths.json"));
     r.rule("group", group_rule);

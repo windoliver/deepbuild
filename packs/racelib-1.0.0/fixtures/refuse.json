@@ -1,0 +1,60 @@
+{
+  "name": "refuse",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "79924abdc86ab299a813e613aa6acbb8427d7a942268df3e04274caf791b6f3e",
+      "writes": {
+        "drive": {
+          "type": "f64",
+          "count": 16
+        },
+        "steer": {
+          "type": "f64",
+          "count": 16
+        },
+        "brake": {
+          "type": "f64",
+          "count": 16
+        },
+        "lane": {
+          "type": "f64",
+          "count": 16
+        },
+        "along": {
+          "type": "f64",
+          "count": 16
+        },
+        "state": {
+          "type": "i32",
+          "count": 16
+        },
+        "answer": {
+          "type": "i32",
+          "count": 1
+        },
+        "refused": {
+          "type": "i32",
+          "count": 1
+        }
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "refused": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "A course of two points is no course: step answers a number below 0."
+}

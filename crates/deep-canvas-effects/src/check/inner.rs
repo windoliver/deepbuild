@@ -88,6 +88,8 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
         );
         let body = Operator {
             offset_max: None,
+            depth_max: None,
+            bind_space: false,
             id: key.clone(),
             kind: Kind::Pass,
             about: op.about.clone(),
@@ -293,6 +295,7 @@ fn check_inner(
         options,
         weight: 0.0,
         fetches: 0,
+        beside: hit::Beside::of(op),
         body_order: BTreeMap::new(),
         accs: Vec::new(),
     };
@@ -473,7 +476,10 @@ fn check_inner(
     let order = ctx
         .graph(&op.steps, &mut scope, 0, 1, answers)
         .map_err(|e| vec![e])?;
-    let (own, total) = counted(&op.steps);
+    let (own, mut total) = counted(&op.steps);
+    if options.flattening.counts_top_steps_only {
+        total = own;
+    }
     if own > MAX_STEPS {
         return Err(vec![Issue::at_path(
             "operator_limit",
@@ -602,6 +608,17 @@ fn check_inner(
             format!("{} writes vertex_offset with no offset_max, which bounds it and grows its item's bounds", op.id),
         ));
     }
+    if op.outputs.contains_key(crate::graph::DEPTH_OFFSET) && op.depth_max.is_none() {
+        issues.push(Issue::at_path(
+            "operator.depth_max_missing",
+            "depth_max",
+            format!(
+                "{} writes depth_offset with no depth_max, which bounds it",
+                op.id
+            ),
+        ));
+    }
+    issues.extend(bind_space_issues(op));
     if !issues.is_empty() {
         return Err(issues);
     }
@@ -661,8 +678,8 @@ fn check_inner(
     {
         return Err(issues.clone());
     }
-    let work = ctx.weight * crate::table::ns_per_unit(options.table)
-        + f64::from(ctx.fetches) * NS_PER_FETCH;
+    let ns_per_unit = crate::table::ns_per_unit(options.table);
+    let work = ctx.weight * ns_per_unit + f64::from(ctx.fetches) * NS_PER_FETCH;
     let written = match op.kind {
         Kind::Pass => PASS_BYTES_PER_PX * NS_PER_BYTE,
         Kind::Compute => NS_PER_ELEMENT_RUN,
@@ -693,7 +710,7 @@ fn check_inner(
         }
         _ => {}
     }
-    Ok(Checked {
+    let checked = Checked {
         op: op.clone(),
         order,
         body_order: ctx.body_order,
@@ -710,6 +727,13 @@ fn check_inner(
         iterates: Vec::new(),
         responses: BTreeMap::new(),
         values,
+        hit: ctx.beside.at_hit(ctx.weight, ctx.fetches, ns_per_unit),
+    };
+    let grouped = op.steps.values().any(Step::is_socket);
+    Ok(if grouped && !options.flattening.unfolded {
+        crate::interp::fold::folded(checked, options.flattening.folds_in_half)
+    } else {
+        checked
     })
 }
 
@@ -720,7 +744,11 @@ pub const MAX_LAYERS: usize = 64;
 pub fn counted(steps: &BTreeMap<String, Step>) -> (usize, usize) {
     steps.iter().fold((0, 0), |(own, all), (id, s)| {
         let all_in_body = s.body.as_ref().map_or(0, |b| counted(&b.steps).1);
-        (own + usize::from(!id.contains("__")), all + 1 + all_in_body)
+        let one = usize::from(!s.is_socket());
+        (
+            own + usize::from(!id.contains("__")),
+            all + one + all_in_body,
+        )
     })
 }
 
@@ -730,4 +758,89 @@ pub fn limits(kind: Kind, wide_fetches: bool) -> serde_json::Value {
         (kind, _) => max_fetches(kind),
     };
     serde_json::json!({"steps": MAX_STEPS, "inlined_steps": MAX_INLINED, "fetches": fetches, "textures": MAX_TEXTURES})
+}
+
+fn bind_space_issues(op: &Operator) -> Vec<Issue> {
+    use crate::graph::{reached, VERTEX_NORMAL, VERTEX_OFFSET};
+    let mut out = Vec::new();
+    let bound = |i: &crate::graph::Input| i.bind_read();
+    if op.bind_space && op.kind != Kind::Material {
+        out.push(Issue::at_path(
+            "operator_type",
+            "vertex_space",
+            "vertex_space: bind is a material operator's",
+        ));
+    }
+    if !op.bind_space {
+        if op.outputs.contains_key(VERTEX_NORMAL) {
+            out.push(Issue::at_path(
+                "operator_type",
+                &format!("outputs/{VERTEX_NORMAL}"),
+                format!(
+                    "{} writes vertex_normal, which needs vertex_space: bind",
+                    op.id
+                ),
+            ));
+        }
+        for (name, _) in op.inputs.iter().filter(|(_, i)| bound(i)) {
+            out.push(Issue::at_path(
+                "operator_type",
+                &format!("inputs/{name}"),
+                format!("{} reads {name}, which needs vertex_space: bind", op.id),
+            ));
+        }
+        return out;
+    }
+    let vertex_only = |i: &crate::graph::Input| {
+        matches!(i.from, From::Bone { .. } | From::Attribute { .. }) && bound(i)
+    };
+    for (output, a) in &op.outputs {
+        if [VERTEX_OFFSET, VERTEX_NORMAL].contains(&output.as_str()) {
+            continue;
+        }
+        let mut names: Vec<String> = Vec::new();
+        if let crate::graph::Arg::Ref(n, None) = a {
+            names.push(n.clone());
+        }
+        for id in reached(op, a) {
+            let s = &op.steps[&id];
+            names.extend(s.args.values().filter_map(|v| match v {
+                crate::graph::Arg::Ref(n, None) => Some(n.clone()),
+                _ => None,
+            }));
+        }
+        for n in names {
+            if op.inputs.get(&n).is_some_and(vertex_only) {
+                out.push(Issue::at_path(
+                    "operator_type",
+                    &format!("outputs/{output}"),
+                    format!("{output} reads {n}, an attribute or bone input that only vertex steps read"),
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn reads_of(
+    steps: &BTreeMap<String, Step>,
+    outputs: &BTreeMap<String, Arg>,
+    out: &mut BTreeSet<String>,
+) {
+    let mut push = |a: &Arg| {
+        if let Arg::Ref(n, _) = a {
+            out.insert(n.clone());
+        }
+    };
+    outputs.values().for_each(&mut push);
+    let mut stack: Vec<&BTreeMap<String, Step>> = vec![steps];
+    while let Some(st) = stack.pop() {
+        for s in st.values() {
+            s.args.values().for_each(&mut push);
+            if let Some(b) = &s.body {
+                b.accumulate.iter().for_each(|(_, _, a)| push(a));
+                stack.push(&b.steps);
+            }
+        }
+    }
 }

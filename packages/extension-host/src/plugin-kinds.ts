@@ -7,5 +7,6 @@ export const PLUGIN_KINDS: Readonly<Record<string, string>> = {
   'asset.inventory': 'deepbuild/asset-tools',
   'material.plausible': 'deepbuild/asset-tools',
   'sprite.cast': 'deepbuild/asset-tools',
+  ...Object.fromEntries(['geo.topology', 'geo.within', 'geo.labels'].map((k) => [k, 'deepbuild/import'])),
   ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
 };

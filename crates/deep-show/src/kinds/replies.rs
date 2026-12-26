@@ -324,15 +324,26 @@ impl Hub<'_> {
             }
             l
         };
+        let example = e["schema"]["x-opaque"]
+            .is_string()
+            .then(|| drawn_example(kind))
+            .flatten();
         let Some(name) = field else {
             let mut lines: Vec<Value> = fields.into_iter().map(line).collect();
             if planted == Some(Planted::FieldObjectByName) {
                 lines.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
             }
-            return json!({"path": path, "lines": lines});
+            let mut reply = json!({"path": path, "lines": lines});
+            if let Some(drawn) = example {
+                reply["example"] = drawn.params;
+            }
+            return reply;
         };
         if let Some(f) = fields.iter().find(|f| f["name"] == name) {
             return json!({"path": path, "lines": [line(f)]});
+        }
+        if let Some(drawn) = example {
+            return json!({"path": path, "lines": [], "example": drawn.params});
         }
         let registry = sealed.kinds();
         let close = match deep_canvas::kinds::lookup(&registry, kind) {
@@ -560,7 +571,7 @@ impl Hub<'_> {
                     )]
                 })?
         } else {
-            document.clone()
+            crate::packs::with_planted_frame_lengths(document.clone())
         };
         if let Some(asset) = doc
             .pointer("/look/asset")

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show (full) with cargo into the checkout's target folder, and every test runs deep-show run exports into temporary evidence stores", "timed": [], "slow": ["ac4-bake-range.test.ts"] }

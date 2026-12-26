@@ -25,6 +25,7 @@ mod frames;
 mod grips;
 mod laws;
 mod pairs;
+mod ragdolls;
 pub mod rates;
 mod rolls;
 mod scales;
@@ -40,6 +41,7 @@ mod tilted;
 mod turns;
 mod vehicles;
 pub mod walks;
+mod wings;
 
 pub use fixtures::{all, test_capped};
 pub use vehicles::car_world;
@@ -162,6 +164,7 @@ pub enum Measure {
         body: &'static str,
         step: usize,
     },
+    Tyres(vehicles::TyreMeasure),
     /// #251: the radius of the circle `point` on `body` traces from step `step`, over one turn.
     Circle {
         body: &'static str,
@@ -204,6 +207,7 @@ pub enum Measure {
     Turn {
         body: &'static str,
     },
+    Rotated(ragdolls::Rotated),
     /// #2241: how far `body` has moved along `along` by the end of step `step`, m, signed.
     Along {
         body: &'static str,
@@ -998,6 +1002,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             vehicles::speed_of(&t.states, body, *step),
             json!({"body": body}),
         ),
+        Measure::Tyres(m) => vehicles::measured(m, &t.states, &t.vehicles, t.rate),
         Measure::Circle { body, point, step } => reading(
             vehicles::circle_of(&t.states, body, *point, *step),
             json!({"body": body}),
@@ -1068,21 +1073,8 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             let sink = p.get(*step).zip(p.first()).map(|(a, z)| z[1] - a[1]);
             reading(sink, json!({"body": body}))
         }
-        Measure::Turn { body } => {
-            let rots: Vec<[f64; 4]> = t
-                .states
-                .iter()
-                .filter_map(|s| body_of(s, body).map(|b| b.rot))
-                .collect();
-            let turns = rots.iter().map(|q| centres::turn_between(rots[0], *q));
-            let most = turns
-                .enumerate()
-                .reduce(|a, b| if b.1 > a.1 { b } else { a });
-            reading(
-                most.map(|m| m.1),
-                json!({"body": body, "step": most.map(|m| m.0)}),
-            )
-        }
+        Measure::Turn { body } => centres::most_turned(t, body),
+        Measure::Rotated(m) => m.read(t),
         Measure::Along { body, along, step } => {
             let p = path(t, body);
             let ends = p.get(*step).zip(p.first());
@@ -1227,6 +1219,7 @@ fn named_measure(m: &Measure) -> String {
             format!("distance {body} travels from step {step} until it stops, m")
         }
         Measure::Speed { body, step } => format!("speed of {body} after step {step}, m/s"),
+        Measure::Tyres(m) => m.what(),
         Measure::Circle { body, .. } => {
             format!("radius of the circle {body}'s rear axle traces over one turn, m")
         }
@@ -1249,6 +1242,7 @@ fn named_measure(m: &Measure) -> String {
             format!("how far {body} is below where it started after step {step}, m")
         }
         Measure::Turn { body } => format!("most {body} turned from how it was built, deg"),
+        Measure::Rotated(m) => m.named(),
         Measure::Along { body, step, .. } => {
             format!("how far {body} has moved along its belt by step {step}, m")
         }

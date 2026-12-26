@@ -12,7 +12,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, closeSync, createReadStream, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { availableParallelism, constants, homedir, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
-import { readSince, ulid, type Connection, type Event, type EventInput } from '@deepbuild/record';
+import type { Connection, Event, EventInput } from '@deepbuild/record';
+import { ulid } from '@deepbuild/record/ids';
+import { readSince } from '@deepbuild/record/read-since';
 import type { JsonValue } from '@deepbuild/contracts';
 import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, whatWindowsNeeds, type Proc } from './procs.js';
 import { inJob, jobObjectWith } from './job-object.js';
@@ -116,7 +118,6 @@ interface Run {
   watched?: number;
   /** What its scans read of its use (#3220). */
   usage: Usage;
-  child?: ChildProcess;
   exit?: Promise<Exit>;
   state: RunStatus['state'];
 }
@@ -701,7 +702,7 @@ class LocalSupervisor implements Supervisor {
       void launched.catch(() => undefined).finally(() => this.launching.delete(waiter.spec.run));
       waiter.resolve(launched.catch(async (error: unknown) => {
         const r = this.runs.get(waiter.spec.run);
-        if (r?.child || r?.state === 'running') {
+        if (r?.state === 'running' || r?.state === 'exited') {
           // Refused after its start was recorded: its cleanup closes the records and gives its keys back.
           await this.cleanup(r.run).catch(() => undefined);
         } else {
@@ -855,7 +856,6 @@ class LocalSupervisor implements Supervisor {
     const files = outputs?.map((file) => openSync(file, 'a', 0o600));
     const child = spawn(argv[0]!, argv.slice(1), { cwd: launch.cwd, env: launch.env, detached: true, stdio: [spec.input ? 'pipe' : 'ignore', files?.[0] ?? 'pipe', files?.[1] ?? 'pipe', ...(denials ? ['pipe' as const] : [])] });
     files?.forEach((fd) => closeSync(fd));
-    r.child = child;
     // Watched from its first process on: the watcher follows its forks as they come.
     if (child.pid !== undefined && spec.limits && process.platform === 'darwin') this.watch(r, child.pid);
     // A process that exits before reading all of its input is no error of the supervisor's.
@@ -863,7 +863,9 @@ class LocalSupervisor implements Supervisor {
     const hashes = { stdout: sha256Stream(), stderr: sha256Stream() };
     child.stdout?.on('data', (chunk: Buffer) => { hashes.stdout.update(chunk); spec.output?.stdout(chunk); });
     child.stderr?.on('data', (chunk: Buffer) => { hashes.stderr.update(chunk); spec.output?.stderr(chunk); });
-    const drain = () => setTimeout(() => setImmediate(() => { child.stdout?.destroy(); child.stderr?.destroy(); }), DRAIN_MS).unref();
+    let draining: NodeJS.Timeout | undefined;
+    const drain = () => { draining ??= setTimeout(() => setImmediate(() => { child.stdout?.destroy(); child.stderr?.destroy(); }), DRAIN_MS).unref(); };
+    child.on('close', () => clearTimeout(draining));
     child.on('exit', () => {
       if (r.state === 'running') r.state = 'exited';
       // A background process still holding its output doesn't keep the run open: what came by now is its output.
@@ -1247,8 +1249,8 @@ class LocalSupervisor implements Supervisor {
   }
 
   /**
-   * Past the newest CLEANED_KEPT, a run that left nothing goes, its process and pipes with it: the record holds it, and a
-   * hub that runs for weeks can't keep every one (#824). A run that left something stays, since its keys cite it.
+   * Past the newest CLEANED_KEPT, a run that left nothing goes: the record holds it, and a hub that runs for weeks can't
+   * keep every one (#824). A run that left something stays, since its keys cite it.
    */
   private forgetCleaned(): void {
     const done = [...this.runs.values()].filter((r) => r.cleaned?.outcome === 'clean' && !this.lingering.has(r));

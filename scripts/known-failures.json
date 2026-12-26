@@ -320,14 +320,14 @@
       "redraft": "tests/acceptance/1912-redraft-4615/"
     },
     {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.1.0 for unwrap, and xatlas@1.1.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
       "note": "",
       "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
       "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
       "redraft": "tests/acceptance/4595-redraft-4615/"
     },
     {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.0.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.1.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
       "note": "",
       "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
       "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
@@ -949,6 +949,22 @@
       "redraft": "tests/acceptance/3293-redraft-a/"
     },
     {
+      "id": "tests/acceptance/6001/merge-base.test.ts › #6001.b7067404 levels with no hazards play exactly as at the merge base › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper's tracks equal the merge base's byte for byte and it plays no copy",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this first-draft test requires that the jumper write entries on #1069's take-off course, but the jumper's graph holds no link across that course's 7.0 m gap (#1069 ac4), so it writes none there, at the merge base as well, and the row fails on the change at that precondition (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). Redraft B fails on the base at its copies row, passes 2 of 2 on the change, and its twin waits-a-step-each-jump fails its tracks row. Redraft A disagreed on the reply's copies field, so the owner decided. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6001-redraft-a/tracks.test.ts › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper plays as the merge base's does, through the playtest extension (packages/checks/playtest) and the replica (crates/deep-replica) › #6001.b7067404 on #1069's gap, wide and take-off courses, 20 runs each and the gap course again at jitter 15, the jumper plays no copy: every run's play reports copies 0",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this redraft invented the play reply's copies as a number and requires 0 on every run, while the change reports copies as the list of links the jumper played copies for, the form #6001.02ec13d2's test and redraft B read, so it reads copies [] and fails on the change (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). The two redrafts disagree on a field the issue leaves open, so the owner decided. This file's tracks row stays. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/191-redraft-1931/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer › #191.8c7c5edf macOS arm64: the reference backend passes every fixture within the issue's tolerance, listing each measured value beside its answer, each world at 4 substeps or, holding inverse_square or lennard_jones, at 1 (redraft 1931)",
       "note": "",
       "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but those holding inverse_square or lennard_jones to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #2308's five small_* at 480 Hz, #4233's and #4232's small_stack_beside_* at 480 Hz, #4355's tilted_cross_coupling, #4356's spin_up and hinge_speed_crossing and #4292's four stall_motor_* at zero gravity; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
@@ -975,6 +991,116 @@
       "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but #2308's five small_* to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #1931's inverse_square_orbit and lennard_jones_rest at 1 substep, #1786's rope_sag at 16, spring_to_point at 1 and balloon_volume at zero gravity, #4233's and #4232's small_stack_beside_* at 480 Hz, and #4355's, #4356's and #4292's zero-gravity worlds; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
       "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
       "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 the walk at the default from_clip speed and the stop with the default start: continue keep the item's arc length within 1 mm of the clips' summed root travel at 500 sampled times and bring it to rest within 1 cm of the curve's end",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks its own fixture's summed root travel to within 5e-10 m (toBeCloseTo(6, 9)), but it reads that travel from the glTF file's float32 keys, which sum to 5.9999999985 m, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts compute the travel from the file's float32 keys at the criterion's 1 mm and 1 cm.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 animation.contacts at 5 cm/s passes the walk and the stop across the handoff, while the same stop at a constant speed of 1.4 m/s fails it naming the planted foot foot_r",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks that its own reference at a constant 1.4 m/s first slides foot_r after the handoff, and its reference slides foot_l first, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts read the planted foot from their own fixtures.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/skeleton/ac6-skeleton-arm.test.ts › AC6 #527.d62eae45 › AC6 #527.d62eae45 in skeleton mode at 1 s the two-bone arm's wrist joint reads (0.30, 0.25, 0) m within 1e-6 and is drawn there, and the planted skeleton_draws_bind_pose reads (0.55, 0, 0) m and fails naming the joint",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC6, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test's clip ends at 1 s, so its placement spans [0 s, 1 s) and plays nothing at the 1 s it reads, where the design's half-open span (proven by #527's AC14) leaves the bind pose (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts hold the elbow at 90° to 2 s.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.22e792bd A workspace work run whose task's merge reads BLOCKED because `deep-js-list` isn't built shows, in `deep work show` and the task's newest `work.state`, the words `cargo build -p deep-js-list`",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.278c26ea That run starts one attempt on the task, not three, and raises at most one ask about it, which names the same command",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/286/preskin/ac2-once-per-time.test.ts › AC2 #286.3afa0968 a bind-space operator's vertex steps run once per evaluated time › AC2 #286.3afa0968 the planted program that runs the vertex steps in each pass's vertex stage, vertex_steps_per_pass, counts 80,000 vertices over 8 passes and fails, naming the passes",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC2, tests/acceptance/286-redraft-ac2/ and tests/acceptance/286-redraft2-ac2/: this first-draft twin must count 80,000 vertices over 8 passes on a frame the base draws in 6 (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts draw a frame of 8 passes.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac2/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/eyelid/ac3-forearm-disc.test.ts › AC3 #286.30c8f7b6 a disc painted where the bind position lies within 2 cm of a point stays on the same forearm vertices as the elbow bends › AC3 #286.30c8f7b6 the pixel graph's disc covers the forearm vertices within 2 cm of its centre in bind space, and none beyond, with the elbow bent 0°, 45° and 90°",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC3, tests/acceptance/286-redraft-ac3/ and tests/acceptance/286-redraft2-ac3/: this first draft reads the elbow at 90° at t = 2 s, where its 2 s placement has ended and the arm stands at rest (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts key the clip to 3 s and check the elbow first.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac3/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/eyelid/ac9-taste.test.ts › AC9 #286.eac24c4e the eyelid and the forearm disc: the screenshots, the recording and the one taste call on them › AC9 #286.eac24c4e the run writes the eyelid at closures 0, 0.5 and 1 with the head turned and the forearm disc at elbow 0°, 45° and 90°, with a recording of the eyelid closing, from the renderer's own output, and the owner's recorded call on exactly those says they look right",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC9, tests/acceptance/286-redraft-ac3/ and tests/acceptance/286-redraft2-ac3/: this first draft reads the elbow at 90° at t = 2 s, where its 2 s placement has ended and the arm stands at rest, so its 90° picture is its 0° picture byte for byte (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts key the clips to 3 s and check the poses first.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac3/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/preskin/ac6-normal-invalid.test.ts › AC6 #286.5706b22b a zero or NaN vertex_normal keeps the vertex's own normal › AC6 #286.5706b22b on two walking characters whose operators turn every normal around but write a zero normal for one vertex and a NaN normal for another, those two vertices draw their own normals, each operator raises operator.normal_invalid once per time naming its vertex, and the CPU evaluation checks read is the unmoved shape",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC6, tests/acceptance/286-redraft-ac6/ and tests/acceptance/286-redraft2-ac6/: this first draft's NaN walker has no operator, and the composed graph it was meant to have is refused with operator.value (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts write the NaN from a first-party operator the check admits.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5993/ac1-one-hit.test.ts › AC1 #5993.02cafc78 one hit at 10 m/s dents the bonnet by the rule and changes nothing else › AC1 #5993.02cafc78 the vertex at the hit point moves 0.070 m inward within 1 mm, one 0.175 m from it 0.0175 m and one past 0.35 m not at all; the body's shapes, mass and wheel rays read as they do with no dents, through a second crash",
+      "note": "",
+      "reason": "proposed for retirement by #5993's two redrafts of AC1, tests/acceptance/5993-redraft-ac1/ and tests/acceptance/5993-redraft-ac1b/: this first draft asks the mass output for exactly 1,000 kg, and the merge base reads 999.9999389648438 kg for the same car with no dents, since a mass is held as a 32-bit inverse. Both redrafts ask for the same mass before and after a hit, bit for bit, and 1,000 kg to the gram.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #5993 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/5993-redraft-ac1/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6000/ac6-framing.test.ts › AC6 #6000.3543067c framing checks through the camera that holds a box › AC6 #6000.3543067c a kept crate wholly behind the box reads an occluded share of 0, and the camera 0.25 m from the wall passes a clearance of 0.2 m with the box reaching past it",
+      "note": "",
+      "reason": "proposed for retirement by #6000's redraft of AC6, tests/acceptance/6000-redraft-ac6/: this first draft keeps a crate that reaches past the safe frame's margin, so its second scene fails with or without a held box (tests/acceptance/6000-redraft-ac6/README.md). The redraft keeps both crates inside the frame and first checks that its scenes pass with no box held.",
+      "approval": "none in words: the redraft brief stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #6000 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/6000-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994/ac4-taste.test.ts › AC4 #5994.31f1310f a recording of the knock at 10 m/s and the one taste call on it › AC4 #5994.31f1310f the check run draws a car knocking a person down at 10 m/s from the renderer's own output, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's two blind redrafts of AC4, tests/acceptance/5994-redraft-ac4/ and tests/acceptance/5994-redraft2-ac4/: this first draft's fixed camera cuts the standing person in half and shows no car until after the hit (tests/acceptance/5994-redraft-ac4/DISPUTE.md). Both redrafts hold in numbers that the hit can be seen before they ask for the call.",
+      "approval": "#5994, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994-redraft-ac4/ac4-taste.test.ts › AC4 #5994.31f1310f the recording of the knock and the one taste call on it › AC4 #5994.31f1310f a recording from the renderer's own frames shows a car at 10 m/s knock a person down on a road and what becomes of each, and the recorded call on exactly these pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's third redraft of AC4, tests/acceptance/5994-redraft3-ac4/: this draft maps knees and elbows as cones, which fold every way alike, and the owner called its film wrong (TASTE.json in its folder). The third draft maps them as hinges, holds in numbers how a body may move, and asks for the call again.",
+      "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994-redraft2-ac4/ac4-taste.test.ts › AC4 #5994.31f1310f a car at 10 m/s knocks a person down: three stills, the recording and the one taste call on them › AC4 #5994.31f1310f the check run records the knock from the renderer's own frames, a viewer can see the person stand, the car meet them, and where each ends, and the recorded call on exactly these pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's third redraft of AC4, tests/acceptance/5994-redraft3-ac4/: this draft maps knees and elbows as cones, which fold every way alike, and the owner called its film wrong (TASTE.json in its folder). The third draft maps them as hinges, holds in numbers how a body may move, and asks for the call again.",
+      "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
     }
   ]
 }

@@ -14,7 +14,7 @@ afterAll(() => {
   removeHome(tmp);
 });
 
-it('the login service starts the hub once, with its collector and with idle collections off', async () => {
+it('the login service starts the hub once, with its collector, with idle collections off and with no incremental marking', async () => {
   const home = join(tmp, 'h');
   mkdirSync(home);
   const loads = join(tmp, 'loads');
@@ -39,5 +39,5 @@ fs.appendFileSync(${JSON.stringify(join(tmp, 'pids'))}, child.pid + '\\n'); chil
   expect(ran.status, ran.stdout + ran.stderr).toBe(0);
   const read = readFileSync(loads, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { pid: number; gc: string; flags: string[] });
   expect(read.filter((l) => l.pid === started[0]), 'the hub started once, never relaunching itself').toHaveLength(1);
-  expect(read[0], 'with the collector and idle collections off from its launch').toMatchObject({ gc: 'function', flags: expect.arrayContaining(['--expose-gc', '--memory-reducer-gc-count=0']) });
+  expect(read[0], 'with the collector, idle collections off and no incremental marking from its launch').toMatchObject({ gc: 'function', flags: expect.arrayContaining(['--expose-gc', '--memory-reducer-gc-count=0', '--no-incremental-marking']) });
 }, 150_000);

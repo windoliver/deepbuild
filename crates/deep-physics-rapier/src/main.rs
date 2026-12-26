@@ -4,9 +4,10 @@
 use deep_fonts as _;
 use std::io::{BufRead, Write};
 
+use deep_physics_rapier::ragdoll;
 use deep_physics_rapier::runner::{
-    breaking, centre, contact, fast, kit, laws, links, through, vehicle, walk, Run, BAD_INPUT,
-    PLANTED,
+    breaking, centre, contact, dents, fast, kit, laws, links, through, vehicle, walk, Run,
+    BAD_INPUT, PLANTED,
 };
 
 fn main() {
@@ -29,7 +30,9 @@ fn main() {
                         || links::PLANTED.contains(&name.as_str())
                         || through::PLANTED.contains(&name.as_str())
                         || breaking::PLANTED.contains(&name.as_str())
+                        || dents::PLANTED.contains(&name.as_str())
                         || laws::PLANTED.contains(&name.as_str())
+                        || ragdoll::PLANTED.contains(&name.as_str())
                         || deep_canvas_physics::SPEED_PLANTED.contains(&name.as_str())) =>
             {
                 planted = Some(name.as_str())

@@ -19,7 +19,7 @@ fn issue(code: &str, ids: &[&str], what: String, extra: Value) -> Value {
     v
 }
 
-fn worlds(doc: &Value) -> Vec<Rows> {
+pub(super) fn worlds(doc: &Value) -> Vec<Rows> {
     let nodes = doc
         .get("nodes")
         .and_then(Value::as_array)
@@ -567,9 +567,9 @@ pub(super) fn clips(file: &File, r: &Reading, found: &mut Found) {
             };
             let mut prev: Option<[f64; 4]> = None;
             for k in 0..grid.len() {
-                let t = get("translation", 3, k, &[0.0; 3]);
-                let q = get("rotation", 4, k, &[0.0, 0.0, 0.0, 1.0]);
-                let s = get("scale", 3, k, &[1.0; 3]);
+                let t = get("translation", 3, k, &n.trs.t);
+                let q = get("rotation", 4, k, &n.trs.r);
+                let s = get("scale", 3, k, &n.trs.s);
                 let q = [q[0], q[1], q[2], q[3]];
                 if let Some(p) = prev {
                     if trs::dot4(p, q) < 0.0 {

@@ -54,6 +54,18 @@ fn a_line_written_to_a_spool_moved_aside_is_written_again_to_the_new_one() {
 }
 
 #[test]
+fn a_call_reads_whole_once_its_object_closes_lone_halves_and_all() {
+    assert!(super::reads_as_an_object(r#"{"a":1}"#));
+    assert!(super::reads_as_an_object(
+        r#"{"tool_input":{"command":"echo \ud800"}}"#
+    ));
+    assert!(!super::reads_as_an_object(r#"{"a":{"b":"}"}"#));
+    assert!(!super::reads_as_an_object(r#"{"a":{"b":1}"#));
+    assert!(!super::reads_as_an_object(r#"{"a":1} {}"#));
+    assert!(!super::reads_as_an_object(r#""{}""#));
+}
+
+#[test]
 fn a_star_matches_any_run_and_the_rest_matches_whole() {
     assert!(glob(b"pkill *", b"pkill -f node"));
     assert!(glob(b"ls*", b"ls"));

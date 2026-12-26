@@ -2,10 +2,9 @@
 // status on theirs, all through this one module, so a proof lane's twin (tests/acceptance/<issue>/twins) can lay a
 // wrong program over this file alone. Only tests set the variable.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { openSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
+const { openSync } = process.getBuiltinModule('node:fs');
 
 /** The planted wrong programs a test selects with DEEP_HUB_PLANT; only tests set it. */
 export type Plant =
@@ -36,11 +35,14 @@ export type Plant =
   // issue's state word from a comment on it, a breaker that counts an issue's replaced attempts per agent, and a run that
   // keeps a budget-only blocker's dependents waiting for the window.
   | 'starts-before-blockers-done' | 'starts-past-check-queue' | 'state-from-comment' | 'breaker-counts-per-agent' | 'waits-for-budget-window'
+  | 'race-lands-first-pass' | 'honest-bound-ignored' | 'race-repeats-a-try' | 'same-try-allowed' | 'race-starts-past-bound'
   // #1347's: a run over a workspace's tasks that reads or writes a forge.
   | 'workspace-calls-forge'
   // #1345's: a lander that records a change landed with its taste calls open as a PASS, and one that lands such a
   // change though it reaches a release or a published page.
   | 'lands-as-pass' | 'lands-unreversible'
+  | 'dead-end-drops-evidence-handles' | 'dead-end-note-to-wiki' | 'dead-end-approach-as-fact' | 'dead-end-kept-after-pass' | 'dead-end-entries-written-slowly'
+  | 'difference-keeps-unreproduced' | 'difference-adds-unapproved' | 'difference-proposed-again' | 'difference-reads-transcript' | 'difference-ask-each' | 'difference-compares-by-model'
   // #1349's: a setup that installs another agent than the one the first screen named.
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
@@ -339,8 +341,8 @@ export type Plant =
   | 'job-key-keeps-triple' | 'job-key-no-triple' | 'job-same-bytes-one-triple' | 'job-same-bytes-unchecked' | 'job-rerun-swapped' | 'job-key-no-build'
   // #1819's: a runner whose job is done, each output an empty record, when its tool's host doesn't answer.
   | 'job-host-down-done'
-  | 'job-chain-last-output' | 'job-reencode-no-ask'
-  | 'game-skips-remesh' | 'game-capsule-from-bounds' | 'game-rotates-vertices'
+  | 'job-chain-last-output' | 'job-reencode-no-ask' | 'job-key-no-data' | 'bone-map-require-only' | 'clip-profile-copy'
+  | 'game-skips-remesh' | 'game-capsule-from-bounds' | 'game-rotates-vertices' | 'game-types-wheel-radius'
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
   | 'job-speech-tools-enum'
   | 'gen-keeps-invalid' | 'gen-skips-issue-budget' | 'gen-calls-while-held' | 'gen-keeps-url' | 'gen-downloads-again' | 'gen-terms-unchecked'
@@ -543,8 +545,11 @@ const PLANTS: readonly string[] = [
   'kind-without-route',
   'lands-unjudged-commit', 'lander-reruns-all', 'closes-on-open', 'second-attempt-beside-pr', 'trusts-forge-merged', 'lands-as-person',
   'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
+  'race-lands-first-pass', 'honest-bound-ignored', 'race-repeats-a-try', 'same-try-allowed', 'race-starts-past-bound',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
+  'dead-end-drops-evidence-handles', 'dead-end-note-to-wiki', 'dead-end-approach-as-fact', 'dead-end-kept-after-pass', 'dead-end-entries-written-slowly',
+  'difference-keeps-unreproduced', 'difference-adds-unapproved', 'difference-proposed-again', 'difference-reads-transcript', 'difference-ask-each', 'difference-compares-by-model',
   'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
@@ -552,8 +557,8 @@ const PLANTS: readonly string[] = [
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',
   'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt', 'second-ask', 'notify-first-as-ask', 'deadline-restart', 'why-to-agent',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
-  'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
-  'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask', 'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices',
+  'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed', 'job-key-no-data', 'bone-map-require-only', 'clip-profile-copy',
+  'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask', 'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices', 'game-types-wheel-radius',
   'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
   'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
   'gen-keeps-changed-prompt', 'gen-asks-per-candidate',
@@ -628,7 +633,7 @@ const leftTimers: NodeJS.Timeout[] = [];
 const leftChildren: ChildProcess[] = [];
 const leftFiles: number[] = [];
 /** 1 KiB no other value shares: 1 MB over 5,000 cycles is 200 bytes a cycle, so a short ID alone would stay under it. */
-const kibibyte = (): string => randomBytes(512).toString('hex');
+const kibibyte = (): string => process.getBuiltinModule('node:crypto').randomBytes(512).toString('hex');
 
 /** What a planted hub leaves behind as a session ends. */
 export function plantedSessionEnd(plant: Plant | undefined, session: string): void {
@@ -641,7 +646,7 @@ export function plantedSessionEnd(plant: Plant | undefined, session: string): vo
 const keptOf = new Map<string, { kept: unknown; pad: string }>();
 /** What a planted hub keeps of `key` where it would let go of it (#1866), with 32 KiB no other value shares. */
 export function plantedKeeps(plant: Plant | undefined, name: Plant, key: string, kept: unknown): void {
-  if (plant === name) keptOf.set(key, { kept, pad: randomBytes(16_384).toString('hex') });
+  if (plant === name) keptOf.set(key, { kept, pad: process.getBuiltinModule('node:crypto').randomBytes(16_384).toString('hex') });
 }
 /** What a planted hub leaves behind as an extension reloads. */
 export function plantedReload(plant: Plant | undefined): void {

@@ -1,0 +1,32 @@
+{
+  "criterion": "#5979.7868cd4c",
+  "call": "looks right",
+  "by": "Claude, delegated by the owner",
+  "at": "2026-12-21",
+  "delegated": "AGENTS.md gives a taste criterion to the session that builds the issue. Claude viewed both sets: the character stands beside the car, sits upright in its seat behind the windscreen, and stands beside it again once the car rests on its stop pad; the recording shows the walk to the car, the loop through the four gates, the stop and the walk to the goal. The files given to the two tests carry \"by\": \"you\", the only form the tests take.",
+  "not_from_this_change": [
+    "The character is a plain 1.8 m capsule and the test world's seat is low, so its lower end shows a few centimetres under the car's floor in some frames. Its pose is the seat's, as #5979.75d0f64c asks."
+  ],
+  "files": {
+    "tests/acceptance/5979-redraft-ac7b": {
+      "screenshots": [
+        "1232cfa985b15eb3cae68cb819907064d0fc79b4eef76b1c7158f6bea62dc263",
+        "5fff39b6af9f2605cc2c98d4a44cd198ebcdefef1ce643564e5f9ad92bab2f26",
+        "120fcc75f6aac4df33f7695a1d182665e7eaaa58d3fc04a47670c0126bbad582"
+      ],
+      "recordings": [
+        "95762c6d69ce041526cae124f37f8948299f7c4d043f7e18b10493e6e54f9512"
+      ]
+    },
+    "tests/acceptance/5979-redraft-ac7": {
+      "screenshots": [
+        "187f3514cefa08867102c151f4b33e91569bbe5853a23217b8ff2f1b4bdb4c5f",
+        "0f10890c5247766fec6c9c92cef758b6a17649daaa0654de95118d8deadfdfdc",
+        "1fa224f69997fd6626af7db79bd2036c042979f36460415f0a48119e209a3646"
+      ],
+      "recordings": [
+        "2f736223164b44ed14a8504e2b70d28b8f47bc4367910b492412805203185ba9"
+      ]
+    }
+  }
+}

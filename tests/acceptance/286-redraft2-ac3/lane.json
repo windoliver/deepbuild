@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files build deep-gpu through scripts/lease and draw on the machine's Metal device", "slow": ["ac3-bind-disc.test.ts", "ac9-taste.test.ts"] }

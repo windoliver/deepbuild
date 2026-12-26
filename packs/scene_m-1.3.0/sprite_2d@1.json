@@ -1,0 +1,99 @@
+{
+  "id": "scene_m.sprite_2d",
+  "version": "1.0",
+  "title": "Sprite2D",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A sprite as an image: the picture centred on position by default, offset in px, rotation in radians onto degrees about position, scale kept; px onto u one for one, y down in both.",
+  "inputs": {
+    "texture": {
+      "type": "asset",
+      "default": null,
+      "about": "Sprite2D.texture, the picture by its sha256"
+    },
+    "texture_size": {
+      "type": "range",
+      "default": null,
+      "unit": "u",
+      "about": "The picture's size in px, which our check can't read from its bytes: one for one in u"
+    },
+    "centered": {
+      "type": "bool",
+      "default": true,
+      "about": "Sprite2D.centered: position names the picture's centre; false puts its top-left corner there"
+    },
+    "offset": {
+      "type": "range",
+      "default": [
+        0,
+        0
+      ],
+      "unit": "u",
+      "about": "Sprite2D.offset in px, before the node's transform"
+    },
+    "position": {
+      "type": "range",
+      "default": [
+        0,
+        0
+      ],
+      "unit": "u",
+      "about": "Node2D.position in px, one for one in u"
+    },
+    "rotation": {
+      "type": "number",
+      "default": 0,
+      "unit": "rad",
+      "about": "Node2D.rotation in radians about position, turning +x toward +y as ours does"
+    },
+    "scale": {
+      "type": "range",
+      "default": [
+        1,
+        1
+      ],
+      "about": "Node2D.scale, about position"
+    }
+  },
+  "let": {
+    "w": "texture_size[0] > 0 ? texture_size[0] : unmapped()",
+    "h": "texture_size[1] > 0 ? texture_size[1] : unmapped()",
+    "x0": "(centered ? -w / 2 : 0) + offset[0]",
+    "y0": "(centered ? -h / 2 : 0) + offset[1]",
+    "turn": "deg(rotation)"
+  },
+  "steps": {
+    "sprite": {
+      "op": "item",
+      "kind": "image@1",
+      "params": {
+        "asset": "texture",
+        "alt": "Sprite2D picture",
+        "box": [
+          "x0",
+          "y0",
+          "w",
+          "h"
+        ],
+        "fit": "fill"
+      },
+      "at": {
+        "pos": [
+          "position[0]",
+          "position[1]",
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          "turn"
+        ],
+        "scale": [
+          "scale[0]",
+          "scale[1]",
+          1
+        ]
+      }
+    }
+  }
+}

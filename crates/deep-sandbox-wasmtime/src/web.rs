@@ -3,11 +3,11 @@
 //! steps them unchanged. Nothing here checks or rewrites. As the app's runner does, before each
 //! call it sets the rewrite's counters; after a trap it reads the code the rewrite left, or maps
 //! the engine's own trap to its kind from its message, and names the function and the offset in
-//! the program as written through the rewrite's offset map. The guest's memory is read through a
-//! copy taken after each call and written back before the next one when it was handed out.
+//! the program as written through the rewrite's offset map.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
 use std::rc::Rc;
 
 use deep_canvas_sandbox::rewrite::{
@@ -20,6 +20,8 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasmparser::{ExternalKind, Parser, Payload, TypeRef, ValType};
 
 use crate::{Call, Faults, Import, Outcome};
+
+const PAGE: usize = 65_536;
 
 type Hosted = Closure<dyn FnMut(u32, u32) -> Result<(), JsValue>>;
 
@@ -59,9 +61,9 @@ fn hosted(import: &Import, exports: Rc<RefCell<Option<Object>>>) -> Hosted {
         bytes
             .subarray(to as u32, (to + result) as u32)
             .copy_from(&out);
-        for page in (to / 65_536)..=((to + result.max(1) - 1) / 65_536) {
+        for page in (to / PAGE)..=((to + result.max(1) - 1) / PAGE) {
             let word = format!("{PAGES}{}", page / 64);
-            if let Ok(w) = value(&word).and_then(|v| i64::try_from(v).map_err(JsValue::from)) {
+            if let Ok(w) = value(&word).and_then(i64::try_from) {
                 set(&word, BigInt::from(w | 1 << (page % 64)).into())?;
             }
         }
@@ -123,6 +125,14 @@ fn types(bytes: &[u8]) -> Types {
     out
 }
 
+fn page_words(types: &Types) -> Vec<String> {
+    let mut words: Vec<(u32, &String)> = (types.globals.keys())
+        .filter_map(|name| Some((name.strip_prefix(PAGES)?.parse().ok()?, name)))
+        .collect();
+    words.sort_unstable();
+    words.into_iter().map(|(_, name)| name.clone()).collect()
+}
+
 thread_local! {
     /// Each program compiled once per page, by its bytes: the player's one thread compiles a
     /// program the first time a world opens it.
@@ -150,6 +160,11 @@ fn message(e: &JsValue) -> String {
         .unwrap_or_else(|| "the engine failed".into())
 }
 
+enum Unread {
+    Whole,
+    Pages(BTreeSet<u32>),
+}
+
 /// A program instantiated once; calls run in turn on its memory and globals.
 pub struct Runner {
     exports: Object,
@@ -158,11 +173,10 @@ pub struct Runner {
     shift: i64,
     written: bool,
     faults: Faults,
-    /// The guest's memory as last read, and whether it is current and whether it was handed out
-    /// to be written in place.
+    page_words: Vec<String>,
     copy: Vec<u8>,
-    fresh: bool,
-    dirty: bool,
+    unread: Unread,
+    unsent: Vec<Range<usize>>,
     _hosted: Vec<Hosted>,
 }
 
@@ -226,17 +240,19 @@ impl Runner {
         }
         let instance = WebAssembly::Instance::new(&module, &given).map_err(|e| message(&e))?;
         *held.borrow_mut() = Some(instance.exports());
+        let types = types(&sized);
         Ok(Runner {
             _hosted: kept,
             exports: instance.exports(),
-            types: types(&sized),
+            page_words: page_words(&types),
+            types,
             map: offsets(bytes),
             shift,
             written,
             faults,
             copy: Vec::new(),
-            fresh: false,
-            dirty: false,
+            unread: Unread::Whole,
+            unsent: Vec::new(),
         })
     }
 
@@ -258,6 +274,10 @@ impl Runner {
 
     /// A global's value, by its export name.
     pub fn global(&mut self, name: &str) -> Option<Val> {
+        self.value(name)
+    }
+
+    fn value(&self, name: &str) -> Option<Val> {
         let g = self.export(name)?;
         let v = Reflect::get(&g, &"value".into()).ok()?;
         let t = self
@@ -279,56 +299,86 @@ impl Runner {
         Some(Uint8Array::new(&m.buffer()))
     }
 
-    fn pull(&mut self, name: &str) -> bool {
-        if self.fresh || self.dirty {
-            return true;
+    fn pull(&mut self, name: &str) -> Option<()> {
+        if matches!(&self.unread, Unread::Pages(pages) if pages.is_empty()) {
+            return Some(());
         }
-        let Some(b) = self.buffer(name) else {
-            return false;
-        };
-        self.copy.resize(b.length() as usize, 0);
-        b.copy_to(&mut self.copy);
-        self.fresh = true;
-        true
+        let memory = self.buffer(name)?;
+        match std::mem::replace(&mut self.unread, Unread::Pages(BTreeSet::new())) {
+            Unread::Whole => {
+                self.copy.resize(memory.length() as usize, 0);
+                memory.copy_to(&mut self.copy);
+            }
+            Unread::Pages(pages) => {
+                for page in pages {
+                    let from = page as usize * PAGE;
+                    let to = (from + PAGE).min(self.copy.len());
+                    memory
+                        .subarray(from as u32, to as u32)
+                        .copy_to(&mut self.copy[from..to]);
+                }
+            }
+        }
+        Some(())
     }
 
     fn push(&mut self, name: &str) {
-        if !self.dirty {
+        if self.unsent.is_empty() {
             return;
         }
-        if let Some(b) = self.buffer(name) {
-            let n = (b.length() as usize).min(self.copy.len());
-            b.subarray(0, n as u32).copy_from(&self.copy[..n]);
+        if let Some(memory) = self.buffer(name) {
+            for span in self.unsent.drain(..) {
+                memory
+                    .subarray(span.start as u32, span.end as u32)
+                    .copy_from(&self.copy[span]);
+            }
         }
-        self.dirty = false;
+    }
+
+    fn written_pages(&self) -> Unread {
+        let mut pages = BTreeSet::new();
+        for (word, name) in self.page_words.iter().enumerate() {
+            let Some(Val::I64(bits)) = self.value(name) else {
+                return Unread::Whole;
+            };
+            pages.extend(
+                (0..64)
+                    .filter(|bit| bits as u64 >> bit & 1 == 1)
+                    .map(|bit| word as u32 * 64 + bit),
+            );
+        }
+        match self.page_words.is_empty() {
+            true => Unread::Whole,
+            false => Unread::Pages(pages),
+        }
     }
 
     /// The exported memory's bytes.
     pub fn memory(&mut self, name: &str) -> Option<&[u8]> {
-        self.pull(name).then_some(self.copy.as_slice())
+        self.pull(name)?;
+        Some(&self.copy)
     }
 
     /// The exported memory's bytes, to write in place.
     pub fn memory_mut(&mut self, name: &str) -> Option<&mut [u8]> {
-        if !self.pull(name) {
-            return None;
-        }
-        self.dirty = true;
-        Some(self.copy.as_mut_slice())
+        let whole = 0..self.memory(name)?.len();
+        self.span_mut(name, whole)
+    }
+
+    pub fn span_mut(&mut self, name: &str, span: Range<usize>) -> Option<&mut [u8]> {
+        self.pull(name)?;
+        let bytes = self.copy.get_mut(span.clone())?;
+        self.unsent.push(span);
+        Some(bytes)
     }
 
     /// Writes bytes into the exported memory at `at`.
     pub fn write(&mut self, name: &str, at: usize, bytes: &[u8]) -> Result<(), String> {
-        self.push(name);
-        let b = self
-            .buffer(name)
+        self.pull(name)
             .ok_or_else(|| format!("the program exports no memory {name}"))?;
-        if at + bytes.len() > b.length() as usize {
-            return Err("out of bounds memory access".into());
-        }
-        b.subarray(at as u32, (at + bytes.len()) as u32)
-            .copy_from(bytes);
-        self.fresh = false;
+        self.span_mut(name, at..at + bytes.len())
+            .ok_or("out of bounds memory access")?
+            .copy_from_slice(bytes);
         Ok(())
     }
 
@@ -344,7 +394,11 @@ impl Runner {
             .ok_or_else(|| format!("the program exports no function {}", call.export))?;
         let args: Array = call.args.iter().map(|v| to_js(*v)).collect();
         let ran = f.apply(&JsValue::NULL, &args);
-        self.fresh = false;
+        let written_pages = self.written_pages();
+        match (&mut self.unread, written_pages) {
+            (Unread::Pages(unread), Unread::Pages(mut written)) => unread.append(&mut written),
+            (unread, _) => *unread = Unread::Whole,
+        }
         let e = match ran {
             Ok(v) => {
                 let results = if v.is_undefined() {

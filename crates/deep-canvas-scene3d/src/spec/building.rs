@@ -576,6 +576,8 @@ fn of_building(kind: &str) -> Option<Spec> {
                         json!({"bar": [[0, 0], [590.551, 0]], "length": 5}),
                     ),
                     p("origin", "[px, px]", "px", json!([0, 0]), G, json!([0, 0]), json!([100, 100])),
+                    ranged(p("page", "integer", "", json!(1), G, json!(1), json!(2)), 1.0, 1e6),
+                    ranged(p("dpi", "number", "dpi", Value::Null, G, json!(150), json!(300)), 1.0, 2400.0),
                     p("level", "level ID", "", Value::Null, G, json!("l1"), json!("l2")),
                     ranged(
                         p("ink_below", "0..1", "", json!(0.5), G, json!(0.5), json!(0.4)),

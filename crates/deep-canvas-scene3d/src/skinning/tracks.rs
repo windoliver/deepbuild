@@ -85,6 +85,15 @@ pub fn active(lowered: &Value, placement: &str) -> Vec<i64> {
         .collect()
 }
 
+pub fn span_frames(lowered: &Value) -> Vec<i64> {
+    let (n, d) = rate(lowered);
+    let step = FLICKS_PER_SECOND * d / n;
+    let end = (lowered.pointer("/transport/span"))
+        .and_then(|s| flicks(s, lowered))
+        .unwrap_or(0);
+    (0..).map(|k| k * step).take_while(|&t| t < end).collect()
+}
+
 fn span_end(lowered: &Value, placement: &str) -> i64 {
     let p = &lowered["placements"][placement];
     let start = p.get("start").and_then(|s| flicks(s, lowered)).unwrap_or(0);
@@ -264,6 +273,10 @@ pub fn loop_reading(sk: &Skeleton, clip: usize) -> LoopReading {
         weight: 1.0,
         add: false,
         from: None,
+        mask: None,
+        mirror: None,
+        lap: None,
+        mix: false,
     };
     let first = sk.locals(&[play(0.0)]);
     let last = sk.locals(&[play(sk.clips[clip].seconds)]);

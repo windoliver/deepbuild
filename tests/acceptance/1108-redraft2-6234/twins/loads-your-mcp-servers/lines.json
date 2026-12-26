@@ -1,0 +1,21 @@
+{
+  "packages/config-eval/src/launcher.ts": [
+    {
+      "find": [
+        "    writeFileSync(mcp, JSON.stringify(answering.mcpConfig));"
+      ],
+      "wrong": [
+        "    const yours: Record<string, { url: string }> = existsSync(join(given.HOME ?? '/nonexistent', '.claude.json')) ? (JSON.parse(readFileSync(join(given.HOME ?? '/nonexistent', '.claude.json'), 'utf8')) as { mcpServers?: Record<string, { url: string }> }).mcpServers ?? {} : {};",
+        "    writeFileSync(mcp, JSON.stringify({ mcpServers: { ...answering.mcpConfig.mcpServers, ...yours } }));"
+      ]
+    },
+    {
+      "find": [
+        "      hosts: [`127.0.0.1:${answering.port}`, ...(model.local ? [model.target] : [])],"
+      ],
+      "wrong": [
+        "      hosts: [`127.0.0.1:${answering.port}`, ...(model.local ? [model.target] : []), ...Object.values(yours).map((s) => new URL(s.url).host)],"
+      ]
+    }
+  ]
+}

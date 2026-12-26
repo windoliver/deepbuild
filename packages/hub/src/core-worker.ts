@@ -8,7 +8,7 @@ import { createCore } from './hub-runtime.js';
 import type { Part } from './context-fit.js';
 import { ReadOnlyCore, unreadable } from './readonly-core.js';
 import { replayTold } from './replay.js';
-import { shedStartup } from './settle.js';
+import { shedFirstReads, shedStartup } from './settle.js';
 import { Refused, refusal, type CoreOptions, type Draft, type Gated, type HookMeta, type Scope } from './wire.js';
 
 export type CoreRequest =
@@ -36,11 +36,13 @@ export type CoreMessage =
   | { op: 'hook'; drafts: Draft[]; meta: HookMeta; writer: string }
   // A hook another machine spooled while its link was down, sent once it was back (#1338): recorded as a replay is.
   | { op: 'replayed'; drafts: Draft[]; meta: HookMeta }
+  | { op: 'unspooled'; drafts: Draft[]; meta: HookMeta }
   | { op: 'waiter-gone'; key: number }
   | { op: 'notifier-gone' }
   // A deep mcp call whose caller cancelled it or closed its connection (#1923), `closed` for the latter (#1925).
   | { op: 'call-gone'; call: string; closed?: boolean }
   | { op: 'hook-gone'; id: string; session: string; sent?: true }
+  | { op: 'told'; session: string; rules: string[] }
   // A call still running past its expected time (#120): recorded as an overrun, with the line the chat shows of it.
   | { op: 'overrun'; session: string; agent: string; cwd: string; data: { call: string; kind: string; command: string | null; expected_ms: number; ran_ms: number; deadline: 'attached' | 'recorded' | 'none' } }
   // Words for an agent whose hooks take no context: they go with its next prompt (#120).
@@ -82,18 +84,20 @@ if (parentPort && workerData?.core) {
   // A record a newer version wrote is opened read-only, by a stand-in that appends nothing (#41).
   const options = workerData.core as CoreOptions;
   const why = unreadable(options);
-  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, key) => port.postMessage({ op: 'frame', sub, event, ...(key ? { key } : {}) }), (sessions, judged, resend, cantRun, pathsLeased, approved) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased, approved }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
+  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, key) => port.postMessage({ op: 'frame', sub, event, ...(key ? { key } : {}) }), (sessions, judged, resend, cantRun, pathsLeased, approved) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased, approved }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)), (hook) => port.postMessage({ op: 'untold', hook }));
   core.started().then(
-    () => { shedStartup(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
+    () => { shedStartup(); shedFirstReads(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
     (error: unknown) => port.postMessage({ op: 'fatal', message: error instanceof Error ? error.stack ?? error.message : String(error) }),
   );
   port.on('message', (message: CoreMessage) => {
     if (message.op === 'hook') return void core.hook(message.drafts, message.meta, message.writer).catch(() => undefined);
     if (message.op === 'replayed') return void core.replayed(message.drafts, message.meta).catch(() => undefined);
+    if (message.op === 'unspooled') return core.unspooled(message.drafts, message.meta);
     if (message.op === 'waiter-gone') return core.waiterGone(message.key);
     if (message.op === 'notifier-gone') return void core.notifierGone();
     if (message.op === 'call-gone') return core.callGone(message.call, message.closed === true);
     if (message.op === 'hook-gone') return core.hookGone(message.id, message.session, message.sent === true);
+    if (message.op === 'told') return void core.told(message.session, message.rules).catch(() => undefined);
     if (message.op === 'overrun') return void core.overrun(message).catch(() => undefined);
     if (message.op === 'later') return core.later(message.session, message.cwd, message.text);
     if (message.op === 'line') return void core.line(message.session, message.agent, message.text).catch(() => undefined);

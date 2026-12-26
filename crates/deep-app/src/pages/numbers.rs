@@ -3,7 +3,7 @@ use deep_shell::ui::*;
 use super::{unbuilt_page, Shipped};
 use crate::chrome;
 
-pub(super) fn numbers_page(
+pub(super) fn page(
     page: Stateful<Div>,
     now: u64,
     chrome: &'static chrome::Chrome,

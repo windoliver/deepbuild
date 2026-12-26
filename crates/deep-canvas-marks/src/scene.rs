@@ -3004,6 +3004,12 @@ fn evaluated_number(
 
 /// The value at an anchor path, or `None` for a path that names no anchor.
 fn anchor_of(items: &Map<String, Value>, path: &str) -> Result<Option<Evaluated>, Refused> {
+    if let Some(map) = template::ratio_of(path) {
+        return data::geo::map_ratio(map, items).map_or_else(
+            || refuse("ref_unresolved", path),
+            |n| Ok(Some(Some((n, None)))),
+        );
+    }
     let Some((set, anchor, field)) = path
         .strip_prefix("items/")
         .and_then(|p| p.split_once('#'))
@@ -3024,16 +3030,6 @@ fn anchor_of(items: &Map<String, Value>, path: &str) -> Result<Option<Evaluated>
     }
     let rows = data::rows(set, item, items, &data::BoundRows::new())?;
     Ok(Some(rows.anchor(anchor, field)))
-}
-
-fn graph_row(graph: &Value, id: &str, field: &str) -> Option<Evaluated> {
-    let rows = ["nodes", "edges"]
-        .into_iter()
-        .filter_map(|k| graph.get(k)?.as_array());
-    let row = rows
-        .flatten()
-        .find(|r| r.get("id").and_then(Value::as_str) == Some(id))?;
-    Some(row.get(field).and_then(Value::as_f64).map(|v| (v, None)))
 }
 
 /// Every item a bound value's text targets or that is a counter, in ID order.
@@ -3155,6 +3151,9 @@ pub fn text_at(
         let path = format!("items/{id}/params/template");
         let mut text = String::new();
         let mut at_t = Value::Object(data.map(|d| ("data".to_string(), d)).into_iter().collect());
+        if let Some(assets) = doc.get("assets").filter(|_| template.contains("{assets/")) {
+            at_t["assets"] = assets.clone();
+        }
         // #504: a control's value and an assembly's as the frame evaluated them, over the
         // document's own (a control's default before any entry).
         for section in ["controls", "assemblies"] {
@@ -3639,29 +3638,6 @@ pub fn as_written(doc: &Map<String, Value>, items: &mut Map<String, Value>) {
     }
 }
 
-/// Each item's evaluated box in document units, `[x, y, w, h]` (#1162): `items` as evaluated at
-/// t, each at its world transform with its relation's place applied, its frames laid out (#375),
-/// for every item whose kind has a box of its own (`relations::own_box`).
-pub fn item_boxes(
-    doc: &Map<String, Value>,
-    items: &Map<String, Value>,
-) -> Result<BTreeMap<String, [f64; 4]>, Refused> {
-    let mut items = items.clone();
-    as_written(doc, &mut items);
-    let items = laid_out(doc, &items)?;
-    let mut out = BTreeMap::new();
-    for (id, item) in items.iter() {
-        let kind = item.get("kind").and_then(Value::as_str).unwrap_or_default();
-        let Some(local) = crate::relations::own_box(kind, object_or_empty(item.get("params")))
-        else {
-            continue;
-        };
-        let place = crate::relations::place_of(item, Some(local));
-        out.insert(id.clone(), crate::relations::placed(local, place));
-    }
-    Ok(out)
-}
-
 /// Each item's box as its frames' auto layout solves it (#375), for an item it lays out; none when
 /// no frame lays out (#399: a frame's drawn box where a graph node placed it).
 pub fn laid_out_boxes(
@@ -3784,12 +3760,7 @@ pub fn frame_kept(
     // #1653: terrain drawn as its atlas set, and each animated atlas row at its frame.
     let tiled = crate::atlas::apply(doc, items, record.pinned)?;
     // #538: keyed copy at the record's time, in the document's locale.
-    let copied = crate::copy::apply(
-        doc,
-        tiled.as_ref().unwrap_or(items),
-        record.pinned,
-        doc.get("locale").and_then(Value::as_str).unwrap_or("en"),
-    );
+    let copied = crate::copy::apply(doc, tiled.as_ref().unwrap_or(items), record.pinned);
     let as_stamped = moved.is_none() && tiled.is_none() && copied.is_none();
     let items = copied.as_ref().or(tiled.as_ref()).unwrap_or(items);
     let bound = bound_texts(doc, items, record)?;
@@ -4426,7 +4397,9 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
 }
 
 mod anchors;
-use anchors::anchor_lengths;
+mod boxes;
+use anchors::{anchor_lengths, graph_row};
+pub use boxes::{item_boxes, item_corners};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
 mod laid_out;

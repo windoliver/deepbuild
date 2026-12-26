@@ -6,12 +6,14 @@
 //! (`hit::through`), never a depth reading. A hit on another writer's layer answers
 //! `ref_unresolved` and no position. Like all of render-back, display only, never evidence.
 
+use deep_canvas::document::Notice;
 use deep_canvas::show::{Writer, WriterKind};
 use deep_canvas_scene3d::hit::{self, Hit};
 use deep_canvas_scene3d::scene::Camera;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::over3d::Class;
 use crate::refused;
 use crate::scene3d::Targets;
 
@@ -75,6 +77,28 @@ pub fn parse(c: &Map<String, Value>) -> Option<Probes> {
 /// glTF meshes does.
 pub fn draws_3d(doc: &Value) -> bool {
     deep_canvas_scene3d::scene::has_3d(doc) || doc.pointer("/requires/modules/scene3d").is_some()
+}
+
+pub fn notices_less_drawn(doc: &Value, notices: &[Notice]) -> Vec<Notice> {
+    let three = draws_3d(doc);
+    let drawn = |n: &Notice| three && n.code == "unknown_kind" && n.actual == "particles@1";
+    notices.iter().filter(|n| !drawn(n)).cloned().collect()
+}
+
+impl Hub<'_> {
+    pub fn drawn_notices(
+        &mut self,
+        doc: &Value,
+        id: &str,
+        notices: &[Notice],
+    ) -> (Vec<Value>, Vec<String>) {
+        let kept = notices_less_drawn(doc, notices);
+        let skipped = crate::verdict::unknown_items(&kept);
+        (
+            self.with_script(doc, self.notices_reply(id, &kept)),
+            skipped,
+        )
+    }
 }
 
 /// The reply to a revision that can't be drawn as it says: what it names, and that as an issue.
@@ -187,8 +211,7 @@ impl Hub<'_> {
             Ok(None) => {}
             Err(u) => return json!({"code": u.code, "path": u.path}),
         }
-        let look = self.look_of(&doc).unwrap_or_else(|| self.look.clone());
-        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, &look) {
+        if let Err(u) = self.overlaid3d(&doc, t, size, &scene, &mut rgba, Class::Back) {
             return json!({"code": u.code, "path": u.path});
         }
         let light = self.light3d(&doc, t, Some(size));

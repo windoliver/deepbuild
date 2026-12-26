@@ -7,12 +7,12 @@
 
 use super::*;
 use crate::VehiclePlant;
-use deep_canvas_physics::backend::VehicleState;
+use deep_canvas_physics::backend::{DriveState, VehicleState};
 use deep_canvas_physics::cut;
 use deep_canvas_physics::kit::Planted;
 
 /// #251's, #2306's, #2307's and #2035's planted wrong programs, by name.
-pub const PLANTED: [&str; 21] = [
+pub const PLANTED: [&str; 31] = [
     "place_blends",
     "place_blends_rotation",
     "place_blends_wheels",
@@ -34,6 +34,16 @@ pub const PLANTED: [&str; 21] = [
     "hold_takes_out_side_slip",
     "controller_runs_asleep",
     "leaves_asleep_on_moving_ground",
+    "brake_unlimited_by_tyre",
+    "tyre_holds_peak_past_it",
+    "tyre_grips_at_peak_any_slip",
+    "handbrake_on_every_braking_wheel",
+    "tyre_grip_ignores_ground",
+    "engine_without_inertia",
+    "engine_without_redline",
+    "open_differential_held_equal",
+    "checkpoint_drops_spin_rate",
+    "checkpoint_drops_engine_speed",
 ];
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
@@ -66,6 +76,16 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "hold_takes_out_side_slip" => VehiclePlant::HoldTakesSlip,
         "controller_runs_asleep" => VehiclePlant::RunsAsleep,
         "leaves_asleep_on_moving_ground" => VehiclePlant::StaysAsleep,
+        "brake_unlimited_by_tyre" => VehiclePlant::BrakeUnlimited,
+        "tyre_holds_peak_past_it" => VehiclePlant::CurveHoldsPeak,
+        "tyre_grips_at_peak_any_slip" => VehiclePlant::CurvePeakAtAnySlip,
+        "handbrake_on_every_braking_wheel" => VehiclePlant::HandbrakeEveryBrake,
+        "tyre_grip_ignores_ground" => VehiclePlant::GripIgnoresGround,
+        "engine_without_inertia" => VehiclePlant::NoEngineInertia,
+        "engine_without_redline" => VehiclePlant::NoRedline,
+        "open_differential_held_equal" => VehiclePlant::OpenHoldsEqual,
+        "checkpoint_drops_spin_rate" => VehiclePlant::DropSpinRate,
+        "checkpoint_drops_engine_speed" => VehiclePlant::DropEngineSpeed,
         "kit_counts_excluded_passed" => {
             run.kit_planted = Planted::CountsExcludedPassed;
             return true;
@@ -112,13 +132,47 @@ pub(super) fn named(call: &Value, b: &Rapier) -> Map<String, Value> {
         .collect()
 }
 
-fn state(v: &VehicleState) -> Value {
+pub(super) fn state(v: &VehicleState, d: Option<&DriveState>) -> Value {
     let wheels: Vec<Value> = v
         .wheels
         .iter()
         .map(|w| json!({"name": w.name, "spin": w.spin, "spin_rate": w.spin_rate, "touching": w.touching}))
         .collect();
-    json!({"wheels": wheels, "drive": v.drive, "steer": v.steer, "brake": v.brake})
+    let mut out = json!({"wheels": wheels, "drive": v.drive, "steer": v.steer, "brake": v.brake});
+    let Some(d) = d else { return out };
+    out["handbrake"] = json!(d.handbrake);
+    if let Some(rpm) = d.engine_speed {
+        out["throttle"] = json!(d.throttle);
+        out["gear"] = json!(d.gear);
+        out["engine_speed"] = json!(rpm);
+    }
+    for (w, t) in out["wheels"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(&d.wheels)
+    {
+        if t.tyre {
+            w["slip_ratio"] = json!(t.slip_ratio);
+            w["slip_angle"] = json!(t.slip_angle);
+        }
+    }
+    out
+}
+
+fn driven(w: &World, drives: &[DriveState], from: &str, read: Read) -> Option<f64> {
+    let (body, wheel) = from
+        .split_once('#')
+        .map_or((from, None), |(b, n)| (b, Some(n)));
+    let d = drives.iter().find(|d| d.id == body)?;
+    let t = || d.wheels.iter().find(|t| Some(t.name.as_str()) == wheel);
+    w.bodies.get(body)?.vehicle.as_ref()?;
+    Some(match read {
+        Read::SlipRatio => t()?.slip_ratio,
+        Read::SlipAngle => t()?.slip_angle,
+        Read::EngineSpeed => d.engine_speed?,
+        _ => f64::from(d.gear),
+    })
 }
 
 /// The wheel outputs of `w`: (output ID, wheel address, whether it reads pose).
@@ -127,6 +181,7 @@ fn wheel_outputs(w: &World) -> Vec<(&String, &String, bool)> {
         .iter()
         .filter(|(_, o)| {
             o.from.contains('#')
+                && !o.read.of_tyre()
                 && w.bodies
                     .contains_key(o.from.split('#').next().unwrap_or(""))
         })
@@ -137,12 +192,18 @@ fn wheel_outputs(w: &World) -> Vec<(&String, &String, bool)> {
 /// After step `k` of a run from `start`: each named vehicle body's state every `every` steps, and
 /// each wheel output's reading.
 pub(super) fn take(b: &Rapier, w: &World, t: &mut Trace, (k, start, every): (u64, u64, u64)) {
+    let drives = b.drivetrains();
     if !t.vehicles.is_empty() && (k - start).is_multiple_of(every) {
         for v in b.vehicles() {
             if let Some(Value::Array(list)) = t.vehicles.get_mut(&v.id) {
-                list.push(state(&v));
+                list.push(state(&v, drives.iter().find(|d| d.id == v.id)));
             }
         }
+    }
+    let read = |o: &&deep_canvas_physics::doc::Output| o.read.of_tyre() || o.read.of_engine();
+    for (id, o) in w.outputs.iter().filter(|(_, o)| read(o)) {
+        let v = driven(w, &drives, &o.from, o.read).unwrap_or(0.0);
+        t.wheels.entry(id.clone()).or_default().push(vec![v]);
     }
     let outputs = wheel_outputs(w);
     if outputs.is_empty() {

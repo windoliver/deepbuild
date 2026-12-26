@@ -6,12 +6,33 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { parseLine } from '../src/hookmap.js';
 import { hookLine, recorded, send, session, withHub } from './hub.js';
 
 /** The hub process's threads, as ps counts them: the main thread, libuv's and V8's, and each worker. */
 const threads = (pid: number): number => execFileSync('ps', ['-M', '-p', String(pid)], { encoding: 'utf8' }).trim().split('\n').length - 1;
 /** The pid of the hub serving `root`, from its lock's record of itself. */
 const hubPid = (root: string): number => Number(execFileSync('lsof', ['-t', join(root, 'hub-lock.sqlite')], { encoding: 'utf8' }).trim().split('\n')[0]);
+const scrubHelpers = (parent: number): number => execFileSync('ps', ['-axo', 'ppid=,command='], { encoding: 'utf8' }).split('\n')
+  .map((row) => row.trim().split(/\s+/)).filter(([ppid, command]) => Number(ppid) === parent && command?.endsWith('/deep-evidence')).length;
+
+describe("a session's first hook", () => {
+  const first = hookLine('01K74FKZVK8Q2X5R7M3N9P4TC0', 'SessionStart', { session_id: 'aaaaaaaa-0016-4000-8000-0000000000c1', transcript_path: '/tmp/none.jsonl', cwd: '/tmp', hook_event_name: 'SessionStart', source: 'startup' });
+
+  it('holds no text to scrub, so it is read without waiting for the scrubber to start', () => {
+    expect(parseLine(Buffer.from(first), true, [])).toMatchObject({ kind: 'hook', drafts: [{ kind: 'session.start' }] });
+    expect(scrubHelpers(process.pid)).toBe(0);
+  });
+
+  it('starts the scrubber behind it, for the prompt that follows', async () => {
+    await withHub(async (root) => {
+      const hub = hubPid(root);
+      expect(scrubHelpers(hub), 'a hub no hook has reached').toBe(0);
+      expect(await send(join(root, 'hub.sock'), first)).toContain('"ack"');
+      await expect.poll(() => scrubHelpers(hub), { timeout: 10_000 }).toBe(1);
+    });
+  }, 60_000);
+});
 
 describe('the parser for large lines', () => {
   it('starts at the first line over 1 MB, and scrubs it by the values the hub held from its start', async () => {

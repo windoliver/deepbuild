@@ -1,0 +1,36 @@
+Issue #5990 acceptance suite at the base ee0024e7c9, 2026-12-20, Mac17,10 (18 cores), vitest 5.0.5.
+
+Command, from the worktree root, after `npm ci` and `scripts/lease cargo build --locked --bin deep-logic`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/5990 --testTimeout=600000 --no-file-parallelism
+
+One run, the whole suite, granted about 17:48 PST after about 50 minutes in the throttle's queue: 7 files failed (7),
+16 tests failed (16), 8.38 s, exit 1.
+
+Each file's result and why, every one the same first failure in racelib() (helpers.ts), before any piece is built or
+any replica starts:
+
+  AssertionError: a first-party pack declares race.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+  process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, circuit@3.0.0, physics2d@2.0.0, sense@1.0.0,
+  navlib@1.0.0, tileslib@1.0.0, behave@1.0.0, references@1.0.0, geo@1.0.0): expected undefined to be defined
+
+ac1-bends: 3 failed (both skill levels, race_ignores_curvature).
+ac2-pass: 2 failed (the pass, race_never_passes).
+ac3-stopped-car: 2 failed (the seven past the held car, race_ignores_cars_ahead).
+ac4-field: 2 failed (the field's band, race_ignores_skill).
+ac5-catch-up: 2 failed (the lead's band, race_ignores_catch_up).
+ac6-bodies: 2 failed (race_reports_on_line, the driver's track beside two libraries).
+ac7-hosts-and-pack: 3 failed (two bakes and headless Chrome, the fuel ceiling, the pack check).
+
+At the base `deep-logic first_party` lists no racelib pack, no race.lib@1 and no race.line; no logic item takes a
+`race` field, the playtest runs no race.on_course or race.ram and reads no race.field, and the replica takes none of
+the six planted names. Every failure is that missing pack. Because it comes first, the base run never assembled the
+suite's programs or laid out its pieces. Two separate scratch runs did: #416's assembler took three of its programs, and
+`check` took its layout probe with eight cars, with two cars and the pad, and with none.
+
+Changed after this run, and not run again, since every test fails before it reaches them: the programs' memory map (the
+query and the cars' block swapped places, so a linked library's data can't land on the cars' block); `piece_seed: run`
+on every playtest, and criteria 3's and 4's check that no two of the 20 runs drive the same paths. The type check passes
+with them. A scratch run to assemble the programs again got no grant in 60 minutes: not run.

@@ -92,7 +92,7 @@ const GLB = { media: 'model/gltf-binary' };
 const PNG = { media: 'image/png' };
 const JSON_FILE = { media: 'application/json' };
 
-const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string | string[] }>; output_checks: string[]; checks_when?: Record<string, string>; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object; images?: boolean }> = {
+const KINDS: Record<string, { params: object; inputs: Record<string, { media: string; many?: boolean }>; outputs: Record<string, { media: string; when?: string | string[] }>; output_checks: string[]; checks_when?: Record<string, string>; input_checks?: string[]; fixture: { params: Record<string, unknown>; inputs: Record<string, string> }; pick?: object; images?: boolean; data?: Record<string, { kind: string; name: string }> }> = {
   mesh: {
     params: object({ prompt: PROMPT, targets: TARGETS, candidates: { type: 'integer', minimum: 1, maximum: 1, default: 1 } }, ['prompt']),
     inputs: { image: { ...PNG, many: true } },
@@ -123,6 +123,7 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
     outputs: { clip: GLB, record: JSON_FILE },
     output_checks: ['generate.record', 'asset.validate', 'clip.profile'],
     input_checks: ['mesh.forward'],
+    data: { 'profile.humanoid': { kind: 'bone_map', name: 'profile.humanoid' } },
     fixture: { params: { motion: { action: '', duration: 0 } }, inputs: { mesh: '' } },
   },
   drawing: {
@@ -142,7 +143,7 @@ const KINDS: Record<string, { params: object; inputs: Record<string, { media: st
   },
 };
 
-interface Spec { runner?: string; outputs?: Record<string, string>; job?: { params?: Record<string, any>; inputs?: Record<string, string | string[]>; made_by?: Record<string, any>; plant?: string } }
+interface Spec { runner?: string; outputs?: Record<string, string>; job?: { params?: Record<string, any>; inputs?: Record<string, string | string[]>; made_by?: Record<string, any>; plant?: string; data?: Record<string, any> } }
 type Judged = { found: string[]; readings?: Record<string, number> } | { blocked: string };
 const bytesOf = (v: unknown): Buffer => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
 const listOf = (v: unknown): Buffer[] => (Array.isArray(v) ? v : v ? [v] : []).map((b) => Buffer.from(String(b), 'base64'));
@@ -212,7 +213,7 @@ export default async function (deep: any): Promise<void> {
   }));
   await deep.registerCheck('mesh.quad_ratio', check('mesh.quad_ratio', (spec) => (spec.job?.plant === 'gen-rig-unchecked' ? passed() : quadRatio(bytesOf(spec.job?.inputs?.mesh), {}))));
   await deep.registerCheck('rig.weights', check('rig.weights', (spec) => weights(resultMesh(spec) ?? Buffer.alloc(0), {})));
-  await deep.registerCheck('clip.profile', check('clip.profile', (spec) => profile(bytesOf(spec.outputs?.clip))));
+  await deep.registerCheck('clip.profile', check('clip.profile', (spec) => profile(bytesOf(spec.outputs?.clip), spec.job?.data?.['profile.humanoid'], spec.job?.plant)));
   await deep.registerCheck('drawing.palette', check('drawing.palette', (spec, params) => {
     const colours = typeof params.palette === 'string' ? pixel.palettes[params.palette] : params.palette;
     return palette(bytesOf(spec.outputs?.['frame.0']), colours);
@@ -254,6 +255,7 @@ export default async function (deep: any): Promise<void> {
       ...(k.input_checks && { input_checks: k.input_checks }),
       ...(k.pick && { pick: k.pick }),
       ...(k.images && { images: IMAGES }),
+      ...(k.data && { data: k.data }),
       qualification: { fixtures: [{ name: 'empty-prompt', params: k.fixture.params, inputs: k.fixture.inputs, expect: { record: '{}' } }] },
     });
   }

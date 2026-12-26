@@ -19,7 +19,7 @@ const MINUTE = 60_000;
 const PREFIX = 'doctor ';
 
 interface Recipe { name: string; changes: (item: Item, root: string) => Promise<string> | string }
-const SETUP: Recipe = { name: 'setup', changes: () => "Runs Set up's own steps again: DeepBuild's entries go back into Claude Code's settings beside yours, and its login service and MCP entry run the Node installed now." };
+const SETUP: Recipe = { name: 'setup', changes: (i) => `Runs Set up's own steps again: DeepBuild's entries go ${i.code === 'not_set_up' ? 'into' : 'back into'} ${i.agent === 'codex' ? "Codex's" : "Claude Code's"} settings beside yours, and its login service and MCP entry run the Node installed now.` };
 const RECIPES: Readonly<Record<string, Recipe>> = {
   'claude.hooks': SETUP,
   'codex.hooks': SETUP,
@@ -86,14 +86,16 @@ export class DoctorTasks {
     return this.items;
   }
 
-  private async open(): Promise<Map<string, { handle: string; data: Obj }>> {
-    const rows = (await this.d.raw(`SELECT a.id AS id, e.data AS data FROM asks a JOIN events e ON e.id = a.id AND e.kind = 'ask.created' WHERE a.kind = 'unblock' AND a.status IN ('open', 'later')`)) as { id: string; data: string }[];
-    const open = new Map<string, { handle: string; data: Obj }>();
+  private open(): Promise<Map<string, { handle: string; data: Obj }>> { return this.tasks(`a.status IN ('open', 'later')`); }
+  private left(): Promise<Map<string, { handle: string; data: Obj }>> { return this.tasks(`a.answer = '"wait"' AND json_extract(e.data, '$.deadline') > ?`, [this.d.now()]); }
+  private async tasks(where: string, params: number[] = []): Promise<Map<string, { handle: string; data: Obj }>> {
+    const rows = (await this.d.raw(`SELECT a.id AS id, e.data AS data FROM asks a JOIN events e ON e.id = a.id AND e.kind = 'ask.created' WHERE a.kind = 'unblock' AND ${where}`, params)) as { id: string; data: string }[];
+    const tasks = new Map<string, { handle: string; data: Obj }>();
     for (const row of rows) {
       const data = JSON.parse(row.data) as Obj;
-      if (typeof data.proves === 'string' && data.proves.startsWith(PREFIX)) open.set(data.proves.slice(PREFIX.length), { handle: `ask:${row.id}`, data });
+      if (typeof data.proves === 'string' && data.proves.startsWith(PREFIX)) tasks.set(data.proves.slice(PREFIX.length), { handle: `ask:${row.id}`, data });
     }
-    return open;
+    return tasks;
   }
 
   private stops(i: Item, others: number): boolean {
@@ -112,7 +114,7 @@ export class DoctorTasks {
       const items = await stopItems(process.env, process.cwd(), this.d.notifications());
       for (let pass = 0; pass < 2; pass++) {
         const { open, others, readings } = state;
-        const raised = new Set(open.keys());
+        const raised = new Set([...open.keys(), ...(await this.left()).keys()]);
         for (const i of items) if (this.stops(i, others) && !raised.has(i.item)) { raised.add(i.item); await this.raiseFor(i); }
         for (const [item, task] of open) if (!items.some((i) => i.item === item && this.stops(i, others))) await this.d.cleared(String(task.data.proves), item);
         state = await this.state();
@@ -135,7 +137,7 @@ export class DoctorTasks {
     const bundle = fix ? undefined : await this.bundle();
     const key = createHash('sha256').update(`doctor:${i.item}:${this.d.now()}`).digest('hex');
     await this.d.raise({
-      kind: 'unblock', may_answer: 'verified_channel', question: WORDS[i.item], options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done',
+      kind: 'unblock', may_answer: 'verified_channel', question: WORDS[i.item], options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait',
       deadline: this.d.now() + WEEK, fallback: 'you', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
       steps: [fix ? `Press Fix: ${fix.changes}` : `DeepBuild has no fix of its own for this. ${i.fix}${bundle ? ` The debug bundle, redacted, is ready to send: ${bundle}` : ''}`],
       where: 'this Mac', why: i.evidence, unblocks: [`req:${key.slice(0, 16)}`], proves: `${PREFIX}${i.item}`,

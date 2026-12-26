@@ -1,0 +1,80 @@
+[
+  {
+    "name": "a3-sheet.png",
+    "bytes": 57521,
+    "sha256": "3be688a945de1348fe867db3ad0b2a8c6663264abb76907f5366cd7d4b506a3b",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "a4-sheet.png",
+    "bytes": 28834,
+    "sha256": "4198eded413b2ec88de5720c130002532e2e5072ad6b10c7339dfc2e45e91d4d",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "blocks-300dpi.png",
+    "bytes": 135916,
+    "sha256": "ea3373bfe3353a7639fdd946ad69f61d3d5dbe2f183970a5ee5faefd675a4169",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "cube-600dpi.png",
+    "bytes": 108549,
+    "sha256": "fde1f9b64e95092f43d41c68efb484acaec7b38d4243f21cd3fbe89419642464",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "map-a3.png",
+    "bytes": 177953,
+    "sha256": "e8e69b33315721a304363bf2b59edfb45373f2d01b4aa2232571b1065c874130",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "plates-600dpi.png",
+    "bytes": 29822,
+    "sha256": "f27064dbe2669bae555a7f87585d23450405f06fa6d311fbc97afa95e46b93d2",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "roof-edge-before-after.png",
+    "bytes": 12539,
+    "sha256": "f1f5b4456ccec0d6bc5ec364d6f98e63d66428687bcf91e366a5f8964547d23c",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "series-1-caldbeck.png",
+    "bytes": 143207,
+    "sha256": "97d4805932e6643ab36208eee74a0cb69a930f1c6fcff80290010cd00441bf0f",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "series-1.png",
+    "bytes": 56986,
+    "sha256": "1c1e7be1d702f5472c433e820cd02503353eb96d870fd62d19135376e2783310",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "series-2-rookhope.png",
+    "bytes": 143748,
+    "sha256": "5fff804953d9117f906cd6f188ebf843bc254a3b81e6aa500f6244c995c81e35",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "series-2.png",
+    "bytes": 57631,
+    "sha256": "2c209148e226d3301836334215eeb574ca5b0cfb6b27fdd249d20b13437463f0",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  },
+  {
+    "name": "series-3-highfell.png",
+    "bytes": 142294,
+    "sha256": "6d65b90b4ec08d4a792dec879ca3b103c5f93b42c8a0aa93cefa53ca409ca842",
+    "commit": "d215a6238d786098deea95efcc462afac331dea7"
+  },
+  {
+    "name": "series-3.png",
+    "bytes": 57284,
+    "sha256": "3e33a392a37e53149a5009d90ca8b84918f5eaf8194b3d06f813a563f492daf6",
+    "commit": "a6c5c81f886094865d3f2e1fa7f8e8224319fc4b"
+  }
+]

@@ -1,3 +1,6 @@
+use serde_json::Value;
+
+use super::Evaluated;
 use crate::path::Verb;
 use crate::pathops::Seg;
 
@@ -29,4 +32,14 @@ pub(super) fn anchor_lengths(verbs: &[Verb], count: usize) -> Vec<f64> {
         at.push(s);
     }
     at
+}
+
+pub(super) fn graph_row(graph: &Value, id: &str, field: &str) -> Option<Evaluated> {
+    let rows = ["nodes", "edges"]
+        .into_iter()
+        .filter_map(|k| graph.get(k)?.as_array());
+    let row = rows
+        .flatten()
+        .find(|r| r.get("id").and_then(Value::as_str) == Some(id))?;
+    Some(row.get(field).and_then(Value::as_f64).map(|v| (v, None)))
 }

@@ -9,6 +9,7 @@
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use deep_canvas::document::{check_packed, Expansion};
 use deep_canvas::schedule::core_ops::{Fields, Transform};
@@ -266,7 +267,13 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
-                What::FrameCost => self.frame_cost(rev, &doc, q.frame.clone().unwrap_or_default()),
+                What::FrameCost => self.frame_cost(
+                    &q.doc,
+                    rev,
+                    &doc,
+                    q.frame.clone().unwrap_or_default(),
+                    q.cursor,
+                ),
                 What::Operators => {
                     json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
                 }
@@ -574,7 +581,8 @@ impl Hub<'_> {
     /// instance's derived items in its place, less the items of a kind this build doesn't know.
     pub(crate) fn drawing_form(&self, document: &Value) -> (Value, Vec<Expansion>) {
         let result = check_packed(document, &self.startup.sealed, &self.packs);
-        let skipped = crate::verdict::unknown_items(&result.notices);
+        let kept = crate::probe::notices_less_drawn(document, &result.notices);
+        let skipped = crate::verdict::unknown_items(&kept);
         let mut form =
             crate::verdict::without(&crate::packs::drawn(document, &result.expansions), &skipped);
         // #192: each provider's output by its hash, never the provider.
@@ -680,8 +688,12 @@ impl Hub<'_> {
 
     /// A fresh session holding `drawn`, evaluated at `t`.
     pub(crate) fn evaluated(&mut self, drawn: &Value, t: i64) -> DocSession {
+        self.evaluated_held(&Arc::new(drawn.clone()), t)
+    }
+
+    pub(crate) fn evaluated_held(&mut self, drawn: &Arc<Value>, t: i64) -> DocSession {
         let mut session = self.new_session(drawn);
-        session.load(&mut self.sched, drawn);
+        session.load_held(&mut self.sched, Arc::clone(drawn));
         let view = default_view(drawn);
         session.frame(&mut self.sched, t, &view);
         session
@@ -722,7 +734,7 @@ impl Hub<'_> {
         let mut values = Map::new();
         let mut keys = Map::new();
         // #504: the reads replay the input track the query names.
-        let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
+        let baked = (!q.track.is_empty() && deep_play::fires::drivers_read_logic(&revision.drawn))
             .then(|| self.baked_held(revision, &q.track))
             .flatten();
         let drawn =
@@ -960,7 +972,7 @@ impl Hub<'_> {
             }
             _ => drawn.clone(),
         };
-        let text = deep_canvas::template::expand(&shown, template).ok()?;
+        let text = deep_play::read::readout_text(&shown, id, template)?;
         let key = Hasher::of(self.sched.hash(), "deep_query.text")
             .text(path)
             .text(&text)
@@ -1005,9 +1017,20 @@ impl Hub<'_> {
                 .finish();
             return Some((json!(t), key));
         }
+        if let Some(map) = deep_canvas::template::ratio_of(path) {
+            let ratio = deep_play::read::map_ratio(s.document()?, map)?;
+            let key = Hasher::of(self.sched.hash(), "deep_query.map_ratio")
+                .text(path)
+                .text(&ratio.to_string())
+                .finish();
+            return Some((json!(ratio), key));
+        }
         let (id, field) = item_path(path)?;
         if field == "bounds" {
             return self.bounds(boxes.get_or_init(|| self.boxes(s)), id);
+        }
+        if field == "corners" {
+            return self.corners(s, id);
         }
         if field == "routes" {
             let (params, keys) = item_value(&self.sched, s, id, "params")?;
@@ -1080,6 +1103,18 @@ impl Hub<'_> {
         let [x, y, w, h] = *boxes.get(id)?;
         let value = json!([[x, y, 0.0], [x + w, y + h, 0.0]]);
         let key = Hasher::of(self.sched.hash(), "deep_query.bounds")
+            .text(id)
+            .text(&value.to_string())
+            .finish();
+        Some((value, key))
+    }
+
+    fn corners(&self, s: &DocSession, id: &str) -> Option<(Value, Key)> {
+        let doc = s.document().and_then(Value::as_object)?;
+        let items = evaluated_items(&self.sched, s, doc);
+        let corners = deep_canvas_marks::scene::item_corners(doc, &items).ok()?;
+        let value = json!(corners.get(id)?);
+        let key = Hasher::of(self.sched.hash(), "deep_query.corners")
             .text(id)
             .text(&value.to_string())
             .finish();
@@ -1308,7 +1343,7 @@ fn arrays_read(paths: &[String]) -> Option<Vec<&'static str>> {
             continue;
         }
         let (_, field) = item_path(path)?;
-        if field == "bounds" {
+        if field == "bounds" || field == "corners" {
             arrays.extend(["marks2d.at", "core.world"]);
         } else if field.starts_with("modifiers/") {
             arrays.push("scene3d.stack");
@@ -1350,6 +1385,15 @@ pub(crate) fn item_boxes(
     let Some(doc) = s.document().and_then(Value::as_object) else {
         return BTreeMap::new();
     };
+    let items = evaluated_items(l, s, doc);
+    deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
+}
+
+fn evaluated_items(
+    l: &deep_canvas::schedule::Scheduler<'_>,
+    s: &DocSession,
+    doc: &Map<String, Value>,
+) -> Map<String, Value> {
     let mut items = Map::new();
     for id in doc
         .get("items")
@@ -1373,5 +1417,5 @@ pub(crate) fn item_boxes(
             deep_canvas_marks::modules::item_json(&fields, world.as_ref()),
         );
     }
-    deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
+    items
 }

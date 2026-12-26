@@ -1,0 +1,44 @@
+[
+  {
+    "name": "envelope-final.png",
+    "bytes": 300045,
+    "sha256": "5bb11361375dc76ca7eea1e1bb111e2cad2cfc393f5498d6fee925305d8edeaf",
+    "commit": "c28b60e097c4d41737ae6c36b34ffe6483b29ce9"
+  },
+  {
+    "name": "envelope-realtime.png",
+    "bytes": 92767,
+    "sha256": "4427de8c495137406aef5d2874daab24118cf2914876eab0fba925a6121ad53e",
+    "commit": "c28b60e097c4d41737ae6c36b34ffe6483b29ce9"
+  },
+  {
+    "name": "glass-prism.png",
+    "bytes": 9829,
+    "sha256": "55592e9666ff5128c005561ad5fef9595d5ac23e6e7e5dadca19c417ac95b06c",
+    "commit": "c28b60e097c4d41737ae6c36b34ffe6483b29ce9"
+  },
+  {
+    "name": "path-traced-beside-real-time.mp4",
+    "bytes": 9951350,
+    "sha256": "c60c0812414ee8bd4c81ad74e2477eccf81e2f1db6daefb4d83743b96663ed97",
+    "commit": "c28b60e097c4d41737ae6c36b34ffe6483b29ce9"
+  },
+  {
+    "name": "product-final.png",
+    "bytes": 418127,
+    "sha256": "d8097f76b15808622bde6ca74700acedab311eb7a530f72f0896826490a53719",
+    "commit": "b90adc41fe3542e7cdf6faf072884bcf8aa36246"
+  },
+  {
+    "name": "product-realtime.png",
+    "bytes": 288535,
+    "sha256": "ae5227dc32247b2cf3b069f9e11cfed7b2a57945af85552970d47470a67640ad",
+    "commit": "b90adc41fe3542e7cdf6faf072884bcf8aa36246"
+  },
+  {
+    "name": "white-furnace.png",
+    "bytes": 2632,
+    "sha256": "a30204cb61f8a5340166cb0d531236fb4aa25f1a5c7f41d5f17c826bdcc2b80b",
+    "commit": "c28b60e097c4d41737ae6c36b34ffe6483b29ce9"
+  }
+]

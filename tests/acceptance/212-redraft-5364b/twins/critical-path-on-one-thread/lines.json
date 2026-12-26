@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": ["            critical_path(fuel, blocks, verdict().logic_threads(piece.class))"],
+      "wrong": ["            critical_path(fuel, blocks, 1)"]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "after-rects-fwfh.png",
+    "bytes": 7504,
+    "sha256": "12f484333e1ffa395185751b5dac2726cb6482b0ef0f08c689d86d6b9c18333f",
+    "commit": "dcb8f5263b39471d71315afeea1e14fa98e81c9f"
+  },
+  {
+    "name": "after-rects-numbers.png",
+    "bytes": 7504,
+    "sha256": "12f484333e1ffa395185751b5dac2726cb6482b0ef0f08c689d86d6b9c18333f",
+    "commit": "dcb8f5263b39471d71315afeea1e14fa98e81c9f"
+  },
+  {
+    "name": "after-text-0.2fh.png",
+    "bytes": 14986,
+    "sha256": "b6d589508297290b28e4928f26472526ec916693483dcf447cd22b4fe8a1b5d4",
+    "commit": "dcb8f5263b39471d71315afeea1e14fa98e81c9f"
+  },
+  {
+    "name": "after-text-80.png",
+    "bytes": 14986,
+    "sha256": "b6d589508297290b28e4928f26472526ec916693483dcf447cd22b4fe8a1b5d4",
+    "commit": "dcb8f5263b39471d71315afeea1e14fa98e81c9f"
+  },
+  {
+    "name": "before-rects-numbers.png",
+    "bytes": 7504,
+    "sha256": "12f484333e1ffa395185751b5dac2726cb6482b0ef0f08c689d86d6b9c18333f",
+    "commit": "dcb8f5263b39471d71315afeea1e14fa98e81c9f"
+  },
+  {
+    "name": "before-text-0.2fh.png",
+    "bytes": 8572,
+    "sha256": "5c152614b2228e6cc16677fdef6156998523582fd614254277f22ca354299ed6",
+    "commit": "dcb8f5263b39471d71315afeea1e14fa98e81c9f"
+  },
+  {
+    "name": "before-text-80.png",
+    "bytes": 14986,
+    "sha256": "b6d589508297290b28e4928f26472526ec916693483dcf447cd22b4fe8a1b5d4",
+    "commit": "dcb8f5263b39471d71315afeea1e14fa98e81c9f"
+  }
+]

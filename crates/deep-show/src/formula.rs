@@ -10,12 +10,17 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::Call;
 
+pub mod imported;
+
 const AGX: ToneMap = ToneMap::Agx {
     white: 16.29,
     contrast: 1.25,
 };
 
 pub fn call(c: &Map<String, Value>) -> Option<Call> {
+    if c.get("call").and_then(Value::as_str) == Some("imported") {
+        return imported::call(c);
+    }
     let inputs = c.get("inputs")?.as_array()?.iter();
     Some(Call::Formula(
         c.get("name")?.as_str()?.to_string(),
@@ -23,6 +28,14 @@ pub fn call(c: &Map<String, Value>) -> Option<Call> {
             .map(|i| i.as_array()?.iter().map(Value::as_f64).collect())
             .collect::<Option<_>>()?,
     ))
+}
+
+pub fn answer(call: &Call) -> Value {
+    match call {
+        Call::Formula(name, inputs) => reply(name, inputs),
+        Call::Imported(asked) => imported::reply(asked),
+        _ => Value::Null,
+    }
 }
 
 pub fn reply(name: &str, inputs: &[Vec<f64>]) -> Value {
@@ -89,6 +102,7 @@ fn lod_level(i: &[f64]) -> Option<Vec<f64>> {
         roll: [0.0, 0.0],
         near: 0.01,
         far: f64::INFINITY,
+        leaves_out: None,
     };
     let model = [
         [scale, 0.0, 0.0, 0.0],

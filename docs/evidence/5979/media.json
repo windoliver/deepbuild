@@ -1,0 +1,62 @@
+[
+  {
+    "name": "a-beside-the-car.png",
+    "bytes": 62020,
+    "sha256": "187f3514cefa08867102c151f4b33e91569bbe5853a23217b8ff2f1b4bdb4c5f",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "a-on-foot-after-the-drive.png",
+    "bytes": 74625,
+    "sha256": "1fa224f69997fd6626af7db79bd2036c042979f36460415f0a48119e209a3646",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "a-seated-in-the-car.png",
+    "bytes": 55912,
+    "sha256": "0f10890c5247766fec6c9c92cef758b6a17649daaa0654de95118d8deadfdfdc",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "a-walker-run.apng",
+    "bytes": 9773974,
+    "sha256": "2f736223164b44ed14a8504e2b70d28b8f47bc4367910b492412805203185ba9",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "back-on-foot.png",
+    "bytes": 113785,
+    "sha256": "120fcc75f6aac4df33f7695a1d182665e7eaaa58d3fc04a47670c0126bbad582",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "before-stop-fix-back-on-foot.png",
+    "bytes": 121013,
+    "sha256": "7c70a51d83aa5c45fd1911a71701faebb95fa38a9b07cee8f5526e141becb630",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "beside-the-car.png",
+    "bytes": 118277,
+    "sha256": "1232cfa985b15eb3cae68cb819907064d0fc79b4eef76b1c7158f6bea62dc263",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "seated-in-the-car.png",
+    "bytes": 81994,
+    "sha256": "5fff39b6af9f2605cc2c98d4a44cd198ebcdefef1ce643564e5f9ad92bab2f26",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "walker-run.apng",
+    "bytes": 10901810,
+    "sha256": "95762c6d69ce041526cae124f37f8948299f7c4d043f7e18b10493e6e54f9512",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  },
+  {
+    "name": "walker-run.mp4",
+    "bytes": 1205882,
+    "sha256": "a55ef7c1170f4cc0b32f4e1392799e3fef8758662469896a0914e1521ad88d28",
+    "commit": "1d53d6b4d7ad837d64ba0a07bc7f0e67f5db4c7c"
+  }
+]

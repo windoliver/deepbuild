@@ -1,0 +1,8 @@
+{
+  "#944.106527dd": ["ragdoll_default_limit"],
+  "#944.784ea613": ["ragdoll_start_bind"],
+  "#944.bb86cc0e": ["ragdoll_start_still"],
+  "#944.471bf74b": ["ragdoll_hz_as_rad"],
+  "#944.50e50d66": ["ragdoll_collide_connected"],
+  "#944.b9a335cb": ["ragdoll_neck_untwisted"]
+}

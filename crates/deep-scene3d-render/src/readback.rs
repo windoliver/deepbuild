@@ -144,6 +144,10 @@ impl crate::Renderer {
         read_half(device, &r.0, r.2)
     }
 
+    pub fn read_ao(&self, device: &Device) -> Option<Vec<u8>> {
+        self.ao.read_seen(device)
+    }
+
     pub fn read_foam(&self, device: &Device) -> Option<Vec<u8>> {
         let f = self.foam.as_ref()?;
         read_texture(device, &f.0, f.2, 4)

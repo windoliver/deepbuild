@@ -264,6 +264,7 @@ pub struct Device {
     /// The adapter's name, as the platform gives it.
     pub name: String,
     pub timestamps: Timestamps,
+    pub rays: bool,
     lost: Arc<AtomicBool>,
     raised: Arc<Mutex<Vec<Raised>>>,
     failures: Failures,
@@ -299,24 +300,45 @@ impl Device {
                 // A storage binding as large as the adapter holds: the per-pixel resolve's lists
                 // grow up to the class's GPU memory (#424).
                 let limits = adapter.limits();
+                let rays = features.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+                let required = wgpu::Limits {
+                    max_inter_stage_shader_variables: limits.max_inter_stage_shader_variables,
+                    max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size,
+                    max_buffer_size: limits.max_buffer_size,
+                    max_color_attachment_bytes_per_sample: limits
+                        .max_color_attachment_bytes_per_sample,
+                    max_sampled_textures_per_shader_stage: limits
+                        .max_sampled_textures_per_shader_stage,
+                    max_storage_buffers_per_shader_stage: limits
+                        .max_storage_buffers_per_shader_stage,
+                    max_binding_array_elements_per_shader_stage: match rays {
+                        true => limits.max_binding_array_elements_per_shader_stage,
+                        false => 0,
+                    },
+                    ..Default::default()
+                };
                 futures::executor::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                     label: Some("deep-gpu"),
                     required_features: features,
-                    required_limits: wgpu::Limits {
-                        max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size,
-                        max_buffer_size: limits.max_buffer_size,
-                        max_sampled_textures_per_shader_stage:
-                            limits.max_sampled_textures_per_shader_stage,
-                        max_storage_buffers_per_shader_stage:
-                            limits.max_storage_buffers_per_shader_stage,
-                        ..Default::default()
+                    required_limits: if rays {
+                        required.using_acceleration_structure_values(limits)
+                    } else {
+                        required
+                    },
+                    experimental_features: if rays {
+                        unsafe { wgpu::ExperimentalFeatures::enabled() }
+                    } else {
+                        wgpu::ExperimentalFeatures::disabled()
                     },
                     ..Default::default()
                 }))
                 .map_err(|e| format!("no GPU device: {e}"))?
             }
         };
-        Ok(Device::wrap(device, queue, backend, features, info, name))
+        let rays = choice.is_some_and(|c| c.rays);
+        Ok(Device::wrap(
+            device, queue, backend, features, info, name, rays,
+        ))
     }
 
     /// A device and queue opened elsewhere, wrapped as this crate's: the web player's, which it
@@ -328,7 +350,15 @@ impl Device {
         info: wgpu::AdapterInfo,
     ) -> Arc<Device> {
         let name = info.name.clone();
-        Device::wrap(device, queue, Backend::Gpu, features, Some(info), name)
+        Device::wrap(
+            device,
+            queue,
+            Backend::Gpu,
+            features,
+            Some(info),
+            name,
+            false,
+        )
     }
 
     /// `device` and `queue` with this crate's loss and error callbacks, counts and timestamps.
@@ -339,6 +369,7 @@ impl Device {
         features: wgpu::Features,
         info: Option<wgpu::AdapterInfo>,
         name: String,
+        rays: bool,
     ) -> Arc<Device> {
         let lost = Arc::new(AtomicBool::new(false));
         let failures: Failures = Arc::new(Mutex::new(Vec::new()));
@@ -394,6 +425,7 @@ impl Device {
             epoch,
             name,
             timestamps,
+            rays,
             lost,
             raised,
             failures,

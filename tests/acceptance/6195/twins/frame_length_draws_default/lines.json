@@ -1,0 +1,42 @@
+{
+  "crates/deep-canvas/src/document/check.rs": [
+    {
+      "find": [
+        "                if let Some((mut issue, form)) = form_issue(key, name, param.unit, declared, value)"
+      ],
+      "wrong": [
+        "                if let Some((mut issue, form)) = form_issue(key, name, param.unit, declared, value).filter(|_| !(value.to_string().contains(\"fw\\\"\") || value.to_string().contains(\"fh\\\"\")))"
+      ]
+    }
+  ],
+  "crates/deep-canvas/src/document/check/item_fields.rs": [
+    {
+      "find": [
+        "            if !is_vector(value, 3) {"
+      ],
+      "wrong": [
+        "            if !is_vector(value, 3) && !(value.to_string().contains(\"fw\\\"\") || value.to_string().contains(\"fh\\\"\")) {"
+      ]
+    }
+  ],
+  "crates/deep-canvas/src/grammar/unit.rs": [
+    {
+      "find": [
+        "        Value::Array(list) => list.iter_mut().for_each(|v| lower_frame_literals(v, frame)),"
+      ],
+      "wrong": [
+        "        Value::Array(_) => {}"
+      ]
+    }
+  ],
+  "crates/deep-canvas-marks/src/scene.rs": [
+    {
+      "find": [
+        "    let b: Option<Vec<f64>> = v?.as_array()?.iter().map(|v| num(Some(v))).collect();"
+      ],
+      "wrong": [
+        "    let b: Option<Vec<f64>> = v?.as_array()?.iter().map(|v| num(Some(v)).or_else(|| v.is_string().then_some(0.0))).collect();"
+      ]
+    }
+  ]
+}

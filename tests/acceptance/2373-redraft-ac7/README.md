@@ -50,14 +50,18 @@ picture is written with other bytes here. What was judged is the picture, and it
 
 ## Wrong programs
 
-Line twins under `twins/` (the line form of `tests/acceptance/1832/README.md`). Each edits
-`packages/jobs/meshgen/tool/pixel.mjs` and replaces the `digest` line of `packages/jobs/meshgen/deepbuild.json` with
-`packageDigest` of the package as the twin leaves it.
+Line twins under `twins/` (the line form of `tests/acceptance/1832/README.md`). Each edits one line of
+`packages/jobs/meshgen/tool/pixel.mjs` and nothing else: no twin finds the `digest` line of
+`packages/jobs/meshgen/deepbuild.json`, whose value changes with every change to the package (#5623). The twin still
+installs because 125's `openWorld` installs a copy of the package whose manifest it restamps with `packageDigest` of
+the copy as the checkout holds it, so the installer's digest check sees the twin's own bytes.
 
-- `snap-block-top-left`: each block takes its top left pixel. The stored frame takes edge colors, so the snapped
+- `snap-block-top-left`: each block takes its top left pixel, in place of the color most of its pixels mapped to. The
+  stored frame takes edge colors (263 of its 4,096 pixels differ, checked in-process at the base), so the snapped
   picture is not the judged one: INCONCLUSIVE, a failure.
-- `no-grid-unrefused`: the support never refuses. The refused result is stored as a frame, so the refusal assertion
-  fails.
+- `no-grid-unrefused`: the support never refuses, the `pixel.no_grid` branch of the snap is never taken. The refused
+  result is snapped and stored as a 64 × 64 frame (support 0.718, and it passes `pixel.grid`), so the refusal
+  assertion fails.
 
 ## Running
 

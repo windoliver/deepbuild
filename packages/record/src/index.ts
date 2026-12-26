@@ -29,6 +29,7 @@ export { recordSize } from './storage.js';
 export { boundFor, isAgent, letters, TRUSTED } from './rules.js';
 export { switchOffIn } from './switches-off.js';
 export { RecordError, writerGeneration } from './meta.js';
+export { readSince } from './read-since.js';
 export type { Comparison, ReplayPlan, ReplayResult, ReplayRun } from './replay.js';
 export type { Backend, ClaimLine, Message, SliceEntry, TestStorage, TranscriptReader, Turn };
 
@@ -183,22 +184,6 @@ export interface RecordStore {
   close(): Promise<void>;
 }
 
-/**
- * The events of `kinds` after `cursor`, in log order, and the cursor to read from next: the log's head read before
- * the first page, so the other kinds are scanned once and never decoded, and what lands after the head is read next
- * time. Every fold that follows the log with a cursor reads it this way.
- */
-export async function readSince(record: RecordStore, cursor: number, kinds: readonly string[], each: (event: Event) => void, of?: readonly { kinds: readonly string[]; sessions: readonly string[] }[]): Promise<number> {
-  const [row] = (await record.raw('SELECT max(log_pos) AS head FROM events')) as { head: number | bigint | null }[];
-  const head = Number(row?.head ?? 0);
-  for (;;) {
-    const page = await record.read({ after: cursor, limit: 1000, kinds, ...(of ? { only: { through: head, of } } : {}) });
-    for (const e of page) each(e);
-    if (page.length) cursor = page[page.length - 1]!.log_pos;
-    if (page.length < 1000) return Math.max(cursor, head);
-  }
-}
-
 /** The core's connection, appending for the person (and session) behind `connection`. */
 export const asCore = (connection: Connection): Connection => ({ writer: 'core', actor: connection.actor, scope: connection.scope, ...(connection.session ? { session: connection.session } : {}) });
 /** The record's JSON for one event: seq as its decimal string. */
@@ -274,6 +259,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id, log_pos);
 CREATE INDEX IF NOT EXISTS events_session_bounds ON events (session_id, log_pos) WHERE kind IN ('session.start', 'session.end');
 CREATE INDEX IF NOT EXISTS events_kind ON events (kind, log_pos);
+CREATE INDEX IF NOT EXISTS events_session_facts ON events (session_id, kind, log_pos) WHERE kind = 'agent.stop' OR kind = 'session.reading' OR kind = 'session.named' OR kind = 'session.gone' OR kind = 'model.call' OR kind = 'commits.unpushed' OR (kind = 'promise.set' OR kind = 'promise.due' OR kind = 'promise.woken' OR kind = 'promise.blocked' OR kind = 'session.end');
 CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 CREATE INDEX IF NOT EXISTS events_session_gone ON events (session_id, log_pos) WHERE kind = 'session.gone';
 CREATE INDEX IF NOT EXISTS events_run_key ON events (json_extract(data, '$.key.id')) WHERE kind = 'run.finished';
@@ -622,9 +608,10 @@ class SqliteRecord implements RecordStore {
       this.byId.set(key, run);
       try {
         const appended = await run;
-        // An archived copy is read as it lands, so an ask placing its plan's targets finds it parsed (#1098).
-        if (input.kind === 'transcript.archived' && typeof (input.data as { evidence?: unknown } | undefined)?.evidence === 'string') {
-          const sha = (input.data as { evidence: string }).evidence;
+        // A running session's archived copy is read as it lands, so an ask placing its plan's targets finds it parsed (#1098).
+        const copy = input.data as { evidence?: unknown; source?: { ended?: unknown } } | undefined;
+        if (input.kind === 'transcript.archived' && typeof copy?.evidence === 'string' && copy.source?.ended !== true) {
+          const sha = copy.evidence;
           // A multi-part copy is read on demand. Eagerly parsing every preceding part on each append defeats the
           // incremental archive and can exceed V8's string limit before the session's event has even returned.
           if (!(await this.options.evidence?.get(sha))?.parts) await placingTranscript(this.options.evidence, this.placing, sha);

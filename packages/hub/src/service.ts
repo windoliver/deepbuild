@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
 import { notAnswered, Unanswered } from './client.js';
 import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
-import { COLLECTOR, NO_IDLE_COLLECTIONS } from './settle.js';
+import { COLLECTOR, HUB_COLLECTION, SPACE_EFFICIENT_MALLOC } from './settle.js';
 import { line } from './wire.js';
 import { activePlant } from './plant.js';
 
@@ -319,7 +319,7 @@ export function definition(program: string[], logs: string): { file: string; tex
   <string>${PROCESS_TYPE}</string>
   <key>EnvironmentVariables</key>
   <dict>
-    ${Object.entries(env).map(([k, v]) => `<key>${xml(k)}</key>\n    <string>${xml(v)}</string>`).join('\n    ')}
+    ${Object.entries({ ...env, ...SPACE_EFFICIENT_MALLOC }).map(([k, v]) => `<key>${xml(k)}</key>\n    <string>${xml(v)}</string>`).join('\n    ')}
   </dict>
   <key>StandardOutPath</key>
   <string>${xml(join(logs, 'hub.log'))}</string>
@@ -507,11 +507,11 @@ export async function startHub(options: { root?: string; cli: string; quiet?: bo
   // An installed version's login service runs the versions folder's current link, which every update keeps, never a
   // version's own folder (#41); a checkout's runs its own CLI through Node.
   const installed = options.root ? undefined : installedPrograms(root.dir);
-  const program = installed ? [...installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), NO_IDLE_COLLECTIONS, COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
+  const program = installed ? [...installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), ...HUB_COLLECTION, COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
   if (options.root) {
     // A dev hub: in a session of its own, so its terminal's hangup never reaches it.
     const log = openSync(join(root.logs, 'hub.log'), 'a', 0o600);
-    spawn(program[0]!, program.slice(1), { detached: true, stdio: ['ignore', log, log] }).unref();
+    spawn(program[0]!, program.slice(1), { detached: true, stdio: ['ignore', log, log], env: { ...process.env, ...SPACE_EFFICIENT_MALLOC } }).unref();
   } else {
     const failed = startService(program, root.logs);
     if (failed) {

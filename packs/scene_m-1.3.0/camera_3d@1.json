@@ -1,0 +1,117 @@
+{
+  "id": "scene_m.camera_3d",
+  "version": "1.0",
+  "title": "Camera3D",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "Place a perspective camera in metres with +Y up, looking along −Z from its position. Convert fov from the axis keep_aspect fits to the wider side of the document's size. Keep near and far.",
+  "inputs": {
+    "fov": {
+      "type": "number",
+      "default": 75,
+      "unit": "deg",
+      "min": 1,
+      "max": 179,
+      "about": "Across the height under KEEP_HEIGHT, across the width under KEEP_WIDTH"
+    },
+    "keep_aspect": {
+      "type": "choice",
+      "default": "KEEP_HEIGHT",
+      "options": [
+        "KEEP_WIDTH",
+        "KEEP_HEIGHT"
+      ],
+      "about": "The axis fov is fitted to"
+    },
+    "near": {
+      "type": "number",
+      "default": 0.05,
+      "unit": "m",
+      "min": 0.001,
+      "about": "The near plane, kept"
+    },
+    "far": {
+      "type": "number",
+      "default": 4000,
+      "unit": "m",
+      "min": 0.01,
+      "about": "The far plane, kept"
+    },
+    "position": {
+      "type": "vec3",
+      "default": [
+        0,
+        0,
+        0
+      ],
+      "unit": "m",
+      "about": "The camera's place, kept"
+    },
+    "projection": {
+      "type": "choice",
+      "default": "PROJECTION_PERSPECTIVE",
+      "options": [
+        "PROJECTION_PERSPECTIVE"
+      ],
+      "about": "Perspective only: PROJECTION_ORTHOGONAL and PROJECTION_FRUSTUM are refused; write camera@1 itself for an orthographic view"
+    },
+    "h_offset": {
+      "type": "number",
+      "default": 0,
+      "unit": "m",
+      "min": 0,
+      "max": 0,
+      "about": "0 only: write the step into position"
+    },
+    "v_offset": {
+      "type": "number",
+      "default": 0,
+      "unit": "m",
+      "min": 0,
+      "max": 0,
+      "about": "0 only: write the step into position"
+    }
+  },
+  "let": {
+    "fitted": "keep_aspect == KEEP_WIDTH ? fw : fh",
+    "wider": "max(fw, fh)",
+    "wide": "fitted == wider ? fov : 2 * deg(atan(tan(rad(fov) / 2) * wider / fitted))"
+  },
+  "steps": {
+    "camera": {
+      "op": "item",
+      "kind": "camera@1",
+      "params": {
+        "projection": "perspective",
+        "fov": "wide",
+        "near": "near",
+        "far": "far",
+        "position": [
+          "position[0]",
+          "position[1]",
+          "position[2]"
+        ],
+        "target": [
+          "position[0]",
+          "position[1]",
+          "position[2] - 1"
+        ]
+      }
+    }
+  },
+  "refuses": {
+    "size": "Write camera@1 itself with `projection: orthographic` and `view_width`: this recipe draws a perspective camera only.",
+    "frustum_offset": "Write camera@1 itself with `shift`: this recipe draws a perspective camera only.",
+    "rotation": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
+    "rotation_degrees": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
+    "rotation_order": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
+    "quaternion": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
+    "basis": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
+    "transform": "Write `position` for the place, and camera@1 itself, aimed by `position`, `target` and `roll`, for a turn: this recipe's camera looks down −Z with +Y up.",
+    "global_transform": "Write `position` for the place, and camera@1 itself, aimed by `position`, `target` and `roll`, for a turn: this recipe's camera looks down −Z with +Y up.",
+    "global_position": "Write `position`, in metres in the document's space.",
+    "global_basis": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
+    "global_rotation": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up.",
+    "global_rotation_degrees": "Write camera@1 itself, aimed by `position`, `target` and `roll`: this recipe's camera looks down −Z with +Y up."
+  }
+}

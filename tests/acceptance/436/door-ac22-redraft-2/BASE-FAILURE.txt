@@ -1,0 +1,10 @@
+#436 part door-ac22-redraft-2 at the base 874ba19346: NOT RUN. No test grant came within 60 min, on December 20, 18:10 to 19:10, at a load of 34 to 65:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/door-ac22-redraft-2 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism ac22
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+What each test should print there, read from the base's code and not seen in a run:
+- the receipts of all eight files: the base takes the outputs' `file` and ignores `profile` and `format`, so it answers `exported` with rows of `file`, `compress`, `tool` and `steps`; the judge should list each file's receipt as naming no up axis and no unit.
+- receipt_omits_up_axis and receipt_omits_unit: the base knows neither planted program and should refuse the scenario.

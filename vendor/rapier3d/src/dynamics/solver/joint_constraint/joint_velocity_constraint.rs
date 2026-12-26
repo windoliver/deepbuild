@@ -296,6 +296,12 @@ impl JointConstraint<Real, 1> {
                     erp_inv_dt,
                     cfm_coeff,
                 );
+                // DeepBuild patch (windoliver/deepbuild#944): a cone's twist holds as it swings.
+                #[cfg(feature = "dim3")]
+                if has_ang_coupling {
+                    let limit = &ang_limits[i - DIM];
+                    builder.hold_twist(&mut out[len], params, [body1, body2], limit, erp_inv_dt);
+                }
                 len += 1;
             }
         }
@@ -332,6 +338,9 @@ impl JointConstraint<Real, 1> {
                 erp_inv_dt,
                 cfm_coeff,
             );
+            // DeepBuild patch (windoliver/deepbuild#944): a cone stops a swing at its edge.
+            let widest = joint.limits[first_coupled_ang_axis_id].max;
+            builder.hold_swing(&mut out[len], params, widest, erp_inv_dt);
             len += 1;
         }
 

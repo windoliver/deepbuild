@@ -722,3 +722,27 @@ describe('the flaky row names the tests that failed (#30)', () => {
     expect(v.open_items.find((i) => i.check === 'trial')?.text).toBe('trial INCONCLUSIVE: passed and failed on real runs of one commit');
   });
 });
+
+describe('a score check', () => {
+  const scored = (scores: (number | null)[], better: 'lower' | 'higher', bound: number | null) => {
+    const c = check('score');
+    return verdict(claim({ requirements: [{ req: REQ, depth: 'unit', oracle: 'code', on_base: 'passes', score: { unit: 'ms', better, honest_bound: bound } }], checks: [c], runs: scores.map((score) => run(c, 'passed', { score })) }));
+  };
+  it('reads INVALID past its honest bound, naming the requirement, the reading and the bound', () => {
+    const v = scored([2], 'lower', 5);
+    expect(v.outcome).toBe('INVALID');
+    expect(v.reasons).toContain(`${REQ}'s score 2 ms is past its honest bound of 5 ms`);
+    expect(scored([9], 'higher', 5).outcome).toBe('INVALID');
+  });
+  it('passes on the bound and inside it, and with no bound at all', () => {
+    expect(scored([5], 'lower', 5).outcome).toBe('PASS');
+    expect(scored([7], 'lower', 5).outcome).toBe('PASS');
+    expect(scored([3], 'higher', 5).outcome).toBe('PASS');
+    expect(scored([1], 'lower', null).outcome).toBe('PASS');
+  });
+  it('reads INVALID when a counted run reported no score', () => {
+    const v = scored([7, null], 'lower', 5);
+    expect(v.outcome).toBe('INVALID');
+    expect(v.reasons.join(' ')).toContain(`${REQ}'s score check reported no score`);
+  });
+});

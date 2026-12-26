@@ -65,6 +65,13 @@ pub(crate) fn validation_error_at(doc: &Value, t: i64) -> Option<i64> {
         .then_some(k)
 }
 
+pub(crate) const FAILED_BUFFER: &str = "test.failed_buffer@1";
+
+pub(crate) fn fails_buffer(doc: &Value, k: i64, pass: &str, at: &str) -> bool {
+    items(doc, FAILED_BUFFER)
+        .any(|(_, p)| p["frame"].as_i64() == Some(k) && p["pass"] == pass && p["at"] == at)
+}
+
 pub(crate) fn magenta(rgba: &mut [u8]) {
     for px in rgba.as_chunks_mut::<4>().0 {
         *px = [255, 0, 255, 255];

@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/engine",
   "version": "1.0.0",
-  "digest": "d1:8ecfb6e14621b9fe123f75f1384f2fd4906d8610c36e91ab02ceff92a27f966f",
+  "digest": "d1:9a62aad9ef82bbfca03273d7424e284f4f6246dea3371cab1fd85f4cd9cefd17",
   "checks": [
     "simplify.textures",
     "simplify.shading",
@@ -26,11 +26,11 @@
   "job_tools": [
     {
       "kind": "simplify",
-      "tool": "meshoptimizer@1.3.0"
+      "tool": "meshoptimizer@1.3.1"
     },
     {
       "kind": "tangents",
-      "tool": "mikktspace@1.0.0"
+      "tool": "mikktspace@1.0.1"
     },
     {
       "kind": "pack",

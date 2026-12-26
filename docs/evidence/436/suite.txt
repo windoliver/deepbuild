@@ -1,0 +1,129 @@
+== chest-redraft-2 on the work (AC4, AC5, AC10): 6 passed (6)
+
+== chest-redraft (ac6, ac7) on the work (AC6, AC7): 1 failed | 2 passed (3)
+   FAIL ac6-walk.test.ts > AC6 #436.83ac3ec4 a rigged generated character keeps its skin and clips through the export and imports as a looping walk > AC6 #436.83ac3ec4 the generated walker exports for each shipped profile with its skin and walk untouched; each free headless import finds the walk's last frame equal to its first within 0.5° and makes a skeleton, and the walk imports as a loop
+     usdz's headless import of the walker: the import ran and read back every option it set ({"verdict":"BLOCKED","reason":"tool_missing: usdchecker","asks":null}): expected 'BLOCKED' to be 'PASS' // Object.is equality
+
+== physics (ac13) on the work (AC13): 2 passed (2)
+
+== motion-redraft (ac14) on the work (AC14): 3 passed (3)
+
+== motion-redraft-2 (ac14) on the work (AC14): 3 passed (3)
+
+== print-ac18-redraft on the work (AC18): 2 passed (2)
+
+== print-ac18-redraft-2 on the work (AC18): 2 passed (2)
+
+== print on the work (AC17, AC18): 2 failed | 3 passed (5)
+   FAIL ac18-obj-ply.test.ts > AC18 #436.dba82f27 OBJ with its MTL and base color map, and binary little-endian PLY with vertex colors, convert back in through #439 to the source's hashes > AC18 #436.dba82f27 the house's OBJ, its MTL and base color map convert back in through mesh-import with position, normal, uv0 and color hashes equal to the source's
+   FAIL ac18-obj-ply.test.ts > AC18 #436.dba82f27 OBJ with its MTL and base color map, and binary little-endian PLY with vertex colors, convert back in through #439 to the source's hashes > AC18 #436.dba82f27 the house's binary little-endian PLY with vertex colors converts back in through mesh-import with position, normal, uv0 and color hashes equal to the source's
+     AC18 #436.dba82f27: the house's OBJ files:
+     AC18 #436.dba82f27: house.ply converted back in:
+
+== chest-ac6-redraft-2 on the work (AC6): 2 passed (2)
+
+== chest on the work (AC4, AC5, AC6, AC7, AC10): 7 failed | 2 passed (9)
+   FAIL ac10-manifest.test.ts > AC10 #436.b4fb0565 > AC10 #436.b4fb0565 the acceptance manifest names the private runner for AC4 and AC6, and without it the chest's and walker's blender imports are BLOCKED with one unblock ask while their godot imports and the validator still decide
+   FAIL ac4-chest-per-profile.test.ts > AC4 #436.304bfece > AC4 #436.304bfece the treasure chest exports a file per importer profile, each passing the pinned glTF validator with no errors before compression and KTX2 encoding, and each KTX2 image passing ktx validate --gltf-basisu
+   FAIL ac4-chest-per-profile.test.ts > AC4 #436.304bfece > AC4 #436.304bfece each free headless import of the chest's profile file finds its three levels of detail, its one material and its collision body, with no error in its log
+   FAIL ac5-profile-rules.test.ts > AC5 #436.f6b46e1f > AC5 #436.f6b46e1f a profile with a triangle cap keeps every mesh of a grid over its cap at or under it, and a profile that needs separate roughness and metalness maps gets two maps in its file
+   FAIL ac6-rigged-walk.test.ts > AC6 #436.83ac3ec4 > AC6 #436.83ac3ec4 each free headless import of the walker makes a skeleton of its 14 bones with a looping walk whose last frame equals its first within 0.5 degrees
+   FAIL ac7-decisions.test.ts > AC7 #436.ca9d9474 > AC7 #436.ca9d9474 the signed-in importers' profiles hold their import checks for a decision, an FBX output writes no file until one, and each check waits as its own question in the chest's definition of done
+   FAIL ac7-decisions.test.ts > AC7 #436.ca9d9474 > AC7 #436.ca9d9474 the blender profile's import check runs only through a private runner outside the public repo, and is BLOCKED with one unblock ask when the runner or its tool is missing
+     chest-436 is presented: {"rev":1,"expansions":[],"imports":[{"asset":"chest","sha256":"16f756ef500193983bf5fa4346505d90449c68ecd9e6fbda8a076d1b620ceb12","key":"0e58848daf76d9aeb4f1e362ec4b3954","decoded":1,"ids":[{"id":"chest","path":"/nodes/0"}]}],"issues":[{
+     the walker's free headless imports:
+
+== chest-redraft (chest, ac10) on the work (AC4, AC5, AC10): 1 failed | 3 skipped (4)
+   FAIL chest.test.ts [ chest.test.ts ]
+   FAIL ac10-manifest.test.ts > AC10 #436.b4fb0565 the acceptance manifest names the private runner for AC4 and AC6 > AC10 #436.b4fb0565 manifest.json requires the private runner for exactly #436.304bfece and #436.83ac3ec4, and without it every profile import check routed through it is BLOCKED with one unblock ask, while the free headless importer's imports and the glTF validator still decide
+     a hub with packages/jobs/unwrap, packages/jobs/bake, packages/jobs/engine, packages/jobs/asset-tools installed: expected 'BLOCKED: deep install packages/jobs/e…' to be '' // Object.is equality
+     usdz's free headless import still decides: {"verdict":"BLOCKED","reason":"private_runner_missing","asks":null}: expected [ 'PASS', 'FAIL' ] to include 'BLOCKED'
+
+== motion (ac9, ac14 debris) on the work (AC9, AC14): 4 failed | 1 passed (5)
+   FAIL ac14-debris.test.ts > AC14 #436.f092a58c fracture debris exports as one node per piece with keyed transforms that match the physics bake > AC14 #436.f092a58c a struck wall's debris, exported through the blender profile and imported headless by Blender through the private runner, puts every piece within 1e-4 m of the physics bake at 20 sampled times
+   FAIL ac9-budgets.test.ts > AC9 #436.8637c528 budgets on the reference Mac, compared with the merge base: a familiar recipe within its builder's cost, the house under 2 s and 300 MB, the chest for every profile under 60 s and 2 GB > AC9 #436.8637c528 on the reference Mac, exporting the house through the gltf profile takes under 2 s and under 300 MB (five runs after a warm-up)
+   FAIL ac9-budgets.test.ts > AC9 #436.8637c528 budgets on the reference Mac, compared with the merge base: a familiar recipe within its builder's cost, the house under 2 s and 300 MB, the chest for every profile under 60 s and 2 GB > AC9 #436.8637c528 on the reference Mac, exporting the treasure chest for every shipped profile, its asset jobs included, takes under 60 s and under 2 GB (five runs after a warm-up)
+   FAIL ac9-budgets.test.ts > AC9 #436.8637c528 budgets on the reference Mac, compared with the merge base: a familiar recipe within its builder's cost, the house under 2 s and 300 MB, the chest for every profile under 60 s and 2 GB > AC9 #436.8637c528 on the reference Mac, 1000 familiar boxes expand within the cost of the 1000 slab@1 builder items they call (five runs a side after a warm-up)
+     deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+     exporting the house on Mac17,10: 548, 548, 547, 518, 528 ms against 2000 ms: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, 
+     the chest is presented: {"rev":1,"expansions":[],"imports":[{"asset":"chest","sha256":"16f756ef500193983bf5fa4346505d90449c68ecd9e6fbda8a076d1b620ceb12","key":"0e58848daf76d9aeb4f1e362ec4b3954","decoded":1,"ids":[{"id":"chest","path":"/nodes/0"}]}],"issues":[{
+     presenting 1000 familiar boxes on Mac17,10: 523, 529, 552, 542, 567 ms against the builder's 459, 449, 452, 479, 572 ms: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 
+
+== door (ac22) on the work (AC22): 1 failed | 1 passed (2)
+   FAIL ac22-receipt-axes.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit as the file declares them, or "not stated" with the profile's assumed values > AC22 #436.9c443257 a 20 mm cube written as glTF, USDA, USDC, USDZ, 3MF, STL, OBJ and PLY has a receipt row for each naming the file's up axis and unit, or "not stated" with the profile's assumed values
+     AC22 #436.9c443257: the cube's eight outputs:
+
+== door-ac22-redraft on the work (AC22): 3 failed (3)
+   FAIL ac22-receipt-axes.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit, or "not stated" with the assumed values > AC22 #436.9c443257 the door's glTF, USDA, USDC, USDZ, 3MF, STL, OBJ and PLY outputs each name the up axis and unit their file declares, or "not stated" beside assumed values that read the door 2.0 m tall
+   FAIL ac22-receipt-axes.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit, or "not stated" with the assumed values > AC22 #436.9c443257 a planted export whose door.usdc receipt names no up axis fails, naming door.usdc
+   FAIL ac22-receipt-axes.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit, or "not stated" with the assumed values > AC22 #436.9c443257 a planted export whose door.stl receipt names no unit fails, naming door.stl
+     AC22 #436.9c443257: the door's receipt:
+     deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+== motion-redraft (ac9) on the work (AC9): 1 failed (1)
+   FAIL ac9-budgets.test.ts > AC9 #436.8637c528 budgets: a familiar recipe within its builder's cost, the house export under 2 s and 300 MB, the chest for every shipped profile under 60 s and 2 GB > AC9 #436.8637c528 the local preflight holds a task for this criterion that it compares with the merge base, what each budget times answers, and on a reference Mac at rest five readings after a warm-up judge PASS by the lane's rul
+     INCONCLUSIVE: no reading counts here: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal s
+
+== motion-redraft-2 (ac9) on the work (AC9): 1 failed (1)
+   FAIL ac9-budgets.test.ts > AC9 #436.8637c528 one reading here, judged only on a reference Mac at rest: familiar recipes expand within the cost of the builders they call, the house exports in under 2 s and 300 MB and the treasure chest, its asset jobs included, for every shipped profile in under 60 s and 2 GB; a budget task naming the criterion compares it with the merge base in the local preflight
+     INCONCLUSIVE: INCONCLUSIVE: this machine (model is "Mac17,10", chip is "Apple M5 Max", memoryBytes is 68719476736) is off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low P
+
+== chest-redraft (chest) on the work (AC4, AC5): 3 skipped (3)
+   FAIL chest.test.ts [ chest.test.ts ]
+     the chest's simplify job is done: simplify on meshoptimizer@1.3.0: status failed, 1 processes started; reply {"status":"failed","check":"simplify.shading","outcome":"failed","reason":"meshoptimizer@1.3.0's output fails simplify's output check simplify.shading 
+
+== chest-ac7-redraft-2 on the work (AC7): 2 passed (2)
+
+== print-ac18-redraft, after the PLY color fix on the work (AC18): 2 passed (2)
+
+== print-ac18-redraft-2, after the PLY color fix on the work (AC18): 2 passed (2)
+
+== print (ac17), after the PLY color fix on the work (AC17): 3 passed (3)
+
+== chest-redraft-2, after the PLY color fix on the work (AC4, AC5, AC10): 6 passed (6)
+
+== physics (ac1, ac2, ac3), on the merged code on the work (AC1, AC2, AC3): 4 passed (4)
+
+== usd, on the merged code on the work (AC15, AC16, AC20, AC21): 8 passed (8)
+
+== door (ac8, ac11, ac12), on the merged code on the work (AC8, AC11, AC12): 1 failed | 7 passed (8)
+   FAIL ac11-units.test.ts > AC11 #436.bcd1f969 a 2.0 m door measures 2.0 units in a metre profile and 200 in a centimetre profile after each headless import > AC11 #436.bcd1f969 the door imports 200 units tall in every centimetre profile with a free headless import, its +Z front along the importer's forward axis within 0.1°
+     BLOCKED: every cm profile (unreal) imports only after a decision or through an install this Mac lacks; this is not a pass
+
+== door-ac22-redraft-2, on the merged code on the work (AC22): 3 passed (3)
+
+== motion (ac14 cloth), on the merged code on the work (AC14): 2 passed (2)
+
+== print (ac19), on the merged code on the work (AC19): 2 passed (2)
+
+== 141 (ac5-settings), on the merged code on the work (#141 AC5): 3 passed (3)
+
+== motion-redraft-2 (ac14), on the later merge of main on the work (AC14): 3 passed (3)
+
+== door (ac8), on the later merge of main on the work (AC8): 2 passed (2)
+
+== door-ac22-redraft-2 on the merge base (AC22): 3 failed (3)
+   FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the glTF, USD, USDZ and 3MF receipts name the axis and unit their files declare, and the STL, OBJ and PLY ones say "not stated" with the assumed values that stand the block at its own height
+   FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the planted receipt_omits_up_axis fails, naming each file whose receipt lacks it
+   FAIL ac22-stated.test.ts > AC22 #436.9c443257 each output's receipt names its up axis and unit > AC22 #436.9c443257 the planted receipt_omits_unit fails, naming each file whose receipt lacks it
+     AC22 #436.9c443257: the block's receipts:
+     deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+== chest-ac6-redraft-2 on the merge base (AC6): 2 failed (2)
+   FAIL ac6-walker.test.ts > AC6 #436.83ac3ec4 the rigged walker's file for each free headless importer holds its skin and its walk untouched: the joints in order, the inverse bind matrices, every vertex's joints and weights, and every key of every channel
+   FAIL ac6-walker.test.ts > AC6 #436.83ac3ec4 each headless import makes one skeleton of the walker's joints whose walk moves and ends within 0.5° of its first frame, a loop where the importer holds the flag; with an importer or the private runner missing it is BLOCKED
+     the walker exports with its skin, its walk and a file per profile: {"code":"bad_gltf","why":"gltf.skin isn't a field this export writes: clips, outputs and keep","outcome":"refused","core":"core@0.0.0","set_digest":"737676a2c4ab60292a5977e298f9c4c44227b82311f3
+
+== chest-ac7-redraft-2 on the merge base (AC7): 2 failed (2)
+   FAIL ac7-decisions.test.ts > AC7 #436.ca9d9474 an export for every importer writes no FBX, asks one definition question each for the FBX and the two signed-in imports and none for the free ones, and the claim's checks wait BLOCKED on those questions with nothing sent to a runner that holds both signed-in importers
+   FAIL ac7-decisions.test.ts > AC7 #436.ca9d9474 an import check in the lane reaches its tool only through the private runner, and with the runner or the tool missing is BLOCKED with one unblock ask naming what is missing
+     the outputs the export asks about: {"outcome":"exported","receipt":{"target":"gltf","format":"glb","t":0,"bytes":2476,"files":{"scene.glb":"1fce9d352fe593b22f3fb2c5471b7069cbd167b910db9ec6e9337e33db80a64c","godot.glb":"1fce9d352fe593b22f3fb2c5471b7069cbd167b91
+     with no private runner: {"verdict":"BLOCKED","reason":"importer_missing","digest":"5b3eb723cead6081199fdfbbf500ab274baed842a2060cf64c992651a061e290","comparisons":[{"name":"counts","verdict":"BLOCKED","reason":"importer_missing"}],"oracle":{"importer":null,"ru
+
+== motion-redraft-2 on the merge base (AC9, AC14): 4 failed (4)
+   FAIL ac14-debris.test.ts > AC14 #436.f092a58c each piece of a fractured block a ball breaks up is imported as one mesh object whose vertices are the physics bake's within 1e-4 m at 20 sampled times
+   FAIL ac14-sequence.test.ts > AC14 #436.f092a58c a cloth bake exported as a mesh sequence > AC14 #436.f092a58c its 120 frames replay every vertex within 1 mm of the source at 20 sampled times after import, 12 on stored frames and 8 between them
+   FAIL ac14-sequence.test.ts > AC14 #436.f092a58c a cloth bake exported as a mesh sequence > AC14 #436.f092a58c planted sequence_drops_odd_frames, which writes frames 0, 2, 4 and so on alone, fails the same check, naming the frames it dropped
+   FAIL ac9-budgets.test.ts > AC9 #436.8637c528 one reading here, judged only on a reference Mac at rest: familiar recipes expand within the cost of the builders they call, the house exports in under 2 s and 300 MB and the treasure chest, its asset jobs included, for every shipped profile in under 60 s and 2 GB; a budget task naming the criterion compares it with the merge base in the local preflight
+     the registries serve a shipped engine export profile with format: glb, units: m and sequences: morph_targets; the profile registries are profile.caption@1, profile.loudness@1 and their engine export profiles none: expected undefined to be defined
+     what these budgets read:

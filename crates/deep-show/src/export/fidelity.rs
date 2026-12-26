@@ -34,6 +34,7 @@ pub(crate) struct Delivery<'a> {
     pub rate: (u32, u32),
     pub size: [u16; 2],
     pub hashes: &'a [[u8; 32]],
+    pub back: &'a [String],
     /// The raw PCM, interleaved, its channels and rate.
     pub pcm: Option<(&'a [f32], usize, u32)>,
     /// Each chapter: its marker, its name and its first frame.
@@ -597,6 +598,7 @@ impl Hub<'_> {
                 });
                 alpha = Some(alpha.map_or(a, |(p, s): (f64, f64)| (p.min(a.0), s.min(a.1))));
             }
+            self.unfailed(k)?;
             if !ok {
                 first_bad.get_or_insert(k);
             }
@@ -720,6 +722,8 @@ impl Hub<'_> {
         let bgra = match d.kept {
             Some(kept) => kept[j as usize].clone(),
             None => {
+                #[cfg(feature = "test-export-guards")]
+                let fails = self.fails_next(d.doc, k, ["second", "bytes", "draw"]);
                 let (mut px, _) = self
                     .export_frame(sched, session, d.doc, k * d.frame, d.job.size, !d.job.alpha)
                     .map_err(|u| {
@@ -730,24 +734,59 @@ impl Hub<'_> {
                         )
                     })?;
                 deep_gpu::surface::swap_red_blue(&mut px);
+                #[cfg(feature = "test-export-guards")]
+                if fails {
+                    super::test_guards::magenta(&mut px);
+                }
                 px
             }
         };
+        #[cfg(feature = "test-export-guards")]
+        self.fails_next(d.doc, k, ["second", "bytes", "hash"]);
         let mut digest = hasher.push(&bgra).map_err(lost)?;
         if digest.is_none() {
             digest = hasher.finish().map_err(lost)?;
         }
-        if digest.as_ref() != d.hashes.get(j as usize) {
+        self.unfailed(k)?;
+        let first = d.hashes.get(j as usize);
+        if digest.as_ref() != first {
+            let mut issue = json!({"check": "export.fidelity", "code": "export.fidelity", "frame": k,
+                "what": format!("frame {k} draws differently the second time: its hash {} isn't the receipt's {}",
+                    digest.map(hex).unwrap_or_default(), first.map(hex).unwrap_or_default())});
+            if let Some((third, drew_first)) = self.third_draw(d, j, (first, &bgra)) {
+                issue["third"] = json!(third);
+                issue["differs"] = json!(drew_first.map(|a| differing(&a, &bgra, d.size)));
+            }
             return Err(
-                json!({"outcome": "stopped", "code": "export.fidelity", "frame": k, "issues": [{"check": "export.fidelity",
-                "code": "export.fidelity", "frame": k, "what": format!("frame {k} draws differently the second time: its hash {} isn't the receipt's {}",
-                    digest.map(hex).unwrap_or_default(), d.hashes.get(j as usize).map(hex).unwrap_or_default())}]}),
+                json!({"outcome": "stopped", "code": "export.fidelity", "frame": k, "issues": [issue]}),
             );
         }
         cmp.reference(j, &bgra, d.job.premultiplied).map_err(lost)?;
         let sums = deep_gpu::frame_checks::plane_sums(&bgra, d.job.premultiplied);
         redrawn.last = Some((bgra, sums));
         Ok(sums)
+    }
+
+    fn third_draw(
+        &mut self,
+        d: &Delivery,
+        j: i64,
+        (first, second): (Option<&[u8; 32]>, &[u8]),
+    ) -> Option<(&'static str, Option<Vec<u8>>)> {
+        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
+        let mut session: DocSession = self.new_session(d.doc);
+        session.load(&mut sched, d.doc);
+        let t = (d.frames.start + j) * d.frame;
+        let drawn = self.export_frame(&mut sched, &mut session, d.doc, t, d.job.size, !d.job.alpha);
+        let (mut third, _) = drawn.ok()?;
+        deep_gpu::surface::swap_red_blue(&mut third);
+        if first == Some(blake3::hash(&third).as_bytes()) {
+            return Some(("first", Some(third)));
+        }
+        let kept = (d.back.get(j as usize)).and_then(|sha| {
+            std::fs::read(crate::evidence::file_of(&self.scenario.evidence, sha)).ok()
+        });
+        Some((if third == second { "second" } else { "neither" }, kept))
     }
 
     /// A PNG sequence's fidelity is exact: each decoded frame's BGRA8 bytes hash equal to its raw
@@ -788,6 +827,7 @@ impl Hub<'_> {
                 }
                 _ => None,
             };
+            self.unfailed(k)?;
             if digest.as_ref() != d.hashes.get(i as usize) {
                 issues.push(issue(
                     "export.fidelity",
@@ -903,6 +943,21 @@ fn longer(a: Option<f64>, b: Option<f64>) -> Option<f64> {
         (Some(a), Some(b)) => Some(a.max(b)),
         (a, b) => a.or(b),
     }
+}
+
+fn differing(a: &[u8], b: &[u8], size: [u16; 2]) -> Value {
+    let (mut pixels, mut from, mut to) = (0, [usize::MAX; 2], [0; 2]);
+    let [a, b] = [a, b].map(|px| px.as_chunks::<4>().0);
+    for (i, (a, b)) in a.iter().zip(b).enumerate() {
+        if a != b {
+            let at = [i % usize::from(size[0]), i / usize::from(size[0])];
+            pixels += 1;
+            from = [0, 1].map(|n| at[n].min(from[n]));
+            to = [0, 1].map(|n| to[n].max(at[n] + 1));
+        }
+    }
+    let [x, y] = [0, 1].map(|n| from[n].min(to[n]));
+    json!({"pixels": pixels, "box": [x, y, to[0] - x, to[1] - y]})
 }
 
 /// A PSNR as JSON: infinite (identical) as null.

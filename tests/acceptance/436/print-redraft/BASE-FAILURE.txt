@@ -1,0 +1,21 @@
+Base 874ba19346 (main 688ae8c4f2 with #141's import lane merged in). Not run: no test grant.
+
+deep-show built under scripts/lease (cargo build --locked --bin deep-show --no-default-features --features full,
+6 min 53 s). The suite was then started once:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/print-redraft --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+and the throttle printed, with exit 3, before any test started:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+So no test of this folder has run at the base, and none has passed. Each is INCONCLUSIVE at the base until a run
+with a grant records its failure here.
+
+Read from the base's code, not from a run (crates/deep-show/src/export/gltf.rs, `asked`): the base's glTF export reads
+only `file` and `compress` of an output, so it would write the .glb's bytes at cube.3mf, cube.stl, tray.3mf and
+tray.stl and answer exported. Observed outside the suite: the pinned reader, lib3mf 2.4.1 through read_3mf.py, reads a
+.glb given as a 3MF as `lib3mf_reader_readfrombuffer returned 5: Could not read ZIP file 0`, and the suite's STL
+reader finds a 992-byte .glb "isn't a binary STL". The pinned reader reads a hand-made 20 mm 3MF cube with 0 errors,
+unit millimeter, 20.000 mm on each axis and 8,000 mm³, and the hand-made tray has 4 open edges.

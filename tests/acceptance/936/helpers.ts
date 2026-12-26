@@ -13,7 +13,7 @@ const NODE = process.execPath;
 export const GAME = join(REPO, 'packages/jobs/game');
 const PLUGINS = [join(REPO, 'packages/jobs/asset-tools'), join(REPO, 'packages/jobs/engine'), join(REPO, 'packages/jobs/unwrap'), GAME];
 export const TOOLS = {
-  'asset.game': 'asset-game@1.0.0', atlas: 'game-atlas@1.0.0', remesh: 'deep-remesh@1.0.0', simplify: 'meshoptimizer@1.3.0', unwrap: 'planar-unwrap@1.0.0',
+  'asset.game': 'asset-game@1.2.0', atlas: 'game-atlas@1.2.0', remesh: 'deep-remesh@1.1.0', simplify: 'meshoptimizer@1.3.1', unwrap: 'planar-unwrap@1.0.1',
 } as const;
 export const TIMEOUT = 3_600_000;
 export const AC = {
@@ -129,7 +129,7 @@ function install(w: World, folder: string): Promise<void> {
 }
 
 export async function withWorld<T>(body: (w: World) => Promise<T>, plant?: string): Promise<T> {
-  if (!existsSync(join(GAME, 'deepbuild.json'))) throw Error('packages/jobs/game is missing (no deepbuild.json there), so no plug-in registers asset.game, its tool asset-game@1.0.0, its check or the atlas job');
+  if (!existsSync(join(GAME, 'deepbuild.json'))) throw Error('packages/jobs/game is missing (no deepbuild.json there), so no plug-in registers asset.game, its tool asset-game@1.2.0, its check or the atlas job');
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dh936-')));
   made.push(tmp);
   const home = join(tmp, 'h');

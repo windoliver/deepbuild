@@ -1,0 +1,19 @@
+{
+  "id": "unbounded-feeds",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/2677/feeds.test.ts"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "mcp_fed_1gb_mb": 64,
+    "archive_pass_rss_mb": 64
+  },
+  "targetsOnly": true,
+  "initialReason": "Issue #2677 first measurement: the merge base has no task for this criterion. benchmarks/canvas-world.mjs runs the blind acceptance test (tests/acceptance/2677/) and prints its verdict as one JSON line; a test the machine cannot judge (off mains power, Low Power Mode, a non-reference Mac, a hot machine) reads INCONCLUSIVE with its readings. Judged only by its targets, so no timed rounds. deep mcp fed 1 GB with no newline, its peak included, and the hub's resident memory over an archive pass of a 100 MB transcript that gained 1 MB.",
+  "criteria": [
+    "#2677.e408f3bf"
+  ]
+}

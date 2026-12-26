@@ -1,0 +1,19 @@
+#436 part print-ac18-redraft-2 at the base 874ba19346: NOT RUN, INCONCLUSIVE. Neither test has a base result.
+
+Two attempts. The first, December 20, 2026, 22:05 to 23:07, load averages 30 to 50:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<this tree>/target node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/436/print-ac18-redraft-2 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The second, December 20, 23:11 to December 21, 01:13, load averages 7 at its start and 27 at its end, the same command
+with --wait 120:
+INCONCLUSIVE no grant: no test grant came within 120 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Expected from reading crates/deep-show/src/export/gltf.rs, not observed: the base reads only `file` and `compress` from
+an output, so it answers `exported` and writes the plain .glb under the names house.obj and house.ply. Then
+- the OBJ test fails because house.obj names no material library;
+- the PLY test fails because house.ply doesn't start with `ply` and `format binary_little_endian 1.0`.

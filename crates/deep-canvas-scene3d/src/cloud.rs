@@ -209,7 +209,7 @@ pub(crate) fn spec() -> Spec {
             ),
             p(
                 "vertices",
-                "{of: ID[#part]}",
+                "{of: ID (or ID#part)}",
                 "",
                 Value::Null,
                 G,

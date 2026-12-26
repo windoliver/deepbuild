@@ -411,7 +411,7 @@ export class Runs {
       // is check.kind@1's, with no exit, output, attempts or stand-ins, as a replacing package's is.
       if (run.spec) {
         ended = this.o.kind(run, run.cwd, deadline, controller.signal)
-          .then(({ stdout = '', readout: lines, ...result }) => { readout = lines; return { code: null, record: { run: run.run, ...result, exit: null, output: { ...empty, stdout }, env: [], attempts: [], retries: null, seeded: [], contract: null, timing: null, clock: 0 } as CommandRun }; })
+          .then(({ stdout = '', readout: lines, ...result }) => { readout = lines; return { code: null, record: { run: run.run, ...result, exit: null, output: { ...empty, stdout }, env: [], attempts: [], retries: null, seeded: [], contract: null, timing: null, clock: 0, score: null } as CommandRun }; })
           .catch((error: Error) => ({ code: null, failed: error.message }));
       } else ended = replaced().then(async (byPackage): Promise<{ code: number | null; record: CommandRun } | { code: null; missing: string }> => {
         if (!byPackage) {
@@ -425,7 +425,7 @@ export class Runs {
           // with no run; one the hub's stop cut short is stopped.
           if (serving && 'cause' in serving) {
             const failures = [{ test: '(stack)', file: '.', line: 1, stack: null, assertion: false, message: `its stack never came up: ${serving.cause}` }];
-            return { code: null, record: { run: run.run, outcome: this.o.stopping() ? 'stopped' : 'missing', testsRun: 0, failures, evidence: [], read: [], mask: null, exit: null, output: empty, env: [], attempts: [], retries: null, seeded: [], contract: null, timing: null, clock: 0 } as CommandRun };
+            return { code: null, record: { run: run.run, outcome: this.o.stopping() ? 'stopped' : 'missing', testsRun: 0, failures, evidence: [], read: [], mask: null, exit: null, output: empty, env: [], attempts: [], retries: null, seeded: [], contract: null, timing: null, clock: 0, score: null } as CommandRun };
           }
           const hosts = [...(run.grant.hosts ?? []), ...(serving?.hosts ?? [])];
           let record: CommandRun;
@@ -553,7 +553,7 @@ export class Runs {
         const hidden = this.heldOut.delete(run.run) || key?.withheld === true;
         await this.finish(run, outcome, hidden ? (record.failures.length ? ['failed on a held-out variant of its fixtures'] : []) : findings, evidence, {
           tests_run: record.testsRun, passed: Math.max(0, record.testsRun - new Set(record.failures.map((f) => f.test)).size),
-          assertion: first?.assertion && !hidden ? first.test : null, points_to: first && !hidden ? `${first.file}:${first.line}` : null,
+          assertion: first?.assertion && !hidden ? first.test : null, points_to: first && !hidden ? `${first.file}:${first.line}` : null, score: record.score ?? null,
         }, key, used);
         return;
       }
@@ -602,13 +602,13 @@ export class Runs {
     const bytes = (tail.chunks[0] ?? Buffer.alloc(0)).subarray(from);
     return { text: bytes.toString('base64'), next: from + bytes.length, ended: tail.ended && from + bytes.length >= tail.size };
   }
-  private async finish(run: Run, outcome: string, findings: string[], evidence: string[], counts: { tests_run: number; passed: number; assertion: string | null; points_to: string | null } = { tests_run: 0, passed: 0, assertion: null, points_to: null }, key?: KeyFacts, used?: Used): Promise<void> {
+  private async finish(run: Run, outcome: string, findings: string[], evidence: string[], counts: { tests_run: number; passed: number; assertion: string | null; points_to: string | null; score: number | null } = { tests_run: 0, passed: 0, assertion: null, points_to: null, score: null }, key?: KeyFacts, used?: Used): Promise<void> {
     await this.o.appendCore('run.finished', {
       run: run.run, outcome, tests_run: counts.tests_run, passed: counts.passed, runs: 1, evidence, check: run.check, assertion: counts.assertion, expected: null, actual: null, step: null,
-      points_to: counts.points_to, findings, environment: `${process.platform}-${process.arch}`, ...(key ? { key: { ...key } } : {}),
+      points_to: counts.points_to, findings, environment: `${process.platform}-${process.arch}`, ...(key ? { key: { ...key } } : {}), score: counts.score,
       // What it used beside what it needed (#3220): null where no scan read its tree, never 0. The planted wrong program writes 0.
       used: this.o.plant === 'unread-peak-recorded-zero' ? { memory_peak_mb: used?.memory_peak_mb ?? 0, cpu_s: used?.cpu_s ?? 0 } : used ?? { memory_peak_mb: null, cpu_s: null },
-    }, { subject: run.run, v: 4 });
+    }, { subject: run.run, v: 5 });
     await this.readings(run, used, key);
     // The journal keeps the run until its finish is durable, so a cut before then reruns it.
     await this.o.sync();

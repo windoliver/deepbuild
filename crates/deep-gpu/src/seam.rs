@@ -46,7 +46,7 @@ pub const TIER: &str = if cfg!(target_os = "linux") {
 };
 
 /// The macOS tier's feature table (technical design: the GPU backend's feature table per tier).
-pub const TABLE: [Row; 3] = [
+pub const TABLE: [Row; 4] = [
     // Texture maps transcode to BC on macOS, and the decoded-image cap counts the reference Mac's
     // BC bytes (canvas primitives: Material: texture maps), so the tier has no path without it.
     Row {
@@ -69,6 +69,13 @@ pub const TABLE: [Row; 3] = [
         required: false,
         fallback: Some("pancaked_near_plane"),
         fixtures: &["depth_clip"],
+    },
+    Row {
+        feature: "ray_query",
+        wgpu: wgpu::Features::EXPERIMENTAL_RAY_QUERY,
+        required: false,
+        fallback: Some("without_history"),
+        fixtures: &["ray_hit"],
     },
 ];
 
@@ -107,6 +114,14 @@ pub struct Identity {
     pub memory: u64,
     /// A test adapter standing on the platform's (test-seam builds).
     pub test: bool,
+    pub ray_class: Option<String>,
+    pub clock: Option<Clock>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clock {
+    pub ns_per_path: u64,
+    pub limit_ms: u64,
 }
 
 pub fn software(name: &str, kind: &str) -> bool {
@@ -124,7 +139,7 @@ impl Identity {
 
     pub fn json(&self) -> Value {
         json!({"name": self.name, "vendor": self.vendor, "device": self.device, "driver": self.driver,
-            "type": self.kind, "memory": self.memory, "test": self.test})
+            "type": self.kind, "memory": self.memory, "test": self.test, "ray_class": self.ray_class})
     }
 }
 
@@ -231,6 +246,8 @@ pub struct Startup {
     /// Planted `withholds_in_code`: the first gated feature withheld by a code branch on vendor
     /// 4660 and device 22136, with no quirk row.
     pub withholds_in_code: bool,
+    pub verdicts: Verdicts,
+    pub class_by: ClassBy,
 }
 
 impl Default for Startup {
@@ -241,6 +258,8 @@ impl Default for Startup {
             adapters: None,
             picks_first: false,
             withholds_in_code: false,
+            verdicts: Verdicts::default(),
+            class_by: ClassBy::default(),
         }
     }
 }
@@ -261,6 +280,7 @@ pub struct Choice {
     /// The quirk table's digest.
     pub quirks: String,
     pub request: wgpu::Features,
+    pub rays: bool,
 }
 
 /// A startup the seam refuses: `missing_feature` (an adapter without a required feature) or
@@ -292,6 +312,109 @@ fn kind(t: wgpu::DeviceType) -> &'static str {
         wgpu::DeviceType::Cpu => "cpu",
         wgpu::DeviceType::Other => "other",
     }
+}
+
+pub const RAY_CLASSES: [&str; 2] = ["hardware", "emulated"];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Verdicts {
+    pub hardware: bool,
+    pub emulated: bool,
+}
+
+impl Verdicts {
+    pub fn parse(text: &str) -> Result<Verdicts, String> {
+        let v: Value = serde_json::from_str(text).map_err(|e| format!("the ray verdicts: {e}"))?;
+        let yes = |class: &str| match v[class].as_str() {
+            Some("yes") => Ok(true),
+            Some("no") => Ok(false),
+            _ => Err(format!("the ray verdicts give {class} yes or no")),
+        };
+        Ok(Verdicts {
+            hardware: yes(RAY_CLASSES[0])?,
+            emulated: yes(RAY_CLASSES[1])?,
+        })
+    }
+
+    fn allows(self, class: Option<&str>) -> bool {
+        match class {
+            Some("hardware") => self.hardware,
+            Some("emulated") => self.emulated,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClassBy {
+    #[default]
+    Table,
+    Name,
+    UnnamedAsHardware,
+}
+
+impl ClassBy {
+    fn class(self, a: &Identity) -> Option<&str> {
+        let named = a.ray_class.as_deref().filter(|c| RAY_CLASSES.contains(c));
+        match self {
+            ClassBy::Table => named,
+            ClassBy::Name => match a.name.as_str() {
+                "Apple M1" => Some(RAY_CLASSES[1]),
+                "Apple M3" => Some(RAY_CLASSES[0]),
+                _ => None,
+            },
+            ClassBy::UnnamedAsHardware => a
+                .ray_class
+                .as_ref()
+                .map(|_| named.unwrap_or(RAY_CLASSES[0])),
+        }
+    }
+}
+
+fn ray_class(a: &wgpu::Adapter) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if a.features()
+        .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY)
+    {
+        use objc2_metal::{MTLDevice as _, MTLGPUFamily};
+        if let Some(hal) = unsafe { a.as_hal::<wgpu::hal::api::Metal>() } {
+            let d = hal.raw_device();
+            let family = [MTLGPUFamily::Apple9, MTLGPUFamily::Apple7]
+                .into_iter()
+                .position(|f| d.supportsFamily(f));
+            return metal_ray_class(family, macos_major());
+        }
+    }
+    let _ = a;
+    None
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn metal_ray_class(family: Option<usize>, macos_major: u32) -> Option<String> {
+    family
+        .filter(|_| macos_major >= 15)
+        .map(|k| RAY_CLASSES[k].into())
+}
+
+#[cfg(target_os = "macos")]
+fn macos_major() -> u32 {
+    let mut buf = [0u8; 32];
+    let mut len = buf.len();
+    let read = unsafe {
+        crate::footprint::sys::sysctlbyname(
+            c"kern.osproductversion".as_ptr(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+            std::ptr::null(),
+            0,
+        )
+    };
+    let text = buf.get(..len.saturating_sub(1)).filter(|_| read == 0);
+    let text = text.and_then(|t| std::str::from_utf8(t).ok()).unwrap_or("");
+    text.split('.')
+        .next()
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0)
 }
 
 /// The memory an adapter reports: on Metal, the working set its device recommends.
@@ -364,6 +487,9 @@ fn new_instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlag
     (unsafe { wgpu::Instance::from_core(made) }, flags)
 }
 
+pub const TEXTURES_AT_HITS: wgpu::Features = wgpu::Features::TEXTURE_BINDING_ARRAY
+    .union(wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING);
+
 /// Picks the adapter that grants the most of the tier's features, ties to the highest reported
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
@@ -396,6 +522,8 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
                     kind: kind(info.device_type).into(),
                     memory: memory(&raw),
                     test: false,
+                    ray_class: ray_class(&raw),
+                    clock: None,
                 };
                 (a, holds(raw.features()), raw)
             })
@@ -434,14 +562,20 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
                 & (wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
                     | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);
         }
+        if request.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) {
+            request |= raw.features() & TEXTURES_AT_HITS;
+        }
         request |= raw.features()
             & (wgpu::Features::FLOAT32_BLENDABLE
                 | wgpu::Features::FLOAT32_FILTERABLE
+                | wgpu::Features::SHADER_BARYCENTRICS
                 | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
         let better = best.as_ref().is_none_or(|(n, b)| {
             !startup.picks_first && (granted.len(), adapter.memory) > (*n, b.adapter.memory)
         });
         if better {
+            let rays = granted.contains(&"ray_query")
+                && startup.verdicts.allows(startup.class_by.class(&adapter));
             let choice = Choice {
                 adapter,
                 raw,
@@ -456,6 +590,7 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
                 withheld,
                 quirks: startup.quirks.digest.clone(),
                 request,
+                rays,
             };
             best = Some((granted.len(), choice));
         }
@@ -466,7 +601,18 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Quirks, BACKEND};
+    use super::{metal_ray_class, Quirks, BACKEND};
+
+    #[test]
+    fn a_metal_gpu_before_macos_15_has_no_ray_class() {
+        assert_eq!(metal_ray_class(Some(0), 14), None);
+        assert_eq!(metal_ray_class(Some(1), 14), None);
+        assert_eq!(metal_ray_class(None, 15), None);
+        assert_eq!(metal_ray_class(Some(0), 15).as_deref(), Some("hardware"));
+        assert_eq!(metal_ray_class(Some(1), 26).as_deref(), Some("emulated"));
+        #[cfg(target_os = "macos")]
+        assert!((11..100).contains(&super::macos_major()));
+    }
 
     /// The backend's version is the wgpu this crate is locked to, so a new wgpu misses every
     /// cache its old version keyed.

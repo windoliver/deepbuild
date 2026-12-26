@@ -12,7 +12,7 @@ function skeleton(glb) {
   return { nodes, parent, world, rest, position };
 }
 
-function sampler(glb, anim, s) {
+export function sampler(glb, anim, s) {
   const { input, output, interpolation = 'LINEAR' } = anim.samplers[s];
   if (interpolation === 'CUBICSPLINE') throw new Refused('the clip holds a cubic spline channel, which it doesn\'t read');
   const times = readAccessor(glb, input).values;

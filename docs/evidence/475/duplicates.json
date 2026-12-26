@@ -1,0 +1,7 @@
+{
+  "issue": 475,
+  "machines": [
+    { "chip": "Apple M1", "status": "BLOCKED", "reason": "no M1 Mac to run on; the build machine is an Apple M5 Max" },
+    { "chip": "Apple M3", "status": "BLOCKED", "reason": "no M3 Mac to run on; the build machine is an Apple M5 Max" }
+  ]
+}

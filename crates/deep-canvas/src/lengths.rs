@@ -67,14 +67,35 @@ fn exaggerations(doc: &Value) -> impl Iterator<Item = (&Value, f64, &str)> {
         .filter_map(|e| exaggerate(e).map(|(f, d)| (e, f, d)))
 }
 
+fn disclosed_in_items(doc: &Value) -> Vec<(&str, &Value, &str)> {
+    let mut out = Vec::new();
+    for (id, item) in member(doc, "items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let mut open: Vec<&Value> = member(item, "params").into_iter().collect();
+        while let Some(v) = open.pop() {
+            let Some(fields) = v.as_object() else {
+                continue;
+            };
+            if let Some(overlay) = member(v, "disclose").and_then(Value::as_str) {
+                out.push((id.as_str(), v, overlay));
+            }
+            open.extend(fields.values().filter(|v| v.is_object()));
+        }
+    }
+    out
+}
+
 /// Every overlay an exaggeration names as its disclosure.
 pub fn disclosures(doc: &Value) -> impl Iterator<Item = &str> {
     exaggerations(doc).map(|(_, _, d)| d)
 }
 
-/// What a disclosure's bare slot shows: `factor`, the factor of each exaggeration `overlay`
-/// discloses, or `shown_at`, the scale the parts they move are drawn at. `None` when it
-/// discloses none, the name is neither, or they disagree.
+/// A disclosure's bare slot: `factor` of each exaggeration `overlay` discloses, `shown_at`, the
+/// scale their parts are drawn at, or the named number field of each params object that names
+/// `overlay` as its `disclose`. `None` when it discloses none, no field has it, or they disagree.
 pub fn slot(doc: &Value, overlay: &str, name: &str) -> Option<f64> {
     let mut found = None;
     for (entry, factor, _) in exaggerations(doc).filter(|(_, _, d)| *d == overlay) {
@@ -82,6 +103,19 @@ pub fn slot(doc: &Value, overlay: &str, name: &str) -> Option<f64> {
             "factor" => factor,
             "shown_at" => shown_at(doc, moved(member(entry, "target")?.as_str()?)?).1,
             _ => return None,
+        };
+        if found.is_some_and(|f| f != v) {
+            return None;
+        }
+        found = Some(v);
+    }
+    let items = disclosed_in_items(doc)
+        .into_iter()
+        .filter(|(_, _, d)| *d == overlay);
+    for (id, fields, _) in items {
+        let v = match name {
+            "shown_at" => shown_at(doc, id).1,
+            _ => member(fields, name)?.as_f64()?,
         };
         if found.is_some_and(|f| f != v) {
             return None;
@@ -188,9 +222,9 @@ mod tests {
         json!({
             "assemblies": {"popup": {"shown_at": 0.25}, "inner": {"parent": "popup"}, "plain": {}},
             "items": {
-                "dot": {"kind": "mark.sphere@1", "parent": "holder"},
+                "dot": {"kind": "test.solid@1", "parent": "holder"},
                 "holder": {"kind": "group@1", "parent": "inner"},
-                "free": {"kind": "mark.sphere@1", "parent": "plain"},
+                "free": {"kind": "test.solid@1", "parent": "plain"},
                 "note": {"kind": "overlay.text@1", "params": {"template": "drawn {factor}× larger than real"}}
             },
             "drivers": {"swing": {"target": "items/dot/at/pos/0", "expr": "x", "exaggerate": {"factor": 200000, "disclose": "note"}}}

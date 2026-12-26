@@ -1,0 +1,131 @@
+{
+  "oval": {
+    "steps": 1320,
+    "rate": 120,
+    "app": "3f7b4736bc8faf01b2d1e8b651bd5c8a749ccb7044ebf2ed1b4ed7575d3271ec",
+    "sets": {
+      "game3d": {
+        "module_set": "game3d",
+        "player": "87f931733205cec89a9ffc4ada004ddd6f05c940ed1f3709a5b334a88ef31d67",
+        "bundle_bytes": 13269320,
+        "refused": [],
+        "steps_probed": 1321,
+        "world_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "logic_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "world_differs_from_app_a_step_late": {
+          "steps": 1314,
+          "first": 7
+        },
+        "hashes": "3f7b4736bc8faf01b2d1e8b651bd5c8a749ccb7044ebf2ed1b4ed7575d3271ec",
+        "played_to_step": 1320,
+        "adapter": "webgpu adapter",
+        "backend": "webgpu (wgpu 30.0.1)",
+        "errors": 0
+      },
+      "full": {
+        "module_set": "full",
+        "player": "ae0381ea6d72d2a9c6dc83652889c7ca0daa70bcf4ea395ea54edc46f1a44a6b",
+        "bundle_bytes": 14405181,
+        "refused": [],
+        "steps_probed": 1321,
+        "world_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "logic_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "world_differs_from_app_a_step_late": {
+          "steps": 1314,
+          "first": 7
+        },
+        "hashes": "3f7b4736bc8faf01b2d1e8b651bd5c8a749ccb7044ebf2ed1b4ed7575d3271ec",
+        "played_to_step": 1320,
+        "adapter": "webgpu adapter",
+        "backend": "webgpu (wgpu 30.0.1)",
+        "errors": 0
+      }
+    },
+    "uses_past_figure": [
+      "logic",
+      "physics",
+      "scene3d"
+    ],
+    "pictures": {
+      "taken": 331,
+      "same_in_both": 331
+    }
+  },
+  "walker": {
+    "steps": 600,
+    "rate": 60,
+    "app": "9ae6eb6f0662830a3e57fbabcdabeb0cf14df130d1cb6ad1eb0cf898978a6887",
+    "sets": {
+      "game3d": {
+        "module_set": "game3d",
+        "player": "87f931733205cec89a9ffc4ada004ddd6f05c940ed1f3709a5b334a88ef31d67",
+        "bundle_bytes": 14516664,
+        "refused": [],
+        "steps_probed": 601,
+        "world_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "logic_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "world_differs_from_app_a_step_late": {
+          "steps": 540,
+          "first": 61
+        },
+        "hashes": "9ae6eb6f0662830a3e57fbabcdabeb0cf14df130d1cb6ad1eb0cf898978a6887",
+        "played_to_step": 600,
+        "adapter": "webgpu adapter",
+        "backend": "webgpu (wgpu 30.0.1)",
+        "errors": 0
+      },
+      "full": {
+        "module_set": "full",
+        "player": "ae0381ea6d72d2a9c6dc83652889c7ca0daa70bcf4ea395ea54edc46f1a44a6b",
+        "bundle_bytes": 15652525,
+        "refused": [],
+        "steps_probed": 601,
+        "world_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "logic_differs_from_app": {
+          "steps": 0,
+          "first": null
+        },
+        "world_differs_from_app_a_step_late": {
+          "steps": 540,
+          "first": 61
+        },
+        "hashes": "9ae6eb6f0662830a3e57fbabcdabeb0cf14df130d1cb6ad1eb0cf898978a6887",
+        "played_to_step": 600,
+        "adapter": "webgpu adapter",
+        "backend": "webgpu (wgpu 30.0.1)",
+        "errors": 0
+      }
+    },
+    "uses_past_figure": [
+      "logic",
+      "media",
+      "physics",
+      "scene3d"
+    ],
+    "pictures": {
+      "taken": 301,
+      "same_in_both": 301
+    }
+  }
+}

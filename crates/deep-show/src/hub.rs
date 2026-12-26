@@ -16,9 +16,7 @@ use std::path::PathBuf;
 use std::sync::{atomic::AtomicU32, Arc};
 use std::time::Instant;
 
-use deep_canvas::document::{
-    canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
-};
+use deep_canvas::document::{canonical_in, check_costed, Expansion, Issue, Notice, Packs};
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
 use deep_canvas::schedule::{Options, Scheduler, Session as DocSession};
@@ -489,8 +487,8 @@ pub enum Planted {
     CheckerFitsSurface,
     /// #427: deviation measures only from the reference to the item's surface.
     DeviationOneWay,
-    /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
+    SkeletonDrawsBindPose,
     /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
     RenderBackKeepsFirstRanks,
@@ -749,7 +747,7 @@ pub struct Hub<'a> {
     /// #504: each document's one input track (Input track), and the form its session loaded at
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
-    pub forms: BTreeMap<String, Value>,
+    pub forms: BTreeMap<String, Arc<Value>>,
     pub(crate) loads: BTreeMap<String, bool>,
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
@@ -804,7 +802,7 @@ pub struct Hub<'a> {
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
-    // cache: entries 4 sizes of the last revision drawn in 3D, bytes their motion programs
+    // cache: entries 4 motion programs and one document's looks, bytes theirs
     pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
@@ -1514,7 +1512,7 @@ impl<'a> Hub<'a> {
             } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
-            Call::Formula(name, inputs) => crate::formula::reply(name, inputs),
+            Call::Formula(..) | Call::Imported(_) => crate::formula::answer(call),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
             Call::Verdicts(claim) => self.verdicts_call(claim),
             Call::Answer {
@@ -1662,7 +1660,7 @@ impl<'a> Hub<'a> {
                 let started = Instant::now();
                 let result = match planted_costs(self.scenario, &self.startup.sealed.costs) {
                     Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
-                    None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
+                    None => crate::packs::sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
                 let check_ms = started.elapsed().as_secs_f64() * 1000.0;
                 let timing = show.include.iter().any(|i| matches!(i, Include::Timing));
@@ -1671,8 +1669,7 @@ impl<'a> Hub<'a> {
                 });
                 let built = crate::packs::drawn(&doc, &result.expansions);
                 fresh = Some((result.expansions, (check_ms, rules_ms)));
-                notices = self.with_script(&doc, self.notices_reply(&show.doc, &result.notices));
-                skipped = crate::verdict::unknown_items(&result.notices);
+                (notices, skipped) = self.drawn_notices(&doc, &show.doc, &result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
                 issues.append(&mut probe_issues);

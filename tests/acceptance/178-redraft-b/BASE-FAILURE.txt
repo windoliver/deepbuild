@@ -1,0 +1,28 @@
+#178 blind redraft B (criteria 1 and 19) at the base a98f272d5d (tree 566629c7d4, the base plus the first draft's
+folders), attempted once on the reference Mac (Mac17,10, macOS 27.2), node v26.14.0, Dec 20.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178-redraft-b/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/178-redraft-b --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+(started 06:35, ended 07:05)
+
+Not run: the suite got no test grant within its wait, so no file ran at the base and no deep-gpu build started. That is
+INCONCLUSIVE, not a pass. It was not run bare and not run again.
+
+What the base holds, read without running anything: its crates name no `final_lobe` probe, no `path_traced` final and
+none of the four planted programs these files use:
+
+$ grep -rl --include='*.rs' <word> crates | wc -l
+final_lobe: 0
+path_traced: 0
+path_cut_short: 0
+roulette_without_reweight: 0
+specular_pdf_without_jacobian: 0
+fiber_draws_uniform_sphere: 0
+
+So at the base every test in both files is expected to fail on its first call (a final answered with a code, or the
+lobe probe answered with a code), or to read BLOCKED: where the adapter grants no ray queries.

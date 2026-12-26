@@ -14,14 +14,16 @@ use std::rc::Rc;
 use serde_json::{json, Map, Value};
 use sha2::Digest as _;
 
-use crate::driver::{Act, Hold};
-use crate::grid_bot::{Action, Bot as GridBot, Iface};
+use crate::grid_bot::{Action, Iface};
 use crate::piece::{check_in, h64, History};
 use crate::world::{track_of, Entry, Given, Record, To, World, REWIND};
 use crate::Planted;
 
 mod from;
 mod off;
+mod seated;
+
+use seated::Seated;
 
 const F: i64 = 705_600_000;
 
@@ -51,6 +53,8 @@ pub struct Plants {
     pub walker_in_piece: bool,
     pub roamer_writes_position: bool,
     pub driver: crate::driver::Plants,
+    pub pilot: crate::pilot::Plants,
+    pub playmaker: crate::playmaker::Plants,
     pub fighter: crate::fighter::Plants,
     pub live_fallback_answers: bool,
     pub live_endpoint_unchecked: bool,
@@ -62,6 +66,8 @@ pub(crate) const WORLD: &str = "world";
 #[derive(Default)]
 pub struct Bound<'a> {
     pub course: Option<crate::driver::Course>,
+    pub path: Option<crate::pilot::Path>,
+    pub rides: crate::walker::Rides,
     pub worlds: Option<&'a mut dyn crate::driver::Worlds>,
 }
 
@@ -153,6 +159,8 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         "controls": form.get("controls").cloned().unwrap_or(json!({})),
         "items": items,
     });
+    crate::race::parts(form, &mut piece);
+    crate::roads::parts(form, &mut piece);
     let reads = world_reads(form);
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
@@ -184,6 +192,9 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     {
         piece["players"] = n.cloned().unwrap_or(json!(2));
     }
+    if let Some(local) = form.get("local") {
+        piece["local"] = local.clone();
+    }
     // #860: the document's rewind, which the logic module checks against its items.
     if let Some(r) = form.get("rewind") {
         piece["rewind"] = r.clone();
@@ -201,7 +212,9 @@ pub fn piece_of(form: &Value) -> Option<Value> {
 /// #182: each character reading a document's worlds declare as outputs, `<world ID>.<body
 /// ID>.<read>` (grounded, sliding or crouched), which a logic item may read; the host steps the
 /// worlds and records each one's values on the track.
-pub const VEHICLE_READS: [&str; 3] = ["pos", "yaw", "speed"];
+pub const VEHICLE_READS: [&str; 5] = ["pos", "yaw", "speed", "engine_speed", "gear"];
+
+pub const WING_READS: [&str; 3] = ["lift", "drag", "alpha"];
 
 pub fn world_reads(form: &Value) -> Vec<String> {
     form.get("worlds")
@@ -216,10 +229,17 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 .filter_map(move |(_, o)| {
                     let read = o.get("read")?.as_str()?;
                     let from = o.get("from")?.as_str()?;
-                    let vehicle =
-                        doc.pointer(&format!("/bodies/{from}/kind")) == Some(&json!("vehicle"));
-                    (matches!(read, "grounded" | "sliding" | "crouched")
-                        || (vehicle && VEHICLE_READS.contains(&read)))
+                    let kind = doc.pointer(&format!("/bodies/{from}/kind"));
+                    let vehicle = kind == Some(&json!("vehicle"));
+                    let character = kind == Some(&json!("character"));
+                    let force = doc.pointer(&format!("/forces/{from}/kind"));
+                    let wing = force.is_some_and(|k| k == "wing" || k.get("wing").is_some());
+                    (matches!(
+                        read,
+                        "grounded" | "sliding" | "crouched" | "seated" | "dent"
+                    ) || (vehicle && VEHICLE_READS.contains(&read))
+                        || (character && matches!(read, "pos" | "yaw"))
+                        || (wing && WING_READS.contains(&read)))
                     .then(|| format!("{w}.{from}.{read}"))
                 })
         })
@@ -295,17 +315,108 @@ pub(crate) fn full(hashes: &Map<String, Value>, ids: &[String]) -> String {
     sha_hex(&b)
 }
 
-pub(crate) fn worlds_to(
+fn output_columns(form: &Value) -> Map<String, Value> {
+    let remaps = form.get("time_remaps").and_then(Value::as_object);
+    let rates: Vec<&Value> = (remaps.into_iter().flatten())
+        .filter_map(|(_, r)| r.pointer("/map/logic/rate"))
+        .collect();
+    let mut out = Map::new();
+    let items = form.get("items").and_then(Value::as_object);
+    for (id, item) in items.into_iter().flatten() {
+        let hz = item.pointer("/params/step_rate");
+        let hz = hz.map_or(Some(60.0), Value::as_f64);
+        let step = hz.and_then(|hz| deep_canvas::time::step_length(hz).ok());
+        let writes = item.pointer("/params/writes").and_then(Value::as_object);
+        let (Some(step), Some(writes), true) = (step, writes, item["kind"] == "logic@1") else {
+            continue;
+        };
+        for (name, w) in writes {
+            let form = format!("{id}.{name}");
+            if !rates.iter().any(|r| **r == form) {
+                let count = w.get("count").cloned().unwrap_or(json!(1));
+                let linear = w["interpolate"] == "linear";
+                let column = json!({"type": w["type"], "count": count, "every": step, "linear": linear, "steps": []});
+                out.insert(form, column);
+            }
+        }
+    }
+    out
+}
+
+pub fn with_outputs_unwritten(form: &Value) -> Value {
+    let mut form = form.clone();
+    let columns = output_columns(&form);
+    if let Some(fields) = form.as_object_mut() {
+        let arrays = fields.entry("arrays").or_insert_with(|| json!({}));
+        if let Some(arrays) = arrays.as_object_mut() {
+            arrays.extend(columns);
+        }
+    }
+    form
+}
+
+const TURNS_MOST: usize = 64;
+
+pub fn worlds_to(
     w: &mut dyn crate::driver::Worlds,
     world: &mut World,
     t: i64,
     fired: &[Value],
 ) -> Result<(), Value> {
-    for (name, t, value) in w.step_to(t, fired)? {
-        let seq = world.track.get(&name).map_or(0, Vec::len) as u32;
+    let piece = world.piece.clone();
+    let read = w.outputs_read();
+    let (forms, arrays): (Vec<&String>, Vec<(usize, &str)>) = (read.iter())
+        .filter_map(|form| {
+            let (id, name) = form.rsplit_once('.')?;
+            let i = piece.items.iter().position(|i| i.id == id)?;
+            Some((form, (i, name)))
+        })
+        .unzip();
+    if forms.is_empty() {
+        let given = w.step_to(t, fired)?;
+        return give(world, given).map(|_| ());
+    }
+    let mut ran = world.ahead(t, &arrays)?;
+    let (mut fired, mut had_news) = (fired, false);
+    for _ in 0..TURNS_MOST {
+        let outputs: Vec<(String, Vec<Value>)> = (forms.iter().copied().cloned())
+            .zip(ran.iter().cloned())
+            .collect();
+        w.write_outputs(t, &outputs)?;
+        let given = w.step_to(t, std::mem::take(&mut fired))?;
+        let read_at_t =
+            |(_, at, v): &(String, i64, Given)| *at < t || matches!(v, Given::Record(_));
+        let news = given.iter().any(read_at_t);
+        let before = give(world, given)?;
+        if !news && !had_news {
+            return Ok(());
+        }
+        let again = world.ahead(t, &arrays)?;
+        if again == ran {
+            return Ok(());
+        }
+        for (name, len) in before {
+            world.track.entry(name).or_default().truncate(len);
+        }
+        w.step_back()?;
+        (ran, had_news) = (again, news);
+    }
+    let what =
+        "the logic moves a body by what the body does in the same step, so the two never agree";
+    Err(json!({"ok": false, "code": "physics_refused", "t": t, "outputs": forms, "what": what}))
+}
+
+fn give(
+    world: &mut World,
+    given: Vec<(String, i64, Given)>,
+) -> Result<BTreeMap<String, usize>, Value> {
+    let mut before = BTreeMap::new();
+    for (name, t, value) in given {
+        let len = world.track.get(&name).map_or(0, Vec::len);
+        before.entry(name.clone()).or_insert(len);
         world.append(Entry {
             t,
-            seq,
+            seq: len as u32,
             control: name,
             value,
             writer: WORLD.into(),
@@ -314,7 +425,7 @@ pub(crate) fn worlds_to(
             arrived: 0,
         })?;
     }
-    Ok(())
+    Ok(before)
 }
 
 pub(crate) fn fired_at(rec: &Record, items: &[crate::piece::Item], k: i64) -> Vec<Value> {
@@ -535,22 +646,7 @@ pub(crate) fn gesture(
             }]
         }
         Some("point") => {
-            let button = match action.button.as_deref() {
-                _ if plants.orders_on_primary => "primary",
-                Some(b) => b,
-                None => control
-                    .pointer("/buttons/0")
-                    .and_then(Value::as_str)
-                    .unwrap_or("primary"),
-            };
-            let held = |name: &str| {
-                action
-                    .mods
-                    .iter()
-                    .any(|m| m == name || (name == "meta" && m == "command"))
-            };
-            let mods = json!({"shift": held("shift"), "ctrl": held("ctrl"), "alt": held("alt"), "meta": held("meta")});
-            let (field, at) = if action.args == "ground" {
+            let at = if matches!(action.args.as_str(), "ground" | "point") {
                 let y = control
                     .pointer("/on/plane/y")
                     .and_then(Value::as_f64)
@@ -562,15 +658,7 @@ pub(crate) fn gesture(
             } else {
                 ("cell", json!([a, b]))
             };
-            ["press", "release"]
-                .iter()
-                .filter_map(|phase| {
-                    crate::point::Point::parse(
-                        &json!({"phase": phase, "button": button, "mods": mods, field: at}),
-                    )
-                    .map(Given::Point)
-                })
-                .collect()
+            crate::point::gesture(control, action, plants.orders_on_primary, at)
         }
         _ if control.get("verb").and_then(Value::as_str) == Some("pick")
             && control.get("rows").is_some() =>
@@ -661,7 +749,9 @@ pub fn play_bound(
     }
     let controls = piece.get("controls").cloned().unwrap_or(json!({}));
     let bot = call.get("bot").filter(|b| !b.is_null());
-    if let Some(c) = bot.and_then(|b| undeclared(b, &|c| controls.get(c).is_some())) {
+    let parties = seated::parties(bot)?;
+    let mut named = parties.iter();
+    if let Some(c) = named.find_map(|(_, b)| undeclared(b, &|c| controls.get(c).is_some())) {
         return Err(
             json!({"ok": false, "code": "control_undeclared", "control": c,
                           "what": format!("the bot names the control {c}, which the piece doesn't declare")}),
@@ -684,6 +774,8 @@ pub fn play_bound(
         plants.live_endpoint_unchecked,
         plants.live_fallback_answers,
     )?;
+    let seat = |t: i64| seated::joins(document, &parties, t);
+    seat(0)?;
     let mut live = Vec::new();
     // A logic bot: one more item on this copy of the piece, at 60 Hz, its plays as arrays of a
     // value and a serial.
@@ -734,125 +826,12 @@ pub fn play_bound(
         .filter(|p| !p.is_null())
         .map(|p| Iface::of(p, &piece, plants.side_pos_takes_vec3))
         .transpose()?;
-    let legal_in_place = json!({"legal": {"pick": "seeded", "every": 1}});
-    let mut walker = bot
-        .map(|b| match crate::trained::policy_of(b) {
-            Some(_) if plants.policy_plays_legal => &legal_in_place,
-            _ => b,
+    let mut seated = parties
+        .iter()
+        .map(|(player, bot)| {
+            Seated::of((bot, *player), call, &piece, &swapped, seed, &bound, plants)
         })
-        .map(|b| GridBot::of(b, iface.as_ref(), seed))
-        .transpose()?
-        .flatten();
-    if let Some(w) = walker.as_mut() {
-        w.ignores_links = plants.ignores_links;
-    }
-    let mut trained = bot
-        .filter(|_| !plants.policy_plays_legal)
-        .map(|b| {
-            crate::trained::Trained::of(
-                b,
-                call.get("play").filter(|p| !p.is_null()),
-                &piece,
-                &swapped,
-                seed,
-                &call
-                    .get("seeds")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_u64)
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .transpose()?
-        .flatten();
-    let mut jumper = bot
-        .map(|b| {
-            crate::jumper::Jumper::of(
-                b,
-                iface.as_ref(),
-                call.get("play"),
-                &piece,
-                seed,
-                plants.jumper,
-            )
-        })
-        .transpose()?
-        .flatten();
-    let mut space_walker = bot
-        .map(|b| {
-            crate::walker::Walker::of(
-                b,
-                iface.as_ref(),
-                call.get("play"),
-                &piece,
-                seed,
-                plants.walker,
-            )
-        })
-        .transpose()?
-        .flatten();
-    let mut fighter = bot
-        .map(|b| {
-            crate::fighter::Fighter::of(
-                b,
-                iface.as_ref(),
-                call.get("play"),
-                &piece,
-                seed,
-                plants.fighter,
-            )
-        })
-        .transpose()?
-        .flatten();
-    let mut roamer = bot
-        .map(|b| {
-            crate::roamer::Roamer::of(
-                b,
-                iface.as_ref(),
-                call.get("play"),
-                &piece,
-                seed,
-                call.get("roam"),
-                plants.roamer_writes_position,
-            )
-        })
-        .transpose()?
-        .flatten();
-    let mut driver = bot
-        .map(|b| {
-            crate::driver::Driver::of(
-                b,
-                iface.as_ref(),
-                call.get("play"),
-                &piece,
-                seed,
-                bound.course.as_ref(),
-                plants.driver,
-            )
-        })
-        .transpose()?
-        .flatten();
-    // #1048: a model bot's replies so far (the call's `rows`), each a row it chose after a step,
-    // `[step, action, a, b]`, the run's first step 0; one the piece doesn't list at that step
-    // sends no entry.
-    let chosen: BTreeMap<i64, [i32; 3]> = bot
-        .filter(|b| b.get("model").is_some())
-        .and_then(|_| call.get("rows"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|r| {
-            let n: Vec<i64> = r.as_array()?.iter().filter_map(Value::as_i64).collect();
-            (n.len() == 4).then(|| (n[0], [n[1] as i32, n[2] as i32, n[3] as i32]))
-        })
-        .collect();
-    if bot.is_some_and(|b| b.get("model").is_some()) && iface.is_none() {
-        return Err(refused(
-            "bad_input",
-            json!("a model bot plays a play interface's listed rows, and the play gives none"),
-        ));
-    }
+        .collect::<Result<Vec<_>, Value>>()?;
     let bot_i = piece
         .items
         .iter()
@@ -926,7 +905,10 @@ pub fn play_bound(
     {
         entries.retain(|e| e.t <= from * step);
     }
-    if let Some(p) = bot.and_then(|b| b.get("policy")) {
+    if steps > 0 && !entries.iter().any(|e| e.control == crate::track::SEAT) {
+        entries.extend(seat(first * step)?);
+    }
+    for (player, p) in (parties.iter()).filter_map(|(n, b)| Some((*n, b.get("policy")?))) {
         // A number is the control's value; a name, an action the play interface declares on
         // that control, as its gesture's entries.
         let values = |control: &str, v: &Value| -> Result<Vec<Given>, Value> {
@@ -958,10 +940,13 @@ pub fn play_bound(
                 })?;
             Ok(gesture(&controls, action, [0, 0, 0], plants))
         };
-        entries.extend(policy(p, seed, step, (first, until), &values)?);
+        let seed = seed.wrapping_add(u64::from(player - 1));
+        let of_player = |e: Entry| Entry { player, ..e };
+        let given = policy(p, seed, step, (first, until), &values)?;
+        entries.extend(given.into_iter().map(of_player));
     }
-    let rewinds = bot
-        .and_then(|b| b.pointer("/policy/rewind"))
+    let rewinds = (parties.iter())
+        .find_map(|(_, b)| b.pointer("/policy/rewind"))
         .map(|r| rewinds_of(r, &piece, seed, step, until))
         .transpose()?;
     let mut rec = Record {
@@ -1055,109 +1040,8 @@ pub fn play_bound(
                 }
             }
         }
-        // A first-party bot's row, or a model bot's listed reply, as the entries a player's
-        // gesture on its action's control makes, stamped at the next step; none past the span's
-        // last step.
-        if let Some(iface) = iface.as_ref() {
-            if let Some(j) = jumper.as_mut().filter(|_| k + 1 < until) {
-                for (a, stick) in j.act(k, &world, iface) {
-                    let action = &iface.actions[a];
-                    let values = match stick {
-                        None => gesture(&controls, action, [a as i32, 0, 0], plants),
-                        Some(values) => {
-                            let of = u32::from(action.action.as_deref() == Some("right"));
-                            vec![Given::Action { tag: 1, of, values }]
-                        }
-                    };
-                    for value in values {
-                        let seq = world.track.get(&action.control).map_or(0, Vec::len) as u32;
-                        world.append(Entry {
-                            t: (k + 1) * step,
-                            seq,
-                            control: action.control.clone(),
-                            value,
-                            writer: "bot".into(),
-                            player: 1,
-                            as_of: None,
-                            arrived: 0,
-                        })?;
-                    }
-                }
-            }
-            let mut acts = Vec::new();
-            if let Some(w) = space_walker.as_mut().filter(|_| k + 1 < until) {
-                acts.extend(w.act(k, &world, iface));
-            }
-            if let Some(f) = fighter.as_mut().filter(|_| k + 1 < until) {
-                acts.extend(f.act(k, &world, iface));
-            }
-            if let Some(r) = roamer.as_mut().filter(|_| k + 1 < until) {
-                acts.extend(r.act(k, &mut world, iface));
-            }
-            if let Some(d) = driver.as_mut().filter(|_| k + 1 < until) {
-                for act in d.act(&world, iface) {
-                    match act {
-                        Act::Stick(a, given) => acts.push((a, Some(*given))),
-                        Act::Hold(a, Hold::Press) => acts.push((a, None)),
-                        Act::Hold(a, Hold::Release) => {
-                            let pressed =
-                                gesture(&controls, &iface.actions[a], [a as i32, 0, 0], plants);
-                            acts.extend(pressed.into_iter().map(|g| match g {
-                                Given::Action { tag: 0, of, values } => {
-                                    (a, Some(Given::Action { tag: 3, of, values }))
-                                }
-                                other => (a, Some(other)),
-                            }));
-                        }
-                    }
-                }
-            }
-            for (a, given) in acts {
-                let action = &iface.actions[a];
-                let values = match given {
-                    None => gesture(&controls, action, [a as i32, 0, 0], plants),
-                    Some(value) => vec![value],
-                };
-                for value in values {
-                    let seq = world.track.get(&action.control).map_or(0, Vec::len) as u32;
-                    world.append(Entry {
-                        t: (k + 1) * step,
-                        seq,
-                        control: action.control.clone(),
-                        value,
-                        writer: "bot".into(),
-                        player: 1,
-                        as_of: None,
-                        arrived: 0,
-                    })?;
-                }
-            }
-            let row = match (walker.as_mut(), trained.as_mut()) {
-                (Some(b), _) => b.act(k, &world, iface),
-                (None, Some(t)) => t.act(k, &world, iface),
-                (None, None) => chosen
-                    .get(&(k - first))
-                    .copied()
-                    .filter(|r| iface.listed(&world).contains(r)),
-            };
-            if k + 1 < until {
-                if let Some(row) = row {
-                    for value in gesture(&controls, &iface.actions[row[0] as usize], row, plants) {
-                        let control = iface.actions[row[0] as usize].control.clone();
-                        let seq = world.track.get(&control).map_or(0, Vec::len) as u32;
-                        world.append(Entry {
-                            t: (k + 1) * step,
-                            seq,
-                            control,
-                            value,
-                            writer: "bot".into(),
-                            player: 1,
-                            as_of: None,
-                            arrived: 0,
-                        })?;
-                    }
-                }
-            }
+        for bot in &mut seated {
+            bot.act((k, step, first, until), &mut world, &controls, plants)?;
         }
         // #860: the policy's rewind drawn at this step, when that many stops lie behind the
         // current one within the depth, stamped at the next step.
@@ -1210,19 +1094,24 @@ pub fn play_bound(
         }
         if let (true, Some(j), Some(f)) = (
             plants.jumper_in_piece,
-            jumper.as_mut(),
+            seated.iter_mut().find_map(|b| b.jumper.as_mut()),
             fuel.first_mut().and_then(|f| f.last_mut()),
         ) {
             *f += std::mem::take(&mut j.work) as i64;
         }
         if let (true, Some(w), Some(f)) = (
             plants.walker_in_piece,
-            space_walker.as_mut(),
+            seated.iter_mut().find_map(|b| b.space_walker.as_mut()),
             fuel.first_mut().and_then(|f| f.last_mut()),
         ) {
             *f += std::mem::take(&mut w.work) as i64;
         }
         rec.fuel.clear();
+        let mut jumpers = seated.iter().filter_map(|b| b.jumper.as_ref());
+        if let Some(c) = jumpers.find_map(|j| j.kept.as_ref()?.take()) {
+            world.lives = c.lives;
+            world.published = c.published;
+        }
         for ((_, i, name), v) in paths.iter().zip(&mut values) {
             v.push(world.array(*i, name).map_or(Value::Null, Value::Array));
         }
@@ -1312,8 +1201,20 @@ pub fn play_bound(
             )
         })
         .collect();
-    let nodes = roamer.map(|r| json!({"nodes": r.nodes}));
-    Ok(json!({
+    let mut roamers = seated.iter().filter_map(|b| b.roamer.as_ref());
+    let nodes = roamers.next().map(|r| json!({"nodes": r.nodes}));
+    let mut jumpers = seated.iter().filter_map(|b| b.jumper.as_ref());
+    let copies = jumpers.next().map(|j| j.copies());
+    let legs: Vec<Value> = (seated.iter_mut())
+        .flat_map(|b| std::mem::take(&mut b.legs))
+        .map(|(k, mut leg)| {
+            if let Some(o) = leg.as_object_mut() {
+                o.insert("step".into(), json!(k));
+            }
+            leg
+        })
+        .collect();
+    let mut reply = json!({
         "ok": true,
         "roamer": nodes,
         "steps": steps,
@@ -1333,5 +1234,12 @@ pub fn play_bound(
         "memory": memory,
         "off": off.map(|o| o.answer),
         "live": stand_in.map(|_| live),
-    }))
+    });
+    if let Some(c) = copies {
+        reply["copies"] = c;
+    }
+    if !legs.is_empty() {
+        reply["legs"] = json!(legs);
+    }
+    Ok(reply)
 }

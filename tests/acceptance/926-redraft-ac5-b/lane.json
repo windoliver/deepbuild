@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-gpu, deep-show and #544's assembler through scripts/lease, draws on the machine's Metal device and runs animation.contacts through deep-show", "slow": ["ac5-diagonal-blend.test.ts"] }

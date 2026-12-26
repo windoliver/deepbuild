@@ -62,18 +62,6 @@ pub(super) fn floats(bytes: &[u8]) -> Vec<f32> {
     words.iter().map(|w| f32::from_le_bytes(*w)).collect()
 }
 
-fn exposed(color: &[u8], scale: f64) -> Vec<u8> {
-    (floats(color).into_iter().enumerate())
-        .flat_map(|(i, v)| {
-            match i % 4 {
-                3 => v,
-                _ => v * scale as f32,
-            }
-            .to_le_bytes()
-        })
-        .collect()
-}
-
 fn uints(bytes: &[u8]) -> Vec<u32> {
     let words = bytes.as_chunks::<4>().0;
     words.iter().map(|w| u32::from_le_bytes(*w)).collect()
@@ -486,10 +474,9 @@ impl Hub<'_> {
         let mut drawn = [0u32; 2];
         self.media.handed = Some(Vec::new());
         for k in frames.clone() {
-            let mut layers = self
+            let (layers, shown) = self
                 .layers3d(doc, k * frame, size)
                 .map_err(|u| json!({"code": u.code, "path": u.path, "frame": k}))?;
-            layers.color = exposed(&layers.color, layers.exposure);
             let (name, path) = match still {
                 true => (super::name_of(out), temp.to_path_buf()),
                 false => (format!("{k:06}.exr"), temp.join(format!("{k:06}.exr"))),
@@ -501,16 +488,11 @@ impl Hub<'_> {
                 true => Vec::new(),
                 false => self
                     .raising_on_export(|hub| {
-                        hub.matte_planes(
-                            doc,
-                            (k * frame, frame),
-                            size,
-                            &asked,
-                            (&ids, wrong.mattes),
-                        )
+                        hub.matte_planes(doc, &shown, &asked, (&ids, wrong.mattes))
                     })
                     .map_err(|u| json!({"code": u.code, "path": u.path, "frame": k}))?,
             };
+            self.unfailed(k)?;
             let mattes: Vec<(String, Vec<f32>)> =
                 asked.iter().map(|m| m.name.clone()).zip(planes).collect();
             let header = manifest(doc, &ids, &picks, &asked, wrong);

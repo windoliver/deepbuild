@@ -1,5 +1,9 @@
 use super::*;
 
+mod series_read;
+use series_read::reading_max;
+pub(crate) use series_read::series_read;
+
 /// The fields each item declares, before its program is checked.
 pub(super) struct Declared {
     program: String,
@@ -39,6 +43,8 @@ pub(super) struct Declared {
     /// `circuit`: its nodes and parts, built into a table at check (#1181).
     circuit: Option<Value>,
     tiles: Option<Value>,
+    race: Option<Value>,
+    roads: Option<Value>,
     /// The item's fields as given, for its bake key.
     given: String,
     live: Option<Value>,
@@ -82,7 +88,11 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "separation",
             "circuit",
             "tiles",
+            "race",
+            "roads",
             "behave",
+            "story",
+            "team",
             "source",
             "live",
         ]
@@ -381,6 +391,8 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         separation: params.get("separation").cloned(),
         circuit: params.get("circuit").cloned(),
         tiles: params.get("tiles").cloned(),
+        race: params.get("race").cloned(),
+        roads: params.get("roads").cloned(),
         given: Value::Object(params.clone()).to_string(),
         live: params.get("live").cloned(),
     })
@@ -489,6 +501,12 @@ pub(super) fn region_map(
             (crate::draws::SIZE, "draws".to_string(), Read::Draws)
         } else if r == crate::world::seats::READ {
             (crate::world::seats::SIZE, "seats".to_string(), Read::Seats)
+        } else if r == crate::world::seats::LOCAL {
+            (
+                crate::world::seats::LOCAL_SIZE,
+                "u8".to_string(),
+                Read::LocalSeats,
+            )
         } else if let Some((size, ty)) = controls.get(r) {
             (*size, ty.to_string(), Read::Control)
         } else if let Some(read) = series_read(r, sources) {
@@ -690,7 +708,7 @@ pub(super) fn region_map(
     }
     // Then each input it fires: its i32 count and its number fields, end to end from fires_at.
     let mut at = 0u32;
-    for f in &d.fires {
+    for f in d.fires.iter().filter(|f| f.on_emit.is_none()) {
         entries.push(Region {
             region: "fires",
             name: format!("{}.{}", f.world, f.input),
@@ -741,7 +759,8 @@ pub(super) fn declarations(piece: &Value) -> Result<Declarations, Refused> {
             continue;
         }
         // A floor path steps nothing: a lane graph is built from it (#981).
-        if item.get("kind").and_then(Value::as_str) == Some("path@1") {
+        let kind = item["kind"].as_str();
+        if matches!(kind, Some("path@1" | "curve@1" | "projection@1")) {
             continue;
         }
         if item.get("kind").and_then(Value::as_str) == Some(crate::pages::cells::KIND) {
@@ -792,31 +811,6 @@ pub fn region_maps(
     Ok(out)
 }
 
-/// A read of one series of a series source, `reading:<source>#<series>`: a scalar reading
-/// delivered as its source's are.
-pub(crate) fn series_read(r: &str, sources: &Sources) -> Option<Read> {
-    let (src, series) = r.split_once('#')?;
-    match sources.get(src)? {
-        Read::Reading {
-            each,
-            max,
-            shape: Shape::Series(_),
-        } if !series.is_empty() => Some(Read::Reading {
-            each: *each,
-            max: *max,
-            shape: Shape::Scalar,
-        }),
-        _ => None,
-    }
-}
-
-fn reading_max(r: &Read) -> u32 {
-    match r {
-        Read::Reading { max, .. } => *max,
-        _ => 0,
-    }
-}
-
 pub fn setting_read(name: &str) -> String {
     format!("settings.{name}")
 }
@@ -859,7 +853,9 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
     {
         let read = match name.rsplit('.').next() {
             Some("pos") => Read::Centre,
-            Some("yaw" | "speed") => Read::Number,
+            Some(
+                "yaw" | "speed" | "engine_speed" | "gear" | "dent" | "lift" | "drag" | "alpha",
+            ) => Read::Number,
             _ => Read::World,
         };
         sources.insert(name.to_string(), read);
@@ -905,23 +901,16 @@ pub fn check_bound(
     history: &mut History,
     services: &[crate::services::Service],
 ) -> Result<Piece, Refused> {
-    let assets = piece
-        .get("assets")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+    check_in(piece, planted, history, &carried(piece), services)
+}
+
+pub(crate) fn carried(piece: &Value) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     // The build's first-party packs' assets come with them (#416).
     let first_party = crate::first_party::assets();
-    check_in(
-        piece,
-        planted,
-        history,
-        &|sha| {
-            B64.decode(assets.get(sha).or(first_party.get(sha))?.as_str()?)
-                .ok()
-        },
-        services,
-    )
+    move |sha| {
+        let held = piece["assets"].get(sha).or(first_party.get(sha))?;
+        B64.decode(held.as_str()?).ok()
+    }
 }
 
 /// [`check`], each asset's bytes read by `stored` (a document's from the evidence store, #544)
@@ -1112,8 +1101,8 @@ pub fn check_in(
         }
         // #194: the fire region, each input's count and fields, in declaration order.
         let fires_at = global_at(&given, "fires_at");
-        if !d.fires.is_empty() {
-            let size = u64::from(super::fires::size(&d.fires));
+        let size = u64::from(super::fires::size(&d.fires));
+        if size > 0 {
             match fires_at {
                 None => refused.push(refusal(
                     "region",
@@ -1218,6 +1207,19 @@ pub fn check_in(
                 let t = crate::tiles::build(v).map_err(|r| logic_refused(id, r))?;
                 assets.push((rewrite::hash(&t.bytes), t.bytes.clone()));
                 Some(std::sync::Arc::new(t))
+            }
+        };
+        if let Some(v) = &d.race {
+            let race = crate::race::build(v, piece, d.step).map_err(|r| logic_refused(id, r))?;
+            assets.push((rewrite::hash(&race.bytes), race.bytes));
+        }
+        let roads = match &d.roads {
+            None => None,
+            Some(v) => {
+                let r = crate::roads::of(v, piece, d.step, &asset, &layout)
+                    .map_err(|r| logic_refused(id, r))?;
+                assets.push((rewrite::hash(&r.bytes), r.bytes.clone()));
+                Some(std::sync::Arc::new(r))
             }
         };
         for sha in &d.assets {
@@ -1392,6 +1394,7 @@ pub fn check_in(
             separation,
             circuit,
             tiles,
+            roads,
             cells: Vec::new(),
         });
     }
