@@ -7,7 +7,7 @@ use deep_canvas_motion::asset_plays::AssetPlay;
 
 use crate::geom::Mesh;
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
-use crate::scene::{asset_has_materials, Assets, Shape};
+use crate::scene::{Assets, Shape};
 
 #[derive(Clone, Debug)]
 pub struct SolidSkin {
@@ -685,15 +685,19 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
 
 pub fn deforms(read: Assets<'_>, item: &Value) -> bool {
     let params = &item["params"];
-    let scene = match params.get("node").map(|n| n.get("scene")) {
-        Some(Some(scene)) => scene.as_u64().unwrap_or(0),
-        None if item.get("material").is_none() && asset_has_materials(read, params) => 0,
-        _ => return skinned_node(read, params),
-    };
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return false;
     };
-    let (Ok(sk), Some(bytes)) = (skeleton(read, sha), read(sha)) else {
+    let Some(bytes) = read(sha) else {
+        return false;
+    };
+    let its_own = || crate::gltf::node_materials(&bytes, &Value::from(0));
+    let scene = match params.get("node").map(|n| n.get("scene")) {
+        Some(Some(scene)) => scene.as_u64().unwrap_or(0),
+        None if item.get("material").is_none() && its_own() => 0,
+        _ => return skinned_node(read, params),
+    };
+    let Ok(sk) = skeleton(read, sha) else {
         return false;
     };
     crate::gltf::import(&bytes, sha, scene as usize, read).is_ok_and(|file| {

@@ -67,12 +67,12 @@ function plan(params, inputs, { given, plant }) {
     if (params.class === 'character') out.push(named('rigged', (source = job('rig', GEN, { prompt: params.prompt }, [named('mesh', mesh)], 'mesh'))));
   }
   const area = surface?.length ? areaOf(triangles(readGlb(surface, 'the mesh'))) : 1;
-  let lod0 = job('unwrap', 'xatlas@1.0.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
-  if (params.bake === 'atlas' || baked) lod0 = job('atlas', 'game-atlas@1.1.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
+  let lod0 = job('unwrap', 'xatlas@1.1.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
+  if (params.bake === 'atlas' || baked) lod0 = job('atlas', 'game-atlas@1.2.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
   if (!given.lod0) out.push(named('lod0', lod0));
   const count0 = uncut?.length ? faceCount(readGlb(uncut, 'lod0')) : 0;
   const levels = budget.triangles.slice(1).map((t) => (count0 ? { ratio: Math.min(1, t / count0) } : { ratio: 1, max_triangles: t }));
-  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.0', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'] }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
+  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.1', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'], weld: true }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
   return out;
 }
 

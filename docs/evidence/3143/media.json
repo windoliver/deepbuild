@@ -1,0 +1,14 @@
+[
+  {
+    "name": "brushed-glass-before-after.mp4",
+    "bytes": 707882,
+    "sha256": "f79041f12af1a583c6c1d432df67f23fe46d19ea5d2b2a07ebac34bfa1db8508",
+    "commit": "cbe60354683b9df7507c33478f9534ac6b91cdb6"
+  },
+  {
+    "name": "panes-before-after.png",
+    "bytes": 459652,
+    "sha256": "21aa4a023cc5a3cb3e6bee7b8b541736b496c23c36548ffcf53bbebfb50092f4",
+    "commit": "cbe60354683b9df7507c33478f9534ac6b91cdb6"
+  }
+]

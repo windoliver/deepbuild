@@ -112,9 +112,9 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'compress.mesh', 'check/mesh.mjs', (p, s) => checkCompressed(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
 
   const kinds = [
-    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT, collapses: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels', 'simplify.skin', 'simplify.textures'], delta: { lods: 'sampled_distance' }, tools: [{ tool: 'meshoptimizer@1.3.0', dir: 'simplify' }],
+    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT, collapses: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels', 'simplify.skin', 'simplify.textures'], delta: { lods: 'sampled_distance' }, tools: [{ tool: 'meshoptimizer@1.3.1', dir: 'simplify' }],
       fixtures: [{ name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } }] },
-    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['geometry.tangents', 'tangents.frame', 'tangents.textures'], delta: { mesh: 'tangent_angle' }, tools: [{ tool: 'mikktspace@1.0.0', dir: 'tangents' }],
+    { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['geometry.tangents', 'tangents.frame', 'tangents.textures'], delta: { mesh: 'tangent_angle' }, tools: [{ tool: 'mikktspace@1.0.1', dir: 'tangents' }],
       fixtures: [{ name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } }] },
     { kind: 'pack', params: PACK, inputs: Object.fromEntries(MAP_NAMES.map((m) => [m, PNG])), outputs: { orm: { media: 'image/png' }, mask_map: { media: 'image/png' }, receipt: JSON_OUT }, checks: ['pack.channels'], delta: { orm: 'texel_difference', mask_map: 'texel_difference' }, tools: [{ tool: 'deep-pack@1.0.0', dir: 'pack' }],
       fixtures: [{ name: 'grey', params: { orm: { r: 1, g: 'roughness', b: 'metallic' } }, inputs: { metallic: [fixture('grey.png')], roughness: [fixture('grey.png')] }, expect: { receipt: expected('pack.receipt.json') } }] },

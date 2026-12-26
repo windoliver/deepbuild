@@ -1,0 +1,19 @@
+Base commit: be0e43ff02caa783400528e5e793cc969ce5746e.
+Command: node scripts/throttle.mjs test --wait 15 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6272 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000 ac01 ac02 ac04-refused ac05-shipped
+
+Result at the base: FAIL, 6 of 10. No grant came on December 22, so it was run on December 24, 2026 at 19:44 PST on main's fa2746682c
+with this folder added, all five files, ac04-ac05-deep-physics.test.ts with them (macOS 27.2 arm64, Node v26.14.0, load up to 145).
+  AC1  fails: physics.agree answers FAIL on the crowned cabin at 8 hulls. The same body in one hull reads more than 5 mm, so that test passes.
+  AC2  INCONCLUSIVE, which is not a pass: 40.00 s of CPU time against 2 s, at a load of 145 on 18 cores
+  AC3  fails: the car of 5,844 triangles ends in a trap, RuntimeError: unreachable
+  AC4  all three tests fail: the check answers out_of_range, "aerial builds no shape: its points are flat or its triangles degenerate",
+       in the shipped module and in deep-physics, and no issue names aerial#0
+  AC5  all three tests pass, by design: the recorded hashes were read from the base
+
+Checked before that run, on December 22, by scripts outside vitest that send the suite's own calls to the base's shipped module, packages/jobs/game/check/wasm.mjs:
+  AC1  agree at tolerance 0.005 is FAIL: 3,438 of 20,480 rays, the largest listed gap 0.76 m, 2.8 s of CPU time. gap.ts reads 8.4 mm at the base's 8 hulls and 0.32 m in one hull, against 5 mm.
+  AC2  9.7 s of CPU time against 2 s, 8 hulls. At this load the test would read INCONCLUSIVE, not FAIL.
+  AC3  no answer after 130 s of CPU time against 10 s. The test stops at 40 s and at this load would read INCONCLUSIVE, not FAIL.
+  AC4  check answers out_of_range, "aerial builds no shape: its points are flat or its triangles degenerate", for the rod cut and typed: not physics.hull_refused, and aerial#0 isn't named. The bar is admitted both ways.
+  AC5  the four fixtures give the recorded hashes, which were read from this module: this test passes at the base by design.
+Typecheck: tsc -p tests/acceptance/6272/tsconfig.json prints nothing.

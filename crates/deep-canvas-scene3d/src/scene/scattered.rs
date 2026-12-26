@@ -652,37 +652,40 @@ pub(super) fn flicker(
 /// node shares; with a soft volume's skin written on `item` (#2457) its vertices are where the
 /// skin puts them, and the mesh is that item's alone.
 pub(super) fn asset_mesh(
-    read: Assets<'_>,
+    (read, files): Stored<'_>,
     id: &str,
     params: &Value,
     item: &Value,
-) -> Result<(crate::geom::Mesh, Option<String>), Refused> {
+) -> Result<(Arc<crate::geom::Mesh>, Option<String>), Refused> {
     let path = format!("items/{id}/params");
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return refused("out_of_range", format!("{path}/sha256"));
     };
-    let Some(bytes) = read(sha) else {
-        return refused("asset_missing", format!("{path}/sha256"));
-    };
     let node = params.get("node").cloned().unwrap_or(Value::from(0));
-    let mesh = crate::gltf::mesh(&bytes, &node).map_err(|p| match crate::gltf::code(&p) {
-        "out_of_range" => Refused {
-            code: "out_of_range",
-            path: format!("{path}/sha256"),
-        },
-        code => Refused {
-            code,
-            path: format!("items/{id}/{p}"),
-        },
+    let name = format!("{sha}#{node}");
+    let mesh = files.mesh(name.clone(), || {
+        let Some(bytes) = read(sha) else {
+            return refused("asset_missing", format!("{path}/sha256"));
+        };
+        crate::gltf::mesh(&bytes, &node).map_err(|p| match crate::gltf::code(&p) {
+            "out_of_range" => Refused {
+                code: "out_of_range",
+                path: format!("{path}/sha256"),
+            },
+            code => Refused {
+                code,
+                path: format!("items/{id}/{p}"),
+            },
+        })
     })?;
     if item.get("skin").is_none() {
-        return Ok((mesh, Some(format!("{sha}#{node}"))));
+        return Ok((mesh, Some(name)));
     }
-    let mesh = crate::skin::applied(mesh, item).map_err(|at| Refused {
+    let mesh = crate::skin::applied(Arc::unwrap_or_clone(mesh), item).map_err(|at| Refused {
         code: "out_of_range",
         path: format!("items/{id}/{at}"),
     })?;
-    Ok((mesh, None))
+    Ok((Arc::new(mesh), None))
 }
 
 /// An item's level of detail (#425): its `lod` bands and, for a mesh the simplify job gave
@@ -860,12 +863,20 @@ pub(super) fn by_material(
 
 /// Whether the node a `mesh.asset@1` names has a primitive that names one of the file's materials
 /// (#423), so it draws with them rather than with the item's paint.
-pub(crate) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
-    let Some(bytes) = params.get("sha256").and_then(Value::as_str).and_then(read) else {
+fn asset_has_materials((read, files): Stored<'_>, params: &Value) -> bool {
+    let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return false;
     };
     let node = params.get("node").cloned().unwrap_or(Value::from(0));
-    crate::gltf::node_materials(&bytes, &node)
+    files.shaded((sha.to_string(), node.to_string()), || {
+        Some(crate::gltf::node_materials(&read(sha)?, &node))
+    })
+}
+
+pub(super) fn drawn_by_its_file(stored: Stored<'_>, params: &Value, item: &Value) -> bool {
+    params.pointer("/node/scene").is_some()
+        || (item.get("material").is_none() && asset_has_materials(stored, params))
+        || crate::skinning::skinned_node(stored.0, params)
 }
 
 /// A `mesh.asset@1` naming a file's scene (#423): one solid per triangle primitive of each node,
@@ -876,7 +887,7 @@ pub(crate) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
 /// across the node's primitives as its mesh is.
 #[allow(clippy::type_complexity)]
 pub(super) fn asset_scene(
-    read: Assets<'_>,
+    (read, files): Stored<'_>,
     (id, params, item): (&str, &Value, &Value),
     (items, around): (&Items<'_>, &crate::skinning::Around<'_, '_>),
     model: &Affine3,
@@ -895,8 +906,11 @@ pub(super) fn asset_scene(
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return refused("out_of_range", path);
     };
-    let Some(bytes) = read(sha) else {
-        return refused("asset_missing", path);
+    let held = || {
+        read(sha).ok_or_else(|| Refused {
+            code: "asset_missing",
+            path: path.clone(),
+        })
     };
     let scene_i = params
         .pointer("/node/scene")
@@ -905,25 +919,29 @@ pub(super) fn asset_scene(
     let one = params.get("node").filter(|n| n.get("scene").is_none());
     let at = format!("items/{id}/params");
     let asked = crate::strands::asked(params, &at)?;
-    let imported =
-        crate::gltf::import_lines(&bytes, sha, scene_i, read, asked.is_some()).map_err(|p| {
+    let imported = files.scene((sha.to_string(), scene_i, asked.is_some()), || {
+        crate::gltf::import_lines(&held()?, sha, scene_i, read, asked.is_some()).map_err(|p| {
             Refused {
                 code: crate::gltf::code(&p),
                 path: format!("items/{id}/{p}"),
             }
-        })?;
+        })
+    })?;
     let bound = (asked.as_ref())
         .map(|a| crate::strands::bound(read, sha, a, &at))
         .transpose()?;
     let mut scalp = None;
     let skinned = match one.filter(|_| item.get("skin").is_some()) {
         Some(node) => {
-            let mesh = crate::gltf::mesh(&bytes, node).map_err(|_| "params/sha256".to_string());
-            let mesh = mesh.and_then(|m| crate::skin::applied(m, item));
-            Some(mesh.map_err(|at| Refused {
+            let off = |at: &str| Refused {
                 code: "out_of_range",
                 path: format!("items/{id}/{at}"),
-            })?)
+            };
+            let mesh = files.mesh(format!("{sha}#{node}"), || {
+                crate::gltf::mesh(&held()?, node).map_err(|_| off("params/sha256"))
+            })?;
+            let mesh = crate::skin::applied(Arc::unwrap_or_clone(mesh), item);
+            Some(mesh.map_err(|at| off(&at))?)
         }
         None => None,
     };
@@ -1056,15 +1074,8 @@ pub(super) fn asset_scene(
             (None, Some(ps), None) if ps.moves => matmul(model, &ps.worlds[node.index]),
             (None, _, None) => matmul(model, &node.world),
         };
-        let together = (skinned.is_none() && node.primitives.len() > 1)
-            .then(|| node.primitives.iter().map(|p| p.mesh.clone()).collect())
-            .map(RoundedAs::one_whole);
-        let mut from = 0;
         for (p, prim) in node.primitives.iter().enumerate() {
-            let mut mesh = crate::geom::Mesh::clone(&prim.mesh);
-            let own = from..from + mesh.positions.len();
-            from = own.end;
-            mesh.rounded_as = together.as_ref().map(|whole| whole.within(own));
+            let mut mesh = prim.mesh.clone();
             let drawn = prim.material_under(variant);
             let chosen = chosen_op(items, (id, item), node_id, (around.doc, program, t))?;
             let op = chosen.or_else(|| drawn.and_then(|m| lobe_ops.get(m).cloned().flatten()));
@@ -1087,7 +1098,9 @@ pub(super) fn asset_scene(
                 else {
                     return refused("out_of_range", format!("items/{id}/skin/positions"));
                 };
-                (mesh.positions, mesh.normals) = (positions.to_vec(), normals.to_vec());
+                let own = Arc::make_mut(&mut mesh);
+                (own.positions, own.normals) = (positions.to_vec(), normals.to_vec());
+                own.rounded_as = None;
             }
             if mesh.triangles() == 0 {
                 continue;
@@ -1115,13 +1128,15 @@ pub(super) fn asset_scene(
                 .and_then(|m| imported.materials.get(m))
                 .is_some_and(|m| !m.lobes.is_empty());
             let tint = vertex_colored(&mut mesh, material.as_ref(), maps.as_deref(), lobe_maps);
-            if held.is_some() {
-                mesh.tangents.clone_from(&prim.mesh.tangents);
+            if held.is_some() && tint.is_some() {
+                Arc::make_mut(&mut mesh)
+                    .tangents
+                    .clone_from(&prim.mesh.tangents);
             }
             let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
             match (&skinned, &held) {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
-                (Some(_), _) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
+                (Some(_), _) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&*mesh)),
                 (None, Some(_)) => h.text(&format!(
                     "{sha}#scene{scene_i}#{k}#{p}{}#skin{id}",
                     tint.as_deref().unwrap_or_default()
@@ -1135,7 +1150,6 @@ pub(super) fn asset_scene(
             let hash = u64::from_le_bytes([
                 key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
             ]);
-            let mesh = Arc::new(mesh);
             let skin = match held {
                 Some((ps, k, at)) => {
                     let (bones, grow) = match bind {
@@ -1289,7 +1303,7 @@ fn chosen_material(
 }
 
 fn vertex_colored(
-    mesh: &mut crate::geom::Mesh,
+    mesh: &mut Arc<crate::geom::Mesh>,
     material: Option<&light::Material>,
     maps: Option<&light::Maps>,
     lobe_maps: bool,
@@ -1299,6 +1313,7 @@ fn vertex_colored(
     if !channels.iter().all(|c| mesh.attributes.contains_key(*c)) {
         return None;
     }
+    let mesh = Arc::make_mut(mesh);
     for (k, c) in channels.iter().enumerate() {
         for v in mesh.attributes.get_mut(*c).into_iter().flatten() {
             let linear = deep_canvas::color::srgb_decode(*v) * m.base[k];
