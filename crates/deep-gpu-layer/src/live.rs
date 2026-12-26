@@ -40,7 +40,7 @@ use deep_gpu::view::REPEATED_FAILURES;
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
-use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View, SLOTS};
+use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View};
 use crate::{planted_doc, refused, App, Planted};
 use deep_scene3d_render::surface::Surface;
 
@@ -525,23 +525,10 @@ pub(crate) fn admit(
     let effects = doc["items"]
         .as_object()
         .is_some_and(|items| items.values().any(|i| i["kind"] == "test.burn@1"));
-    // What the renderer will hold for the scene it opens with (#2189); a 2D document's targets
-    // are counted at 16 bytes a pixel, as before.
-    let held = match &frames {
-        Content::Scene(f) => sized::held(f.scene(), look),
-        Content::Flat(_) => deep_scene3d_render::held::Held {
-            per_px: 16.0,
-            fixed: 0,
-        },
-    };
     let shape = Shape {
-        size,
-        slots: SLOTS,
-        hdr: false,
         effects,
         read_back: path == Path::Copy,
-        per_px: held.per_px,
-        fixed: held.fixed,
+        ..sized::shape(&frames, look, base_scale, size)
     };
     let fit = meter::fit(&shape, base_scale, history, limits.gpu_bytes).map_err(|floor| {
         vec![json!({
@@ -659,8 +646,8 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
     app.worker.run(move |state| {
-        let device = match state.gpu.recover() {
-            Ok(d) => d,
+        let (args, device) = match state.gpu.recover() {
+            Ok(d) => (args.on(&d), d),
             Err(e) => return refused("no_device", e),
         };
         Live::new(state.gpu.clone(), device, args, plants, path, noop).run()
@@ -1148,7 +1135,7 @@ impl Live {
                     &self.device,
                     self.path,
                     size,
-                    SLOTS,
+                    rev.fit.slot_count,
                     frames,
                     rev.fit.scale,
                     rev.fit.history,

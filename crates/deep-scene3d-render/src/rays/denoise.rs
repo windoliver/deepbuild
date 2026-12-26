@@ -214,7 +214,7 @@ impl Renderer {
         };
         let size = [reflect.width, reflect.height];
         let (filtering, keeps, window, closes) = (lit.filtering, lit.keeps, lit.window, lit.closes);
-        let gi = lit.gathers() && self.recorded.has(PassSet::LIGHT_SUM);
+        let gi = lit.gathers() && self.recorded.has(PassSet::READ_BACK);
         let d = &device.device;
         let den = &mut self.rays.lit.denoise;
         if den.kit.is_none() && (filtering || keeps.is_some() || gi) {

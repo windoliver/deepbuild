@@ -4,18 +4,20 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas_scene3d::label::{PAGE, PAGES};
+use deep_canvas_scene3d::label::PAGE;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::device::Device;
 
 use crate::mesh::FLOATS;
+use crate::skins::strands;
 use crate::{
-    env, local, oit, shadow, PassSet, Planted, Renderer, SolidRecord, CULLED_ITEMS, DEPTH, IDS,
-    IDS_MS, LINEAR, MSAA,
+    air, ao, atlas, env, local, oit, rays, shadow, spreads, sss, volumes, PassSet, Planted,
+    Renderer, SolidRecord, CULLED_ITEMS, DEPTH, IDS, IDS_MS, LINEAR, MSAA,
 };
 
 /// wgpu's two buffers that validate indirect draws, made at a device's first: 1 MiB each.
 const INDIRECT_VALIDATION: u64 = 2 << 20;
+const TRACED_TRIANGLE: u64 = 150;
 
 /// A renderer's bytes: `per_px` for each pixel of its internal size, `fixed` whatever that size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -100,8 +102,69 @@ pub fn of(scene: &Scene) -> Held {
     of_planted(scene, &Planted::default())
 }
 
-pub fn recorded(scene: &Scene, recorded: PassSet) -> Held {
-    held(scene, &Planted::default(), recorded)
+pub fn live(scene: &Scene, recorded: PassSet, scale: f64, rays: bool) -> Held {
+    let mut held = held(scene, &Planted::default(), recorded);
+    let below = scale < 1.0 && !recorded.has(PassSet::READ_BACK);
+    if below && scene.held.is_empty() {
+        held.per_px -= (u64::from(MSAA) * texel(LINEAR)) as f64;
+    }
+    let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+    let shares = recorded.has(PassSet::SUBSURFACE) && solids().any(spreads);
+    if shares {
+        held.per_px += (sss::PER_PX) as f64;
+    }
+    let asked = scene.shadowing.rays;
+    let traces = rays && asked.asked();
+    if traces {
+        let lent = shares && !recorded.has(PassSet::READ_BACK);
+        let normal = u64::from(!lent) * texel(ao::NORMAL);
+        let lit = u64::from(asked.reflections || asked.gi) * 2 * texel(rays::light::FORMAT);
+        let targets = texel(DEPTH) + texel(ao::VISIBILITY) + texel(rays::shadows_format(scene));
+        held.per_px += (normal + lit + targets) as f64;
+    }
+    if let Some(grid) = scene.fog_grid() {
+        held.fixed += volumes::grid_bytes(grid.froxels);
+        held.fixed += air::bytes(volumes::layout(grid.froxels).0);
+    }
+    let alone = !(scene.mirror.is_some() && recorded.has(PassSet::MIRROR))
+        && !(!scene.views.is_empty() && recorded.has(PassSet::VIEWS));
+    for s in solids() {
+        let (mut vertices, mut triangles) =
+            (s.mesh.as_ref()).map_or((0, 0), |m| (m.positions.len(), m.indices.len() / 3));
+        if let Some(st) = &s.strands {
+            let for_each = match below && alone {
+                true => strands::strands_a_ribbon_stands_for(&scene.camera, s, st, scale),
+                false => 1,
+            };
+            let drawn = strands::Size::of(st, for_each);
+            held.fixed += drawn.bytes();
+            let traced = match strands::traced_apart(st, for_each) {
+                Some(fewer) if traces => {
+                    let fewer = strands::Size::of(st, fewer);
+                    held.fixed += fewer.bytes();
+                    fewer
+                }
+                _ => drawn,
+            };
+            (vertices, triangles) = (traced.vertices(), traced.triangles());
+        }
+        if traces {
+            held.fixed += (vertices * FLOATS * 4) as u64 + triangles as u64 * TRACED_TRIANGLE;
+        }
+    }
+    held
+}
+
+pub fn draws_after_resolve(scene: &Scene) -> bool {
+    let layers = || scene.layers.iter();
+    layers().any(|l| {
+        !l.lines.is_empty()
+            || l.labels.iter().any(|t| !(t.world || t.fog))
+            || l.solids.iter().any(|s| s.stroke.is_some())
+    }) || scene
+        .held
+        .iter()
+        .any(|h| h.layer.solids.iter().any(|s| s.stroke.is_some()))
 }
 
 /// [`of`] under `planted`'s wrong estimate, if any.
@@ -147,7 +210,9 @@ fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
     };
     let labelled = scene.every_layer().any(|l| !l.labels.is_empty());
     let atlas = u64::from(labelled)
-        * (u64::from(PAGE).pow(2) * PAGES as u64 * texel(wgpu::TextureFormat::R8Unorm));
+        * (u64::from(PAGE).pow(2)
+            * atlas::pages(scene) as u64
+            * texel(wgpu::TextureFormat::R8Unorm));
     let mut fixed = records + atlas + shadows + local::bytes(scene);
     let again = |s: &Scene| u64::from(planted.estimate_maps_per_view) * assets(s).1;
     if let Some(m) = scene

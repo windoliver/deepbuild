@@ -20,6 +20,7 @@ pub const PLANTED: [&str; 5] = [
 ];
 const LEAST_PX: f32 = 0.75;
 pub const MOST_TRACED: usize = 8192;
+const FEWEST_DRAWN: usize = 1024;
 
 deep_gpu::paired! { strand_params: "skins/strands.wgsl", Params;
 #[repr(C)]
@@ -39,6 +40,44 @@ struct Root {
     tri: [u32; 4],
     bary: [f32; 4],
 }
+}
+
+#[derive(Clone, Copy)]
+pub struct Size {
+    strands: usize,
+    points: usize,
+}
+
+impl Size {
+    pub fn of(st: &Strands, for_each: usize) -> Size {
+        let kept = st.bound.one_in(for_each);
+        let points = (kept.iter()).map(|&k| st.bound.offsets[k + 1] - st.bound.offsets[k]);
+        Size {
+            strands: kept.len(),
+            points: points.sum::<u32>() as usize,
+        }
+    }
+
+    pub fn vertices(self) -> usize {
+        2 * self.points
+    }
+
+    pub fn triangles(self) -> usize {
+        2 * self.points.saturating_sub(self.strands)
+    }
+
+    pub fn bytes(self) -> u64 {
+        let vertices = self.vertices() * crate::mesh::FLOATS * 4;
+        let indices = self.triangles() * 3 * 4;
+        let points = self.points * std::mem::size_of::<[f32; 4]>();
+        let roots = self.strands * std::mem::size_of::<Root>();
+        (vertices + indices + points + roots) as u64
+    }
+}
+
+pub fn traced_apart(st: &Strands, drawn_for_each: usize) -> Option<usize> {
+    let strands = st.bound.count();
+    (strands.div_ceil(drawn_for_each) > MOST_TRACED).then(|| strands.div_ceil(MOST_TRACED))
 }
 
 struct Ribbons {
@@ -80,10 +119,10 @@ impl Ribbons {
         let d = &device.device;
         let b = &st.bound;
         let rays = crate::rays::input_usage(device);
-        let kept = || (0..b.count()).step_by(for_each);
-        let (mut indices, mut roots) = (Vec::new(), Vec::with_capacity(kept().count()));
+        let kept = b.one_in(for_each);
+        let (mut indices, mut roots) = (Vec::new(), Vec::with_capacity(kept.len()));
         let mut points: Vec<[f32; 4]> = Vec::new();
-        for (k, strand) in kept().enumerate() {
+        for (k, strand) in kept.into_iter().enumerate() {
             let [from, to] = [b.offsets[strand], b.offsets[strand + 1]].map(|o| o as usize);
             let (first, own) = (points.len() as u32, (to - from) as u32);
             for i in first..first + own.saturating_sub(1) {
@@ -204,16 +243,22 @@ impl Grooms {
         self.grooms.remove(&shape);
     }
 
-    pub fn holds(&self, shape: &Shape) -> bool {
-        self.grooms.contains_key(shape)
+    pub fn holds(&self, shape: &Shape, for_each: usize) -> bool {
+        (self.grooms.get(shape)).is_some_and(|g| g.drawn.for_each <= for_each)
     }
 
     pub fn traced(&self, shape: &Shape) -> Option<&crate::mesh::Mesh> {
         Some(&self.grooms.get(shape)?.traced.as_ref()?.mesh)
     }
 
-    pub fn upload(&mut self, device: &Device, s: &Solid, st: &Strands) -> crate::mesh::Mesh {
-        let drawn = Ribbons::new(device, st, 1, self.drawn_times.max(1));
+    pub fn upload(
+        &mut self,
+        device: &Device,
+        s: &Solid,
+        st: &Strands,
+        for_each: usize,
+    ) -> crate::mesh::Mesh {
+        let drawn = Ribbons::new(device, st, for_each, self.drawn_times.max(1));
         let mesh = drawn.mesh.clone();
         self.grooms.insert(
             s.shape,
@@ -236,7 +281,6 @@ impl Grooms {
     ) {
         self.rows.clear();
         self.posed = 0;
-        let given = self.stamp.take();
         let d = &device.device;
         let pipelines = self.pipelines.get_or_insert_with(|| {
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -266,14 +310,15 @@ impl Grooms {
                 continue;
             };
             let skinner = skinners.get(&g.scalp).filter(|_| self.planted);
-            let strands = st.bound.count();
-            if self.traces && g.traced.is_none() && strands > MOST_TRACED {
-                let for_each = strands.div_ceil(MOST_TRACED);
-                g.traced = Some(deep_gpu::alloc::outside(|| {
-                    Ribbons::new(device, st, for_each, 1)
-                }));
-            } else if !self.traces {
-                g.traced = None;
+            let drawn_for_each = g.drawn.for_each;
+            match traced_apart(st, drawn_for_each).filter(|_| self.traces) {
+                Some(for_each) if g.traced.is_none() => {
+                    g.traced = Some(deep_gpu::alloc::outside(|| {
+                        Ribbons::new(device, st, for_each, 1)
+                    }));
+                }
+                Some(_) => {}
+                None => g.traced = None,
             }
             if let Some(k) = skinner {
                 self.rows.push(Row {
@@ -288,7 +333,7 @@ impl Grooms {
                 std::iter::once((&mut g.drawn, true)).chain(traced.map(|r| (r, false)))
             {
                 let stale = r.bound(d, pipeline, &scalp.vertices, skinner);
-                let p = params(camera, s, st, r);
+                let p = params(camera, s, st, r, drawn_for_each);
                 if !stale && r.held == Some((p, st.moved)) {
                     continue;
                 }
@@ -306,9 +351,9 @@ impl Grooms {
             }
         }
         if work.is_empty() {
-            empty_pass(device, MARK, &given);
             return;
         }
+        let given = self.stamp.take();
         deep_gpu::alloc::outside(|| {
             let mut encoder = d.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("scene3d strands"),
@@ -330,31 +375,47 @@ impl Grooms {
     }
 }
 
-pub(super) fn empty_pass(device: &Device, label: &'static str, given: &Option<super::Stamp>) {
-    if given.is_none() {
-        return;
-    }
-    deep_gpu::alloc::outside(|| {
-        let d = &device.device;
-        let mut encoder =
-            d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) });
-        deep_gpu::counted::compute_pass();
-        drop(encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some(label),
-            timestamp_writes: super::stamped(given),
-        }));
-        device.queue.submit([encoder.finish()]);
-    });
-}
-
-fn params(camera: &Camera, s: &Solid, st: &Strands, ribbons: &Ribbons) -> Params {
-    let wider = ribbons.for_each as f32;
-    let inv = deep_canvas_scene3d::cut::inverse(&s.model);
-    let m = &s.model;
+fn model_scale(m: &[[f64; 4]; 3]) -> f64 {
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
         - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    let scale = det.abs().cbrt().max(1e-12);
+    det.abs().cbrt().max(1e-12)
+}
+
+pub fn strands_a_ribbon_stands_for(camera: &Camera, s: &Solid, st: &Strands, drawn: f64) -> usize {
+    let [lo, hi] = st.bounds;
+    let inv = deep_canvas_scene3d::cut::inverse(&s.model);
+    let eye = [0, 1, 2].map(|r| (0..3).map(|c| inv[r][c] * camera.eye[c]).sum::<f64>() + inv[r][3]);
+    let inside = (0..3).all(|k| (lo[k]..=hi[k]).contains(&eye[k]));
+    let focal = match camera.perspective {
+        true if inside => return 1,
+        true => {
+            let to_middle = [0, 1, 2].map(|k| 0.5 * (lo[k] + hi[k]) - eye[k]);
+            let away = to_middle.iter().map(|d| d * d).sum::<f64>().sqrt();
+            camera.scale / (away * model_scale(&s.model)).max(camera.near)
+        }
+        false => camera.scale,
+    };
+    let px = st.asked.width * focal * drawn;
+    let most = (st.bound.count() / FEWEST_DRAWN).max(1);
+    let mut for_each = 1;
+    while for_each as f64 * px < f64::from(LEAST_PX) && 2 * for_each <= most {
+        for_each *= 2;
+    }
+    for_each
+}
+
+fn params(
+    camera: &Camera,
+    s: &Solid,
+    st: &Strands,
+    ribbons: &Ribbons,
+    drawn_for_each: usize,
+) -> Params {
+    let wider = ribbons.for_each as f32;
+    let least = LEAST_PX * wider / drawn_for_each as f32;
+    let inv = deep_canvas_scene3d::cut::inverse(&s.model);
+    let scale = model_scale(&s.model);
     let at = |p: [f64; 3], w: f64| {
         [0, 1, 2].map(|r| inv[r][0] * p[0] + inv[r][1] * p[1] + inv[r][2] * p[2] + inv[r][3] * w)
     };
@@ -379,6 +440,6 @@ fn params(camera: &Camera, s: &Solid, st: &Strands, ribbons: &Ribbons) -> Params
             (f[2] / len) as f32,
             (st.asked.width / scale) as f32 * wider,
         ],
-        px: [focal as f32, LEAST_PX * wider, 0.0, 0.0],
+        px: [focal as f32, least, 0.0, 0.0],
     }
 }

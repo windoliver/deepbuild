@@ -13,6 +13,7 @@ impl Timer {
             session,
             cpu: [0, 0],
             ticks: seconds.map(|s| (s * 1e9 / period).round() as u64),
+            idle: false,
         };
         match self.marks.get_mut(self.n) {
             Some(free) => *free = mark,
@@ -27,13 +28,13 @@ impl View {
         let profiler = wgpu_profiler::GpuProfiler::new(&device.device, Default::default())
             .map_err(|e| e.to_string())?;
         self.renderer.profiler = Some(Arc::new(Mutex::new(profiler)));
-        self.renderer.recorded = PassSet::ALL;
+        self.renderer.recorded = PassSet::DRAWN;
         self.prepared = false;
         Ok(())
     }
 
     pub(super) fn records_every_pass(&self) -> bool {
-        self.renderer.recorded == PassSet::ALL
+        self.renderer.recorded == PassSet::DRAWN
     }
 
     pub fn read_every_pass(&self, device: &Device, timer: &mut Timer, session: usize) -> bool {

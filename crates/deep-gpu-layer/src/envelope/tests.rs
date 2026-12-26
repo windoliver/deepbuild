@@ -46,7 +46,7 @@ fn mirror_and_flare_call(folder: &Folder, history: Option<&str>, every_pass: Val
     std::fs::write(&path, scene.to_string()).expect("the scene is written");
     json!({
         "call": "envelope", "look": look, "writer": "agent:alpha", "store": folder.0,
-        "scene": path, "render": {"seconds": 0.05, "pixels": SIZE}, "warmup": 1,
+        "scene": path, "render": {"seconds": 0.05, "pixels": SIZE}, "warmup": 2,
         "every_pass": every_pass,
     })
 }
@@ -75,9 +75,15 @@ fn played(device: &Device, args: &Args) -> Played {
 
 fn timed_passes(played: &Played) -> BTreeSet<&str> {
     let frames: Vec<&Drawn> = played.runs[1..].iter().flatten().collect();
+    let untimed: Vec<_> = (frames.iter())
+        .filter(|f| !matches!(f.gpu, Some(Ok(ms)) if ms > 0.0))
+        .map(|f| (f.gpu, &f.passes))
+        .collect();
     assert!(
-        (frames.iter()).all(|f| matches!(f.gpu, Some(Ok(ms)) if ms > 0.0)),
-        "every frame of the play has a GPU time"
+        untimed.is_empty(),
+        "{} of {} frames have no GPU time: {untimed:?}",
+        untimed.len(),
+        frames.len()
     );
     (frames.iter())
         .flat_map(|f| f.passes.iter().map(|(_, name, _)| name.as_str()))
@@ -243,8 +249,10 @@ fn a_view_asked_for_every_pass_draws_the_picture_the_app_draws() {
                 None => every == app,
                 Some(_) => off * 20 < missing,
             },
-            "history {history:?}: {off} of {} channels differ from the app's picture",
-            app.len()
+            "history {history:?}: {} of {} channels differ from the app's picture, {off} by more than 24, the most by {:?}",
+            channels_apart(&every, &app, 0),
+            app.len(),
+            every.iter().zip(&app).map(|(a, b)| a.abs_diff(*b)).max()
         );
     }
 }

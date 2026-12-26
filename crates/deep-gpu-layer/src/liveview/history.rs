@@ -24,7 +24,7 @@ pub struct Live {
     pub look: History,
     pub grid: Grid,
     schedule: Schedule,
-    window: Option<Window>,
+    pub(super) window: Option<Window>,
     /// The rung, render scale and hand's offsets its window's frames drew at.
     drew: Option<(Rung, f64, Offsets)>,
     /// The next frame jumps: a revision, a seek, the frame a scrub lets go on.
@@ -124,7 +124,7 @@ impl View {
         let how = if live.scrub {
             Move::Scrub
         } else if live.jump
-            || live.window.as_ref().is_none_or(|w| w.size != size)
+            || live.window.as_ref().is_some_and(|w| w.size != size)
             || live
                 .drew
                 .is_some_and(|(r, s, _)| r != drawing.rung || s != live.scale(scale))
@@ -204,6 +204,7 @@ impl View {
             ..self.surface
         };
         self.renderer.history = true;
+        self.renderer.let_go_of_the_upscale();
         let internal = self.renderer.internal_size(self.size);
         self.drew = (
             scale,
@@ -294,8 +295,7 @@ impl View {
         .map(|(name, draw)| (name, draw.filter(|_| !every_pass)));
         if let Some(r) = &prepared {
             let i = timer.start(RESOLVE_PASS, session);
-            let lines_follow = lines.iter().any(|(_, draw)| draw.is_some());
-            r.record(encoder, &slot_view, lines_follow, timer.writes(i));
+            r.record(encoder, &slot_view, timer.writes(i));
             timer.end(i);
         }
         // Line marks after the resolve test the display's depth it wrote.

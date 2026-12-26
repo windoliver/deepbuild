@@ -23,6 +23,32 @@ const SHADER: &str = include_str!("upscale.wgsl");
 /// The upscaled frame's format: the compute upscale at half size writes it as storage.
 const UPSCALED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+impl crate::Renderer {
+    pub(crate) fn drawn_below(&self) -> bool {
+        self.surface.scale < 1.0 && !self.recorded.has(crate::PassSet::READ_BACK)
+    }
+
+    pub(crate) fn internal(&self) -> [u32; 2] {
+        self.internal_size(self.size)
+    }
+
+    pub fn internal_size(&self, size: [u32; 2]) -> [u32; 2] {
+        if self.surface.scale != 1.0 && (self.upscale.is_some() || self.history) {
+            scaled(size, self.surface.scale)
+        } else {
+            size
+        }
+    }
+
+    pub fn let_go_of_the_upscale(&mut self) {
+        self.low = None;
+    }
+
+    pub fn low_bytes(&self) -> u64 {
+        self.low.as_ref().map_or(0, |_| self.low_bytes.unwrap_or(0))
+    }
+}
+
 /// How a view returns to full size below scale 1 (frame history's `temporal` lands in R6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Filter {

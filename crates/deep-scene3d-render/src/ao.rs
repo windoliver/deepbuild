@@ -77,7 +77,7 @@ fn shader(planted: Planted) -> String {
     }
 }
 
-const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(crate) const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Occlusion in r; the key light's contact shadow in g (#446).
 pub(crate) const VISIBILITY: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const RAY_SHADOWS: u32 = 5;
@@ -114,12 +114,16 @@ struct Targets {
     blur_bind: wgpu::BindGroup,
     shade: wgpu::BindGroup,
     shade_raw: wgpu::BindGroup,
-    shadows: Option<wgpu::TextureView>,
+    blurs: bool,
+    lent: Option<wgpu::TextureView>,
+    shadows: Option<(wgpu::TextureFormat, wgpu::TextureView)>,
     traced: Option<[wgpu::TextureView; 2]>,
     tints: Option<wgpu::TextureView>,
 }
 
 pub struct Passes {
+    pub(crate) lent: Option<wgpu::TextureView>,
+    pub(crate) shadows_format: wgpu::TextureFormat,
     /// The mesh shader's group 2: the blurred visibility and the uniform.
     pub shade_layout: wgpu::BindGroupLayout,
     pub shade_and_records_layout: wgpu::BindGroupLayout,
@@ -319,6 +323,8 @@ impl Passes {
             ],
         );
         Passes {
+            lent: None,
+            shadows_format: SHADOWS,
             shade_layout,
             shade_and_records_layout,
             binds_rays,
@@ -355,7 +361,7 @@ impl Passes {
     fn shading(&self) -> (&wgpu::BindGroup, [&wgpu::TextureView; 6]) {
         match (&self.on, &self.targets) {
             (Some(_), Some(t)) => {
-                let shadows = t.shadows.as_ref().unwrap_or(&self.white_rays);
+                let shadows = t.shadows.as_ref().map_or(&self.white_rays, |(_, s)| s);
                 let [reflect, indirect] =
                     t.traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
                 let tints = t.tints.as_ref().unwrap_or(&self.untinted);
@@ -441,7 +447,7 @@ impl Passes {
             .targets
             .as_ref()
             .filter(|_| self.on.is_some() && self.rays)?;
-        Some((&t.depth, &t.normal, &t.raw, t.shadows.as_ref()?))
+        Some((&t.depth, &t.normal, &t.raw, &t.shadows.as_ref()?.1))
     }
 
     /// The bind group the solids draw with this frame.
@@ -615,14 +621,18 @@ impl Passes {
         } else {
             size
         };
+        let lent = self.lent.take().filter(|_| ao_size == size);
         if self.targets.as_ref().is_none_or(|t| {
             t.size != ao_size
-                || t.shadows.is_some() != rays.is_some()
+                || t.lent != lent
+                || t.shadows.as_ref().map(|(f, _)| *f) != rays.map(|_| self.shadows_format)
                 || t.traced.is_some() != (lit != 0)
                 || t.tints.is_some() != tints
+                || t.blurs != (draws || reads)
         }) {
             self.targets = Some(deep_gpu::alloc::outside(|| {
-                self.targets_at(d, ao_size, rays.is_some(), lit != 0, tints)
+                let traced = (rays.is_some(), lit != 0, tints);
+                self.targets_at(d, ao_size, traced, draws || reads, lent)
             }));
             self.generation += 1;
         } else if was.is_none() || reads != self.reads_blur {
@@ -681,16 +691,16 @@ impl Passes {
         &self,
         d: &deep_gpu::counted::Wgpu,
         size: [u32; 2],
-        rays: bool,
-        lit: bool,
-        tints: bool,
+        (rays, lit, tints): (bool, bool, bool),
+        blurs: bool,
+        lent: Option<wgpu::TextureView>,
     ) -> Targets {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let view = |label, format| {
             texture2d(d, label, size, format, usage).counted_view(&Default::default())
         };
         let depth = view(PREPASS, DEPTH);
-        let normal = view("scene3d ao normal", NORMAL);
+        let normal = (lent.clone()).unwrap_or_else(|| view("scene3d ao normal", NORMAL));
         let read = |label| {
             texture2d(
                 d,
@@ -702,7 +712,10 @@ impl Passes {
             .counted_view(&Default::default())
         };
         let raw = read("scene3d ao raw");
-        let blurred = read("scene3d ao blurred");
+        let blurred = match blurs {
+            true => read("scene3d ao blurred"),
+            false => raw.clone(),
+        };
         let group = |label, last: &wgpu::TextureView| {
             bind_group(
                 d,
@@ -718,7 +731,13 @@ impl Passes {
         };
         let occlusion_bind = group(OCCLUSION, &self.white);
         let blur_bind = group(BLUR, &raw);
-        let shadows = rays.then(|| traced_target(d, "scene3d rays shadows", size, SHADOWS));
+        let format = self.shadows_format;
+        let shadows = rays.then(|| {
+            (
+                format,
+                traced_target(d, "scene3d rays shadows", size, format),
+            )
+        });
         let traced = lit.then(|| crate::rays::light::targets(d, size));
         let [reflect, indirect] = traced.as_ref().map_or([&self.dark; 2], |[r, i]| [r, i]);
         let tints = tints.then(|| traced_target(d, "scene3d rays tints", size, TINTS));
@@ -740,7 +759,7 @@ impl Passes {
                 ],
             )
         };
-        let seen = shadows.as_ref().unwrap_or(&self.white_rays);
+        let seen = shadows.as_ref().map_or(&self.white_rays, |(_, s)| s);
         let shade = shade_of(&blurred, seen);
         let shade_raw = shade_of(&raw, seen);
         Targets {
@@ -753,6 +772,8 @@ impl Passes {
             blur_bind,
             shade,
             shade_raw,
+            blurs,
+            lent,
             shadows,
             traced,
             tints,
@@ -786,7 +807,7 @@ impl Passes {
                 .is_none_or(|r| !r.traces_ao() && self.on.is_some_and(|(a, _)| a.strength > 0.0)),
             rays: rays
                 .zip(t.shadows.clone())
-                .map(|(r, s)| (r, s, t.tints.clone())),
+                .map(|(r, (_, s))| (r, s, t.tints.clone())),
         })
     }
 }

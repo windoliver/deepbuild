@@ -22,6 +22,14 @@ pub const SLOTS: usize = 4;
 // wide-target: one channel holds the picked light's index plus half its visibility; a half float steps by 0.5
 // from light 512 on, so the visibility rounds to all or none, and by 1 from light 1,024 on, so it is lost
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+pub const SHADOWS_OF_TWO: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+
+pub fn shadows_format(scene: &Scene) -> wgpu::TextureFormat {
+    match scene.lights.iter().filter(|l| !l.fill).count() {
+        0..=2 => SHADOWS_OF_TWO,
+        _ => SHADOWS,
+    }
+}
 // wide-target: each lane packs one light's glass color, ten bits a channel, and a half float holds one channel of it
 pub const TINTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Uint;
 pub const PLANTED: [&str; 26] = [
@@ -243,7 +251,7 @@ pub struct Rays {
     candidates: HashMap<u64, Candidate>,
     discarding: Vec<u64>,
     pub(crate) tinted: bool,
-    built: Option<((Vec<u64>, bool), Built)>,
+    built: Option<((Vec<u64>, bool, wgpu::TextureFormat), Built)>,
     blas: BTreeMap<
         Shape,
         (
@@ -582,6 +590,11 @@ impl Rays {
         matches!(c, Some(Candidate::Keeps(FILTERS)))
     }
 
+    pub(crate) fn forget(&mut self, shape: &Shape) {
+        self.blas.remove(shape);
+        self.packed = None;
+    }
+
     pub fn plan_lights(
         &mut self,
         scene: &Scene,
@@ -692,6 +705,7 @@ impl Renderer {
         self.rays.discarding = discarding;
         self.rays.tinted =
             r.shadows && (scene.layers.iter().flat_map(|l| &l.solids)).any(crate::colored::colors);
+        self.ao.shadows_format = shadows_format(scene);
         true
     }
 
@@ -949,7 +963,8 @@ impl Renderer {
     }
 
     fn compile_rays(&mut self, device: &Device) {
-        let keys = (self.rays.discarding.clone(), self.rays.tinted);
+        let shadows = self.ao.shadows_format;
+        let keys = (self.rays.discarding.clone(), self.rays.tinted, shadows);
         if self.rays.built.as_ref().is_some_and(|(k, _)| *k == keys) {
             return;
         }
@@ -1026,7 +1041,7 @@ impl Renderer {
         });
         let targets = [
             target(crate::ao::VISIBILITY, Some(MULTIPLY)),
-            target(SHADOWS, None),
+            target(shadows, None),
             target(TINTS, None),
         ];
         let writes = match keys.1 {

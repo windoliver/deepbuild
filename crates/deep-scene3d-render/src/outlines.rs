@@ -498,6 +498,13 @@ impl Renderer {
         })
     }
 
+    pub(crate) fn tests_display_depth(&self) -> bool {
+        self.outline_draw(false).is_some()
+            || (self.order.iter())
+                .filter_map(|id| self.batches.get(id))
+                .any(|b| b.labels_on_screen)
+    }
+
     pub fn label_draw(&self) -> Option<OutlineDraw> {
         if self.planted.labels_before_upscale {
             return None;

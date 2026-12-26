@@ -257,6 +257,11 @@ fn fog_uniform(v: &Volume) -> Option<FogUniform> {
     })
 }
 
+pub(crate) fn grid_bytes(g: Froxels) -> u64 {
+    let [w, h] = layout(g).0.map(u64::from);
+    w * h * 2 * 16
+}
+
 pub(crate) fn layout(g: Froxels) -> ([u32; 2], u32) {
     let cols = (f64::from(g.slices).sqrt().ceil() as u32).max(1);
     let rows = g.slices.div_ceil(cols);
@@ -314,6 +319,8 @@ fn uniform(scene: &Scene, plan: &Plan, salt: u32, origin: [f64; 3]) -> VolumesUn
 
 struct Targets {
     size: [u32; 2],
+    cloud: bool,
+    read_back: bool,
     depth: wgpu::TextureView,
     half: wgpu::TextureView,
     shafts: wgpu::Texture,
@@ -657,8 +664,17 @@ impl Pass {
         self.smoke.iter_mut().for_each(|s| s.rest());
     }
 
-    fn targets(&mut self, device: &Device, size: [u32; 2], depth: &wgpu::TextureView) -> &Targets {
-        let kept = (self.targets.as_ref()).is_some_and(|t| t.size == size && t.depth == *depth);
+    fn targets(
+        &mut self,
+        device: &Device,
+        size: [u32; 2],
+        depth: &wgpu::TextureView,
+        read_back: bool,
+    ) -> &Targets {
+        let cloud = self.cloud;
+        let kept = (self.targets.as_ref()).is_some_and(|t| {
+            (t.size, t.cloud, t.read_back) == (size, cloud, read_back) && t.depth == *depth
+        });
         if !kept {
             let d = &device.device;
             let read =
@@ -666,18 +682,25 @@ impl Pass {
             let half = texture2d(
                 d,
                 NAMES[2],
-                [size[0].div_ceil(2), size[1].div_ceil(2)],
+                match cloud {
+                    true => [size[0].div_ceil(2), size[1].div_ceil(2)],
+                    false => [1, 1],
+                },
                 CELLS,
                 read,
             )
             .counted_view(&Default::default());
+            let beside = match read_back {
+                true => wgpu::TextureUsages::COPY_SRC,
+                false => wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
+            };
             let out_texture = |format| {
                 let t = texture2d(
                     d,
                     VOLUME_PASS,
                     size,
                     format,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | beside,
                 );
                 let v = t.counted_view(&Default::default());
                 (t, v)
@@ -704,6 +727,8 @@ impl Pass {
             });
             self.targets = Some(Targets {
                 size,
+                cloud,
+                read_back,
                 depth: depth.clone(),
                 half,
                 shafts,
@@ -726,9 +751,10 @@ impl Pass {
         into: &wgpu::TextureView,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
+        read_back: bool,
     ) -> Clocked {
         let (march, out, cloud) = (self.march.clone(), self.out.clone(), self.cloud);
-        let t = self.targets(device, size, depth);
+        let t = self.targets(device, size, depth, read_back);
         let (half, shafts, fog, march_bind, out_bind) = (
             t.half.clone(),
             t.shafts_view.clone(),
@@ -754,8 +780,8 @@ impl Pass {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(VOLUME_PASS),
                     color_attachments: &[
-                        Some(attach(&shafts, true)),
-                        Some(attach(&fog, true)),
+                        Some(beside(&shafts, read_back)),
+                        Some(beside(&fog, read_back)),
                         Some(attach(&into, false)),
                     ],
                     timestamp_writes: timestamps,
@@ -821,6 +847,14 @@ fn attach(view: &wgpu::TextureView, clear: bool) -> wgpu::RenderPassColorAttachm
             store: wgpu::StoreOp::Store,
         },
     }
+}
+
+fn beside(view: &wgpu::TextureView, kept: bool) -> wgpu::RenderPassColorAttachment<'_> {
+    let mut to = attach(view, true);
+    if !kept {
+        to.ops.store = wgpu::StoreOp::Discard;
+    }
+    to
 }
 
 impl crate::Renderer {
@@ -982,6 +1016,7 @@ impl crate::Renderer {
             &t.linear_view,
             &self.frame_bind,
             &self.lights_bind,
+            self.recorded.has(crate::PassSet::READ_BACK),
         );
         let smoke = v.smoke.as_mut().and_then(|s| {
             s.job(

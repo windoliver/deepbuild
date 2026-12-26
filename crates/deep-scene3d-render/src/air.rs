@@ -356,6 +356,11 @@ fn at(inv: &[f64; 16], ndc: [f64; 2], eye: [f64; 3]) -> [f64; 3] {
     d.map(|v| v / n)
 }
 
+pub(crate) fn bytes(froxels: [u32; 2]) -> u64 {
+    let [w, h] = size(Some(froxels)).map(u64::from);
+    w * h * 8
+}
+
 pub fn size(froxels: Option<[u32; 2]>) -> [u32; 2] {
     froxels.map_or(ATLAS, |f| [ATLAS[0].max(f[0]), ATLAS[1] + 2 * f[1]])
 }

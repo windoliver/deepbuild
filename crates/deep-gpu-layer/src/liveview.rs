@@ -223,6 +223,7 @@ pub struct Mark {
     /// CPU encode time, in ns from the frame's start.
     pub cpu: [u64; 2],
     pub ticks: [u64; 2],
+    pub idle: bool,
 }
 
 impl Mark {
@@ -292,6 +293,7 @@ impl Timer {
             session,
             cpu: [self.since(), 0],
             ticks: [0, 0],
+            idle: false,
         };
         self.n += 1;
         Some(i)
@@ -359,6 +361,14 @@ impl Timer {
         for (mark, &[begin, end]) in self.marks.iter_mut().zip(ticks.as_chunks::<2>().0) {
             mark.ticks = [begin, end];
         }
+        let mut ran = 0;
+        for i in 0..self.n {
+            if !self.marks[i].idle {
+                self.marks.swap(ran, i);
+                ran += 1;
+            }
+        }
+        self.n = ran;
         true
     }
 }
@@ -939,7 +949,12 @@ impl View {
                     &resolve,
                 );
             }
-            Some(Plan::Plain) | None => {}
+            Some(Plan::Plain) => {
+                if let Some(live) = &mut self.history {
+                    live.window = None;
+                }
+            }
+            None => {}
         }
         self.renderer.history = false;
         self.renderer.jitter = [0.0; 2];
@@ -1312,9 +1327,12 @@ impl View {
             Some(moved) => self.renderer.prepare_moved(device, scene, look, moved),
             None => self.renderer.prepare(device, scene, look),
         }
-        self.renderer.end_stamps(device);
-        for i in computed {
+        let idle = self.renderer.end_stamps();
+        for (i, idle) in computed.into_iter().zip(idle) {
             timer.end(i);
+            if let Some(i) = i.filter(|_| idle) {
+                timer.marks[i].idle = true;
+            }
         }
         self.prepared = true;
         let Some((_, linear)) = self.renderer.linear() else {

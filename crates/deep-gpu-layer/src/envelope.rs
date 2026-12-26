@@ -37,7 +37,7 @@ use deep_scene3d_render::PassSet;
 use serde_json::{json, Map, Value};
 
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
-use crate::liveview::{upscale_lane, Drawing, Kit, Timer, View, SLOTS};
+use crate::liveview::{upscale_lane, Drawing, Kit, Timer, View};
 use crate::{refused, App, Planted};
 use deep_gpu::machine::{is_reference, this_machine};
 
@@ -222,7 +222,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
     let mut look = crate::flat::CallLook::of(look, call);
     match call.get("every_pass").map(Value::as_bool) {
         None | Some(Some(false)) => {}
-        Some(Some(true)) => look.recorded = PassSet::ALL,
+        Some(Some(true)) => look.recorded = PassSet::DRAWN,
         Some(None) => return Err(bad("every_pass is true or false")),
     }
     let looks = crate::regions::looks_of(call, None)?;
@@ -420,7 +420,7 @@ fn opened(
         device,
         Path::ZeroCopy,
         size,
-        SLOTS,
+        fit.slot_count,
         frames,
         fit.scale,
         fit.history,
@@ -430,7 +430,7 @@ fn opened(
         true,
     )
     .map_err(|e| refused("no_view", e))?;
-    if look.recorded == PassSet::ALL {
+    if look.recorded == PassSet::DRAWN {
         view.record_every_pass(device)
             .map_err(|e| refused("no_view", e))?;
     }
@@ -1226,12 +1226,14 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),
         };
+        let mut args = args;
+        args.look.traces = deep_scene3d_render::rays::allowed(&device);
         let plants = Plants::of(planted);
         let mut labels = Labels::sharing(memo);
         let environment = args.environment.clone().unwrap_or_else(this_machine);
         let reference = is_reference(&environment);
         let mut device_id = json!({"model": environment["model"], "chip": environment["chip"]});
-        if args.look.recorded == PassSet::ALL {
+        if args.look.recorded == PassSet::DRAWN {
             device_id["every_pass"] = json!(true);
         }
         let display = args.display.map(|rate| Display {

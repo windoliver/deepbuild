@@ -151,8 +151,8 @@ pub use crate::mesh::{geometry, tangents_derived, vertices, vertices_packed};
 use crate::mesh::{Mesh, MESHES};
 use crate::module::{compute_writes, Clocked};
 pub use crate::module::{
-    draw_offscreen, draw_offscreen_texture, read_passes, timed, AfterFrame, Clock, Counts, HdrFrame, Module3,
-    PostFrame, Profiler, Shared, LIGHT,
+    draw_offscreen, draw_offscreen_texture, read_passes, timed, AfterFrame, Clock, Counts,
+    HdrFrame, Module3, PostFrame, Profiler, Shared, LIGHT,
 };
 pub use crate::op::{answers_light, reads_backdrop};
 pub use crate::op::{
@@ -1046,6 +1046,7 @@ struct Batch {
     clouds: Vec<(wgpu::Buffer, u32)>,
     /// One record per inked glyph of its labels.
     labels: Set,
+    labels_on_screen: bool,
     /// One record per image mark (#1992); each one's picture in the same order, with what it was
     /// made from (its hash, and whether its texels were here); and how often they were made.
     images: Set,
@@ -1075,6 +1076,7 @@ struct Batch {
 struct Targets {
     size: [u32; 2],
     rect: Option<rect::Rect>,
+    in_tile: bool,
     linear: wgpu::Texture,
     linear_view: wgpu::TextureView,
     ids: wgpu::Texture,
@@ -1105,6 +1107,7 @@ struct Drawn {
         Arc<AtomicBool>,
     )>,
     color_resolve: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    in_tile: bool,
     at: Option<[u32; 4]>,
     alone: Option<rect::Alone>,
 }
@@ -2208,10 +2211,14 @@ impl Renderer {
     }
 
     fn ensure_targets(&mut self, device: &Device, size: [u32; 2]) {
+        let in_tile = self.drawn_below()
+            && self.in_hand.is_empty()
+            && self.accumulate.is_none()
+            && self.color_resolve.is_some();
         if self
             .targets
             .as_ref()
-            .is_some_and(|t| t.size == size && t.rect == self.rect)
+            .is_some_and(|t| t.size == size && t.rect == self.rect && t.in_tile == in_tile)
         {
             return;
         }
@@ -2250,7 +2257,12 @@ impl Renderer {
         };
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let color = if samples > 1 {
-            let ms = ms("scene3d linear ms", format, read);
+            let in_tile_only = wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
+            let usage = match in_tile {
+                true => wgpu::TextureUsages::RENDER_ATTACHMENT | in_tile_only,
+                false => read,
+            };
+            let ms = ms("scene3d linear ms", format, usage);
             (ms, Some(linear_view.clone()))
         } else {
             (linear_view.clone(), None)
@@ -2265,7 +2277,7 @@ impl Renderer {
             binding: 4,
             resource: origin.as_entire_binding(),
         };
-        let color_resolve = self.color_resolve.clone().map(|p| {
+        let color_resolve = self.color_resolve.clone().filter(|_| !in_tile).map(|p| {
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(RESOLVE_PASS),
                 layout: &p.get_bind_group_layout(0),
@@ -2311,6 +2323,7 @@ impl Renderer {
             resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
             accumulates,
             color_resolve,
+            in_tile,
             at,
         };
         let o = &self.outlines;
@@ -2328,6 +2341,7 @@ impl Renderer {
         self.targets = Some(Targets {
             size,
             rect: self.rect,
+            in_tile,
             ids_view,
             depth_view,
             linear,
@@ -2427,25 +2441,6 @@ impl Renderer {
 
     pub fn plant_upscale(&mut self, planted: surface::Planted) {
         self.planted.upscale = planted;
-    }
-
-    /// The frame's internal size: its full size at the surface's scale, once the upscale's
-    /// pipelines are there to return it to full size.
-    fn internal(&self) -> [u32; 2] {
-        self.internal_size(self.size)
-    }
-
-    pub fn internal_size(&self, size: [u32; 2]) -> [u32; 2] {
-        if self.surface.scale != 1.0 && (self.upscale.is_some() || self.history) {
-            surface::scaled(size, self.surface.scale)
-        } else {
-            size
-        }
-    }
-
-    /// What the targets below scale 1 hold on the device, as it reported them; 0 at scale 1.
-    pub fn low_bytes(&self) -> u64 {
-        self.low.as_ref().map_or(0, |_| self.low_bytes.unwrap_or(0))
     }
 
     /// The shadowed local lights' maps at this view (#446; Light policy: local shadows): each
@@ -4183,6 +4178,9 @@ impl Renderer {
         let rays = self.rays_wanted(device, scene);
         self.plan_ray_ao(look.ao, scene);
         let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits(), self.rays.tinted));
+        self.ao.lent = (self.subsurface.as_ref())
+            .filter(|_| !self.recorded.has(PassSet::READ_BACK))
+            .map(|s| s.idle_until_shared().clone());
         self.compiled += self.ao.prepare(
             device,
             &self.scene_module,
@@ -4672,7 +4670,7 @@ impl Renderer {
         }
         for s in &layer.solids {
             match &s.mesh {
-                Some(m) if skins::strands::deformed(s) => self.skinned_mesh(device, s, m),
+                Some(m) if skins::strands::deformed(s) => self.skinned_mesh(device, s, m, scene),
                 Some(m) => self.built_mesh(device, s.shape, m),
                 None => self.mesh(device, s.shape),
             }
@@ -5176,6 +5174,7 @@ impl Renderer {
         }
         batch.points.finish(device, &mut next, &mut written);
         batch.labels.begin();
+        batch.labels_on_screen = false;
         for l in layer.labels.iter().filter(|l| cam.draws(&l.id)) {
             let facing = match l.facing {
                 Facing::Camera => 0,
@@ -5183,6 +5182,7 @@ impl Renderer {
                 Facing::Fixed => 2,
             };
             let half = half_fraction(l.bounds).map(f64::from);
+            batch.labels_on_screen |= !(l.world || l.fog);
             for g in &l.glyphs {
                 let Some(a) = g.atlas else { continue };
                 let texel = |v: u32| v as f32 / PAGE as f32;
@@ -6508,7 +6508,6 @@ impl Renderer {
             let early = self.outline_draw(true);
             let (profiler, slot) = (self.profiler.clone(), slot.clone());
             let resolves = w.resolve.is_some();
-            let lines_follow = self.outline_draw(false).is_some() || self.label_draw().is_some();
             jobs.push((
                 history::RESOLVE_PASS.into(),
                 Box::new(move |encoder| {
@@ -6519,7 +6518,7 @@ impl Renderer {
                     w.copy.record(encoder);
                     if let Some(r) = &w.resolve {
                         timed(&profiler, history::RESOLVE_PASS, encoder, |e, ts| {
-                            r.record(e, &slot, lines_follow, ts)
+                            r.record(e, &slot, ts)
                         });
                     }
                 }),

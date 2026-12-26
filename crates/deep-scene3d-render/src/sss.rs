@@ -26,7 +26,8 @@ pub const PLANTED: &str = "subsurface_spread_64_times";
 /// count: the share over the exit factor, and 1; ℓ ÷ s per channel in mm, and the exit factor; the
 /// pixel's size on the surface in mm.
 const SHARE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const PROFILE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(crate) const PER_PX: u64 = 20;
+const PROFILE: wgpu::TextureFormat = crate::ao::NORMAL;
 const SIZE: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 /// The taps.
@@ -426,6 +427,11 @@ impl Subsurface {
                     .counted_view(&Default::default())
             }),
         }
+    }
+
+    pub fn idle_until_shared(&self) -> &wgpu::TextureView {
+        let [_, profile, _] = &self.targets;
+        profile.resolved.as_ref().unwrap_or(&profile.drawn)
     }
 
     /// Writes the taps, and the planted pass that takes every tap (`across`: its scale and pixel

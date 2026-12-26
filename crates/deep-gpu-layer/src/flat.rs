@@ -186,6 +186,7 @@ pub struct CallLook {
     def: Value,
     assets: Map<String, Value>,
     pub recorded: PassSet,
+    pub traces: bool,
 }
 
 impl CallLook {
@@ -196,6 +197,7 @@ impl CallLook {
             def: call["look"].clone(),
             assets: call["assets"].as_object().cloned().unwrap_or_default(),
             recorded: Renderer::RECORDED_WITH_GEOMETRY,
+            traces: true,
         }
     }
 }
