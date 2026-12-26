@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use crate::document::{elements_in, entries_in};
 use serde_json::{json, Map, Value};
 
 use super::passed::RECIPE;
@@ -72,16 +73,11 @@ pub fn driven_counts(
 fn targets(doc: &Value) -> Vec<(&'static str, &str, String, &str)> {
     let mut out = Vec::new();
     for section in ["channels", "drivers", "controls"] {
-        for (cid, c) in member(doc, section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (cid, c) in entries_in(member(doc, section)) {
             if let Some(target) = member(c, "target").and_then(Value::as_str) {
                 out.push((section, cid.as_str(), "target".to_string(), target));
             }
-            let binds = member(c, "binds").and_then(Value::as_array);
-            for (k, bind) in binds.into_iter().flatten().enumerate() {
+            for (k, bind) in elements_in(member(c, "binds")).enumerate() {
                 if let Some(target) = bind.as_str() {
                     out.push((section, cid.as_str(), format!("binds/{k}"), target));
                 }

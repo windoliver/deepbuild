@@ -5,7 +5,8 @@ export type Outcome = 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE';
 /** A verdict, or pending while results still come. Precedence: FAIL > INVALID > BLOCKED > INCONCLUSIVE > pending > PASS. */
 export type Result = Outcome | 'pending';
 /** How a run ended: the closed set a check runner returns. */
-export type RunOutcome = 'passed' | 'failed' | 'ran_nothing' | 'missing' | 'overran' | 'stopped' | 'uncounted';
+export const RUN_OUTCOMES = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 /** Proof depth, shallowest first; a deeper check satisfies a shallower requirement, never the reverse. */
 export type Depth = 'unit' | 'integration' | 'journey' | 'live';
 export type Oracle = 'code' | 'model' | 'person';

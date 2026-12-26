@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
 
 use super::app::App;
-use super::element::{Element, ElementId, GlobalElementId, InspectorElementId};
+use super::element::{Element, GlobalElementId, InspectorElementId};
 use super::geometry::{Bounds, Pixels};
 use super::layout::LayoutId;
 use super::style::{Style, Styled};
@@ -37,10 +37,6 @@ impl<T: 'static> Styled for Canvas<T> {
 impl<T: 'static> Element for Canvas<T> {
     type RequestLayoutState = Style;
     type PrepaintState = Option<T>;
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,

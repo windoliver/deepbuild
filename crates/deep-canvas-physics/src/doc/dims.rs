@@ -4,6 +4,7 @@
 //! and no other, as a 3D world holds none of them; and what its backend doesn't run yet is
 //! refused, naming the field. A body's `inertia` is its three moments about its own axes or its tensor's six entries.
 
+use deep_canvas::document::entries_in;
 use serde_json::{Map, Value};
 
 use super::{join, show, Reader, Rot};
@@ -91,12 +92,7 @@ impl Reader {
                 self.later(path, v, "a contact material's friction_static");
             }
         }
-        for (id, b) in m
-            .get("bodies")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, b) in entries_in(m.get("bodies")) {
             let p = format!("bodies/{id}");
             if let Some(v) = b.get("kind").filter(|v| *v == "kinematic") {
                 self.later(join(&p, "kind"), v, "a kinematic body");
@@ -393,12 +389,7 @@ mod tests {
 
     #[test]
     fn an_inertia_is_three_moments_above_zero() {
-        let mut doc = json!({
-            "kind": "physics.world@1",
-            "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
-            "shapes": {"s": {"kind": "box", "half": [1, 1, 1]}},
-            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": [1, 2, 3]}}
-        });
+        let mut doc = with_inertia([1, 2, 3]);
         let w = check(&doc, &RAPIER3D, &TABLE).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(
             w.bodies["b"].inertia,
@@ -420,12 +411,13 @@ mod tests {
         }
     }
 
-    fn with_inertia(i: [f64; 3]) -> Value {
+    fn with_inertia(i: impl Into<Value>) -> Value {
+        let inertia: Value = i.into();
         json!({
             "kind": "physics.world@1",
             "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
             "shapes": {"s": {"kind": "box", "half": [1, 1, 1]}},
-            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": i}}
+            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": inertia}}
         })
     }
 

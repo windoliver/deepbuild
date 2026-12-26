@@ -12,6 +12,17 @@ export const line = (value: Obj): string => `${JSON.stringify({ v: 1, ...value }
 function parse(text: string): Obj | undefined {
   try { const value = JSON.parse(text) as unknown; return typeof value === 'object' && value !== null ? value as Obj : undefined; } catch { return undefined; }
 }
+export function eachLine(take: (message: Obj | undefined) => void): (chunk: string) => void {
+  let buffer = '';
+  return (chunk) => {
+    buffer += chunk;
+    for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+      const message = parse(buffer.slice(0, i));
+      buffer = buffer.slice(i + 1);
+      take(message);
+    }
+  };
+}
 
 export const deepRoot = (): string => join(process.env.HOME ?? homedir(), '.deepbuild');
 export function config(): Obj {
@@ -52,30 +63,24 @@ const HELD_MS = 24 * 3600_000;
 export function sendHook(socket: string, request: string, acked: () => void): Promise<{ acked: boolean; reply: Reply | undefined }> {
   return new Promise((resolve) => {
     const sock = net.connect(socket);
-    let buffer = '';
     let greeted = false;
     let ack = false;
     const end = (value?: Reply) => { clearTimeout(timer); if (!ack) acked(); sock.destroy(); resolve({ acked: ack, reply: value }); };
     let timer = setTimeout(() => end(), 15_000);
     sock.on('error', () => end());
     sock.on('close', () => end());
-    sock.setEncoding('utf8').on('data', (chunk: string) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const message = parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (!message) continue;
-        if (!greeted) {
-          greeted = true;
-          sock.write(request);
-        } else if ('ack' in message) {
-          ack = true;
-          acked();
-          clearTimeout(timer);
-          timer = setTimeout(() => end(), HELD_MS);
-        } else if ('exit' in message) end(message as unknown as Reply);
-      }
-    });
+    sock.setEncoding('utf8').on('data', eachLine((message) => {
+      if (!message) return;
+      if (!greeted) {
+        greeted = true;
+        sock.write(request);
+      } else if ('ack' in message) {
+        ack = true;
+        acked();
+        clearTimeout(timer);
+        timer = setTimeout(() => end(), HELD_MS);
+      } else if ('exit' in message) end(message as unknown as Reply);
+    }));
   });
 }
 
@@ -115,7 +120,6 @@ export class Answers {
     if (this.closed) return Promise.resolve(false);
     return this.connecting ??= new Promise<boolean>((resolve) => {
       const sock = net.connect(this.socket);
-      let buffer = '';
       let greeted = false;
       const fail = () => {
         clearTimeout(timer);
@@ -128,26 +132,21 @@ export class Answers {
       const timer = setTimeout(fail, 1000);
       sock.on('error', fail);
       sock.on('close', fail);
-      sock.setEncoding('utf8').on('data', (chunk: string) => {
-        buffer += chunk;
-        for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-          const message = parse(buffer.slice(0, i));
-          buffer = buffer.slice(i + 1);
-          if (!message) continue;
-          if (!greeted) {
-            greeted = true;
-            sock.write(line({ hello: 'mcp', paseo: this.bind, cwd: this.cwd }));
-          } else if ('role' in message) {
-            clearTimeout(timer);
-            this.sock = sock;
-            resolve(true);
-          } else {
-            const wake = this.waiting.get(String(message.id));
-            this.waiting.delete(String(message.id));
-            wake?.(message);
-          }
+      sock.setEncoding('utf8').on('data', eachLine((message) => {
+        if (!message) return;
+        if (!greeted) {
+          greeted = true;
+          sock.write(line({ hello: 'mcp', paseo: this.bind, cwd: this.cwd }));
+        } else if ('role' in message) {
+          clearTimeout(timer);
+          this.sock = sock;
+          resolve(true);
+        } else {
+          const wake = this.waiting.get(String(message.id));
+          this.waiting.delete(String(message.id));
+          wake?.(message);
         }
-      });
+      }));
     }).finally(() => { this.connecting = undefined; });
   }
   /** A method on this connection: its reply, or the refusal as `error`. */

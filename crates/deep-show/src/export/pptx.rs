@@ -12,16 +12,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use deep_canvas::document::frame_rate_of;
+use deep_canvas::document::entries_in;
 use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
 use deep_canvas_export::pptx::{self as plan, Beside, Geometry, Paint, Part, Run, Shape, TextBox};
 use deep_canvas_marks::path::Verb;
-use deep_canvas_marks::scene::{Align, Frame, Layer, MarkList};
+use deep_canvas_marks::scene::{Align, Frame};
 use serde_json::{json, Value};
 
+use super::printed::{changed, cut};
 use super::{lottie, temp_of, Guard, Job};
 use crate::frames::{drawing_of, Painted};
 use crate::hub::Hub;
@@ -713,31 +713,6 @@ pub(crate) fn editable(ttf: &[u8]) -> bool {
     }
 }
 
-/// The marks of `frame` whose places in its draw list `keep` takes, in their layers.
-fn kept(frame: &Frame, keep: &dyn Fn(usize) -> bool) -> Frame {
-    let mut at = 0;
-    let mut layers = Vec::with_capacity(frame.layers.len());
-    for l in &frame.layers {
-        let mut marks = Vec::new();
-        for m in l.marks.iter() {
-            if keep(at) {
-                marks.push(m.clone());
-            }
-            at += 1;
-        }
-        layers.push(Layer {
-            id: l.id.clone(),
-            marks: marks.into_iter().collect::<MarkList>(),
-            key: l.key,
-        });
-    }
-    Frame {
-        size: frame.size,
-        ground: frame.ground,
-        layers,
-    }
-}
-
 /// A frame of one color, straight RGBA.
 fn flat(c: [u8; 3], size: [u16; 2]) -> Vec<u8> {
     let n = usize::from(size[0]) * usize::from(size[1]);
@@ -748,54 +723,8 @@ fn flat(c: [u8; 3], size: [u16; 2]) -> Vec<u8> {
     out
 }
 
-/// The pixels of `end` that differ from `start`, as straight RGBA with every other pixel clear,
-/// cropped to the box that holds them: the picture's place and its pixels. `None` when nothing
-/// differs.
-pub(crate) fn delta(end: &[u8], start: &[u8], size: [u16; 2]) -> Option<([u32; 4], Vec<u8>)> {
-    let (w, h) = (usize::from(size[0]), usize::from(size[1]));
-    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
-    for y in 0..h {
-        for x in 0..w {
-            let i = (y * w + x) * 4;
-            if end[i..i + 4] != start[i..i + 4] {
-                x0 = x0.min(x);
-                y0 = y0.min(y);
-                x1 = x1.max(x + 1);
-                y1 = y1.max(y + 1);
-            }
-        }
-    }
-    if x1 <= x0 {
-        return None;
-    }
-    let mut out = Vec::with_capacity((x1 - x0) * (y1 - y0) * 4);
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let i = (y * w + x) * 4;
-            if end[i..i + 4] == start[i..i + 4] {
-                out.extend([0, 0, 0, 0]);
-            } else {
-                out.extend([end[i], end[i + 1], end[i + 2], 255]);
-            }
-        }
-    }
-    Some((
-        [x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32],
-        out,
-    ))
-}
-
 fn png(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    image::ImageEncoder::write_image(
-        image::codecs::png::PngEncoder::new(&mut out),
-        rgba,
-        w,
-        h,
-        image::ExtendedColorType::Rgba8,
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(out)
+    super::png(rgba, [w, h], image::ExtendedColorType::Rgba8)
 }
 
 /// The wrong pptx writers, each only to prove the fidelity check fails on it.
@@ -865,34 +794,20 @@ impl Hub<'_> {
         size: [u16; 2],
     ) -> Result<Vec<u8>, Value> {
         let unfit = |u: crate::snapshot::Unfit| json!({"code": u.code, "path": u.path});
-        let cut = Painted {
-            drawing: painted.drawing.as_ref().map(|d| {
-                Arc::new(deep_canvas_marks::modules::Drawing {
-                    frame: kept(&d.frame, keep),
-                    runs: d.runs.clone(),
-                    animated: d.animated.clone(),
-                    built: 0,
-                    damage: Vec::new(),
-                    basis: None,
-                })
-            }),
-            boxes: painted
-                .boxes
-                .iter()
-                .filter(|_| under)
-                .map(|b| deep_play::drawing::CoreBox {
-                    rect: b.rect,
-                    color: b.color,
-                })
-                .collect(),
-            status: painted.status.clone().filter(|_| status),
-            size: painted.size,
-            camera: painted.camera,
-            evaluated: painted.evaluated.clone(),
-        };
+        let mut cut = cut(painted, keep);
+        cut.boxes = painted
+            .boxes
+            .iter()
+            .filter(|_| under)
+            .map(|b| deep_play::drawing::CoreBox {
+                rect: b.rect,
+                color: b.color,
+            })
+            .collect();
+        cut.status = painted.status.clone().filter(|_| status);
         let caption = self.renderer.caption.take();
         let drawn = if under && deep_canvas_scene3d::scene::has_3d(doc) {
-            self.rgba3d(doc, t, &cut, Some(size), Class::Export)
+            self.rgba3d(doc, (t, false), &cut, Some(size), Class::Export)
                 .map(|(rgba, _)| rgba)
         } else {
             let sides = crate::film::program_of(sched, session)
@@ -945,25 +860,16 @@ impl Hub<'_> {
             .ok_or_else(|| at(json!({"code": "no_drawing"})))?;
         let frame = &drawing.frame;
         let n = frame.layers.iter().map(|l| l.marks.len()).sum::<usize>();
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(doc);
         // The items that are pictures whatever they draw: a status-bound item, so an edit can't
         // recolor a status without its glyph, and a noise fill, which no native fill holds.
         let mut pictured: BTreeMap<String, String> = BTreeMap::new();
-        for (id, item) in shown
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, item) in entries_in(shown.get("items")) {
             if item.pointer("/params/paint/fill/noise").is_some() {
                 pictured.insert(id.clone(), "noise fill".into());
             }
         }
-        let bound: Vec<String> = shown
-            .get("status_bindings")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let bound: Vec<String> = entries_in(shown.get("status_bindings"))
             .filter_map(|(_, b)| {
                 let target = b.get("target")?.as_str()?;
                 Some(
@@ -996,12 +902,7 @@ impl Hub<'_> {
             beside.under.push(("ground".into(), "drawn look".into()));
         }
         // Each item that draws in 3D: the scene's layers draw under every 2D mark.
-        for (id, item) in shown
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, item) in entries_in(shown.get("items")) {
             if deep_canvas_scene3d::scene::has_3d(&json!({"items": {id.as_str(): item}})) {
                 beside.under.push((id.clone(), "3D".into()));
             }
@@ -1093,8 +994,8 @@ impl Hub<'_> {
                     (under, over),
                     size,
                 )?;
-                let (rect, rgba) =
-                    delta(&all, &flat(ground, size), size).unwrap_or(([0, 0, 1, 1], vec![0; 4]));
+                let (rect, rgba) = changed(&all, &flat(ground, size), size.map(u32::from), None)
+                    .unwrap_or(([0, 0, 1, 1], vec![0; 4]));
                 let png = png(&rgba, rect[2], rect[3])
                     .map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
                 rest.insert(
@@ -1157,8 +1058,8 @@ impl Hub<'_> {
                     } else {
                         image(pic.marks.end, self)?
                     };
-                    let (rect, rgba) =
-                        delta(&end, &start, size).unwrap_or(([0, 0, 1, 1], vec![0; 4]));
+                    let (rect, rgba) = changed(&end, &start, size.map(u32::from), None)
+                        .unwrap_or(([0, 0, 1, 1], vec![0; 4]));
                     let png = png(&rgba, rect[2], rect[3])
                         .map_err(|why| json!({"code": "export_unwritable", "why": why}))?;
                     elements.push(Element::Picture(PictureOut {
@@ -1196,7 +1097,7 @@ impl Hub<'_> {
                 record.get(source)?.as_of
             }));
         }
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(shown);
         Ok(Staged {
             number: stop.stage.unwrap_or(0),
             marker: stop.marker.clone(),
@@ -1234,15 +1135,8 @@ impl Hub<'_> {
             );
         }
         let plant = PLANTS.into_iter().find(|g| self.guard_planted(*g));
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (_, frame) = super::grid_of(job.frame_rate, doc)?;
+        let (mut sched, mut session) = self.loaded(doc);
         let mut staged = Vec::with_capacity(stops.len());
         for s in &stops {
             let k = clock::index(clock::film_time(s.at, 0, frame), frame);

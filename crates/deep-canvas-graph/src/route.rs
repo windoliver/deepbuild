@@ -36,16 +36,6 @@ pub enum Side {
 }
 
 impl Side {
-    pub fn read(s: &str) -> Option<Side> {
-        Some(match s {
-            "n" => Side::N,
-            "e" => Side::E,
-            "s" => Side::S,
-            "w" => Side::W,
-            _ => return None,
-        })
-    }
-
     fn out(self) -> (f64, f64) {
         match self {
             Side::N => (0.0, -1.0),

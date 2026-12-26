@@ -3,12 +3,12 @@
 // an escape outside the approved harness files proves nothing; a failed unwinding assertion can't decide; and a
 // failed assertion's counterexample is the test Kani's concrete playback prints. cargo kani installs its bundle on
 // first use, so the runner calls it only once the pinned bundle is there.
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { CheckContext, Failure } from '@deepbuild/conformance';
 import {
-  approve, cantFail, clock, escape, exec, finish, Missing, missingRun, Overran, overranRun, redact, sources, unfoundCause, versionOf, workCopy,
+  approve, cantFail, clock, escape, exec, finish, inCopy, Missing, missingRun, Overran, overranRun, redact, sources, unfoundCause, versionOf,
 } from './run.js';
 import type { Exec, Locate } from './run.js';
 import type { Cause, Checked, Fault, MutantReport, ProofSpec } from './types.js';
@@ -119,9 +119,8 @@ function escapes(work: string, spec: ProofSpec): Cause[] {
 
 export function kani(spec: ProofSpec, ctx: CheckContext, fault: Fault): Checked {
   const at = clock(ctx);
-  const work = workCopy(ctx.checkout);
-  const cargo: Cargo = (args) => exec('cargo', args, work, process.env, at);
-  try {
+  return inCopy(ctx.checkout, (work) => {
+    const cargo: Cargo = (args) => exec('cargo', args, work, process.env, at);
     const version = toolchain(spec, fault, cargo);
     const read = sources(work, ['.rs', 'Cargo.toml', 'Cargo.lock']);
     const { unfound, proposals } = approve(work, spec, locateKani, fault !== 'as-written');
@@ -133,13 +132,7 @@ export function kani(spec: ProofSpec, ctx: CheckContext, fault: Fault): Checked 
       tools: toolsOf(version), read, evidence: [`kani ${version}`, ...(r ? [redact(r.out, work)] : [])], receipt: receipt(version, harnesses, spec),
       smallest: v.smallest,
     });
-  } catch (error) {
-    if (error instanceof Overran) return overranRun(toolsOf(versionOf(spec)), ctx.deadline);
-    if (error instanceof Missing) return missingRun(toolsOf(versionOf(spec)), error.message);
-    throw error;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  }, (e) => (e instanceof Overran ? overranRun(toolsOf(versionOf(spec)), ctx.deadline) : missingRun(toolsOf(versionOf(spec)), e.message)));
 }
 
 /** A cargo-mutants mutant applied: its span (1-based, end column exclusive) replaced. */
@@ -152,10 +145,9 @@ function applied(text: string, m: CargoMutant): string {
 /** Each harness re-checked on cargo-mutants' mutants of its targets' functions; a mutant that doesn't build tests nothing. */
 export function kaniMutants(spec: ProofSpec, ctx: CheckContext): MutantReport {
   const at = clock(ctx);
-  const work = workCopy(ctx.checkout);
-  const cargo: Cargo = (args) => exec('cargo', args, work, process.env, at);
   const lines = spec.theorems.map((theorem) => ({ theorem, killed: [] as string[], survived: [] as string[] }));
-  try {
+  return inCopy(ctx.checkout, (work) => {
+    const cargo: Cargo = (args) => exec('cargo', args, work, process.env, at);
     toolchain(spec, 'none', cargo);
     const { unfound } = approve(work, spec, locateKani, true);
     const harnesses = spec.theorems.filter((t) => !unfound.includes(t));
@@ -180,11 +172,5 @@ export function kaniMutants(spec: ProofSpec, ctx: CheckContext): MutantReport {
       }
     }
     return { theorems: lines, cantFail: cantFail(lines) };
-  } catch (error) {
-    if (error instanceof Overran) return { theorems: lines, cantFail: cantFail(lines, `past the ${ctx.deadline} ms deadline`) };
-    if (error instanceof Missing) return { theorems: lines, cantFail: cantFail(lines, error.message) };
-    throw error;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  }, (e) => ({ theorems: lines, cantFail: cantFail(lines, e instanceof Overran ? `past the ${ctx.deadline} ms deadline` : e.message) }));
 }

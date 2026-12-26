@@ -1,0 +1,20 @@
+{
+  "issue": 539,
+  "criterion": "#539.95971461",
+  "verdict": "looks_right",
+  "who": "Claude (the implementing session), on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated)",
+  "when": "2026-12-26T09:08:26.000Z",
+  "screenshots": {
+    "pick.png": "7fb87d18e175e73492721abd55f904fc5790cced6bb8f91c651cadf7bb2400db",
+    "focus.png": "e9365c680ee5d321fba2c358c45719e1034538c69a8e23ea8a85f55fb60b7d15",
+    "hover.png": "fcff8b0875709c97dbe08a4a7981a394dd80349a24ecf3c2219e437c25828943",
+    "pick-focus-hover.apng": "74a8fe0a3a0fc43ce17afaae7fa3ec6606425d37af4a4104bf6153a6544e8bcf"
+  },
+  "note": "Pick: the red piece lies on cell (7, 3), the one that was clicked. Focus: a one-unit graphite outline, never a fill, stands on (3, 2) after the keys, and the piece stays. Hover: a paler copy of the piece lies on (9, 8) under the pointer, with the outline and the piece where they were. The board draws from the panel's top left, as the window draws every flat page whose camera stays.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}

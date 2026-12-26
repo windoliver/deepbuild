@@ -30,30 +30,14 @@ pub mod stepped;
 pub mod surface;
 pub mod turbulence;
 
-use serde_json::Value;
+pub(crate) use deep_canvas::camera::{add, cross, dot, length as len, scale, sub};
+use deep_canvas::document::entries_in;
+use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::shade::colorless;
+use serde_json::{json, Value};
 
 /// A point or a vector in metres (or metres per second), +Y up.
 pub type V3 = [f64; 3];
-
-pub(crate) fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-pub(crate) fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-pub(crate) fn scale(a: V3, k: f64) -> V3 {
-    [a[0] * k, a[1] * k, a[2] * k]
-}
-
-pub(crate) fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-pub(crate) fn len(a: V3) -> f64 {
-    deep_canvas::ops::sqrt(dot(a, a))
-}
 
 /// A look for evaluating a scene whose colours nothing reads: every role the document names, a
 /// neutral grey, so the scene evaluates; particles read places, never colours.
@@ -73,6 +57,15 @@ pub fn neutral_look(doc: &Value) -> Value {
     let mut out = serde_json::Map::new();
     roles(&doc["items"], &mut out);
     serde_json::json!({"roles": out})
+}
+
+pub fn look_for_places(doc: &Value) -> Look3 {
+    let from = entries_in(doc.get("items")).map(|(_, item)| &item["params"]["from"]);
+    let plain = from.filter_map(Value::as_str);
+    Look3 {
+        materials: plain.map(|name| (name.into(), json!({}))).collect(),
+        ..colorless(doc)
+    }
 }
 
 /// The wrong programs the particle path runs under, each reachable only through a test's

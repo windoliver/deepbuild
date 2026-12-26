@@ -1,14 +1,6 @@
 use crate::lab::{delta_e2000, lab_of_linear, linear_of_lab, srgb_encode};
 use crate::metrics::{dilate, mask_of, Frame};
 
-pub const EDITS: [&str; 5] = [
-    "crush_darkest_tenth",
-    "cast_2_delta_e",
-    "move_subject_8px",
-    "subject_mean_color",
-    "blur_edges_1_5px",
-];
-
 pub fn apply(edit: &str, frame: &Frame, subject: Option<u32>) -> Result<Frame, String> {
     let needs_subject = || subject.ok_or_else(|| format!("{edit} needs the fixture's subject"));
     Ok(match edit {

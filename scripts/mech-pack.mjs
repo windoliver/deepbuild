@@ -1,54 +1,14 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { GEN_EXPORTS, generated, memoryOf, openPack, provider } from './pack-build.mjs';
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'mech-1.0.0');
+const { OUT, assets, put, write } = openPack('mech-1.0.0', ['objects', 'plants', 'tables', 'examples', 'twins'], { license: 'Apache-2.0' });
 const PACK = 'deepbuild/mech@1.0.0';
-for (const d of ['objects', 'plants', 'tables', 'examples', 'twins']) rmSync(join(OUT, d), { recursive: true, force: true });
 
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length, license: 'Apache-2.0' });
-  return sha;
-}
 const NUMBERS = /\[\s*(-?\d[\d.e+-]*(?:,\s*-?\d[\d.e+-]*)*)\s*\]/g;
 const json = (v) => Buffer.from(`${JSON.stringify(v, null, 2).replace(NUMBERS, (_, list) => `[${list.replace(/\s+/g, ' ')}]`)}\n`);
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
 const PAGE = 65536;
 const SHAPES = { gear: { pages: 192, vertices: 196608 }, rack: { pages: 32, vertices: 16384 }, cam: { pages: 32, vertices: 16384 } };
-function program(shape, plant) {
-  const dir = mkdtempSync(join(tmpdir(), 'mech-pack-'));
-  try {
-    const out = join(dir, `${shape}.wasm`);
-    const memory = SHAPES[shape].pages * PAGE;
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=cdylib', '--crate-name', 'mech', '--edition', '2021',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0', '-C', 'strip=symbols',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint',
-      '-C', `link-arg=--initial-memory=${memory}`, '-C', `link-arg=--max-memory=${memory}`, '-C', 'link-arg=-zstack-size=524288',
-      '-C', 'link-arg=--export=params_at', '-C', 'link-arg=--export=assets_at', '-C', 'link-arg=--export=out_at',
-      '--cfg', shape, ...(plant ? ['--cfg', plant] : []), '-o', out, join(OUT, 'src', 'mech.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${plant ?? shape} doesn't build: ${run.stderr}`);
-    const bytes = readFileSync(out);
-    const module = new WebAssembly.Module(bytes);
-    if (WebAssembly.Module.imports(module).length) throw Error(`${plant ?? shape} imports something: a provider imports nothing`);
-    const exported = WebAssembly.Module.exports(module).map((e) => e.name);
-    for (const need of ['memory', 'gen', 'params_at', 'assets_at', 'out_at']) if (!exported.includes(need)) throw Error(`${plant ?? shape} exports no ${need}`);
-    return bytes;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+const program = (shape, plant) => provider(plant ?? shape, 'mech', [...memoryOf(SHAPES[shape].pages * PAGE), '-zstack-size=524288', ...GEN_EXPORTS], [shape, plant], 'src/mech.rs', OUT);
 function table(x, y, monotone) {
   const b = Buffer.alloc(16 + 16 * x.length);
   b.write('FTAB', 0, 'latin1');
@@ -59,21 +19,11 @@ function table(x, y, monotone) {
   y.forEach((v, i) => b.writeDoubleLE(v, 16 + 8 * (x.length + i)));
   return b;
 }
-function built(bytes, params, lift) {
-  const e = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
-  const view = new DataView(e.memory.buffer);
-  Object.keys(params).sort().forEach((name, i) => {
+function built(bytes, params, lift = []) {
+  const { view, out } = generated(bytes, (at, from) => Object.keys(params).sort().forEach((name, i) => {
     const v = params[name];
-    if (typeof v === 'bigint') view.setBigInt64(e.params_at.value + 8 * i, v, true); else view.setFloat64(e.params_at.value + 8 * i, v, true);
-  });
-  let at = e.assets_at.value;
-  for (const one of lift ?? []) {
-    view.setUint32(at, one.length, true);
-    new Uint8Array(e.memory.buffer).set(one, at + 4);
-    at += 4 + one.length;
-  }
-  e.gen(0n);
-  const out = e.out_at.value;
+    if (typeof v === 'bigint') at.setBigInt64(from + 8 * i, v, true); else at.setFloat64(from + 8 * i, v, true);
+  }), lift);
   const [n, ni] = [view.getUint32(out, true), view.getUint32(out + 4, true)];
   const positions = Array.from({ length: n }, (_, i) => [0, 1, 2].map((k) => view.getFloat32(out + 8 + 12 * i + 4 * k, true)));
   const indices = Array.from({ length: ni }, (_, i) => view.getUint32(out + 8 + 32 * n + 4 * i, true));
@@ -214,7 +164,7 @@ const cam = {
 };
 
 const recipes = { gear, rack, mesh, cam };
-for (const [name, recipe] of Object.entries(recipes)) writeFileSync(join(OUT, `${name}@1.json`), json(recipe));
+for (const [name, recipe] of Object.entries(recipes)) write(`${name}@1.json`, json(recipe));
 
 const SCENE = { format: 1, profile: 'scene', size: [640, 480], requires: { modules: { scene3d: '^1', motion: '^1', input: '^1' } }, packs: [PACK] };
 function scene(title, description, items) {
@@ -319,7 +269,7 @@ const kinds = Object.fromEntries(Object.keys(recipes).map((name) => [`mech.${nam
   cost: { class: 'figure', at_defaults: { cpu_ms: COST[name][0], gpu_ms: COST[name][1], items: COST[name][2] } },
 }]));
 
-writeFileSync(join(OUT, 'pack.json'), json({
+write('pack.json', json({
   name: 'mech', version: '1.0.0', license: 'Apache-2.0',
   description: 'mech@1 (#902): spur gears, racks and cams built from the numbers an engineer quotes, each a pack kind whose mesh the pack\'s gen@1 providers write at check and whose values drivers and labels read, with a mesh\'s and a cam\'s rules and a planted twin per rule. The providers\' source is src/mech.rs, built by scripts/mech-pack.mjs; plants/ holds the two planted providers the proof swaps in.',
   requires: { core: '>=0.0.0', modules: { scene3d: '>=0.0.0', sandbox: '>=0.0.0' } },

@@ -7,6 +7,10 @@
 //! the simplify job's probe and deep_show's deviation mode give the same number for the same
 //! positions. Ties go to the lower face index.
 
+use deep_canvas::camera::{dot, length as len, sub};
+
+use crate::geom::box_of;
+
 type V3 = [f64; 3];
 
 /// One way's distances: the largest and the mean over its samples, in m.
@@ -38,16 +42,6 @@ pub struct Deviation {
 const MAX_STEPS: usize = 48;
 /// Sample spacing as a share of the two meshes' joint bounding-box diagonal.
 const SPACING: f64 = 1.0 / 128.0;
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn len(a: V3) -> f64 {
-    deep_canvas::ops::sqrt(dot(a, a))
-}
 
 /// The squared distance from `p` to triangle `abc` (Ericson, Real-Time Collision Detection 5.1.5).
 fn dist2(p: V3, [a, b, c]: [V3; 3]) -> f64 {
@@ -527,14 +521,7 @@ pub fn measure(
 ) -> Deviation {
     let item = triangles(item_pos, item_idx);
     let reference = triangles(ref_pos, ref_idx);
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for v in item.iter().chain(&reference).flatten() {
-        for k in 0..3 {
-            min[k] = min[k].min(v[k]);
-            max[k] = max[k].max(v[k]);
-        }
-    }
+    let [min, max] = box_of(item.iter().chain(&reference).flatten().copied());
     let spacing = if min[0].is_finite() {
         len(sub(max, min)) * SPACING
     } else {

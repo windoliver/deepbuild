@@ -4,11 +4,7 @@
 use deep_fonts as _;
 use std::io::{BufRead, Write};
 
-use deep_physics_rapier::ragdoll;
-use deep_physics_rapier::runner::{
-    breaking, centre, contact, dents, fast, kit, laws, links, through, vehicle, walk, Run,
-    BAD_INPUT, PLANTED,
-};
+use deep_physics_rapier::runner::{Run, BAD_INPUT};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -17,24 +13,7 @@ fn main() {
     let (mut planted, mut backend, mut bad) = (None, None, false);
     for pair in args.chunks(2) {
         match pair {
-            [flag, name]
-                if flag == "--planted"
-                    && planted.is_none()
-                    && (PLANTED.contains(&name.as_str())
-                        || kit::PLANTED.contains(&name.as_str())
-                        || vehicle::PLANTED.contains(&name.as_str())
-                        || walk::PLANTED.contains(&name.as_str())
-                        || contact::PLANTED.contains(&name.as_str())
-                        || centre::PLANTED.contains(&name.as_str())
-                        || fast::PLANTED.contains(&name.as_str())
-                        || links::PLANTED.contains(&name.as_str())
-                        || through::PLANTED.contains(&name.as_str())
-                        || breaking::PLANTED.contains(&name.as_str())
-                        || dents::PLANTED.contains(&name.as_str())
-                        || laws::PLANTED.contains(&name.as_str())
-                        || ragdoll::PLANTED.contains(&name.as_str())
-                        || deep_canvas_physics::SPEED_PLANTED.contains(&name.as_str())) =>
-            {
+            [flag, name] if flag == "--planted" && planted.is_none() => {
                 planted = Some(name.as_str())
             }
             [flag, name] if flag == "--backend" && backend.is_none() => {

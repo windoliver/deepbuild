@@ -1,8 +1,6 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const DOC: &str = "01JB4372V00000000000000001";
 const SESSION: &str = "sess-alpha";
@@ -24,16 +22,8 @@ fn patch(n: u32, ops: Value) -> Value {
 }
 
 fn run(calls: Vec<Value>) -> Vec<Value> {
-    let root = std::env::temp_dir().join(format!("deep-show-4372-hlg-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let bytes = include_bytes!("fixtures/hlg.mp4");
-    let sha: String = Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let dir = root.join(&sha[..2]);
-    std::fs::create_dir_all(&dir).expect("the evidence folder");
-    std::fs::write(dir.join(&sha[2..]), bytes).expect("the recording");
+    let store = common::Store::new("4372-hlg");
+    let sha = common::put(&store.0, include_bytes!("fixtures/hlg.mp4"));
     let calls: Vec<Value> = calls
         .into_iter()
         .map(|c| serde_json::from_str(&c.to_string().replace("{sha}", &sha)).expect("a call"))
@@ -45,25 +35,14 @@ fn run(calls: Vec<Value>) -> Vec<Value> {
         "layers": {"main": {"writer": "agent:thread-alpha", "title": "Alpha", "order": "a0"}},
         "items": {"hlg.picture": picture(&sha),
             "box": {"id": "box", "kind": "group@1", "name": "Box", "order": "c0", "layer": "main", "params": {}}}});
-    let scenario = json!({
-        "evidence": root,
+    common::replies(&json!({
+        "evidence": store.0,
         "sessions": {SESSION: {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 64, 64]}},
         "docs": {DOC: {"panel": "main", "document": doc}},
         "calls": calls,
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show runs");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show answers");
-    std::fs::remove_dir_all(&root).ok();
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    answer["replies"].as_array().expect("replies").clone()
+    }))
 }
 
 fn transfer_ids(reply: &Value) -> Vec<String> {

@@ -14,6 +14,7 @@ pub enum Root {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
     pub only: Option<Vec<String>>,
+    pub mask: Option<Vec<String>>,
     pub except: Vec<String>,
     pub with_descendants: bool,
     pub root: Root,
@@ -29,6 +30,18 @@ fn names(v: Option<&Value>, at: &str) -> Result<Option<Vec<String>>, String> {
         .map(|n| n.as_str().map(str::to_string).ok_or_else(|| at.to_string()))
         .collect::<Result<Vec<_>, _>>()
         .map(Some)
+}
+
+fn kept(mask: Option<&Value>, item: &str, at: &str) -> Result<Option<Vec<String>>, String> {
+    let whole = format!("items/{item}");
+    let Some(paths) = names(mask, at)?.filter(|paths| !paths.contains(&whole)) else {
+        return Ok(None);
+    };
+    let bones = (paths.iter()).filter_map(|p| p.strip_prefix(&whole)?.strip_prefix('#'));
+    match bones.clone().any(|bone| bone.contains('/')) {
+        true => Err(at.to_string()),
+        false => Ok(Some(bones.map(str::to_string).collect())),
+    }
 }
 
 fn along(body: &Map<String, Value>, at: &str) -> Result<Root, String> {
@@ -67,11 +80,11 @@ fn root_of(v: Option<&Value>, at: &str) -> Result<Root, String> {
     }
 }
 
-pub fn placed(doc: &Map<String, Value>, placement: &str) -> Result<Placed, String> {
-    fields(doc, placement).map_err(|at| format!("out_of_range: {at}"))
+pub fn placed(doc: &Map<String, Value>, placement: &str, item: &str) -> Result<Placed, String> {
+    fields(doc, placement, item).map_err(|at| format!("out_of_range: {at}"))
 }
 
-fn fields(doc: &Map<String, Value>, placement: &str) -> Result<Placed, String> {
+fn fields(doc: &Map<String, Value>, placement: &str, item: &str) -> Result<Placed, String> {
     let at = format!("placements/{placement}");
     let p = doc.get("placements").and_then(|p| p.get(placement));
     let field = |name: &str| p.and_then(|p| p.get(name));
@@ -79,8 +92,10 @@ fn fields(doc: &Map<String, Value>, placement: &str) -> Result<Placed, String> {
         None => Ok(default),
         Some(b) => b.as_bool().ok_or(format!("{at}/{name}")),
     };
+    let mask = field("layer").and_then(|l| l.get("mask"));
     Ok(Placed {
         only: names(field("only"), &format!("{at}/only"))?,
+        mask: kept(mask, item, &format!("{at}/layer/mask"))?,
         except: names(field("except"), &format!("{at}/except"))?.unwrap_or_default(),
         with_descendants: flag("with_descendants", true)?,
         root: root_of(field("root"), &format!("{at}/root"))?,

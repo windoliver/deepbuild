@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openEvidenceStore } from '../packages/evidence/dist/index.js';
 import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { glbOf } from './glb.mjs';
 
 const TOOL = fileURLToPath(new URL('../packages/jobs/meshgen/tool/mesh.mjs', import.meta.url));
 const RUNS = 5;
@@ -16,19 +17,12 @@ function bigGlb() {
   const count = Math.floor(RESULT_BYTES / 12);
   const bin = Buffer.alloc(count * 12);
   for (let i = 0; i < count; i++) bin.writeFloatLE((i % 1000) / 1000, i * 12);
-  const json = {
+  return glbOf({
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 0 }] }],
     accessors: [{ bufferView: 0, componentType: 5126, count, type: 'VEC3', min: [0, 0, 0], max: [0.999, 0, 0] }],
     bufferViews: [{ buffer: 0, byteLength: bin.length }], buffers: [{ byteLength: bin.length }],
-  };
-  const text = Buffer.from(JSON.stringify(json).padEnd(Math.ceil(JSON.stringify(json).length / 4) * 4, ' '));
-  const head = Buffer.alloc(12);
-  head.writeUInt32LE(0x46546c67, 0);
-  head.writeUInt32LE(2, 4);
-  head.writeUInt32LE(12 + 8 + text.length + 8 + bin.length, 8);
-  const chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return [h, body]; };
-  return Buffer.concat([head, ...chunk(0x4e4f534a, text), ...chunk(0x004e4942, bin)]);
+  }, bin);
 }
 
 function provider(glb) {

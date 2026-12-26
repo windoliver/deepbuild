@@ -1,8 +1,0 @@
-{
-  "crates/deep-groups-render/src/frame2.rs": [
-    {
-      "find": ["        let (frame, page) = marked(doc, items, look, page, t)?;", "        let inked: BTreeSet<&str> = inks.iter().flatten().map(String::as_str).collect();"],
-      "wrong": ["        let items = items.into_iter().map(|(k, mut v)| { if let Some(s) = v.pointer(\"/params/paint/stroke/role\").cloned() { if let Some(f) = v.pointer_mut(\"/params/paint/fill/role\") { *f = s; } } (k, v) }).collect();", "        let (frame, page) = marked(doc, items, look, page, t)?;", "        let inked: BTreeSet<&str> = inks.iter().flatten().map(String::as_str).collect();"]
-    }
-  ]
-}

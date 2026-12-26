@@ -64,7 +64,7 @@ impl Session {
     }
 }
 
-pub(super) fn written_alike(a: &Value, b: &Value) -> bool {
+pub fn written_alike(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len()

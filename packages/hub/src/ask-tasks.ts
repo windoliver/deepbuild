@@ -44,6 +44,7 @@ import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runn
 import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { baseOf } from './dependencies.js';
+import { letters, sql, threadSql } from './hub-shared.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
@@ -51,8 +52,6 @@ import { derivedId, type Plant } from './wire.js';
 import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
 
 type Obj = Record<string, unknown>;
-const sql = (s: string) => s.replace(/'/g, "''");
-const letters = (s: string) => s.replace(/[^0-9A-Za-z]/g, '');
 /** One read, including credentials and every page, fits inside the prompt's 2 s context hold. */
 const ITEM_READ_MS = 1000;
 
@@ -166,7 +165,7 @@ const trusted = (a: Author): boolean => TRUSTED.has(a.role) && a.automated !== t
 const BUDGET_WINDOW = 'budget-window';
 /** The kinds of spend a check can cost (#325). */
 const PAID = new Set<string>(['live call', 'hosted browser run', 'model job']);
-export interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
+interface Score { unit: string; better: 'lower' | 'higher'; honest_bound: number | null }
 function scoreIn(v: unknown, id: string): Score {
   const bound = isObj(v) ? v.honest_bound ?? null : undefined;
   if (!isObj(v) || typeof v.unit !== 'string' || !v.unit || (v.better !== 'lower' && v.better !== 'higher') || (bound !== null && !(typeof bound === 'number' && Number.isFinite(bound)))) throw Error(`${id}'s score names no unit, no better of lower or higher, or an honest bound that is no number`);
@@ -692,18 +691,14 @@ export class AskTasks {
     }
   }
 
-  /** The thread a session's start recorded, as SQL. */
-  private threadSql(session: string, thread?: string): string {
-    return thread === undefined ? `(SELECT json_extract(data, '$.thread') FROM events WHERE session_id = '${sql(session)}' AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1)` : `'${sql(thread)}'`;
-  }
   /** The open tasks of a session's thread with their locked definitions, as the store holds them. */
   private async lockedIn(session: string, thread?: string): Promise<Obj[]> {
     return this.o.raw(`SELECT d.task_ref, d.requirements, d.deliverables, d.issue_rev, d.base_commit, d.budget, d.hash FROM definitions d JOIN tasks t ON t.task_ref = d.task_ref
-      WHERE d.state = 'locked' AND t.state != 'closed' AND t.thread = ${this.threadSql(session, thread)} ORDER BY t.created`) as Promise<Obj[]>;
+      WHERE d.state = 'locked' AND t.state != 'closed' AND t.thread = ${thread === undefined ? threadSql(session) : `'${sql(thread)}'`} ORDER BY t.created`) as Promise<Obj[]>;
   }
   /** The open tasks of a session's thread whose definition hasn't locked (#322). */
   private async unlockedIn(session: string): Promise<string[]> {
-    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${this.threadSql(session)}
+    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${threadSql(session)}
       AND NOT EXISTS (SELECT 1 FROM definitions d WHERE d.task_ref = t.task_ref AND d.state IN ('locked', 'revised')) ORDER BY t.created`)) as { task_ref: string }[];
     return rows.map((r) => String(r.task_ref));
   }
@@ -923,7 +918,7 @@ export class AskTasks {
    * of the session's thread is the issue's.
    */
   async unproven(session: string, issue: number): Promise<{ task_ref: string; left: { id: string; text: string }[]; locked: boolean } | undefined> {
-    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${this.threadSql(session)} ORDER BY t.created`)) as { task_ref: string }[];
+    const rows = (await this.o.raw(`SELECT t.task_ref FROM tasks t WHERE t.state != 'closed' AND t.thread = ${threadSql(session)} ORDER BY t.created`)) as { task_ref: string }[];
     const task = rows.map((r) => String(r.task_ref)).find((ref) => !ref.startsWith('session:') && issueNumber(ref) === issue);
     if (!task) return undefined;
     const left = await this.leftOf(task);

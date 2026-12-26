@@ -370,25 +370,12 @@ impl<S: Stepper> Copy<S> {
 mod tests {
     use super::*;
     use crate::card::Card;
-    use crate::copy::tests::{cfg, Word};
+    use crate::copy::tests::{cfg, pushes, Word};
     use crate::kind::{Config, FLICKS};
-    use crate::play::{play, Ask, Faults, Play, Played};
+    use crate::play::{play, Ask, Faults, Played};
 
     fn run(window: i64, back: i64, planted: Planted) -> Played<Word> {
-        let plays = (1..=2u8)
-            .map(|p| {
-                let list = (0..390)
-                    .filter(|g| (g + p as i64) % 3 == 0)
-                    .map(|g| Play {
-                        step: g,
-                        control: "push".into(),
-                        value: json!((g * 7 + p as i64 * 3) % 17 - 8),
-                        to: None,
-                    })
-                    .collect();
-                (p, list)
-            })
-            .collect();
+        let plays = pushes(2, 390, 3);
         let ask = Ask {
             steps: 400,
             plays,
@@ -431,19 +418,7 @@ mod tests {
     /// Mean rollback depth of each copy, and how long each waited at its window, with one-way
     /// latencies of 5 ms and 80 ms.
     fn lean(planted: Planted) -> Vec<(f64, usize)> {
-        let plays = (1..=2u8)
-            .map(|p| {
-                let list = (0..1190)
-                    .map(|g| Play {
-                        step: g,
-                        control: "push".into(),
-                        value: json!((g * 7 + p as i64 * 3) % 17 - 8),
-                        to: None,
-                    })
-                    .collect();
-                (p, list)
-            })
-            .collect();
+        let plays = pushes(2, 1190, 1);
         let ask = Ask {
             steps: 1200,
             plays,

@@ -10,10 +10,11 @@ use std::sync::Arc;
 
 use deep_canvas::camera::Vec3;
 use deep_canvas_motion::program::Program;
+pub use deep_canvas_motion::shots::{posed, unposed};
 pub use deep_canvas_motion::trail::{Held, Trace, Trail, Window};
 use serde_json::{Map, Value};
 
-use crate::scene::{Line, Refused, Segment};
+use crate::scene::{bad, refused, Line, Refused, Segment};
 
 /// What a trail draws at t: the trail, its source's place at t, its traces, the whole window's
 /// baked samples, and each segment's alpha at its two ends, in the line's segment order.
@@ -30,10 +31,7 @@ pub struct Drawn {
 pub type Places<'a> = dyn Fn(&[i64]) -> Result<Vec<Vec3>, Refused> + 'a;
 
 fn ours(r: deep_canvas_motion::doc::Refused) -> Refused {
-    Refused {
-        code: r.code,
-        path: r.path,
-    }
+    bad(r.code, r.path)
 }
 
 /// The line's trail, or `None` when it has none; a field out of its range is refused, naming it.
@@ -54,12 +52,7 @@ pub(crate) fn path_at(
     times: &[i64],
     path: &str,
 ) -> Result<Vec<Vec3>, Refused> {
-    let unresolved = || {
-        Err(Refused {
-            code: "ref_unresolved",
-            path: path.to_string(),
-        })
-    };
+    let unresolved = || refused("ref_unresolved", path);
     if let Some((owner, body)) = item.split_once('#') {
         let world = items.get(owner);
         if world.is_some_and(|w| w.get("kind").and_then(Value::as_str) == Some("fixture.world@1")) {
@@ -72,8 +65,11 @@ pub(crate) fn path_at(
         }
     }
     let id = item.split('#').next().unwrap_or(item);
-    if items.get(id).is_none() {
+    let Some(kind) = items.get(id).map(|i| &i["kind"]) else {
         return unresolved();
+    };
+    if let Some(own) = (kind == "camera@1").then(|| unposed(doc)).flatten() {
+        return places(&own, item, times);
     }
     let floor = oldest_step(doc, item);
     let mut memo = memo.borrow_mut();
@@ -163,10 +159,10 @@ impl Memo {
 /// for a host that holds no evaluated scene: a world-space emitter's anchor at its birth
 /// buckets. `<world>#<body>` reads the physics bake; an `#anchor` on an item reads its origin.
 pub fn places(doc: &Value, item: &str, times: &[i64]) -> Result<Vec<Vec3>, Refused> {
-    let unresolved = || Refused {
-        code: "ref_unresolved",
-        path: format!("items/{}", item.split('#').next().unwrap_or(item)),
-    };
+    let own = unposed(doc);
+    let doc = own.as_ref().unwrap_or(doc);
+    let id = item.split('#').next().unwrap_or(item);
+    let unresolved = || bad("ref_unresolved", format!("items/{id}"));
     let empty = Map::new();
     let map = doc.as_object().unwrap_or(&empty);
     let items = map.get("items").and_then(Value::as_object);
@@ -184,12 +180,8 @@ pub fn places(doc: &Value, item: &str, times: &[i64]) -> Result<Vec<Vec3>, Refus
             return Ok(times.iter().map(|&at| bake.at(at)[k]).collect());
         }
     }
-    let id = item.split('#').next().unwrap_or(item);
     of(id).ok_or_else(unresolved)?;
-    let program = Program::compile(map).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
+    let program = Program::compile(map).map_err(|r| bad(r.code, r.path))?;
     let floor = oldest_step(doc, item);
     Ok(times
         .iter()

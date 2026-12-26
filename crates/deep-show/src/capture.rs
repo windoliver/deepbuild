@@ -81,10 +81,9 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<CaptureCall> {
         "capture" => CaptureCall::Device {
             kind: Kind::parse(&s("source")?)?,
             panel: s("panel")?,
-            tool: match c.get("tool") {
-                None => None,
-                Some(t) => Some(t.get("session")?.as_str()?.to_string()),
-            },
+            tool: crate::optional(c.get("tool"), |t| {
+                Some(t.get("session")?.as_str()?.to_string())
+            })?,
         },
         "pick" => match c.get("cancel") {
             Some(Value::Bool(true)) => CaptureCall::Pick(None),
@@ -135,11 +134,8 @@ pub enum Kind {
 
 impl Kind {
     fn parse(text: &str) -> Option<Kind> {
-        match text {
-            "camera" => Some(Kind::Camera),
-            "microphone" => Some(Kind::Microphone),
-            _ => None,
-        }
+        let kinds = [Kind::Camera, Kind::Microphone];
+        kinds.into_iter().find(|k| k.name() == text)
     }
 
     fn name(self) -> &'static str {

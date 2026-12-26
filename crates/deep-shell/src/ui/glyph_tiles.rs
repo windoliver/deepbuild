@@ -1,9 +1,10 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use deep_text::{Glyph, Role, Shaped, PAGE, PHASES};
+use deep_text::{Glyph, Role, Shaped, PAGE};
 
 use super::geometry::{Pixels, Point};
+use super::label::pen;
 use super::style::TextStyle;
 use super::window::Window;
 
@@ -47,12 +48,6 @@ pub fn take_glyph_tiles() -> SeenGlyphs {
 pub fn tile_at(page: u32, uv: [f32; 4]) -> [u32; 3] {
     let at = |v: f32| (v * PAGE as f32).round() as u32;
     [page, at(uv[0]), at(uv[1])]
-}
-
-fn pen(at: f32) -> (i32, u8) {
-    let steps = (at * f32::from(PHASES)).round() as i32;
-    let whole = steps.div_euclid(i32::from(PHASES));
-    (whole, (steps - whole * i32::from(PHASES)) as u8)
 }
 
 fn asked_in(glyph: &Glyph, family: &str) -> String {

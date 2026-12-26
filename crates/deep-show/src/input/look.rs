@@ -99,7 +99,7 @@ impl Hub<'_> {
         if g.synthetic || !shown_alone || self.look_locked(panel) || self.card_asked().is_some() {
             return false;
         }
-        self.live_with(panel, doc, serial, |_, _, _| Vec::new());
+        self.live_with(doc, serial, |_, _, _| Vec::new());
         let now = self.now;
         let Some(scope) = self.scopes.get_mut(panel) else {
             return false;
@@ -153,10 +153,10 @@ impl Hub<'_> {
             }
             Event::Motion => {
                 let motion = Motion::read(g.action.motion?, g.action.unaccelerated);
-                let wrote = self.live_with(panel, &doc, serial, |live, _, t| {
+                let wrote = self.live_with(&doc, serial, |live, _, t| {
                     live.motion(motion, t, serial as u32)
                 });
-                self.action_entries(panel, &doc, wrote, None)
+                self.action_entries(&doc, wrote, None)
             }
             Event::Down { pos, .. } if self.lock_look(panel, &doc, g, *pos, serial) => Vec::new(),
             Event::Up(_) => {
@@ -165,7 +165,7 @@ impl Hub<'_> {
             }
             Event::Key { .. } if g.action.code.as_deref() == Some(RELEASE_KEY) && !g.action.up => {
                 self.look_locked(panel).then_some(())?;
-                let wrote = self.live_with(panel, &doc, serial, |live, _, t| {
+                let wrote = self.live_with(&doc, serial, |live, _, t| {
                     live.esc(t, serial as u32).unwrap_or_default()
                 });
                 let silent = self.planted_as(super::actions::PLANTED[0]);
@@ -173,13 +173,11 @@ impl Hub<'_> {
                     .into_iter()
                     .filter(|w| !silent || w.value.get("lock_end").is_none());
                 self.release_look(panel, "esc", now, Some(serial));
-                self.action_entries(panel, &doc, wrote.collect(), None)
+                self.action_entries(&doc, wrote.collect(), None)
             }
             _ => return None,
         };
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended}),
-        )
+        Some(self.taken(panel, serial, appended))
     }
 
     fn camera_looks(&self, panel: &str) -> bool {
@@ -194,7 +192,7 @@ impl Hub<'_> {
             .get(panel)
             .filter(|_| self.look_locked(panel))?
             .scope
-            .rect();
+            .drawn();
         let centre = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
         match event {
             Event::Down { toggle, alt, .. } => Some(Event::Down {
@@ -236,11 +234,11 @@ impl Hub<'_> {
     }
 
     fn pointer_lock(&self) -> Value {
-        let held = self.scopes.iter().find_map(|(panel, scope)| {
+        let held = self.every_scope().find_map(|(panel, scope)| {
             let control = scope.actions.look.control.as_ref()?;
             Some(json!({"panel": panel, "control": control}))
         });
-        let mut turns: Vec<(&String, &Turn)> = (self.scopes.iter())
+        let mut turns: Vec<(&String, &Turn)> = (self.every_scope())
             .flat_map(|(panel, scope)| {
                 scope
                     .actions

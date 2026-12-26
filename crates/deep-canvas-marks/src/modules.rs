@@ -18,7 +18,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver, TableValue};
+use deep_canvas::document::entries_in;
+use deep_canvas::registry::{Manifest, Module, Registrar, TableValue};
 use deep_canvas::schedule::core_ops::{Datum, Edits, Fields, StatusBase, Transform};
 use deep_canvas::schedule::{canonical, Canonical, Hasher, Key, OpError, Outside, Val, View};
 use deep_text::{Role, Shaped, Shaper};
@@ -34,37 +35,6 @@ use crate::relations;
 use crate::scene::{
     self, object_or_empty, Frame, Mark, Palette, Record, Refused, Rgb, Shown, StatusMark, TextSpec,
 };
-
-fn manifest(name: &str, deps: &[&str]) -> Manifest {
-    Manifest {
-        name: name.into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: deps
-            .iter()
-            .map(|d| {
-                (
-                    d.to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: false,
-                    },
-                )
-            })
-            .collect(),
-        feature: name.into(),
-        license: "Apache-2.0".into(),
-        implements: format!("{name}@1"),
-        implementation: deep_canvas::registry::Implementation::reference(
-            name,
-            Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
-}
 
 fn refused(r: Refused) -> OpError {
     OpError::new(r.code, r.path)
@@ -113,7 +83,7 @@ fn worlds_of<'a>(v: &mut View<'a>) -> Result<BTreeMap<&'a str, Val>, OpError> {
 /// The text module.
 pub fn text() -> Module {
     Module {
-        manifest: manifest("text", &[]),
+        manifest: Manifest::first("text", &[], &[]),
         register: register_text,
     }
 }
@@ -133,8 +103,8 @@ mod item;
 mod look_tokens;
 mod runs;
 use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
-pub(crate) use item::item_as_written;
 pub use item::item_json;
+pub(crate) use item::{item_as_written, of_items};
 
 /// The text module's shapers: a fixed count, never one taken from the machine, so texts shaping
 /// on several of the scheduler's threads don't wait on one (#857). Each holds only the bundled
@@ -288,11 +258,7 @@ fn is_bound_text(doc: &Value, id: &str, item: &Value) -> bool {
         return false;
     }
     let target = format!("items/{id}/params/text");
-    let bound = doc
-        .get("bound_values")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let bound = entries_in(doc.get("bound_values"))
         .any(|(_, b)| b.get("target").and_then(Value::as_str) == Some(target.as_str()));
     let counter = item
         .get("params")
@@ -708,8 +674,7 @@ fn finish_off(v: &mut View<'_>) -> Result<(), OpError> {
 /// The clean look, resolved: its status map and roles, as the session's tokens start.
 pub fn clean() -> crate::look::Look {
     let def = crate::look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    crate::look::resolve(&def, &bundled).expect("the clean look resolves")
+    crate::look::resolve(&def, &crate::look::bundled()).expect("the clean look resolves")
 }
 
 /// The roles from the session's tokens, with the clean look's status map.
@@ -776,7 +741,7 @@ fn roles_board() -> Value {
 /// scale once, its domain made nice and its ticks labelled, for what reads it.
 pub fn data() -> Module {
     Module {
-        manifest: manifest("data", &["marks2d"]),
+        manifest: Manifest::first("data", &["marks2d"], &[]),
         register: |r| register_data(r, decimate),
     }
 }
@@ -785,13 +750,8 @@ pub fn data() -> Module {
 /// canonical, under its own name, whose m4 decimation drops each pixel column's last row, so the
 /// kit's bit part fails it and a release build refuses it.
 pub fn data_m4_drops_last() -> Module {
-    let mut m = manifest("data", &["marks2d"]);
-    m.implementation = deep_canvas::registry::Implementation::reference(
-        "data.m4_drops_last",
-        Semver::parse("1.0.0").expect("a version"),
-    );
     Module {
-        manifest: m,
+        manifest: Manifest::first("data", &["marks2d"], &[]).implemented_by("data.m4_drops_last"),
         register: |r| register_data(r, decimate_drops_last),
     }
 }
@@ -977,7 +937,7 @@ fn points_board() -> Value {
 /// The marks2d module.
 pub fn marks2d() -> Module {
     Module {
-        manifest: manifest("marks2d", &["text", "look"]),
+        manifest: Manifest::first("marks2d", &["text", "look"], &[]),
         register: register_marks2d,
     }
 }
@@ -1307,7 +1267,7 @@ fn has_relations(doc: &Value, _: &str, _: &Value) -> bool {
 /// Whether a relation moves `item`: its own, or an ancestor's, which carries it.
 fn is_placed(doc: &Value, _: &str, item: &Value) -> bool {
     let items = doc.get("items").and_then(Value::as_object);
-    let mut at = Some(item);
+    let mut at = scene::followed(item).map_or(Some(item), |of| items?.get(of));
     for _ in 0..=items.map_or(0, Map::len) {
         let Some(i) = at else { break };
         if relations::holds_relation(i) {
@@ -1430,10 +1390,9 @@ fn relations_op(v: &mut View<'_>) -> Result<(), OpError> {
         .map(|(id, _)| id.to_string())
         .collect();
     let fonts = v.table::<Shapers>("text.fonts")?;
-    let before: BTreeMap<String, Value> = items
-        .iter()
-        .map(|(id, i)| (id.clone(), i["at"]["pos"].clone()))
-        .collect();
+    let at = |item: &Value| [0, 1, 2].map(|i| item["at"]["pos"][i].as_f64().unwrap_or(0.0));
+    let before: BTreeMap<String, [f64; 3]> =
+        items.iter().map(|(id, i)| (id.clone(), at(i))).collect();
     let mut runs = Runs { runs, bound, fonts };
     relations::place(
         &mut items,
@@ -1443,14 +1402,15 @@ fn relations_op(v: &mut View<'_>) -> Result<(), OpError> {
         &mut relations::Ops::default(),
     )
     .map_err(|r| OpError::new(r.code, r.path))?;
-    let mut places = BTreeMap::new();
-    for (id, item) in &items {
-        let pos = &item["at"]["pos"];
-        if before.get(id) != Some(pos) {
-            let n = |i: usize| pos[i].as_f64().unwrap_or(0.0);
-            places.insert(id.clone(), [n(0), n(1), n(2)]);
-        }
-    }
+    let place = |(id, item): (&String, &Value)| {
+        let was = before[id];
+        let source = scene::followed(item).and_then(|of| Some((at(items.get(of)?), before[of])));
+        let along =
+            |(now, then): ([f64; 3], [f64; 3])| [0, 1, 2].map(|i| was[i] + now[i] - then[i]);
+        let place = source.map_or_else(|| at(item), along);
+        (was != place).then(|| (id.clone(), place))
+    };
+    let places = items.iter().filter_map(place).collect();
     v.write("marks2d.places", Val::typed(Places(places)))
 }
 
@@ -1616,18 +1576,11 @@ fn check_font(drawn: &scene::Drawn) -> Result<(), OpError> {
 fn warp_time(v: &mut View<'_>) -> Result<(), OpError> {
     let item = v.item()?;
     let seconds = v.t()? as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64;
-    let edits = item
-        .pointer("/params/warp/vars")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let edits = entries_in(item.pointer("/params/warp/vars"))
         .filter(|(_, v)| v.as_str() == Some("time"))
-        .map(|(name, _)| deep_canvas::schedule::core_ops::Edit {
-            add: false,
-            path: ["params", "warp", "vars", name]
-                .map(str::to_string)
-                .to_vec(),
-            value: Datum::Num(seconds),
+        .map(|(name, _)| {
+            let path = ["params", "warp", "vars", name].map(str::to_string);
+            deep_canvas::schedule::core_ops::Edit::set(path.to_vec(), Datum::Num(seconds))
         })
         .collect();
     v.write("marks2d.warp", Val::typed(Edits(edits)))
@@ -1692,24 +1645,14 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
             placed.push((id, p));
         }
     }
-    let mut bound = BTreeMap::new();
-    for (id, s) in v.every("text.counter")? {
-        if let Some(shown) = s.as_typed::<Option<Shown>>().and_then(|s| (*s).clone()) {
-            bound.insert(id.to_string(), shown);
-        }
-    }
-    let mut runs = BTreeMap::new();
-    for (id, r) in v.every("text.run")? {
-        if let Some(run) = r.as_typed::<Run>() {
-            runs.insert(id.to_string(), run);
-        }
-    }
-    let mut animated = BTreeMap::new();
-    for (id, a) in v.every("text.animated")? {
-        if let Some(units) = a.as_typed::<Vec<crate::animated::Unit>>() {
-            animated.insert(id.to_string(), (*units).clone());
-        }
-    }
+    crate::fields::spread(&mut items).map_err(refused)?;
+    let mut bound = of_items(v, "text.counter", &items, |s| {
+        (*s.as_typed::<Option<Shown>>()?).clone()
+    })?;
+    let runs = of_items(v, "text.run", &items, |r| r.as_typed::<Run>())?;
+    let animated = of_items(v, "text.animated", &items, |a| {
+        Some((*a.as_typed::<Vec<crate::animated::Unit>>()?).clone())
+    })?;
     let look = v
         .typed::<LookValue>("look.palette")?
         .ok_or_else(|| OpError::new("input_missing", "look"))?;
@@ -1751,10 +1694,9 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
         ),
         // A paint spanning boxes reads every item's: the frame builds them all.
         None => {
-            let all: Map<String, Value> = fields
-                .iter()
-                .map(|(id, f)| (id.to_string(), built(id, f)))
-                .collect();
+            let built = fields.iter().map(|(id, f)| (id.to_string(), built(id, f)));
+            let mut all: Map<String, Value> = built.collect();
+            crate::fields::spread(&mut all).map_err(refused)?;
             let frame = scene::frame_with(
                 doc,
                 &all,

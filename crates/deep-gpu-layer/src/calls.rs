@@ -3,8 +3,8 @@ use serde_json::Value;
 #[cfg(feature = "test-meter")]
 use crate::allocations;
 use crate::{
-    budget, calibrate, columns, compare, compile, conformance, effects, envelope, film, fix,
-    frames, full_lane, golden, guard, host, interp_suite, live, marks2d_call, opframe, parity,
+    answered, budget, calibrate, columns, compare, compile, conformance, effects, envelope, film,
+    fix, frames, full_lane, golden, guard, host, interp_suite, live, marks2d_call, opframe, parity,
     particles, passes, plugin, records, refused, relation, seam, simplify, steps_ref, textures,
     timing, tone, trails, validation, view3d_args, view_rectangle, worker::Worker, App,
 };
@@ -48,22 +48,22 @@ impl App {
             Some("medium_reference") => crate::medium::reference(self, out, call),
             Some("light_inputs") => crate::probes::light_inputs(self, out, call),
             Some("relation") => relation::call(self, out, call),
-            Some("shade_agree") => crate::shade_agree::call(self, out, call),
-            Some("view_rectangle") => view_rectangle::call(self, out, call),
+            Some("shade_agree") => answered(crate::shade_agree::run(self, out, call)),
+            Some("view_rectangle") => answered(view_rectangle::run(self, out, call)),
             Some("full_lane") => full_lane::call(self, out, call),
             Some("particles") => particles::call(self, out, call),
             Some("trail") => trails::call(self, out, call),
-            Some("simplify") => simplify::call(out, call, self.planted),
-            Some("merge") => crate::merge::call(out, call, self.planted),
+            Some("simplify") => answered(simplify::run(out, call, self.planted)),
+            Some("merge") => answered(crate::merge::run(out, call, self.planted)),
             Some("material_at") => crate::material_at::call(call),
             Some("workers") => textures::workers(self),
             Some("probe") => crate::mesh_probe::call(self, call),
             Some("tone") => tone::call(self, out, call),
             Some("host") => {
                 effects::authored::assets(call);
-                host::call(self, out, call)
+                answered(host::run(self, out, call))
             }
-            Some("guard") => guard::call(self, out, call),
+            Some("guard") => answered(guard::run(self, out, call)),
             Some("operators") => effects::operators(self),
             Some("calibrate") => calibrate::calibrate(self, call),
             Some("reference") => effects::reference(self, out, call),
@@ -99,7 +99,7 @@ impl App {
             Some("envelope") => envelope::call(self, out, call),
             Some("envelope_counts") => envelope::counts(self, call),
             Some("envelope_opens") => envelope::opens(self, call),
-            Some("budget_fix") => fix::call(self, out, call),
+            Some("budget_fix") => answered(fix::run(self, out, call)),
             Some("adapter") => timing::adapter(self),
             Some("tick") => timing::tick(self, call),
             Some("save_frame") => crate::saved_frame::save(self, out, call),

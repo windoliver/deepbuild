@@ -1,14 +1,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use deep_shell::ui::frame_counts::{take_frame_counts, take_notified, view_of};
-use deep_shell::ui::platform::{current_headless_renderer, current_platform};
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::test::TestWindowExt as _;
 use deep_shell::ui::{
-    black, div, point, px, size, white, AnyView, AnyWindowHandle, Context, Entity,
-    HeadlessAppContext, Style, TestAppContext, TestDispatcher, TestSupportExt as _, Window,
+    black, div, headless_context, headless_context_with, point, px, size, white, AnyView,
+    AnyWindowHandle, Context, Entity, HeadlessAppContext, Style, TestAppContext, TestDispatcher,
+    TestSupportExt as _, Window,
 };
 
 struct Word;
@@ -27,11 +26,7 @@ impl Render for Word {
 
 #[test]
 fn a_headless_app_captures_a_glyph_drawn_by_the_real_text_system_at_its_place() {
-    let mut cx = HeadlessAppContext::with_platform(
-        current_platform(true).text_system(),
-        Arc::new(()),
-        current_headless_renderer,
-    );
+    let mut cx = headless_context();
     let window = cx
         .open_window(size(px(200.), px(100.)), |_, cx| cx.new(|_| Word))
         .expect("a headless window");
@@ -147,9 +142,7 @@ fn holder(
 }
 
 fn unrendered() -> HeadlessAppContext {
-    HeadlessAppContext::with_platform(current_platform(true).text_system(), Arc::new(()), || {
-        Ok(None)
-    })
+    headless_context_with(|| Ok(None))
 }
 
 #[test]

@@ -102,13 +102,13 @@ impl Table {
     }
 }
 
-/// `emit.bursts`: each at the emitter's origin.
-pub fn stated(spec: &Spec, origin: V3) -> Vec<Event> {
+/// `emit.bursts`: each where the emitter is at its time.
+pub fn stated(spec: &Spec, emitter_at: impl Fn(f64) -> V3) -> Vec<Event> {
     spec.bursts
         .iter()
         .map(|b| Event {
             t: b.t,
-            point: origin,
+            point: emitter_at(b.t),
             normal: [0.0; 3],
             speed: 0.0,
             velocity: [0.0; 3],

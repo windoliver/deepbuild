@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas_physics::doc::{BodyKind, Pose, Read, Rot, Shape, World};
 use deep_physics_rapier::source::{sourced, Assets};
 use serde_json::{json, Map, Value};
@@ -187,13 +188,7 @@ fn offset(p: &Pose) -> ([f64; 3], Q) {
 pub(super) fn read(form: &Value, from: &str, rule: Rule, stored: Assets<'_>) -> Physics {
     let form = &*sourced(form, stored);
     let mut out = Physics::default();
-    for (id, doc) in form
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(id, _)| id.as_str() == from)
-    {
+    for (id, doc) in entries_in(form.get("worlds")).filter(|(id, _)| id.as_str() == from) {
         let read = deep_physics_rapier::bound::expand(Some(form), doc)
             .ok()
             .and_then(|d| deep_canvas_physics::doc::read(&d).ok());

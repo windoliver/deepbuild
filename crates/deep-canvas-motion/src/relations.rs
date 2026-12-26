@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::ops;
 use deep_canvas::registry::Raised;
 use serde_json::{json, Value};
@@ -36,7 +37,7 @@ fn refusal(path: String, why: &str) -> Value {
 
 fn stated(k: usize, r: &Value) -> Result<Stated<'_>, Value> {
     let field = |name: &str, why: &str| refusal(format!("expect/{k}/{name}"), why);
-    let rel = r.get("rel").and_then(Value::as_str).and_then(Rel::parse);
+    let rel = r.get("rel").and_then(Value::as_str).and_then(Rel::named);
     let rel = rel.ok_or_else(|| field("rel", "one of arrange@1's seven relations"))?;
     let d = r.get("d").and_then(Value::as_f64).filter(|d| *d >= 0.0);
     if matches!(rel, Rel::Near | Rel::Apart) && d.is_none() {
@@ -154,10 +155,7 @@ impl<'a> Scene<'a> {
 }
 
 fn listed(doc: &Value, s: &Stated<'_>) -> bool {
-    let items = doc.get("items").and_then(Value::as_object);
-    let mut lists = items
-        .into_iter()
-        .flatten()
+    let mut lists = entries_in(doc.get("items"))
         .filter(|(_, i)| arrange::is_arrangement(i))
         .filter_map(|(_, i)| i.pointer("/params/relations")?.as_array())
         .flatten();
@@ -289,14 +287,11 @@ pub fn issues(lowered: &Value, input: &Value) -> Vec<(String, Raised)> {
     let found = read(lowered, input, &written, None).map(|r| r.issues);
     let raised = |i: Value| {
         let text = |name: &str| i[name].as_str().unwrap_or_default().to_string();
-        let raised = Raised {
-            actual: None,
-            code: if i["code"] == COUNT { COUNT } else { MISSED },
-            severity: "error",
-            path: text("path"),
-            what: text("what"),
-            fix_ops: None,
-        };
+        let raised = Raised::error(
+            if i["code"] == COUNT { COUNT } else { MISSED },
+            text("path"),
+            text("what"),
+        );
         (i["ids"][0].as_str().unwrap_or_default().to_string(), raised)
     };
     found.unwrap_or_default().into_iter().map(raised).collect()

@@ -19,7 +19,7 @@ import { ulid, type EventInput } from '@deepbuild/record';
 import { run } from './children.js';
 import { FOREIGN } from '@deepbuild/adapters';
 import { adapterOf } from './hookmap.js';
-import { KEEP_BOTH, placesItself } from './hub-shared.js';
+import { KEEP_BOTH, letters, placesItself } from './hub-shared.js';
 import type { LeaseView } from '@deepbuild/leases';
 import { PathLeases, realSync } from './path-leases.js';
 import { calledIn } from './rows.js';
@@ -30,7 +30,6 @@ import type { Draft, HookMeta, Hunk } from './wire.js';
 // A repeat is a turn's last calls failing alike (#2019), told to that session alone.
 type Kind = 'interface' | 'dependency' | 'behavior' | 'test' | 'configuration' | 'repeat';
 type Obj = Record<string, unknown>;
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 const handle = (id: string): string => `session:${letters(id)}`;
 const short = (id: string): string => id.slice(0, 8);
 

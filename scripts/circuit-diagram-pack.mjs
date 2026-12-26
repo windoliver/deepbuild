@@ -1,89 +1,18 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { centresOf, GEN_EXPORTS, generated, graphColumns, json, memoryOf, openPack, provider, REPO, sha256 } from './pack-build.mjs';
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'circuit-2.1.0');
+const { OUT, assets, put, write } = openPack('circuit-2.1.0', ['objects', 'examples', 'twins'], { license: 'Apache-2.0' });
 const BASE = join(REPO, 'packs', 'circuit-2.0.0');
 const PACK = 'deepbuild/circuit@2.1.0';
 const KIND = 'circuit.diagram@1';
 const MEMORY = 16 * 1024 * 1024;
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
-for (const d of ['objects', 'examples', 'twins']) rmSync(join(OUT, d), { recursive: true, force: true });
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length, license: 'Apache-2.0' });
-  return sha;
-}
-const json = (v) => Buffer.from(`${JSON.stringify(v, null, 2)}\n`);
-
-function program() {
-  const dir = mkdtempSync(join(tmpdir(), 'ladder-pack-'));
-  try {
-    const out = join(dir, 'ladder.wasm');
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=cdylib', '--crate-name', 'ladder', '--edition', '2021',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0', '-C', 'strip=symbols',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint',
-      ...['params_at', 'assets_at', 'out_at'].flatMap((symbol) => ['-C', `link-arg=--export=${symbol}`]),
-      '-C', `link-arg=--initial-memory=${MEMORY}`, '-C', `link-arg=--max-memory=${MEMORY}`,
-      '-o', out, 'src/ladder.rs',
-    ], { cwd: OUT, encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`ladder doesn't build: ${run.stderr}`);
-    const bytes = readFileSync(out);
-    const module = new WebAssembly.Module(bytes);
-    if (WebAssembly.Module.imports(module).length) throw Error('ladder imports something: a provider imports nothing');
-    const exported = WebAssembly.Module.exports(module).map((e) => e.name);
-    for (const need of ['memory', 'gen', 'params_at', 'assets_at', 'out_at']) if (!exported.includes(need)) throw Error(`ladder exports no ${need}`);
-    return bytes;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function columns(graph, sets) {
-  const byte = (s) => Buffer.from(s);
-  const nodes = [...graph.nodes].sort((p, q) => Buffer.compare(byte(p.id), byte(q.id)));
-  const edges = [...graph.edges].sort((p, q) => Buffer.compare(byte(p.id), byte(q.id)));
-  const row = new Map(nodes.map((n, i) => [n.id, i]));
-  const set = new Map(sets.flatMap((list, k) => list.map((id) => [id, k])));
-  const g = Buffer.alloc(40 + 40 * nodes.length + 16 * edges.length);
-  g.writeUInt32LE(nodes.length, 0);
-  g.writeUInt32LE(edges.length, 4);
-  [24, 48, 12].forEach((v, i) => g.writeDoubleLE(v, 8 + 8 * i));
-  nodes.forEach((n, i) => {
-    g.writeDoubleLE(n.w, 40 + 40 * i);
-    g.writeDoubleLE(n.h, 48 + 40 * i);
-    g.writeInt32LE(set.get(n.id) ?? -1, 76 + 40 * i);
-  });
-  edges.forEach((e, k) => {
-    const at = 40 + 40 * nodes.length + 16 * k;
-    g.writeUInt32LE(row.get(e.a), at);
-    g.writeUInt32LE(row.get(e.b), at + 4);
-    g.writeFloatLE(1, at + 8);
-    g.writeUInt32LE(1, at + 12);
-  });
-  return { nodes, bytes: g };
-}
 
 function laid(bytes, graph, sets) {
-  const e = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
-  const view = new DataView(e.memory.buffer);
-  const { nodes, bytes: g } = columns(graph, sets);
-  view.setUint32(e.assets_at.value, g.length, true);
-  new Uint8Array(e.memory.buffer).set(g, e.assets_at.value + 4);
-  e.gen(0n);
-  const out = e.out_at.value;
-  const n = view.getUint32(out, true);
-  return Object.fromEntries(Array.from({ length: n }, (_, i) => [nodes[Number(view.getBigInt64(out + 4 + 8 * i, true))].id, [view.getFloat64(out + 4 + 8 * (n + i), true), view.getFloat64(out + 4 + 8 * (2 * n + i), true)]]));
+  const { nodes, bytes: g } = graphColumns(graph);
+  const set = new Map(sets.flatMap((list, k) => list.map((id) => [id, k])));
+  nodes.forEach((n, i) => g.writeInt32LE(set.get(n.id) ?? -1, 76 + 40 * i));
+  return centresOf(nodes, generated(bytes, () => {}, [g]));
 }
 
 const k = 0.5523;
@@ -274,7 +203,7 @@ const recipe = {
 };
 recipe.let = { switched: Object.fromEntries(SWITCHED.map((s) => [s, 1])), changeovers: { changeover: 1 }, loads: { load: 1 }, boxed: literal('box'), ...recipe.let };
 
-const bytes = program();
+const bytes = provider('ladder', 'ladder', [...GEN_EXPORTS, ...memoryOf(MEMORY)], [], 'src/ladder.rs', OUT);
 const LAMP = {
   nodes: [{ id: 'mains', w: 36, h: 64 }, { id: 'sw', w: 64, h: 28 }, { id: 'lamp', w: 36, h: 64 }],
   edges: [{ id: 'wire:live', a: 'mains', b: 'sw' }, { id: 'wire:lamp_in', a: 'sw', b: 'lamp' }, { id: 'wire:neutral', a: 'lamp', b: 'mains' }],
@@ -321,7 +250,7 @@ const rules = [
   rule('values', 'unvalued == 0', `Ask values for one of ${Object.keys(QUANTITIES).join(', ')}.`),
 ];
 
-writeFileSync(join(OUT, 'diagram@1.json'), json(recipe));
+write('diagram@1.json', json(recipe));
 const providers = {
   ladder: {
     program: put('objects/ladder.wasm', bytes),
@@ -330,7 +259,7 @@ const providers = {
     budget: { fuel: 10000000000 },
   },
 };
-writeFileSync(join(OUT, 'pack.json'), json({
+write('pack.json', json({
   name: 'circuit', version: '2.1.0', license: 'Apache-2.0',
   description: `circuit@2's diagram (#3607): the kind ${KIND}, which draws a logic item's own circuit as a graph@1 of one symbol a part, a junction a node three or more terminals share and a wire a pair of terminals one node joins, each state drawn from the solve; the graph.layout@1 entry ladder, a gen@1 provider that stands each source in the first column, lays parts in series on the rails and stacks each rung in its own column in the order the circuit declares them; and the kind rules circuit.draws and circuit.values with a planted twin each. Its symbol table is in diagram@1.json. Written by scripts/circuit-diagram-pack.mjs from src/ladder.rs.`,
   requires: { core: '>=0.0.0', modules: { graph: '>=0.0.0', logic: '>=0.0.0', sandbox: '>=0.0.0' } },

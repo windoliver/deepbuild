@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Value};
+
+use crate::geom::column_major;
 
 mod contents;
 
@@ -138,18 +141,10 @@ fn refusal_of(fault: &str) -> Refusal {
 }
 
 pub fn import_ids(doc: &Value) -> Result<Vec<String>, Fault> {
-    let nodes = doc
-        .get("nodes")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
+    let nodes = super::list(doc, "nodes");
     let mut parent: Vec<Option<usize>> = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        for c in n
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for c in elements_in(n.get("children")) {
             let c = c
                 .as_u64()
                 .map(|c| c as usize)
@@ -234,10 +229,7 @@ pub(super) fn splat_what(m: usize, p: usize) -> String {
 }
 
 pub(super) fn variants(doc: &Value) -> Vec<String> {
-    doc.pointer("/extensions/KHR_materials_variants/variants")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(doc.pointer("/extensions/KHR_materials_variants/variants"))
         .enumerate()
         .map(|(i, v)| {
             v.get("name")
@@ -260,11 +252,8 @@ const MATERIAL_NUMBERS: [&str; 7] = [
 fn maps_pointer(doc: &Value, pointer: &str, kept: &[(usize, String, &str)]) -> bool {
     let parts: Vec<&str> = pointer.split('/').skip(1).collect();
     let held = |list: &str, i: &str| {
-        i.parse::<usize>().ok().is_some_and(|i| {
-            doc.get(list)
-                .and_then(Value::as_array)
-                .is_some_and(|l| i < l.len())
-        })
+        i.parse::<usize>()
+            .is_ok_and(|i| i < super::list(doc, list).len())
     };
     match parts.as_slice() {
         ["nodes", n, "translation" | "rotation" | "scale" | "weights"] => held("nodes", n),
@@ -303,16 +292,12 @@ fn maps_pointer(doc: &Value, pointer: &str, kept: &[(usize, String, &str)]) -> b
 }
 
 pub(super) fn animations(doc: &Value, kept: &[(usize, String, &str)]) -> Vec<Animation> {
-    doc.get("animations")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(doc.get("animations"))
         .enumerate()
         .map(|(a, anim)| {
-            let channels = anim.get("channels").and_then(Value::as_array);
+            let channels = super::list(anim, "channels");
             let dropped = channels
-                .into_iter()
-                .flatten()
+                .iter()
                 .filter_map(|c| {
                     c.pointer("/target/extensions/KHR_animation_pointer/pointer")
                         .and_then(Value::as_str)
@@ -329,7 +314,7 @@ pub(super) fn animations(doc: &Value, kept: &[(usize, String, &str)]) -> Vec<Ani
                     .get("name")
                     .and_then(Value::as_str)
                     .map_or_else(|| a.to_string(), str::to_string),
-                channels: channels.map_or(0, Vec::len),
+                channels: channels.len(),
                 dropped,
             }
         })
@@ -346,13 +331,6 @@ fn width(kind: Option<&str>) -> Option<usize> {
         "MAT4" => 16,
         _ => return None,
     })
-}
-
-fn column_major(m: &[[f64; 4]; 3]) -> Value {
-    json!([
-        m[0][0], m[1][0], m[2][0], 0.0, m[0][1], m[1][1], m[2][1], 0.0, m[0][2], m[1][2], m[2][2],
-        0.0, m[0][3], m[1][3], m[2][3], 1.0
-    ])
 }
 
 pub fn probe(
@@ -390,16 +368,8 @@ fn curve_tangents(doc: &Value, rows: &[Rows]) -> usize {
             .and_then(|i| rows.get(i as usize))
             .map_or(0, Rows::len)
     };
-    doc.get("animations")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .flat_map(|a| {
-            a.get("samplers")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
+    elements_in(doc.get("animations"))
+        .flat_map(|a| elements_in(a.get("samplers")))
         .filter(|s| s.get("interpolation").and_then(Value::as_str) == Some("CUBICSPLINE"))
         .map(|s| (count(s.get("input")), count(s.get("output"))))
         .filter(|(keys, values)| *values == 3 * *keys)
@@ -429,11 +399,7 @@ fn probed(
             format!("the file requires {e}, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it"),
         ));
     }
-    let list = |k: &str| {
-        doc.get(k)
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice)
-    };
+    let list = |k: &str| super::list(&doc, k);
     let ids = import_ids(&doc).map_err(|f| refusal_of(&f))?;
     let mut ext = Vec::new();
     for (i, b) in list("buffers").iter().enumerate() {
@@ -503,19 +469,10 @@ fn probed(
     for (m, mesh) in list("meshes").iter().enumerate() {
         let (mut held, mut mesh_vertices) = (0, 0);
         let (mut uv_sets, mut vertex_colors) = (0usize, 0usize);
-        for (p, prim) in mesh
-            .get("primitives")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (p, prim) in elements_in(mesh.get("primitives")).enumerate() {
             counts.primitives += 1;
             let here = format!("/meshes/{m}/primitives/{p}");
-            let at = |k: &str| {
-                prim.pointer(&format!("/attributes/{k}"))
-                    .and_then(Value::as_u64)
-            };
+            let at = |k: &str| super::attribute(prim, k);
             let positions = rows_of(at("POSITION"), &format!("primitive {m}/{p}'s POSITION"))
                 .map_err(|r| {
                     if r.path.is_empty() {
@@ -533,20 +490,11 @@ fn probed(
             };
             uv_sets = uv_sets.max(sets("TEXCOORD_"));
             vertex_colors = vertex_colors.max(sets("COLOR_"));
-            for (name, a) in prim
-                .get("attributes")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .chain(
-                    prim.get("targets")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_object)
-                        .flatten(),
-                )
-            {
+            for (name, a) in entries_in(prim.get("attributes")).chain(
+                elements_in(prim.get("targets"))
+                    .filter_map(Value::as_object)
+                    .flatten(),
+            ) {
                 let r = rows_of(a.as_u64(), &format!("primitive {m}/{p}'s {name}"))?;
                 if r.len() != n {
                     let a = a.as_u64().unwrap_or(0);
@@ -585,11 +533,7 @@ fn probed(
             }
             counts.uv_sets = counts.uv_sets.max(texcoords(prim).len());
             counts.tangents |= at("TANGENT").is_some();
-            let weights: Vec<&Rows> = prim
-                .get("attributes")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            let weights: Vec<&Rows> = entries_in(prim.get("attributes"))
                 .filter(|(name, _)| name.starts_with("WEIGHTS_"))
                 .filter_map(|(_, a)| rows.get(a.as_u64()? as usize))
                 .collect();
@@ -645,12 +589,7 @@ fn probed(
         _ => {
             let children: BTreeSet<u64> = list("nodes")
                 .iter()
-                .flat_map(|n| {
-                    n.get("children")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                })
+                .flat_map(|n| elements_in(n.get("children")))
                 .filter_map(Value::as_u64)
                 .collect();
             json!((0..list("nodes").len() as u64)
@@ -773,11 +712,7 @@ fn report(
     counts: Counts,
 ) -> Value {
     let count = |k: &str| doc.get(k).and_then(Value::as_array).map_or(0, Vec::len);
-    let nodes: Vec<Value> = doc
-        .get("nodes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let nodes: Vec<Value> = elements_in(doc.get("nodes"))
         .enumerate()
         .map(|(i, n)| {
             let w = world(doc, i).map_or(Value::Null, |w| column_major(&w));
@@ -819,11 +754,7 @@ fn report(
         .iter()
         .map(|a| json!({"name": a.name, "channels": a.channels, "dropped": a.dropped}))
         .collect();
-    let joints: usize = doc
-        .get("skins")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let joints: usize = elements_in(doc.get("skins"))
         .filter_map(|s| s.get("joints").and_then(Value::as_array))
         .map(Vec::len)
         .sum();
@@ -942,11 +873,7 @@ pub fn held(
 ) -> Result<Vec<Held>, Fault> {
     let (doc, bin) = split(bytes)?;
     let ids = import_ids(&doc)?;
-    let list = |k: &str| {
-        doc.get(k)
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice)
-    };
+    let list = |k: &str| super::list(&doc, k);
     let ext: Vec<Option<Vec<u8>>> = list("buffers")
         .iter()
         .map(|b| match b.get("uri").and_then(Value::as_str) {
@@ -957,8 +884,7 @@ pub fn held(
         .collect();
     let mut clips = vec![String::new(); ids.len()];
     for (a, anim) in list("animations").iter().enumerate() {
-        let channels = anim.get("channels").and_then(Value::as_array);
-        for c in channels.into_iter().flatten() {
+        for c in elements_in(anim.get("channels")) {
             let pointer = c.pointer("/target/extensions/KHR_animation_pointer/pointer");
             let target = match (c.pointer("/target/node").and_then(Value::as_u64), pointer) {
                 (Some(n), _) => Some((n as usize, c.pointer("/target/path").cloned())),
@@ -994,8 +920,7 @@ pub fn held(
     let nodes = list("nodes");
     let mut parent = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        let children = n.get("children").and_then(Value::as_array);
-        for c in children.into_iter().flatten() {
+        for c in elements_in(n.get("children")) {
             if let Some(slot) = c.as_u64().and_then(|c| parent.get_mut(c as usize)) {
                 *slot = Some(p);
             }
@@ -1018,10 +943,8 @@ pub fn held(
 
 fn own_attribute_rows(doc: &Value) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
-    let meshes = doc.get("meshes").and_then(Value::as_array);
-    for (m, mesh) in meshes.into_iter().flatten().enumerate() {
-        let prims = mesh.get("primitives").and_then(Value::as_array);
-        for prim in prims.into_iter().flatten() {
+    for (m, mesh) in elements_in(doc.get("meshes")).enumerate() {
+        for prim in elements_in(mesh.get("primitives")) {
             for (name, lanes, _) in super::own_attributes(doc, prim) {
                 let ty = ["f32", "vec2", "vec3", "vec4"][lanes - 1];
                 let row = json!({"mesh": m, "name": name, "type": ty});

@@ -550,9 +550,7 @@ fn solid_record(
     adjust: u32,
 ) -> SolidRecord {
     let m = &s.model;
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let det = det(m);
     let mut flags = if s.cast_shadow && !colored::colors(s) {
         0
     } else {
@@ -2309,7 +2307,7 @@ impl Renderer {
             depth_ms,
             ids: ids_view.clone(),
             depth: depth_view.clone(),
-            resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
+            resolve: (self.resolve.clone(), resolve_bind, false),
             accumulates,
             color_resolve,
             at,
@@ -3025,11 +3023,7 @@ impl Renderer {
     pub(crate) fn placed(&mut self, scene: &Scene) -> Option<Scene> {
         let dented = deep_canvas_scene3d::dent::drawn(scene);
         let scene = dented.as_ref().unwrap_or(scene);
-        let moved = if self.planted.absolute_positions {
-            None
-        } else {
-            origin::moved(scene)
-        };
+        let moved = origin::moved(scene).filter(|_| !self.planted.absolute_positions);
         self.origin = moved.as_ref().map_or([0.0; 3], |_| origin::of(scene));
         let casting = self.casting_held(moved.as_ref().unwrap_or(scene));
         casting.or(moved).or(dented)
@@ -3110,70 +3104,40 @@ impl Renderer {
         let inset = (INSET_VIEW_PASS, PassSet::VIEWS);
         self.spent(device, inset, !scene.views.is_empty(), from);
         self.prepare_captures(device, scene, look);
-        // #166: view3d's `reflection` target, made while a frame asks for it.
         let internal = self.internal();
-        self.reflection = match self.reflection.take() {
-            Some(r) if scene.read_reflection && r.2 == internal => Some(r),
-            _ if scene.read_reflection => {
-                let texture = texture2d(
-                    &device.device,
-                    "scene3d reflection",
-                    internal,
-                    water::REFLECTION,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                );
-                let view = texture.counted_view(&Default::default());
-                Some((texture, view, internal))
-            }
-            _ => None,
-        };
-        // #268: view3d's `foam` target, made while a frame asks for it.
-        self.foam = match self.foam.take() {
-            Some(f) if scene.read_foam && f.2 == internal => Some(f),
-            _ if scene.read_foam => {
-                let texture = texture2d(
-                    &device.device,
-                    "scene3d foam",
-                    internal,
-                    water::FOAM,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                );
-                let view = texture.counted_view(&Default::default());
-                Some((texture, view, internal))
-            }
-            _ => None,
-        };
-        // #968: view3d's `normal` target, made while a frame asks for it.
-        self.normal = match self.normal.take() {
-            Some(n) if scene.read_normal && n.2 == internal => Some(n),
-            _ if scene.read_normal => {
-                let texture = texture2d(
-                    &device.device,
-                    "scene3d normal",
-                    internal,
-                    water::NORMAL,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                );
-                let view = texture.counted_view(&Default::default());
-                Some((texture, view, internal))
-            }
-            _ => None,
-        };
-        self.reflection_hit = match self.reflection_hit.take() {
-            Some(h) if scene.read_reflection_hit && h.2 == internal => Some(h),
-            _ if scene.read_reflection_hit => {
-                let texture = texture2d(
-                    &device.device,
-                    "scene3d reflection_hit",
-                    internal,
-                    water::HIT,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                );
-                let view = texture.counted_view(&Default::default());
-                Some((texture, view, internal))
-            }
-            _ => None,
-        };
+        for (held, wanted, label, format) in [
+            (
+                &mut self.reflection,
+                scene.read_reflection,
+                "scene3d reflection",
+                water::REFLECTION,
+            ),
+            (&mut self.foam, scene.read_foam, "scene3d foam", water::FOAM),
+            (
+                &mut self.normal,
+                scene.read_normal,
+                "scene3d normal",
+                water::NORMAL,
+            ),
+            (
+                &mut self.reflection_hit,
+                scene.read_reflection_hit,
+                "scene3d reflection_hit",
+                water::HIT,
+            ),
+        ] {
+            *held = match held.take() {
+                Some(t) if wanted && t.2 == internal => Some(t),
+                _ if wanted => {
+                    let usage =
+                        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+                    let texture = texture2d(&device.device, label, internal, format, usage);
+                    let view = texture.counted_view(&Default::default());
+                    Some((texture, view, internal))
+                }
+                _ => None,
+            };
+        }
         // The per-pixel lists' room for this frame (#424).
         let wants_per_pixel = scene
             .layers
@@ -4303,6 +4267,7 @@ impl Renderer {
             let camera = local::camera_in(&frame);
             self.shadow.key = self.key_map_key(scene, camera, sun.toward, &clip);
         }
+        self.choose_depth();
         let scoring = web_time::Instant::now();
         let policy = scene
             .light_cut
@@ -7203,7 +7168,6 @@ pub fn crop_px(crop: [f64; 4], size: [u32; 2]) -> [u32; 4] {
     ]
 }
 
-/// [`full_pass`] inside `scissor`, px of the target.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn full_pass_in(
     encoder: &mut wgpu::CommandEncoder,

@@ -126,24 +126,7 @@ fn local(node: &Value) -> Affine {
         read("rotation", &[0.0, 0.0, 0.0, 1.0]),
         read("scale", &[1.0; 3]),
     );
-    let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
-    let r = [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ];
+    let r = deep_canvas::camera::rotation([q[0], q[1], q[2], q[3]]);
     [0, 1, 2].map(|i| [r[i][0] * s[0], r[i][1] * s[1], r[i][2] * s[2], t[i]])
 }
 
@@ -209,12 +192,7 @@ fn walk(
         }
         out.push(part);
     }
-    for c in node
-        .get("children")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for c in deep_canvas::document::elements_in(node.get("children")) {
         walk(doc, bin, c.as_u64()? as usize, &world, depth + 1, out)?;
     }
     Some(())

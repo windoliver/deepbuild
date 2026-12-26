@@ -22,14 +22,6 @@ pub enum Lamp {
     },
 }
 
-impl Lamp {
-    pub fn intensity(&self) -> f64 {
-        match self {
-            Lamp::Distant { intensity, .. } | Lamp::Pointer { intensity, .. } => *intensity,
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lit {
     pub lamps: Vec<Lamp>,

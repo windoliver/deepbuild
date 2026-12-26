@@ -1,5 +1,5 @@
 {
-  "crates/deep-hook/src/main.rs": 1610,
+  "crates/deep-hook/src/main.rs": 1602,
   "crates/deep-hook/src/matcher.rs": 1610,
-  "crates/deep-hook/src/shell.rs": 2447
+  "crates/deep-hook/src/shell.rs": 2434
 }

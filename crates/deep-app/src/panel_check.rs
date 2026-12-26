@@ -8,7 +8,7 @@ use std::{
     io::{BufRead as _, Write as _},
     path::PathBuf,
     rc::Rc,
-    sync::{mpsc, Arc},
+    sync::mpsc,
     time::Instant,
 };
 
@@ -222,11 +222,7 @@ impl Check {
         if !inside(area, [0., 0., f64::from(w), f64::from(h)]) {
             return Err("--panel-area isn't inside --window".into());
         }
-        let mut cx = HeadlessAppContext::with_platform(
-            deep_shell::ui::platform::current_platform(true).text_system(),
-            Arc::new(()),
-            deep_shell::ui::platform::current_headless_renderer,
-        );
+        let mut cx = deep_shell::ui::headless_context();
         cx.update(crate::init);
         if let Some(record) = flag(args, "--record") {
             let text = std::fs::read_to_string(&record)
@@ -315,59 +311,54 @@ impl Check {
 
     /// Lays out a tree in the window, and answers each node's box.
     pub(crate) fn lay_out(&mut self, tree: Node) -> Result<Vec<Option<Rect>>, String> {
-        let root = self.root.clone();
-        self.cx.update(|cx| {
-            root.update(cx, |root, _| {
-                root.tree = Some(tree);
-                root.stale = false;
-            })
+        self.change(|root, _| {
+            root.tree = Some(tree);
+            root.stale = false;
         });
         self.drawn_whole()
     }
 
-    fn drawn_whole(&mut self) -> Result<Vec<Option<Rect>>, String> {
+    fn change<R>(
+        &mut self,
+        change: impl FnOnce(&mut Window358, &mut Context<Window358>) -> R,
+    ) -> R {
         let root = self.root.clone();
-        self.cx.update(|cx| {
-            root.update(cx, |root, cx| {
-                root.panes = None;
-                cx.notify();
-            })
-        });
+        self.cx.update(|cx| root.update(cx, change))
+    }
+
+    fn draw(&mut self) -> Result<(), String> {
         self.cx
             .update_window(self.window, |_, window, cx| window.render_frame(cx))
-            .map_err(|error| error.to_string())?;
-        let bounds = self.bounds.borrow().clone();
-        let root = self.root.clone();
-        self.cx.update(|cx| {
-            root.update(cx, |root, cx| {
-                root.panes = root
-                    .tree
-                    .as_ref()
-                    .and_then(|tree| Panes::of(tree, &bounds, cx));
-                cx.notify();
-            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn drawn_whole(&mut self) -> Result<Vec<Option<Rect>>, String> {
+        self.change(|root, cx| {
+            root.panes = None;
+            cx.notify();
         });
-        self.cx
-            .update_window(self.window, |_, window, cx| {
-                window.render_frame(cx);
-            })
-            .map_err(|error| error.to_string())?;
+        self.draw()?;
+        let bounds = self.bounds.borrow().clone();
+        self.change(|root, cx| {
+            root.panes = root
+                .tree
+                .as_ref()
+                .and_then(|tree| Panes::of(tree, &bounds, cx));
+            cx.notify();
+        });
+        self.draw()?;
         Ok(bounds)
     }
 
     fn apply(&mut self, op: &Value, planted: Option<&str>) -> Option<String> {
-        let root = self.root.clone();
-        self.cx
-            .update(|cx| root.update(cx, |root, cx| root.apply(op, planted, cx)))
+        self.change(|root, cx| root.apply(op, planted, cx))
     }
 
     fn apply_drawn(&mut self, op: &Value, planted: Option<&str>) -> Result<Option<String>, String> {
         if let Some(refused) = self.apply(op, planted) {
             return Ok(Some(refused));
         }
-        self.cx
-            .update_window(self.window, |_, window, cx| window.render_frame(cx))
-            .map_err(|error| error.to_string())?;
+        self.draw()?;
         Ok(None)
     }
 
@@ -397,20 +388,15 @@ impl Check {
     /// An update that failed: the last good tree stays up, marked stale. The planted hosts are the wrong programs, in
     /// the `panel-check` build only: one blanks the panel, one keeps the tree but drops the mark.
     fn failed(&mut self, planted: Option<&str>) -> Result<(), String> {
-        let root = self.root.clone();
-        self.cx.update(|cx| {
-            root.update(cx, |root, cx| {
-                match planted {
-                    Some("blanks_on_error") => root.tree = None,
-                    Some("drops_stale_mark") => {}
-                    _ => root.stale = true,
-                }
-                cx.notify();
-            })
+        self.change(|root, cx| {
+            match planted {
+                Some("blanks_on_error") => root.tree = None,
+                Some("drops_stale_mark") => {}
+                _ => root.stale = true,
+            }
+            cx.notify();
         });
-        self.cx
-            .update_window(self.window, |_, window, cx| window.render_frame(cx))
-            .map_err(|error| error.to_string())
+        self.draw()
     }
 
     /// What the window shows for the panel now, drawn afresh: its tree with the bounds it was laid out in, or null for

@@ -1,13 +1,7 @@
+use crate::page::find;
 use crate::{through, times, Mark, Sheet, P2};
 
 const MM_PER_POINT: f64 = 25.4 / 72.0;
-
-fn find(bytes: &[u8], word: &[u8], from: usize) -> Option<usize> {
-    bytes[from..]
-        .windows(word.len())
-        .position(|w| w == word)
-        .map(|k| k + from)
-}
 
 fn page_size(dictionary: &str) -> Option<P2> {
     let from = dictionary.find("/MediaBox [")? + "/MediaBox [".len();

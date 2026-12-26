@@ -1,8 +1,7 @@
 use serde_json::{json, Map, Value};
 
-use super::{column_of, dashed, role, Column, Scale, LABEL_SIZE};
-use crate::path;
-use crate::scene::{object_or_empty, Fill, Geometry, Mark, Palette, Refused, TextSpec};
+use super::{column_of, dash_of, dashed, role, Column, Scale, LABEL_SIZE};
+use crate::scene::{object_or_empty, Fill, Mark, Palette, Refused, TextSpec};
 
 const SWATCH: f64 = 16.0;
 const GAP: f64 = 6.0;
@@ -72,12 +71,7 @@ pub fn ordinal(
         let stroke = set.get("paint").and_then(|pt| pt.get("stroke"));
         if set.get("mark").and_then(Value::as_str) == Some("path") {
             let ends = [[x, mid], [x + SWATCH, mid]];
-            let dash = stroke
-                .and_then(|s| s.get("dash"))
-                .and_then(Value::as_array)
-                .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-                .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
-            let d = match dash {
+            let d = match dash_of(stroke.and_then(|s| s.get("dash"))) {
                 Some(dash) => dashed(
                     &ends,
                     &dash,
@@ -89,17 +83,8 @@ pub fn ordinal(
                 .and_then(|s| s.get("width"))
                 .and_then(Value::as_f64)
                 .unwrap_or(1.0);
-            marks.push(Mark::Path {
-                item: format!("{id}#swatch{k}"),
-                geometry: Geometry {
-                    verbs: path::parse(&d).unwrap_or_default(),
-                    stroke: Some(width),
-                    fill: false,
-                },
-                d,
-                offset: [0.0, 0.0],
-                color,
-            });
+            let item = format!("{id}#swatch{k}");
+            marks.push(crate::ticks::stroked(item, d, width, color));
         } else {
             marks.push(Mark::Rect {
                 item: format!("{id}#swatch{k}"),

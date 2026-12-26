@@ -1,5 +1,4 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -41,48 +40,14 @@ fn scene(with_field: bool) -> Value {
 
 #[test]
 fn a_vector_field_on_3d_axes_draws_its_arrows() {
-    let root = std::env::temp_dir().join(format!("deep-show-field-axes3d-{}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("the store");
+    let store = common::Store::new("field-axes3d");
     let show = |doc: &str, with_field: bool| {
         json!({"call": "deep_show", "session": "sess-alpha", "doc": doc,
         "document": scene(with_field), "size": SIZE, "include": ["issues", "pixels"]})
     };
-    let scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}, "side": {"rect": [0, 0, 800, 600]}},
-        "docs": {FIELD: {"panel": "main"}, BARE: {"panel": "side"}},
-        "calls": [show(FIELD, true), show(BARE, false)],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    let replies = &answer["replies"];
-    let ink = |i: usize| {
-        assert_eq!(
-            replies[i]["outcome"], "presented",
-            "reply {i} is presented: {}",
-            replies[i]
-        );
-        let sha = replies[i]["snapshots"][0]["sha256"]
-            .as_str()
-            .unwrap_or_else(|| panic!("reply {i} draws a frame: {}", replies[i]));
-        let png = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the snapshot");
-        image::load_from_memory(&png)
-            .expect("a PNG")
-            .to_rgb8()
-            .pixels()
-            .filter(|p| p.0.iter().all(|c| *c < 80))
-            .count()
-    };
-    let (field, bare) = (ink(0), ink(1));
-    let _ = std::fs::remove_dir_all(&root);
+    let calls = json!([show(FIELD, true), show(BARE, false)]);
+    let answer = common::run(&common::scenario(&store.0, &[FIELD, BARE], calls));
+    let [field, bare] = [0, 1].map(|i| common::ink(&store.0, &answer, i));
     assert!(
         field >= bare + 100,
         "the field's 49 arrows add their ink to the axes: {field} ink pixels with them, {bare} without"

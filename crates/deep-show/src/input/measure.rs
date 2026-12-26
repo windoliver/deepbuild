@@ -168,17 +168,9 @@ impl Hub<'_> {
         let mut appended = Vec::new();
         let plants = self.scenario.module_planted.as_deref() == Some(measure::WRITES_ENTRY);
         if let Some(p) = placed.filter(|_| plants) {
-            let entry = Entry {
-                t: self.now,
-                seq: 0,
-                control: "measure".into(),
-                value: json!({"item": p.item, "point": p.point}),
-                samples: None,
-                writer: Writer::You,
-                serial: Some(serial as u32),
-                player: None,
-                device: None,
-            };
+            let value = json!({"item": p.item, "point": p.point});
+            let serial = Some(serial as u32);
+            let entry = Entry::new(self.now, "measure", value, Writer::You, serial);
             appended.push(entry.to_json());
             self.tracks.entry(id).or_default().append(entry);
         }
@@ -202,9 +194,7 @@ impl Hub<'_> {
             Some(s) => s.scope.input(doc, now, serial, event),
             None => Done::default(),
         };
-        if let (Some(seen), Some(s)) = (self.seen(panel), self.scopes.get_mut(panel)) {
-            s.seen.push((now, seen));
-        }
+        self.camera_seen(panel, now);
         done
     }
 
@@ -223,7 +213,10 @@ impl Hub<'_> {
             return Ok(None);
         };
         let px = self.frame_px(panel, &scene, pos);
-        let Some(drawn) = self.gpu3().and_then(|g| g.draw_ids(&scene, &look)) else {
+        let drawn = self.gpu3().and_then(|g| g.draw_ids(&scene, &look));
+        self.work_unfailed()
+            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
+        let Some(drawn) = drawn else {
             return Ok(None);
         };
         let ids = pointer::Ids {

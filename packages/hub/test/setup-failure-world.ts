@@ -8,7 +8,7 @@ import type { Checkouts } from '@deepbuild/gate';
 import type { GateRunner } from '../src/gate-runner.ts';
 import type { StopJudging } from '../src/stop-judging.ts';
 
-export async function world(held: string[] = []) {
+export async function world(held: string[] = [], forge?: string) {
   const saved = { ...process.env };
   const dir = mkdtempSync(join(tmpdir(), 'setup-failure-'));
   process.env.HOME = dir;
@@ -23,7 +23,7 @@ export async function world(held: string[] = []) {
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'fixture');
   const commit = git('rev-parse', 'HEAD');
   const { createCore } = await import(new URL('../dist/hub-runtime.js', import.meta.url).href) as typeof import('../src/hub-runtime.ts');
-  const core = createCore({ root: join(dir, 'hub'), held, clock: { start: Date.now(), real: Date.now() } }, () => undefined);
+  const core = createCore({ root: join(dir, 'hub'), held, clock: { start: Date.now(), real: Date.now() }, ...(forge && { forge }) }, () => undefined);
   await core.started();
   const ports = core as unknown as { record: RecordStore; judging: StopJudging; gate: GateRunner; checkouts: Checkouts };
   const connection = { writer: 'core', actor: 'you', scope: 'you', session: 'setup2074', agent: 'claude-code' };

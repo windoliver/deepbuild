@@ -13,7 +13,11 @@ use std::ops::Range;
 use deep_canvas::ops;
 use deep_canvas_marks::paint;
 use deep_canvas_marks::path::Verb;
-use deep_canvas_marks::scene::{Align, Drawn, Fill, Frame, Line, Mark, Rgb, Scope, TextSpec};
+use deep_canvas_marks::scene::{
+    bounds_of, Align, Drawn, Fill, Frame, Line, Mark, Rgb, Scope, TextSpec,
+};
+
+use crate::printed::moved;
 
 /// One element of a slide, in draw order.
 #[derive(Clone, Debug, PartialEq)]
@@ -300,7 +304,7 @@ fn native(d: &Drawn, item: &str, boxes: &dyn Fn(&str) -> Option<[f64; 4]>) -> Re
             color,
             ..
         } => {
-            let verbs: Vec<Verb> = geometry.verbs.iter().map(|v| moved(v, *offset)).collect();
+            let verbs = moved(&geometry.verbs, *offset);
             let fill = geometry.fill.then_some(Paint::Solid(*color, alpha));
             let stroke = geometry.stroke.map(|width| Stroke {
                 width,
@@ -467,48 +471,6 @@ fn plain(l: &Line, alpha: f64) -> Result<Stroke, String> {
         }),
         _ => Err("stroke".into()),
     }
-}
-
-fn moved(v: &Verb, d: [f64; 2]) -> Verb {
-    let m = |p: &[f64; 2]| [p[0] + d[0], p[1] + d[1]];
-    match v {
-        Verb::Move(p) => Verb::Move(m(p)),
-        Verb::Line(p) => Verb::Line(m(p)),
-        Verb::Quad(a, p) => Verb::Quad(m(a), m(p)),
-        Verb::Cubic(a, b, p) => Verb::Cubic(m(a), m(b), m(p)),
-        Verb::Close => Verb::Close,
-    }
-}
-
-/// The box holding every point of `verbs`, control points included.
-pub fn bounds_of(verbs: &[Verb]) -> [f64; 4] {
-    let mut lo = [f64::MAX; 2];
-    let mut hi = [f64::MIN; 2];
-    let mut add = |p: &[f64; 2]| {
-        for i in 0..2 {
-            lo[i] = lo[i].min(p[i]);
-            hi[i] = hi[i].max(p[i]);
-        }
-    };
-    for v in verbs {
-        match v {
-            Verb::Move(p) | Verb::Line(p) => add(p),
-            Verb::Quad(a, p) => {
-                add(a);
-                add(p);
-            }
-            Verb::Cubic(a, b, p) => {
-                add(a);
-                add(b);
-                add(p);
-            }
-            Verb::Close => {}
-        }
-    }
-    if lo[0] > hi[0] {
-        return [0.0; 4];
-    }
-    [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]]
 }
 
 /// A text's paragraphs: its graphemes grouped into runs of one style (its spans' family, weight,

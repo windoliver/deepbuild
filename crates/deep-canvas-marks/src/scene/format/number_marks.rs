@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use serde_json::{json, Value};
 
 use super::Marks;
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 
 pub const TABLE: &str = include_str!("../../../cldr-1129998233/number-marks.tsv");
 
@@ -156,11 +156,7 @@ pub fn view_readings(doc: &Value, asked: &str) -> Option<Vec<Issue>> {
         .get("bound_values")
         .and_then(Value::as_object)
         .is_some_and(|b| !b.is_empty());
-    let items = doc.get("items").and_then(Value::as_object);
-    let counted = items
-        .into_iter()
-        .flatten()
-        .any(|(_, i)| crate::scene::counter_of(i).is_some());
+    let counted = entries_in(doc.get("items")).any(|(_, i)| crate::scene::counter_of(i).is_some());
     (bound || counted).then(|| readings("", "locale", asked))
 }
 

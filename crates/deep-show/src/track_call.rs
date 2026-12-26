@@ -66,22 +66,19 @@ pub(crate) fn entry_of(v: &Value) -> Option<Entry> {
             Some(p) => Some(Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?])),
         }
     };
-    let samples = match v.get("samples") {
-        None => None,
-        Some(s) => Some(
-            s.as_array()?
-                .iter()
-                .map(|s| {
-                    Some(Sample {
-                        t: s.get("t")?.as_i64()?,
-                        value: s.get("value")?.clone(),
-                        at: pair(s.get("at"))?,
-                        px: pair(s.get("px"))?,
-                    })
+    let samples = crate::optional(v.get("samples"), |s| {
+        s.as_array()?
+            .iter()
+            .map(|s| {
+                Some(Sample {
+                    t: s.get("t")?.as_i64()?,
+                    value: s.get("value")?.clone(),
+                    at: pair(s.get("at"))?,
+                    px: pair(s.get("px"))?,
                 })
-                .collect::<Option<Vec<_>>>()?,
-        ),
-    };
+            })
+            .collect::<Option<Vec<_>>>()
+    })?;
     Some(Entry {
         t: v.get("t")?.as_i64()?,
         seq: 0,
@@ -96,22 +93,17 @@ pub(crate) fn entry_of(v: &Value) -> Option<Entry> {
             "plugin" => Writer::Plugin,
             _ => return None,
         },
-        serial: match v.get("serial") {
-            None => None,
-            Some(s) => Some(u32::try_from(s.as_u64()?).ok()?),
-        },
+        serial: crate::optional(v.get("serial"), |s| u32::try_from(s.as_u64()?).ok())?,
         // #297: a match's record names each entry's player, 1 to 8.
-        player: match v.get("player") {
-            None => None,
-            Some(p) => Some(u8::try_from(p.as_u64().filter(|p| (1..=8).contains(p))?).ok()?),
-        },
-        device: match v.get("bytes") {
-            None => None,
-            Some(b) => Some(Box::new(deep_canvas_input::track::Device {
+        player: crate::optional(v.get("player"), |p| {
+            u8::try_from(p.as_u64().filter(|p| (1..=8).contains(p))?).ok()
+        })?,
+        device: crate::optional(v.get("bytes"), |b| {
+            Some(Box::new(deep_canvas_input::track::Device {
                 plugin: v.get("plugin").and_then(Value::as_str).map(str::to_string),
                 bytes: deep_canvas_input::device::unhex(b.as_str()?)?,
-            })),
-        },
+            }))
+        })?,
     })
 }
 
@@ -121,17 +113,7 @@ mod tests {
 
     #[test]
     fn an_entry_reads_back_as_the_track_wrote_it() {
-        let e = Entry {
-            t: 705_600_000,
-            seq: 0,
-            control: "c1".into(),
-            value: json!(1),
-            samples: None,
-            writer: Writer::You,
-            serial: Some(4),
-            player: None,
-            device: None,
-        };
+        let e = Entry::new(705_600_000, "c1", json!(1), Writer::You, Some(4));
         assert_eq!(entry_of(&e.to_json()), Some(e));
         assert_eq!(
             entry_of(&json!({"t": 1, "control": "c1", "value": 1, "writer": "nobody"})),

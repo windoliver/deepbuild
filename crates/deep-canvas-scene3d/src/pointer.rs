@@ -8,10 +8,11 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::{cross, dot, sub, unit};
 use deep_canvas::heights::Heights;
-use deep_canvas::ops::{cos, sin, sqrt};
+use deep_canvas::ops::{cos, sin};
 
-use crate::scene::{Camera, Scene, Shape, Solid};
+use crate::scene::{apply, Camera, Scene, Shape, Solid};
 
 type V3 = [f64; 3];
 
@@ -357,15 +358,7 @@ pub(crate) fn drawn_mesh(s: &Solid) -> (Vec<V3>, Vec<[f64; 2]>, Vec<u32>) {
     let tau = std::f64::consts::TAU;
     match s.shape {
         Shape::Box => {
-            let faces: [(V3, V3, V3); 6] = [
-                ([1., 0., 0.], [0., 1., 0.], [0., 0., 1.]),
-                ([-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]),
-                ([0., 1., 0.], [0., 0., 1.], [1., 0., 0.]),
-                ([0., -1., 0.], [1., 0., 0.], [0., 0., 1.]),
-                ([0., 0., 1.], [1., 0., 0.], [0., 1., 0.]),
-                ([0., 0., -1.], [0., 1., 0.], [1., 0., 0.]),
-            ];
-            for (n, a, b) in faces {
+            for (n, a, b) in crate::geom::BOX_FACES {
                 let base = p.len() as u32;
                 for (sa, sb) in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
                     p.push(std::array::from_fn(|k| n[k] * 0.5 + a[k] * sa + b[k] * sb));
@@ -458,35 +451,11 @@ fn meet(r: &Ray, t: [V3; 3]) -> Option<(f64, f64, f64)> {
     (k > 0.0).then_some((k, u, v))
 }
 
-fn apply(m: &[[f64; 4]; 3], q: V3) -> V3 {
-    std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3])
-}
 fn along(r: &Ray, k: f64) -> V3 {
     std::array::from_fn(|i| r.origin[i] + r.dir[i] * k)
 }
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
 fn len2(a: V3) -> f64 {
     dot(a, a)
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn unit(a: V3) -> V3 {
-    let l = sqrt(dot(a, a));
-    if l > 0.0 {
-        a.map(|x| x / l)
-    } else {
-        a
-    }
 }
 
 #[cfg(test)]

@@ -45,6 +45,10 @@ pub(super) struct Glide {
     reset: Option<Reset>,
 }
 
+pub fn goes(control: &Value) -> bool {
+    control["class"] == "viewer" && control["verb"] == "camera.goto"
+}
+
 pub fn resets(control: &Value) -> bool {
     control["class"] == "viewer" && control["verb"] == "camera.reset"
 }
@@ -147,7 +151,10 @@ impl Scope {
         let edge = self.spec.user.pan_edge.filter(|edge| edge.rate > 0.0)?;
         let free = !self.glide.away && !self.glide.held;
         let at = self.glide.rest.filter(|_| free)?;
-        let rect = self.rect();
+        let rect = match self.rig.flat {
+            true => self.rect(),
+            false => self.drawn(),
+        };
         let (dx, dy) = (
             side(at[0] - rect[0], rect[2], edge.margin),
             side(at[1] - rect[1], rect[3], edge.margin),
@@ -156,7 +163,10 @@ impl Scope {
     }
 
     pub fn page_point(&self, at: [f64; 2]) -> Option<[f64; 2]> {
-        self.rig.flat.then(|| self.content(at, &self.offsets))
+        self.rig.flat.then(|| match self.flat_page {
+            true => self.content(at, &self.offsets),
+            false => self.over_scene(at),
+        })
     }
 
     pub fn gliding(&self) -> bool {
@@ -181,7 +191,7 @@ impl Scope {
         let shown = self.offsets.pan;
         if let Some((dx, dy, rate)) = self.edge() {
             self.glide.eased = None;
-            let rect = self.rect();
+            let rect = self.drawn();
             let view = Projector::new(&self.pose(), [rect[2], rect[3]], [rect[2], rect[3]]);
             let step = rate * view.pose().view_width * seconds.max(0.0);
             self.offsets.pan = add(shown, view.screen_step(dx * step, dy * step));

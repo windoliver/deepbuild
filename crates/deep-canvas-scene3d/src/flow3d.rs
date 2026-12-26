@@ -14,6 +14,7 @@ use serde_json::{json, Map, Value};
 
 use crate::curve::Sampled;
 use crate::geom::{add, cross, length, scale, sub, unit, Mesh, V3};
+use crate::params::given;
 use crate::spec::{p, Spec as KindSpec};
 
 pub const KIND: &str = "mesh.ribbon@1";
@@ -38,22 +39,16 @@ pub(crate) struct Params {
 impl Params {
     pub(crate) fn read(params: &Value) -> Result<Params, &'static str> {
         let text = |k: &str| params.get(k).and_then(Value::as_str);
-        let finite = |k: &str| {
-            params
-                .get(k)
-                .and_then(Value::as_f64)
-                .filter(|x| x.is_finite())
-        };
+        let finite = |k: &str| crate::scene::num(params.get(k));
         let round = match text("profile").unwrap_or("flat") {
             "flat" => false,
             "round" => true,
             _ => return Err("profile"),
         };
-        let dash = match params.get("dash") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(s)) if s == "none" => None,
+        let dash = match given(params.get("dash")) {
+            None => None,
             Some(d) => {
-                let of = |k: &str| d.get(k).and_then(Value::as_f64).filter(|x| x.is_finite());
+                let of = |k: &str| crate::scene::num(d.get(k));
                 let length = of("length").filter(|l| *l > 0.0).ok_or("dash/length")?;
                 Some((length, of("speed").ok_or("dash/speed")?))
             }
@@ -305,11 +300,8 @@ fn ribbon_of<'a>(doc: &'a Value, id: &str) -> Option<(&'a String, &'a Value)> {
 }
 
 fn ribbon_parents(doc: &Value) -> BTreeSet<String> {
-    let items = doc.get("items").and_then(Value::as_object);
-    items
-        .into_iter()
-        .flat_map(|items| items.values())
-        .filter_map(parent_of_ribbon)
+    deep_canvas::document::entries_in(doc.get("items"))
+        .filter_map(|(_, item)| parent_of_ribbon(item))
         .map(str::to_string)
         .collect()
 }

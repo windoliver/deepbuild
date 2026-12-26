@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { glbOf } from './glb.mjs';
 
 const JOBS = fileURLToPath(new URL('../packages/jobs/', import.meta.url));
 const LIMIT_MS = 10_000;
@@ -73,14 +74,7 @@ function boxGlb() {
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pos.length }, { buffer: 0, byteOffset: pos.length, byteLength: idx.length }],
     buffers: [{ byteLength: pos.length + idx.length }],
   };
-  const text = Buffer.from(JSON.stringify(json).padEnd(Math.ceil(JSON.stringify(json).length / 4) * 4, ' '));
-  const bin = Buffer.concat([pos, idx]);
-  const head = Buffer.alloc(12);
-  head.writeUInt32LE(0x46546c67, 0);
-  head.writeUInt32LE(2, 4);
-  head.writeUInt32LE(12 + 8 + text.length + 8 + bin.length, 8);
-  const chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]); };
-  return { glb: Buffer.concat([head, chunk(0x4e4f534a, text), chunk(0x004e4942, bin)]), triangles: indices.length / 3 };
+  return { glb: glbOf(json, Buffer.concat([pos, idx])), triangles: indices.length / 3 };
 }
 
 const document = {

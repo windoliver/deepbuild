@@ -1,17 +1,13 @@
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { p95 } from './canvas-judge.mjs';
+import { runRelease } from './draw-finish.mjs';
 
 const PASS = 'effects.particles';
 
 function answered(root, line) {
-  const target = process.env.CARGO_TARGET_DIR || join(root, 'target');
-  const bin = join(target, 'release', process.platform === 'win32' ? 'deep-gpu.exe' : 'deep-gpu');
-  const out = spawnSync(bin, ['run'], { input: `${JSON.stringify(line)}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
-  if (out.status !== 0) throw Error(`deep-gpu run exited ${out.status}: ${out.stderr.slice(-2000)}`);
-  const answer = JSON.parse(out.stdout.trim().split('\n').at(-1));
+  const answer = runRelease(root, line);
   if (answer.ok !== true || answer.replies?.some((reply) => reply.code)) throw Error(`deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
   return answer.replies;
 }

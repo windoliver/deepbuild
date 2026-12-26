@@ -6,46 +6,42 @@
 use std::io::{self, BufRead, Write};
 
 use deep_canvas_record::zoom::{self, Check, Part, Planted, Row};
-use deep_canvas_record::{item, level, Hold, Options};
+use deep_canvas_record::{item, level, Hold, Item, Options};
 use serde_json::{json, Value};
 
 fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
 
+fn options_of(input: &Value, evidence: bool) -> Option<Options> {
+    Some(Options {
+        show: match input.get("show") {
+            None => 9,
+            Some(s) => u8::try_from(s.as_u64()?).ok()?,
+        },
+        fits: usize::try_from(input.get("fits")?.as_u64()?).ok()?,
+        evidence,
+    })
+}
+
+fn items_of(value: &Value) -> Option<Vec<Item>> {
+    value.get("items")?.as_array()?.iter().map(item).collect()
+}
+
 fn level_line(input: &Value) -> Option<Value> {
     input.get("level")?.as_str()?;
-    let show = match input.get("show") {
-        None => 9,
-        Some(s) => u8::try_from(s.as_u64()?).ok()?,
-    };
-    let fits = usize::try_from(input.get("fits")?.as_u64()?).ok()?;
-    let items = input
-        .get("items")?
-        .as_array()?
-        .iter()
-        .map(item)
-        .collect::<Option<Vec<_>>>()?;
     let evidence = match input.get("evidence") {
         None => false,
         Some(e) => e.as_bool()?,
     };
+    let options = options_of(input, evidence)?;
+    let items = items_of(input)?;
     // The level as it was last held, while it stays open; absent when it opens.
     let hold = match input.get("held") {
         None => None,
         Some(h) => Some(Hold {
-            shown: h
-                .get("shown")?
-                .as_array()?
-                .iter()
-                .map(|id| id.as_str().map(str::to_string))
-                .collect::<Option<Vec<_>>>()?,
-            items: h
-                .get("items")?
-                .as_array()?
-                .iter()
-                .map(item)
-                .collect::<Option<Vec<_>>>()?,
+            shown: strings(h.get("shown"))?,
+            items: items_of(h)?,
         }),
     };
     let mut ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
@@ -53,15 +49,7 @@ fn level_line(input: &Value) -> Option<Value> {
     if ids.windows(2).any(|w| w[0] == w[1]) {
         return Some(json!({"ok": false, "code": "salience.duplicate_id"}));
     }
-    let out = level(
-        &items,
-        &Options {
-            show,
-            fits,
-            evidence,
-        },
-        hold.as_ref(),
-    );
+    let out = level(&items, &options, hold.as_ref());
     let shown: Vec<Value> = out
         .shown
         .iter()
@@ -85,11 +73,6 @@ fn strings(value: Option<&Value>) -> Option<Vec<String>> {
 fn zoom_line(input: &Value) -> Option<Value> {
     let project = input.get("project")?;
     let open = input.get("open")?.as_str()?;
-    let show = match input.get("show") {
-        None => 9,
-        Some(s) => u8::try_from(s.as_u64()?).ok()?,
-    };
-    let fits = usize::try_from(input.get("fits")?.as_u64()?).ok()?;
     let planted = match input.get("planted") {
         None => None,
         Some(p) => Some(match p.as_str()? {
@@ -135,11 +118,7 @@ fn zoom_line(input: &Value) -> Option<Value> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    let options = Options {
-        show,
-        fits,
-        evidence: false,
-    };
+    let options = options_of(input, false)?;
     let out = match zoom::zoom(&parts, &rows, &checks, open, &options, planted) {
         Ok(z) => z,
         Err(e) => {

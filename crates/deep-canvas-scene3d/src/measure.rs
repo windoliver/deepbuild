@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 use crate::cut::Cutaway;
 use crate::hit::{along, cross, dot, meet, ray, sub};
-use crate::scene::Scene;
+use crate::scene::{apply, Scene};
 
 type V3 = [f64; 3];
 
@@ -35,17 +35,11 @@ pub fn place(scene: &Scene, at: [f64; 2], target: &str, snap: f64) -> Option<Poi
     for s in scene.drawn_solids().filter(|s| s.id == target) {
         let cut = scene.cutaway.as_ref().filter(|_| s.cut);
         let m = &s.model;
-        let world = |q: V3| -> V3 {
-            std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3])
-        };
         // A model that mirrors turns its triangles' winding over.
-        let mirrored = dot(
-            [m[0][0], m[1][0], m[2][0]],
-            cross([m[0][1], m[1][1], m[2][1]], [m[0][2], m[1][2], m[2][2]]),
-        ) < 0.0;
+        let mirrored = crate::geom::mirrors(m);
         let (positions, _, indices) = crate::pointer::drawn_mesh(s);
         for i in indices.as_chunks::<3>().0 {
-            let corner = |k: usize| positions.get(i[k] as usize).map(|p| world(*p));
+            let corner = |k: usize| positions.get(i[k] as usize).map(|p| apply(m, *p));
             let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else {
                 continue;
             };
@@ -301,13 +295,8 @@ pub fn anchors(scene: &Scene, doc: &Value) -> Vec<(String, V3)> {
         {
             continue;
         }
-        let m = &s.model;
-        let named = mesh.anchors.iter().map(|(name, frame)| {
-            let q = frame[0];
-            let at =
-                std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3]);
-            (format!("{}#{name}", s.id), at)
-        });
+        let named = (mesh.anchors.iter())
+            .map(|(name, frame)| (format!("{}#{name}", s.id), apply(&s.model, frame[0])));
         let order = item.get("order").and_then(Value::as_str).unwrap_or("");
         parts.push((order, s.id.as_str(), named.collect()));
     }

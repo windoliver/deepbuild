@@ -16,13 +16,13 @@
 use std::path::{Path, PathBuf};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_logic::play::{piece_of, play_bound, Bound, Plants};
 use deep_logic::world::World;
 use image::{GrayImage, ImageFormat, Luma};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
-use super::{fail, Fail, Plant};
+use super::{fail, sha256, Fail, Plant};
 
 mod seen;
 
@@ -34,11 +34,11 @@ const ROW: usize = (SIZE.0 / CELL) as usize;
 const RECORDING_FPS: u16 = 2;
 
 /// The call's piece, and its programs by hash: inline `assets`, the piece's own, or the evidence store.
-struct Stored {
+pub(super) struct Stored {
     piece: Value,
     inline: Value,
     own: Value,
-    evidence: Option<PathBuf>,
+    pub(super) evidence: Option<PathBuf>,
 }
 
 impl Stored {
@@ -49,7 +49,11 @@ impl Stored {
                 .ok_or_else(|| fail("refused", "the document has no logic item to play"))?,
             _ => return Err(fail("bad_input", "play takes a document or a piece")),
         };
-        Ok(Stored {
+        Ok(Stored::new(call, piece))
+    }
+
+    pub(super) fn new(call: &Value, piece: Value) -> Stored {
+        Stored {
             inline: call.get("assets").cloned().unwrap_or(json!({})),
             own: piece.get("assets").cloned().unwrap_or(json!({})),
             evidence: call
@@ -57,9 +61,10 @@ impl Stored {
                 .and_then(Value::as_str)
                 .map(PathBuf::from),
             piece,
-        })
+        }
     }
-    fn get(&self, sha: &str) -> Option<Vec<u8>> {
+
+    pub(super) fn get(&self, sha: &str) -> Option<Vec<u8>> {
         if let Some(b) = self
             .inline
             .get(sha)
@@ -237,11 +242,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         )
         .map_err(refusal);
     }
-    let asked: Vec<i64> = call
-        .get("frames")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let asked: Vec<i64> = elements_in(call.get("frames"))
         .filter_map(Value::as_i64)
         .collect();
     let dir = out.join("frames");
@@ -261,7 +262,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         if !keep {
             return None;
         }
-        let sha = format!("{:x}", Sha256::digest(&png));
+        let sha = sha256(&png);
         if let Err(e) = std::fs::create_dir_all(&dir)
             .and_then(|_| std::fs::write(dir.join(format!("{sha}.png")), &png))
         {
@@ -351,10 +352,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
 }
 
 fn recording(reply: &Value, dir: &Path) -> Result<String, Fail> {
-    let kept: Vec<PathBuf> = reply["frames"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let kept: Vec<PathBuf> = elements_in(reply.get("frames"))
         .filter_map(|f| Some(dir.join(format!("{}.png", f.get("sha256")?.as_str()?))))
         .collect();
     if kept.is_empty() {
@@ -365,7 +363,7 @@ fn recording(reply: &Value, dir: &Path) -> Result<String, Fail> {
     }
     let apng =
         super::animated_png::animated_png(&kept, RECORDING_FPS).map_err(|e| fail("blocked", e))?;
-    let sha = format!("{:x}", Sha256::digest(&apng));
+    let sha = sha256(&apng);
     std::fs::write(dir.join(format!("{sha}.png")), &apng)
         .map_err(|e| fail("blocked", format!("{}: {e}", dir.display())))?;
     Ok(sha)
@@ -438,11 +436,7 @@ impl SideView {
             let n = |k: &str| b.get(k).and_then(Value::as_f64);
             Some([n("x0")?, n("y0")?, n("x1")?, n("y1")?])
         };
-        let regions = side
-            .get("regions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let regions = entries_in(side.get("regions"))
             .filter_map(|(_, b)| boxed(b))
             .collect();
         let half = |k: &str| Some(side.pointer(k)?.as_f64()? / 2.0);

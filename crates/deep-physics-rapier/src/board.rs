@@ -1,18 +1,11 @@
-use deep_canvas_physics::occurrence::{code, Payload, Raw};
+use deep_canvas_physics::occurrence::{Payload, Raw};
 use rapier3d::math::Pose;
 use rapier3d::prelude::*;
 
-use crate::{v3, Rapier, Twin};
+use crate::{occurrences, v3, Rapier, Twin};
 
 fn row(kind: &str, me: &str, body: &str, payload: Payload) -> Raw {
-    Raw {
-        kind: code(kind).expect("a physics kind"),
-        a: me.into(),
-        a_use: None,
-        b: Some(body.into()),
-        b_use: None,
-        payload,
-    }
+    occurrences::row(kind, me, Some(body.into()), payload)
 }
 
 fn refused(kind: &str, me: &str, body: &str, why: &'static str) -> Raw {

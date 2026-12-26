@@ -26,6 +26,7 @@ import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
 import { counted, rebuilding, replayingOf } from './replay.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, PLUGIN_ID, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
+import { ran, type Ran } from './run-program.js';
 import { lingers, serviceFile } from './service.js';
 import { relationItems } from './setup.js';
 import { describe, entryPrograms, unrunnable } from './hook-programs.js';
@@ -45,17 +46,7 @@ type Obj = Record<string, unknown>;
 const OURS = /deep-hook|packages\/cli\/dist\/main\.js/;
 
 /** Runs a program with a 10 s cap; its exit code and output, or null when it couldn't start. */
-function ran(program: string, args: string[], input?: string): Promise<{ code: number | null; out: string; err: string } | null> {
-  return new Promise((done) => {
-    const child = execFile(program, args, { timeout: 10_000, encoding: 'utf8', env: process.env }, (error, out, err) => {
-      if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') return done(null);
-      done({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, out: String(out), err: String(err) });
-    });
-    // A program that exits before reading its input (a stub, a quick `--version`) closes the pipe: no crash of doctor's.
-    child.stdin?.on('error', () => undefined);
-    child.stdin?.end(input ?? '');
-  });
-}
+const capped = (program: string, args: string[], input = ''): Promise<Ran | null> => ran(program, args, { timeout: 10_000 }, input);
 /** The first executable `name` on a PATH. */
 async function which(name: string, path: string): Promise<string | undefined> {
   for (const dir of path.split(delimiter)) {
@@ -405,7 +396,7 @@ async function claudeItems(claude: string | undefined, loginPath: string | undef
     return;
   }
   const [version, signedIn, token, jobs] = await Promise.all([
-    ran(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which(facts(agent).process.binary, loginPath),
+    capped(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which(facts(agent).process.binary, loginPath),
   ]);
   const v = /(\d+\.\d+\.\d+[\w.-]*)/.exec(version?.out ?? '')?.[1];
   if (!v) add('claude.binary', agent, 'binary_missing', 'fail', `${claude} --version printed no version`, 'Reinstall Claude Code.');
@@ -436,7 +427,7 @@ async function claudeItems(claude: string | undefined, loginPath: string | undef
     else add('claude.prompt', agent, 'not_checked', 'skip', 'no test prompt was sent: it spends plan usage', 'Run `deep doctor --prompt` to send Claude Code one test prompt.');
     return;
   }
-  const answer = await ran(claude, ['-p', '--output-format', 'json'], 'Reply with OK.\n');
+  const answer = await capped(claude, ['-p', '--output-format', 'json'], 'Reply with OK.\n');
   let result: Obj | undefined;
   try { result = JSON.parse(answer?.out ?? '') as Obj; } catch { result = undefined; }
   if (result?.subtype === 'success' && result.is_error === false) add('claude.prompt', agent, 'healthy', 'ok', `a test prompt came back: ${String(result.result).slice(0, 80)}`, 'Nothing to do.');
@@ -469,7 +460,7 @@ async function codexItems(codex: string | undefined, env: NodeJS.ProcessEnv, add
   const agent = 'codex';
   for (const i of hookItems(env, '').filter((h) => h.agent === agent)) add(i.item, agent, i.code, i.level, i.evidence, i.fix);
   if (!codex) return;
-  const [version, signedIn] = await Promise.all([ran(codex, ['--version']), probeSignIn(agent, codex)]);
+  const [version, signedIn] = await Promise.all([capped(codex, ['--version']), probeSignIn(agent, codex)]);
   const v = /(\d+\.\d+\.\d+[\w.-]*)/.exec(version?.out ?? '')?.[1];
   if (!v) add('codex.binary', agent, 'binary_missing', 'fail', `${codex} --version printed no version`, 'Reinstall Codex.');
   else if (!coveredBy(agent, v)) add('codex.binary', agent, 'version_uncovered', 'fail', `${codex} is Codex ${v}, not a version its facts cover (${coverage(agent).join(', ')})`, 'Install a version the facts cover, or update DeepBuild.');

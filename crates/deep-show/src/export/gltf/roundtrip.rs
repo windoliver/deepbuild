@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_scene3d::gltf::decoded::{self, File};
 use deep_canvas_scene3d::light::{self, Material};
 use deep_canvas_scene3d::look::Look3;
@@ -12,11 +13,8 @@ use super::trs::{self, Rows};
 pub(super) const TOOL: &str = "deep-canvas-scene3d glTF import";
 
 fn issue(code: &str, ids: &[&str], what: String, extra: Value) -> Value {
-    let mut v = json!({"check": "asset.roundtrip", "code": code, "severity": "error", "ids": ids, "what": what});
-    if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
-        o.extend(e.clone());
-    }
-    v
+    let issue = json!({"check": "asset.roundtrip", "code": code, "severity": "error", "ids": ids, "what": what});
+    crate::with(issue, extra)
 }
 
 pub(super) fn worlds(doc: &Value) -> Vec<Rows> {
@@ -27,12 +25,7 @@ pub(super) fn worlds(doc: &Value) -> Vec<Rows> {
         .unwrap_or_default();
     let mut parent = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        for c in n
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for c in elements_in(n.get("children")) {
             if let Some(c) = c.as_u64().map(|c| c as usize).filter(|c| *c < nodes.len()) {
                 parent[c] = Some(p);
             }
@@ -377,34 +370,17 @@ pub(super) fn extras(file: &File, r: &Reading, found: &mut Found) {
 
 pub(super) fn unlisted(file: &File, r: &Reading, found: &mut Found) {
     let mut held: BTreeSet<String> = BTreeSet::new();
-    for n in file
-        .doc
-        .get("nodes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for n in elements_in(file.doc.get("nodes")) {
         if let Some(id) = n.pointer("/extras/id").and_then(Value::as_str) {
             held.insert(id.to_string());
         }
-        for of in n
-            .pointer("/extras/of")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for of in elements_in(n.pointer("/extras/of")) {
             if let Some(id) = of.as_str() {
                 held.insert(id.to_string());
             }
         }
     }
-    for m in file
-        .doc
-        .get("materials")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for m in elements_in(file.doc.get("materials")) {
         if let Some(name) = m.get("name").and_then(Value::as_str) {
             held.insert(name.to_string());
         }
@@ -415,13 +391,7 @@ pub(super) fn unlisted(file: &File, r: &Reading, found: &mut Found) {
         .iter()
         .filter_map(|w| w.get("item").and_then(Value::as_str))
         .collect();
-    for (id, item) in r
-        .doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(r.doc.get("items")) {
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("item");
         let hidden = item.get("visible").and_then(Value::as_bool) == Some(false);
         if hidden || kind == "group@1" || held.contains(id) || listed.contains(id.as_str()) {
@@ -461,12 +431,7 @@ pub(super) fn clips(file: &File, r: &Reading, found: &mut Found) {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let names: Vec<String> = file
-        .doc
-        .get("nodes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let names: Vec<String> = elements_in(file.doc.get("nodes"))
         .map(|n| {
             n.get("name")
                 .and_then(Value::as_str)
@@ -503,12 +468,7 @@ pub(super) fn clips(file: &File, r: &Reading, found: &mut Found) {
                 .unwrap_or_default()
         };
         let mut by_node: BTreeMap<usize, BTreeMap<String, Track>> = BTreeMap::new();
-        for ch in anim
-            .get("channels")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for ch in elements_in(anim.get("channels")) {
             let node = ch
                 .pointer("/target/node")
                 .and_then(Value::as_u64)

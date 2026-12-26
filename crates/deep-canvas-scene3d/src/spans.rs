@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use crate::deviation::Bvh;
-use crate::geom::{add, cross, dot, length, scale, sub, V3};
+use crate::geom::{add, box_of, cross, dot, length, scale, sub, V3};
 use crate::scene::{apply, Camera, EdgesOf, Hidden, Layer3, Line, Scene, Shape, Solid};
 
 /// One stretch of a picked edge: the edge's rank in its line's set, where the stretch starts and
@@ -146,14 +146,7 @@ impl<'a> Occluders<'a> {
         } else {
             [a, b, add(a, scale(back, reach)), add(b, scale(back, reach))]
         };
-        let lo: V3 =
-            std::array::from_fn(|k| corners.iter().map(|c| c[k]).fold(f64::INFINITY, f64::min));
-        let hi: V3 = std::array::from_fn(|k| {
-            corners
-                .iter()
-                .map(|c| c[k])
-                .fold(f64::NEG_INFINITY, f64::max)
-        });
+        let [lo, hi] = box_of(corners);
         let reaches = |min: V3, max: V3| {
             let (mut centre, mut radius) = (0.0, 0.0);
             for k in 0..3 {

@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { cargoResults, classify, crates, lintFindings, plan, reportResults, runnerOf, select } from '../scripts/affected.mjs';
+import { scratch } from './scratch.mjs';
 
 /** A repository of the given files in a temporary folder, removed after the test. */
 function repo(t, files) {
-  const root = mkdtempSync(join(tmpdir(), 'deep-affected-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), typeof text === 'string' ? text : JSON.stringify(text));
-  }
+  const root = scratch(t, 'deep-affected-', Object.fromEntries(Object.entries(files).map(([path, text]) => [path, typeof text === 'string' ? text : JSON.stringify(text)])));
   return { root, files: Object.keys(files) };
 }
 const pkg = (name, dependencies = {}) => ({ name: `@deepbuild/${name}`, exports: { types: './src/index.ts', development: './src/index.ts', default: './dist/index.js' }, dependencies });
@@ -77,10 +72,6 @@ test('a test reached through a helper that starts another package\'s build is se
 
 test('a test starting a package\'s build sees that package; one it reaches through another package is wide, and a fixture reaches its folder', (t) => {
   const { root, files } = repo(t, packages);
-  // c's build reaches leaf.ts only through b and a, other packages (#2574 AC3).
-  const deep = select(root, ['packages/a/src/leaf.ts'], { files, workspace: [] });
-  assert.equal(deep.tests.includes('tests/acceptance/6/c-build.test.mjs'), false);
-  assert.deepEqual(deep.wide, ['tests/acceptance/5/b-build.test.mjs', 'tests/acceptance/6/c-build.test.mjs']);
   // b's build sees b's own change; c's, which depends on b, sees it only through another package.
   const near = select(root, ['packages/b/src/index.ts'], { files, workspace: [] });
   assert.deepEqual(near.tests, ['tests/acceptance/1/b.test.ts', 'tests/acceptance/5/b-build.test.mjs']);

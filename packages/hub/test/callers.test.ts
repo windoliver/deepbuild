@@ -1,10 +1,9 @@
 // Who is calling (#993): a hook whose payload's own fields name another tool than deep-hook did is recorded under the
 // tool that isn't Claude Code, with one reading per session naming both.
 import { appendFileSync, mkdirSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { hookLine, recorded, reply, withHub } from './hub.js';
+import { hookLine, readings, recorded, reply, rows, withHub } from './hub.js';
 import { ulid } from '../src/wire.js';
 
 describe('a caller name the payload contradicts', () => {
@@ -31,19 +30,13 @@ describe('a caller name the payload contradicts', () => {
       await recorded(root, 'g1', 'session.reading', 1);
       await recorded(root, 'c1', 'session.reading', 1);
 
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        const agents = (session: string) => (db.prepare("SELECT DISTINCT agent AS a FROM events WHERE session_id = ? AND kind IN ('session.start', 'user.ask')").all(session) as { a: string }[]).map((r) => r.a);
-        const readings = (session: string) => (db.prepare("SELECT json_extract(data, '$.reading') AS r FROM events WHERE session_id = ? AND kind = 'session.reading'").all(session) as { r: string }[]).map((r) => r.r);
-        expect(agents('g1')).toEqual(['grok']);
-        expect(agents('c1')).toEqual(['grok']);
-        expect(agents('o1')).toEqual(['claude-code']);
-        expect(readings('g1')).toEqual([expect.stringMatching(/named this hook's caller claude-code, but its payload's own fields say grok.*recorded under grok/)]);
-        expect(readings('c1')).toEqual([expect.stringMatching(/named this hook's caller grok, but its payload's own fields say claude-code.*recorded under grok/)]);
-        expect(readings('o1')).toEqual([]);
-      } finally {
-        db.close();
-      }
+      const agents = (session: string) => rows<{ a: string }>(root, "SELECT DISTINCT agent AS a FROM events WHERE session_id = ? AND kind IN ('session.start', 'user.ask')", session).map((r) => r.a);
+      expect(agents('g1')).toEqual(['grok']);
+      expect(agents('c1')).toEqual(['grok']);
+      expect(agents('o1')).toEqual(['claude-code']);
+      expect(readings(root, 'g1')).toEqual([expect.stringMatching(/named this hook's caller claude-code, but its payload's own fields say grok.*recorded under grok/)]);
+      expect(readings(root, 'c1')).toEqual([expect.stringMatching(/named this hook's caller grok, but its payload's own fields say claude-code.*recorded under grok/)]);
+      expect(readings(root, 'o1')).toEqual([]);
     });
   }, 60_000);
 });

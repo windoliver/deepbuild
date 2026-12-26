@@ -5,19 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { askSources, draftAskSettings, openAsks } from '../packages/asks/dist/index.js';
 import { openEvidenceStore } from '../packages/evidence/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
+import { openRecord, ulid } from '../packages/record/dist/index.js';
 import { transcriptReaders } from '../packages/adapters/dist/index.js';
 
 const T0 = 1_760_013_451_000;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let counter = 0n;
-/** A ULID at `ms`, with a counter for its random part: unique, ordered, and the same on every run. */
-function ulidAt(ms) {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
+const ulidAt = (ms) => ulid(ms, (counter++).toString(16));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const as = (writer, session) => ({ writer, actor: 'you', scope: 'you', session });
 const card = { writer: 'app', actor: 'you', scope: 'you' };

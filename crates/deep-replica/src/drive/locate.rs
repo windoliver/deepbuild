@@ -8,7 +8,7 @@ use deep_shell::ui::{point, px, snapshots::snapshots, ElementId, HitboxBehavior,
 use serde_json::{json, Value};
 
 use super::glyphs::{Drawn, Glyphs, Run};
-use crate::snapshot::{author_id, role_name};
+use crate::snapshot::{author_id, device_bounds, role_name};
 
 /// The roles of a form control, the things `{label}` names.
 pub const CONTROLS: &[&str] = &[
@@ -48,6 +48,20 @@ pub struct Target {
 }
 
 impl Target {
+    pub(super) fn shown(role: &str, name: Option<String>, bounds: [i64; 4]) -> Target {
+        Target {
+            role: role.into(),
+            name,
+            value: None,
+            bounds,
+            visible: true,
+            enabled: true,
+            checked: None,
+            text: None,
+            path: Vec::new(),
+        }
+    }
+
     pub fn summary(&self) -> Value {
         json!({"role": self.role, "name": self.name, "bounds": self.bounds})
     }
@@ -85,22 +99,15 @@ pub enum Miss {
 impl Frame {
     pub fn read(window: &Window, glyphs: &Glyphs) -> Frame {
         let scale = window.scale_factor();
-        let device = |v: deep_shell::ui::Pixels| (f32::from(v) * scale).round() as i64;
         let elements = snapshots(window)
             .into_iter()
             .filter_map(|e| {
                 let role = role_name(e.role()?);
-                let b = e.bounds();
                 Some(Target {
                     role,
                     name: e.label().map(str::to_owned),
                     value: e.value().map(str::to_owned),
-                    bounds: [
-                        device(b.origin.x),
-                        device(b.origin.y),
-                        device(b.size.width),
-                        device(b.size.height),
-                    ],
+                    bounds: device_bounds(e.bounds(), scale),
                     visible: e.visible(),
                     enabled: e.disabled() != Some(true),
                     checked: e.checked(),
@@ -111,10 +118,7 @@ impl Frame {
             .collect();
         let placed = deep_app::canvas::placed()
             .into_iter()
-            .map(|(id, b)| {
-                let bounds = [b.origin.x, b.origin.y, b.size.width, b.size.height].map(device);
-                (id, bounds)
-            })
+            .map(|(id, b)| (id, device_bounds(b, scale)))
             .collect();
         Frame {
             elements,
@@ -166,15 +170,8 @@ impl Frame {
                 .get(item)
                 .and_then(|c| c.get(offset))
                 .map(|b| Target {
-                    role: "caret".into(),
-                    name: Some(item.to_owned()),
                     value: Some(offset.to_string()),
-                    bounds: *b,
-                    visible: true,
-                    enabled: true,
-                    checked: None,
-                    text: None,
-                    path: Vec::new(),
+                    ..Target::shown("caret", Some(item.to_owned()), *b)
                 })
                 .into_iter()
                 .collect(),
@@ -184,16 +181,12 @@ impl Frame {
                 .filter(|(item, _)| {
                     item == id || id.split_once('#').is_some_and(|(base, _)| base == item)
                 })
-                .map(|(item, value)| Target {
-                    role: "canvas_item".into(),
-                    name: Some(item.clone()),
-                    value: Some(value.to_string()),
-                    bounds: self.placed.get(item).copied().unwrap_or_default(),
-                    visible: true,
-                    enabled: true,
-                    checked: None,
-                    text: None,
-                    path: Vec::new(),
+                .map(|(item, value)| {
+                    let bounds = self.placed.get(item).copied().unwrap_or_default();
+                    Target {
+                        value: Some(value.to_string()),
+                        ..Target::shown("canvas_item", Some(item.clone()), bounds)
+                    }
                 })
                 .collect(),
         };
@@ -262,18 +255,10 @@ impl Frame {
                 return element.clone();
             }
             if hit.behavior == HitboxBehavior::BlockMouse {
-                let device = |v: deep_shell::ui::Pixels| (f32::from(v) * self.scale).round() as i64;
-                let b = hit.bounds;
+                let name = path.last().map(ToString::to_string);
                 return Target {
-                    role: "element".into(),
-                    name: path.last().map(ToString::to_string),
-                    value: None,
-                    bounds: [b.origin.x, b.origin.y, b.size.width, b.size.height].map(device),
-                    visible: true,
-                    enabled: true,
-                    checked: None,
-                    text: None,
                     path: path.to_vec(),
+                    ..Target::shown("element", name, device_bounds(hit.bounds, self.scale))
                 };
             }
         }
@@ -325,15 +310,8 @@ impl Frame {
 /// A drawn string as a target.
 pub fn string(run: &Run) -> Target {
     Target {
-        role: "text_run".into(),
-        name: Some(run.text.clone()),
-        value: None,
-        bounds: run.bounds,
-        visible: true,
-        enabled: true,
-        checked: None,
         text: Some(run.text.clone()),
-        path: Vec::new(),
+        ..Target::shown("text_run", Some(run.text.clone()), run.bounds)
     }
 }
 

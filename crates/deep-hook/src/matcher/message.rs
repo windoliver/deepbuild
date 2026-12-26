@@ -1,8 +1,7 @@
 use std::fs;
-use std::path::{Path, PathBuf};
 
 use super::{first_two, past, plain, GH_VALUED, GIT_VALUED};
-use crate::shell::Run;
+use crate::shell::{self, Run};
 
 pub(super) fn carries_line(run: &Run, prefix: &str, line: Option<&str>) -> bool {
     let prefix = prefix.to_lowercase();
@@ -99,11 +98,7 @@ fn file_text(run: &Run, name: &str) -> Option<String> {
     if name == "-" {
         return run.stdin.clone();
     }
-    let path = match &run.cwd {
-        _ if Path::new(name).is_absolute() => PathBuf::from(name),
-        Some(cwd) => cwd.join(name),
-        None => return None,
-    };
+    let path = shell::within(&run.cwd, name)?;
     let meta = fs::metadata(&path).ok()?;
     (meta.is_file() && meta.len() <= 256 * 1024)
         .then(|| fs::read_to_string(&path).ok())

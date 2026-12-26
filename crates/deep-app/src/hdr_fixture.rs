@@ -22,12 +22,12 @@ use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{HdrFrame, Module3, Shared};
 use deep_shell::ui::*;
 use deep_shell::ui::{gpu_ledger, layer_colorspace};
-use objc2_app_kit::NSView;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
 
 use crate::chrome::{self, Typed};
+use crate::footprint::thread_cpu_ms;
 use crate::hdr_layer::{self, HdrLayer};
+use crate::shown::{native_view, once_visible};
 
 fn planted(name: &str) -> bool {
     std::env::var("DEEP_HDR_PLANT").is_ok_and(|p| p == name)
@@ -379,22 +379,6 @@ impl Render for Root {
     }
 }
 
-fn gpui_view(window: &Window) -> &NSView {
-    let handle = HasWindowHandle::window_handle(window).expect("the window's handle");
-    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-        panic!("an AppKit window");
-    };
-    // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
-    unsafe { handle.ns_view.cast::<NSView>().as_ref() }
-}
-
-fn thread_cpu_ms() -> f64 {
-    // SAFETY: a zeroed timespec for clock_gettime to fill.
-    let mut t: libc::timespec = unsafe { std::mem::zeroed() };
-    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
-    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
-}
-
 fn half(h: u16) -> f32 {
     let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
     let (exp, man) = (i32::from((h >> 10) & 0x1f), f32::from(h & 0x3ff));
@@ -484,7 +468,10 @@ pub fn run(path: &str, cx: &mut App) {
             _observer: Some(observer),
         });
         let run = run.clone();
-        visible(window, 0, move |window, cx| step(window, cx, run, 0));
+        // A request made before the window shows can stop GPUI's display link with nothing asked again, and then no
+        // frame would ever come.
+        window.refresh();
+        once_visible(window, move |window, cx| step(window, cx, run, 0));
         cx.new(|_| Root {
             page,
             paint: root_paint,
@@ -493,24 +480,6 @@ pub fn run(path: &str, cx: &mut App) {
     })
     .expect("open the window");
     cx.activate(true);
-}
-
-/// Runs `then` on the first frame after AppKit reports the window visible, asking for a frame
-/// until it does: a request made before the window shows can stop GPUI's display link with
-/// nothing asked again, and then no frame would ever come.
-fn visible(window: &mut Window, tries: u32, then: impl FnOnce(&mut Window, &mut App) + 'static) {
-    window.refresh();
-    window.on_next_frame(move |window, cx| {
-        let shown = gpui_view(window).window().is_some_and(|w| {
-            w.occlusionState()
-                .contains(objc2_app_kit::NSWindowOcclusionState::Visible)
-        });
-        if shown || tries > 240 {
-            then(window, cx);
-        } else {
-            visible(window, tries + 1, then);
-        }
-    });
 }
 
 /// Frame `k`: finishes frame k − 1's row, then asks for frame k and paints it.
@@ -534,7 +503,7 @@ fn step(window: &mut Window, cx: &mut App, run: Rc<RefCell<Option<Run>>>, k: u64
         return;
     }
     let started = thread_cpu_ms();
-    let view = objc2::Message::retain(gpui_view(window));
+    let view = objc2::Message::retain(native_view(window).expect("an AppKit window"));
     let view = &*view;
     // The view closes after frame `close_view_at`: the page alone from then on.
     if r.sc.close_at.is_some_and(|c| k > c) && r.open {
@@ -755,7 +724,8 @@ fn compose(
 fn report(r: &Run, window: &Window, scale: f32) {
     let layers: Vec<Value> = {
         let hdr = r.hdr.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        hdr_layer::layers(gpui_view(window), hdr.as_deref())
+        let view = native_view(window).expect("an AppKit window");
+        hdr_layer::layers(view, hdr.as_deref())
             .into_iter()
             .map(|l| json!({"owner": l.owner, "format": l.format, "colorspace": l.colorspace, "edr": l.edr, "opaque": l.opaque}))
             .collect()

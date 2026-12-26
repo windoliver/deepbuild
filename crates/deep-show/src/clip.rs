@@ -33,11 +33,7 @@ const GIF_MOST_BYTES: usize = 32 << 20;
 
 /// The planted clips' names (#1250's acceptance README: Planted programs).
 pub(crate) fn planted(name: &str) -> Option<Planted> {
-    Some(Planted::Clip(match name {
-        "clip_requantizes_median_cut" => write::Plant::MedianCut,
-        "clip_gif_every_frame" => write::Plant::EveryFrame,
-        _ => return None,
-    }))
+    write::Plant::named(name).map(Planted::Clip)
 }
 
 /// A player control (Input track: `save_clip {seconds = 10 (≤ 60), scale = 2}`, `save_still
@@ -118,7 +114,6 @@ pub(crate) struct Clips {
     live: BTreeMap<String, Live>,
     /// Each panel's cards, in the order its actions ran.
     cards: BTreeMap<String, Vec<Value>>,
-    pub(crate) reader: Option<Reader>,
 }
 
 /// The finest step among `doc`'s logic items, in flicks: a piece that plays live presents a
@@ -295,56 +290,54 @@ impl Hub<'_> {
         times: &[i64],
         ix: &Indexed,
     ) -> Result<Vec<Vec<u8>>, Value> {
+        self.index_walk(doc, times, |reader, device, marks, items, _| {
+            reader.indices(device, ix, marks, items)
+        })
+    }
+
+    pub(crate) fn index_walk<T>(
+        &mut self,
+        doc: &Value,
+        times: &[i64],
+        mut read: impl FnMut(
+            &mut Reader,
+            &deep_gpu::device::Device,
+            &[std::sync::Arc<deep_canvas_marks::scene::Drawn>],
+            &Map<String, Value>,
+            (&Scheduler<'_>, &DocSession),
+        ) -> Result<T, String>,
+    ) -> Result<Vec<T>, Value> {
         let gone =
             || json!({"code": "gpu_unavailable", "why": "no GPU to draw the index target on"});
-        let device = self.gpu3().map(|g| g.device().clone()).ok_or_else(gone)?;
+        self.gpu3().ok_or_else(gone)?;
         let items: Map<String, Value> = doc
             .get("items")
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        // Under the document's own look: the hub's is the last presented document's.
-        let own = self.look_of(doc);
-        let (look, def) = (self.look.clone(), self.look_def.clone());
-        if let Some(own) = own {
-            self.look = own;
-            self.look_def = self.look_def_of(doc);
-        }
-        let out = self.index_frames_in(doc, times, ix, &device, &items);
-        (self.look, self.look_def) = (look, def);
+        let was = self.with_look_of(doc);
+        let (mut sched, mut session) = self.loaded(doc);
+        let out = times
+            .iter()
+            .map(|&t| {
+                crate::played::load_at(&mut sched, &mut session, doc, t);
+                session.frame(&mut sched, t, &default_view(doc));
+                let painted = crate::frames::drawing_of(&sched, &session)
+                    .ok_or_else(|| json!({"code": "no_drawing", "t": t}))?;
+                let marks: Vec<_> = (painted.drawing.iter())
+                    .flat_map(|d| d.frame.layers.iter().flat_map(|l| l.marks.iter().cloned()))
+                    .collect();
+                let gpu = self.gpu3().ok_or_else(gone)?;
+                let device = gpu.device().clone();
+                let reader = (gpu.reader).get_or_insert_with(|| Reader::new(&device.device));
+                let drawn = read(reader, &device, &marks, &items, (&sched, &session));
+                self.work_unfailed()
+                    .map_err(|u| json!({"code": u.code, "path": u.path, "t": t}))?;
+                drawn.map_err(|why| json!({"code": "not_drawn", "t": t, "why": why}))
+            })
+            .collect();
+        self.look_back(was);
         out
-    }
-
-    fn index_frames_in(
-        &mut self,
-        doc: &Value,
-        times: &[i64],
-        ix: &Indexed,
-        device: &std::sync::Arc<deep_gpu::device::Device>,
-        items: &Map<String, Value>,
-    ) -> Result<Vec<Vec<u8>>, Value> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
-        let mut out = Vec::with_capacity(times.len());
-        for &t in times {
-            crate::played::load_at(&mut sched, &mut session, doc, t);
-            session.frame(&mut sched, t, &default_view(doc));
-            let painted = crate::frames::drawing_of(&sched, &session)
-                .ok_or_else(|| json!({"code": "no_drawing", "t": t}))?;
-            let marks: Vec<_> = (painted.drawing.iter())
-                .flat_map(|d| d.frame.layers.iter().flat_map(|l| l.marks.iter().cloned()))
-                .collect();
-            let reader = self
-                .clips
-                .reader
-                .get_or_insert_with(|| Reader::new(&device.device));
-            let indices = reader
-                .indices(device, ix, &marks, items)
-                .map_err(|why| json!({"code": "not_drawn", "t": t, "why": why}))?;
-            out.push(indices);
-        }
-        Ok(out)
     }
 
     /// `presented`'s frames from `from` on, each with its index target as the live play drew
@@ -435,9 +428,7 @@ impl Hub<'_> {
             .ok_or_else(|| json!({"code": "unknown_panel"}))?;
         let rev = (self.current(&doc).map(|r| r.doc.clone()))
             .ok_or_else(|| json!({"code": "not_presented"}))?;
-        let play = (rev.get("transport"))
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
+        let play = crate::time::rate_of(&rev);
         let indexed = self.indexed_of(&rev);
         // On an indexed look the frames are taken at the play's rate halved until it is at
         // most 50 a second; otherwise at the play's own.
@@ -586,13 +577,7 @@ impl Hub<'_> {
         let ix = self.indexed_of(doc).ok_or_else(|| {
             json!({"code": "gif_needs_indexed", "why": "a GIF is written only from an indexed look's index target, never quantized"})
         })?;
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| {
-                doc.get("transport")
-                    .and_then(deep_canvas::document::frame_rate_of)
-            })
-            .unwrap_or((60, 1));
+        let (p, q) = job.frame_rate.unwrap_or_else(|| crate::time::rate_of(doc));
         let frame = deep_canvas::time::frame_length(p, q)
             .map_err(|why| json!({"code": "bad_rate", "why": why}))?;
         let Span::Between(a, b) = &job.range else {
@@ -625,17 +610,12 @@ impl Hub<'_> {
             return Err(json!({"code": "gif_too_large", "bytes": bytes.len()}));
         }
         write_whole(Path::new(&job.out), &bytes)?;
-        use sha2::Digest as _;
         Ok(
             json!({"frames": frames.len(), "size": [size[0] * scale, size[1] * scale],
             "frame_rate": [p, q], "delays": delays.iter().map(|d| u32::from(*d)).sum::<u32>(),
-            "bytes": bytes.len(), "sha256": hex(&sha2::Sha256::digest(&bytes)),
+            "bytes": bytes.len(), "sha256": crate::evidence::sha256_hex(&bytes),
             "palette": palette.len(), "encoder": {"name": "gif", "writer": "deep-show"},
             "timing": {"wall": started.elapsed().as_secs_f64()}}),
         )
     }
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }

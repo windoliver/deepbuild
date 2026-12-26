@@ -12,6 +12,7 @@
 //! writes those two inputs of each blended group. The painter draws on any [`Canvas`] with
 //! [`Glyphs`], so Vello GPU draws a layer through the same code (`gpu`).
 
+use deep_canvas::document::entries_in;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -837,12 +838,7 @@ pub fn label_board(
 fn driven_weights(doc: &Map<String, Value>) -> Vec<String> {
     let mut out = Vec::new();
     for section in ["drivers", "channels"] {
-        for d in doc
-            .get(section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for d in entries_in(doc.get(section)) {
             let target = d.1.get("target").and_then(Value::as_str).unwrap_or("");
             if let Some(id) = target
                 .strip_prefix("items/")
@@ -1044,12 +1040,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         zoom,
         spans_apart: req.spans_apart,
         texts: Map::new(),
-        text_sets: req
-            .doc
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        text_sets: entries_in(req.doc.get("items"))
             .filter(|(_, i)| {
                 (i["kind"] == "marks@1" && i["params"]["mark"] == "text")
                     || data::classes::classed(i)

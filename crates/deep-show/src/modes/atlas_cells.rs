@@ -6,6 +6,7 @@ use serde_json::{json, Map, Value};
 
 use super::ModeArgs;
 use crate::hub::Hub;
+use crate::input::point;
 use crate::query::{fitted, reply_room, Revision};
 
 pub const MODE: &str = "atlas_cells";
@@ -103,18 +104,8 @@ impl Atlas {
     }
 }
 
-fn pair(value: Option<&Value>) -> Option<[f64; 2]> {
-    let pair = value?.as_array().filter(|pair| pair.len() == 2)?;
-    Some([pair[0].as_f64()?, pair[1].as_f64()?])
-}
-
 fn refused(code: &str, named: Value) -> Value {
-    let mut reply = json!({"outcome": "refused", "code": code, "mode": MODE,
-                           "snapshots": [], "drawn": []});
-    if let (Some(reply), Some(named)) = (reply.as_object_mut(), named.as_object()) {
-        reply.extend(named.clone());
-    }
-    reply
+    super::refused(MODE, code, named)
 }
 
 fn index_label(index: u32, [x, y]: [u32; 2], width: u32) -> (String, Value) {
@@ -138,10 +129,11 @@ impl Hub<'_> {
             .filter(|params| is_atlas(params))
             .ok_or_else(not_a_tile_set)?;
         let atlas = &params["atlas"];
-        let cell = pair(atlas.get("cell")).ok_or_else(not_a_tile_set)?;
+        let cell = atlas.get("cell").and_then(point);
+        let cell = cell.ok_or_else(not_a_tile_set)?;
         let ignores_gaps = self.scenario.module_planted.as_deref() == Some(IGNORE_GAPS);
         let gap = |name: &str| match atlas.get(name) {
-            Some(given) if !ignores_gaps => pair(Some(given)).ok_or_else(not_a_tile_set),
+            Some(given) if !ignores_gaps => point(given).ok_or_else(not_a_tile_set),
             _ => Ok([0.0; 2]),
         };
         let (margin, separation) = (gap("margin")?, gap("separation")?);
@@ -330,11 +322,7 @@ mod tests {
     }
 
     fn replies(evidence: &Path, document: Value, asks: Vec<Value>) -> Vec<Value> {
-        let full = crate::BuildSet::Full;
-        let sealed = crate::assemble(full, crate::modules(full))
-            .seal()
-            .expect("the shipped set seals");
-        let startup = crate::tests::startup_of(sealed);
+        let startup = crate::tests::startup_of(crate::tests::shipped());
         let mut calls = vec![json!({"call": "deep_show", "session": "s", "doc": DOC,
             "document": document, "include": ["issues", "pixels"]})];
         calls.extend(asks);

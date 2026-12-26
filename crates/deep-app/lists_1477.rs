@@ -916,11 +916,7 @@ struct Headless {
 
 impl Headless {
     fn new(rows: Arc<dyn Rows>) -> Self {
-        let mut cx = HeadlessAppContext::with_platform(
-            deep_shell::ui::platform::current_platform(true).text_system(),
-            Arc::new(()),
-            deep_shell::ui::platform::current_headless_renderer,
-        );
+        let mut cx = deep_shell::ui::headless_context();
         cx.update(|cx| {
             deep_app::init(cx);
         });

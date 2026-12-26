@@ -4,6 +4,7 @@ use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
 
 use crate::animation::{AGREE, CONTACTS, LOOP};
+use crate::fixtures::named;
 use crate::limits::KIND as LIMITS;
 
 const HIPS: [f32; 3] = [0.0, 0.9, 0.0];
@@ -112,12 +113,7 @@ pub(crate) fn walker(title: &str, sha: &str, travels: bool) -> Value {
         "target": [0, 0.5, 0], "fov": 40, "near": 0.05, "far": 200}});
     let walker = json!({"kind": "mesh.asset@1", "params": {"sha256": sha, "node": {"scene": 0}},
         "at": {"pos": [0, 0, 0]}});
-    let mut items = json!({"cam": cam, "walker": walker});
-    for (k, (id, item)) in items.as_object_mut().into_iter().flatten().enumerate() {
-        item["id"] = json!(id);
-        item["name"] = json!(id);
-        item["order"] = json!(format!("a{k}"));
-    }
+    let items = named(json!({"cam": cam, "walker": walker}));
     let license = json!({"id": "CC0-1.0", "terms": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
         "shareable": true, "credit": "Made by the loop module's kit"});
     let mut doc = json!({
@@ -242,5 +238,28 @@ mod tests {
         let report = crate::animation::contacts_report(&walker("foot", &sha, true), &input);
         assert!(report.blocked.is_empty(), "{:?}", report.blocked);
         assert_eq!(report.raised.len(), 1);
+    }
+
+    #[test]
+    fn a_contacts_check_reads_a_foot_at_every_frame_of_the_rate_the_document_plays_at() {
+        let bytes = rig([0.0, 0.0, 0.0, 1.0]);
+        let sha = deep_canvas::canon::sha256_hex(&bytes);
+        let mut input =
+            json!({"kind": CONTACTS, "item": "walker", "bones": ["foot"], "assets": {}});
+        input["assets"][&sha] = json!(deep_canvas::base64::encode(&bytes));
+        let frames = |transport: Value| {
+            let mut doc = walker("foot", &sha, true);
+            doc["transport"] = transport;
+            let report = crate::animation::contacts_report(&doc, &input);
+            report.results[0]["frames"].clone()
+        };
+        let read = [
+            json!({"span": "1s", "frame_rate": [24, 1]}),
+            json!({"span": "1s", "frame_rate": "24/1"}),
+            json!({"span": "1s", "frame_rate": 24}),
+            json!({"span": "1s"}),
+        ]
+        .map(frames);
+        assert_eq!(read, [json!(24), json!(24), json!(24), json!(60)]);
     }
 }

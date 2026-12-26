@@ -114,9 +114,9 @@ export class Confirmer {
     return { ...process.env, DEEP_CONFIRM_KEY: this.o.key };
   }
 
-  private helloRan(mode: 'enroll' | 'sign', input?: Uint8Array): ReturnType<typeof ran> {
+  private helloRan(mode: 'enroll' | 'sign', input: Uint8Array): ReturnType<typeof ran> {
     const [program, args] = this.o.hello ? [this.o.hello, [mode]] : ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', HELLO, mode]];
-    return ran(program, args, { env: this.helperEnv(), ...(input ? { input } : {}) });
+    return ran(program, args, { env: this.helperEnv(), input });
   }
 
   private async enrollHello(at: number): Promise<string | undefined> {

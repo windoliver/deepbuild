@@ -2,7 +2,7 @@ use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::json;
 
-use super::{board, boxed, ink_box, item, kind, manifest, plain};
+use super::{board, boxed, ink_box, item, kind, module, plain};
 
 thread_local! {
     static SNEAKED: std::cell::RefCell<Option<f64>> = const { std::cell::RefCell::new(None) };
@@ -43,8 +43,5 @@ fn register_sneak(r: &mut Registrar) {
 }
 
 pub fn sneak() -> Module {
-    Module {
-        manifest: manifest("test.kit.sneak", 1),
-        register: register_sneak,
-    }
+    module("test.kit.sneak", 1, register_sneak)
 }

@@ -362,32 +362,12 @@ pub type Affine = [[f64; 4]; 3];
 
 /// The inverse of an affine, or `None` when its linear part is singular.
 pub fn inverse(m: &Affine) -> Option<Affine> {
-    let a = |r: usize, c: usize| m[r][c];
-    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
-        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
-        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
+    let det = crate::geom::det(m);
     if det == 0.0 || !det.is_finite() {
         return None;
     }
-    let i = 1.0 / det;
-    let l = [
-        [
-            (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1)) * i,
-            (a(0, 2) * a(2, 1) - a(0, 1) * a(2, 2)) * i,
-            (a(0, 1) * a(1, 2) - a(0, 2) * a(1, 1)) * i,
-        ],
-        [
-            (a(1, 2) * a(2, 0) - a(1, 0) * a(2, 2)) * i,
-            (a(0, 0) * a(2, 2) - a(0, 2) * a(2, 0)) * i,
-            (a(0, 2) * a(1, 0) - a(0, 0) * a(1, 2)) * i,
-        ],
-        [
-            (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0)) * i,
-            (a(0, 1) * a(2, 0) - a(0, 0) * a(2, 1)) * i,
-            (a(0, 0) * a(1, 1) - a(0, 1) * a(1, 0)) * i,
-        ],
-    ];
-    let t = [a(0, 3), a(1, 3), a(2, 3)];
+    let l = crate::geom::linear_inverse(m, 1.0 / det);
+    let t = [m[0][3], m[1][3], m[2][3]];
     let mut out = [[0.0; 4]; 3];
     for r in 0..3 {
         out[r][..3].copy_from_slice(&l[r]);

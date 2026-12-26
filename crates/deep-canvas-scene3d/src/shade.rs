@@ -1,9 +1,9 @@
 use deep_canvas::ops;
 use deep_canvas::steps::hash1;
 
-use crate::geom::{add, cross, dot, length, scale, sub, unit, V2, V3};
+use crate::geom::{add, cross, dot, length, scale, sub, unit, BOX_FACES, V2, V3};
 use crate::light::{Light, LightKind};
-use crate::scene::{Affine3, Scene, Shape, Solid};
+use crate::scene::{apply as moved, Scene, Shape, Solid};
 
 mod asked;
 mod outline;
@@ -118,22 +118,9 @@ pub fn casts(light: &Light, solid: &Solid) -> bool {
     solid.cast_shadow && (light.caster_bit == 0 || solid.caster_sets & light.caster_bit != 0)
 }
 
-fn moved(model: &Affine3, p: V3) -> V3 {
-    let row = |r: &[f64; 4]| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3];
-    [row(&model[0]), row(&model[1]), row(&model[2])]
-}
-
 fn unit_box() -> Vec<[V3; 3]> {
-    let faces: [(V3, V3, V3); 6] = [
-        ([1., 0., 0.], [0., 1., 0.], [0., 0., 1.]),
-        ([-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]),
-        ([0., 1., 0.], [0., 0., 1.], [1., 0., 0.]),
-        ([0., -1., 0.], [1., 0., 0.], [0., 0., 1.]),
-        ([0., 0., 1.], [1., 0., 0.], [0., 1., 0.]),
-        ([0., 0., -1.], [0., 1., 0.], [1., 0., 0.]),
-    ];
     let mut out = Vec::new();
-    for (n, a, b) in faces {
+    for (n, a, b) in BOX_FACES {
         let c = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
             .map(|(sa, sb)| add(add(scale(n, 0.5), scale(a, sa)), scale(b, sb)));
         out.push([c[0], c[1], c[2]]);

@@ -1,6 +1,6 @@
 import { createServer, request as plainRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as tlsRequest } from 'node:https';
-import type { AddressInfo } from 'node:net';
+import { onLoopback } from './host-shared.js';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const TEXT = /json|text|xml|urlencoded/i;
@@ -49,16 +49,5 @@ export async function secretProxy(provider: string, secret: string): Promise<Sec
     });
     asked.pipe(out);
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve());
-  });
-  const { port: open } = server.address() as AddressInfo;
-  return {
-    via: `127.0.0.1:${open}`,
-    close: () => new Promise<void>((resolve) => {
-      server.closeAllConnections();
-      server.close(() => resolve());
-    }),
-  };
+  return onLoopback(server);
 }

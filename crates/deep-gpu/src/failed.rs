@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
+use std::thread::ThreadId;
 
 #[cfg(target_os = "macos")]
 use crate::device::Backend;
@@ -15,6 +16,7 @@ pub struct FailedBuffer {
     pub poll: u32,
     pub label: Option<String>,
     pub error: String,
+    pub thread: Option<ThreadId>,
 }
 
 impl FailedBuffer {
@@ -83,6 +85,28 @@ fn metal(device: &Device) -> Option<impl std::ops::Deref<Target = wgpu::hal::met
     unsafe { device.device.as_hal::<wgpu::hal::api::Metal>() }
 }
 
+#[cfg(target_os = "macos")]
+fn taken(hal: &wgpu::hal::metal::Device) -> impl Iterator<Item = FailedBuffer> {
+    hal.take_failed().into_iter().map(|f| FailedBuffer {
+        submission: f.value,
+        index: f.index,
+        of: f.of,
+        poll: f.poll,
+        label: f.label,
+        error: f.error,
+        thread: f.thread,
+    })
+}
+
+pub fn take_first(device: &wgpu::Device) -> Option<FailedBuffer> {
+    #[cfg(target_os = "macos")]
+    if let Some(hal) = unsafe { device.as_hal::<wgpu::hal::api::Metal>() } {
+        return taken(&hal).next();
+    }
+    let _ = device;
+    None
+}
+
 pub fn last_submission(device: &Device) -> u64 {
     #[cfg(target_os = "macos")]
     if device.backend == Backend::Gpu {
@@ -92,20 +116,13 @@ pub fn last_submission(device: &Device) -> u64 {
     0
 }
 
-pub fn claim(device: &Device, ours: impl Fn(u64) -> bool) -> Vec<FailedBuffer> {
+pub fn claim(device: &Device, ours: impl Fn(&FailedBuffer) -> bool) -> Vec<FailedBuffer> {
     let mut unclaimed = device.unclaimed.0.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(target_os = "macos")]
     if let Some(hal) = metal(device) {
-        unclaimed.extend(hal.take_failed().into_iter().map(|f| FailedBuffer {
-            submission: f.value,
-            index: f.index,
-            of: f.of,
-            poll: f.poll,
-            label: f.label,
-            error: f.error,
-        }));
+        unclaimed.extend(taken(&hal));
     }
-    let (claimed, left): (Vec<_>, Vec<_>) = unclaimed.drain(..).partition(|f| ours(f.submission));
+    let (claimed, left): (Vec<_>, Vec<_>) = unclaimed.drain(..).partition(ours);
     let skip = left.len().saturating_sub(UNCLAIMED);
     unclaimed.extend(left.into_iter().skip(skip));
     claimed

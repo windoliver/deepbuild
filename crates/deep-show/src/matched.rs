@@ -32,17 +32,10 @@ pub fn views_of(v: &Value) -> Option<Vec<ViewAsk>> {
     v.as_array()?
         .iter()
         .map(|a| {
-            let probes = match a.get("probes") {
-                None => Vec::new(),
-                Some(p) => p
-                    .as_array()?
-                    .iter()
-                    .map(|q| {
-                        let q = q.as_array()?;
-                        Some([q.first()?.as_f64()? as u32, q.get(1)?.as_f64()? as u32])
-                    })
-                    .collect::<Option<_>>()?,
-            };
+            let probes = crate::listed(a.get("probes"), |q| {
+                let q = q.as_array()?;
+                Some([q.first()?.as_f64()? as u32, q.get(1)?.as_f64()? as u32])
+            })?;
             Some(ViewAsk {
                 player: a.get("player")?.as_u64().filter(|p| (1..=8).contains(p))? as u8,
                 step: a.get("step")?.as_i64().filter(|s| *s >= 0)?,

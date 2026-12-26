@@ -1,5 +1,6 @@
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("depth_slope.wgsl"),
     include_str!("op_outputs.wgsl"),
     include_str!("pattern.wgsl"),
     include_str!("thin_film.wgsl"),

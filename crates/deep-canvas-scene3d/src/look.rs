@@ -13,6 +13,7 @@ pub use deep_canvas_marks::finish::exposure_scale;
 pub use deep_canvas_marks::finish::ToneMap;
 use deep_canvas_marks::finish::{self, read_grade, read_tone_map, Grade, DEBAND_MAX_LSB};
 
+use crate::params::given;
 use crate::samples::{self, Blur, Samples};
 
 /// The look's basis: physical looks deband by default, drawings don't.
@@ -59,9 +60,8 @@ pub struct Edges {
 
 impl Edges {
     fn read(v: Option<&Value>) -> Result<Option<Edges>, String> {
-        let o = match v {
-            None | Some(Value::Null) => return Ok(None),
-            Some(Value::String(s)) if s == "none" => return Ok(None),
+        let o = match given(v) {
+            None => return Ok(None),
             Some(Value::Object(o)) => o,
             Some(other) => return Err(format!("edges: {other} is not none or an object")),
         };
@@ -142,9 +142,8 @@ impl Local {
 
     /// A look's `local`: `none`, or an object whose fields default to the identity.
     pub(crate) fn read(v: Option<&Value>) -> Result<Option<Local>, String> {
-        let o = match v {
-            None | Some(Value::Null) => return Ok(None),
-            Some(Value::String(s)) if s == "none" => return Ok(None),
+        let o = match given(v) {
+            None => return Ok(None),
             Some(Value::Object(o)) => o,
             Some(other) => return Err(format!("local: {other} is not none or an object")),
         };
@@ -222,7 +221,7 @@ pub struct Look3 {
     pub color_transform: Option<std::sync::Arc<Transform>>,
 }
 
-fn hex(text: &str) -> Option<[u8; 3]> {
+pub(crate) fn hex(text: &str) -> Option<[u8; 3]> {
     let h = text.strip_prefix('#')?;
     if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -358,9 +357,8 @@ impl Look3 {
         out.live_samples = out.samples.live;
         out.blur = samples::read_blur(look)?;
         out.history = crate::history::read_history(look)?;
-        out.ao = match look.get("ao") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(s)) if s == "none" => None,
+        out.ao = match given(look.get("ao")) {
+            None => None,
             Some(Value::Object(o)) => {
                 let d = Ao::default();
                 let num = |k: &str, d: f64| o.get(k).and_then(Value::as_f64).unwrap_or(d);

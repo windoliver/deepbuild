@@ -1,4 +1,4 @@
-//! The runner's planted wrong programs by name, and issue #522's planted restores: what a restore
+//! Planted programs that belong to no one file, and issue #522's planted restores: what a restore
 //! loads in place of the whole-world checkpoint, so the checks that hold a seek, a late input and
 //! the kit to a straight run are seen to fail.
 
@@ -6,59 +6,6 @@ use deep_canvas_physics::backend::Checkpoint;
 use rapier3d::prelude::*;
 
 use crate::Rapier;
-
-/// The planted wrong programs, by name.
-pub const PLANTED: [&str; 49] = [
-    "caps_allow_restitution_threshold",
-    "caps_allow_rolling_resistance",
-    "caps_allow_dynamic_gear",
-    "restore_ignores_version",
-    "hash_rounds_1e6",
-    "key_omits_frame_rate",
-    "key_omits_runtime_digest",
-    "role_table_pickup_solid",
-    "occurrences_in_engine_order",
-    "query_bypasses_backend",
-    "query_machines_any",
-    "checkpoint_poses_only",
-    "fork_on_scrub",
-    "restore_keeps_replaced_occurrences",
-    "late_entry_forks",
-    "ring_drops_oldest",
-    "restore_without_warm_start",
-    "simulate_runs_all_steps",
-    "hinge_coordinate_wraps",
-    "checkpoint_drops_turns",
-    "speed_cap_silent",
-    "joint_force_per_step",
-    "solve_cap_reports_success",
-    "mass_ratio_declared_only",
-    "volume_without_constraint",
-    "world_2d_built_on_rapier3d",
-    "wind_noise_from_platform_sin",
-    "inertia_ignored",
-    "inertia_off_diagonal_dropped",
-    "set_applies_both",
-    "joint_ignores_frame_b_axis",
-    "shapeless_mass_ignored",
-    "inertia_scale_above_zero_only",
-    "inertia_scale_own_centre",
-    "occurrences_rebuild_uses",
-    "take_reads_twice",
-    "motor_cap_held_at_stall",
-    "motor_cap_never_past_stall",
-    "flat_hit_speed_after_solve",
-    "flat_touching_never_cleared",
-    "flat_lookup_per_step",
-    "acceleration_over_frame",
-    "acceleration_across_launch",
-    "island_occurrences_in_finish_order",
-    "nav_reach_drop_both_ways",
-    "active_edges_unclamped",
-    "thrust_world_axes",
-    "thrust_at_centre",
-    "checkpoint_drops_thrust",
-];
 
 /// #2098's planted wind noise: the sin of the place and the seed, where the shipped
 /// wind reads the closed function list's `noise`, gradient noise on the integer lattice hash.
@@ -76,6 +23,22 @@ pub enum Kit {
     InflateDropped,
     TearsLate,
     TearsEarly,
+}
+
+impl Kit {
+    pub fn named(name: &str) -> Option<Kit> {
+        Some(match name {
+            "soft_never_steps" => Kit::SoftUnstepped,
+            "drag_per_substep" => Kit::DragEachSubstep,
+            "spring_without_mass" => Kit::SpringMassless,
+            "spring_held_over_substeps" => Kit::SpringHeld,
+            "buoyancy_whole_sphere" => Kit::WholeUnderwater,
+            "balloon_drops_inflate" => Kit::InflateDropped,
+            "tear_at_twice_strain" => Kit::TearsLate,
+            "tear_at_half_strain" => Kit::TearsEarly,
+            _ => return None,
+        })
+    }
 }
 
 /// What a planted restore leaves out of the checkpoint it loads.

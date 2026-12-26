@@ -6,7 +6,7 @@ use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_text::{Atlas, PAGE};
 
 use super::color::{Hsla, Rgba};
-use super::geometry::{Bounds, Pixels};
+use super::geometry::{Bounds, Corners, Pixels};
 use super::gpu_ledger::{self, Submission};
 use super::gpu_surfaces::{self, Event, Planted};
 use super::held::{Held, Holder};
@@ -36,15 +36,10 @@ struct Instance {
 
 enum Op {
     Instances(Range<u32>),
-    Picture(PictureKey, u32),
+    Picture((u64, usize), u32),
     Surface(u64, u32),
     Clear(u32),
     Chrome(usize),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum PictureKey {
-    Image(u64, usize),
 }
 
 impl Instance {
@@ -143,7 +138,6 @@ pub struct Renderer {
     surface_pipelines: [wgpu::RenderPipeline; 2],
     completions: Completions,
     _glyphs: Held,
-    pub glyphs_left_out: u64,
     chrome: super::chrome_render::Passes,
     scratch: Scratch,
     instance_buffer: Grown,
@@ -413,7 +407,6 @@ impl Renderer {
                 ATLAS_PAGES + super::label::LAYERS,
                 wgpu::TextureFormat::R8Unorm,
             ),
-            glyphs_left_out: 0,
             chrome: super::chrome_render::Passes::new(device, format),
             scratch: Scratch::default(),
             instance_buffer: Grown::new("deep-shell ui instances"),
@@ -433,10 +426,6 @@ impl Renderer {
     pub(super) fn commit(&self, submission: Submission, work: wgpu::CommandBuffer) {
         gpu_ledger::submit(&self.queue, submission, work, |_| {});
         self.completions.wake();
-    }
-
-    pub fn sampler(&self) -> &wgpu::Sampler {
-        &self.sampler
     }
 
     fn upload_image(&mut self, image: &Arc<RenderImage>, frame: usize) {
@@ -675,13 +664,7 @@ impl Renderer {
                         border_color: rgba(*border_color),
                         border: [border.top.0, border.right.0, border.bottom.0, border.left.0]
                             .map(|v| v * scale),
-                        radii: [
-                            radii.top_left.0,
-                            radii.top_right.0,
-                            radii.bottom_right.0,
-                            radii.bottom_left.0,
-                        ]
-                        .map(|v| v * scale),
+                        radii: corners(radii, scale),
                         params,
                     });
                     push_instance(ops, index);
@@ -691,13 +674,7 @@ impl Renderer {
                         rect,
                         clip,
                         color: rgba(*color),
-                        radii: [
-                            radii.top_left.0,
-                            radii.top_right.0,
-                            radii.bottom_right.0,
-                            radii.bottom_left.0,
-                        ]
-                        .map(|v| v * scale),
+                        radii: corners(radii, scale),
                         params: [KIND_SHADOW, blur.0 * scale, 0., 0.],
                         ..Instance::default()
                     });
@@ -705,7 +682,6 @@ impl Renderer {
                 }
                 Paint::Glyph { color, page, uv } => {
                     let Some(layer) = super::label::layer(*page) else {
-                        self.glyphs_left_out += 1;
                         continue;
                     };
                     let snapped = [
@@ -735,18 +711,12 @@ impl Renderer {
                         rect,
                         clip,
                         color: [1., 1., 1., 1.],
-                        radii: [
-                            radii.top_left.0,
-                            radii.top_right.0,
-                            radii.bottom_right.0,
-                            radii.bottom_left.0,
-                        ]
-                        .map(|v| v * scale),
+                        radii: corners(radii, scale),
                         uv: [0., 0., 1., 1.],
                         params: [KIND_IMAGE, 0., f32::from(u8::from(*grayscale)), 0.],
                         ..Instance::default()
                     });
-                    ops.push(Op::Picture(PictureKey::Image(image.id, *frame), index));
+                    ops.push(Op::Picture((image.id, *frame), index));
                 }
                 Paint::Surface { id, .. } => {
                     instances.push(Instance {
@@ -851,7 +821,7 @@ impl Renderer {
             self.paths.encode(&mut encoder, tile_draws, buffer);
         }
         if chrome.is_empty() {
-            let mut pass = Self::begin_pass(&mut encoder, target);
+            let mut pass = color_pass(&mut encoder, target, None, wgpu::LoadOp::Load);
             for s in scissors.iter() {
                 self.record_segment(&mut pass, ops, *s, true, &instance_buffer);
             }
@@ -946,30 +916,8 @@ impl Renderer {
         if ops.is_empty() && !clear {
             return;
         }
-        let mut pass = Self::begin_pass(encoder, target);
+        let mut pass = color_pass(encoder, target, None, wgpu::LoadOp::Load);
         self.record_segment(&mut pass, ops, s, clear, instance_buffer);
-    }
-
-    fn begin_pass<'e>(
-        encoder: &'e mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-    ) -> wgpu::RenderPass<'e> {
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: None,
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        })
     }
 
     fn record_segment(
@@ -993,12 +941,7 @@ impl Renderer {
             match op {
                 Op::Instances(range) => pass.draw(0..4, range.clone()),
                 Op::Picture(key, index) => {
-                    let group = match key {
-                        PictureKey::Image(id, frame) => {
-                            self.images.get(&(*id, *frame)).map(|(_, g, _)| g)
-                        }
-                    };
-                    let Some(group) = group else {
+                    let Some((_, group, _)) = self.images.get(key) else {
                         continue;
                     };
                     pass.set_bind_group(1, group, &[]);
@@ -1196,9 +1139,37 @@ impl Offscreen {
     }
 }
 
+fn corners(radii: &Corners<Pixels>, scale: f32) -> [f32; 4] {
+    [
+        radii.top_left,
+        radii.top_right,
+        radii.bottom_right,
+        radii.bottom_left,
+    ]
+    .map(|r| r.0 * scale)
+}
+
 fn offscreen_texture(device: &Wgpu, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::Texture {
+    texture(
+        device,
+        "deep-shell offscreen",
+        size,
+        format,
+        wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::TEXTURE_BINDING,
+    )
+}
+
+pub(super) fn texture(
+    device: &Wgpu,
+    label: &str,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+    usage: wgpu::TextureUsages,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("deep-shell offscreen"),
+        label: Some(label),
         size: wgpu::Extent3d {
             width: size[0].max(1),
             height: size[1].max(1),
@@ -1208,10 +1179,32 @@ fn offscreen_texture(device: &Wgpu, size: [u32; 2], format: wgpu::TextureFormat)
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage,
         view_formats: &[],
+    })
+}
+
+pub(super) fn color_pass<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    label: Option<&str>,
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label,
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
     })
 }
 

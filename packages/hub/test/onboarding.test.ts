@@ -10,6 +10,7 @@ import { lastingNode } from '../src/paths.js';
 import { buildFailure } from '../src/setup.js';
 import { listText } from '../src/list.js';
 import { removeHome } from './hub.js';
+import { launched, writeLauncher } from './launcher.js';
 
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
 const made: string[] = [];
@@ -28,6 +29,15 @@ function fresh(): { home: string; env: NodeJS.ProcessEnv; tmp: string } {
   writeFileSync(join(tmp, 'confirm'), 'confirmed\n');
   const env: NodeJS.ProcessEnv = { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, SHELL: '/bin/sh', DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm'), XDG_CONFIG_HOME: join(home, '.config') };
   return { home, env, tmp };
+}
+function withManager(name: string, script: (tmp: string) => string) {
+  const { home, env, tmp } = fresh();
+  const bin = join(tmp, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, name), script(tmp));
+  chmodSync(join(bin, name), 0o755);
+  const ran = () => (existsSync(join(tmp, 'ran')) ? readFileSync(join(tmp, 'ran'), 'utf8') : '');
+  return { home, tmp, ran, env: { ...env, PATH: `${bin}:${env.PATH}` } };
 }
 const deep = (env: NodeJS.ProcessEnv, ...args: string[]) => spawnSync(process.execPath, ['--no-warnings', CLI, ...args], { env, cwd: dirname(env.HOME!), encoding: 'utf8', timeout: 120_000 });
 
@@ -48,19 +58,9 @@ describe('deep setup', () => {
     const { env, tmp } = fresh();
     // The login service's stand-in: starts what the plist or the unit names, in a session of its own, and keeps its PID.
     const launcher = join(tmp, 'launcher');
-    writeFileSync(launcher, `#!${process.execPath}
-const { spawn } = require('node:child_process'); const fs = require('node:fs');
-const text = fs.readFileSync(process.argv[2], 'utf8');
-const plist = /<key>ProgramArguments<\\/key>\\s*<array>([\\s\\S]*?)<\\/array>/.exec(text);
-const argv = plist
-  ? [...plist[1].matchAll(/<string>([\\s\\S]*?)<\\/string>/g)].map((m) => m[1].replace(/&amp;/g, '&'))
-  : [.../^ExecStart=(.*)$/m.exec(text)[1].matchAll(/"((?:[^"\\\\]|\\\\.)*)"/g)].map((m) => m[1].replace(/\\\\(.)/g, '$1'));
-const child = spawn(argv[0], argv.slice(1), { detached: true, stdio: 'ignore' });
-fs.appendFileSync(${JSON.stringify(join(tmp, 'pids'))}, child.pid + '\\n'); child.unref();
-`);
-    chmodSync(launcher, 0o755);
+    writeLauncher(launcher, join(tmp, 'pids'));
     const ran = deep({ ...env, DEEP_HUB_LAUNCHER: launcher }, 'setup');
-    if (existsSync(join(tmp, 'pids'))) started.push(...readFileSync(join(tmp, 'pids'), 'utf8').split('\n').filter(Boolean).map(Number));
+    started.push(...launched(join(tmp, 'pids')));
     expect(ran.status, ran.stderr).toBe(0);
     const lines = ran.stdout.split('\n').filter((l) => l && !l.startsWith('Wiki: '));
     expect(lines, ran.stdout).toHaveLength(1);
@@ -113,11 +113,7 @@ describe("the hub's login service on macOS", () => {
    * plist it was loaded from. bootstrap of a loaded label exits 5, as launchd's does; print names the job's path, as
    * launchd's does; kickstart runs the job's program and bootstrap a new one's, each logged to `<tmp>/ran`.
    */
-  function withLaunchd() {
-    const { home, env, tmp } = fresh();
-    const bin = join(tmp, 'bin');
-    mkdirSync(bin);
-    writeFileSync(join(bin, 'launchctl'), `#!/bin/sh
+  const withLaunchd = () => withManager('launchctl', (tmp) => `#!/bin/sh
 job='${join(tmp, 'job')}'; ran='${join(tmp, 'ran')}'
 case "$1" in
   bootstrap) [ -f "$job" ] && { echo 'Bootstrap failed: 5: Input/output error' >&2; exit 5; }; printf %s "$3" > "$job"; echo "bootstrap $3" >> "$ran" ;;
@@ -125,10 +121,6 @@ case "$1" in
   kickstart) [ -f "$job" ] || exit 113; echo "kickstart $(cat "$job")" >> "$ran" ;;
 esac
 `);
-    chmodSync(join(bin, 'launchctl'), 0o755);
-    const ran = () => (existsSync(join(tmp, 'ran')) ? readFileSync(join(tmp, 'ran'), 'utf8') : '');
-    return { home, tmp, ran, env: { ...env, PATH: `${bin}:${env.PATH}` } };
-  }
   it.runIf(process.platform === 'darwin')("never starts a job another home's plist loaded under the same label, and names that plist", () => {
     const w = withLaunchd();
     const other = join(w.tmp, 'other', 'com.deepbuild.hub.plist');
@@ -159,11 +151,7 @@ describe("the hub's login service on Linux", () => {
    * as the file it was loaded from. `show --property=FragmentPath --value` names that file, as systemd's does; every
    * other call is logged to `<tmp>/ran`, with the loaded file after `enable`.
    */
-  function withSystemd() {
-    const { home, env, tmp } = fresh();
-    const bin = join(tmp, 'bin');
-    mkdirSync(bin);
-    writeFileSync(join(bin, 'systemctl'), `#!/bin/sh
+  const withSystemd = () => withManager('systemctl', (tmp) => `#!/bin/sh
 unit='${join(tmp, 'unit')}'; ran='${join(tmp, 'ran')}'
 case "$2" in
   show) [ -f "$unit" ] && cat "$unit"; echo ;;
@@ -171,10 +159,6 @@ case "$2" in
   *) echo "$*" >> "$ran" ;;
 esac
 `);
-    chmodSync(join(bin, 'systemctl'), 0o755);
-    const ran = () => (existsSync(join(tmp, 'ran')) ? readFileSync(join(tmp, 'ran'), 'utf8') : '');
-    return { home, tmp, ran, env: { ...env, PATH: `${bin}:${env.PATH}` } };
-  }
   const own = (home: string) => join(home, '.config', 'systemd', 'user', 'deepbuild-hub.service');
   it.runIf(process.platform === 'linux')("never starts a unit another home's file loaded under the same name, and names that file", () => {
     const w = withSystemd();

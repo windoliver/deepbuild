@@ -4,7 +4,7 @@ pub mod png;
 pub mod route;
 pub mod webm;
 
-pub use browser::{find, Browser, Page, Profile, SYSTEM};
+pub use browser::{find, Browser, Profile, SYSTEM};
 pub use pipe::{stop, stopped, Error, Outbox, Pipe, Watcher};
 
 pub const PAGE_SCRIPT: &str = include_str!("page.js");

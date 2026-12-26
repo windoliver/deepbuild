@@ -1,5 +1,19 @@
 use super::*;
 
+fn fixture() -> (String, Map<String, Value>) {
+    let bytes = wat::parse_str(include_str!("fixture.wat")).expect("the fixture assembles");
+    let sha = rewrite::hash(&bytes);
+    let assets = Map::from_iter([(sha.clone(), json!(B64.encode(&bytes)))]);
+    (sha, assets)
+}
+
+fn opened(piece: &Value) -> (Logic, String) {
+    let mut logic = Logic::new(Planted::default());
+    let opened = logic.handle(&json!({"call": "open", "piece": piece}));
+    let session = opened["session"].as_str().expect("a session").to_string();
+    (logic, session)
+}
+
 #[test]
 fn a_tour_whose_keys_all_come_before_its_start_plays_once() {
     let (tx, rx) = std::sync::mpsc::channel();
@@ -27,22 +41,32 @@ fn a_tour_whose_keys_all_come_before_its_start_plays_once() {
 }
 
 #[test]
+fn a_held_camera_judders_at_the_rate_its_piece_is_drawn_at_however_that_is_written() {
+    let (sha, assets) = fixture();
+    let judders_at = |frame_rate: Value| {
+        let piece = json!({"seed": 545, "transport": {"frame_rate": frame_rate}, "assets": assets,
+            "readers": {"follow": {"kind": "shot", "move": {"logic": {"position": "cam.position"}}}},
+            "items": {"cam": {"kind": "logic@1", "params": {"program": sha, "step_rate": 60,
+                "writes": {"position": {"type": "vec3"}}}}}});
+        let checked = Logic::default().handle(&json!({"call": "check", "piece": piece}));
+        checked["issues"][0]["frame_rate"].clone()
+    };
+    let rates = [json!([120, 1]), json!("120/1"), json!(120)].map(judders_at);
+    assert_eq!(rates, [json!(120.0), json!(120.0), json!(120.0)]);
+}
+
+#[test]
 fn a_reading_waits_for_its_readers_alone() {
     // `r` reads the feed at 60 Hz and `s` reads nothing at 15 Hz, so after step 3 `s` has run
     // to 12/60 s while `r` next runs step 4: the reading is stamped at 4/60 s, and taken.
-    let bytes = wat::parse_str(include_str!("fixture.wat")).expect("the fixture assembles");
-    let sha = rewrite::hash(&bytes);
+    let (sha, assets) = fixture();
     let item = |hz: i64, reads: Value| {
         json!({"kind": "logic@1", "params": {"program": sha, "step_rate": hz, "reads": reads,
                 "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}})
     };
-    let mut assets = Map::new();
-    assets.insert(sha.clone(), json!(B64.encode(&bytes)));
     let piece = json!({"seed": 533, "sources": {"feed": {"shape": "scalar", "delivery": "each"}},
             "items": {"r": item(60, json!(["reading:feed"])), "s": item(15, json!([]))}, "assets": assets});
-    let mut logic = Logic::new(Planted::default());
-    let opened = logic.handle(&json!({"call": "open", "piece": piece}));
-    let session = opened["session"].as_str().expect("a session").to_string();
+    let (mut logic, session) = opened(&piece);
     logic.handle(&json!({"call": "step", "session": session, "to": 3}));
     let entry = json!({"reading": "reading:feed", "value": 7, "as_of": 1});
     let got = logic.handle(&json!({"call": "append", "session": session, "entry": entry}));
@@ -72,9 +96,7 @@ fn a_slow_items_step_reads_its_entries_by_time_then_player_and_seq() {
             "items": {"order": {"kind": "logic@1", "params": {"program": sha, "step_rate": 15,
                 "reads": ["press"], "writes": {"order": {"type": "f64", "count": 4}}}}}});
     let order = |first: (i64, i64, i64), second: (i64, i64, i64)| {
-        let mut logic = Logic::new(Planted::default());
-        let opened = logic.handle(&json!({"call": "open", "piece": piece}));
-        let session = opened["session"].as_str().expect("a session").to_string();
+        let (mut logic, session) = opened(&piece);
         for (sixtieths, player, value) in [first, second] {
             let entry = json!({"t": sixtieths * F / 60, "seq": 0, "control": "press",
                     "value": value, "writer": "you", "player": player});
@@ -101,19 +123,14 @@ fn a_slow_items_step_reads_its_entries_by_time_then_player_and_seq() {
 /// 12/60 s, so the reading is stamped at the first step either runs after that, 13/60 s.
 #[test]
 fn a_reading_two_rates_read_is_stamped_after_what_both_have_read() {
-    let bytes = wat::parse_str(include_str!("fixture.wat")).expect("the fixture assembles");
-    let sha = rewrite::hash(&bytes);
+    let (sha, assets) = fixture();
     let item = |hz: i64| {
         json!({"kind": "logic@1", "params": {"program": sha, "step_rate": hz, "reads": ["reading:feed"],
                 "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}})
     };
-    let mut assets = Map::new();
-    assets.insert(sha.clone(), json!(B64.encode(&bytes)));
     let piece = json!({"seed": 533, "sources": {"feed": {"shape": "scalar", "delivery": "each"}},
             "items": {"r": item(60), "s": item(15)}, "assets": assets});
-    let mut logic = Logic::new(Planted::default());
-    let opened = logic.handle(&json!({"call": "open", "piece": piece}));
-    let session = opened["session"].as_str().expect("a session").to_string();
+    let (mut logic, session) = opened(&piece);
     logic.handle(&json!({"call": "step", "session": session, "to": 3}));
     let entry = json!({"reading": "reading:feed", "value": 7, "as_of": 1});
     let got = logic.handle(&json!({"call": "append", "session": session, "entry": entry}));
@@ -124,17 +141,12 @@ fn a_reading_two_rates_read_is_stamped_after_what_both_have_read() {
 /// turn clock), and no other.
 #[test]
 fn a_reading_wakes_the_turn_clock_item_that_reads_it() {
-    let bytes = wat::parse_str(include_str!("fixture.wat")).expect("the fixture assembles");
-    let sha = rewrite::hash(&bytes);
-    let mut assets = Map::new();
-    assets.insert(sha.clone(), json!(B64.encode(&bytes)));
+    let (sha, assets) = fixture();
     for delivery in ["each", "latest"] {
         let piece = json!({"seed": 533, "sources": {"feed": {"shape": "scalar", "delivery": delivery}}, "assets": assets,
                 "items": {"r": {"kind": "logic@1", "params": {"program": sha, "clock": "on_input", "reads": ["reading:feed"],
                     "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}}}});
-        let mut logic = Logic::new(Planted::default());
-        let opened = logic.handle(&json!({"call": "open", "piece": piece}));
-        let session = opened["session"].as_str().expect("a session").to_string();
+        let (mut logic, session) = opened(&piece);
         logic.handle(&json!({"call": "step", "session": session, "to": 2}));
         let entry = json!({"reading": "reading:feed", "value": 7, "as_of": 1});
         let got = logic.handle(&json!({"call": "append", "session": session, "entry": entry}));
@@ -158,16 +170,11 @@ fn a_reading_wakes_the_turn_clock_item_that_reads_it() {
 /// asks a turn-clock item for the step: three values at one a step run three steps.
 #[test]
 fn readings_still_waiting_ask_a_turn_clock_item_for_its_next_step() {
-    let bytes = wat::parse_str(include_str!("fixture.wat")).expect("the fixture assembles");
-    let sha = rewrite::hash(&bytes);
-    let mut assets = Map::new();
-    assets.insert(sha.clone(), json!(B64.encode(&bytes)));
+    let (sha, assets) = fixture();
     let piece = json!({"seed": 533, "sources": {"feed": {"shape": "scalar", "delivery": "each", "max_per_step": 1}},
             "assets": assets, "items": {"r": {"kind": "logic@1", "params": {"program": sha, "clock": "on_input",
                 "reads": ["reading:feed"], "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}}}}});
-    let mut logic = Logic::new(Planted::default());
-    let opened = logic.handle(&json!({"call": "open", "piece": piece}));
-    let session = opened["session"].as_str().expect("a session").to_string();
+    let (mut logic, session) = opened(&piece);
     logic.handle(&json!({"call": "step", "session": session, "to": 2}));
     for _ in 0..3 {
         let entry = json!({"reading": "reading:feed", "value": 7, "as_of": 1});

@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::graph::{
-    self, Arg, Body, Class, Count, Fallback, From, Issue, Kind, Operator, Origin, Sc, Step, Tex, Ty,
+    self, pick_lane, Arg, Body, Class, Count, Fallback, From, Issue, Kind, Operator, Origin, Sc,
+    Step, Tex, Ty,
 };
 use crate::table::{self, Def};
 
@@ -359,14 +360,10 @@ pub fn cell_fields(s: &Step) -> Result<(f64, deep_canvas::steps::Metric), String
         None => deep_canvas::steps::Metric::Euclidean,
         Some(v) => v
             .as_str()
-            .and_then(deep_canvas::steps::Metric::parse)
+            .and_then(deep_canvas::steps::Metric::named)
             .ok_or("metric is euclidean, manhattan or chebyshev")?,
     };
     Ok((jitter, metric))
-}
-
-fn pick_lane(c: char) -> Option<u8> {
-    "xyzw".find(c).or_else(|| "rgba".find(c)).map(|i| i as u8)
 }
 
 impl Ctx<'_> {
@@ -564,7 +561,7 @@ impl Ctx<'_> {
                 }
                 for c in pick.chars() {
                     match pick_lane(c) {
-                        Some(l) if l < n => {}
+                        Some(l) if l < usize::from(n) => {}
                         _ => {
                             return Err(Issue::at_step(
                                 "operator_limit",
@@ -765,7 +762,7 @@ impl Ctx<'_> {
             },
             "role" => {
                 let name = s.fields.get("name").and_then(Value::as_str).unwrap_or("");
-                if graph::STATUS_ROLES.contains(&name) {
+                if deep_canvas::document::STATUS_STATES.contains(&name) {
                     return Err(Issue::at_step(
                         "operator_status_color",
                         id,

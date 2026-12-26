@@ -5,6 +5,7 @@
 //! keys it. A driver whose var reads a formula's anchor (`items/<id>#<anchor>/<field>`) reads the
 //! value this frame's formulas give, so a readout and the curve come from the one formula.
 
+use deep_canvas::document::entries_in;
 use deep_canvas_marks::function::Planted;
 use deep_canvas_marks::functions::{self, Formulas};
 use deep_canvas_motion::eval::Validity;
@@ -272,12 +273,7 @@ fn handles(
     items: &mut Map<String, Value>,
     value: &dyn Fn(&str) -> Option<f64>,
 ) {
-    for (id, c) in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(doc.get("controls")) {
         let Some(h) = c.get("handle") else {
             continue;
         };

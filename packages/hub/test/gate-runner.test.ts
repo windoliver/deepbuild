@@ -34,24 +34,30 @@ function checkoutsOf(dir: string): ReturnType<GateOptions['checkouts']> {
     ended: async () => undefined,
   } as unknown as ReturnType<GateOptions['checkouts']>;
 }
-function runner(dir: string, appended: EventInput[], ends: Map<string, (outcome: string) => void>, extra: Partial<GateOptions> = {}): GateRunner {
+function gateOn(checks: Parameters<GateRunner['stop']>[0]['checks'], extra: Partial<GateOptions> = {}) {
+  const dir = repo();
+  const appended: EventInput[] = [];
+  const ends = new Map<string, (outcome: string) => void>();
   let runs = 0;
-  return new GateRunner({
+  const gate = new GateRunner({
     raw: async () => [{ ms: 60_000 }], now: () => Date.now(), append: async (_c, input) => { appended.push(input); }, core: {} as Connection,
     start: async () => `run${++runs}`, ended: (run) => new Promise((done) => ends.set(run, done)), slots: () => ({ free: 1 }), budget_ms: 10, hold_ms: 100,
     checkouts: () => checkoutsOf(dir), invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined, ...extra,
   });
+  const stop = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks, stopAt: Date.now() });
+  const recorded = (run: string, outcome: string, stdout = '', read: string[] = [], failures: unknown[] = []) => gate.recorded(run, {
+    run, outcome, testsRun: 1, failures, evidence: [], read, mask: null, exit: outcome === 'passed' ? 0 : 1,
+    output: { stdout, stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
+  } as unknown as RecordedRun);
+  const ended = (run: string, outcome: string, stdout: string) => { recorded(run, outcome, stdout); ends.get(run)!(outcome); };
+  return { dir, appended, ends, gate, stop, recorded, ended };
 }
 const check = { check: 'slow-check', approved: 'x', command: 'sh slow-check', covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [] };
 const until = async (test: () => boolean) => { for (let i = 0; i < 50 && !test(); i++) await new Promise((r) => setTimeout(r, 20)); };
 
 describe('a slow run outdated by a newer claim', () => {
   it('is recorded stale only when the newer claim changed its check\'s inputs, naming that claim; the same tree stopped again outdates nothing', async () => {
-    const dir = repo();
-    const appended: EventInput[] = [];
-    const ends = new Map<string, (outcome: string) => void>();
-    const gate = runner(dir, appended, ends);
-    const stop = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [check], stopAt: Date.now() });
+    const { dir, appended, ends, gate, stop } = gateOn([check]);
     const first = await stop('claim:A');
     expect(first.slow).toEqual(['slow-check']);
     gate.turnEnded('claim:A');
@@ -71,11 +77,7 @@ describe('a slow run outdated by a newer claim', () => {
   }, 30_000);
 
   it('a run no newer claim changed the inputs of ends with no run.stale', async () => {
-    const dir = repo();
-    const appended: EventInput[] = [];
-    const ends = new Map<string, (outcome: string) => void>();
-    const gate = runner(dir, appended, ends);
-    const stop = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [check], stopAt: Date.now() });
+    const { appended, ends, gate, stop } = gateOn([check]);
     await stop('claim:A');
     gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
@@ -87,17 +89,14 @@ describe('a slow run outdated by a newer claim', () => {
 });
 
 it('a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown', async () => {
-  const dir = repo();
-  const ends = new Map<string, (outcome: string) => void>();
   const directive = (file: string): Added => ({ file, line: 1, end: 1, directive: '// eslint-disable', tools: ['eslint'], from: 0, to: 0, base: null });
-  const gate = runner(dir, [], ends, { raw: async (sql) => (sql.includes('learned_layer') ? [] : [{ ms: 60_000 }]), silencers: { added: async () => () => [directive('src/a.js'), directive('src/b.js')], bare: async () => undefined } });
-  await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...check, check: 'lint', approved: null, covers: [], source: 'spec' as const }], stopAt: Date.now() });
+  const { dir, ends, gate, stop, recorded } = gateOn([{ ...check, check: 'lint', approved: null, covers: [], source: 'spec' as const }], { raw: async (sql) => (sql.includes('learned_layer') ? [] : [{ ms: 60_000 }]), silencers: { added: async () => () => [directive('src/a.js'), directive('src/b.js')], bare: async () => undefined } });
+  await stop('claim:A');
   gate.turnEnded('claim:A');
   const printed = `${dir}/src/a.js: ${'1:1 error no-undef '.repeat(300)}\n${dir}/src/b.js: 1:1 error no-undef`;
-  const ran = (run: string, outcome: string, failures: unknown[]) => ({ run, outcome, testsRun: 1, failures, evidence: [], read: [], mask: null, exit: null, output: { stdout: printed, stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null }) as unknown as RecordedRun;
   for (const [run, outcome, failures] of [['run1', 'passed', []], ['run2', 'failed', [{ test: '(run)', file: '.', line: 1, stack: printed, assertion: false, message: 'the command exited 1' }]]] as const) {
     await until(() => ends.has(run));
-    gate.recorded(run, ran(run, outcome, [...failures]));
+    recorded(run, outcome, printed, [], [...failures]);
     ends.get(run)!(outcome);
   }
   await until(() => gate.verdictOf('claim:A')?.outcome !== 'pending');
@@ -106,10 +105,7 @@ it('a check that fails with two silencing directives taken out names what each h
 }, 30_000);
 
 it('a check of what no file holds runs again on the same tree, and one of the tree carries its result', async () => {
-  const dir = repo();
-  const ends = new Map<string, (outcome: string) => void>();
-  const gate = runner(dir, [], ends);
-  const stop = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [check, { ...check, check: 'host-check', fresh: true }], stopAt: Date.now() });
+  const { ends, gate, stop } = gateOn([check, { ...check, check: 'host-check', fresh: true }]);
   expect((await stop('claim:A')).slow.sort()).toEqual(['host-check', 'slow-check']);
   gate.turnEnded('claim:A');
   for (const run of ['run1', 'run2']) {
@@ -127,15 +123,13 @@ describe("a spec check's runs on one claim (#2218)", () => {
   const spec = { ...check, check: 'spec-check', approved: null, covers: [], source: 'spec' as const, runs: 3 };
   /** A claim on the spec check whose runs each end as `outcome` as they start, `runs` of them at most, each with its record kept unless `kept` is false: the runs that started, and the check as it stands. */
   async function claim(outcome: 'failed' | 'uncounted', runs: number, kept = true) {
-    const dir = repo();
-    const ends = new Map<string, (outcome: string) => void>();
-    const gate = runner(dir, [], ends);
-    await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [spec], stopAt: Date.now() });
+    const { ends, gate, stop, recorded } = gateOn([spec]);
+    await stop('claim:A');
     gate.turnEnded('claim:A');
     for (let i = 1; i <= runs; i++) {
       await until(() => ends.has(`run${i}`));
       if (!ends.has(`run${i}`)) break;
-      if (kept) gate.recorded(`run${i}`, { run: `run${i}`, outcome, testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: 1, output: { stdout: '', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null } as unknown as RecordedRun);
+      if (kept) recorded(`run${i}`, outcome);
       ends.get(`run${i}`)!(outcome);
     }
     await new Promise((r) => setTimeout(r, 300));
@@ -155,18 +149,16 @@ describe("a spec check's runs on one claim (#2218)", () => {
   }, 30_000);
 
   it('two clean runs that read different files, and so land on different keys, both count for the claim', async () => {
-    const dir = repo();
-    writeFileSync(join(dir, 'b.txt'), 'two\n');
-    const ends = new Map<string, (outcome: string) => void>();
     const keys: RunKey[] = [];
-    const gate = runner(dir, [], ends, { start: async (r) => { keys.push(r.key!); return `run${keys.length}`; } });
-    await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [{ ...spec, runs: 2 }], stopAt: Date.now() });
+    const { dir, ends, gate, stop, recorded } = gateOn([{ ...spec, runs: 2 }], { start: async (r) => { keys.push(r.key!); return `run${keys.length}`; } });
+    writeFileSync(join(dir, 'b.txt'), 'two\n');
+    await stop('claim:A');
     gate.turnEnded('claim:A');
     for (const [i, read] of [['a.txt'], ['b.txt']].entries()) {
       const run = `run${i + 1}`;
       await until(() => ends.has(run));
       expect(ends.has(run), `${run} of the 2 the check needs started`).toBe(true);
-      await gate.keyed(keys[i]!, run, gate.recorded(run, { run, outcome: 'passed', testsRun: 1, failures: [], evidence: [], read, mask: null, exit: 0, output: { stdout: '', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null } as unknown as RecordedRun));
+      await gate.keyed(keys[i]!, run, recorded(run, 'passed', '', read));
       ends.get(run)!('passed');
     }
     await new Promise((r) => setTimeout(r, 300));
@@ -180,30 +172,22 @@ describe("a spec check's runs on one claim (#2218)", () => {
   }, 30_000);
 });
 
+const LOADED = { load: () => ({ load: 1, cores: 4 }) };
+const PINNED = { ...check, check: 'pinned-timing', commit: 'c1', timing: true };
+
 describe('a check pinned to a commit of its own (#325)', () => {
   it('a timing run that failed under load and passed rerun alone (#352): a later claim on that commit gets the rerun, not the run under load', async () => {
-    const dir = repo();
-    const appended: EventInput[] = [];
-    const ends = new Map<string, (outcome: string) => void>();
     let idle = 400;
-    const gate = runner(dir, appended, ends, { load: () => ({ load: 1, cores: 4 }), idle: () => () => idle });
-    const pinned = { ...check, check: 'pinned-timing', commit: 'c1', timing: true };
-    const recorded = (run: string, outcome: 'passed' | 'failed', stdout: string) => gate.recorded(run, {
-      run, outcome, testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: outcome === 'passed' ? 0 : 1,
-      output: { stdout, stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
-    } as unknown as RecordedRun);
-    const stop = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [pinned], stopAt: Date.now() });
+    const { dir, appended, ends, gate, stop, ended } = gateOn([PINNED], { ...LOADED, idle: () => () => idle });
     await stop('claim:A');
     gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
-    recorded('run1', 'failed', 'under load');
-    ends.get('run1')!('failed');
+    ended('run1', 'failed', 'under load');
     await until(() => appended.some((e) => e.kind === 'run.under_load'));
     idle = 2000;
     for (let i = 0; i < 100 && !ends.has('run2'); i++) await new Promise((r) => setTimeout(r, 50));
     expect(ends.has('run2'), 'the run under load was rerun alone').toBe(true);
-    recorded('run2', 'passed', 'alone');
-    ends.get('run2')!('passed');
+    ended('run2', 'passed', 'alone');
     await new Promise((r) => setTimeout(r, 200));
     // A later claim on another tree: the pinned check isn't run again there.
     writeFileSync(join(dir, 'a.txt'), 'two\n');
@@ -212,34 +196,23 @@ describe('a check pinned to a commit of its own (#325)', () => {
   }, 30_000);
 
   it("a drift rerun of a timing check that fails under load again is set aside and rerun alone again; the old run under load doesn't decide it", async () => {
-    const dir = repo();
-    const appended: EventInput[] = [];
-    const ends = new Map<string, (outcome: string) => void>();
     let idle = 400;
-    const gate = runner(dir, appended, ends, { load: () => ({ load: 1, cores: 4 }), idle: () => () => idle });
-    const pinned = { ...check, check: 'pinned-timing', commit: 'c1', timing: true };
-    const recorded = (run: string, outcome: 'passed' | 'failed', stdout: string) => gate.recorded(run, {
-      run, outcome, testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: outcome === 'passed' ? 0 : 1,
-      output: { stdout, stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
-    } as unknown as RecordedRun);
+    const { appended, ends, gate, stop, ended } = gateOn([PINNED], { ...LOADED, idle: () => () => idle });
     const underLoad = () => appended.filter((e) => e.kind === 'run.under_load').map((e) => (e.data as { run: string }).run);
-    await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [pinned], stopAt: Date.now() });
+    await stop('claim:A');
     gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
-    recorded('run1', 'failed', 'under load');
-    ends.get('run1')!('failed');
+    ended('run1', 'failed', 'under load');
     await until(() => underLoad().length === 1);
     idle = 2000;
     await until(() => ends.has('run2'));
-    recorded('run2', 'passed', 'alone');
-    ends.get('run2')!('passed');
+    ended('run2', 'passed', 'alone');
     await new Promise((r) => setTimeout(r, 200));
     // The claim's state drifts and the check reruns, under load again.
     idle = 400;
     expect(gate.rerun('claim:A', ['pinned-timing'], { digests: [], files: {}, pinned: {} })).toBe(true);
     await until(() => ends.has('run3'));
-    recorded('run3', 'failed', 'under load again');
-    ends.get('run3')!('failed');
+    ended('run3', 'failed', 'under load again');
     for (let i = 0; i < 40 && underLoad().length < 2; i++) await new Promise((r) => setTimeout(r, 50));
     expect(underLoad(), 'the new run under load is set aside like the first').toEqual(['run1', 'run3']);
     expect(gate.verdictOf('claim:A')?.reasons.join('\n'), 'the reason names the new run, not the old one').toMatch(/run3 failed with 0.4 cores idle/);
@@ -247,8 +220,7 @@ describe('a check pinned to a commit of its own (#325)', () => {
     idle = 2000;
     for (let i = 0; i < 100 && !ends.has('run4'); i++) await new Promise((r) => setTimeout(r, 50));
     expect(ends.has('run4'), 'the rerun was rerun alone').toBe(true);
-    recorded('run4', 'passed', 'alone again');
-    ends.get('run4')!('passed');
+    ended('run4', 'passed', 'alone again');
     await new Promise((r) => setTimeout(r, 200));
     expect(gate.outputOf('claim:A', 'pinned-timing')).toBe('alone again');
     // The rerun alone decides: the two runs under load count for nothing (the fixture's digest-less evidence keeps it INCONCLUSIVE here).
@@ -258,19 +230,11 @@ describe('a check pinned to a commit of its own (#325)', () => {
 
 describe("the hub's timing rerun sets a run aside by the gate package's rule, setAsideUnderLoad (#1982)", () => {
   it('a planted rule that counts a run under load (counts-run-under-load) makes the hub count the failed run under load: nothing set aside, no run alone', async () => {
-    const dir = repo();
-    const appended: EventInput[] = [];
-    const ends = new Map<string, (outcome: string) => void>();
-    const gate = runner(dir, appended, ends, { load: () => ({ load: 1, cores: 4 }), idle: () => () => 400, plant: 'counts-run-under-load' });
-    const timing = { ...check, check: 'timing-check', timing: true };
-    await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: dir, base: 'b', requirements: [], checks: [timing], stopAt: Date.now() });
+    const { appended, ends, gate, stop, ended } = gateOn([{ ...check, check: 'timing-check', timing: true }], { ...LOADED, idle: () => () => 400, plant: 'counts-run-under-load' });
+    await stop('claim:A');
     gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
-    gate.recorded('run1', {
-      run: 'run1', outcome: 'failed', testsRun: 1, failures: [], evidence: [], read: [], mask: null, exit: 1,
-      output: { stdout: 'under load', stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
-    } as unknown as RecordedRun);
-    ends.get('run1')!('failed');
+    ended('run1', 'failed', 'under load');
     const timed = () => gate.verdictOf('claim:A')?.checks.find((c) => c.check === 'timing-check');
     await until(() => timed()?.outcome !== 'pending' || appended.some((e) => e.kind === 'run.under_load'));
     expect(appended.filter((e) => e.kind === 'run.under_load'), 'the planted rule sets no run aside under load').toEqual([]);

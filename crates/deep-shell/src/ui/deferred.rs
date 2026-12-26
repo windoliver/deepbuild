@@ -2,9 +2,7 @@
 // Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
 
 use super::app::App;
-use super::element::{
-    AnyElement, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-};
+use super::element::{AnyElement, Element, GlobalElementId, InspectorElementId, IntoElement};
 use super::geometry::{Bounds, Pixels};
 use super::layout::LayoutId;
 use super::window::Window;
@@ -12,29 +10,16 @@ use super::window::Window;
 pub fn deferred(child: impl IntoElement) -> Deferred {
     Deferred {
         child: Some(child.into_any_element()),
-        priority: 0,
     }
 }
 
 pub struct Deferred {
     child: Option<AnyElement>,
-    priority: usize,
-}
-
-impl Deferred {
-    pub fn with_priority(mut self, priority: usize) -> Self {
-        self.priority = priority;
-        self
-    }
 }
 
 impl Element for Deferred {
     type RequestLayoutState = ();
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,
@@ -64,7 +49,7 @@ impl Element for Deferred {
             .child
             .take()
             .expect("a deferred element prepaints once");
-        window.defer_draw(child, window.element_offset(), self.priority);
+        window.defer_draw(child, window.element_offset());
     }
 
     fn paint(

@@ -10,63 +10,19 @@
 //
 // objects/, fixtures/, data/, src/*.wat and pack.json are written whole each run; src/sense.rs is kept. A changed
 // fixture or export changes sense.lib@1's digest, which takes a new major.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { digestOf, json, libraryPack, must } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/sense-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'sense-1.0.0');
-for (const d of ['objects', 'fixtures', 'data']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-/** One canonical form before a hash: sorted keys, no white space (the values here hold no floats). */
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  if (!assets.some((a) => a.path === path)) assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'sense-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 // ---------------------------------------------------------------------------------------------------
 // The library: rustc's relocatable object of src/sense.rs, functions only, importing nothing but the caller's memory.
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
 const EXPORTS = [{ name: 'sight', params: ['i32', 'i64'], results: [] }];
-function library(name, planted) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'sense', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', '--check-cfg', 'cfg(planted)', ...(planted ? ['--cfg', 'planted'] : []),
-      '-o', out, join(OUT, 'src', 'sense.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('sense_sight', false);
-const planted = library('sense_flat', true);
+const { OUT, assets, fixture, library, program, put, write } = libraryPack('sense-1.0.0', 'sense', assembler, { known: ['planted'] });
+const reference = library('sense_sight');
+const planted = library('sense_flat', 'planted');
 
 // ---------------------------------------------------------------------------------------------------
 // The rule, by brute force over the rows as they stand at a call: every eye's ray to every sight cell of the rows the
@@ -213,16 +169,6 @@ class World {
 const WRITES_AT = 4096, STATE_AT = 1 << 20, SENSORS_AT = 3 << 20, UNITS_AT = SENSORS_AT + 65536, CURSOR_AT = UNITS_AT + 65536;
 const ASSETS_AT = CURSOR_AT + 65536, SCRIPT_AT = ASSETS_AT + 4, PAGES = 64, ROW = 40;
 const H = { heights: 0, cols: 4, sensors: 28, sensorCount: 32, units: 36, unitCount: 40, fog: 44, seen: 48, blip: 52, blipPos: 56, ghost: 60, ghostPos: 64, ghostKind: 68, x0: 72, players: 104 };
-function program(name, text) {
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
-}
 const S = (field) => `(i32.const ${STATE_AT + field})`;
 /** The driver importing `sight` from `module`. */
 const driver = (name, module) => program(name, `
@@ -313,7 +259,6 @@ function scriptBytes(plate, header, sensors, units, steps) {
   return Buffer.concat(parts);
 }
 const heightsBytes = (plate) => { const b = Buffer.alloc(4 * plate.heights.length); plate.heights.forEach((v, i) => b.writeFloatLE(v, 4 * i)); return b; };
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 /**
  * A fixture: `steps` (each the rows it sets, as `{i, sensor}` or `{i, unit}`), the arrays `read` names expected at the
  * steps `at` lists, from the rule; `check(arrays by step, world)` holds the answer's own numbers to it.
@@ -335,7 +280,7 @@ function scene(name, plate, header, sensors, units, steps, at, read, prog, answe
   };
   const script = put(`data/${name}.bin`, scriptBytes(plate, header, sensors, units, steps));
   const heights = put(`data/${plate.name}.f32`, heightsBytes(plate));
-  const end = ASSETS_AT + 4 + readFileSync(join(OUT, `data/${name}.bin`)).length + 4 + 4 * plate.heights.length;
+  const end = ASSETS_AT + 4 + readFileSync(`${OUT}/data/${name}.bin`).length + 4 + 4 * plate.heights.length;
   if (end > PAGES * 65536) throw Error(`${name}'s assets end at ${end}, past the driver's memory`);
   const params = { program: prog, writes, assets: [script, heights], budget: { fuel: 4_000_000, memory: PAGES / 16 }, ...(links ? { links } : {}) };
   return fixture(name, { item: { kind: 'logic@1', params }, track: [], steps: steps.length, expect: { arrays, tolerance: 'exact' }, answer });
@@ -356,7 +301,6 @@ const unit = (side, x, z, more = {}) => ({ x, z, decloak: 0, side, kind: 1, flag
 const header = (more = {}) => ({ cell: 8, radarCell: 4, spread: 1, players: [1, 2], seed: 959n, ...more });
 /** Side `side`'s state at fog cell (fx, fz) of a 32 × 32 grid whose side s is player s + 1. */
 const at32 = (fog, fx, fz, side) => (fog[fz * 32 + fx] >> (2 * side)) & 3;
-const must = (ok, what) => { if (!ok) throw Error(`a fixture's answer doesn't hold: ${what}`); };
 
 // A plate of 128 m (16 × 16 sight cells of 8 m, 32 × 32 fog cells of 4 m). A ridge 24 m high crosses it at −8 ≤ z < 0
 // (sight row 7) and a tower 90 m high stands behind it at −40 ≤ z < −32, −32 ≤ x < −24 (sight cell (4, 3)); the rest is 0.
@@ -449,10 +393,10 @@ const manifest = {
   description: 'sense.lib@1 (#959): each side\'s sight over a terrain plate\'s heights on a coarse grid. An eye sees a sight cell in its range when the line from its eye to the cell\'s ground point stays above the coarse heights it crosses; a radar holds the fog cells in its range whatever the terrain; a jammer clears the other sides\' radar; a cloaked unit shows only to a side with a detect sensor within its decloak radius; a structure seen and lost stays a ghost row until its cell is seen again; a rebuild takes `spread` steps. It writes the fog grid (two bits a player: unseen, radar, seen) and each unit row\'s seen and blip bits. Its fixtures\' expected arrays are worked by brute force from the rule; its planted library reads every height as 0, sees behind the ridge and fails the ridge and spread fixtures. Strong defaults a piece takes unless its brief or catalog says otherwise: sight cells of 8 × 8 height samples, radar cells of 4 × 4, a rebuild over 3 steps, an eye 2 m above its unit\'s ground, and no sensor kind but eye. Written by scripts/sense-pack.mjs; the library is src/sense.rs and each program\'s text is in src/.',
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {
-    'sense.lib@1': { exports: EXPORTS, fixtures, planted: [planted], digest: sha256(canonical({ exports: EXPORTS, layout: null, fixtures })) },
+    'sense.lib@1': { exports: EXPORTS, fixtures, planted: [planted], digest: digestOf({ exports: EXPORTS, layout: null, fixtures }) },
   },
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [own], implements: ['sense.lib@1'] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; sense.lib@1 digest ${manifest.interfaces['sense.lib@1'].digest}`);

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "grid-focus.png",
+    "bytes": 90894,
+    "sha256": "8b22bffbc6efa91e2cd01efcc5c2a084711b30501df8b0a78289cdb3783cca23",
+    "commit": "161db935c42737bfe825daf881f3898bc1a8b040"
+  },
+  {
+    "name": "grid-hover.png",
+    "bytes": 91174,
+    "sha256": "50bc7980e71e0808c7b5809fe6903090c43dcd847f010adf79f26b5824281fb4",
+    "commit": "161db935c42737bfe825daf881f3898bc1a8b040"
+  },
+  {
+    "name": "grid-pick.png",
+    "bytes": 90246,
+    "sha256": "935e967c552a23f3a93464a916c5f95a39ce576ca351ed2a09e16e836fb5b9dd",
+    "commit": "161db935c42737bfe825daf881f3898bc1a8b040"
+  },
+  {
+    "name": "pick-focus-hover.apng",
+    "bytes": 377448,
+    "sha256": "1364baa919964a71974c9a58b452c9a7453e014f3725ff75e9e0f4c9bc2dafe1",
+    "commit": "161db935c42737bfe825daf881f3898bc1a8b040"
+  }
+]

@@ -30,18 +30,10 @@ impl Distribution {
     pub fn share(&self, cos_outer: f64) -> f64 {
         let outer = ops::acos(cos_outer.clamp(-1.0, 1.0));
         let mut sum = 0.0;
-        for j in 0..HEIGHT {
-            let (a, b) = (
-                j as f64 * PI / HEIGHT as f64,
-                (j + 1) as f64 * PI / HEIGHT as f64,
-            );
+        for (a, b, row) in self.rows() {
             if a >= outer {
                 break;
             }
-            let row: f64 = self.table[j * WIDTH..(j + 1) * WIDTH]
-                .iter()
-                .map(|v| f64::from(*v))
-                .sum();
             sum += row * (TAU / WIDTH as f64) * (ops::cos(a) - ops::cos(b.min(outer)));
         }
         sum / (4.0 * PI)
@@ -49,19 +41,17 @@ impl Distribution {
 }
 
 impl Distribution {
+    fn rows(&self) -> impl Iterator<Item = (f64, f64, f64)> + '_ {
+        let at = |j: usize| j as f64 * PI / HEIGHT as f64;
+        let rows = self.table.chunks(WIDTH).take(HEIGHT).enumerate();
+        rows.map(move |(j, row)| (at(j), at(j + 1), row.iter().map(|v| f64::from(*v)).sum()))
+    }
+
     /// Its mean over a one-sided Lambertian face's emission, ∫ value × cos θ dω ÷ π over the
     /// hemisphere the face looks into, which an area light divides by to keep its flux.
     pub fn over_face(&self) -> f64 {
         let mut sum = 0.0;
-        for j in 0..HEIGHT / 2 {
-            let (a, b) = (
-                j as f64 * PI / HEIGHT as f64,
-                (j + 1) as f64 * PI / HEIGHT as f64,
-            );
-            let row: f64 = self.table[j * WIDTH..(j + 1) * WIDTH]
-                .iter()
-                .map(|v| f64::from(*v))
-                .sum();
+        for (a, b, row) in self.rows().take(HEIGHT / 2) {
             // ∫ cos θ sin θ dθ across the row, times its cell's azimuth.
             sum += row
                 * (TAU / WIDTH as f64)

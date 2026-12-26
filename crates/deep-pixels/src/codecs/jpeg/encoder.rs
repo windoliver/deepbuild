@@ -106,12 +106,14 @@ static STD_CHROMA_AC_HUFF_LUT: [(u8, u16); 256] =
 static DCCLASS: u8 = 0;
 static ACCLASS: u8 = 1;
 
-static LUMADESTINATION: u8 = 0;
-static CHROMADESTINATION: u8 = 1;
+const LUMADESTINATION: u8 = 0;
+const CHROMADESTINATION: u8 = 1;
 
-static LUMAID: u8 = 1;
-static CHROMABLUEID: u8 = 2;
-static CHROMAREDID: u8 = 3;
+const COMPONENTS: [(u8, u8); 3] = [
+    (1, LUMADESTINATION),
+    (2, CHROMADESTINATION),
+    (3, CHROMADESTINATION),
+];
 
 #[rustfmt::skip]
 static UNZIGZAG: [u8; 64] = [
@@ -177,16 +179,6 @@ const fn build_huff_lut_const(bits: &[u8; 16], huffval: &[u8]) -> [(u8, u16); 25
     }
 
     lut
-}
-
-#[derive(Copy, Clone)]
-struct Component {
-    id: u8,
-    h: u8,
-    v: u8,
-    tq: u8,
-    dc_table: u8,
-    ac_table: u8,
 }
 
 struct BitWriter<W> {
@@ -294,26 +286,11 @@ impl<W: Write> BitWriter<W> {
 
 pub struct JpegEncoder<W> {
     writer: BitWriter<W>,
-    components: Vec<Component>,
     tables: Vec<[u8; 64]>,
 }
 
 impl<W: Write> JpegEncoder<W> {
     pub fn new_with_quality(w: W, quality: u8) -> JpegEncoder<W> {
-        let component = |id, table| Component {
-            id,
-            h: 1,
-            v: 1,
-            tq: table,
-            dc_table: table,
-            ac_table: table,
-        };
-        let components = vec![
-            component(LUMAID, LUMADESTINATION),
-            component(CHROMABLUEID, CHROMADESTINATION),
-            component(CHROMAREDID, CHROMADESTINATION),
-        ];
-
         let scale = u32::from(quality.clamp(1, 100));
         let scale = if scale < 50 {
             5000 / scale
@@ -330,7 +307,6 @@ impl<W: Write> JpegEncoder<W> {
 
         JpegEncoder {
             writer: BitWriter::new(w),
-            components,
             tables,
         }
     }
@@ -355,11 +331,11 @@ impl<W: Write> JpegEncoder<W> {
         build_jfif_header(&mut buf);
         self.writer.write_segment(APP0, &buf)?;
 
-        build_frame_header(&mut buf, 8, width, height, &self.components);
+        build_frame_header(&mut buf, width, height);
         self.writer.write_segment(SOF0, &buf)?;
 
         for (i, table) in self.tables.iter().enumerate() {
-            build_quantization_segment(&mut buf, 8, i as u8, table);
+            build_quantization_segment(&mut buf, i as u8, table);
             self.writer.write_segment(DQT, &buf)?;
         }
 
@@ -399,7 +375,7 @@ impl<W: Write> JpegEncoder<W> {
         );
         self.writer.write_segment(DHT, &buf)?;
 
-        build_scan_header(&mut buf, &self.components);
+        build_scan_header(&mut buf);
         self.writer.write_segment(SOS, &buf)?;
 
         self.encode_rgb(image)?;
@@ -461,34 +437,26 @@ fn build_jfif_header(m: &mut Vec<u8>) {
     m.extend_from_slice(&[0, 0]);
 }
 
-fn build_frame_header(
-    m: &mut Vec<u8>,
-    precision: u8,
-    width: u16,
-    height: u16,
-    components: &[Component],
-) {
+fn build_frame_header(m: &mut Vec<u8>, width: u16, height: u16) {
     m.clear();
 
-    m.push(precision);
+    m.push(8);
     m.extend_from_slice(&height.to_be_bytes());
     m.extend_from_slice(&width.to_be_bytes());
-    m.push(components.len() as u8);
+    m.push(COMPONENTS.len() as u8);
 
-    for &comp in components {
-        let hv = (comp.h << 4) | comp.v;
-        m.extend_from_slice(&[comp.id, hv, comp.tq]);
+    for (id, table) in COMPONENTS {
+        m.extend_from_slice(&[id, 0x11, table]);
     }
 }
 
-fn build_scan_header(m: &mut Vec<u8>, components: &[Component]) {
+fn build_scan_header(m: &mut Vec<u8>) {
     m.clear();
 
-    m.push(components.len() as u8);
+    m.push(COMPONENTS.len() as u8);
 
-    for &comp in components {
-        let tables = (comp.dc_table << 4) | comp.ac_table;
-        m.extend_from_slice(&[comp.id, tables]);
+    for (id, table) in COMPONENTS {
+        m.extend_from_slice(&[id, (table << 4) | table]);
     }
 
     m.extend_from_slice(&[0, 63, 0]);
@@ -515,13 +483,10 @@ fn build_huffman_segment(
     m.extend_from_slice(values);
 }
 
-fn build_quantization_segment(m: &mut Vec<u8>, precision: u8, identifier: u8, qtable: &[u8; 64]) {
+fn build_quantization_segment(m: &mut Vec<u8>, identifier: u8, qtable: &[u8; 64]) {
     m.clear();
 
-    let p = if precision == 8 { 0 } else { 1 };
-
-    let pqtq = (p << 4) | identifier;
-    m.push(pqtq);
+    m.push(identifier);
 
     for &i in &UNZIGZAG[..] {
         m.push(qtable[i as usize]);

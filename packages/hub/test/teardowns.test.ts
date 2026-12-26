@@ -9,16 +9,16 @@ import { afterEach, expect, it } from 'vitest';
 import { resourceKinds, Teardowns, type Ran } from '../src/teardowns.js';
 import { ulid } from '../src/wire.js';
 
-const made: string[] = [];
-afterEach(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+const made: { dir: string; record: RecordStore }[] = [];
+afterEach(async () => { for (const { dir, record } of made.splice(0)) { await record.close(); rmSync(dir, { recursive: true, force: true }); } });
 
 const SESSION = '7c4d5e60-1111-4222-8333-44445555b342';
 async function world(resources: string): Promise<{ record: RecordStore; teardowns: Teardowns; asks: Record<string, unknown>[]; readings: string[]; ran: (command: string, stdout: string) => Ran }> {
   const dir = mkdtempSync(join(tmpdir(), 'deep-teardowns-'));
-  made.push(dir);
   mkdirSync(join(dir, '.deepbuild'));
   writeFileSync(join(dir, '.deepbuild', 'done.yaml'), `checks:\n  gone: { type: command, run: "true" }\nresources:\n${resources}\n`);
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  made.push({ dir, record });
   const asks: Record<string, unknown>[] = [];
   const readings: string[] = [];
   const core = { writer: 'core', actor: 'you', scope: 'you', session: SESSION, agent: 'claude-code' };
@@ -37,64 +37,52 @@ it('names what can\'t work: a kind with no check its spec holds gets no task, an
     kinds: [{ name: 'ok', created_by: 'a', key: 'b', cost: 1, check: 'gone' }], wrong: ['stray', 'broken'],
   });
   const w = await world("  box: { created_by: 'x', key: 'y', cost: 1, check: nope }");
-  try {
-    await w.teardowns.saw(w.ran('x', 'y'));
-    expect(w.asks).toEqual([]);
-    expect(w.readings.join(' ')).toContain('box');
-  } finally { await w.record.close(); }
+  await w.teardowns.saw(w.ran('x', 'y'));
+  expect(w.asks).toEqual([]);
+  expect(w.readings.join(' ')).toContain('box');
 });
 
 it('gives every resource a command\'s output names its task, once, and one that names none still gets one', async () => {
   const w = await world(KIND);
-  try {
-    await w.teardowns.saw(w.ran('make box', 'made a1\nmade b2\n'));
-    await w.teardowns.saw(w.ran('make box', 'made a1\n'));
-    expect(w.asks.map((a) => a.cost_usd)).toEqual([3, 3]);
-    expect(String(w.asks[0]!.question)).toContain('a1');
-    expect(String(w.asks[1]!.question)).toContain('b2');
-    await w.teardowns.saw(w.ran('make box', 'done\n'));
-    expect(w.asks, 'the output named none').toHaveLength(3);
-    expect((await w.teardowns.of(w.asks[2]!))?.key, 'its check gets no key').toBeUndefined();
-    await w.teardowns.saw(w.ran('ls', 'made c3\n'));
-    expect(w.asks, 'another command creates nothing').toHaveLength(3);
-  } finally { await w.record.close(); }
+  await w.teardowns.saw(w.ran('make box', 'made a1\nmade b2\n'));
+  await w.teardowns.saw(w.ran('make box', 'made a1\n'));
+  expect(w.asks.map((a) => a.cost_usd)).toEqual([3, 3]);
+  expect(String(w.asks[0]!.question)).toContain('a1');
+  expect(String(w.asks[1]!.question)).toContain('b2');
+  await w.teardowns.saw(w.ran('make box', 'done\n'));
+  expect(w.asks, 'the output named none').toHaveLength(3);
+  expect((await w.teardowns.of(w.asks[2]!))?.key, 'its check gets no key').toBeUndefined();
+  await w.teardowns.saw(w.ran('ls', 'made c3\n'));
+  expect(w.asks, 'another command creates nothing').toHaveLength(3);
 });
 
 it('records no value the hub holds, and a pattern that runs away matches nothing', async () => {
   const w = await world(KIND);
-  try {
-    await w.teardowns.saw(w.ran('make box', 'made s3cret-value\n'));
-    expect(JSON.stringify(await w.record.raw(`SELECT data FROM events WHERE kind = 'resource.created'`))).not.toContain('s3cret-value');
-  } finally { await w.record.close(); }
+  await w.teardowns.saw(w.ran('make box', 'made s3cret-value\n'));
+  expect(JSON.stringify(await w.record.raw(`SELECT data FROM events WHERE kind = 'resource.created'`))).not.toContain('s3cret-value');
   const slow = await world("  box: { created_by: '^(a+)+$', key: 'x', cost: 1, check: gone }");
-  try {
-    const at = Date.now();
-    await slow.teardowns.saw(slow.ran(`${'a'.repeat(40)}!`, ''));
-    expect(slow.asks).toEqual([]);
-    expect(Date.now() - at, 'the core\'s thread goes on').toBeLessThan(5000);
-  } finally { await slow.record.close(); }
+  const at = Date.now();
+  await slow.teardowns.saw(slow.ran(`${'a'.repeat(40)}!`, ''));
+  expect(slow.asks).toEqual([]);
+  expect(Date.now() - at, 'the core\'s thread goes on').toBeLessThan(5000);
 });
 
 it('hands back each teardown task that took its default, once, and no other', async () => {
   const w = await world(KIND);
-  try {
-    await w.teardowns.saw(w.ran('make box', 'made a1\n'));
-    const core = { writer: 'core', actor: 'you', scope: 'you', session: SESSION, agent: 'claude-code' };
-    expect(await w.teardowns.defaulted()).toEqual([]);
-    const id = ulid(Date.now());
-    await w.record.append(core, { v: 6, id, kind: 'ask.created', ts: Date.now(), data: { ...w.asks[0], deadline: Date.now() + 1000 } as never });
-    await w.record.append(core, { v: 1, id: ulid(Date.now() + 1), kind: 'ask.defaulted', ts: Date.now(), subject: `ask:${id}`, data: (fixtures('ask.defaulted@1')[0] as { data: never }).data });
-    const first = await w.teardowns.defaulted();
-    expect(first.map((d) => d.resource.key)).toEqual(['a1']);
-    expect(await w.teardowns.defaulted(), 'once').toEqual([]);
-  } finally { await w.record.close(); }
+  await w.teardowns.saw(w.ran('make box', 'made a1\n'));
+  const core = { writer: 'core', actor: 'you', scope: 'you', session: SESSION, agent: 'claude-code' };
+  expect(await w.teardowns.defaulted()).toEqual([]);
+  const id = ulid(Date.now());
+  await w.record.append(core, { v: 6, id, kind: 'ask.created', ts: Date.now(), data: { ...w.asks[0], deadline: Date.now() + 1000 } as never });
+  await w.record.append(core, { v: 1, id: ulid(Date.now() + 1), kind: 'ask.defaulted', ts: Date.now(), subject: `ask:${id}`, data: (fixtures('ask.defaulted@1')[0] as { data: never }).data });
+  const first = await w.teardowns.defaulted();
+  expect(first.map((d) => d.resource.key)).toEqual(['a1']);
+  expect(await w.teardowns.defaulted(), 'once').toEqual([]);
 });
 
 it('takes the core\'s own record of an Archive no hook fired', async () => {
   const w = await world(KIND);
-  try {
-    const ts = Date.now();
-    await w.record.append({ writer: 'core', actor: 'you', scope: 'you', session: SESSION, agent: 'codex' }, { v: 1, id: ulid(ts), kind: 'session.archived', ts, subject: `session:${SESSION.replace(/-/g, '')}`, data: { transcript: '/h/.codex/sessions/rollout.jsonl' } });
-    expect(await w.record.raw(`SELECT 1 FROM events WHERE kind = 'session.archived'`)).toHaveLength(1);
-  } finally { await w.record.close(); }
+  const ts = Date.now();
+  await w.record.append({ writer: 'core', actor: 'you', scope: 'you', session: SESSION, agent: 'codex' }, { v: 1, id: ulid(ts), kind: 'session.archived', ts, subject: `session:${SESSION.replace(/-/g, '')}`, data: { transcript: '/h/.codex/sessions/rollout.jsonl' } });
+  expect(await w.record.raw(`SELECT 1 FROM events WHERE kind = 'session.archived'`)).toHaveLength(1);
 });

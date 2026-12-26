@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::app::{App, Entity};
-use super::element::{Element, ElementId, GlobalElementId, InspectorElementId, SharedString};
-use super::geometry::{px, Bounds, Corners, Pixels};
+use super::element::{Element, GlobalElementId, InspectorElementId, SharedString};
+use super::geometry::{Bounds, Pixels};
 use super::layout::LayoutId;
 use super::scene::RenderImage;
 use super::style::{Style, Styled};
@@ -116,10 +116,6 @@ impl Element for Img {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
     fn request_layout(
         &mut self,
         _: Option<&GlobalElementId>,
@@ -162,16 +158,7 @@ impl Element for Img {
         let Some(image) = image else {
             return;
         };
-        let rem = window.rem_size();
-        let radius =
-            |r: Option<super::geometry::AbsoluteLength>| r.map_or(px(0.), |r| r.to_pixels(rem));
-        let corners = self.style.corner_radii;
-        let radii = Corners {
-            top_left: radius(corners.top_left),
-            top_right: radius(corners.top_right),
-            bottom_right: radius(corners.bottom_right),
-            bottom_left: radius(corners.bottom_left),
-        };
+        let radii = super::div::radii(&self.style, window.rem_size());
         let _ = window.paint_image(bounds, bounds, radii, image, 0, false);
     }
 }

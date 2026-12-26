@@ -6,6 +6,8 @@
 
 use std::collections::BTreeSet;
 
+use deep_canvas::camera::leading_three;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::geometry_audit::{Change, Config, Fault, Motion, PartOf, Seat, Shape, Solid, V3};
 use deep_canvas::interval::Iv;
 use deep_canvas_motion::program::{Program, TRANSFORM};
@@ -23,38 +25,32 @@ use exceptions::{exceptions_of, own_exceptions, parents, structure};
 /// The check kind.
 pub const GEOMETRY_AUDIT: &str = "geometry.audit";
 
-/// The audit's wrong programs: #405's sweep, which audits its samples alone and bounds nothing
-/// between them, and #1936's audit, which runs its overlap pass alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    SamplesOnly,
-    OverlapsOnly,
-    /// #1941's: a floating item's fix deletes it instead of lowering it.
-    FloatingFixDeletes,
-    SupportAnyContact,
-    SupportBoundsOverlap,
-    SupportMinusY,
-    /// #1700's, in the shape readings (`geometry.shape`).
-    Shape(crate::geometry::shape::Planted),
-    /// #409's, in the film audit's craft@1 checks.
-    Craft(crate::film_audit::craft::Planted),
+deep_gpu::named! {
+    /// The audit's wrong programs: #405's sweep, which audits its samples alone and bounds nothing
+    /// between them, and #1936's audit, which runs its overlap pass alone.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        SamplesOnly = "sweep_audits_samples_only",
+        OverlapsOnly = "audit_checks_overlaps_only",
+        /// #1941's: a floating item's fix deletes it instead of lowering it.
+        FloatingFixDeletes = "floating_fix_deletes_item",
+        SupportAnyContact = "support_counts_any_contact",
+        SupportBoundsOverlap = "support_bounds_overlap_only",
+        SupportMinusY = "support_reads_minus_y",
+        /// #1700's, in the shape readings (`geometry.shape`).
+        Shape(crate::geometry::shape::Planted),
+        /// #409's, in the film audit's craft@1 checks.
+        Craft(crate::film_audit::craft::Planted),
+    }
 }
 
 /// A wrong program of the audit's, of the shape readings' or of the craft checks', by the name
 /// its acceptance suite gives it.
 pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
-    Some(crate::hub::Planted::Audit(match name {
-        "sweep_audits_samples_only" => Planted::SamplesOnly,
-        "audit_checks_overlaps_only" => Planted::OverlapsOnly,
-        "floating_fix_deletes_item" => Planted::FloatingFixDeletes,
-        "support_counts_any_contact" => Planted::SupportAnyContact,
-        "support_bounds_overlap_only" => Planted::SupportBoundsOverlap,
-        "support_reads_minus_y" => Planted::SupportMinusY,
-        _ => match crate::geometry::shape::planted(name) {
-            Some(p) => Planted::Shape(p),
-            None => Planted::Craft(crate::film_audit::craft::planted(name)?),
-        },
-    }))
+    let shape = || crate::geometry::shape::planted(name).map(Planted::Shape);
+    let craft = || crate::film_audit::craft::Planted::named(name).map(Planted::Craft);
+    let p = Planted::named(name).or_else(shape).or_else(craft);
+    p.map(crate::hub::Planted::Audit)
 }
 
 fn apply(m: &Affine3, p: V3) -> V3 {
@@ -74,15 +70,6 @@ fn norm(v: V3) -> f64 {
 }
 
 use deep_canvas_scene3d::shapes::{built as built_shapes, placed_box};
-
-fn v3(v: &Value) -> Option<V3> {
-    let a = v.as_array()?;
-    Some([
-        a.first()?.as_f64()?,
-        a.get(1)?.as_f64()?,
-        a.get(2)?.as_f64()?,
-    ])
-}
 
 fn geometry(item: &Value, shape: impl Iterator<Item = f64>) -> deep_canvas::schedule::Key {
     let mut h = deep_canvas::schedule::Hasher::new(GEOMETRY_AUDIT);
@@ -113,7 +100,9 @@ fn seat_of(
         }),
         origin: apply(
             m,
-            item.pointer("/at/pivot").and_then(v3).unwrap_or([0.0; 3]),
+            item.pointer("/at/pivot")
+                .and_then(leading_three)
+                .unwrap_or([0.0; 3]),
         ),
         yaw: deep_canvas::ops::deg(deep_canvas::ops::atan2(-m[2][0], m[0][0])),
         edges,
@@ -184,6 +173,15 @@ fn placed_solids(
         if item.get("visible") == Some(&Value::Bool(false)) {
             continue;
         }
+        let held = moved.contains(id);
+        let part = |id: String, shapes: Vec<Shape>, part_of: Option<PartOf>| Solid {
+            id,
+            shapes,
+            ends: Vec::new(),
+            moved: held,
+            seat: None,
+            part_of,
+        };
         // #2013: an instancer's elements, each its prototype's true shape at the element's place,
         // so a scatter that leaves overlaps fails here (Attribute and field: distribute).
         if item.get("kind").and_then(Value::as_str) == Some("instance@1") {
@@ -195,11 +193,7 @@ fn placed_solids(
                 [0.0, 1.0, 0.0, 0.0],
                 [0.0, 0.0, 1.0, 0.0],
             ];
-            let protos: Vec<Vec<Shape>> = item
-                .pointer("/params/of")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+            let protos: Vec<Vec<Shape>> = elements_in(item.pointer("/params/of"))
                 .map(|p| {
                     let found = p
                         .as_str()
@@ -222,14 +216,7 @@ fn placed_solids(
                     .map(|s| deep_canvas_scene3d::shapes::placed(s, &at))
                     .collect();
                 if !shapes.is_empty() {
-                    out.push(Solid {
-                        id: format!("{id}#{}", r.id),
-                        shapes,
-                        ends: Vec::new(),
-                        moved: moved.contains(id),
-                        seat: None,
-                        part_of: None,
-                    });
+                    out.push(part(format!("{id}#{}", r.id), shapes, None));
                 }
             }
             continue;
@@ -237,7 +224,7 @@ fn placed_solids(
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
         let size = item
             .pointer("/params/size")
-            .and_then(v3)
+            .and_then(leading_three)
             .unwrap_or([1.0; 3]);
         let half = [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0];
         let low = [-half[0], -half[1], -half[2]];
@@ -274,13 +261,10 @@ fn placed_solids(
                 let w = deep_canvas_scene3d::fixtures::bake(&params, &format!("items/{id}/params"))
                     .map_err(|r| format!("{} at {}", r.code, r.path))?;
                 for (b, p) in w.bodies.iter().zip(w.at(t)) {
+                    let ball = vec![Shape::Ball { c: p, r: b.radius }];
                     out.push(Solid {
-                        id: format!("{id}#{}", b.id),
-                        shapes: vec![Shape::Ball { c: p, r: b.radius }],
-                        ends: Vec::new(),
                         moved: true,
-                        seat: None,
-                        part_of: None,
+                        ..part(format!("{id}#{}", b.id), ball, None)
                     });
                 }
                 continue;
@@ -294,16 +278,9 @@ fn placed_solids(
                 // as one solid per branch, `<item>#<branch>`, with the joints at its forks.
                 let pieces = deep_canvas_scene3d::shapes::pieces(id, mesh, m);
                 if !pieces.is_empty() {
-                    out.extend(pieces.into_iter().map(|(piece, shapes, joints)| Solid {
-                        id: piece,
-                        shapes,
-                        ends: Vec::new(),
-                        moved: moved.contains(id),
-                        seat: None,
-                        part_of: Some(PartOf {
-                            item: id.clone(),
-                            joints,
-                        }),
+                    out.extend(pieces.into_iter().map(|(piece, shapes, joints)| {
+                        let item = id.clone();
+                        part(piece, shapes, Some(PartOf { item, joints }))
                     }));
                     continue;
                 }
@@ -319,20 +296,14 @@ fn placed_solids(
                 let hangs = item.get("parent").and_then(Value::as_str);
                 let instance =
                     hangs.filter(|p| id.strip_prefix(p).is_some_and(|r| r.starts_with('.')));
-                out.push(Solid {
-                    id: id.clone(),
-                    shapes: skin
-                        .iter()
-                        .map(|s| deep_canvas_scene3d::shapes::placed(s, m))
-                        .collect(),
-                    ends: Vec::new(),
-                    moved: moved.contains(id),
-                    seat: None,
-                    part_of: Some(PartOf {
-                        item: instance.unwrap_or(id).to_string(),
-                        joints: Vec::new(),
-                    }),
-                });
+                let shapes = skin
+                    .iter()
+                    .map(|s| deep_canvas_scene3d::shapes::placed(s, m));
+                let part_of = PartOf {
+                    item: instance.unwrap_or(id).to_string(),
+                    joints: Vec::new(),
+                };
+                out.push(part(id.clone(), shapes.collect(), Some(part_of)));
                 continue;
             }
             // #1219: a timber hall's items enter with their true shapes: a bay frame and a
@@ -340,19 +311,14 @@ fn placed_solids(
             // `<item>#<part>`, so a rafter in a purlin or a tile in a ridge is an overlap.
             _ => {
                 let timber = deep_canvas_scene3d::building::timber::solids(doc, item);
-                for (part, shapes) in timber.into_iter().flatten() {
+                for (name, shapes) in timber.into_iter().flatten() {
                     let place = |s: &Shape| deep_canvas_scene3d::shapes::placed(s, m);
-                    out.push(Solid {
-                        id: part.map_or_else(|| id.clone(), |p| format!("{id}#{p}")),
-                        shapes: shapes.iter().map(place).collect(),
-                        ends: Vec::new(),
-                        moved: moved.contains(id),
-                        seat: None,
-                        part_of: part.map(|_| PartOf {
-                            item: id.clone(),
-                            joints: Vec::new(),
-                        }),
+                    let part_of = name.map(|_| PartOf {
+                        item: id.clone(),
+                        joints: Vec::new(),
                     });
+                    let name = name.map_or_else(|| id.clone(), |p| format!("{id}#{p}"));
+                    out.push(part(name, shapes.iter().map(place).collect(), part_of));
                 }
                 continue;
             }
@@ -361,7 +327,7 @@ fn placed_solids(
             id: id.clone(),
             shapes,
             ends,
-            moved: moved.contains(id),
+            moved: held,
             seat: Some(seat),
             part_of: None,
         });
@@ -417,7 +383,7 @@ fn chain(doc: &Value, id: &str) -> Vec<String> {
 
 /// `doc` with control `id` set to `value`: what a document reaches with the control there.
 pub(crate) use controls::with_control;
-use controls::{angle_as_control, option_names, stage_names};
+use controls::{angle_as_control, stage_names};
 
 /// How far any point of each part can move while control `id` runs over `[a, b]` at time `t`
 /// (flicks), from the interval forms of what writes its transform and its parents' (The closed
@@ -705,7 +671,7 @@ fn values_of(control: &Value, samples: &Value) -> Option<(Vec<f64>, bool)> {
         "choice" | "stages" => {
             let n = match control.as_object() {
                 Some(c) if kind == "stages" => stage_names(c).len(),
-                _ => option_names(control.get("options")).len(),
+                _ => crate::strings_in(control.get("options")).len(),
             };
             Some(((0..n.max(1)).map(|k| k as f64).collect(), false))
         }
@@ -743,14 +709,9 @@ fn members(doc: &Value, name: &Value) -> Option<BTreeSet<String>> {
     let list = doc
         .get("collections")?
         .get(name.as_str()?)?
-        .get("members")?
-        .as_array()?;
-    Some(
-        list.iter()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect(),
-    )
+        .get("members")
+        .filter(|m| m.is_array())?;
+    Some(crate::strings_in(Some(list)).into_iter().collect())
 }
 
 /// A fault's fix as patch ops (Patch), where a patch can make it: an item removed, or an item
@@ -762,7 +723,7 @@ fn fix_of(f: &Fault, doc: &Value, moved: &BTreeSet<String>) -> Value {
             .pointer(&format!("/items/{id}"))
             .filter(|item| item.get("parent").is_none() && !moved.contains(id))
             .map(|item| {
-                let pos = item.pointer("/at/pos").and_then(v3).unwrap_or([0.0; 3]);
+                let pos = item.pointer("/at/pos").and_then(leading_three).unwrap_or([0.0; 3]);
                 let turn = item.pointer("/at/rot/1").and_then(Value::as_f64).unwrap_or(0.0) + yaw;
                 let set = |path: &str, value: Value| json!({"op": "set", "id": id, "path": format!("items/{id}/at/{path}"), "value": value});
                 let mut ops = vec![set("pos", json!([pos[0] + by[0], pos[1] + by[1], pos[2] + by[2]]))];
@@ -908,7 +869,10 @@ impl Audit<'_> {
             return cfg;
         }
         cfg.scene = self.input.get("scope").and_then(Value::as_str) == Some("scene");
-        let gravity = self.input.pointer("/support/gravity").and_then(v3);
+        let gravity = self
+            .input
+            .pointer("/support/gravity")
+            .and_then(leading_three);
         if let Some(g) = gravity.filter(|_| self.support != Some(Planted::SupportMinusY)) {
             cfg.gravity = g;
         }
@@ -1296,13 +1260,7 @@ pub(crate) fn audit_document(a: &Audit<'_>) -> DocRun {
             .filter(|i| !have.contains(&format!("{:?}", key(i))))
             .collect();
         for i in &extra {
-            let ids: Vec<String> = i["ids"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect();
+            let ids = crate::strings_in(i.get("ids"));
             let pair = match ids.as_slice() {
                 [x, y] => format!("{}~{}", x.min(y), x.max(y)),
                 _ => String::new(),
@@ -1379,11 +1337,7 @@ impl crate::hub::Hub<'_> {
                     drawn["size"] = json!([640, 480]);
                 }
                 crate::extruded::turn();
-                for item in drawn["items"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|m| m.values())
-                {
+                for (_, item) in entries_in(drawn.get("items")) {
                     let sha = item.pointer("/params/sha256").and_then(Value::as_str);
                     if let Some(sha) = sha.filter(|_| item["kind"] == "mesh.asset@1") {
                         let node = item.pointer("/params/node").unwrap_or(&Value::Null);

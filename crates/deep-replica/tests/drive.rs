@@ -2,75 +2,21 @@
 //! pixels, and a canvas item is acted on where it was drawn. Each test drives the real binary over its stdin.
 #![cfg(target_os = "macos")]
 
-use std::{
-    io::{BufRead, BufReader, Write},
-    path::PathBuf,
-    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
-};
+mod common;
 
+use common::Drive;
 use serde_json::{json, Value};
 
 /// The panel the tests mount: one canvas item, "script-line", on a 200 by 100 point canvas.
 const PANEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/canvas-panel");
 
-struct Drive {
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
-    replica: Value,
-    out: PathBuf,
-}
-
 impl Drive {
-    fn start(name: &str) -> Drive {
-        let out = std::env::temp_dir().join(format!("deep-drive-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&out);
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-drive"))
-            .arg("--out")
-            .arg(&out)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("deep-drive starts");
-        let stdin = child.stdin.take().unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap());
-        let mut drive = Drive {
-            child,
-            stdin,
-            stdout,
-            replica: Value::Null,
-            out,
-        };
-        assert_eq!(drive.read()["ready"], true);
-        drive
-    }
-
     fn launch(name: &str, launch: Value) -> (Drive, Value) {
         let mut drive = Drive::start(name);
         let reply = drive.call(json!({"call": "launch", "launch": launch}));
         assert_eq!(reply["ok"], true, "launch: {reply}");
         drive.replica = reply["replica"].clone();
         (drive, reply)
-    }
-
-    fn read(&mut self) -> Value {
-        let mut line = String::new();
-        self.stdout.read_line(&mut line).expect("a reply line");
-        serde_json::from_str(&line).expect("a JSON reply")
-    }
-
-    fn call(&mut self, mut call: Value) -> Value {
-        call["replica"] = self.replica.clone();
-        writeln!(self.stdin, "{call}").unwrap();
-        self.read()
-    }
-}
-
-impl Drop for Drive {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.out);
     }
 }
 
@@ -447,21 +393,9 @@ fn a_send_the_card_refused_leaves_your_words_in_the_box() {
     does(json!({"call": "resize", "resize": {"size": [1200, 800]}}));
     does(json!({"call": "act", "locator": {"id": "box-send"}, "act": {"kind": "click"}}));
     let seen = does(json!({"call": "see"}));
-    let value = |id: &str| value_of(&seen["snapshot"]["tree"], id);
+    let value = |id: &str| node_of(&seen["snapshot"]["tree"], id)["value"].clone();
     assert_eq!(
         (value("question-card"), value("box-draft")),
         (json!("presented"), json!("plain files"))
     );
-}
-
-/// The value of the node whose id is `id`.
-fn value_of(node: &Value, id: &str) -> Value {
-    if node["id"] == id {
-        return node["value"].clone();
-    }
-    let children = node["children"].as_array().into_iter().flatten();
-    children
-        .map(|child| value_of(child, id))
-        .find(|value| !value.is_null())
-        .unwrap_or(Value::Null)
 }

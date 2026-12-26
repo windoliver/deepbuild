@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::curve::Sample;
 use crate::eval::{Local, Validity};
+use crate::other_times::{shown, turned_away};
 use crate::program::{Program, State, TRANSFORM};
+use crate::shots::keep_poses;
 
 pub struct Frame {
     pub t: i64,
@@ -28,7 +31,7 @@ fn at_object(item: &mut Map<String, Value>) -> &mut Map<String, Value> {
     at.as_object_mut().expect("an object")
 }
 
-fn write(item: &mut Value, field: &[String], value: Value) -> Result<(), ()> {
+pub(crate) fn write(item: &mut Value, field: &[String], value: Value) -> Result<(), ()> {
     let Some((last, rest)) = field.split_last() else {
         *item = value;
         return Ok(());
@@ -113,11 +116,8 @@ fn items_noting(
         Some(Value::Object(items)) => items.clone(),
         _ => Map::new(),
     };
-    let mut items = evaluated_noting(items, program, state, unwritten);
-    keep_pose(doc, &mut items);
-    crate::held::apply(doc, program, state, &mut items);
-    crate::trail::flat(doc, program, state, &mut items);
-    items
+    let items = evaluated_noting(items, program, state, unwritten);
+    shown(doc, (program, state), items)
 }
 
 pub fn items_where(
@@ -134,11 +134,8 @@ pub fn items_where(
             .collect(),
         _ => Map::new(),
     };
-    let mut items = evaluated(items, program, state);
-    keep_pose(doc, &mut items);
-    crate::held::apply(doc, program, state, &mut items);
-    crate::trail::flat(doc, program, state, &mut items);
-    items
+    let items = evaluated(items, program, state);
+    shown(doc, (program, state), items)
 }
 
 pub fn written(doc: &Map<String, Value>, program: &Program, state: &State) -> Map<String, Value> {
@@ -158,36 +155,20 @@ pub fn written_with(
         .map(String::as_str)
         .chain(program.rows.iter().map(|r| r.item.as_str()))
         .collect();
-    let items = match doc.get("items") {
-        Some(Value::Object(items)) => items
-            .iter()
-            .filter(|(id, item)| named.contains(id.as_str()) || reads_data(item) || also(id))
-            .map(|(id, item)| (id.clone(), item.clone()))
-            .collect(),
-        _ => Map::new(),
-    };
-    let mut items = evaluated(items, program, state);
-    keep_pose(doc, &mut items);
-    items
-}
-
-fn keep_pose(doc: &Map<String, Value>, items: &mut Map<String, Value>) {
-    let Some(id) = doc.get("posed").and_then(Value::as_str) else {
-        return;
-    };
-    let own = doc
-        .get("items")
-        .and_then(|items| items.get(id)?.get("params"));
-    let drawn = items.get_mut(id).and_then(|cam| cam.get_mut("params"));
-    let (Some(own), Some(Value::Object(drawn))) = (own, drawn) else {
-        return;
-    };
-    for field in ["position", "target", "orbit", "roll", "fov", "view_width"] {
-        match own.get(field) {
-            Some(value) => drawn.insert(field.into(), value.clone()),
-            None => drawn.remove(field),
-        };
+    let away = |child: (&str, &Value)| turned_away(doc, (program, state.doc_t), child);
+    let written = entries_in(doc.get("items")).filter(|(id, item)| {
+        named.contains(id.as_str()) || reads_data(item) || also(id) || away((id, item))
+    });
+    let written = written.map(|(id, item)| (id.clone(), item.clone()));
+    let mut items = evaluated(written.collect(), program, state);
+    for (id, item) in items.iter_mut() {
+        let turned_away = away((id, item));
+        if turned_away {
+            item["visible"] = json!(false);
+        }
     }
+    keep_poses(doc, &mut items);
+    items
 }
 
 pub(crate) fn evaluated(
@@ -313,11 +294,7 @@ pub fn shown_values(doc: &Map<String, Value>, program: &Program, state: &State) 
         .filter(|e| e.t <= state.t)
         .collect();
     entries.sort_by_key(|e| e.key());
-    let controls: Map<String, Value> = doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let controls: Map<String, Value> = entries_in(doc.get("controls"))
         .map(|(id, c)| {
             let last = entries
                 .iter()

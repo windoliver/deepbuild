@@ -3,7 +3,7 @@ use serde_json::Value;
 use super::{solve, Posed};
 use crate::geom::Mesh;
 use crate::gltf::skinned::{mul, trs_matrix, Local, M34};
-use crate::scene::{Refused, SolidOp};
+use crate::scene::{bad, refused, Refused, SolidOp};
 
 pub fn in_bind_space(op: &SolidOp) -> bool {
     params(op).get("vertex_space").and_then(Value::as_str) == Some("bind")
@@ -42,10 +42,7 @@ pub fn admitted(op: &SolidOp, id: &str, skinned: bool, mesh: &Mesh) -> Result<()
         let first = inputs_from(op, "bone").into_iter().next();
         let first = first.or_else(|| inputs_from(op, "attribute").into_iter().next());
         if let Some((name, _)) = first {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: input_path(op, name),
-            });
+            return refused("ref_unresolved", input_path(op, name));
         }
         return Ok(());
     }
@@ -53,19 +50,13 @@ pub fn admitted(op: &SolidOp, id: &str, skinned: bool, mesh: &Mesh) -> Result<()
         let name = a.get("name").and_then(Value::as_str).unwrap_or("");
         let held = [name.to_string(), format!("{name}.x")];
         if !held.iter().any(|k| mesh.attributes.contains_key(k)) {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: format!("items/{id}/attributes/{name}"),
-            });
+            return refused("ref_unresolved", format!("items/{id}/attributes/{name}"));
         }
     }
     for (name, b) in inputs_from(op, "bone") {
         let of = b.get("of").and_then(Value::as_str).unwrap_or("");
         if of.split_once('#').map(|(item, _)| item) != Some(id) {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: input_path(op, name),
-            });
+            return refused("ref_unresolved", input_path(op, name));
         }
     }
     Ok(())
@@ -75,10 +66,7 @@ pub fn bones(op: &SolidOp, posed: &Posed, skin: usize) -> Result<Vec<M34>, Refus
     let sk = &posed.skeleton;
     let mut out = Vec::new();
     for (name, b) in inputs_from(op, "bone") {
-        let refused = || Refused {
-            code: "ref_unresolved",
-            path: input_path(op, name),
-        };
+        let refused = || bad("ref_unresolved", input_path(op, name));
         let of = b.get("of").and_then(Value::as_str).unwrap_or("");
         let bone = of.split_once('#').map_or("", |(_, bone)| bone);
         let n = sk.bone(bone).ok_or_else(refused)?;

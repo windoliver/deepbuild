@@ -60,6 +60,7 @@ fn mixed(clip: usize, weight: f64) -> Play {
 fn mixed_clips_weigh_a_morph_target_by_their_influences_in_either_order() {
     let placed = Placed {
         only: None,
+        mask: None,
         except: Vec::new(),
         with_descendants: true,
         root: Root::Keep,

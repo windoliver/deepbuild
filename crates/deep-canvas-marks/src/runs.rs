@@ -5,6 +5,7 @@
 //! read once, when the run is recorded, into [`Assertion`]s, so a replay reads the record alone.
 //! Nothing here reads what an agent said about a run: an agent's word is never evidence.
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use crate::scene::{bound_text, Record};
@@ -108,12 +109,7 @@ fn vitest_values(line: &str) -> Option<(String, String)> {
 }
 
 fn playwright(suite: &Value, describes: &[String], out: &mut Vec<Assertion>) -> Option<()> {
-    for spec in suite
-        .get("specs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for spec in elements_in(suite.get("specs")) {
         let title = spec.get("title")?.as_str()?;
         let name = describes
             .iter()
@@ -144,12 +140,7 @@ fn playwright(suite: &Value, describes: &[String], out: &mut Vec<Assertion>) -> 
             });
         }
     }
-    for inner in suite
-        .get("suites")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for inner in elements_in(suite.get("suites")) {
         let mut path = describes.to_vec();
         path.push(inner.get("title")?.as_str()?.to_string());
         playwright(inner, &path, out)?;

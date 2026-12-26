@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { holdsWords, indexTerms, openRecordReader, queryWords, type FoundMessage, type Message, type RecordReader } from '@deepbuild/record';
+import { holdsWords, indexTerms, letters, openRecordReader, queryWords, type FoundMessage, type Message, type RecordReader } from '@deepbuild/record';
 
 interface LookupHit {
   handle: string;
@@ -34,7 +34,6 @@ const CONTEXT_CHARS = 160;
 const SHORTEST_ID_PREFIX = 8;
 const SHORTEST_INDEXED_WORD = 3;
 
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 const marks = (values: readonly unknown[]): string => values.map(() => '?').join(', ');
 const firstByHandle = (hits: readonly LookupHit[]): LookupHit[] => hits.filter((h, i) => hits.findIndex((o) => o.handle === h.handle) === i);
 const asciiWordsIn = (column: string, wanted: readonly string[]): { sql: string; params: string[] } => {

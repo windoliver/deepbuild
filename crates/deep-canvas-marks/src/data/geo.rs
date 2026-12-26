@@ -15,9 +15,9 @@ use deep_canvas_geo::{Atlas, Placement};
 use serde_json::{json, Map, Value};
 
 use super::encode::{lon_lat, Encoded, Props};
-use super::{dashed, role, rows, BoundRows, Drawing};
+use super::{dash_of, dashed, role, rows, BoundRows, Drawing};
 use crate::path::{self, Verb};
-use crate::scene::{object_or_empty, refuse, Fill, Geometry, Line, Mark, Palette, Refused, Rgb};
+use crate::scene::{object_or_empty, refuse, Fill, Line, Mark, Palette, Refused, Rgb};
 use crate::story::{self, Rows};
 
 pub const MARK: &str = "regions";
@@ -145,17 +145,7 @@ impl Lines<'_> {
             lon_lat(props.get("x2")?, rows, i)?,
         ];
         let d = written(&self.drawn(&ends, pos));
-        (!d.is_empty()).then(|| Mark::Path {
-            item,
-            geometry: Geometry {
-                verbs: path::parse(&d).unwrap_or_default(),
-                stroke: Some(width),
-                fill: false,
-            },
-            d,
-            offset: [0.0, 0.0],
-            color,
-        })
+        (!d.is_empty()).then(|| crate::ticks::stroked(item, d, width, color))
     }
 }
 
@@ -267,9 +257,11 @@ impl Layer {
     }
 
     fn unread<T>(&self, read: Result<T, String>) -> Result<T, Refused> {
-        read.map_err(|why| Refused {
-            code: BAD_SHAPES,
-            path: format!("items/{}/params/shapes: {why}", self.id),
+        read.map_err(|why| {
+            Refused::new(
+                BAD_SHAPES,
+                format!("items/{}/params/shapes: {why}", self.id),
+            )
         })
     }
 
@@ -427,9 +419,6 @@ fn pen(paint: &Value, palette: &Palette, path: &str) -> Result<Pen, Refused> {
     };
     let name = stroke.get("role").and_then(Value::as_str).unwrap_or("ink");
     let number = |k: &str| stroke.get(k).and_then(Value::as_f64);
-    let dash = (stroke.get("dash").and_then(Value::as_array))
-        .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-        .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
     Ok(Pen {
         line: Line {
             width: number("width").unwrap_or(1.0),
@@ -438,7 +427,7 @@ fn pen(paint: &Value, palette: &Palette, path: &str) -> Result<Pen, Refused> {
             dashes: None,
             profile: None,
         },
-        dash,
+        dash: dash_of(stroke.get("dash")),
     })
 }
 
@@ -651,8 +640,8 @@ pub fn anchors(
 fn column(cells: &Cells, picked: &[usize]) -> Value {
     match cells {
         Cells::Numbers(v) => {
-            let bytes: Vec<u8> = picked.iter().flat_map(|i| v[*i].to_le_bytes()).collect();
-            json!({"dtype": "f64", "len": picked.len(), "data": deep_canvas::base64::encode(&bytes)})
+            let values: Vec<f64> = picked.iter().map(|i| v[*i]).collect();
+            deep_canvas::columns::f64_column(&values)
         }
         Cells::Texts(v) => {
             let cells: Vec<&str> = picked.iter().map(|i| v[*i].as_str()).collect();
@@ -711,10 +700,8 @@ fn loaded(
     let Some(bytes) = read(sha) else {
         return refuse("asset_missing", format!("{path}/shapes: {sha}"));
     };
-    shapes::keep(sha, &bytes).map_err(|why| Refused {
-        code: BAD_SHAPES,
-        path: format!("{path}/shapes: {why}"),
-    })
+    shapes::keep(sha, &bytes)
+        .map_err(|why| Refused::new(BAD_SHAPES, format!("{path}/shapes: {why}")))
 }
 
 pub fn load(

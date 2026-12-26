@@ -1,5 +1,6 @@
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{Implementation, Manifest, Module, Raised, Range, Registrar, Semver};
+use deep_canvas::columns::f64_column;
+use deep_canvas::kinds::{Entry, Param, ParamType};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use serde_json::{json, Value};
 
 use crate::map::Atlas;
@@ -12,70 +13,30 @@ pub const BAD_GRID: &str = "geo.bad_grid";
 pub const GRID_CRS: &str = "geo.grid_crs";
 pub const HEIGHT_SCALE: &str = "geo.height_scale";
 
-fn manifest() -> Manifest {
-    let first = Semver {
-        major: 1,
-        minor: 0,
-        patch: 0,
-    };
-    Manifest {
-        name: NAME.into(),
-        version: first,
-        core: Range::parse("*").expect("a range"),
-        depends_on: Default::default(),
-        feature: NAME.into(),
-        license: "Apache-2.0".into(),
-        implements: "geo@1".into(),
-        implementation: Implementation::reference(NAME, first),
-    }
-}
-
 pub fn module() -> Module {
     Module {
-        manifest: manifest(),
+        manifest: Manifest::first(NAME, &[], &[]),
         register,
     }
 }
 
-fn param(name: &'static str, ty: ParamType, unit: &'static str, default: Value) -> Param {
-    Param {
-        name,
-        ty,
-        unit,
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
-}
-
 fn projection() -> Entry {
-    let shaped = |name, form, unit| param(name, ParamType::Json(form), unit, Value::Null);
-    Entry {
-        family: "",
-        name: "projection",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: vec![
-                shaped("kind", "name (a geo.projection@1 entry)", ""),
-                shaped("center", "[lon, lat]", "deg"),
-                shaped("parallels", "[deg, deg]", "deg"),
-                shaped("scale", "f64 (u a km)", ""),
-                param(
-                    "placement",
-                    ParamType::Json(
-                        "plane | {sphere: {radius: f64}} | {plate: {plate: ID, scale: f64, exaggerate?: f64 | {factor: f64, disclose?: text}}}",
-                    ),
-                    "",
-                    json!("plane"),
-                ),
-            ],
-        }],
-        migrations: Vec::new(),
-    }
+    let shaped = |name, form, unit| Param::new(name, ParamType::Json(form), unit, Value::Null);
+    Entry::first(
+        "",
+        "projection",
+        vec![
+            shaped("kind", "name (a geo.projection@1 entry)", ""),
+            shaped("center", "[lon, lat]", "deg"),
+            shaped("parallels", "[deg, deg]", "deg"),
+            shaped("scale", "f64 (u a km)", ""),
+            Param::json(
+                "placement",
+                "plane | {sphere: {radius: f64}} | {plate: {plate: ID, scale: f64, exaggerate?: f64 | {factor: f64, disclose?: text}}}",
+                json!("plane"),
+            ),
+        ],
+    )
 }
 
 fn refusals(doc: &Value, id: &str, _: &Value) -> Vec<Raised> {
@@ -84,19 +45,15 @@ fn refusals(doc: &Value, id: &str, _: &Value) -> Vec<Raised> {
     };
     vec![Raised {
         actual: Some(doc["items"][id]["params"][field].clone()),
-        code: NO_PROJECTION,
-        severity: "error",
-        path: format!("items/{id}/params/{field}"),
-        what: format!("{id}: {why}"),
-        fix_ops: None,
+        ..Raised::error(
+            NO_PROJECTION,
+            format!("items/{id}/params/{field}"),
+            format!("{id}: {why}"),
+        )
     }]
 }
 
 fn fixture(id: &str, params: Value) -> Value {
-    let column = |v: &[f64]| {
-        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-        json!({"dtype": "f64", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
-    };
     let placed = json!({"lon": "lon", "lat": "lat", "scale": "geo"});
     json!({"format": 1, "id": id, "profile": "figure", "title": format!("The geo module's fixture {id}"),
     "description": "Two cities of a map, placed by their longitude and latitude.", "size": [640, 480],
@@ -106,7 +63,7 @@ fn fixture(id: &str, params: Value) -> Value {
             "at": {"pos": [320, 240, 0]}},
         "cities": {"id": "cities", "kind": "marks@1", "name": "Cities", "order": "a1", "params": {
             "mark": "point", "n": 2,
-            "columns": {"lon": column(&[108.940, 112.454]), "lat": column(&[34.341, 34.620])},
+            "columns": {"lon": f64_column(&[108.940, 112.454]), "lat": f64_column(&[34.341, 34.620])},
             "encode": {"x": placed, "y": placed}}},
     }})
 }

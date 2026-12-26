@@ -11,17 +11,17 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use deep_canvas::color::{srgb_decode, srgb_encode};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::geometry_audit::Shape as True;
 use deep_canvas::heights::Heights;
 use deep_canvas::ops::{cos, hypot, PI};
-use deep_canvas::schedule::{Canonical, Hasher};
 use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 
 use crate::geom::Mesh;
+use crate::params::given;
 use crate::scene::{apply, Items, Refused, Shape, Solid};
-use crate::spec::{p, P, S};
+use crate::spec::{from_default, P, S};
 
 /// The most samples alive on one plate; a plate that would read more is refused at check.
 pub const MAX_SAMPLES: usize = 4096;
@@ -43,16 +43,8 @@ pub const KEEPS_LAST_FRAME: &str = "tracks_keep_last_frame";
 
 /// `tracks` among a plate's params: shading class, so it reaches no content key.
 pub(crate) fn param() -> P {
-    p(
-        "tracks",
-        "tracks",
-        "",
-        Value::Null,
-        S,
-        Value::Null,
-        json!("none"),
-    )
-    .takes("{items: collection, width: m, depth: m, span?: s | all, darken?: 0..1} | none")
+    from_default("tracks", "tracks", "", S, Value::Null, "none")
+        .takes("{items: collection, width: m, depth: m, span?: s | all, darken?: 0..1} | none")
 }
 
 /// A plate's `tracks` as read: the collection's members, the profile's width and depth in m, how
@@ -109,10 +101,8 @@ pub(crate) fn sources<'a>(
 /// The plate `id`'s `tracks`, none where it keeps none; a field out of its range, tracks on a
 /// plate with no terrain and a collection the document lacks are refused, naming the field.
 fn read(doc: &Map<String, Value>, id: &str, params: &Value) -> Result<Option<Tracks>, Fault> {
-    let spec = match params.get("tracks") {
-        None | Some(Value::Null) => return Ok(None),
-        Some(Value::String(s)) if s == "none" => return Ok(None),
-        Some(v) => v,
+    let Some(spec) = given(params.get("tracks")) else {
+        return Ok(None);
     };
     let bad = |code, k: &str, what: &str| Fault {
         code,
@@ -229,10 +219,7 @@ pub fn check(form: &Value) -> Vec<Issue> {
     let Some(doc) = form.as_object() else {
         return Vec::new();
     };
-    let items = doc.get("items").and_then(Value::as_object);
-    items
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("plate@1"))
         .filter_map(|(id, i)| {
             let params = i.get("params").unwrap_or(&Value::Null);
@@ -493,10 +480,7 @@ pub(crate) fn of(
         .and_then(Value::as_array);
     let grid = own && stack.is_none_or(|m| m.is_empty());
     let drawn = Arc::new(lowered(&built, &w, &tracks, plate, grid));
-    let mut key = Hasher::new("scene3d.mesh");
-    key.bytes(&drawn.canonical_bytes());
-    let key = key.finish().0;
-    let hash = u64::from_le_bytes(key[..8].try_into().expect("8 bytes"));
+    let hash = drawn.hash();
     plate.mesh = Some(drawn.clone());
     plate.shape = Shape::Built(hash);
     Ok((drawn, hash))

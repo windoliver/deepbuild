@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::outline;
 use crate::path::{self, Verb};
-use crate::relations::{self, Bounds, Box4};
+use crate::relations::{self, union, Bounds, Box4};
 
 const SIDES: [(&str, f64); 4] = [
     ("right", 0.0),
@@ -556,17 +556,6 @@ fn under(items: &Map<String, Value>, id: &str) -> Vec<String> {
     out
 }
 
-fn join(a: Option<Box4>, b: Box4) -> Box4 {
-    match a {
-        None => b,
-        Some([x, y, w, h]) => {
-            let (x0, y0) = (x.min(b[0]), y.min(b[1]));
-            let (x1, y1) = ((x + w).max(b[0] + b[2]), (y + h).max(b[1] + b[3]));
-            [x0, y0, x1 - x0, y1 - y0]
-        }
-    }
-}
-
 fn target_box(items: &Map<String, Value>, target: &str, bounds: &mut dyn Bounds) -> Option<Box4> {
     let (id, part) = match target.split_once('#') {
         Some((id, part)) => (id, Some(part)),
@@ -579,7 +568,7 @@ fn target_box(items: &Map<String, Value>, target: &str, bounds: &mut dyn Bounds)
     let mut out = None;
     for m in under(items, id) {
         if let Some(b) = items.get(&m).and_then(|i| bounds.own(&m, i, None)) {
-            out = Some(join(out, b));
+            out = Some(union(out, b));
         }
     }
     out
@@ -617,7 +606,7 @@ fn build(
                     _ => format!("around/target/{i}"),
                 };
                 let b = target_box(items, t, bounds).ok_or_else(|| unresolved(id, &field, t))?;
-                all = Some(join(all, b));
+                all = Some(union(all, b));
             }
             let o = around_outline(a, all.unwrap_or_default());
             let label = match &a.label {

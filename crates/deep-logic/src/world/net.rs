@@ -29,10 +29,8 @@ impl World {
 
     /// #550: each item's step hash as its last step left it, by item.
     pub fn step_hashes(&mut self) -> Vec<(String, u64)> {
-        let ids: Vec<String> = self.piece.items.iter().map(|i| i.id.clone()).collect();
-        ids.into_iter()
-            .zip(self.lives.iter_mut())
-            .map(|(id, l)| (id, l.last_step_hash()))
+        (self.piece.items.iter().zip(&mut self.lives))
+            .map(|(i, l)| (i.id.clone(), l.last_step_hash()))
             .collect()
     }
 
@@ -45,12 +43,10 @@ impl World {
 
     /// #550: each item's globals, arrays and memory as the full-state hash takes them.
     pub fn states(&mut self) -> Vec<ItemState> {
-        let ids: Vec<String> = self.piece.items.iter().map(|i| i.id.clone()).collect();
-        ids.into_iter()
-            .zip(self.lives.iter_mut())
-            .map(|(id, l)| {
+        (self.piece.items.iter().zip(&mut self.lives))
+            .map(|(i, l)| {
                 let g = l.encoded_globals();
-                (id, g, l.arrays.clone(), l.memory().to_vec())
+                (i.id.clone(), g, l.arrays.clone(), l.memory().to_vec())
             })
             .collect()
     }

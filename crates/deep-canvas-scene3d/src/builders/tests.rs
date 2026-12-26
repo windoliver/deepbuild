@@ -4,14 +4,7 @@ use serde_json::json;
 
 fn both(kind: &str, p: Value) -> (Mesh, u64) {
     let doc = json!({"items": {}});
-    let ctx = Ctx {
-        doc: &doc,
-        id: "",
-        plants: Plants::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc, "");
     (
         build(kind, &p, &ctx).unwrap(),
         estimate(kind, &p, &ctx).unwrap(),
@@ -228,14 +221,7 @@ fn closed_parts(m: &Mesh) -> Vec<(String, usize, i64, u32)> {
 #[test]
 fn the_issues_builder_params_change_the_mesh_keep_their_count_and_stay_watertight() {
     let doc = json!({"items": {"rail": {"kind": "curve@1", "params": {"points": [[0, 0, 0], [2, 0, 0], [2, 0, 2]]}}}});
-    let ctx = Ctx {
-        doc: &doc,
-        id: "it",
-        plants: Plants::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc, "it");
     for (kind, plain, p) in [
         (
             "slab@1",
@@ -323,21 +309,7 @@ fn the_issues_builder_params_change_the_mesh_keep_their_count_and_stay_watertigh
 fn builders_return_anchors_values_attributes_and_points_on_their_faces_seeded_by_id() {
     let doc = json!({"items": {}});
     let p = json!({"size": [2, 1, 1], "scatter": {"count": 50}});
-    let at = |id: &'static str| {
-        build(
-            "slab@1",
-            &p,
-            &Ctx {
-                doc: &doc,
-                id,
-                plants: Plants::default(),
-                outlines: &[],
-                planted: None,
-                pool: None,
-            },
-        )
-        .unwrap()
-    };
+    let at = |id: &'static str| build("slab@1", &p, &Ctx::bare(&doc, id)).unwrap();
     let (a, again, other) = (at("a"), at("a"), at("b"));
     assert_eq!(a.anchors["top"][0], [0.0, 1.0, 0.0]);
     assert_eq!(a.anchors["bottom"][0], [0.0, 0.0, 0.0]);
@@ -364,14 +336,7 @@ fn builders_return_anchors_values_attributes_and_points_on_their_faces_seeded_by
     let tube = build(
         "tube@1",
         &json!({"path": [[0, 0, 0], [0, 2, 0]], "radius": 0.1}),
-        &Ctx {
-            doc: &doc,
-            id: "t",
-            plants: Plants::default(),
-            outlines: &[],
-            planted: None,
-            pool: None,
-        },
+        &Ctx::bare(&doc, "t"),
     )
     .unwrap();
     assert_eq!(
@@ -388,14 +353,7 @@ fn a_swept_square_shades_each_side_flat_with_hard_corners() {
     let p = json!({"outline": [[0, 0], [0.1, 0], [0.1, 0.04], [0, 0.04]],
         "holes": [[[0.02, 0.01], [0.04, 0.01], [0.04, 0.03], [0.02, 0.03]]],
         "along": {"curve": "c", "rings": 4}});
-    let ctx = Ctx {
-        doc: &doc,
-        id: "bar",
-        plants: Plants::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc, "bar");
     let m = build("extrude@1", &p, &ctx).unwrap();
     assert_eq!(
         estimate("extrude@1", &p, &ctx).unwrap(),

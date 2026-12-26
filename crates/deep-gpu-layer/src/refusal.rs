@@ -20,6 +20,12 @@ impl From<Refusal> for Value {
     }
 }
 
+pub fn answered(reply: Result<Value, Value>) -> Value {
+    match reply {
+        Ok(v) | Err(v) => v,
+    }
+}
+
 pub fn refused(code: &str, reason: impl Into<String>) -> Value {
     json!({"code": code, "reason": reason.into()})
 }

@@ -50,10 +50,10 @@ impl Hub<'_> {
         let spawns = form
             .get("spawns")
             .filter(|s| s.as_object().is_some_and(|o| !o.is_empty()))?;
-        let mut shas = Vec::new();
-        named(spawns, &mut shas);
+        let mut shas: Vec<&str> = Vec::new();
+        crate::evidence::named(spawns, &mut shas);
         let sources = (shas.into_iter())
-            .filter_map(|sha| Some((sha.clone(), self.source(&sha).ok()?)))
+            .filter_map(|sha| Some((sha.to_string(), self.source(sha).ok()?)))
             .collect();
         let rate = form["transport"]["sample_rate"].as_i64().unwrap_or(48_000);
         Some(MediaSpec {
@@ -61,18 +61,6 @@ impl Hub<'_> {
             sources,
             rate,
         })
-    }
-}
-
-/// Every asset hash `v` names (64 lower-case hex digits).
-fn named(v: &Value, out: &mut Vec<String>) {
-    match v {
-        Value::String(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) => {
-            out.push(s.clone())
-        }
-        Value::Array(a) => a.iter().for_each(|x| named(x, out)),
-        Value::Object(o) => o.values().for_each(|x| named(x, out)),
-        _ => {}
     }
 }
 

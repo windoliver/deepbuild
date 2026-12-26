@@ -174,15 +174,8 @@ impl Session {
         bytes: Vec<u8>,
     ) {
         self.track.append(Entry {
-            t,
-            seq: 0,
-            control: id.to_string(),
-            value,
-            samples: None,
-            writer,
-            serial,
-            player: None,
             device: Some(Box::new(Device { plugin, bytes })),
+            ..Entry::new(t, id, value, writer, serial)
         });
     }
 }

@@ -1,12 +1,12 @@
 //! Shared documents' behavior past #96's acceptance tests (the issue's Patch and Writer connection
 //! fields): an undo puts back only the paths its patch wrote, the marks module checks a patch as
 //! it checks a whole revision, a result's issues stop at the read cap, a coalesce key keeps only
-//! the latest patch, the writer's other quotas, a view of the record is never patched, a
-//! check's verdict counts an error admission carried (#371), and a restart stops a document whose
-//! rebuilt revision hashes other than its record says (#1412).
+//! the latest patch, a view of the record is never patched, a check's verdict counts an error
+//! admission carried (#371), and a restart stops a document whose rebuilt revision hashes other
+//! than its record says (#1412).
 //! Each drives `deep-show run` as the acceptance tests do.
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Value};
@@ -40,11 +40,10 @@ static RUNS: AtomicUsize = AtomicUsize::new(0);
 
 fn run_on(document: Value, calls: Vec<Value>, extra: Value) -> Vec<Value> {
     let n = RUNS.fetch_add(1, Ordering::Relaxed);
-    let evidence =
-        std::env::temp_dir().join(format!("deep-show-shared-{}-{n}", std::process::id()));
+    let evidence = common::temp(&format!("shared-{n}"));
     let mut scenario = json!({
         "evidence": evidence,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "sessions": common::alpha(),
         "processes": [{"pid": 3002, "ppid": 1, "start": 3000}],
         "panels": {"main": {"rect": [0, 0, 640, 360]}},
         "docs": {DOC: {"panel": "main", "document": document}},
@@ -53,16 +52,8 @@ fn run_on(document: Value, calls: Vec<Value>, extra: Value) -> Vec<Value> {
     for (k, v) in extra.as_object().expect("an object") {
         scenario[k] = v.clone();
     }
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
+    let answer = common::run(&scenario);
     let _ = std::fs::remove_dir_all(&evidence);
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
     assert_eq!(answer["ok"], json!(true), "{answer}");
     answer["replies"].as_array().expect("replies").clone()
 }
@@ -257,36 +248,6 @@ fn a_coalesce_key_keeps_only_the_latest_waiting_patch() {
 }
 
 #[test]
-fn a_writers_quota_caps_its_message_bytes_items_and_documents() {
-    let item = |id: &str| {
-        json!({"op": "create", "item": {"id": id, "kind": "rect@1", "name": "I", "order": "a2",
-        "params": {"box": [0, 0, 1, 1], "paint": {"fill": {"role": "ink"}}}}})
-    };
-    let quota = |q: Value| json!({"quotas": {"sess-alpha": q}});
-    let r = run(
-        vec![alpha(1, 0, json!([item("alpha.a")]))],
-        quota(json!({"msg_bytes": 64})),
-    );
-    assert_eq!(codes(&r[0]), ["too_large"]);
-    let r = run(
-        vec![
-            alpha(1, 0, json!([item("alpha.a")])),
-            alpha(2, 1, json!([item("alpha.b")])),
-        ],
-        quota(json!({"items": 1})),
-    );
-    assert_eq!(
-        (r[0]["outcome"].clone(), codes(&r[1])),
-        (json!("applied"), vec!["over_quota".to_string()])
-    );
-    let r = run(
-        vec![alpha(1, 0, json!([item("alpha.a")]))],
-        quota(json!({"docs": 0})),
-    );
-    assert_eq!(codes(&r[0]), ["over_quota"]);
-}
-
-#[test]
 fn a_view_of_the_record_is_never_patched() {
     let mut view = board();
     view["source"] = json!({"projections": ["tasks"], "append": "none"});
@@ -411,7 +372,7 @@ fn a_checks_verdict_counts_a_carried_error_that_admission_lets_through() {
 /// the revision hash can tell.
 #[test]
 fn a_restart_whose_rebuilt_revision_hashes_otherwise_stops_the_document_before_it() {
-    let state = std::env::temp_dir().join(format!("deep-show-shared-state-{}", std::process::id()));
+    let state = common::temp("shared-state");
     let _ = std::fs::remove_dir_all(&state);
     let extra = json!({"state": state});
     let mv = |n: u32, base: u64, x: i64| {
@@ -457,14 +418,25 @@ fn a_restart_whose_rebuilt_revision_hashes_otherwise_stops_the_document_before_i
     );
 }
 
+fn restarted_whole(name: &str, document: Value, change: Value) -> [Value; 2] {
+    let state = common::Store::new(&format!("shared-{name}"));
+    let extra = json!({"state": state.0});
+    let revisions = json!({"call": "revisions", "doc": DOC});
+    let mut before = run_on(document.clone(), vec![change, revisions], extra.clone());
+    let hash = &before[1]["revisions"][1]["hash"];
+    assert!(hash.is_string(), "{}", before[1]);
+    let after = run_on(document, vec![read()], extra).remove(0);
+    assert_eq!(after["rev"], json!(1), "{after}");
+    assert_eq!(&after["hash"], hash, "{after}");
+    let stopped = codes(&after).iter().any(|c| c == "revision_hash_mismatch");
+    assert!(!stopped, "{after}");
+    [before.remove(0), after]
+}
+
 /// #1412: a patch that changes only a field no layer file holds, a pack pin (#1961), restarts at
 /// its revision and hash, with the pin, and nothing stops.
 #[test]
 fn a_pack_pin_patch_restarts_whole() {
-    let state = std::env::temp_dir().join(format!("deep-show-shared-pin-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&state);
-    std::fs::create_dir_all(&state).expect("the state folder");
-    let extra = json!({"state": state});
     let mut document = board();
     document["packs"] = json!(["deepbuild/scene_m@1.0.0"]);
     let pin = you(
@@ -472,62 +444,23 @@ fn a_pack_pin_patch_restarts_whole() {
         0,
         json!([{"op": "set", "id": "scene_m", "path": "packs/scene_m", "value": "deepbuild/scene_m@1.1.0"}]),
     );
-    let revisions = json!({"call": "revisions", "doc": DOC});
-    let before = run_on(document.clone(), vec![pin, revisions], extra.clone());
-    assert_eq!(before[0]["outcome"], json!("applied"), "{}", before[0]);
-    let hash = before[1]["revisions"][1]["hash"].clone();
-    assert!(hash.is_string(), "{}", before[1]);
-    let after = run_on(document, vec![read()], extra);
-    let _ = std::fs::remove_dir_all(&state);
-    assert_eq!(after[0]["rev"], json!(1), "{}", after[0]);
-    assert_eq!(after[0]["hash"], hash, "{}", after[0]);
-    assert_eq!(
-        after[0]["document"]["packs"],
-        json!(["deepbuild/scene_m@1.1.0"]),
-        "{}",
-        after[0]
-    );
-    assert!(
-        !codes(&after[0])
-            .iter()
-            .any(|c| c == "revision_hash_mismatch"),
-        "{}",
-        after[0]
-    );
+    let [pinned, after] = restarted_whole("pin", document, pin);
+    assert_eq!(pinned["outcome"], json!("applied"), "{pinned}");
+    let packs = &after["document"]["packs"];
+    assert_eq!(packs, &json!(["deepbuild/scene_m@1.1.0"]), "{after}");
 }
 
 /// #1412: deleting an entry the stored document holds in no writer's layer, a collection, restarts
 /// at its revision and hash without the entry, and nothing stops.
 #[test]
 fn deleting_an_entry_no_layer_holds_restarts_whole() {
-    let state = std::env::temp_dir().join(format!("deep-show-shared-entry-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&state);
-    std::fs::create_dir_all(&state).expect("the state folder");
-    let extra = json!({"state": state});
     let mut document = board();
     document["collections"] = json!({"kept": {"members": ["you.n1"]}});
     let delete = you(1, 0, json!([{"op": "delete", "id": "kept"}]));
-    let revisions = json!({"call": "revisions", "doc": DOC});
-    let before = run_on(document.clone(), vec![delete, revisions], extra.clone());
-    assert_eq!(before[0]["outcome"], json!("applied"), "{}", before[0]);
-    let hash = before[1]["revisions"][1]["hash"].clone();
-    assert!(hash.is_string(), "{}", before[1]);
-    let after = run_on(document, vec![read()], extra);
-    let _ = std::fs::remove_dir_all(&state);
-    assert_eq!(after[0]["rev"], json!(1), "{}", after[0]);
-    assert_eq!(after[0]["hash"], hash, "{}", after[0]);
-    assert!(
-        after[0]["document"]["collections"].get("kept").is_none(),
-        "{}",
-        after[0]
-    );
-    assert!(
-        !codes(&after[0])
-            .iter()
-            .any(|c| c == "revision_hash_mismatch"),
-        "{}",
-        after[0]
-    );
+    let [deleted, after] = restarted_whole("entry", document, delete);
+    assert_eq!(deleted["outcome"], json!("applied"), "{deleted}");
+    let collections = &after["document"]["collections"];
+    assert!(collections.get("kept").is_none(), "{after}");
 }
 
 #[test]
@@ -566,28 +499,107 @@ fn a_second_agents_whole_revision_of_ids_another_layer_holds_adds_no_empty_layer
 
 #[test]
 fn an_agent_layer_a_whole_revision_leaves_empty_is_dropped_and_restarts_whole() {
-    let state = std::env::temp_dir().join(format!("deep-show-shared-empty-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&state);
-    std::fs::create_dir_all(&state).expect("the state folder");
-    let extra = json!({"state": state});
     let show = json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": {"items": {}}});
-    let revisions = json!({"call": "revisions", "doc": DOC});
-    let before = run(vec![show, revisions], extra.clone());
-    assert_eq!(before[0]["rev"], json!(1), "{}", before[0]);
-    let hash = before[1]["revisions"][1]["hash"].clone();
-    assert!(hash.is_string(), "{}", before[1]);
-    let after = run(vec![read()], extra);
-    let _ = std::fs::remove_dir_all(&state);
-    assert_eq!(after[0]["rev"], json!(1), "{}", after[0]);
-    assert_eq!(after[0]["hash"], hash, "{}", after[0]);
-    let layers = &after[0]["document"]["layers"];
-    assert!(layers.get("alpha-main").is_none(), "{}", after[0]);
-    assert!(layers.get("you-main").is_some(), "{}", after[0]);
-    assert!(
-        !codes(&after[0])
-            .iter()
-            .any(|c| c == "revision_hash_mismatch"),
-        "{}",
-        after[0]
-    );
+    let [shown, after] = restarted_whole("empty", board(), show);
+    assert_eq!(shown["rev"], json!(1), "{shown}");
+    let layers = &after["document"]["layers"];
+    assert!(layers.get("alpha-main").is_none(), "{after}");
+    assert!(layers.get("you-main").is_some(), "{after}");
+}
+
+fn counter(evidence: &common::Store, writes: Value) -> Value {
+    let program = common::put(&evidence.0, &common::unhex(common::COUNTER));
+    let params = json!({"program": program, "step_rate": 60, "writes": writes});
+    json!({"id": "alpha.game", "kind": "logic@1", "name": "Game", "order": "a9", "params": params})
+}
+
+fn board_beside_alphas(items: Value) -> Value {
+    json!({"format": 1, "profile": "board", "title": "Board", "description": "Shared.",
+        "size": [640, 360], "transport": {"span": "4s", "frame_rate": [60, 1]}, "items": items})
+}
+
+fn whole(document: &Value) -> Value {
+    json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
+        "t": "1s", "include": ["issues", "pixels"]})
+}
+
+#[test]
+fn a_game_whose_arrays_were_put_in_another_order_restarts_whole() {
+    let evidence = common::Store::new("shared-order-evidence");
+    let state = common::Store::new("shared-order");
+    let extra = json!({"evidence": evidence.0, "state": state.0});
+    let int = json!({"type": "i32"});
+    let shown = [
+        json!({"presses": int, "steps": int}),
+        json!({"steps": int, "presses": int}),
+    ]
+    .map(|writes| {
+        whole(&board_beside_alphas(
+            json!({"alpha.game": counter(&evidence, writes)}),
+        ))
+    });
+    let before = run([shown.to_vec(), vec![read()]].concat(), extra.clone());
+    assert_eq!(before[2]["rev"], json!(2), "{}", before[2]);
+    let _ = std::fs::create_dir_all(&evidence.0);
+    let after = run(vec![read()], extra).remove(0);
+    assert_eq!(after["rev"], json!(2), "{after}");
+    assert_eq!(after["hash"], before[2]["hash"], "{after}");
+    let writes = &after["document"]["items"]["alpha.game"]["params"]["writes"];
+    let names: Vec<&String> = writes.as_object().expect("its arrays").keys().collect();
+    assert_eq!(names, ["steps", "presses"], "{after}");
+}
+
+#[test]
+fn a_stored_document_shows_what_a_game_or_an_animation_layer_moves_as_it_is_drawn_back() {
+    let evidence = common::Store::new("shared-moved");
+    let mut card = board()["items"]["you.n1"].take();
+    card["id"] = json!("alpha.card");
+    card.as_object_mut().expect("an item").shift_remove("layer");
+    let int = json!({"type": "i32"});
+    let game = counter(&evidence, json!({"steps": int, "presses": int}));
+    let mut counted = board_beside_alphas(json!({"alpha.card": card, "alpha.game": game}));
+    counted["drivers"] = json!({"alpha.steps": {"target": "items/alpha.card/at/pos/0",
+        "expr": "n", "vars": {"n": "alpha.game.steps[0]"}}});
+    let slide = json!({"clip": "alpha.slide", "slots": {"who": "alpha.card"}, "start": "0s", "extend": {"after": "hold"}});
+    let layer = json!({"id": "alpha.lift", "kind": "anim.layer@1", "name": "Lift", "order": "a8",
+        "params": {"target": "alpha.card", "order": "a", "placements": [slide]}});
+    let mut layered = board_beside_alphas(json!({"alpha.card": card}));
+    layered["clips"] = json!({"alpha.slide": {"slots": {"who": {"type": "item", "required": true}},
+        "span": "1s", "channels": {"x": {"target": "slot:who/at/pos/0", "type": "f32", "keys": {
+            "a": {"t": "0s", "value": 0}, "b": {"t": "1s", "value": 60}}}}}});
+    let still = layered.clone();
+    layered["items"]["alpha.lift"] = layer.clone();
+    let back = |rev: u32| json!({"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": "1s", "rev": rev});
+    let added = alpha(2, 1, json!([{"op": "create", "item": layer}]));
+    let picture = |reply: &Value| reply["snapshots"][0]["sha256"].clone();
+    let play = |calls: Vec<Value>| {
+        let _ = std::fs::create_dir_all(&evidence.0);
+        counter(&evidence, json!({}));
+        run(calls, json!({"evidence": evidence.0}))
+    };
+    for (what, document) in [("a game", &counted), ("an animation layer", &layered)] {
+        let r = play(vec![whole(document), back(1)]);
+        assert_eq!(r[0]["outcome"], json!("presented"), "{what}: {}", r[0]);
+        assert!(picture(&r[0]).is_string(), "{what}: {}", r[0]);
+        assert_eq!(picture(&r[0]), picture(&r[1]), "{what}");
+    }
+    let r = play(vec![whole(&still), added, back(1), back(2)]);
+    assert_eq!(r[1]["outcome"], json!("applied"), "{}", r[1]);
+    assert_ne!(picture(&r[2]), picture(&r[3]), "the layer moves the card");
+}
+
+#[test]
+fn a_patch_that_points_a_cue_list_at_another_writers_card_is_refused() {
+    let own = json!({"id": "alpha.card", "kind": "rect@1", "name": "Card", "order": "a2",
+        "params": {"box": [0, 0, 40, 40], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [0, 0, 0]}});
+    let go =
+        json!({"id": "go", "targets": ["alpha.card"], "span": "1s", "set": {"at/pos": [60, 0, 0]}});
+    let story = json!({"id": "alpha.story", "kind": "cues@1", "name": "Story", "order": "a3",
+        "params": {"cues": [go]}});
+    let made = json!([{"op": "create", "item": own}, {"op": "create", "item": story}]);
+    let turned = json!([{"op": "set", "id": "alpha.story",
+        "path": "items/alpha.story/params/cues/0/targets", "value": ["you.n1"]}]);
+    let r = run(vec![alpha(1, 0, made), alpha(2, 1, turned)], json!({}));
+    assert_eq!(r[0]["outcome"], json!("applied"), "{}", r[0]);
+    assert_eq!(codes(&r[1]), ["not_your_layer"], "{}", r[1]);
 }

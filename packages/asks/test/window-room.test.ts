@@ -1,13 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks, type WindowReadings } from '../src/index.js';
-import { id as ulid, seq } from './ids.js';
+import { configured, id as ulid, seq, USAGE } from './ids.js';
 
-type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 10, 29, 12, 0, 0);
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -17,7 +15,6 @@ const SESSION = '7d1532aa-0b1c-4d2e-8f3a-4b5c6d7e8f90';
 const SUBJECT = `session:${SESSION.replace(/[^0-9A-Za-z]/g, '')}`;
 const BLOCK = 'sig:1532a0b1c2d3e4f5';
 const hook: Connection = { writer: 'hook', ...who, session: SESSION, agent: 'claude-code' };
-const USAGE: Obj = { covers: 'turn', model: 'claude-haiku-5-5', input: { value: 2156, exact: true }, cached: { value: 0, exact: true }, output: { value: 118, exact: true }, context_fill: 0.08, cost: { usd: 0.01, basis: 'reported' } };
 
 let dir: string;
 let now: number;
@@ -28,11 +25,7 @@ let shareHeld = 95;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-asks-window-room-'));
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: {
-    deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '2d', definition: '4h' },
-    default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
-    fallback: ['change-owner'], fold: 5,
-  } }));
+  configured(dir);
   now = T0;
   readingsHeld = undefined;
   shareHeld = 95;
@@ -79,7 +72,7 @@ it('a reading newer than the task that shows room closes it before its reset, at
 it('names the reset in the person\'s own time, never as a machine\'s timestamp', async () => {
   const task = await spentWindowTaskOpens();
   const raised = (await record.read({ after: 0, limit: 1000 })).find((event) => `ask:${event.id}` === task);
-  const question = (raised!.data as Obj).question;
+  const question = (raised?.data as { question?: string } | undefined)?.question;
   expect(question).toMatch(/reset \w+, Nov \d+, .*\d:\d\d/);
   expect(question).not.toMatch(/\dT\d/);
 });

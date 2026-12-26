@@ -433,6 +433,12 @@ fn unproject(g: &mut G, ndc: &str, z: &str, inv: &str) -> String {
     g.div(&xyz, &ww)
 }
 
+fn projected(g: &mut G, by: &str, at: &str, one: &str) -> String {
+    let [x, y, z] = ["x", "y", "z"].map(|lane| g.split(at, lane));
+    let p = g.s("compose@1", json!({"x": x, "y": y, "z": z, "w": one}));
+    g.mul(by, &p)
+}
+
 /// The pixel's ndc for a screen position `at` (px).
 fn ndc_of(g: &mut G, at: &str) -> String {
     let size = g.s("screen_size@1", json!({}));
@@ -873,11 +879,7 @@ pub fn wave_field() -> Value {
     let fall = g.sub(&one, &fall);
     // Hidden behind what's drawn: reversed Z, the scene's depth read at the full-size pixel under
     // this one.
-    let hx = g.split(&hit, "x");
-    let hy = g.split(&hit, "y");
-    let hz = g.split(&hit, "z");
-    let hp = g.s("compose@1", json!({"x": hx, "y": hy, "z": hz, "w": one}));
-    let hc = g.mul(&clip, &hp);
+    let hc = projected(&mut g, &clip, &hit, &one);
     let hcz = g.split(&hc, "z");
     let hcw = g.split(&hc, "w");
     let depth = g.div(&hcz, &hcw);
@@ -928,11 +930,7 @@ pub fn arc() -> Value {
     let zero = g.c(json!(0.0));
     let mut ends = Vec::new();
     for p in ["start", "end"] {
-        let x = g.split(p, "x");
-        let y = g.split(p, "y");
-        let z = g.split(p, "z");
-        let h = g.s("compose@1", json!({"x": x, "y": y, "z": z, "w": one}));
-        let c = g.mul(&clip, &h);
+        let c = projected(&mut g, &clip, p, &one);
         let xy = g.split(&c, "xy");
         let w = g.split(&c, "w");
         let front = g.s("gt@1", json!({"a": w, "b": 0.0}));
@@ -1178,16 +1176,8 @@ mod tests {
         let mut op = particles();
         op["elements"] = json!(256);
         let c = crate::check::read_and_check(&op).expect("the shipped particles operator checks");
-        let env = Env {
-            t,
-            seed: 7,
-            clip: [0.0; 16],
-            inverse_clip: [0.0; 16],
-            eye: [0.0; 4],
-            inputs: interp::inputs(&c, params, &BTreeMap::new()),
-            textures: BTreeMap::new(),
-            normals: [[0.0; 3]; 3],
-        };
+        let inputs = interp::inputs(&c, params, &BTreeMap::new());
+        let env = Env::new(t, 7, inputs, BTreeMap::new());
         let out = interp::compute(&c, &env, BTreeMap::new()).expect("it runs");
         out["inst"][..256 * PARTICLE_FLOATS as usize].to_vec()
     }

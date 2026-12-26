@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::export::Job;
 use crate::hub::Hub;
@@ -76,11 +76,7 @@ fn files_under(dir: &Path) -> Vec<(String, String)> {
                     .unwrap_or(&p)
                     .to_string_lossy()
                     .into_owned();
-                let sha: String = Sha256::digest(&bytes)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
-                out.push((rel, sha));
+                out.push((rel, crate::evidence::sha256_hex(&bytes)));
             }
         }
     }
@@ -161,10 +157,7 @@ impl Hub<'_> {
                 let _ = std::fs::create_dir_all(&at);
                 let reply = hub.export_doc(&job(&at.join("out")), doc);
                 if reply["outcome"] != "exported" {
-                    let found = reply["issues"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
+                    let found = elements_in(reply.get("issues"))
                         .filter(|i| i["check"] == "export.fidelity");
                     fidelity.extend(found.map(|i| {
                         format!(

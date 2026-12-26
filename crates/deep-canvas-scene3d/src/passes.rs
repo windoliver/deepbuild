@@ -1,6 +1,7 @@
 use deep_canvas::cost::Terms;
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::PassOn;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::clusters::CELLS;
 use crate::module::{
@@ -122,10 +123,8 @@ pub fn on(pass: &str) -> Option<PassOn> {
 }
 
 pub fn drawn(doc: &Value) -> impl Iterator<Item = &Value> {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(Map::values)
+    entries_in(doc.get("items"))
+        .map(|(_, i)| i)
         .filter(|i| i.get("visible") != Some(&Value::Bool(false)))
 }
 
@@ -171,11 +170,8 @@ fn material_of<'a>(doc: &'a Value, item: &Value) -> Option<&'a Value> {
 
 fn culled(doc: &Value) -> bool {
     let elements = |i: &Value| {
-        i.get("params")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flat_map(Map::values)
-            .filter_map(|v| match v.get("array").and_then(Value::as_str) {
+        entries_in(i.get("params"))
+            .filter_map(|(_, v)| match v.get("array").and_then(Value::as_str) {
                 Some(name) => doc.pointer(&format!("/arrays/{name}"))?.as_array(),
                 None => v.as_array(),
             })

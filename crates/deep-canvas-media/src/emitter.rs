@@ -2,6 +2,7 @@
 //! formulas, with the cone's sign fixed as listener minus source, then an equal-power pan from the
 //! direction to the listener.
 
+use deep_canvas::camera::{length as norm, sub};
 use deep_canvas::ops;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,14 +72,6 @@ pub fn distance_gain(m: &Distance, d: f64, model: Model) -> f64 {
             ops::pow(d / r, -m.rolloff.max(0.0))
         }
     }
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn norm(a: [f64; 3]) -> f64 {
-    ops::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
 }
 
 /// The cone gain of a source at `source` facing `forward`, heard at `listener`. `reversed` is the

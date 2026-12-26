@@ -7,8 +7,8 @@
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
-import { breaking, broke, Finding, held } from '@deepbuild/conformance/findings';
-import type { CheckContext, CheckResult, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { breaking, Finding, holding, plantedRuns, rulesOf, word } from '@deepbuild/conformance/findings';
+import type { CheckContext, CheckResult, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl } from '@deepbuild/conformance';
 import { runHost } from './run.js';
 import type { HostFill, HostSpec, KitKind, Listener, TestHost } from './types.js';
 
@@ -24,8 +24,6 @@ const RULES = {
   deadline: { id: 'deadline-holds', rule: 'A run still going at its deadline is overran; a result that arrives after the deadline is never passed or failed.', message: 'reported a result after the deadline instead of overran', code: 'reported_after_deadline' },
   crash: { id: 'crash-output-kept', rule: 'A run that stops on an error before its assertion is failed, its error kept as a failure that isn\'t the check\'s assertion.', message: 'dropped a crashed run\'s output', code: 'crash_output_dropped' },
 } as const;
-type Rule = keyof typeof RULES;
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 /**
  * A user unit a case makes, `{unit}-<name>.service`: a script that marks itself up and runs while the case's folder
@@ -79,13 +77,12 @@ const FIXED: Record<KitKind, Fixture[]> = {
 
 // ---- The seeded parts: the work's values drawn, once holding and once with one value off.
 
-const word = (random: Random): string => Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[random.int(0, 25)]).join('');
 
 function generate(kind: KitKind, random: Random): SlotCase[] {
   const seeded = (i: number, w: Work, expected: Expected): SlotCase => ({ id: `seeded-${i}`, part: 'seeded', input: w as unknown as SlotCase['input'], expected: expected as unknown as SlotCase['expected'] });
   if (kind === 'setting') {
-    const names = Array.from({ length: random.int(2, 5) }, (_, i) => `${word(random)}${i}`);
-    const values = names.map(() => (random.int(0, 1) ? String(random.int(0, 100_000)) : word(random)));
+    const names = Array.from({ length: random.int(2, 5) }, (_, i) => `${word(random, 6)}${i}`);
+    const values = names.map(() => (random.int(0, 1) ? String(random.int(0, 100_000)) : word(random, 6)));
     const forms = names.map(() => random.int(0, 2));
     const required = random.int(1, names.length);
     const off = random.int(0, required - 1);
@@ -99,7 +96,7 @@ function generate(kind: KitKind, random: Random): SlotCase[] {
       seeded(2, { deadline: LONG, files: file(true), spec }, { outcome: 'failed', assertion: `${names[off]} is ${values[off]}x`, ...(other ? { not: other } : {}) }),
     ];
   }
-  const name = word(random);
+  const name = word(random, 6);
   return [
     seeded(1, machine([{ name, enabled: true, every: random.int(1, 3) }], { service: `{unit}-${name}.service` }), { outcome: 'passed' }),
     seeded(2, machine([{ name, enabled: true, lock: random.int(1, 9) }], { service: `{unit}-${name}.service` }), { outcome: 'failed', assertion: `{unit}-${name}.service on {host} didn't survive a restart` }),
@@ -178,13 +175,10 @@ const takeDown = (at: TestHost, dir: string, prefix: string): Promise<Ran> => on
 
 // ---- The judge.
 
+const held = holding(RULES, "the host's", 'names');
 function hold(answer: unknown, ex: Expected, deadline: number, elapsed: number): void {
   if (answer instanceof Finding) throw answer;
-  const { outcome, failures, shown } = held(answer, RULES.deadline, deadline, elapsed);
-  if (outcome !== ex.outcome) throw broke(RULES.work, `reported ${outcome}; the host's run is ${ex.outcome} (${shown})`);
-  if (ex.assertion && !failures.some((f) => f.assertion && f.message.includes(ex.assertion!))) throw broke(RULES.work, `no failure at the check's assertion names "${ex.assertion}" (${shown})`);
-  if (ex.not && failures.some((f) => f.message.includes(ex.not!))) throw broke(RULES.work, `a failure names ${ex.not}, which holds (${shown})`);
-  if (ex.crash && !failures.some((f) => !f.assertion && f.message.includes(ex.crash!))) throw broke(RULES.crash, `the run stopped on "${ex.crash}", and no failure keeps it (${shown})`);
+  held(answer, ex, deadline, elapsed);
 }
 
 /** Each case's own folder and unit prefix under the kit's folder. */
@@ -224,12 +218,11 @@ const judgeOn = (at: TestHost) => function* judge(fill: HostFill, c: SlotCase): 
 // ---- The planted runners.
 
 function planted(kind: KitKind, reference: HostFill, at: TestHost): PlantedFill<HostFill>[] {
-  const plant = (name: string, breaks: Rule, run: HostFill['run']): PlantedFill<HostFill> =>
-    breaking(name, RULES[breaks], { ...reference, run });
+  const plant = (name: string, run: HostFill['run']): PlantedFill<HostFill> => breaking(name, RULES.work, { ...reference, run });
   // The kind's own wrong program: a setting runner that keeps its first reading of a file, a machine runner that never restarts.
   const first = new Map<string, CheckResult>();
   const own = kind === 'setting'
-    ? plant('misses-the-drift', 'work', async (spec, ctx) => {
+    ? plant('misses-the-drift', async (spec, ctx) => {
       const key = `${spec.host}\0${spec.kind === 'setting' ? spec.file : ''}`;
       const kept = first.get(key);
       if (kept) return kept;
@@ -237,21 +230,14 @@ function planted(kind: KitKind, reference: HostFill, at: TestHost): PlantedFill<
       first.set(key, r);
       return r;
     })
-    : plant('never-restarts', 'work', (spec, ctx) => runHost('machine', spec, ctx, at, false));
-  return [
-    own,
-    plant('past-deadline', 'deadline', (spec, ctx) => reference.run(spec, { ...ctx, deadline: LONG })),
-    plant('dropped-output', 'crash', async (spec, ctx) => {
-      const r = await reference.run(spec, ctx);
-      return { ...r, failures: r.failures.filter((f) => f.assertion), evidence: [] };
-    }),
-  ];
+    : plant('never-restarts', (spec, ctx) => runHost('machine', spec, ctx, at, false));
+  return [own, ...plantedRuns(RULES, reference, LONG).slice(1)];
 }
 
 /** check.kind@1's kit for one host kind, its cases made on `at`. */
 export function kitFor(kind: KitKind, at: TestHost, reference: () => HostFill): SlotKitImpl<HostFill> {
   return {
-    slot: SLOT, fills: 'one', revision: 1, rules, fixtures: FIXED[kind], planted: planted(kind, reference(), at), clean: () => [reference()],
+    slot: SLOT, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures: FIXED[kind], planted: planted(kind, reference(), at), clean: () => [reference()],
     generate: (random) => generate(kind, random), judge: judgeOn(at),
   };
 }

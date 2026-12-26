@@ -1,4 +1,4 @@
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use super::centres::turn_between;
 use super::fixtures::{dynamic, fixture, material, world};
@@ -33,7 +33,11 @@ impl Rotated {
     }
 }
 
-fn capsules(bodies: Map<String, Value>, joints: Map<String, Value>) -> Value {
+fn limb(y: f64) -> Value {
+    dynamic("limb", "m", [0.0, y, 0.0], json!({"mass": 1}))
+}
+
+fn capsules(bodies: Value, joints: Value) -> Value {
     world(
         json!({"gravity": [0, 0, 0], "contact_materials": {"m": material(0.5, 0.0)},
         "shapes": {"limb": {"kind": "capsule", "half_height": 0.25, "radius": 0.05}},
@@ -49,26 +53,17 @@ pub fn ragdoll_drive() -> Fixture {
         deep_canvas::ops::sin(half),
         deep_canvas::ops::cos(half),
     ];
-    let mut bodies = Map::new();
-    bodies.insert(
-        "limb".into(),
-        dynamic("limb", "m", [0.0, -0.25, 0.0], json!({"mass": 1})),
-    );
     let motor = json!({"mode": "position", "target": target, "hz": DRIVEN_HZ, "damping_ratio": 1});
-    let mut joints = Map::new();
-    joints.insert(
-        "shoulder".into(),
-        json!({"kind": "ball", "a": "world", "b": "limb",
+    let shoulder = json!({"kind": "ball", "a": "world", "b": "limb",
         "frame_a": {"anchor": [0, 0, 0], "axis": [1, 0, 0]},
-        "frame_b": {"anchor": [0, 0.25, 0], "axis": [1, 0, 0]}, "motor": motor}),
-    );
+        "frame_b": {"anchor": [0, 0.25, 0], "axis": [1, 0, 0]}, "motor": motor});
     let m = Measure::Rotated(Rotated {
         body: "limb",
         step: BY_STEP,
     });
     fixture(
         "ragdoll_drive",
-        capsules(bodies, joints),
+        capsules(json!({"limb": limb(-0.25)}), json!({"shoulder": shoulder})),
         BY_STEP as u64,
         m,
         OFF_TARGET_DEG,
@@ -77,30 +72,18 @@ pub fn ragdoll_drive() -> Fixture {
 }
 
 pub fn ragdoll_joined_rest() -> Fixture {
-    let mut bodies = Map::new();
-    bodies.insert(
-        "upper".into(),
-        dynamic("limb", "m", [0.0, 0.0, 0.0], json!({"mass": 1})),
-    );
-    bodies.insert(
-        "lower".into(),
-        dynamic("limb", "m", [0.0, -0.5, 0.0], json!({"mass": 1})),
-    );
-    let mut joints = Map::new();
-    joints.insert(
-        "elbow".into(),
-        json!({"kind": "ball", "a": "upper", "b": "lower",
+    let bodies = json!({"upper": limb(0.0), "lower": limb(-0.5)});
+    let elbow = json!({"kind": "ball", "a": "upper", "b": "lower",
         "frame_a": {"anchor": [0, -0.25, 0], "axis": [0, -1, 0]},
         "frame_b": {"anchor": [0, 0.25, 0], "axis": [0, -1, 0]},
-        "swing": [60, 60], "twist": [-30, 30], "collide_connected": false}),
-    );
+        "swing": [60, 60], "twist": [-30, 30], "collide_connected": false});
     let m = Measure::Reach {
         body: "lower",
         from: [0.0, -0.5, 0.0],
     };
     let mut f = fixture(
         "ragdoll_joined_rest",
-        capsules(bodies, joints),
+        capsules(bodies, json!({"elbow": elbow})),
         120,
         m,
         0.0,

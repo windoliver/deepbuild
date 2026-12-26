@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::elements_in;
 use deep_canvas_marks::path::Verb;
 use serde_json::{json, Map, Value};
 
@@ -29,11 +30,7 @@ pub type Texts = Vec<BTreeMap<String, Vec<Glyph>>>;
 /// The unit each grapheme belongs to: itself, its word or its line, as the item's animators
 /// address them (the finest unit any animator names).
 fn units(item: &Value, shown: &str, glyphs: &[Glyph]) -> Vec<usize> {
-    let names: Vec<&str> = item
-        .pointer("/params/animators")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let names: Vec<&str> = elements_in(item.pointer("/params/animators"))
         .filter_map(|a| {
             a.get("units")
                 .or_else(|| a.get("unit"))
@@ -223,13 +220,7 @@ fn fill(ctx: &Ctx, item: &Value, lead: &Glyph, all: &[Glyph], origin: [f64; 2]) 
             }
         }
     }
-    let c = lead.color;
-    let color = [
-        f64::from(c[0]) / 255.0,
-        f64::from(c[1]) / 255.0,
-        f64::from(c[2]) / 255.0,
-        1.0,
-    ];
+    let color = super::paint::srgb(lead.color);
     vec![
         json!({"ty": "fl", "nm": "fill", "c": {"a": 0, "k": nums(&color)}, "o": {"a": 0, "k": 100}, "r": 1}),
     ]

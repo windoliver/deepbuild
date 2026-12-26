@@ -1,11 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { Jobs } from '../src/jobs.js';
-
-const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+import { expect, it } from 'vitest';
+import type { Jobs } from '../src/jobs.js';
+import { jobsOn } from './jobs-host.js';
 
 const profileKind = (sha256: string, required: string[]) => ({
   kind: 'test.map', plugin: 'maps', tools: [],
@@ -13,8 +8,6 @@ const profileKind = (sha256: string, required: string[]) => ({
 });
 
 function jobsReadingServedProfile(installed: { kinds: unknown[] }, seen: unknown[]) {
-  const root = mkdtempSync(join(tmpdir(), 'job-served-data-'));
-  dirs.push(root);
   const tool = { tool: 'animator@1.0.0', plugin: 'anim', build: 'b', descriptor: { tool: 'animator@1.0.0', params: {}, run: { dir: 'tool', entry: 'animate.mjs' }, qualification: null } };
   const animate = {
     kind: 'test.animate', plugin: 'anim', tools: [tool],
@@ -29,11 +22,7 @@ function jobsReadingServedProfile(installed: { kinds: unknown[] }, seen: unknown
       return { outcome: 'passed', failures: [], readings: {} };
     },
   };
-  return new Jobs({
-    root, now: Date.now, triple: 'arm64-darwin', host: () => host as never, keep: async (b: Uint8Array) => Buffer.from(b).toString('utf8'), has: async () => true,
-    licenseOf: async () => undefined, read: async () => new Uint8Array(), adopt: async () => {}, send: async () => { throw Error('nothing is sent'); }, raise: async () => 'ask:none',
-    row: () => {}, reserve: async () => { throw Error('nothing is reserved'); }, charge: async () => {}, approve: async () => undefined,
-  });
+  return jobsOn(host).jobs;
 }
 
 const animate = (jobs: Jobs) => jobs.run({ kind: 'test.animate', tool: 'animator@1.0.0', params: JSON.stringify({}), inputs: [] }, 'mcp:1');

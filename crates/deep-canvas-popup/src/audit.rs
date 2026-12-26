@@ -1,6 +1,6 @@
 use deep_canvas::interval::Iv;
 
-use crate::fold::{pages, P2};
+use crate::fold::{pages, turns, P2};
 use crate::model::Folded;
 use crate::num::{root, turn};
 
@@ -22,12 +22,7 @@ fn farthest(from: P3, held: [Iv; 3]) -> f64 {
 }
 
 fn inside(p: P2, polygon: &[P2]) -> bool {
-    let turns: Vec<f64> = (0..polygon.len())
-        .map(|k| {
-            let (a, b) = (polygon[k], polygon[(k + 1) % polygon.len()]);
-            (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
-        })
-        .collect();
+    let turns = turns(p, polygon);
     turns.iter().all(|t| *t > 0.0) || turns.iter().all(|t| *t < 0.0)
 }
 

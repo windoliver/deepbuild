@@ -22,15 +22,16 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::ops::{atan2, deg};
 use serde_json::{json, Value};
 
 use crate::bevel::UvMap;
 use crate::builders::{coded, CODED};
 use crate::geom::{add, cross, dot, length, scale, sub, unit, Mesh, V2, V3};
+use crate::params::{num, number};
 use crate::poly::{blocked, Halves, Poly};
-use crate::stack::{enabled, keep_annotations, number, Run};
+use crate::stack::{enabled, keep_annotations, Run};
 
 const NONE: u32 = u32::MAX;
 
@@ -616,7 +617,7 @@ pub(crate) fn offset_faces(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String
         .ok_or("params/by")?;
     let o = Offset {
         by,
-        depth: number(p, "depth", 0.0, |_| true)?,
+        depth: num(p, "depth", 0.0)?,
         plants: plants(run),
     };
     let inner = match p.get("inner") {
@@ -777,8 +778,7 @@ pub fn raised(
         !steps(item, "mod.dissolve@1").is_empty() || !steps(item, "mod.offset_faces@1").is_empty()
     };
     let items = |doc: &Value| -> Vec<(String, Value)> {
-        let all = doc.get("items").and_then(Value::as_object);
-        let read = all.into_iter().flatten().filter(|(_, item)| reads(item));
+        let read = entries_in(doc.get("items")).filter(|(_, item)| reads(item));
         read.map(|(id, item)| (id.clone(), item.clone())).collect()
     };
     // A document with neither step is read no further.
@@ -844,14 +844,7 @@ mod tests {
 
     fn built(kind: &str, params: Value) -> Mesh {
         let doc = json!({"items": {}});
-        let ctx = Ctx {
-            id: "it",
-            doc: &doc,
-            plants: Default::default(),
-            outlines: &[],
-            planted: None,
-            pool: None,
-        };
+        let ctx = Ctx::bare(&doc, "it");
         builders::build(kind, &params, &ctx).unwrap()
     }
 

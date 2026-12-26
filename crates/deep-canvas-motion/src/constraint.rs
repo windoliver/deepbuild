@@ -46,8 +46,8 @@ pub enum What {
 }
 
 impl What {
-    pub fn parse(s: &str) -> Option<What> {
-        Some(match s {
+    pub fn named(name: &str) -> Option<What> {
+        Some(match name {
             "location" => What::Location,
             "rotation" => What::Rotation,
             "scale" => What::Scale,
@@ -293,11 +293,10 @@ impl PathRead {
             {
                 Some(f) => Some(f.slot),
                 None => {
-                    return Err(crate::doc::Refused {
-                        code: "ref_unresolved",
-                        path: format!("{path}/fraction/data"),
-                        detail: None,
-                    })
+                    return Err(crate::doc::Refused::new(
+                        "ref_unresolved",
+                        format!("{path}/fraction/data"),
+                    ))
                 }
             },
         };

@@ -50,6 +50,11 @@ mod replica {
         }
     }
 
+    fn write_json(path: &Path, value: &serde_json::Value, written: &str) {
+        let text = serde_json::to_string_pretty(value).expect("JSON");
+        std::fs::write(path, text).expect(written);
+    }
+
     pub fn run() -> i32 {
         // Issue #1434: `--chrome <fixture>`, the chrome@1 fixture drawn headless, in a chrome-fixture build only.
         #[cfg(feature = "chrome-fixture")]
@@ -257,21 +262,15 @@ mod replica {
 
         std::fs::create_dir_all(out.join("snapshots")).expect("the output directory");
         std::fs::create_dir_all(out.join("screens")).expect("the output directory");
-        std::fs::write(
-            out.join("snapshots").join(format!("{view}.json")),
-            serde_json::to_string_pretty(&snapshot.to_json()).expect("JSON"),
-        )
-        .expect("the snapshot is written");
+        let snapshots = out.join("snapshots").join(format!("{view}.json"));
+        write_json(&snapshots, &snapshot.to_json(), "the snapshot is written");
         image
             .save(out.join("screens").join(format!("{view}.png")))
             .expect("the screenshot is written");
         if bound.is_some() {
-            std::fs::write(
-                out.join("bound.json"),
-                serde_json::to_string_pretty(&deep_replica::bound_listing(&snapshot))
-                    .expect("JSON"),
-            )
-            .expect("the bound values' listing is written");
+            let listing = deep_replica::bound_listing(&snapshot);
+            let written = "the bound values' listing is written";
+            write_json(&out.join("bound.json"), &listing, written);
         }
         if first {
             // The menu bar's count is an AppKit status item the offscreen window can't capture, so its title is written.
@@ -284,11 +283,9 @@ mod replica {
                 deep_replica::scene3d::render(window.scene(), &image, window.scale_factor())
             });
             match read.map_err(|e| e.0).and_then(|r| r) {
-                Ok(render) => std::fs::write(
-                    out.join("render.json"),
-                    serde_json::to_string_pretty(&render).expect("JSON"),
-                )
-                .expect("render.json is written"),
+                Ok(render) => {
+                    write_json(&out.join("render.json"), &render, "render.json is written")
+                }
                 Err(why) => {
                     eprintln!("deep-replica: {why}");
                     return 1;
@@ -297,11 +294,7 @@ mod replica {
         }
         if let Some(span) = probe.hover {
             match deep_replica::probe::hover(&mut cx, handle, span) {
-                Ok(report) => std::fs::write(
-                    out.join("hover.json"),
-                    serde_json::to_string_pretty(&report).expect("JSON"),
-                )
-                .expect("hover.json is written"),
+                Ok(report) => write_json(&out.join("hover.json"), &report, "hover.json is written"),
                 Err(why) => {
                     eprintln!("deep-replica: --hover: {why}");
                     return 1;
@@ -314,11 +307,7 @@ mod replica {
                     deep_replica::probe::layers(window, cover)
                 })
                 .expect("the window draws");
-            std::fs::write(
-                out.join("layers.json"),
-                serde_json::to_string_pretty(&report).expect("JSON"),
-            )
-            .expect("layers.json is written");
+            write_json(&out.join("layers.json"), &report, "layers.json is written");
         }
         phase("written");
         eprintln!("deep-replica phases: {}", phases.join(", "));
@@ -358,47 +347,13 @@ mod replica {
                 .find(|node| node.role == "button" && node.name.as_deref() == Some(name))
                 .map(|node| node.bounds)
         };
-        let Some([x, y, width, height]) = button(screen) else {
+        let Some(bounds) = button(screen) else {
             eprintln!("deep-replica: the first screen has no {name:?} button to click");
             return 2;
         };
-        let scale = screen.scale as f32;
-        let position = point(
-            px((x + width / 2) as f32 / scale),
-            px((y + height / 2) as f32 / scale),
-        );
         let mut frames = std::fs::File::create(out.join("frames.jsonl")).expect("frames.jsonl");
-        let modifiers = Modifiers::default();
-        let (left, click_count) = (MouseButton::Left, 1);
         let clicked = Instant::now();
-        for event in [
-            MouseMoveEvent {
-                position,
-                pressed_button: None,
-                modifiers,
-            }
-            .into(),
-            MouseDownEvent {
-                button: left,
-                position,
-                modifiers,
-                click_count,
-                first_mouse: false,
-            }
-            .into(),
-            MouseUpEvent {
-                button: left,
-                position,
-                modifiers,
-                click_count,
-            }
-            .into(),
-        ] {
-            cx.update_window(handle, |_, window, cx| {
-                window.dispatch_event(event, cx);
-            })
-            .expect("the window takes the click");
-        }
+        deep_replica::probe::click(cx, handle, bounds, screen.scale as f32);
         let mut drawn = clicked;
         let mut seen_working = false;
         loop {

@@ -29,7 +29,7 @@ type Made = crate::testgpu::Made;
 type Made = ();
 use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
 use deep_gpu::device::{Backend, Device, Failure, Gpu};
-use deep_gpu::failed::{self, PlantedBuffer, Status};
+use deep_gpu::failed::{self, FailedBuffer, PlantedBuffer, Status};
 use deep_gpu::frame_budget::Verdict;
 use deep_gpu::memory;
 use deep_gpu::meter::{
@@ -460,7 +460,7 @@ pub(crate) fn admit(
     planted: Option<Planted>,
     assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
-    let w = writer::writer_of(writer).ok_or_else(|| {
+    let w = deep_canvas::show::Writer::parse(writer).ok_or_else(|| {
         vec![issue(
             "out_of_range",
             "writer",
@@ -1908,8 +1908,8 @@ impl Live {
                 self.fence("submit", Some(s), Some(frame), None);
             }
             memory::drain(&self.device);
-            let frame_failed =
-                !failed::claim(&self.device, |at| at > sent_after && at <= sent_to).is_empty();
+            let ours = |f: &FailedBuffer| (sent_after + 1..=sent_to).contains(&f.submission);
+            let frame_failed = !failed::claim(&self.device, ours).is_empty();
             for &s in &drew {
                 if frame_failed {
                     self.fence("abandon", Some(s), Some(frame), None);
@@ -2639,7 +2639,6 @@ pub use seal::sealed;
 use seal::sealed_with;
 mod sized;
 mod stub;
-mod writer;
 use args::parse;
 use stub::stub_of;
 

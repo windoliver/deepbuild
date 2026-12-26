@@ -170,17 +170,7 @@ impl Place {
     }
 
     pub(crate) fn verbs(&self, verbs: Vec<Verb>) -> Vec<Verb> {
-        let m = |p: [f64; 2]| self.at(p);
-        verbs
-            .into_iter()
-            .map(|v| match v {
-                Verb::Move(p) => Verb::Move(m(p)),
-                Verb::Line(p) => Verb::Line(m(p)),
-                Verb::Quad(a, b) => Verb::Quad(m(a), m(b)),
-                Verb::Cubic(a, b, c) => Verb::Cubic(m(a), m(b), m(c)),
-                Verb::Close => Verb::Close,
-            })
-            .collect()
+        verbs.into_iter().map(|v| v.map(|p| self.at(p))).collect()
     }
 }
 

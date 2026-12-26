@@ -1,4 +1,4 @@
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, Issue};
 use deep_canvas::table::Table;
 use serde_json::{json, Value};
 
@@ -50,10 +50,7 @@ pub(crate) fn follower_contact(doc: &Value, built: &[Value], found: &[Issue]) ->
         let rule = deep_canvas::document::packs::KIND_RULE;
         found.iter().any(|i| i.code == rule && i.ids.contains(id))
     };
-    let pack = doc["packs"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let pack = elements_in(doc.get("packs"))
         .filter_map(Value::as_str)
         .find(|p| p.contains("/mech@"))
         .unwrap_or_default();

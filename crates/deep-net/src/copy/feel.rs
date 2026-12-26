@@ -81,15 +81,14 @@ impl<S: Stepper> Copy<S> {
             return;
         }
         // The planted meter redraws that frame and reads its move from the frame before it.
-        let frame = ran - 1;
-        let from = self
-            .feel
-            .frames
-            .get(&(frame - 1))
-            .cloned()
-            .unwrap_or_default();
-        self.feel.moves.insert(frame, moved(&from, &after));
-        self.feel.frames.insert(frame, after);
+        self.metered(ran - 1, after);
+    }
+
+    fn metered(&mut self, frame: i64, shown: Positions) {
+        let from = self.feel.frames.get(&(frame - 1)).cloned();
+        let moves = moved(&from.unwrap_or_default(), &shown);
+        self.feel.moves.insert(frame, moves);
+        self.feel.frames.insert(frame, shown);
     }
 
     /// Each tick's frame: the planted meters read each frame's move from the frame before, and
@@ -111,14 +110,7 @@ impl<S: Stepper> Copy<S> {
             return;
         }
         let now = self.shown_now();
-        let from = self
-            .feel
-            .frames
-            .get(&(frame - 1))
-            .cloned()
-            .unwrap_or_default();
-        self.feel.moves.insert(frame, moved(&from, &now));
-        self.feel.frames.insert(frame, now);
+        self.metered(frame, now);
     }
 
     /// The planted meter's host clock, in ns: it times the copy's stalls on the wall clock.

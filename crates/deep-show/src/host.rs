@@ -19,11 +19,8 @@ use deep_canvas_cells::emulator::Terminal;
 use deep_canvas_cells::status::{self, Dropped, Records, Report};
 use serde_json::{json, Value};
 
+use crate::export::hex;
 use crate::terminal::{appearance, cell_json, grid_json, with_runs, Colors};
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
 
 /// The host's main loop, until its stream closes.
 pub fn run(args: &[String]) -> i32 {

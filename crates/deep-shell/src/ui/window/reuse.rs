@@ -19,13 +19,13 @@ impl Window {
             .rendered
             .views
             .iter()
-            .filter(|(v, _)| self.nested_in(**v, id))
+            .filter(|(v, _)| self.rendered.nested_in(**v, id))
             .map(|(v, e)| (*v, e.clone()))
             .collect();
         let mut root = entry;
         root.parent = self.view_stack.last().copied();
+        let old = root.ranges.hitboxes.clone();
         moved.push((id, root));
-        let old = root_hitboxes(&moved, id);
         let base = self.next.hitboxes.len();
         self.next
             .hitboxes
@@ -39,14 +39,8 @@ impl Window {
                 }
             }
         }
-        self.reused.insert(
-            id,
-            moved
-                .iter()
-                .find(|(v, _)| *v == id)
-                .map(|(_, e)| e.ranges.clone())
-                .unwrap_or_default(),
-        );
+        let ranges = moved.last().map(|(_, e)| e.ranges.clone());
+        self.reused.insert(id, ranges.unwrap_or_default());
         self.next.views.extend(moved);
         true
     }
@@ -64,12 +58,7 @@ impl Window {
         let dispatch_parent = self.dispatch_stack.last().copied();
         for node in &prev.dispatch[old.dispatch.clone()] {
             let mut node = node.clone();
-            node.parent = match node.parent {
-                Some(p) if old.dispatch.contains(&p) => {
-                    Some(p - old.dispatch.start + start.dispatch.start)
-                }
-                _ => dispatch_parent,
-            };
+            node.parent = shifted(node.parent, &old.dispatch, &start.dispatch, dispatch_parent);
             next.dispatch.push(node);
         }
         let plain = super::super::test::frame_counts::reuses_plainly();
@@ -81,19 +70,14 @@ impl Window {
         };
         for node in kept {
             let mut node = node.clone();
-            node.parent = match node.parent {
-                Some(p) if old.access.contains(&p) => {
-                    Some(p - old.access.start + start.access.start)
-                }
-                _ => access_parent,
-            };
+            node.parent = shifted(node.parent, &old.access, &start.access, access_parent);
             next.access.push(node);
         }
         let inside: Vec<EntityId> = self
             .next
             .views
             .keys()
-            .filter(|v| **v == id || self.nested_in_next(**v, id))
+            .filter(|v| **v == id || self.next.nested_in(**v, id))
             .copied()
             .collect();
         let debug: Vec<(String, DebugEntry)> = self
@@ -107,20 +91,13 @@ impl Window {
         for v in inside {
             if let Some(e) = self.next.views.get_mut(&v) {
                 if let Some(placed) = &e.placed {
-                    let at =
-                        |parent: Option<usize>, from: &Range<usize>, to: &Range<usize>, outer| {
-                            match parent {
-                                Some(p) if from.contains(&p) => Some(p - from.start + to.start),
-                                _ => outer,
-                            }
-                        };
-                    placed.dispatch_parent.set(at(
+                    placed.dispatch_parent.set(shifted(
                         placed.dispatch_parent.get(),
                         &old.dispatch,
                         &start.dispatch,
                         dispatch_parent,
                     ));
-                    placed.access_parent.set(at(
+                    placed.access_parent.set(shifted(
                         placed.access_parent.get(),
                         &old.access,
                         &start.access,
@@ -134,25 +111,18 @@ impl Window {
             }
         }
     }
-
-    fn nested_in_next(&self, view: EntityId, ancestor: EntityId) -> bool {
-        let mut at = self.next.views.get(&view).and_then(|e| e.parent);
-        while let Some(v) = at {
-            if v == ancestor {
-                return true;
-            }
-            at = self.next.views.get(&v).and_then(|e| e.parent);
-        }
-        false
-    }
 }
 
-fn root_hitboxes(views: &[(EntityId, ViewEntry)], root: EntityId) -> Range<usize> {
-    views
-        .iter()
-        .find(|(v, _)| *v == root)
-        .map(|(_, e)| e.ranges.hitboxes.clone())
-        .unwrap_or_default()
+fn shifted(
+    parent: Option<usize>,
+    from: &Range<usize>,
+    to: &Range<usize>,
+    outer: Option<usize>,
+) -> Option<usize> {
+    match parent {
+        Some(p) if from.contains(&p) => Some(p - from.start + to.start),
+        _ => outer,
+    }
 }
 
 fn shift_paint(ranges: &mut Ranges, from: &Ranges, to: &Ranges) {

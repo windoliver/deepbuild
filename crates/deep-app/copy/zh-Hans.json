@@ -819,6 +819,10 @@
     "text": "你的话没有送达：投递超时",
     "source": "8cc9b2fc1077fe30b69ddb1e30a91ddd190a620f159535ec14b7443e8513af03"
   },
+  "hub_down.another_home": {
+    "text": "中心没有重新启动：{0} 已从 {1} 加载，那是另一个个人文件夹的中心；如果它可以由你停止，请用 launchctl bootout {2} 卸载它，然后再次启动此中心。",
+    "source": "3f92708ee479486a1825c842356979e86dae4ee85a3cef754981144bf67d52ae"
+  },
   "hub_down.app_older": {
     "text": "此应用比中心旧，因此无法读取中心。",
     "source": "4118ee84bb133a5c1da20d24943ed9fb12605df494adf24b018063fccbb5ba4b"
@@ -878,6 +882,10 @@
   "hub_down.restart": {
     "text": "重新启动中心",
     "source": "2afe87316594f5592b2118dd22e5e537e8f2fbdec2b9cfe10dc5ebe025f805ef"
+  },
+  "hub_down.temp_home": {
+    "text": "中心没有重新启动：个人文件夹 {0} 位于临时文件夹中，它的中心会一直占用所有个人文件夹共用的唯一登录服务，即使该文件夹已不存在。",
+    "source": "d4f1a3507ddbf3b020f895f2bec889e7a8f0d5ac32a880279fd4eafdbf8f3707"
   },
   "hub_down.update": {
     "text": "更新并重启中心",

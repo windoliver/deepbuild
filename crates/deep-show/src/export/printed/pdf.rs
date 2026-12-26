@@ -223,33 +223,6 @@ fn content(page: &Page, images: &mut Vec<Image>, states: &mut BTreeMap<u64, usiz
     out
 }
 
-fn flate(data: &[u8], colors: u32, [w, h]: [u32; 2]) -> Result<Vec<u8>, String> {
-    let kind = if colors == 1 {
-        image::ExtendedColorType::L8
-    } else {
-        image::ExtendedColorType::Rgb8
-    };
-    let mut png = Vec::new();
-    image::ImageEncoder::write_image(
-        image::codecs::png::PngEncoder::new(&mut png),
-        data,
-        w,
-        h,
-        kind,
-    )
-    .map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    let mut at = 8;
-    while at + 8 <= png.len() {
-        let len = u32::from_be_bytes([png[at], png[at + 1], png[at + 2], png[at + 3]]) as usize;
-        if &png[at + 4..at + 8] == b"IDAT" {
-            out.extend_from_slice(&png[at + 8..at + 8 + len]);
-        }
-        at += 12 + len;
-    }
-    Ok(out)
-}
-
 fn stream(dict: String, data: &[u8]) -> Vec<u8> {
     let mut o = format!("{dict}\nstream\n").into_bytes();
     o.extend_from_slice(data);
@@ -263,12 +236,12 @@ fn image_object(
     pixels: [u32; 2],
     smask: Option<usize>,
 ) -> Result<Vec<u8>, String> {
-    let packed = flate(data, colors, pixels)?;
-    let space = if colors == 1 {
-        "/DeviceGray"
+    let (space, color) = if colors == 1 {
+        ("/DeviceGray", image::ExtendedColorType::L8)
     } else {
-        "/DeviceRGB"
+        ("/DeviceRGB", image::ExtendedColorType::Rgb8)
     };
+    let packed = crate::export::pdf::idat(data, pixels, color)?;
     let mask = smask.map_or(String::new(), |m| format!(" /SMask {m} 0 R"));
     Ok(stream(
         format!(
@@ -318,27 +291,5 @@ pub(super) fn write(page: &Page, margin: f64) -> Result<Vec<u8>, String> {
         .into_bytes(),
     );
     objects[1] = format!("<< /Type /Pages /Kids [{} 0 R] /Count 1 >>", objects.len()).into_bytes();
-    let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
-    let mut offsets = Vec::with_capacity(objects.len());
-    for (i, o) in objects.iter().enumerate() {
-        offsets.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
-        out.extend_from_slice(o);
-        out.extend_from_slice(b"\nendobj\n");
-    }
-    let xref = out.len();
-    out.extend_from_slice(
-        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
-    );
-    for o in offsets {
-        out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
-    }
-    out.extend_from_slice(
-        format!(
-            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
-            objects.len() + 1
-        )
-        .as_bytes(),
-    );
-    Ok(out)
+    Ok(crate::export::pdf::file(&objects))
 }

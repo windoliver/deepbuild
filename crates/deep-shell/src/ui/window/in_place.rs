@@ -47,11 +47,13 @@ impl Window {
             }
         }
         let targets: Vec<EntityId> = (placed.iter())
-            .filter(|t| !(placed.iter()).any(|o| o != *t && self.nested_in(**t, *o)))
+            .filter(|t| !(placed.iter()).any(|o| o != *t && self.rendered.nested_in(**t, *o)))
             .copied()
             .collect();
         let covered = |v: &EntityId| {
-            (targets.iter()).any(|t| t == v || self.nested_in(*v, *t) || self.nested_in(*t, *v))
+            (targets.iter()).any(|t| {
+                t == v || self.rendered.nested_in(*v, *t) || self.rendered.nested_in(*t, *v)
+            })
         };
         if !self.dirty_views.iter().all(covered) {
             return None;
@@ -83,10 +85,11 @@ impl Window {
     ) -> Option<DrawnFrame> {
         self.touched.clear();
         super::super::test::frame_counts::begin_frame(self.id, false);
-        let holds = |v: EntityId| (targets.iter()).any(|t| *t == v || self.nested_in(*t, v));
+        let holds =
+            |v: EntityId| (targets.iter()).any(|t| *t == v || self.rendered.nested_in(*t, v));
         let mut carried: Vec<(usize, EntityId)> = (self.rendered.views.iter())
             .filter(|(v, entry)| entry.placed.is_some() && !holds(**v))
-            .filter(|(v, _)| !(targets.iter()).any(|t| self.nested_in(**v, *t)))
+            .filter(|(v, _)| !(targets.iter()).any(|t| self.rendered.nested_in(**v, *t)))
             .filter(|(_, entry)| entry.parent.is_none_or(holds))
             .map(|(v, entry)| (entry.ranges.scene.start, *v))
             .collect();
@@ -110,7 +113,7 @@ impl Window {
         self.layout.clear();
         self.rendered_this_frame.clear();
         let inside: HashSet<EntityId> = (self.rendered.views.keys())
-            .filter(|v| (targets.iter()).any(|t| *t == **v || self.nested_in(**v, *t)))
+            .filter(|v| (targets.iter()).any(|t| *t == **v || self.rendered.nested_in(**v, *t)))
             .copied()
             .collect();
         let owned: HashSet<StateKey> = (inside.iter())
@@ -132,10 +135,10 @@ impl Window {
             let placed = entry.placed.clone()?;
             self.copy_frame(&mut copied, Some(&entry.ranges), &shifts);
             let start = self.mark();
-            let stacks = self.swap_stacks(placed.prepaint.clone());
+            let stacks = std::mem::replace(&mut self.stacks, placed.prepaint.clone());
             let views = std::mem::replace(&mut self.view_stack, placed.view_stack.clone());
             let mut element = placed.view.prepaint_placed(entry.bounds, self, cx);
-            self.swap_stacks(placed.paint.clone());
+            self.stacks = placed.paint.clone();
             let none = vec![false; shifts.len()];
             let node = |parent: Option<usize>, pick: fn(&Ranges) -> &Range<usize>| {
                 parent.map(|p| moved(p, Edge::Start, &along(&shifts, pick), &none))
@@ -146,7 +149,7 @@ impl Window {
                 std::mem::replace(&mut self.dispatch_stack, dispatch.into_iter().collect());
             let access = std::mem::replace(&mut self.access_stack, access.into_iter().collect());
             placed.view.paint_placed(&mut element, self, cx);
-            self.swap_stacks(stacks);
+            self.stacks = stacks;
             self.view_stack = views;
             self.dispatch_stack = dispatch;
             self.access_stack = access;
@@ -161,7 +164,10 @@ impl Window {
             .collect();
         let none = vec![false; shifts.len()];
         for (v, mut e) in entries {
-            let holds: Vec<bool> = targets.iter().map(|t| self.nested_in(*t, v)).collect();
+            let holds: Vec<bool> = targets
+                .iter()
+                .map(|t| self.rendered.nested_in(*t, v))
+                .collect();
             let fit = |r: &Range<usize>, pick: fn(&Ranges) -> &Range<usize>| {
                 let along = along(&shifts, pick);
                 moved(r.start, Edge::Start, &along, &holds)..moved(r.end, Edge::End, &along, &holds)
@@ -262,7 +268,7 @@ fn along(
         .collect()
 }
 
-fn span(start: &Ranges, end: &Ranges) -> Ranges {
+pub(super) fn span(start: &Ranges, end: &Ranges) -> Ranges {
     Ranges {
         scene: start.scene.start..end.scene.end,
         hitboxes: start.hitboxes.start..end.hitboxes.end,

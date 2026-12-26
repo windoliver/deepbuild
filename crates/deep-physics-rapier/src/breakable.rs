@@ -1,16 +1,17 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use deep_canvas::camera::{cross, dot, length, sub};
 use deep_canvas::ops;
 use deep_canvas_physics::backend::{rotate, Canonical, ShapeRef};
 use deep_canvas_physics::breakable::{Bond, Graph, Loaded};
 use deep_canvas_physics::doc::{Breakable, Load, Material, Refusal, World};
-use deep_canvas_physics::occurrence::{code, Payload, Raw};
+use deep_canvas_physics::occurrence::{Payload, Raw};
 use rapier3d::parry::shape::ConvexPolyhedron;
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
 
-use crate::{back, pose, refusal, soft::combine, v3};
+use crate::{back, joints::fault, occurrences::row, pose, refusal, soft::combine, v3};
 
 const INSET: f32 = 0.9995;
 
@@ -39,7 +40,6 @@ pub(crate) struct One {
 #[derive(Default)]
 pub(crate) struct Breakables {
     pub all: Vec<One>,
-    owner: HashMap<ColliderHandle, (usize, usize)>,
     built: Option<crate::delta::Reference>,
 }
 
@@ -53,21 +53,6 @@ pub fn slot_name(id: &str, slot: usize) -> String {
 
 pub fn piece_name(id: &str, piece: &str) -> String {
     format!("{id}#{piece}")
-}
-
-fn row(kind: &str, a: String, b: Option<String>, payload: Payload) -> Raw {
-    Raw {
-        kind: code(kind).expect("a physics kind"),
-        a,
-        a_use: None,
-        b,
-        b_use: None,
-        payload,
-    }
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn hull2(mut p: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
@@ -187,13 +172,6 @@ pub(crate) fn shared(a: &[[f64; 3]], b: &[[f64; 3]]) -> ([f64; 3], f64) {
     } else {
         [0.0, 1.0, 0.0]
     };
-    let cross = |x: [f64; 3], y: [f64; 3]| {
-        [
-            x[1] * y[2] - x[2] * y[1],
-            x[2] * y[0] - x[0] * y[2],
-            x[0] * y[1] - x[1] * y[0],
-        ]
-    };
     let u = cross(n, helper);
     let ul = dot(u, u).sqrt();
     let u = u.map(|x| x / ul);
@@ -272,7 +250,6 @@ impl Breakables {
         out: &mut Vec<Refusal>,
     ) {
         self.all.clear();
-        self.owner.clear();
         for (id, b) in &w.breakables {
             let p = format!("breakables/{id}");
             let m: &Material = b
@@ -347,7 +324,6 @@ impl Breakables {
                         index: i,
                     },
                 );
-                self.owner.insert(h, (self.all.len(), i));
                 pieces.push(Piece {
                     collider: h,
                     mass: f64::from(mp.mass()),
@@ -367,10 +343,7 @@ impl Breakables {
                     continue;
                 };
                 let (ca, cb) = (pieces[link.a].centre, pieces[link.b].centre);
-                let length = ops::sqrt(dot(
-                    [0, 1, 2].map(|k| cb[k] - ca[k]),
-                    [0, 1, 2].map(|k| cb[k] - ca[k]),
-                ));
+                let length = length(sub(cb, ca));
                 bonds.push(Bond {
                     a: link.a,
                     b: link.b,
@@ -440,12 +413,7 @@ impl Breakables {
                 continue;
             }
             if one.used as usize >= one.slots.len() {
-                rows.push(row(
-                    "fault",
-                    one.id.clone(),
-                    None,
-                    Payload::Fault { kind: "capacity" },
-                ));
+                rows.push(fault(&one.id, "capacity"));
                 continue;
             }
             let to_slot = one.used;
@@ -639,13 +607,13 @@ impl Breakables {
         }
     }
 
-    pub(crate) fn whole<'a>(&self, state: &'a [u8]) -> Option<std::borrow::Cow<'a, [u8]>> {
+    pub(crate) fn whole<'a>(&self, state: &'a [u8]) -> Option<Cow<'a, [u8]>> {
         match &self.built {
             Some(r) => miniz_oxide::inflate::decompress_to_vec(state)
                 .ok()
                 .and_then(|d| r.decode(&d))
-                .map(std::borrow::Cow::Owned),
-            None => Some(std::borrow::Cow::Borrowed(state)),
+                .map(Cow::Owned),
+            None => Some(Cow::Borrowed(state)),
         }
     }
 

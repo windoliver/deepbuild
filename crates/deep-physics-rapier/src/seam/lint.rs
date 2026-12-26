@@ -1,3 +1,4 @@
+use deep_canvas::camera::{add, cross, dot, length, scale, sub};
 use deep_canvas_physics::doc::{BodyKind, World};
 use rapier3d::parry::shape::{Shape as Solid, TypedShape};
 use rapier3d::prelude::*;
@@ -30,34 +31,6 @@ struct Use {
     high: P,
 }
 
-fn sub(a: P, b: P) -> P {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: P, b: P) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: P, b: P) -> P {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn length(a: P) -> f64 {
-    deep_canvas::ops::sqrt(dot(a, a))
-}
-
-fn scaled(a: P, k: f64) -> P {
-    [a[0] * k, a[1] * k, a[2] * k]
-}
-
-fn added(a: P, b: P) -> P {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
 fn micron(a: P) -> P {
     a.map(|x| (x / MICRON).round() * MICRON + 0.0)
 }
@@ -73,7 +46,7 @@ fn face(corners: [Vector; 3]) -> Option<Face> {
     let high = [0, 1, 2].map(|k| corners.iter().map(|c| c[k]).fold(f64::MIN, f64::max));
     Some(Face {
         corners,
-        normal: scaled(n, 1.0 / size),
+        normal: scale(n, 1.0 / size),
         low,
         high,
     })
@@ -154,7 +127,7 @@ fn shared_edge(a: &Face, b: &Face) -> Option<(P, P)> {
         let (p, q) = (a.corners[i], a.corners[(i + 1) % 3]);
         let along = sub(q, p);
         let span = length(along);
-        let d = scaled(along, 1.0 / span);
+        let d = scale(along, 1.0 / span);
         let line = |x: P| length(cross(sub(x, p), d));
         for j in 0..3 {
             let (r, s) = (b.corners[j], b.corners[(j + 1) % 3]);
@@ -165,7 +138,7 @@ fn shared_edge(a: &Face, b: &Face) -> Option<(P, P)> {
             let (from, to) = (tr.min(ts).max(0.0), tr.max(ts).min(span));
             let longer = best.is_none_or(|(x, y)| to - from > length(sub(y, x)));
             if to - from > LEAST_EDGE && longer {
-                best = Some((added(p, scaled(d, from)), added(p, scaled(d, to))));
+                best = Some((add(p, scale(d, from)), add(p, scale(d, to))));
             }
         }
     }
@@ -204,7 +177,7 @@ pub fn issues(w: &World) -> Vec<Value> {
     let g = w.gravity;
     let fall = length(g);
     let up = if fall > 0.0 {
-        scaled(g, -1.0 / fall)
+        scale(g, -1.0 / fall)
     } else {
         [0.0, 1.0, 0.0]
     };

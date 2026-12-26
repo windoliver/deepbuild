@@ -9,7 +9,7 @@ use deep_journey_cdp::webm::webm;
 use deep_journey_cdp::{
     browser_cache, find, stop, stopped, Browser, Profile, ENCODER_SCRIPT, PAGE_SCRIPT, SYSTEM,
 };
-use driver::{epoch_ms, iso, Driver, ANSWER};
+use driver::{epoch_ms, iso, write_report, Driver, ANSWER};
 use seen::{Seen, Shared, FRAME_US};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -29,13 +29,6 @@ fn blank_report() -> Value {
         "redaction": { "state": "complete", "since": null }, "secretTyped": false, "bundle": {}, "ended": null, "died": null,
         "playwright": { "started": 0, "ended": 0, "own": 0 },
     })
-}
-
-fn write_report(out: &Path, report: &Value) {
-    let part = out.join("report.json.part");
-    if std::fs::write(&part, report.to_string()).is_ok() {
-        let _ = std::fs::rename(&part, out.join("report.json"));
-    }
 }
 
 fn wait_for_job(job: &Path) -> Result<Value, i32> {
@@ -71,27 +64,7 @@ fn encoder(
     height: u32,
 ) -> Result<(), String> {
     let p = &mut b.pipe;
-    let target = p
-        .call(
-            None,
-            "Target.createTarget",
-            json!({ "url": "about:blank" }),
-            ANSWER,
-        )
-        .map_err(|e| e.to_string())?["targetId"]
-        .clone();
-    let attached = p
-        .call(
-            None,
-            "Target.attachToTarget",
-            json!({ "targetId": target, "flatten": true }),
-            ANSWER,
-        )
-        .map_err(|e| e.to_string())?;
-    let session = attached["sessionId"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
+    let session = p.attach(json!({ "url": "about:blank" }), ANSWER)?;
     seen.borrow_mut().encoder = Some(session.clone());
     let s = Some(session.as_str());
     let setup = vec![
@@ -103,25 +76,13 @@ fn encoder(
         ("Runtime.enable", json!({})),
         ("Runtime.addBinding", json!({ "name": "__deepChunk" })),
     ];
-    p.calls(s, setup, ANSWER).map_err(|e| e.to_string())?;
-    p.call(
-        s,
-        "Page.navigate",
-        json!({ "url": "https://encoder.invalid/" }),
-        ANSWER,
-    )
-    .map_err(|e| e.to_string())?;
-    p.wait(s, "Page.loadEventFired", ANSWER)
-        .map_err(|e| e.to_string())?;
+    p.calls(s, setup, ANSWER)?;
+    let blank = json!({ "url": "https://encoder.invalid/" });
+    p.call(s, "Page.navigate", blank, ANSWER)?;
+    p.wait(s, "Page.loadEventFired", ANSWER)?;
     let started = format!("{ENCODER_SCRIPT}; __deepEncoder.start({width}, {height})");
-    let r = p
-        .call(
-            s,
-            "Runtime.evaluate",
-            json!({ "expression": started }),
-            ANSWER,
-        )
-        .map_err(|e| e.to_string())?;
+    let started = json!({ "expression": started });
+    let r = p.call(s, "Runtime.evaluate", started, ANSWER)?;
     match r.get("exceptionDetails") {
         Some(x) => Err(driver::thrown(x)),
         None => Ok(()),
@@ -205,26 +166,19 @@ fn open(d: &mut Driver, profile: &Profile) -> Result<(), String> {
             json!({ "source": SEEK }),
         ));
     }
-    d.browser
-        .pipe
-        .calls(s, setup, ANSWER)
-        .map_err(|e| e.to_string())?;
+    d.browser.pipe.calls(s, setup, ANSWER)?;
     if d.job["video"] == true {
         let seen = d.seen.clone();
         encoder(&mut d.browser, &seen, profile.width, profile.height)?;
     }
     if d.virtual_time {
         let policy = json!({ "policy": "pause", "initialVirtualTime": 1_700_000_000 });
-        d.browser
-            .pipe
-            .call(s, "Emulation.setVirtualTimePolicy", policy, ANSWER)
-            .map_err(|e| e.to_string())?;
+        let pipe = &mut d.browser.pipe;
+        pipe.call(s, "Emulation.setVirtualTimePolicy", policy, ANSWER)?;
     } else if d.job["video"] == true {
         let cast = json!({ "format": "jpeg", "quality": 80, "maxWidth": profile.width, "maxHeight": profile.height, "everyNthFrame": 1 });
-        d.browser
-            .pipe
-            .call(s, "Page.startScreencast", cast, ANSWER)
-            .map_err(|e| e.to_string())?;
+        let pipe = &mut d.browser.pipe;
+        pipe.call(s, "Page.startScreencast", cast, ANSWER)?;
     }
     Ok(())
 }
@@ -319,7 +273,8 @@ fn main() {
         .and_then(|written| launch_ended.duration_since(written).ok())
         .unwrap_or_default();
     report["playwright"]["started"] = json!((epoch_ms() - launch_waited.as_millis()) as u64);
-    let done = |out: &Path| {
+    let done = |report: &Value| {
+        write_report(&out, report);
         let _ = std::fs::write(out.join("done"), "");
     };
     let profile = Profile::from_json(&job["profile"]);
@@ -327,22 +282,20 @@ fn main() {
         (Ok(b), Ok(p)) => (b, p),
         (Err(e), _) | (_, Err(e)) => {
             report["died"] = json!(e);
-            write_report(&out, &report);
-            done(&out);
+            done(&report);
             return;
         }
     };
     let launch_own = Instant::now();
     let page = match browser.page(&profile) {
-        Ok(p) => p.session,
+        Ok(p) => p,
         Err(e) => {
             report["died"] = json!(e.to_string());
-            write_report(&out, &report);
-            done(&out);
+            done(&report);
             return;
         }
     };
-    let seen = Rc::new(RefCell::new(Seen::new(report, page.clone(), None)));
+    let seen = Rc::new(RefCell::new(Seen::new(report, page.clone())));
     browser.pipe.watch(Some(Box::new(Shared(seen.clone()))));
     let mut d = Driver {
         browser,
@@ -389,6 +342,5 @@ fn main() {
         .unwrap_or_else(|s| s.borrow().report.clone());
     report["playwright"]["own"] = json!(own + driver::ms_since(closing));
     report["playwright"]["ended"] = json!(epoch_ms() as u64);
-    write_report(&out, &report);
-    done(&out);
+    done(&report);
 }

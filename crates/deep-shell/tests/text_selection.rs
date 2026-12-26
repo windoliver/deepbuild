@@ -2,8 +2,8 @@ use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
     bounds, div, fill, point, px, rgb, size, AnyView, App, Bounds, Context, Dispatcher, ElementId,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Paint, Pixels, Point, Style,
-    StyledText, TextLayout, TextSelection, TextSelectionHandle, TextSelectionRegistration,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Paint, Pixels, PlatformInput, Point,
+    Style, StyledText, TextLayout, TextSelection, TextSelectionHandle, TextSelectionRegistration,
     TextSelectionRun, Window, WindowBounds, WindowId, WindowOptions,
 };
 
@@ -200,48 +200,34 @@ impl Opened {
         cx.draw_window(self.id);
     }
 
+    fn send(&self, event: impl Into<PlatformInput>) {
+        self.with(|window, cx| window.dispatch_event(event.into(), cx));
+    }
+
     fn down(&self, at: Point<Pixels>) {
-        self.with(|window, cx| {
-            window.dispatch_event(
-                MouseDownEvent {
-                    button: MouseButton::Left,
-                    position: at,
-                    modifiers: Modifiers::default(),
-                    click_count: 1,
-                    first_mouse: false,
-                }
-                .into(),
-                cx,
-            )
+        self.send(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
         });
     }
 
     fn drag_to(&self, at: Point<Pixels>) {
-        self.with(|window, cx| {
-            window.dispatch_event(
-                MouseMoveEvent {
-                    position: at,
-                    pressed_button: Some(MouseButton::Left),
-                    modifiers: Modifiers::default(),
-                }
-                .into(),
-                cx,
-            )
+        self.send(MouseMoveEvent {
+            position: at,
+            pressed_button: Some(MouseButton::Left),
+            modifiers: Modifiers::default(),
         });
     }
 
     fn up(&self, at: Point<Pixels>) {
-        self.with(|window, cx| {
-            window.dispatch_event(
-                MouseUpEvent {
-                    button: MouseButton::Left,
-                    position: at,
-                    modifiers: Modifiers::default(),
-                    click_count: 1,
-                }
-                .into(),
-                cx,
-            )
+        self.send(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count: 1,
         });
     }
 

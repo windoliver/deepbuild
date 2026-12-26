@@ -13,7 +13,7 @@ use deep_shell::ui::{
 };
 use serde_json::{json, Value};
 
-use super::{fail, locate::Frame, Fail, Plant, Replica, FLICKS};
+use super::{locate::Frame, refused, Fail, Plant, Replica, FLICKS};
 
 /// What `window` takes.
 const WINDOW: &str = "window is one of {origin: [x, y]}, {visible: true | false}, {display: id}, {active: true | false} and {appearance: \"light\" | \"dark\"}";
@@ -73,10 +73,7 @@ impl Replica {
         let mut after = 0;
         while after < 4 && self.cx.request_frame(self.window) {
             after += 1;
-            let glyphs = self.glyphs.clone();
-            let _ = self
-                .cx
-                .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+            self.keep_scene();
         }
     }
 
@@ -93,10 +90,7 @@ impl Replica {
         let drew = self.cx.request_frame(self.window);
         let cost = mark.since();
         if drew {
-            let glyphs = self.glyphs.clone();
-            let _ = self
-                .cx
-                .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+            self.keep_scene();
         }
         self.count_frames(Some((drew, cost)));
         // A real window draws again at once while a frame left it dirty: a view that drew in a state that changed as it
@@ -104,10 +98,7 @@ impl Replica {
         let mut after = 0;
         while drew && after < 4 && self.cx.request_frame(self.window) {
             after += 1;
-            let glyphs = self.glyphs.clone();
-            let _ = self
-                .cx
-                .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+            self.keep_scene();
             self.count_frames(None);
             if let Some(dirty) = self.dirty.as_mut() {
                 dirty.drew += 1;
@@ -126,10 +117,7 @@ impl Replica {
     /// is the one the reads see.
     pub(super) fn input_drew(&mut self) {
         if self.dirty.is_some() {
-            let glyphs = self.glyphs.clone();
-            let _ = self
-                .cx
-                .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+            self.keep_scene();
             let read = self.live_tree();
             // Typing draws a frame a character, as it is delivered.
             let drew = self.count_frames(None).max(1) as u64;
@@ -239,10 +227,7 @@ impl Replica {
         let (Some(session), Some(mut event)) =
             (feed["session"].as_str(), feed["event"].as_object().cloned())
         else {
-            return Err(fail(
-                "refused",
-                "feed takes {session, event}: a session id and a record event",
-            ));
+            return refused("feed takes {session, event}: a session id and a record event");
         };
         let log_pos = self.next_log_pos();
         let ts = self.now + self.clock.t * 1000 / FLICKS;
@@ -272,10 +257,7 @@ impl Replica {
             (Some(text), None) => self.cx.update(|cx| deep_app::open::arrive(text, cx)),
             (None, Some(url)) => self.cx.update(|cx| deep_app::open::link(url, cx)),
             _ => {
-                return Err(fail(
-                    "refused",
-                    "open takes {address} or {url}: an address, or a deepbuild:// link",
-                ))
+                return refused("open takes {address} or {url}: an address, or a deepbuild:// link")
             }
         };
         self.tick();
@@ -292,13 +274,10 @@ impl Replica {
             .as_u64()
             .and_then(|n| self.notified.get(n as usize).cloned())
         else {
-            return Err(fail(
-                "refused",
-                format!(
+            return refused(format!(
                     "notification.click is the index of a notification this replica posted; it posted {}",
                     self.notified.len()
-                ),
-            ));
+                ));
         };
         let tag = posted["session"].as_str().unwrap_or_default().to_owned();
         self.cx
@@ -323,7 +302,7 @@ impl Replica {
     fn window(&mut self, says: &Value) -> Result<Value, Fail> {
         let one = says.as_object().filter(|says| says.len() == 1);
         let Some((what, value)) = one.and_then(|says| says.iter().next()) else {
-            return Err(fail("refused", WINDOW));
+            return refused(WINDOW);
         };
         let (cx, window) = (&mut self.cx, self.window);
         match (what.as_str(), value) {
@@ -347,7 +326,7 @@ impl Replica {
                 let to = deep_app::chrome::appearance(a == "dark");
                 let _ = cx.update_window(window, |_, window, cx| window.set_appearance(to, cx));
             }
-            _ => return Err(fail("refused", WINDOW)),
+            _ => return refused(WINDOW),
         }
         self.tick();
         Ok(json!({"window": says}))
@@ -364,7 +343,7 @@ impl Replica {
                 .collect();
             (n.len() == 2 && wh.len() == 2).then(|| [n[0], n[1]])
         }) else {
-            return Err(fail("refused", "resize.size is [width, height] in points"));
+            return refused("resize.size is [width, height] in points");
         };
         self.cx
             .simulate_resize(self.window, size(px(w as f32), px(h as f32)));

@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use super::{Affect, Bevel, Finish, Limit, Miter, Plants};
 use crate::geom::V2;
-use crate::stack::{number, truth, word};
+use crate::params::{flag, number, pair, text};
 
 pub const PROFILE: &str = "bevel.profile";
 pub const VERTICES: &str = "bevel.vertices";
@@ -78,12 +78,9 @@ fn profile(p: &Value, plants: &Plants) -> Result<Option<Vec<V2>>, String> {
     let list = v.as_array().ok_or_else(|| field("profile"))?;
     let mut pts = Vec::with_capacity(list.len());
     for (k, q) in list.iter().enumerate() {
-        let xy = q
-            .as_array()
-            .filter(|a| a.len() == 2)
-            .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-            .filter(|[u, v]| u.is_finite() && v.is_finite());
-        pts.push(xy.ok_or_else(|| coded(PROFILE, &format!("profile/{k}"), json!({"point": k})))?);
+        pts.push(
+            pair(q).ok_or_else(|| coded(PROFILE, &format!("profile/{k}"), json!({"point": k})))?,
+        );
     }
     if plants.accepts_any_profile {
         return Ok(Some(pts).filter(|p| p.len() >= 2));
@@ -109,7 +106,7 @@ fn miter(p: &Value) -> Result<[Miter; 2], String> {
     if !m.is_object() {
         return Err("params/miter".into());
     }
-    let side = |name: &str| match word(m, name, "patch", &["patch", "sharp"]) {
+    let side = |name: &str| match text(m, name, "patch", &["patch", "sharp"]) {
         Ok("sharp") => Ok(Miter::Sharp),
         Ok(_) => Ok(Miter::Patch),
         Err(_) => Err(format!("params/miter/{name}")),
@@ -136,7 +133,7 @@ pub fn parse(p: &Value, plants: Plants) -> Result<Params, String> {
             .and_then(|a| a.iter().map(|x| x.as_str().map(str::to_string)).collect())
             .ok_or("params/parts")?,
     };
-    let limit = word(p, "limit", "angle", &["angle", "parts", "all", "weight"])?;
+    let limit = text(p, "limit", "angle", &["angle", "parts", "all", "weight"])?;
     let weight = match (limit, p.get("weight")) {
         ("weight", Some(v)) => Some(
             v.as_str()
@@ -147,7 +144,7 @@ pub fn parse(p: &Value, plants: Plants) -> Result<Params, String> {
         ("weight", None) => return Err("params/weight".into()),
         _ => None,
     };
-    let affect = match word(p, "affect", "edges", &["edges", "vertices"])? {
+    let affect = match text(p, "affect", "edges", &["edges", "vertices"])? {
         "vertices" => Affect::Vertices,
         _ => Affect::Edges,
     };
@@ -175,8 +172,8 @@ pub fn parse(p: &Value, plants: Plants) -> Result<Params, String> {
             segments,
             shape,
             limit,
-            clamp: truth(p, "clamp", true)?,
-            harden: truth(p, "harden", true)?,
+            clamp: flag(p, "clamp", true)?,
+            harden: flag(p, "harden", true)?,
         },
         finish: Finish {
             profile,

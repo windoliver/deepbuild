@@ -37,8 +37,8 @@ const git = (cwd, ...args) => {
 const build = (cwd) => assert.equal(run(cwd, process.execPath, 'scripts/player-wasm.mjs').status, 0);
 const merge = (cwd) => run(cwd, process.execPath, 'scripts/player-merge.mjs');
 const write = (cwd, path, text) => (mkdirSync(dirname(join(cwd, path)), { recursive: true }), writeFileSync(join(cwd, path), text));
-const named = (cwd) => Object.keys(JSON.parse(readFileSync(join(cwd, SETS), 'utf8')).sets.full.shaders);
 const digests = (cwd) => JSON.parse(readFileSync(join(cwd, SETS), 'utf8')).sets.full.shaders;
+const named = (cwd) => Object.keys(digests(cwd));
 
 function landing(t) {
   const dir = mkdtempSync(join(tmpdir(), 'player-merge-'));
@@ -73,13 +73,11 @@ function landing(t) {
     git(at, 'push', '-q', 'origin', 'refs/player/full');
     git(at, 'push', '-q', 'origin', `${name}:main`);
   };
-  return { branch, land };
+  return { one: branch('one', 'src/a.wgsl'), two: branch('two', 'src/b.wgsl'), branch, land };
 }
 
 test('a branch that built takes a main that built: dist from the merged tree, refs/player joined, the push a fast-forward', (t) => {
-  const { branch, land } = landing(t);
-  const one = branch('one', 'src/a.wgsl');
-  const two = branch('two', 'src/b.wgsl');
+  const { one, two, land } = landing(t);
   const twoBuilt = git(two, 'rev-parse', 'refs/player/full');
   const own = { one: digests(one), two: digests(two) };
   land(one, 'one');
@@ -97,9 +95,7 @@ test('a branch that built takes a main that built: dist from the merged tree, re
 });
 
 test('a conflict outside dist is left for a person, and a second run finishes the merge', (t) => {
-  const { branch, land } = landing(t);
-  const one = branch('one', 'src/a.wgsl');
-  const two = branch('two', 'src/b.wgsl');
+  const { one, two, land } = landing(t);
   write(one, 'notes.txt', 'one\n');
   git(one, 'commit', '-q', '-am', 'one notes');
   write(two, 'notes.txt', 'two\n');
@@ -119,9 +115,7 @@ test('a conflict outside dist is left for a person, and a second run finishes th
 });
 
 test('a refused push of refs/player is joined by a second run, with no build', (t) => {
-  const { branch, land } = landing(t);
-  const one = branch('one', 'src/a.wgsl');
-  const two = branch('two', 'src/b.wgsl');
+  const { one, two, branch, land } = landing(t);
   land(one, 'one');
   assert.equal(merge(two).status, 0);
   const three = branch('three', 'src/a.wgsl');

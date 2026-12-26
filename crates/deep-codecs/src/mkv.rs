@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use crate::audio::{unsupported, Codec, End, Pcm, Track};
-use crate::{mp4, refused, vp9};
+use crate::{mp4, refused, unreadable, vp9};
 
 const SEGMENT: u32 = 0x1853_8067;
 const INFO: u32 = 0x1549_a966;
@@ -375,7 +375,6 @@ pub fn movie(data: &[u8]) -> Option<Result<mp4::Movie, Value>> {
 }
 
 fn vp9_movie(e: &Entry, s: &State, data: &[u8]) -> Result<mp4::Movie, Value> {
-    let unreadable = |why: &str| refused("unreadable", json!({"why": why}));
     let side = |v: u64| u16::try_from(v).ok().filter(|v| *v > 0);
     let (Some(width), Some(height)) = (side(e.size.0), side(e.size.1)) else {
         return Err(unreadable(

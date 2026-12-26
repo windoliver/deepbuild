@@ -1,3 +1,4 @@
+use deep_canvas::document::entries_in;
 use deep_canvas::document::packs::{postfix, ExprStep};
 use deep_canvas::ops;
 use serde_json::{json, Map, Value};
@@ -182,12 +183,7 @@ fn solvers(
     let doc = around.doc;
     let mut out = Vec::new();
     let prefix = format!("{item}#");
-    let section = |name: &str| {
-        doc.get(name)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-    };
+    let section = |name: &str| entries_in(doc.get(name));
     for (id, c) in section("constraints") {
         let Some(owner) = c
             .get("owner")
@@ -436,11 +432,8 @@ fn evaluated(ops_list: &[ExprStep], vars: &[(String, f64)]) -> f64 {
 }
 
 fn camera_eye(around: &Around<'_, '_>) -> Option<V3> {
-    let items = around.doc.get("items").and_then(Value::as_object);
     let id = match planted("look_at_camera_reads_document_camera") {
-        true => items
-            .into_iter()
-            .flatten()
+        true => entries_in(around.doc.get("items"))
             .find(|(_, v)| v.get("kind").and_then(Value::as_str) == Some("camera@1"))
             .map(|(k, _)| k.as_str()),
         false => around.doc.get("camera").and_then(Value::as_str),
@@ -544,7 +537,7 @@ pub fn rigged(
                 let n = s.writes[0];
                 let now = place(around, target, &worlds, model)?;
                 let goal = match drops {
-                    true => kept(around.memo, &s.id, now, w > 0.0),
+                    true => kept(around.host.memo, &s.id, now, w > 0.0),
                     false => now,
                 };
                 if w <= 0.0 {
@@ -584,7 +577,7 @@ pub fn rigged(
                     (middle, end) = fabrik(&joints, goal);
                 }
                 if planted("reach2_keeps_previous_bend_side") {
-                    middle = bend_kept(around.memo, &s.id, &joints, middle, end);
+                    middle = bend_kept(around.host.memo, &s.id, &joints, middle, end);
                 }
                 let chain = [a, b, c]
                     .map(|n| format!("{item}#{}", skeleton.bones[*n].id))

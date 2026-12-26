@@ -1,22 +1,6 @@
 {
   "skips": [
     {
-      "id": "tests/acceptance/1465/ac1-fixture.test.ts › #1465.f6b5f7d7 a page added with one table row and one file is picked up by the inventory with no other source edit",
-      "note": "",
-      "reason": "retired by #1465's two blind redrafts: the first draft reads crates/deep-app/pages.json in its copy before any assertion, and the merge base has no table, so on the base it throws ENOENT instead of failing at its criterion (merger gates m5918 and m5918b), and proof can't count it as failing first; tests/acceptance/1465-redraft-before-2/ and tests/acceptance/1465-redraft-before-3/ are its tests, each first asserting that the table, its decided row and decided.rs are there. Each fails all 6 of its rows on merge base 9df3de1ee4 at an assertion and passes 6 of 6 on the change (Spark i1465e, 2026-12-17). It still runs and reads as LISTED.",
-      "approval": "#1465, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1465-redraft-before-2 and 1465-redraft-before-3, written blind at merge base 9df3de1ee4); the PR's merge gives the owner's approval (#3850)",
-      "redraft": "tests/acceptance/1465-redraft-before-2/",
-      "retired": true
-    },
-    {
-      "id": "tests/acceptance/1465/ac1-fixture.test.ts › #1465.f6b5f7d7 the fixture page's commit changes only the table, its one new file and the regenerated inventory",
-      "note": "",
-      "reason": "retired by #1465's two blind redrafts: the first draft reads only git history between the merge base and HEAD, and the before lane runs the base's files in a checkout that still holds the change's commits, so it passes on the merge base and proves nothing (merger gate m5918b); tests/acceptance/1465-redraft-before-2/ and tests/acceptance/1465-redraft-before-3/ are its tests, each also asserting what the working tree must hold, so they fail on the base's files at an assertion. Each fails all 6 of its rows on merge base 9df3de1ee4 at an assertion and passes 6 of 6 on the change (Spark i1465e, 2026-12-17). It still runs and reads as LISTED.",
-      "approval": "#1465, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1465-redraft-before-2 and 1465-redraft-before-3, written blind at merge base 9df3de1ee4); the PR's merge gives the owner's approval (#3850)",
-      "redraft": "tests/acceptance/1465-redraft-before-2/",
-      "retired": true
-    },
-    {
       "id": "tests/acceptance/1465/ac2-inventory.test.ts › #1465.5af09a8d a page whose file stays but whose row leaves the table fails --check, naming it",
       "note": "",
       "reason": "retired by #1465's two blind redrafts: the first draft reads crates/deep-app/pages.json in its copy before any assertion, and the merge base has no table, so on the base it throws ENOENT instead of failing at its criterion (merger gates m5918 and m5918b), and proof can't count it as failing first; tests/acceptance/1465-redraft-before-2/ and tests/acceptance/1465-redraft-before-3/ are its tests, each first asserting that the table, its decided row and decided.rs are there. Each fails all 6 of its rows on merge base 9df3de1ee4 at an assertion and passes 6 of 6 on the change (Spark i1465e, 2026-12-17). It still runs and reads as LISTED.",

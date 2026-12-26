@@ -1,5 +1,4 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -57,21 +56,6 @@ fn scene() -> Value {
         "layers": {"main": {"writer": "agent:alpha", "title": "Main", "order": "a0"}}, "items": named})
 }
 
-fn view3d_on_noop(dir: &std::path::Path, call: Value) -> Value {
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .args(["run", "--backend", "noop"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    assert_eq!(answer["ok"], true, "the scenario ran: {answer}");
-    answer["replies"][0].clone()
-}
-
 #[test]
 fn a_stepped_operator_reading_an_image_the_call_does_not_hold_is_refused_asset_missing() {
     let dir = std::env::temp_dir().join(format!("deep-4681-stepped-{}", std::process::id()));
@@ -82,7 +66,7 @@ fn a_stepped_operator_reading_an_image_the_call_does_not_hold_is_refused_asset_m
     let look = deep_canvas_effects::particles::neutral_look(&doc);
     let call = json!({"call": "view3d", "doc": path, "look": look, "size": [64, 64], "fps": 60,
                       "frames": 1, "assets": {}});
-    let reply = view3d_on_noop(&dir, call);
+    let reply = common::run(&dir, &["--backend", "noop"], json!([call])).remove(0);
     assert_eq!(reply["code"], "asset_missing", "refused: {reply}");
     assert!(
         reply

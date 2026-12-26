@@ -203,7 +203,7 @@ impl Rapier {
             self.world.bodies[*h].reset_forces(false);
             self.world.bodies[*h].reset_torques(false);
         }
-        let t = deep_canvas_physics::wind::seconds(self.step, self.step_flicks);
+        let t = wind::seconds(self.step, self.step_flicks);
         let noise = self.gusts();
         let (twin, dt) = (self.twin, self.world.integration_parameters.dt);
         if twin == Twin::Kit(Kit::SpringHeld) {
@@ -246,8 +246,7 @@ impl Rapier {
                 let force = match &f.kind {
                     ForceKind::Wind(_) => {
                         let on = self.aero.get(id).map_or(&[][..], Vec::as_slice);
-                        let (force, torque) =
-                            deep_canvas_physics::wind::push(f, t, &seen(rb), on, noise);
+                        let (force, torque) = wind::push(f, t, &seen(rb), on, noise);
                         rb.add_torque(v3(torque) * f.strength as f32, true);
                         v3(force)
                     }

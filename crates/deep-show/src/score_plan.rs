@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas_motion::score::{self, Source};
 use serde_json::{json, Map, Value};
 
@@ -35,8 +35,8 @@ fn zone_of(zones: &[Value], pitch: f64) -> Option<&Value> {
         })
 }
 
-fn issue(code: &str, path: String, what: String) -> Value {
-    json!({"code": code, "path": path, "what": what})
+fn issue(p: score::Problem) -> Value {
+    json!({"code": p.code, "path": p.path, "what": p.what})
 }
 
 /// The preset a sampled instrument plays: its library's reference, manifest and `samples` entry.
@@ -103,12 +103,7 @@ fn library_rules(s: &score::Score, base: &str) -> (BTreeMap<String, Value>, Vec<
 /// `deep show`'s check of a document's scores against their libraries' manifests (#154): the
 /// issues of [`library_rules`] after the canvas core's own, which can't read a pack's `samples`.
 pub(crate) fn library_issues(doc: &Value, mut issues: Vec<Issue>) -> Vec<Issue> {
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         if item.get("kind").and_then(Value::as_str) != Some("score.music@1") {
             continue;
         }
@@ -148,26 +143,16 @@ impl Hub<'_> {
         let (s, warnings) = match score::read(doc, item) {
             Ok(r) => r,
             Err(errors) => {
-                let issues: Vec<Value> = errors
-                    .into_iter()
-                    .map(|p| issue(p.code, p.path, p.what))
-                    .collect();
+                let issues: Vec<Value> = errors.into_iter().map(issue).collect();
                 return json!({"outcome": "refused", "code": issues[0]["code"], "issues": issues});
             }
         };
         let (libraries, found) = library_rules(&s, &format!("items/{item}/params"));
         let (errors, more): (Vec<_>, Vec<_>) =
             found.into_iter().partition(|p| p.severity == "error");
-        let warned: Vec<Value> = warnings
-            .into_iter()
-            .chain(more)
-            .map(|p| issue(p.code, p.path, p.what))
-            .collect();
+        let warned: Vec<Value> = warnings.into_iter().chain(more).map(issue).collect();
         if !errors.is_empty() {
-            let issues: Vec<Value> = errors
-                .into_iter()
-                .map(|p| issue(p.code, p.path, p.what))
-                .collect();
+            let issues: Vec<Value> = errors.into_iter().map(issue).collect();
             return json!({"outcome": "refused", "code": issues[0]["code"], "issues": issues, "warnings": warned});
         }
 
@@ -203,7 +188,7 @@ impl Hub<'_> {
                         }
                     }
                     Source::Synth { preset } => json!({"synth": {"preset": preset}}),
-                    Source::Sampled { .. } => {
+                    Source::Sampled { preset: named, .. } => {
                         let Some((library, m, preset)) = preset_of(&libraries, inst) else {
                             continue;
                         };
@@ -212,14 +197,9 @@ impl Hub<'_> {
                             .map(Vec::as_slice)
                             .unwrap_or_default();
                         let mut zones = Vec::new();
-                        for z in preset["zones"].as_array().into_iter().flatten() {
+                        for z in elements_in(preset.get("zones")) {
                             let mut idx = Vec::new();
-                            for path in z["takes"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .filter_map(Value::as_str)
-                            {
+                            for path in elements_in(z.get("takes")).filter_map(Value::as_str) {
                                 let Some(a) =
                                     assets.iter().find(|a| a["path"].as_str() == Some(path))
                                 else {
@@ -244,7 +224,7 @@ impl Hub<'_> {
                             }
                             zones.push(json!({"lo": z["lo"], "hi": z["hi"], "root": z["root"], "takes": idx}));
                         }
-                        json!({"sampled": {"library": library, "preset": preset_name(&inst.source), "sustained": preset["sustained"].as_bool().unwrap_or(false), "zones": zones}})
+                        json!({"sampled": {"library": library, "preset": named, "sustained": preset["sustained"].as_bool().unwrap_or(false), "zones": zones}})
                     }
                 };
                 instruments.insert(
@@ -294,13 +274,5 @@ impl Hub<'_> {
             "item": item, "seed": s.seed, "stems": stems, "note_on": note_on,
             "loop": s.loop_region.map(|(a, b)| json!({"from": a, "to": b})), "warnings": warned,
         })
-    }
-}
-
-fn preset_name(s: &Source) -> &str {
-    match s {
-        Source::Sampled { preset, .. }
-        | Source::Pluck { preset, .. }
-        | Source::Synth { preset } => preset,
     }
 }

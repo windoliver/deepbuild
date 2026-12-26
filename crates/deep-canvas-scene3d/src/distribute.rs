@@ -11,17 +11,19 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::Arc;
 
+use deep_canvas::camera::three;
 use deep_canvas::expr::{Expr, Nothing, V};
 use deep_canvas::geometry_audit::{depth, Shape, V3};
 use deep_canvas::ops::{cos, powi, rad, sin, sqrt, TAU};
 use deep_canvas::registry::Registrar;
 use deep_canvas::schedule::{Canonical, HashVersion, Hasher, OpError, Val, View};
+use deep_canvas_motion::assembly::turn;
 use serde_json::{json, Value};
 
 use crate::builders::mix64;
-use crate::geom::{add, cross, dot, length, scale, sub};
+use crate::geom::{add, box_corners, box_of, cross, dot, first_word, length, scale, sub};
 use crate::rest::turn_onto;
-use crate::scene::{apply, Affine3, Refused};
+use crate::scene::{apply, refused, Affine3, Refused};
 
 /// #2013's wrong program (a proof surface's `planted`): the sampler stops after 10 points.
 pub const STOPS_AFTER_10: &str = "distribute_stops_after_10_points";
@@ -200,8 +202,7 @@ fn key_of(seed: Option<u64>, id: &str) -> u64 {
         Some(s) => h.bytes(&s.to_le_bytes()),
         None => h.text(id),
     };
-    let k = h.finish().0;
-    u64::from_le_bytes([k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7]])
+    first_word(h.finish().0)
 }
 
 /// Draw `n` of stream `stream`, in [0, 1).
@@ -237,7 +238,7 @@ impl<'a> Area<'a> {
             total += t.area();
             run.push(total);
         }
-        let bounds = bounds(tris.iter().flat_map(|t| t.p));
+        let bounds = box_of(tris.iter().flat_map(|t| t.p));
         Area {
             tris,
             run,
@@ -271,6 +272,26 @@ impl<'a> Area<'a> {
 /// The most cells [`Cells`] lays out as a grid; past it, each cell is kept by its key.
 const GRID: usize = 1 << 22;
 
+fn cells_over(side: f64, [lo, hi]: [V3; 2]) -> ([i64; 3], [i64; 3], Option<usize>) {
+    let at = |p: V3| p.map(|x| (x / side).floor() as i64);
+    let (a, b) = (at(lo), at(hi));
+    let size: [i64; 3] =
+        std::array::from_fn(|k| b[k].checked_sub(a[k]).map_or(0, |d| d.saturating_add(1)));
+    let count = size.iter().try_fold(1usize, |n, s| {
+        usize::try_from(*s).ok().and_then(|s| n.checked_mul(s))
+    });
+    (a, size, count)
+}
+
+fn index_in(c: [i64; 3], lo: &[i64; 3], size: &[i64; 3]) -> Option<usize> {
+    let mut k = 0;
+    for (a, &ca) in c.iter().enumerate() {
+        let d = ca.checked_sub(lo[a]).filter(|d| (0..size[a]).contains(d))?;
+        k = k * size[a] + d;
+    }
+    usize::try_from(k).ok()
+}
+
 /// The accepted points in cells one minimum distance wide: a point's neighbours within that
 /// distance lie in its cell and the 26 around it. The cells over the bounds the points lie in
 /// are a flat grid, each a list through `next` that carries each point with its position, and a
@@ -291,17 +312,11 @@ struct Cells {
 
 impl Cells {
     /// Cells `cell` wide, laid out as a grid over the box `[lo, hi]`.
-    fn new(cell: f64, [lo, hi]: [V3; 2]) -> Cells {
-        let at = |p: V3| p.map(|x| (x / cell).floor() as i64);
-        let (a, b) = (at(lo), at(hi));
-        let size: [i64; 3] =
-            std::array::from_fn(|k| b[k].checked_sub(a[k]).map_or(0, |d| d.saturating_add(1)));
-        let count = size.iter().try_fold(1usize, |n, s| {
-            usize::try_from(*s).ok().and_then(|s| n.checked_mul(s))
-        });
+    fn new(cell: f64, bounds: [V3; 2]) -> Cells {
+        let (lo, size, count) = cells_over(cell, bounds);
         Cells {
             cell,
-            lo: a,
+            lo,
             size,
             head: match count {
                 Some(n) if n <= GRID => vec![0; n],
@@ -321,14 +336,7 @@ impl Cells {
         if self.head.is_empty() {
             return None;
         }
-        let mut k = 0;
-        for (a, &ca) in c.iter().enumerate() {
-            let d = ca
-                .checked_sub(self.lo[a])
-                .filter(|d| (0..self.size[a]).contains(d))?;
-            k = k * self.size[a] + d;
-        }
-        usize::try_from(k).ok()
+        index_in(c, &self.lo, &self.size)
     }
 
     fn insert(&mut self, i: u32, p: V3) {
@@ -443,15 +451,9 @@ struct Covered {
 }
 
 impl Covered {
-    fn new(r: f64, [lo, hi]: [V3; 2]) -> Covered {
+    fn new(r: f64, bounds: [V3; 2]) -> Covered {
         let side = r / 4.0;
-        let at = |p: V3| p.map(|x| (x / side).floor() as i64);
-        let (a, b) = (at(lo), at(hi));
-        let size: [i64; 3] =
-            std::array::from_fn(|k| b[k].checked_sub(a[k]).map_or(0, |d| d.saturating_add(1)));
-        let count = size.iter().try_fold(1usize, |n, s| {
-            usize::try_from(*s).ok().and_then(|s| n.checked_mul(s))
-        });
+        let (lo, size, count) = cells_over(side, bounds);
         let bits = match count {
             Some(n) if r > 0.0 && n <= COVERED => vec![0; n.div_ceil(64)],
             _ => Vec::new(),
@@ -459,22 +461,10 @@ impl Covered {
         Covered {
             r,
             side,
-            lo: a,
+            lo,
             size,
             bits,
         }
-    }
-
-    /// The bit of the cube at index `c`; none past the bounds.
-    fn bit(&self, c: [i64; 3]) -> Option<usize> {
-        let mut k = 0;
-        for (a, &ca) in c.iter().enumerate() {
-            let d = ca
-                .checked_sub(self.lo[a])
-                .filter(|d| (0..self.size[a]).contains(d))?;
-            k = k * self.size[a] + d;
-        }
-        usize::try_from(k).ok()
     }
 
     /// Whether `p` lies in a marked cube.
@@ -483,8 +473,7 @@ impl Covered {
             return false;
         }
         let c = p.map(|x| (x / self.side).floor() as i64);
-        self.bit(c)
-            .is_some_and(|k| (self.bits[k / 64] >> (k % 64)) & 1 == 1)
+        index_in(c, &self.lo, &self.size).is_some_and(|k| (self.bits[k / 64] >> (k % 64)) & 1 == 1)
     }
 
     /// Marks each cube `q` now covers.
@@ -502,7 +491,7 @@ impl Covered {
         for x in span(0) {
             for y in span(1) {
                 for z in span(2) {
-                    let Some(k) = self.bit([x, y, z]) else {
+                    let Some(k) = index_in([x, y, z], &self.lo, &self.size) else {
                         continue;
                     };
                     // The cube's corner furthest from q, axis by axis.
@@ -520,18 +509,6 @@ impl Covered {
             }
         }
     }
-}
-
-/// The box that holds every point of `pts`.
-fn bounds(pts: impl IntoIterator<Item = V3>) -> [V3; 2] {
-    let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-    for p in pts {
-        for k in 0..3 {
-            b[0][k] = b[0][k].min(p[k]);
-            b[1][k] = b[1][k].max(p[k]);
-        }
-    }
-    b
 }
 
 /// An edge by its two ends' bits, the lesser first.
@@ -743,7 +720,7 @@ impl Sampler<'_> {
             }
         }
         let mut out = Vec::new();
-        let mut cells = Cells::new(self.min.max(spacing), bounds(found.values().map(|f| f.1)));
+        let mut cells = Cells::new(self.min.max(spacing), box_of(found.values().map(|f| f.1)));
         for (_, p, t) in found.into_values() {
             if out.len() >= self.max {
                 break;
@@ -831,7 +808,7 @@ fn eliminate(pts: &[V3], target: usize, d: f64, area: f64) -> Vec<bool> {
     let ratio = (target as f64 / m as f64).min(1.0);
     let floor = reach * (1.0 - ratio * sqrt(ratio)) * 0.65;
     let search = reach.max(d);
-    let mut cells = Cells::new(search, bounds(pts.iter().copied()));
+    let mut cells = Cells::new(search, box_of(pts.iter().copied()));
     for (i, p) in pts.iter().enumerate() {
         cells.insert(i as u32, *p);
     }
@@ -961,10 +938,7 @@ fn projected(p: V3, axis: V3, shapes: &[Shape]) -> Option<(V3, V3)> {
     // From behind everything: the furthest any shape reaches against the axis.
     let back = shapes
         .iter()
-        .flat_map(|s| {
-            let [lo, hi] = s.aabb();
-            (0..8).map(move |c| [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }))
-        })
+        .flat_map(|s| box_corners(s.aabb()))
         .map(|corner| -dot(sub(corner, p), axis))
         .fold(0.0, f64::max)
         + 1.0;
@@ -979,10 +953,7 @@ fn projected(p: V3, axis: V3, shapes: &[Shape]) -> Option<(V3, V3)> {
 // ---- the fields
 
 fn bad<T>(path: &str, field: &str) -> Result<T, Refused> {
-    Err(Refused {
-        code: "out_of_range",
-        path: format!("{path}/{field}"),
-    })
+    refused("out_of_range", format!("{path}/{field}"))
 }
 
 fn number(d: &Value, path: &str, field: &str, default: f64) -> Result<f64, Refused> {
@@ -998,11 +969,9 @@ fn number(d: &Value, path: &str, field: &str, default: f64) -> Result<f64, Refus
 fn range(d: &Value, path: &str, field: &str, default: [f64; 2]) -> Result<[f64; 2], Refused> {
     match d.get(field) {
         None | Some(Value::Null) => Ok(default),
-        Some(Value::Array(a)) if a.len() == 2 => match (a[0].as_f64(), a[1].as_f64()) {
-            (Some(lo), Some(hi)) if lo.is_finite() && hi.is_finite() && lo <= hi => Ok([lo, hi]),
-            _ => bad(path, field),
-        },
-        Some(_) => bad(path, field),
+        Some(v) => crate::params::pair(v)
+            .filter(|[lo, hi]| lo <= hi)
+            .map_or_else(|| bad(path, field), Ok),
     }
 }
 
@@ -1077,16 +1046,10 @@ impl Canonical for Scattered {
 /// refusal) and what it reads of the document.
 pub fn rows(d: &Value, path: &str, scene: &Scene<'_>) -> Result<Vec<Row>, Refused> {
     let Some(fields) = d.as_object() else {
-        return Err(Refused {
-            code: "out_of_range",
-            path: path.to_string(),
-        });
+        return refused("out_of_range", path);
     };
     if let Some(unknown) = fields.keys().find(|k| !FIELDS.contains(&k.as_str())) {
-        return Err(Refused {
-            code: "unknown_field",
-            path: format!("{path}/{unknown}"),
-        });
+        return refused("unknown_field", format!("{path}/{unknown}"));
     }
     let mode = match d.get("mode").and_then(Value::as_str) {
         Some("grid") => Mode::Grid,
@@ -1134,18 +1097,10 @@ pub fn rows(d: &Value, path: &str, scene: &Scene<'_>) -> Result<Vec<Row>, Refuse
         Some(p) => {
             let axis = match p.get("axis") {
                 None | Some(Value::Null) => [0.0, -1.0, 0.0],
-                Some(Value::Array(a)) if a.len() == 3 => {
-                    let v = [a[0].as_f64(), a[1].as_f64(), a[2].as_f64()];
-                    let [Some(x), Some(y), Some(z)] = v else {
-                        return bad(path, "project/axis");
-                    };
-                    let l = length([x, y, z]);
-                    if l.is_nan() || l <= 1e-9 {
-                        return bad(path, "project/axis");
-                    }
-                    scale([x, y, z], 1.0 / l)
-                }
-                Some(_) => return bad(path, "project/axis"),
+                Some(a) => match three(a).map(|v| (v, length(v))) {
+                    Some((v, l)) if l > 1e-9 => scale(v, 1.0 / l),
+                    _ => return bad(path, "project/axis"),
+                },
             };
             let align = match p.get("align").map(Value::as_str) {
                 None | Some(Some("none")) => false,
@@ -1215,8 +1170,7 @@ pub fn rows(d: &Value, path: &str, scene: &Scene<'_>) -> Result<Vec<Row>, Refuse
     };
     let inverse = crate::cut::inverse(&scene.world);
     let local = |n: V3| {
-        let v =
-            [0, 1, 2].map(|i| inverse[i][0] * n[0] + inverse[i][1] * n[1] + inverse[i][2] * n[2]);
+        let v = turn(&inverse, n);
         if length(v) > 0.0 {
             scale(v, 1.0 / length(v))
         } else {
@@ -1266,20 +1220,9 @@ pub fn rows(d: &Value, path: &str, scene: &Scene<'_>) -> Result<Vec<Row>, Refuse
 
 /// An element's bounds in the instancer's space: its prototype's, scaled, turned and moved.
 fn bounds_of(row: &Row, protos: &[[V3; 2]]) -> [V3; 2] {
-    let [lo, hi] = protos.get(row.proto).copied().unwrap_or([[0.0; 3]; 2]);
+    let proto = protos.get(row.proto).copied().unwrap_or([[0.0; 3]; 2]);
     let at = row.at();
-    let mut out = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-    for c in 0..8 {
-        let p = apply(
-            &at,
-            [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }),
-        );
-        for k in 0..3 {
-            out[0][k] = out[0][k].min(p[k]);
-            out[1][k] = out[1][k].max(p[k]);
-        }
-    }
-    out
+    box_of(box_corners(proto).map(|c| apply(&at, c)))
 }
 
 /// The elements left once none's bounds pass into another's: taken larger first, smaller first or
@@ -1313,7 +1256,7 @@ fn pruned(rows: Vec<Row>, prune: Prune, protos: &[[V3; 2]]) -> Vec<Row> {
         .flat_map(|b| (0..3).map(|k| b[1][k] - b[0][k]))
         .fold(1e-9, f64::max);
     let centre = |i: usize| scale(add(boxes[i][0], boxes[i][1]), 0.5);
-    let mut cells = Cells::new(widest, bounds((0..rows.len()).map(centre)));
+    let mut cells = Cells::new(widest, box_of((0..rows.len()).map(centre)));
     let mut kept = vec![false; rows.len()];
     for i in order {
         let clear = !cells.any(centre(i), |j, _| {

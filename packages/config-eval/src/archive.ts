@@ -7,13 +7,12 @@ import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import type { RecordReader } from '@deepbuild/record';
 import type { RecordedCall, ReplayTask } from './replay-types.js';
-import { isOutside, writesFile } from './recording.js';
+import { isObj, isOutside, writesFile } from './recording.js';
 
 const run = promisify(execFile);
 const git = async (cwd: string, args: string[]): Promise<string | undefined> => {
   try { return (await run('git', args, { cwd })).stdout.trim() || undefined; } catch { return undefined; }
 };
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The text of an entry you typed, or undefined for a tool result, a command, a caveat or what Claude Code wrote for you. */
 function typed(entry: Record<string, unknown>): string | undefined {

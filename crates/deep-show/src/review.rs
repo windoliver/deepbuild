@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::registry::Frame;
 use deep_canvas_loop::review::{self as lr, Numbered};
 use serde_json::{json, Map, Value};
@@ -65,10 +66,7 @@ fn row(r: &Requirement, result: &str, blocked: Vec<Value>) -> Map<String, Value>
 
 /// The document's outline: each item's ID, kind, name, parent and material, by ID.
 fn outline(doc: &Value) -> Value {
-    let mut items: Vec<Value> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let mut items: Vec<Value> = entries_in(doc.get("items"))
         .map(|(id, it)| {
             let mut o = json!({"id": id, "kind": it["kind"]});
             for k in ["name", "parent", "material", "layer"] {
@@ -197,12 +195,7 @@ impl Hub<'_> {
         let mut shown: Vec<(Vec<u8>, Vec<Numbered>)> = Vec::new();
         // #457: what drawing the ID view (its flat pass and numbers) adds to the render-back.
         let mut id_view_ms = 0.0;
-        let keep: Vec<String> = r.check["keep"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|k| k.as_str().map(str::to_string))
-            .collect();
+        let keep = crate::strings_in(r.check.get("keep"));
         for f in &frames {
             let shot = self.shot(&document, f, &keep, &salt, grounded)?;
             snapshots.push(shot.snapshot);
@@ -314,10 +307,7 @@ impl Hub<'_> {
             let (Some(snap), Some((rgba, _))) = (snapshots.get(k), shown.get(k)) else {
                 continue;
             };
-            let b: Vec<i64> = f["crop"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let b: Vec<i64> = elements_in(f.get("crop"))
                 .filter_map(Value::as_i64)
                 .collect();
             let b = if let [x, y, w, h] = b[..] {

@@ -37,6 +37,16 @@ pub type Light = deep_effects_render::frame::Settings;
 #[cfg(feature = "full")]
 use deep_effects_render::particles;
 
+#[cfg(feature = "full")]
+pub(crate) fn is_scene(doc: &serde_json::Value) -> bool {
+    has_3d(doc) || deep_play::popup::has_spreads(doc)
+}
+
+#[cfg(not(feature = "full"))]
+pub(crate) fn is_scene(_: &serde_json::Value) -> bool {
+    false
+}
+
 /// What a frame draws.
 pub enum Frame {
     /// A 2D frame's pixels.
@@ -155,7 +165,7 @@ impl Draw {
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
         let [r, g, b] = p.ground;
         #[cfg(feature = "full")]
-        if has_3d(p.document()) || deep_play::popup::has_spreads(p.document()) {
+        if is_scene(p.document()) {
             return self
                 .scene(p, px, maps, viewed, &|| fill([0, 0, 0, 0]))
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
@@ -177,7 +187,7 @@ impl Draw {
         if let (Some(look), Some(d)) = (&self.drawn, painted.drawing.as_mut()) {
             let boil = hand::boil_of(look, deep_canvas::document::seed(p.document()));
             let boil = boil.map(|boil| (boil, boil.drawing(p.t(), false)));
-            *d = Arc::new(hand::still(d, look, p.document(), boil));
+            *d = Arc::new(hand::still(d, look, &p.shown(), boil));
         }
         Some(painted)
     }
@@ -190,23 +200,19 @@ impl Draw {
         ground: Option<[u8; 3]>,
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Option<Vec<u8>> {
-        self.shapes(p.document())?;
-        let mut painted = self.painted(p)?;
-        let own = painted.camera.is_some() || p.document().get("camera").is_none();
-        if let Some(pose) = viewed.filter(|_| own) {
-            let [w, h] = painted.size;
-            painted.camera = Some(deep_canvas_marks::drawn::View {
-                target: [pose.target[0], pose.target[1]],
-                k: w / pose.view_width,
-                center: [w / 2.0, h / 2.0],
-            });
-        }
+        self.shapes(&p.shown())?;
+        let painted = self.painted(p)?;
         let mut drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
+        if let Some(pose) = viewed {
+            let [x, y, _] = pose.target;
+            drawn.turn([x, y], pose.view_width);
+        }
         if let (Some(look), Some(_)) = (&self.drawn, ground) {
-            let camera = painted.camera.as_ref();
-            let paper = hand::paper(look, &p.look.light, camera, painted.size).ok()?;
+            let camera = drawn.camera();
+            let roles = p.look.palette_of(p.document());
+            let paper = hand::paper(look, &roles, camera.as_ref(), painted.size).ok()?;
             if let Some(paper) = paper {
-                drawn = drawn.over(hand::unseen(paper, camera));
+                drawn = drawn.over(hand::unseen(paper, camera.as_ref()));
             }
         }
         Some(self.renderer.raster(&drawn, px, ground))
@@ -247,7 +253,8 @@ impl Draw {
             Some(program)
                 if stood.is_none()
                     && doc.get("size") == Some(&serde_json::json!(px))
-                    && !deep_canvas_physics::written::writes(doc) =>
+                    && !deep_canvas_physics::written::writes(doc)
+                    && deep_canvas_scene3d::logic_mesh::skins(doc).is_empty() =>
             {
                 let look = deep_play::scene::exposed(doc, look);
                 deep_canvas_scene3d::scene::evaluate_posed(
@@ -419,6 +426,7 @@ impl Draw {
                     center: origin.map(|v| v / scale),
                 }),
                 evaluated: painting.evaluated.clone(),
+                noise: painting.noise.clone(),
             };
             let mut part = self
                 .renderer
@@ -499,7 +507,7 @@ impl Draw {
             let mut own = views::document(doc, &at);
             own["size"] = serde_json::json!(size);
             let mut kept = self.viewed.remove(&at.id).unwrap_or_else(|| Kept {
-                labels: Labels::new(),
+                labels: self.labels.twin(),
                 pictures: Maps::new(),
                 memo: Default::default(),
             });
@@ -540,7 +548,7 @@ impl Draw {
         px: [u16; 2],
     ) -> Option<(Scene, Light)> {
         let seconds = p.t() as f64 / crate::play::FLICKS as f64;
-        if let Some(fed) = particles::meshes(doc, &scene, seconds, Default::default()).ok()? {
+        if let Some(fed) = particles::meshes(doc, doc, &scene, seconds, Default::default()).ok()? {
             scene = self.evaluate(p, &fed, px, None)?.0;
         }
         self.paint_pictures(p, &mut scene)?;
@@ -605,9 +613,7 @@ mod lesson_tests {
     #[test]
     fn a_static_overlay_keeps_its_pixels_until_a_mark_moves_or_the_canvas_resizes() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"2s","frame_rate":[60,1]},
@@ -647,9 +653,7 @@ mod lesson_tests {
     #[test]
     fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "items":{},
             "transport":{"span":"2s","frame_rate":[60,1]},
@@ -675,9 +679,7 @@ mod lesson_tests {
     #[test]
     fn a_shot_frames_the_printed_face_of_a_card() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"2s","frame_rate":[60,1]},

@@ -6,13 +6,11 @@
 // - ten: 10 hosted terminals whose programs each write 10,000 lines of scrollback; it fails unless each holds them all.
 // Then it revokes run-as-you, which stops them. The issue's limits (under 5% of a core at 60 updates a second, 10
 // terminals under 300 MB) stay in tests/acceptance/104/budgets.test.ts.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openAsks } from '../packages/asks/dist/index.js';
 import { openExtensionHost, openTrust, packageDigest } from '../packages/extension-host/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
-import { openSupervisor } from '../packages/supervisor/dist/index.js';
+import { stamp, tempFolder } from './folders.mjs';
+import { openCore } from './temp-core.mjs';
 
 const CASES = { '60hz': { terminals: 1, lines: 120, rate: 60 }, ten: { terminals: 10, lines: 10_000, rate: 0 } };
 const which = CASES[process.argv[2]];
@@ -37,10 +35,8 @@ setInterval(() => {}, 1000);
 `;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-term-bench-')));
-const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 172_800_000 } } } });
+const dir = tempFolder('deep-term-bench-');
+const { record, supervisor, close } = await openCore(dir);
 const trust = await openTrust({ record, now: Date.now });
 const home = join(dir, 'home');
 mkdirSync(home);
@@ -57,9 +53,7 @@ try {
     // The preview methods it calls, listed by name (#139).
     requires: { preview: ['deep.registerAction', 'deep.terminal.open', 'deep.terminal.read'] },
   };
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(folder);
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
+  stamp(folder, manifest, packageDigest);
   const pkg = await host.install({ from: folder, builtBy: null });
   const checked = await host.check(pkg);
   if (!checked.passed) throw Error(`${ID} failed conformance: ${checked.reasons.join('; ')}`);
@@ -95,7 +89,5 @@ try {
   await host.revoke(YOU, ID, 'run_as_you');
 } finally {
   await host.close();
-  await supervisor.close();
-  await record.close();
-  rmSync(dir, { recursive: true, force: true });
+  await close();
 }

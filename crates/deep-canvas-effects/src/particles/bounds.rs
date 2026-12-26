@@ -37,7 +37,10 @@ fn live(b: &Baked, t: f64) -> Option<(Box3, f64, f64)> {
                 Some(bind) => bind,
                 None => sf.reach,
             },
-            (Shape::Along(_), _) => curve_box(&b.curve).unwrap_or([at, at]),
+            (Shape::Along(_), _) => {
+                let from_origin = super::sub(at, b.origin);
+                curve_box(&b.curve).map_or([at, at], |c| c.map(|p| add(p, from_origin)))
+            }
             (shape, _) => {
                 let [lo, hi] = regions::extent(shape);
                 [add(at, lo), add(at, hi)]
@@ -72,7 +75,13 @@ fn live(b: &Baked, t: f64) -> Option<(Box3, f64, f64)> {
             if t - life >= last {
                 return None;
             }
-            Some((region(b.origin), t.min(life), inherited(b)))
+            let path = b.anchors.as_ref().and_then(|a| {
+                let born_in = a.bucket(t - life)..=a.bucket(t);
+                curve_box(a.at.get(born_in)?)
+            });
+            let [lo, hi] = path.unwrap_or([b.origin; 2]);
+            let births = [region(lo)[0], region(hi)[1]];
+            Some((births, t.min(life), inherited(b)))
         }
     }
 }
@@ -119,6 +128,19 @@ fn radius(b: &Baked, e: &Box3) -> f64 {
         .fold(0.0, f64::max)
 }
 
+fn arc_growth(drag: f64, age: f64) -> (f64, f64, f64) {
+    let zero = [0.0; 3];
+    let (x0, v0, g) = (zero, zero, zero);
+    Arc { x0, v0, g, drag }.ks(age)
+}
+
+fn fastest_launch(launch: &Launch) -> f64 {
+    match launch {
+        Launch::Cone(v) => v[0].abs().max(v[1].abs()),
+        Launch::Vector(v) => len(*v),
+    }
+}
+
 /// The item's bounds at t, world metres, `[min, max]`; none when no particle can be live then.
 pub fn bounds(b: &Baked, t: f64) -> Option<Box3> {
     let s = &b.spec;
@@ -133,18 +155,9 @@ pub fn bounds(b: &Baked, t: f64) -> Option<Box3> {
             gravity,
             drag,
         } => {
-            let unit = Arc {
-                x0: [0.0; 3],
-                v0: [0.0; 3],
-                g: [0.0; 3],
-                drag: *drag,
-            };
-            let (k1, k2, _) = unit.ks(age);
+            let (k1, k2, _) = arc_growth(*drag, age);
             let turns = s.bounce.as_ref().is_some_and(|b| !b.planes.is_empty()) || s.land.is_some();
-            let fastest = match launch {
-                Launch::Cone(v) => v[0].abs().max(v[1].abs()),
-                Launch::Vector(v) => len(*v),
-            } + push;
+            let fastest = fastest_launch(launch) + push;
             if turns {
                 let r = fastest * k1 + len(*gravity) * k2;
                 for v in &mut bx[0] {
@@ -236,18 +249,8 @@ pub fn speed(b: &Baked, t: f64) -> f64 {
             gravity,
             drag,
         } => {
-            let unit = Arc {
-                x0: [0.0; 3],
-                v0: [0.0; 3],
-                g: [0.0; 3],
-                drag: *drag,
-            };
-            let (k1, _, _) = unit.ks(age);
-            let v = match launch {
-                Launch::Cone(v) => v[1].abs().max(v[0].abs()),
-                Launch::Vector(v) => len(*v),
-            };
-            v + push + len(*gravity) * k1
+            let (k1, _, _) = arc_growth(*drag, age);
+            fastest_launch(launch) + push + len(*gravity) * k1
         }
         Motion::Along { speed, many, .. } => many
             .as_ref()
@@ -257,5 +260,36 @@ pub fn speed(b: &Baked, t: f64) -> f64 {
             amplitude,
             frequency,
         } => amplitude * frequency * deep_canvas::ops::TAU * 1.8,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::bounds;
+    use crate::particles::eval::{state, Anchors, Baked};
+    use crate::particles::spec;
+
+    #[test]
+    fn a_trail_left_behind_a_moving_emitter_lies_inside_its_bounds() {
+        let params = json!({"count": 16, "life": 1, "space": "world",
+            "motion": {"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}},
+            "emit": {"shape": "point", "anchor": "rocket", "rate": 4, "span": 2}});
+        let smoke = spec::read(&json!({}), "smoke", &params).expect("params");
+        let mut b = Baked::new("smoke", smoke, 7, [1.8, 0.0, 0.0]);
+        let step = 0.25;
+        let at = (0..=8).map(|k| [step * f64::from(k), 0.0, 0.0]).collect();
+        b.anchors = Some(Anchors { step, at });
+        let mut trail: Vec<f64> = (0..b.spec.count)
+            .filter_map(|e| state(&b, e, 1.8))
+            .map(|s| s.pos[0])
+            .collect();
+        trail.sort_by(f64::total_cmp);
+        assert_eq!(trail, [1.0, 1.25, 1.5, 1.75]);
+        let [lo, hi] = bounds(&b, 1.8).expect("live particles");
+        let holds_the_last_second_alone =
+            (0.75..=1.0).contains(&lo[0]) && (1.75..=1.8).contains(&hi[0]);
+        assert!(holds_the_last_second_alone, "{lo:?} to {hi:?}");
     }
 }

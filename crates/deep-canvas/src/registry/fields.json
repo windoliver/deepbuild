@@ -242,7 +242,6 @@
 {"list":"sky@1.environment.from","closed":"ring","reopens_if":"an environment needs a source other than the sky, the studio or an HDR asset","instead":"an HDR asset by its sha256 in `environment.from`"},
 {"list":"sky@1.fog","closed":"determinism","reopens_if":"never: background takes the background's own color","instead":"a color or a role"},
 {"list":"sky@1.fog_curve","closed":"interval_forms","reopens_if":"fog needs a falloff with distance none of the three gives","instead":"a volume (`volume@1`) for fog that varies in space"},
-{"list":"sky@1.shafts.lights","closed":"determinism","reopens_if":"never: key takes the key light","instead":"the lights' IDs"},
 {"list":"sky@1.shafts.resolution","closed":"budget","reopens_if":"light shafts need a scale between the two or under half","instead":"fewer `steps`"},
 {"list":"slab@1.shade","closed":"determinism","reopens_if":"a surface needs normals none of smooth, flat or by-angle gives","instead":"a `mod.normals@1` step on the item's modifier stack"},
 {"list":"slab@1.uv0","closed":"determinism","reopens_if":"a texture needs a projection none of the five gives","instead":"an imported mesh's own uv0"},

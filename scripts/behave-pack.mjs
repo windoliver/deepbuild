@@ -1,34 +1,7 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dataText, digestOf, gridGraph, json, libraryPack, must, offsets } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/behave-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'behave-1.0.0');
-for (const d of ['objects', 'fixtures', 'data']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  if (!assets.some((a) => a.path === path)) assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'behave-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-const must = (ok, what) => { if (!ok) throw Error(`a fixture's answer doesn't hold: ${what}`); };
 
 const BT = 'bt@1', PERCEIVE = 'perceive.lib@1', TREE_LAYOUT = 'bt.tree@1';
 const sig = (params, results = ['i32']) => ({ params, results });
@@ -55,50 +28,14 @@ const PLANTS = {
 };
 const CFGS = [...Object.values(LIBS).map((l) => l.cfg), ...Object.keys(PLANTS)];
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
-function library(file, cfgs) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${file}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'behave', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', '--check-cfg', `cfg(${CFGS.join(',')})`,
-      ...cfgs.flatMap((c) => ['--cfg', c]), '-o', out, join(OUT, 'src', 'behave.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${file} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${file} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${file}.wasm`, bytes);
-}
-const libAsset = Object.fromEntries(Object.entries(LIBS).map(([k, l]) => [k, library(l.name.replace('.', '_'), [l.cfg])]));
-const plantAsset = Object.fromEntries(Object.entries(PLANTS).map(([p, k]) => [p, library(p, [LIBS[k].cfg, p])]));
+const { OUT, assets, fixture, library, program, put, write } = libraryPack('behave-1.0.0', 'behave', assembler, { known: CFGS });
+const libAsset = Object.fromEntries(Object.entries(LIBS).map(([k, l]) => [k, library(l.name.replace('.', '_'), l.cfg)]));
+const plantAsset = Object.fromEntries(Object.entries(PLANTS).map(([p, k]) => [p, library(p, LIBS[k].cfg, p)]));
 
 const PAGES = 256, WRITES_AT = 65_536, DATA_AT = 1 << 20, RECORDS_AT = 2 << 20, SERVICES_AT = 3 << 20, ASSETS_AT = 4 << 20, STATE_AT = 8 << 20;
 const BOARDS_AT = RECORDS_AT + 4096, BOARD = 256;
 const FUEL = 10_000_000;
 const i32 = (x) => `(i32.const ${x | 0})`;
-const dataText = (b) => Array.from(b, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('');
-const SIZE = { i32: 4, f64: 8, vec3: 24 };
-function offsets(writes) {
-  const at = {};
-  let off = 0;
-  for (const [name, w] of Object.entries(writes)) { at[name] = WRITES_AT + off; off = (off + SIZE[w.type] * (w.count ?? 1) + 7) & ~7; }
-  return at;
-}
-function program(name, text) {
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
-}
 const head = (module, uses, services = false) => `
 (module
   (import "env" "__linear_memory" (memory ${PAGES} ${PAGES}))
@@ -107,7 +44,6 @@ ${uses.map((n) => `  (import "${module}" "${n}" (func $${n} ${WAT_SIG(n)}))`).jo
   (global (export "writes_at") i32 (i32.const ${WRITES_AT}))
   (global (export "assets_at") i32 (i32.const ${ASSETS_AT}))${services ? `
   (global (export "services_at") i32 (i32.const ${SERVICES_AT}))` : ''}`;
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 const item = (prog, writes, data, rate, links) => ({
   kind: 'logic@1', params: { program: prog, writes, ...(data.length ? { assets: data } : {}), step_rate: rate, budget: { fuel: FUEL, memory: PAGES / 16 }, ...(links ? { links } : {}) },
 });
@@ -139,7 +75,7 @@ const guardSha = put('data/guard.btr', guardTree);
 const cooldownSha = put('data/cooldown.btr', cooldownTree);
 function treeDriver(name, module, d) {
   const writes = { leaf: { type: 'i32', count: d.agents }, ret: { type: 'i32' }, ...(d.stamps ? { stamp: { type: 'i32', count: d.agents } } : {}) };
-  const at = offsets(writes);
+  const at = offsets(writes, WRITES_AT);
   const modes = Buffer.alloc(128);
   d.answers.forEach((m, j) => modes.writeInt32LE(m, 4 * j));
   const events = Buffer.alloc(12 * Math.max(1, d.events.length));
@@ -219,7 +155,7 @@ const FORM = { radius: 10, lose: 12, halfAngle: 45, maxAge: 180 };
 function senseDriver(name, module, frames, cap) {
   const n = frames[0].agents.length, m = frames[0].targets.length, F = frames.length;
   const writes = { seen: { type: 'i32', count: n * m }, age: { type: 'i32', count: n * m }, mem: { type: 'f64', count: 3 * n * m }, count: { type: 'i32' }, flips: { type: 'i32' }, ret: { type: 'i32' } };
-  const at = offsets(writes);
+  const at = offsets(writes, WRITES_AT);
   const FB = 48 * n + 24 * m;
   const frameBytes = Buffer.concat(frames.map((f) => {
     const b = Buffer.alloc(FB);
@@ -295,7 +231,7 @@ const capFixture = fixture('cap', {
 
 function claimDriver(name, module, agents, slots, steps) {
   const writes = { held: { type: 'i32', count: agents }, granted: { type: 'i32' }, ret: { type: 'i32' } };
-  const at = offsets(writes);
+  const at = offsets(writes, WRITES_AT);
   const index = Buffer.alloc(8 * steps.length);
   const asks = [];
   let off = 16 + index.length;
@@ -320,37 +256,14 @@ function claimDriver(name, module, agents, slots, steps) {
 }
 const SHUFFLED = [5, 2, 7, 0, 3, 6, 1, 4];
 
-function gridGraph(cell, cells) {
-  const sorted = [...cells].sort((p, q) => p[1] - q[1] || p[0] - q[0]);
-  const index = new Map(sorted.map((c, i) => [`${c[0]},${c[1]}`, i]));
-  const links = [];
-  sorted.forEach(([x, z], a) => {
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dz) continue;
-      const b = index.get(`${x + dx},${z + dz}`);
-      if (b === undefined || (dx && dz && (index.get(`${x + dx},${z}`) === undefined || index.get(`${x},${z + dz}`) === undefined))) continue;
-      links.push({ a, b, cost: Math.fround(Math.hypot(dx, dz) * cell) });
-    }
-  });
-  links.sort((p, q) => p.a - q.a || p.b - q.b);
-  const h = Buffer.alloc(72);
-  h.write('NAVG', 0, 'latin1'); h.writeUInt32LE(1, 4); h.writeUInt32LE(0, 8);
-  [0.3, 1.8, 0.35, 45, cell].forEach((v, i) => h.writeFloatLE(v, 12 + 4 * i));
-  h.write('pick', 32, 'latin1'); h.writeUInt32LE(sorted.length, 64); h.writeUInt32LE(links.length, 68);
-  const nodes = Buffer.alloc(12 * sorted.length);
-  sorted.forEach(([x, z], i) => { nodes.writeFloatLE(0, 12 * i); nodes.writeInt32LE(x, 12 * i + 4); nodes.writeInt32LE(z, 12 * i + 8); });
-  const body = Buffer.alloc(16 * links.length);
-  links.forEach((l, i) => { body.writeUInt32LE(l.a, 16 * i); body.writeUInt32LE(l.b, 16 * i + 4); body.writeFloatLE(l.cost, 16 * i + 8); });
-  return { bytes: Buffer.concat([h, nodes, body]), sorted, links, index };
-}
 const PICK = { cell: 1, size: 12, wall: 6, centre: [3.5, 0, 6.5], radius: 3, maxCost: 6, away: [0.5, 0, 6.5] };
 const pickCells = [];
 for (let z = 0; z < PICK.size; z++) for (let x = 0; x < PICK.size; x++) if (!(x === PICK.wall && z !== 0)) pickCells.push([x, z]);
-const pg = gridGraph(PICK.cell, pickCells);
+const pg = gridGraph('pick', PICK.cell, 0.3, pickCells, true);
 const pickSha = put('data/pick.navg', pg.bytes);
 function leastFrom(from) {
-  const d = pg.sorted.map(() => Infinity);
-  const out = pg.sorted.map(() => []);
+  const d = pg.nodes.map(() => Infinity);
+  const out = pg.nodes.map(() => []);
   for (const l of pg.links) out[l.a].push(l);
   d[from] = 0;
   const done = new Set();
@@ -362,7 +275,7 @@ function leastFrom(from) {
     for (const l of out[u]) if (d[u] + l.cost < d[l.b]) d[l.b] = d[u] + l.cost;
   }
 }
-const nodeAt = (p) => pg.index.get(`${Math.floor(p[0] / PICK.cell)},${Math.floor(p[2] / PICK.cell)}`) ?? -1;
+const nodeAt = (p) => pg.at(Math.floor(p[0] / PICK.cell), Math.floor(p[2] / PICK.cell)) ?? -1;
 const RING = 8;
 const ring = Array.from({ length: RING }, (_, i) => { const t = (2 * Math.PI * i) / RING; return [PICK.centre[0] + PICK.radius * Math.cos(t), 0, PICK.centre[2] + PICK.radius * Math.sin(t)]; });
 const costs = leastFrom(nodeAt(PICK.centre));
@@ -381,7 +294,7 @@ function askBytes() {
 }
 function pickDriver(name, module) {
   const writes = { index: { type: 'i32' }, reason: { type: 'i32' }, point: { type: 'vec3' }, done: { type: 'i32' } };
-  const at = offsets(writes);
+  const at = offsets(writes, WRITES_AT);
   const away = Buffer.alloc(24);
   PICK.away.forEach((v, j) => away.writeDoubleLE(v, 8 * j));
   const text = `${head(module, ['pick'], true)}
@@ -450,7 +363,7 @@ const senseFixtures = [paceFixture, memFixture, capFixture];
 const plantsOf = (kind) => Object.fromEntries(Object.entries(PLANTS).filter(([, k]) => k === kind).map(([p]) => [p, plantAsset[p]]));
 const iface = (exports, fixtures, plants, layout) => ({
   exports, ...(layout ? { layout } : {}), fixtures, planted: Object.values(plants), plants,
-  digest: sha256(canonical({ exports, layout: layout ?? null, fixtures })),
+  digest: digestOf({ exports, layout: layout ?? null, fixtures }),
 });
 const libs = {};
 for (const [k, l] of Object.entries(LIBS)) {
@@ -469,5 +382,5 @@ const manifest = {
   libs,
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; ${BT} ${manifest.interfaces[BT].digest}; ${PERCEIVE} ${manifest.interfaces[PERCEIVE].digest}`);

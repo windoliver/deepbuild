@@ -362,17 +362,13 @@ impl Vehicles {
         let kept: Vec<(f32, f32)> = (self.cars.iter())
             .map(|c| (c.last.lean, c.last.roll_rate))
             .collect();
-        let body = crate::frame::encode(&kept);
-        [TAG, &(body.len() as u64).to_le_bytes(), &body].concat()
+        crate::frame::tagged(TAG, &crate::frame::encode(&kept))
     }
 
     pub(super) fn balances_from<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
-        let Some(after) = rest.strip_prefix(TAG) else {
+        let Some((body, after)) = crate::frame::tagged_of(rest, TAG) else {
             return rest;
         };
-        let (len, after) = after.split_at(8.min(after.len()));
-        let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, after) = after.split_at(len.min(after.len()));
         let kept: Vec<(f32, f32)> = crate::frame::decode(body).unwrap_or_default();
         let dropped = self.plant == Plant::DropBalance;
         for (c, (lean, roll_rate)) in self.cars.iter_mut().zip(kept) {

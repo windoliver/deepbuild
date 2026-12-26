@@ -8,7 +8,7 @@
 // It gates the objects whose state the record holds in a column: asks, ask-tasks, leases, claims and open items.
 // An attempt, a waiver and a session binding have no state column here; their tables are walked by the
 // enumerator and recorded logs are read back against them (scripts/lifecycle.mjs).
-import { machines, type JsonValue, type Machine, type MachineMove } from '@deepbuild/contracts';
+import { isObject as isObj, machines, type JsonValue, type Machine, type MachineMove } from '@deepbuild/contracts';
 import { YOURS } from './learned.js';
 import { isAgent } from './rules.js';
 
@@ -23,8 +23,7 @@ type ReadRow = (sql: string, ...params: unknown[]) => Record<string, unknown> | 
 /** An object an event would move: its table, its ID, the state it is in, and what its guards read. */
 interface Target { table: string; object: string; state: string; row: Record<string, unknown> }
 
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const bare = (v: unknown): string | null => (typeof v === 'string' ? v.replace(/^[a-z_]+:/, '') : null);
+export const bare = (v: unknown): string | null => (typeof v === 'string' ? v.replace(/^[a-z_]+:/, '') : null);
 /** move.refused@1's bound on a name: an object named by long text is cut, never left to fail its commit. */
 const cap = (text: string): string => (text.length > 8192 ? text.slice(0, 8192) : text);
 

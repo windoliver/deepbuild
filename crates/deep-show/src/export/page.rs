@@ -12,17 +12,16 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use deep_canvas::document::frame_rate_of;
-use deep_canvas::schedule::{default_view, CarriedState, Scheduler};
-use deep_canvas::time as clock;
+use deep_canvas::document::{entries_in, hidden};
+use deep_canvas::schedule::{default_view, CarriedState};
 use deep_canvas_export::page::list::{self, Edge, Listing, State};
 use deep_canvas_export::page::{share, write};
 use deep_canvas_motion::program::Program;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use super::{temp_of, Captions, Guard, Job, Span};
 use crate::access;
+use crate::evidence::sha256_hex;
 use crate::hub::{EvalTime, Hub, Planted};
 
 /// `page.sample.count` and `page.orbit.frames`: their defaults and most.
@@ -48,11 +47,10 @@ struct Ctx<'a> {
 }
 
 fn refused(code: &str, why: String, more: Value) -> Value {
-    let mut out = json!({"outcome": "refused", "code": code, "why": why});
-    if let (Some(o), Some(m)) = (out.as_object_mut(), more.as_object()) {
-        o.extend(m.clone());
-    }
-    out
+    crate::with(
+        json!({"outcome": "refused", "code": code, "why": why}),
+        more,
+    )
 }
 
 fn options(doc: &Value, page: &Value) -> Result<Options, Value> {
@@ -166,6 +164,20 @@ fn turned(form: &Value, by: f64) -> Result<Value, Value> {
     Ok(out)
 }
 
+fn with_what_shows(mut doc: Value, program: Option<&Program>, t: i64) -> Value {
+    use deep_canvas_motion::eval::{self, Validity};
+    let (Some(program), Some(map)) = (program, doc.as_object()) else {
+        return doc;
+    };
+    let mut state = program.state();
+    program.evaluate(t, Validity::Full, &mut state);
+    let items = eval::items(map, program, &state);
+    for (id, item) in &items {
+        doc["items"][id]["visible"] = json!(!hidden(&items, item));
+    }
+    doc
+}
+
 /// The page's redaction: the least complete of its assets' (each asset's own `redaction`,
 /// complete where it says nothing).
 fn redaction(doc: &Value) -> &'static str {
@@ -178,6 +190,16 @@ fn redaction(doc: &Value) -> &'static str {
         }
     }
     worst
+}
+
+pub(super) fn on_still(b: [f64; 4], still: [u16; 2]) -> Option<[f64; 4]> {
+    let [(x, w), (y, h)] = [0, 1].map(|k| {
+        let (from, side) = (b[k], b[k + 2]);
+        let before = (-from).max(0.0);
+        let after = (from + side - f64::from(still[k])).max(0.0);
+        (from + before, side - before - after)
+    });
+    (w > 0.0 && h > 0.0).then_some([x, y, w, h])
 }
 
 /// The largest rectangle, on a grid of `step` px, whose cells all show item `id` in `raster`
@@ -222,10 +244,6 @@ fn jpeg_of_png(png: &[u8]) -> Result<Vec<u8>, String> {
         .encode_image(&img.to_rgb8())
         .map_err(|e| e.to_string())?;
     Ok(out)
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    super::hex(Sha256::digest(bytes))
 }
 
 /// A playable page built in a folder: its listing, frame rate and manifest, and its media by path,
@@ -351,12 +369,7 @@ impl Hub<'_> {
                 json!({"outcome": "refused", "code": r.code, "path": r.path, "why": r.what, "issues": [r.json()]}),
             );
         }
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        let ((p, q), frame) = super::grid_of(job.frame_rate, doc)?;
         // Planted (#1040 AC9): states keyed by the picture and the logic alone.
         let and_logic = self.planted(Planted::Export(Guard::PageKeysByPictureAndLogic));
         let by_picture = and_logic || self.planted(Planted::Export(Guard::PageKeysByPicture));
@@ -440,9 +453,7 @@ impl Hub<'_> {
             rows.extend(self.world_rows(form, t));
             return Ok(rows);
         }
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(form);
-        session.load(&mut sched, form);
+        let (mut sched, mut session) = self.loaded(form);
         let (rgba, size) = self
             .export_frame(&mut sched, &mut session, form, t, size, true)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
@@ -476,9 +487,7 @@ impl Hub<'_> {
     /// The core's carried-state list as a play of `form` leaves it at `t`, read through the core
     /// in a fresh session: seeking equals playing, so this is what any play to `t` carries.
     pub(crate) fn carried_at(&self, form: &Value, t: i64) -> Vec<CarriedState> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(form);
-        session.load(&mut sched, form);
+        let (mut sched, mut session) = self.loaded(form);
         crate::played::load_at(&mut sched, &mut session, form, t);
         session.frame(&mut sched, t, &default_view(form));
         session.carried(&sched)
@@ -533,8 +542,9 @@ impl Hub<'_> {
             orbit.push(r);
         }
         let shown = crate::played::at(&form, t).into_owned();
-        let (targets, size, hidden) = self.page_targets(&form, &shown, t, cx.job.size)?;
         let program = shown.as_object().and_then(|m| Program::compile(m).ok());
+        let shown = with_what_shows(shown, program.as_ref(), t);
+        let (targets, size, hidden) = self.page_targets(&form, &shown, t, cx.job.size)?;
         let data = access::data_at(&shown, program.as_ref(), t);
         Ok(json!({
             "id": format!("s{k}"),
@@ -698,7 +708,10 @@ impl Hub<'_> {
                     .position(|n| *n == p.item)
                     .map(|i| i as u32 + 1);
                 let rect = id.and_then(|id| largest_rect(&raster, dims, id, step));
-                let own = || boxes.iter().find(|(i, _)| *i == p.item).map(|(_, b)| *b);
+                let own = || {
+                    let (_, b) = boxes.iter().find(|(i, _)| *i == p.item)?;
+                    on_still(*b, size)
+                };
                 let b = rect.or_else(own)?;
                 Some(
                     json!({"target": format!("{}/{}", p.control, p.option), "control": p.control,
@@ -755,9 +768,10 @@ impl Hub<'_> {
             let (scene, look) = gpu
                 .evaluate(&posed, t, look, size, &read, None)
                 .map_err(|u| json!({"code": u.code, "path": u.path}))?;
-            let ids = gpu
-                .draw_ids(&scene, &look)
-                .ok_or_else(|| json!({"code": "gpu_unavailable"}))?;
+            let ids = gpu.draw_ids(&scene, &look);
+            self.work_unfailed()
+                .map_err(|u| json!({"code": u.code, "path": u.path}))?;
+            let ids = ids.ok_or_else(|| json!({"code": "gpu_unavailable"}))?;
             let [w, h] = size.map(u32::from);
             let inner = |v: u32, n: u32, m: u32| {
                 (((f64::from(v) + 0.5) * f64::from(m) / f64::from(n)) as u32).min(m - 1)
@@ -776,9 +790,7 @@ impl Hub<'_> {
             }
             return Ok((raster, names, scene.boxes(), size, Vec::new()));
         }
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(form);
-        session.load(&mut sched, form);
+        let (mut sched, mut session) = self.loaded(form);
         crate::played::load_at(&mut sched, &mut session, form, t);
         session.frame(&mut sched, t, &default_view(shown));
         let drawing = crate::frames::drawing_of(&sched, &session)
@@ -841,22 +853,19 @@ impl Hub<'_> {
             }
             _ => Default::default(),
         };
-        (doc.get("bound_values")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten())
-        .map(|(id, b)| {
-            let target = b["target"].as_str().unwrap_or("");
-            let item = target
-                .strip_prefix("items/")
-                .and_then(|t| t.split('/').next())
-                .unwrap_or(target);
-            let source = b["source"].as_str().unwrap_or("");
-            let text = shown.get(item).map(|s| s.text.clone());
-            json!({"id": id, "item": item, "source": source, "text": text,
+        entries_in(doc.get("bound_values"))
+            .map(|(id, b)| {
+                let target = b["target"].as_str().unwrap_or("");
+                let item = target
+                    .strip_prefix("items/")
+                    .and_then(|t| t.split('/').next())
+                    .unwrap_or(target);
+                let source = b["source"].as_str().unwrap_or("");
+                let text = shown.get(item).map(|s| s.text.clone());
+                json!({"id": id, "item": item, "source": source, "text": text,
                     "as_of": record.as_of.get(source)})
-        })
-        .collect()
+            })
+            .collect()
     }
 }
 

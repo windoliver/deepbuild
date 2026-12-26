@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::Instant;
 
+use deep_canvas::document::{entries_in, variants::class_of};
 use deep_canvas_physics::backend::Checkpoint;
 use deep_logic::piece::{Piece, Read};
 use deep_logic::saves::host;
@@ -37,34 +38,27 @@ enum Event {
     Seek(i64),
 }
 
-/// #1500's wrong programs, by the names its suites give them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    /// Every join restarts at step 0, whatever the revision changed.
-    Restarts,
-    /// A changed layout with no migration carries on, the held memory and globals as they are.
-    ReadsOldBytes,
-    /// The `logic` call takes each step a carried-on run ran from that run.
-    ChecksReadCarriedRun,
-    /// Each join appends an entry of its own to the input track.
-    WritesEntry,
-    /// A join drops the input latched before it and not yet read.
-    ClearsPending,
-    /// A join opens each world as built, each body's pose and velocities set as held.
-    PosesOnly,
+deep_gpu::named! {
+    /// #1500's wrong programs, by the names its suites give them.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        /// Every join restarts at step 0, whatever the revision changed.
+        Restarts = "join_restarts",
+        /// A changed layout with no migration carries on, the held memory and globals as they are.
+        ReadsOldBytes = "join_reads_old_bytes",
+        /// The `logic` call takes each step a carried-on run ran from that run.
+        ChecksReadCarriedRun = "checks_read_carried_run",
+        /// Each join appends an entry of its own to the input track.
+        WritesEntry = "join_writes_entry",
+        /// A join drops the input latched before it and not yet read.
+        ClearsPending = "join_clears_pending",
+        /// A join opens each world as built, each body's pose and velocities set as held.
+        PosesOnly = "join_poses_only",
+    }
 }
 
 pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
-    let p = match name {
-        "join_restarts" => Planted::Restarts,
-        "join_reads_old_bytes" => Planted::ReadsOldBytes,
-        "checks_read_carried_run" => Planted::ChecksReadCarriedRun,
-        "join_writes_entry" => Planted::WritesEntry,
-        "join_clears_pending" => Planted::ClearsPending,
-        "join_poses_only" => Planted::PosesOnly,
-        _ => return None,
-    };
-    Some(crate::hub::Planted::Join(p))
+    Planted::named(name).map(crate::hub::Planted::Join)
 }
 
 pub(crate) fn parse(c: &Map<String, Value>) -> Option<Play> {
@@ -84,14 +78,8 @@ pub(crate) fn parse(c: &Map<String, Value>) -> Option<Play> {
             .get("frames")?
             .as_u64()
             .filter(|n| (1..=100_000).contains(n))? as usize,
-        events: match c.get("events") {
-            None => Vec::new(),
-            Some(e) => e.as_array()?.iter().map(event).collect::<Option<_>>()?,
-        },
-        rows: match c.get("rows") {
-            None => None,
-            Some(r) => Some(r.as_array()?.iter().map(frame).collect::<Option<_>>()?),
-        },
+        events: crate::listed(c.get("events"), event)?,
+        rows: crate::optional(c.get("rows"), |r| r.as_array()?.iter().map(frame).collect())?,
         paths: match c.get("paths") {
             None => Vec::new(),
             Some(p) => crate::query::names(p)?,
@@ -233,13 +221,7 @@ impl Hub<'_> {
             .ok_or_else(|| json!({"ok": false, "code": "physics_refused"}))?
             .planting(self.physics_planted());
         let mut worlds = Vec::new();
-        for id in scene
-            .get("worlds")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(id, _)| id)
-        {
+        for id in entries_in(scene.get("worlds")).map(|(id, _)| id) {
             let mut live = run.live(&json!({"scene": scene, "world": id}))?;
             live.track(&read);
             worlds.push((id.clone(), live));
@@ -399,7 +381,7 @@ impl Hub<'_> {
                 .and_then(|f| f["controls"].as_object())
                 .and_then(|c| {
                     c.iter()
-                        .find(|(_, c)| crate::played::class_of(c) == "document")
+                        .find(|(_, c)| class_of(c) == "document")
                         .map(|(id, _)| id.clone())
                 });
             let t = run.next * run.len;
@@ -530,8 +512,7 @@ impl Hub<'_> {
         let view = crate::frames::session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
         let planted = self.scenario.module_planted.as_deref();
-        let shown = &mut self.shown_before.entry(doc.to_string()).or_default().rows;
-        crate::query::values(&self.sched, session, paths, planted, shown)
+        crate::query::values(&self.sched, session, paths, planted)
     }
 }
 

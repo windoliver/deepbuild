@@ -76,65 +76,38 @@ impl Sealed {
             .collect()
     }
 
-    pub fn rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, Rule)> {
-        let mut out = Vec::new();
+    pub fn item_rules<'s>(&'s self, full: &str) -> ItemRules<'s> {
+        let mut out = ItemRules::default();
         for m in &self.modules {
-            for (k, rule) in &m.shapes.rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
-        }
-        out
-    }
-
-    pub fn planted_rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, PlantedRule)> {
-        let mut out = Vec::new();
-        for m in &self.modules {
-            for (k, rule) in &m.shapes.planted_rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
-        }
-        out
-    }
-
-    pub fn host_rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, HostRule)> {
-        let mut out = Vec::new();
-        for m in &self.modules {
-            for (k, rule) in &m.shapes.host_rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
+            let s = &m.shapes;
+            out.rules.extend(of_kind(&s.rules, full).map(|r| (m, r)));
+            out.planted
+                .extend(of_kind(&s.planted_rules, full).map(|r| (m, r)));
+            out.host
+                .extend(of_kind(&s.host_rules, full).map(|r| (m, r)));
+            out.issues.extend(of_kind(&s.issue_rules, full));
+            out.costs.extend(of_kind(&s.costs, full));
         }
         out
     }
 }
 
+pub(super) fn of_kind<'a, R: Copy>(
+    registered: &'a [(String, R)],
+    full: &'a str,
+) -> impl Iterator<Item = R> + 'a {
+    (registered.iter())
+        .filter(move |(kind, _)| kind == full)
+        .map(|(_, r)| *r)
+}
+
+#[derive(Default)]
 pub struct ItemRules<'s> {
     rules: Vec<(&'s SealedModule, Rule)>,
     planted: Vec<(&'s SealedModule, PlantedRule)>,
     host: Vec<(&'s SealedModule, HostRule)>,
     issues: Vec<IssueRule>,
     pub costs: Vec<Cost>,
-}
-
-impl Sealed {
-    pub fn item_rules<'s>(&'s self, full: &str) -> ItemRules<'s> {
-        ItemRules {
-            rules: self.rules_for(full),
-            planted: self.planted_rules_for(full),
-            host: self.host_rules_for(full),
-            issues: (self.modules.iter())
-                .flat_map(|m| m.shapes.issue_rules.iter())
-                .filter(|(k, _)| k == full)
-                .map(|(_, rule)| *rule)
-                .collect(),
-            costs: self.costs_for(full),
-        }
-    }
 }
 
 impl<'s> ItemRules<'s> {

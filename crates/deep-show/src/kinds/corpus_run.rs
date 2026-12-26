@@ -1,8 +1,9 @@
+use deep_canvas::document::elements_in;
 use deep_logic::world::Entry;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use super::ladder_listing::{held, Held};
+use super::ladder_listing::{blocked, held, Held};
 use super::{ladder, Planted};
 use crate::hub::{Hub, Include, Show, Via};
 use crate::picks::LogicCall;
@@ -14,10 +15,6 @@ fn non_zero(value: &Value) -> bool {
         Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
         _ => false,
     }
-}
-
-fn blocked(ask: &str) -> Value {
-    json!({"verdict": "BLOCKED", "ask": ask})
 }
 
 fn unplayed(name: &str, golden: &Value, why: &str) -> Value {
@@ -196,7 +193,7 @@ impl Hub<'_> {
             );
             hash.update([0]);
         }
-        Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+        Ok(crate::export::hex(hash.finalize()))
     }
 
     fn lane_replay(&self, form: &Value, track: &[Value], tree: Option<&str>) -> Value {
@@ -268,10 +265,7 @@ impl Hub<'_> {
                 dry_run: false,
                 claim: None,
             });
-            let left_out: Vec<String> = shown["issues"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let left_out: Vec<String> = elements_in(shown.get("issues"))
                 .filter(|issue| issue["code"] == "unintended_removal")
                 .flat_map(|issue| issue["ids"].as_array().into_iter().flatten())
                 .filter_map(|id| id.as_str().map(str::to_string))

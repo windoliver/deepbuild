@@ -414,6 +414,59 @@ fn uniform_of(
     }
 }
 
+fn travel_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+    format: wgpu::TextureFormat,
+    depth: wgpu::DepthStencilState,
+) -> wgpu::RenderPipeline {
+    let position = |slot| -> [wgpu::VertexAttribute; 1] {
+        [wgpu::VertexAttribute {
+            format: wgpu::VertexFormat::Float32x3,
+            offset: 0,
+            shader_location: slot,
+        }]
+    };
+    let (p0, p1, p2) = (position(0), position(1), position(2));
+    let vertex = |attributes| wgpu::VertexBufferLayout {
+        array_stride: (FLOATS * 4) as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes,
+    };
+    d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[
+                Some(vertex(&p0)),
+                Some(vertex(&p1)),
+                Some(vertex(&p2)),
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<Instance>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &INSTANCE,
+                }),
+            ],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(entry),
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: Some(depth),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 impl crate::Renderer {
     pub fn motion_rows(&self) -> Vec<(&'static str, &wgpu::Texture)> {
         self.motion.target_rows()
@@ -445,56 +498,21 @@ impl MotionPass {
                 label: Some("scene3d.motion"),
                 source: wgpu::ShaderSource::Wgsl(self.planted.shader().into()),
             });
-            let position = |slot| -> [wgpu::VertexAttribute; 1] {
-                [wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: slot,
-                }]
-            };
-            let (p0, p1, p2) = (position(0), position(1), position(2));
-            let vertex = |attributes| wgpu::VertexBufferLayout {
-                array_stride: (FLOATS * 4) as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes,
-            };
-            let draw = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("scene3d.motion velocity"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(vertex(&p0)),
-                        Some(vertex(&p1)),
-                        Some(vertex(&p2)),
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: std::mem::size_of::<Instance>() as u64,
-                            step_mode: wgpu::VertexStepMode::Instance,
-                            attributes: &INSTANCE,
-                        }),
-                    ],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(self.planted.formats().0.into())],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: Some(wgpu::DepthStencilState {
+            let draw = travel_pipeline(
+                d,
+                "scene3d.motion velocity",
+                &module,
+                "fs",
+                self.planted.formats().0,
+                wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
                     depth_write_enabled: Some(true),
                     // Reversed Z: nearer is greater.
                     depth_compare: Some(wgpu::CompareFunction::Greater),
                     stencil: Default::default(),
                     bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            });
+                },
+            );
             let compute = |entry: &'static str| {
                 d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                     label: Some(entry),
@@ -547,62 +565,16 @@ impl MotionPass {
                 label: Some("scene3d.velocity"),
                 source: wgpu::ShaderSource::Wgsl(SHADER.into()),
             });
-            let position = |slot| -> [wgpu::VertexAttribute; 1] {
-                [wgpu::VertexAttribute {
-                    format: wgpu::VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: slot,
-                }]
-            };
-            let (p0, p1, p2) = (position(0), position(1), position(2));
-            let vertex = |attributes| wgpu::VertexBufferLayout {
-                array_stride: (FLOATS * 4) as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes,
-            };
-            self.target = Some(d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("scene3d.velocity"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(vertex(&p0)),
-                        Some(vertex(&p1)),
-                        Some(vertex(&p2)),
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: std::mem::size_of::<Instance>() as u64,
-                            step_mode: wgpu::VertexStepMode::Instance,
-                            attributes: &INSTANCE,
-                        }),
-                    ],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_target"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(TARGET.into())],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                // The frame's own depth, read only: a surface writes where it shows. Its
-                // positions are the solids' at t by another vertex stage, so a few units of
-                // bias toward the eye (reversed Z: greater is nearer) keep its own depth's ties.
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                    stencil: Default::default(),
-                    bias: wgpu::DepthBiasState {
-                        constant: 64,
-                        slope_scale: 1.0,
-                        clamp: 0.0,
-                    },
-                }),
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            }));
+            let depth = crate::targets::own_depth();
+            let label = "scene3d.velocity";
+            self.target = Some(travel_pipeline(
+                d,
+                label,
+                &module,
+                "fs_target",
+                TARGET,
+                depth,
+            ));
             self.compiled.push("scene3d.velocity");
         }
         let pipe = self.target.clone().expect("built above");

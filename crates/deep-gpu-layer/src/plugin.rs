@@ -292,9 +292,7 @@ fn in_panel(
 
 #[cfg(target_os = "macos")]
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run(app, out, call))
 }
 
 #[cfg(target_os = "macos")]

@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 
 use super::catalog::stamped;
 use super::instance::{self, How};
-use super::migration;
+use super::{migration, read_json};
 use crate::hub::Hub;
 
 /// A recorded input track's steps a second.
@@ -107,10 +107,6 @@ fn is_hex(text: &str, len: usize) -> bool {
 fn trial_path(evidence: &Path, id: &str) -> Option<PathBuf> {
     let hash = id.strip_prefix("trial-")?;
     is_hex(hash, 12).then(|| evidence.join("trials").join(format!("{id}.json")))
-}
-
-fn read_json(path: &Path) -> Option<Value> {
-    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
@@ -330,12 +326,7 @@ impl<'a> Hub<'a> {
             if !migration::uses(self, doc, module) {
                 continue;
             }
-            let times: Vec<i64> = file["times"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_i64)
-                .collect();
+            let times = migration::times_of(&file);
             let frames = times
                 .iter()
                 .enumerate()

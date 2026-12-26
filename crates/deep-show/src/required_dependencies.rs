@@ -1,27 +1,22 @@
-use deep_canvas::registry::Module;
+use deep_canvas::registry::{Dependency, Module, Range};
 
-pub fn sandbox_needs_logic() -> Module {
-    let mut m = deep_canvas_sandbox::module::module();
+pub fn needing(mut m: Module, name: &str) -> Module {
     m.manifest.depends_on.insert(
-        "logic".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
+        name.into(),
+        Dependency {
+            range: Range::parse("^1").expect("a range"),
             optional: false,
         },
     );
     m
 }
 
+pub fn sandbox_needs_logic() -> Module {
+    needing(deep_canvas_sandbox::module::module(), "logic")
+}
+
 pub fn logic_needs_physics() -> Module {
-    let mut m = deep_logic::module::module();
-    m.manifest.depends_on.insert(
-        "physics".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m
+    needing(deep_logic::module::module(), "physics")
 }
 
 pub fn loop_registers_effects_audit() -> Module {
@@ -29,14 +24,7 @@ pub fn loop_registers_effects_audit() -> Module {
         (deep_canvas_loop::module().register)(r);
         r.check("effects.audit", "same", &[], |_, _| Vec::new());
     }
-    let mut m = deep_canvas_loop::module();
-    m.manifest.depends_on.insert(
-        "effects".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
+    let mut m = needing(deep_canvas_loop::module(), "effects");
     m.register = register;
     m
 }

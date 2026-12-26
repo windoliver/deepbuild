@@ -23,11 +23,11 @@ use objc2_foundation::{NSError, NSString, NSURL};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct CMTime {
-    value: i64,
-    timescale: i32,
-    flags: u32,
-    epoch: i64,
+pub(crate) struct CMTime {
+    pub(crate) value: i64,
+    pub(crate) timescale: i32,
+    pub(crate) flags: u32,
+    pub(crate) epoch: i64,
 }
 
 unsafe impl Encode for CMTime {

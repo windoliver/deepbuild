@@ -1,9 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, session, withHub } from './hub.js';
+import { hookLine, reply, rows, session, withHub } from './hub.js';
 
 const PATIENTLY = { timeout: 20_000, interval: 50 };
 const TYPED = { origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' };
@@ -31,10 +30,8 @@ function agent(root: string, home: string, id: string) {
   };
 }
 
-function recorded(root: string, field: string, where: string): unknown[] {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try { return db.prepare(`SELECT json_extract(data, '$.${field}') AS value FROM events WHERE ${where} ORDER BY value`).all().map((row) => row.value); } finally { db.close(); }
-}
+const recorded = (root: string, field: string, where: string): unknown[] =>
+  rows<{ value: unknown }>(root, `SELECT json_extract(data, '$.${field}') AS value FROM events WHERE ${where} ORDER BY value`).map((row) => row.value);
 const rulesSaved = (root: string) => recorded(root, 'diff', "kind = 'learn.applied'");
 const rulesRefused = (root: string) => recorded(root, 'reading', "kind = 'session.reading' AND data LIKE '%A rule line%'");
 const heard = (stdout: string, rules: string[]) => rules.filter((rule) => stdout.includes(rule.slice(2)));

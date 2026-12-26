@@ -54,7 +54,7 @@ impl Hub<'_> {
         else {
             return json!({"code": "no_revision"});
         };
-        let expanded = self.expanded3d(&doc).unwrap_or(doc);
+        let expanded = self.expanded(&doc).into_owned();
         let form = crate::geometry::popup::lowered(&expanded, t).unwrap_or(expanded);
         let Some(camera) = form
             .get("camera")

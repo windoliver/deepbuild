@@ -11,7 +11,7 @@ use symphonia::core::codecs::audio::well_known::{CODEC_ID_ALAC, CODEC_ID_MP3, CO
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoderOptions};
 use symphonia::core::packet::Packet;
 
-use crate::{mp4, refused, Planted};
+use crate::{mp4, refused, unreadable, Planted};
 
 /// Linear PCM's layout: bits a sample, float or integer, byte order, and (8-bit) unsigned.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -380,10 +380,7 @@ pub fn read(data: &[u8]) -> Option<Result<Track, Value>> {
             Err(name) => Err(unsupported(name)),
             Ok(_) => Ok(t),
         },
-        None => Err(refused(
-            "unreadable",
-            json!({"why": "an audio file its container can't hold"}),
-        )),
+        None => Err(unreadable("an audio file its container can't hold")),
     })
 }
 
@@ -572,11 +569,7 @@ pub fn decode(t: &Track) -> Result<Decoded, String> {
             }
         }
         Codec::Aac => {
-            let mut dec = match t.config.is_empty() {
-                true => rusty_aac::AacDecoder::new(),
-                false => rusty_aac::AacDecoder::with_config_bytes(&t.config)
-                    .map_err(|e| e.to_string())?,
-            };
+            let mut dec = rusty_aac::AacDecoder::new();
             for (i, pk) in t.packets.iter().enumerate() {
                 match dec.decode(pk, None) {
                     Ok(f) => {

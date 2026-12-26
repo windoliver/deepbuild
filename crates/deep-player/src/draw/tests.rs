@@ -1,17 +1,20 @@
 use std::sync::Arc;
 
+use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::Sealed;
 use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Value};
 
 use super::{Draw, Frame, Maps};
-use crate::play::{sha256_hex, Played, FLICKS};
+use crate::play::{Played, FLICKS};
 
 const MAP: &[u8] = include_bytes!("../../../deep-canvas-scene3d/fixtures/pillow-16-bit-33x17.png");
 const OVERLAY_FRAME: &str =
     include_str!("../../../../tests/acceptance/3807/fixtures/overlay-frame.json");
 const BLOCK: &[u8] = include_bytes!("../../../../packages/jobs/game/fixtures/block.glb");
 const CLEAR_RIGHT_HALF: &[u8] = include_bytes!("../../fixtures/clear-right-half-4x4.png");
+const FOUR_POINTS_5_CM_LOWER_A_STEP: &[u8] =
+    include_bytes!("../../../deep-canvas-scene3d/fixtures/four-points-5-cm-lower-a-step.wasm");
 const WIDE: usize = 640;
 const HIGH: usize = 480;
 const COLS: usize = 33;
@@ -59,9 +62,7 @@ fn a_bundle_with_a_heightmap_plate_plays_with_the_heights_its_store_holds() {
     let sha = sha256_hex(MAP);
     let held = store.clone();
     let read = move |s: &str| held.read(&deep_images::hash_of(s)?).ok();
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-    let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+    let look = deep_canvas_marks::modules::clean();
     let doc = bundle(&sha);
     let played = Played::new(sealed, &doc, &[], &read, look).expect("the bundle plays");
     let mut draw = Draw::new(store);
@@ -109,9 +110,7 @@ fn played(doc: &Value, store: &Arc<deep_images::Store>) -> Played {
     let set = crate::seal::sealed().expect("the sealed set");
     // fixed: the sealed set a test plays, made once
     let sealed: &'static Sealed = Box::leak(Box::new(set));
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-    let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+    let look = deep_canvas_marks::modules::clean();
     let held = store.clone();
     let read = move |s: &str| held.read(&deep_images::hash_of(s)?).ok();
     Played::new(sealed, doc, &[], &read, look).expect("the document plays")
@@ -280,6 +279,47 @@ fn an_overlay_frames_soft_edge_keeps_its_color_where_nothing_lies_under_it() {
 }
 
 #[test]
+fn a_sheet_a_logic_program_lowers_is_drawn_where_the_program_put_it() {
+    let sha = sha256_hex(FOUR_POINTS_5_CM_LOWER_A_STEP);
+    let mut doc = on_a_writer_layer(json!({
+        "format": 1, "id": "sheet", "profile": "scene", "title": "A sheet",
+        "description": "A logic program lowers a sheet.",
+        "size": [320, 240], "camera": "cam", "seed": 1, "transport": {"span": "1s"},
+        "requires": {"modules": {"scene3d": "^1", "logic": "^1"}},
+        "items": {
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective", "position": [0.5, 1, 6], "target": [0.5, 1, 0], "fov": 45}},
+            "weaver": {"kind": "logic@1", "params": {"program": sha, "step_rate": 60, "writes": {"points": {"type": "vec3", "count": 4}}}},
+            "sheet": {"kind": "plate@1", "params": {"grid": [1, 1], "size": [1, 1], "two_sided": true, "paint": {"fill": {"role": "ink"}}}},
+            "drape": {"kind": "mesh.logic@1", "params": {"skin": {"logic": "weaver", "positions": "points", "item": "sheet"}}},
+        },
+    }));
+    for (id, item) in doc["items"].as_object_mut().expect("items") {
+        for field in ["id", "name", "order"] {
+            item[field] = json!(id);
+        }
+    }
+    let store = Arc::new(deep_images::Store::memory());
+    store.hold(FOUR_POINTS_5_CM_LOWER_A_STEP.to_vec());
+    let mut played = played(&doc, &store);
+    let mut draw = Draw::new(store);
+    let heights = [0, FLICKS / 2].map(|t| {
+        played.frame(t);
+        let size = [WIDE as u32, HIGH as u32];
+        let Frame::Scene(scene, ..) = draw.frame(&played, size, &Maps::new(), None) else {
+            panic!("a 3D frame");
+        };
+        let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
+        let sheet = solids
+            .find(|s| s.id == "sheet")
+            .expect("the sheet is drawn");
+        let points = &sheet.mesh.as_ref().expect("the sheet's mesh").positions;
+        let highest = points.iter().map(|p| p[1] + sheet.model[1][3]);
+        (highest.fold(f64::MIN, f64::max) * 100.0).round() / 100.0
+    });
+    assert_eq!(heights, [1.95, 0.45]);
+}
+
+#[test]
 fn a_shot_draws_in_the_look_it_names_and_so_does_its_screen() {
     let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
     let bytes = chalk.to_string().into_bytes();
@@ -357,6 +397,66 @@ fn a_screen_with_see_through_ink_draws_that_ink_over_the_ground() {
         page.data[middle..middle + 3],
         played.look.palette("light")["ink_secondary"]
     );
+}
+
+#[test]
+fn a_flat_page_in_the_dark_theme_draws_its_pale_ink_on_its_dark_ground() {
+    let store = Arc::new(deep_images::Store::memory());
+    let card = json!({"id": "card", "name": "Card", "order": "a1", "kind": "rect@1",
+        "params": {"box": [40, 40, 80, 40], "paint": {"fill": {"role": "ink"}}}});
+    let doc = on_a_writer_layer(json!({
+        "format": 1, "id": "night-page", "profile": "board", "title": "A page in the dark",
+        "description": "A fixture.", "size": [160, 120], "look": {"theme": "dark"},
+        "requires": {"modules": {"marks2d": "^1"}}, "items": {"card": card},
+    }));
+    let mut played = played(&doc, &store);
+    played.frame(0);
+    let frame = Draw::new(store).frame(&played, [160, 120], &Maps::new(), None);
+    let Frame::Pixels(rgba) = frame else {
+        panic!("a flat page is drawn as pixels");
+    };
+    let clean = deep_canvas_marks::modules::clean();
+    let at = |x: usize, y: usize| rgba[(y * 160 + x) * 4..][..3].to_vec();
+    assert_eq!(
+        [at(80, 60), at(10, 10)],
+        ["ink", "ground"].map(|role| clean.dark[role].to_vec())
+    );
+}
+
+#[test]
+fn a_flat_page_shows_what_its_choice_writes_and_what_its_switch_writes_once_pressed() {
+    let store = Arc::new(deep_images::Store::memory());
+    let camera = json!({"projection": "orthographic", "target": [120, 60, 0], "view_width": 160});
+    let aside = json!({"op": "set", "path": "items/card/params/box", "value": [100, 40, 40, 40]});
+    let doc = on_a_writer_layer(json!({
+        "format": 1, "id": "chosen-page", "profile": "board", "title": "A page with a choice",
+        "description": "A fixture.", "size": [160, 120], "camera": "cam",
+        "requires": {"modules": {"marks2d": "^1", "input": "^1"}},
+        "variants": {"side": {"default": "right", "options": [
+            {"name": "left", "patch": []}, {"name": "right", "patch": [aside]}]}},
+        "controls": {"near": {"kind": "toggle", "class": "document", "label": "Near",
+            "role": "switch", "default": false, "binds": ["items/cam/params/view_width"],
+            "range": [160, 80]}},
+        "items": {
+            "cam": {"id": "cam", "name": "Cam", "order": "a0", "kind": "camera@1",
+                "params": camera},
+            "card": {"id": "card", "name": "Card", "order": "a1", "kind": "rect@1",
+                "params": {"box": [0, 40, 40, 40], "paint": {"fill": {"role": "ink"}}}}},
+    }));
+    let mut played = played(&doc, &store);
+    let mut draw = Draw::new(store);
+    let mut inked = |played: &Played| {
+        let Frame::Pixels(rgba) = draw.frame(played, [160, 120], &Maps::new(), None) else {
+            panic!("a flat page is drawn as pixels");
+        };
+        [[80, 60], [50, 30]].map(|[x, y]: [usize; 2]| rgba[(y * 160 + x) * 4] < 128)
+    };
+    played.frame(0);
+    assert_eq!(inked(&played), [true, false], "before the press");
+    let sealed = played.sealed;
+    let pressed = played.enter(sealed, "near", json!(true), &|_| None);
+    pressed.expect("the page takes the press");
+    assert_eq!(inked(&played), [true, true], "after the press");
 }
 
 fn turned_view(doc: &Value) -> deep_canvas::camera::Pose {

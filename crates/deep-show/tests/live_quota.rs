@@ -1,6 +1,6 @@
-use std::io::{BufRead, BufReader, Lines, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+mod common;
 
+use common::{Side, Store};
 use serde_json::{json, Map, Value};
 
 const LIVE_MSG_BYTES: usize = 4 << 20;
@@ -8,61 +8,23 @@ const LIVE_ITEMS: usize = 100_000;
 const LIVE_DOCS: usize = 256;
 const ITEMS_A_PATCH: usize = 25_000;
 
-struct Side {
-    evidence: std::path::PathBuf,
-    child: Child,
-    stdin: ChildStdin,
-    lines: Lines<BufReader<ChildStdout>>,
+fn open(evidence: &Store, docs: &[String]) -> Side {
+    let panel = |doc: &str| format!("p{}", doc.to_ascii_lowercase());
+    let on_panel: Map<String, Value> = docs
+        .iter()
+        .map(|d| (d.clone(), json!({"panel": panel(d)})))
+        .collect();
+    let panels: Map<String, Value> = docs
+        .iter()
+        .map(|d| (panel(d), json!({"rect": [0, 0, 320, 200]})))
+        .collect();
+    Side::open(json!({"evidence": evidence.0, "record": {},
+        "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
+        "panels": panels,
+        "docs": on_panel}))
 }
 
 impl Side {
-    fn open(name: &str, docs: &[String]) -> Side {
-        let evidence =
-            std::env::temp_dir().join(format!("deep-show-1418-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&evidence).expect("a folder");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-            .arg("canvas")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("deep-show starts");
-        let stdin = child.stdin.take().expect("stdin");
-        let lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
-        let mut side = Side {
-            evidence: evidence.clone(),
-            child,
-            stdin,
-            lines,
-        };
-        let on_panel: Map<String, Value> = docs
-            .iter()
-            .map(|d| {
-                (
-                    d.clone(),
-                    json!({"panel": format!("p{}", d.to_ascii_lowercase())}),
-                )
-            })
-            .collect();
-        let panels: Map<String, Value> = docs
-            .iter()
-            .map(|d| {
-                (
-                    format!("p{}", d.to_ascii_lowercase()),
-                    json!({"rect": [0, 0, 320, 200]}),
-                )
-            })
-            .collect();
-        let world = json!({"world": {"evidence": evidence, "record": {},
-            "sessions": {"alpha": {"thread": "thread-alpha", "name": "alpha", "process": {"pid": 0, "start": 0}}},
-            "panels": panels,
-            "docs": on_panel}});
-        assert_eq!(side.line(world)["ok"], json!(true), "the world is taken");
-        side
-    }
-    fn line(&mut self, line: Value) -> Value {
-        writeln!(self.stdin, "{line}").expect("written");
-        serde_json::from_str(&self.lines.next().expect("an answer").expect("a line")).expect("JSON")
-    }
     fn call(&mut self, call: Value) -> Value {
         self.line(json!({"call": call}))["reply"].take()
     }
@@ -75,14 +37,6 @@ impl Side {
         let patch =
             json!({"patch": ulid(n), "doc": doc, "base": base, "reason": reason, "ops": ops});
         self.call(json!({"call": "deep_show", "session": "alpha", "doc": doc, "patch": patch}))
-    }
-}
-
-impl Drop for Side {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.evidence);
     }
 }
 
@@ -131,7 +85,8 @@ fn short(reply: &Value) -> String {
 #[test]
 fn a_live_writers_message_past_the_default_bytes_is_too_large() {
     let doc = ulid(1);
-    let mut side = Side::open("bytes", std::slice::from_ref(&doc));
+    let evidence = Store::new("1418-bytes");
+    let mut side = open(&evidence, std::slice::from_ref(&doc));
     assert_eq!(
         side.show(&doc, json!({"one": rect("one")}))["rev"],
         json!(1)
@@ -147,7 +102,8 @@ fn a_live_writers_message_past_the_default_bytes_is_too_large() {
 #[test]
 fn a_live_writers_layer_past_the_default_items_is_over_quota_with_no_wait() {
     let doc = ulid(1);
-    let mut side = Side::open("items", std::slice::from_ref(&doc));
+    let evidence = Store::new("1418-items");
+    let mut side = open(&evidence, std::slice::from_ref(&doc));
     assert_eq!(
         side.show(&doc, json!({"one": rect("one")}))["rev"],
         json!(1)
@@ -181,7 +137,8 @@ fn a_live_writers_layer_past_the_default_items_is_over_quota_with_no_wait() {
 #[test]
 fn a_live_writer_past_the_default_documents_is_over_quota_with_no_wait() {
     let docs: Vec<String> = (1..=LIVE_DOCS + 1).map(ulid).collect();
-    let mut side = Side::open("docs", &docs);
+    let evidence = Store::new("1418-docs");
+    let mut side = open(&evidence, &docs);
     let set =
         json!([{"op": "set", "id": "one", "path": "items/one/params/box", "value": [8, 0, 4, 4]}]);
     for (k, doc) in docs.iter().enumerate() {

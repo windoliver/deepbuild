@@ -80,10 +80,7 @@ impl Formula {
                 other => vars
                     .get(other)
                     .map(|v| Slot::Num(*v))
-                    .ok_or_else(|| Refused {
-                        code: "ref_unresolved",
-                        path: path.to_string(),
-                    }),
+                    .ok_or_else(|| Refused::new("ref_unresolved", path)),
             })
             .collect::<Result<_, _>>()?;
         Ok(Formula { expr, slots })
@@ -216,10 +213,7 @@ pub struct Warp {
 }
 
 fn bad(path: &str) -> Refused {
-    Refused {
-        code: "bad_doc",
-        path: path.to_string(),
-    }
+    Refused::new("bad_doc", path)
 }
 
 fn text<'a>(v: Option<&'a Value>, path: &str) -> Result<&'a str, Refused> {
@@ -268,13 +262,7 @@ impl Warp {
                     Value::String(s) if s == "time" => Some(0.0),
                     v => num(Some(v)),
                 };
-                vars.insert(
-                    name.clone(),
-                    n.ok_or(Refused {
-                        code: "ref_unresolved",
-                        path: p,
-                    })?,
-                );
+                vars.insert(name.clone(), n.ok_or(Refused::new("ref_unresolved", p))?);
             }
         }
         // `map: {x, y} | linear {matrix} | complex {f}`: the map, or the map as `{linear: …}` or
@@ -616,10 +604,7 @@ fn flow_of(
 ) -> Result<Flow, Refused> {
     let at = |k: &str| format!("{path}/{k}");
     let id = text(f.get("streams"), &at("streams"))?;
-    let unresolved = || Refused {
-        code: "ref_unresolved",
-        path: format!("{}: {id}", at("streams")),
-    };
+    let unresolved = || Refused::new("ref_unresolved", format!("{}: {id}", at("streams")));
     let item = items.get(id).ok_or_else(unresolved)?;
     if planted.flow_by_kind && item.get("kind").and_then(Value::as_str) != Some("vector_field@1") {
         return Err(unresolved());
@@ -631,10 +616,7 @@ fn flow_of(
         .ok_or_else(unresolved)?;
     let time = num(f.get("time")).ok_or_else(|| bad(&at("time")))?;
     if time.abs() / table.step > MAX_FLOW_STEPS {
-        return Err(Refused {
-            code: "out_of_range",
-            path: at("time"),
-        });
+        return Err(Refused::new("out_of_range", at("time")));
     }
     let vars: BTreeMap<String, f64> = table.vars.iter().cloned().collect();
     let x = Formula::compile(&table.fn_x, &vars, &["x", "y"], &at("streams"))?;
@@ -780,16 +762,7 @@ fn verb_points(v: &Verb) -> usize {
 
 /// Each verb's own points through `f`.
 pub fn pointwise(verbs: &[Verb], f: impl Fn(P) -> P) -> Vec<Verb> {
-    verbs
-        .iter()
-        .map(|v| match *v {
-            Verb::Move(p) => Verb::Move(f(p)),
-            Verb::Line(p) => Verb::Line(f(p)),
-            Verb::Quad(a, b) => Verb::Quad(f(a), f(b)),
-            Verb::Cubic(a, b, c) => Verb::Cubic(f(a), f(b), f(c)),
-            Verb::Close => Verb::Close,
-        })
-        .collect()
+    verbs.iter().map(|v| v.map(&f)).collect()
 }
 
 /// Whether `item` is a group whose warp reads time through a var.
@@ -852,10 +825,10 @@ impl Warps {
                 continue;
             };
             if items.values().sum::<u64>() > w.0.max_points {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: format!("items/{group}/params/warp/max_points"),
-                });
+                return Err(Refused::new(
+                    "out_of_range",
+                    format!("items/{group}/params/warp/max_points"),
+                ));
             }
         }
         Ok(())

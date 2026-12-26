@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { GateRunner, type GateOptions } from '../src/gate-runner.js';
 
 const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 5));
+const check = (name: string) => ({ check: name, approved: 'a', command: `sh '${name}'`, covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [] });
+const runner = (checkouts: object, over: Pick<GateOptions, 'start' | 'ended'> & Partial<GateOptions>) => new GateRunner({
+  raw: async () => [], now: () => 0, append: async () => undefined, core: {} as GateOptions['core'],
+  slots: () => ({ free: 4 }), budget_ms: 0, hold_ms: 0,
+  checkouts: () => checkouts as unknown as ReturnType<GateOptions['checkouts']>,
+  invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined, ...over,
+});
 
 describe('the slow lane', () => {
   it('starts each queued check once, however many turns end while a checkout is made', async () => {
@@ -21,15 +28,11 @@ describe('the slow lane', () => {
       },
       ended: async () => undefined,
     };
-    const gate = new GateRunner({
-      raw: async () => [{ ms: 1000 }], now: () => 0, append: async () => undefined, core: {} as GateOptions['core'],
+    const gate = runner(checkouts, {
+      raw: async () => [{ ms: 1000 }],
       start: async (r) => { started.push(r.check); return `run:${started.length}`; },
       ended: () => new Promise<string>(() => undefined),
-      slots: () => ({ free: 4 }), budget_ms: 0, hold_ms: 0,
-      checkouts: () => checkouts as unknown as ReturnType<GateOptions['checkouts']>,
-      invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined,
     });
-    const check = (name: string) => ({ check: name, approved: 'a', command: `sh '${name}'`, covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [] });
     await gate.stop({ session: 's', claim: 'claim:1', task: 'task:1', cwd: '/w', base: 'b', requirements: [], checks: [check('e1'), check('e2')], stopAt: 0 });
     await tick();
     gate.turnEnded('claim:1');
@@ -44,16 +47,12 @@ describe('the slow lane', () => {
   it('starts the newest claim\'s check when an older claim of the same stop reaches the gate after it (#580)', async () => {
     const started: string[] = [];
     const checkouts = { budget: () => ({ since: 0 }), snapshot: async () => ({ commit: 'c1', wrote: true }), checkout: async () => ({ dir: '/x', commit: 'c1' }), ended: async () => undefined };
-    const gate = new GateRunner({
-      raw: async (q) => (q.includes('FROM runs') ? [{ id: 'run:0', ms: 1000 }] : []), now: () => 0, append: async () => undefined, core: {} as GateOptions['core'],
+    const gate = runner(checkouts, {
+      raw: async (q) => (q.includes('FROM runs') ? [{ id: 'run:0', ms: 1000 }] : []),
       start: async (r) => { started.push(r.claim); return `run:${started.length}`; },
       ended: () => new Promise<string>(() => undefined),
-      slots: () => ({ free: 4 }), budget_ms: 0, hold_ms: 0,
-      checkouts: () => checkouts as unknown as ReturnType<GateOptions['checkouts']>,
-      invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined,
     });
-    const check = { check: 'journey', approved: 'a', command: "sh 'journey'", covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [] };
-    const stop = (claim: string) => gate.stop({ session: 's', claim, task: 'task:1', cwd: '/w', base: 'b', requirements: [], checks: [check], stopAt: 0 });
+    const stop = (claim: string) => gate.stop({ session: 's', claim, task: 'task:1', cwd: '/w', base: 'b', requirements: [], checks: [check('journey')], stopAt: 0 });
     await stop('claim:2');
     await stop('claim:1');
     await gate.turnEnded('claim:2');
@@ -77,19 +76,19 @@ describe('a slow lane whose one slot is taken', () => {
       checkout: async ({ commit }: { commit: string }) => ({ dir: `/x/${commit}`, commit }),
       ended: async () => undefined,
     };
-    const gate = new GateRunner({
-      raw: async () => [], now: () => 0, append: async (_c, input) => { if (input.kind === 'check.held') places.push(input.data as Record<string, unknown>); }, core: {} as GateOptions['core'],
+    const gate = runner(checkouts, {
+      append: async (_c, input) => { if (input.kind === 'check.held') places.push(input.data as Record<string, unknown>); },
       start: async (r) => { host.taken++; started.push(r.commit); host.started(); return `run:${r.commit}`; },
       ended: (run) => new Promise<string>((done) => ends.set(run, () => done('passed'))),
-      slots: () => { host.read(); return { free: 2 - host.taken, slow: 1 }; }, budget_ms: 0, hold_ms: 0,
-      checkouts: () => checkouts as unknown as ReturnType<GateOptions['checkouts']>,
-      invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined,
+      slots: () => { host.read(); return { free: 2 - host.taken, slow: 1 }; },
     });
-    const check = { check: 'journey', approved: 'a', command: "sh 'journey'", covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [], expected_ms: 300_000 };
+    const stops = (session: string, snapshot: string) => {
+      snapshots.set(`/w/${session}`, snapshot);
+      return gate.stop({ session, claim: `claim:${snapshot}`, task: `task:${session}`, cwd: `/w/${session}`, base: 'b', requirements: [], checks: [{ ...check('journey'), expected_ms: 300_000 }], stopAt: 0 });
+    };
     /** A session's green stop on `snapshot`, and its turn's end: resolves once `turnEnded` has. */
     const stop = async (session: string, snapshot: string): Promise<void> => {
-      snapshots.set(`/w/${session}`, snapshot);
-      await gate.stop({ session, claim: `claim:${snapshot}`, task: `task:${session}`, cwd: `/w/${session}`, base: 'b', requirements: [], checks: [check], stopAt: 0 });
+      await stops(session, snapshot);
       await gate.turnEnded(`claim:${snapshot}`);
     };
     const within = <T>(wait: Promise<T>, what: string): Promise<T> => {
@@ -101,7 +100,7 @@ describe('a slow lane whose one slot is taken', () => {
     const nextStart = (): Promise<void> => within(new Promise<void>((done) => { host.started = done; }), 'the next start');
     /** The record's places as they stand: the newest `check.held` of each snapshot, as `snapshot reason started_by replaced_by`. */
     const held = (): string[] => [...new Map(places.map((p) => [p.snapshot, `${String(p.snapshot)} ${String(p.reason)} ${String(p.started_by)} ${String(p.replaced_by)}`])).values()];
-    return { gate, started, ends, host, stop, nextStart, within, held, snapshots };
+    return { gate, started, ends, host, stop, stops, nextStart, within, held };
   }
 
   it('returns each turn\'s end with its place queued, gives a queued place to a newer snapshot, and starts the places in the queue\'s order', async () => {
@@ -134,8 +133,7 @@ describe('a slow lane whose one slot is taken', () => {
     await w.stop('a', 'a1');
     await start;
     await w.stop('b', 'b1');
-    w.snapshots.set('/w/b', 'b2');
-    await w.gate.stop({ session: 'b', claim: 'claim:b2', task: 'task:b', cwd: '/w/b', base: 'b', requirements: [], checks: [{ check: 'journey', approved: 'a', command: "sh 'journey'", covers: ['R1'], depth: 'unit', on_base: 'passes', asserts: [], expected_ms: 300_000 }], stopAt: 0 });
+    await w.stops('b', 'b2');
     await w.stop('c', 'c1');
     await w.stop('b', 'b3');
     const next = w.nextStart();
@@ -190,13 +188,10 @@ describe('a fix check on a base with nothing to start', () => {
       }),
       ended: async () => undefined,
     };
-    const gate = new GateRunner({
-      raw: async () => [], now: () => 0, append: async () => undefined, core: {} as GateOptions['core'],
+    const gate = runner(checkouts, {
       start: async (r) => { starts.push({ commit: r.commit, ...(r.standIns ? { standIns: r.standIns } : {}) }); return `run:${starts.length}`; },
       ended: async (run) => (run === 'run:1' ? 'passed' : 'failed'),
-      slots: () => ({ free: 4 }), budget_ms: 0, hold_ms: 0,
-      checkouts: () => checkouts as unknown as ReturnType<GateOptions['checkouts']>,
-      invalid: async () => undefined, stopping: () => false, stoodIn: async (r) => { stood.push(r); },
+      stoodIn: async (r) => { stood.push(r); },
     });
     const surface = { kind: 'command', name: 'deep-greet' };
     await gate.stop({ session: 's', claim: 'claim:1', task: 'task:1', cwd: '/w', base: 'b', requirements: [], stopAt: 0,

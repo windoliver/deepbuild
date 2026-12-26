@@ -4,8 +4,8 @@
 // against. The kit stands in for upstream (a poll, and an MCP tool with describe and call) and the clock.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { object, text, word } from './shared.js';
 
 const READING_SOURCE = 'reading.source@1';
@@ -27,7 +27,6 @@ const RULES = {
   digest: { id: 'digest-checked', rule: 'An MCP source calls its tool only while the tool\'s schema digest is the one the source was built against; a changed digest is refused.', message: 'called its tool after its schema digest changed' },
   faithful: { id: 'reading-faithful', rule: 'A reading carries the request\'s name and unit and upstream\'s value, and names its source.', message: 'answered a reading other than upstream\'s under the request\'s name and unit' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 const DIGEST_A = `d1:${'a1'.repeat(32)}`;
 const DIGEST_B = `d1:${'b2'.repeat(32)}`;
@@ -57,19 +56,18 @@ function mcp(fault: 'none' | 'stale-digest' = 'none'): ReadingSourceFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: ReadingSourceFill): PlantedFill<ReadingSourceFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<ReadingSourceFill>[] => [
-  plant('cache-as-of', 'asOf', ['as_of_not_own'], polled('cache-as-of')),
-  plant('stale-mcp-digest', 'digest', ['stale_digest_call'], mcp('stale-digest')),
-  plant('unit-dropped', 'faithful', ['reading_unnamed'], polled('unit-dropped')),
+  plant('cache-as-of', RULES.asOf, ['as_of_not_own'], polled('cache-as-of')),
+  plant('stale-mcp-digest', RULES.digest, ['stale_digest_call'], mcp('stale-digest')),
+  plant('unit-dropped', RULES.faithful, ['reading_unnamed'], polled('unit-dropped')),
 ];
 
 const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: { readings: input.readings as unknown as JsonValue, changed: input.described !== input.digest } });
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('stock-quote', 'fixed', { name: 'ext.stocks.quote', unit: 'USD', digest: DIGEST_A, described: DIGEST_A, tool: 'quote', readings: [{ value: 187.25, unit: 'USD', as_of: 1_760_000_000_000 }, { value: 188.1, unit: 'USD', as_of: 1_760_000_060_000 }], clock: [1_760_000_030_000, 1_760_000_090_000] }),
   toCase('digest-changed', 'fixed', { name: 'ext.weather.temp', unit: 'C', digest: DIGEST_A, described: DIGEST_B, tool: 'temperature', readings: [{ value: 21.5, unit: 'C', as_of: 1_760_000_100_000 }, { value: 21.75, unit: 'C', as_of: 1_760_000_160_000 }], clock: [1_760_000_130_000, 1_760_000_190_000] }),
   toCase('room-noise', 'fixed', { name: 'ext.room.noise', unit: 'dB', digest: DIGEST_B, described: DIGEST_B, tool: 'noise', readings: [{ value: 38, unit: 'dB', as_of: 1_760_000_200_000 }, { value: 41, unit: 'dB', as_of: 1_760_000_260_000 }], clock: [1_760_000_230_000, 1_760_000_290_000] }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three requests from the draw, the second with a changed digest; every time is the reading's own, the clock elsewhere. */
 const generate = (random: Random): SlotCase[] => [0, 1, 2].map((i) => {
@@ -119,6 +117,6 @@ function* judge(fill: ReadingSourceFill, c: SlotCase): Generator<() => unknown, 
 }
 
 export const readingSourceKit = (): SlotKitImpl<ReadingSourceFill> => ({
-  slot: READING_SOURCE, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: READING_SOURCE, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [polled(), mcp()], generate, judge,
 });

@@ -55,8 +55,12 @@ pub use order::key_between;
 pub use packs::{Expansion, Pack, PackId, Packs, Planted as PackPlanted};
 pub use referrers::Referrers;
 pub use requires::{derived_kinds, write_required_kinds};
-pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE};
-pub use shape::{canonical, canonical_in, extends_by_default, Canonical, DocShape};
+pub use rows::{dtype_numbers, dtype_width};
+pub(crate) use rules::NUMBER_WORDS;
+pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE, STATUS_STATES};
+pub use shape::{
+    canonical, canonical_in, extends_by_default, keeps_written_order, Canonical, DocShape,
+};
 pub use touched::{touched, touched_in};
 
 /// The check kind every issue here is raised by.
@@ -637,6 +641,27 @@ pub fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.as_object().and_then(|o| o.get(key))
 }
 
+#[inline]
+pub fn entries_in(object: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
+    object.and_then(Value::as_object).into_iter().flatten()
+}
+
+#[inline]
+pub fn elements_in(array: Option<&Value>) -> impl DoubleEndedIterator<Item = &Value> {
+    array.and_then(Value::as_array).into_iter().flatten()
+}
+
+pub fn hidden(items: &Map<String, Value>, item: &Value) -> bool {
+    let off = |item: &Value| item.get("visible") == Some(&Value::Bool(false));
+    hidden_by(items, item, off)
+}
+
+pub fn hidden_by(items: &Map<String, Value>, item: &Value, off: impl Fn(&Value) -> bool) -> bool {
+    let parent = |item: &Value| items.get(item.get("parent")?.as_str()?);
+    let mut above = std::iter::successors(parent(item), |at| parent(at)).take(items.len());
+    off(item) || above.any(|at| off(at) && at["kind"] != "mask@1")
+}
+
 pub trait Envelope {
     fn get_member(&self, key: &str) -> Option<&Value>;
 }
@@ -653,17 +678,16 @@ impl Envelope for Map<String, Value> {
     }
 }
 
+pub fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 pub fn seed(doc: &(impl Envelope + ?Sized)) -> u64 {
     match doc.get_member("seed").and_then(Value::as_u64) {
         Some(seed) => seed,
-        None => doc
-            .get_member("id")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .bytes()
-            .fold(0xcbf2_9ce4_8422_2325, |h, b| {
-                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-            }),
+        None => fnv1a(doc.get_member("id").and_then(Value::as_str).unwrap_or("")),
     }
 }
 

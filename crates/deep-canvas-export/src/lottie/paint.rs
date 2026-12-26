@@ -11,13 +11,16 @@ use super::Ctx;
 
 /// A role's color as Lottie writes it: sRGB in 0..1 with alpha 1.
 fn role_color(ctx: &Ctx, role: &str) -> Option<[f64; 4]> {
-    let c = ctx.palette.get(role)?;
-    Some([
+    ctx.palette.get(role).map(|c| srgb(*c))
+}
+
+pub(crate) fn srgb(c: [u8; 3]) -> [f64; 4] {
+    [
         f64::from(c[0]) / 255.0,
         f64::from(c[1]) / 255.0,
         f64::from(c[2]) / 255.0,
         1.0,
-    ])
+    ]
 }
 
 /// The fill and stroke of an item's paint, in Lottie's order (stroke above fill, so the fill is

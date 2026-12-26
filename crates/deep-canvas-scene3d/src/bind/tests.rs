@@ -10,14 +10,7 @@ use crate::stack::{apply, Run};
 /// The 1 m slab cube, standing on its origin.
 fn cube() -> Mesh {
     let doc = json!({"items": {}});
-    let ctx = Ctx {
-        id: "it",
-        doc: &doc,
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = Ctx::bare(&doc, "it");
     builders::build("slab@1", &json!({"size": [1, 1, 1]}), &ctx).unwrap()
 }
 

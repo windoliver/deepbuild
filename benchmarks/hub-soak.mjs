@@ -11,6 +11,8 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ulid as ulidOf } from '../packages/record/src/ids.js';
+import { eachLine, hook } from './hub-socket.mjs';
 
 const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
 const GROWTH = 0.1;
@@ -26,56 +28,23 @@ const events = flag('events') === undefined ? undefined : Number(flag('events'))
 const EVENTS_GROWTH = 0.05;
 const home = realpathSync(flag('root') ?? mkdtempSync(join(tmpdir(), 'deep-soak-')));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let counter = 0n;
-/** A ULID now, with a counter for its random part: unique and ordered, as a hook request's id must be. */
-function ulid() {
-  let s = '';
-  let value = (BigInt(Date.now()) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
+const ulid = () => ulidOf(Date.now(), (counter++).toString(16));
 
-/** One hook request on a connection of its own, as deep-hook makes it. */
-function hook(socket, request) {
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(socket);
-    let buffer = '';
-    sock.setEncoding('utf8');
-    sock.on('error', reject);
-    sock.on('close', () => reject(Error('the hub closed the connection')));
-    sock.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify(request)}\n`);
-        else if ('exit' in line || 'error' in line) { sock.destroy(); resolve(line); }
-      }
-    });
-  });
-}
 /** A control connection: `call` resolves with a method's reply. */
 function connect(socket, hello) {
   return new Promise((resolve, reject) => {
     const sock = net.connect(socket);
     const waiting = new Map();
-    let buffer = '';
     let n = 0;
-    sock.setEncoding('utf8');
     sock.on('error', reject);
     // A hub that dies mid-run answers no call: each waiting one gets an error, so the run reports it rather than hangs.
     sock.on('close', () => { for (const done of waiting.values()) done({ error: { message: 'the hub closed the control connection' } }); waiting.clear(); });
-    sock.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, ...hello })}\n`);
-        else if (line.role) resolve({ call: (method, params = {}) => new Promise((done) => { const id = `s${++n}`; waiting.set(id, done); sock.write(`${JSON.stringify({ v: 1, id, method, params })}\n`); }), close: () => sock.destroy() });
-        else if (line.error && !line.id) reject(Error(JSON.stringify(line.error)));
-        else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
-      }
+    eachLine(sock, (line) => {
+      if (line.hello) sock.write(`${JSON.stringify({ v: 1, ...hello })}\n`);
+      else if (line.role) resolve({ call: (method, params = {}) => new Promise((done) => { const id = `s${++n}`; waiting.set(id, done); sock.write(`${JSON.stringify({ v: 1, id, method, params })}\n`); }), close: () => sock.destroy() });
+      else if (line.error && !line.id) reject(Error(JSON.stringify(line.error)));
+      else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
     });
   });
 }

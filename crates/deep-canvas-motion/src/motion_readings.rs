@@ -30,8 +30,8 @@ enum Dir {
 }
 
 impl Dir {
-    fn parse(s: &str) -> Option<Dir> {
-        Some(match s {
+    fn named(name: &str) -> Option<Dir> {
+        Some(match name {
             "left" => Dir::Left,
             "right" => Dir::Right,
             "up" => Dir::Up,
@@ -142,7 +142,7 @@ fn reading(r: &Value, of: Option<&str>, path: &str) -> Result<Reading, Value> {
             match (body.get("dir"), text("toward"), text("away")) {
                 (Some(d), None, None) => What::Moves(
                     d.as_str()
-                        .and_then(Dir::parse)
+                        .and_then(Dir::named)
                         .ok_or_else(|| refusal(format!("{sub}/dir"), "left, right, up or down"))?,
                 ),
                 (None, Some(id), None) => What::Toward(id),
@@ -826,14 +826,7 @@ pub fn issues(lowered: &Value, input: &Value) -> Vec<(String, deep_canvas::regis
     let found = read(lowered, &program, input, None).map(|r| r.issues);
     let raised = |i: Value| {
         let text = |name: &str| i[name].as_str().unwrap_or_default().to_string();
-        let raised = deep_canvas::registry::Raised {
-            actual: None,
-            code: MISSED,
-            severity: "error",
-            path: text("path"),
-            what: text("what"),
-            fix_ops: None,
-        };
+        let raised = deep_canvas::registry::Raised::error(MISSED, text("path"), text("what"));
         (i["ids"][0].as_str().unwrap_or_default().to_string(), raised)
     };
     found.unwrap_or_default().into_iter().map(raised).collect()

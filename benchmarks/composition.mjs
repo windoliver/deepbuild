@@ -5,14 +5,12 @@
 // - edge-read: one user reads a provider's reading through its edge 1,000 times, from inside the user.
 // It prints how long the work took, as one JSON line. The issue's limits (100 ms to wire at install, 1 ms a reading
 // across an edge) stay in tests/acceptance/103/budgets.test.ts.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openAsks } from '../packages/asks/dist/index.js';
 import { d1Digest } from '../packages/contracts/dist/index.js';
 import { openExtensionHost, openTrust, packageDigest } from '../packages/extension-host/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
-import { openSupervisor } from '../packages/supervisor/dist/index.js';
+import { stamp, tempFolder } from './folders.mjs';
+import { openCore } from './temp-core.mjs';
 
 const task = process.argv[2];
 if (task !== 'wire' && task !== 'edge-read') throw Error('usage: node benchmarks/composition.mjs <wire | edge-read>');
@@ -21,7 +19,7 @@ const SHAPES = { 'ext.prices.prices@1': strict({ cents: { type: 'integer' } }), 
 const VALUES = { 'ext.prices.prices@1': { cents: 12345 }, 'ext.ci.status@1': { state: 'passed' } };
 const PREVIEW = ['deep.provide', 'deep.use', 'deep.read', 'deep.registerAction'];
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-compose-bench-')));
+const dir = tempFolder('deep-compose-bench-');
 const release = [];
 /** A package folder: its code and its manifest, whose digest the release lists. */
 function pkg(id, code, rows) {
@@ -29,9 +27,7 @@ function pkg(id, code, rows) {
   mkdirSync(folder);
   writeFileSync(join(folder, 'index.ts'), code);
   const manifest = { id, version: '1.0.0', digest: '', requires: { preview: PREVIEW }, ...rows };
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(folder);
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
+  stamp(folder, manifest, packageDigest);
   release.push({ id, version: '1.0.0', digest: manifest.digest });
   return folder;
 }
@@ -47,9 +43,7 @@ export default async function (deep: any): Promise<void> {
 `, { actions: [`ext.user${n}.reads`], uses: Object.keys(SHAPES).map((iface) => ({ interface: iface, minor: 0, digest: d1Digest(SHAPES[iface]), schema: SHAPES[iface] })) });
 const users = Array.from({ length: task === 'wire' ? 20 : 1 }, (_, n) => user(n));
 
-const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 172_800_000 } } } });
+const { record, supervisor, close } = await openCore(dir);
 const trust = await openTrust({ record, now: Date.now });
 const home = join(dir, 'home');
 mkdirSync(home);
@@ -77,7 +71,5 @@ try {
   console.log(JSON.stringify({ task, ms }));
 } finally {
   await host.close();
-  await supervisor.close();
-  await record.close();
-  rmSync(dir, { recursive: true, force: true });
+  await close();
 }

@@ -4,7 +4,6 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use deep_canvas_marks::scene::Palette;
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::look::Look3;
@@ -39,20 +38,6 @@ pub fn exposed(doc: &Value, mut look: Look3) -> Look3 {
     look
 }
 
-/// [`evaluate_in`] the palette's roles, a drawing look at the unit exposure.
-pub fn evaluate(
-    doc: &Value,
-    t: i64,
-    palette: &Palette,
-    size: [u16; 2],
-    labels: &mut Labels,
-    assets: Assets<'_>,
-    fills: Fills<'_>,
-) -> Result<(Scene, Look3), Refused> {
-    let look = Look3::from_roles(palette.clone());
-    evaluate_in(doc, t, look, size, labels, assets, fills)
-}
-
 /// `doc` at `t` on a frame of `size`, its `mesh.asset@1` items read from `assets`: the evaluated
 /// scene a draw reads, and the look it draws in, `look` as its camera exposes it (#427, #1719).
 pub fn evaluate_in(
@@ -81,6 +66,7 @@ pub fn evaluate_held(
     let beside = Beside {
         size: Some(size.map(u32::from)),
         items: written_at(doc, t),
+        only: None,
     };
     let look = exposed(doc, look);
     let scene = evaluate_beside(doc, &beside, held, t, &look, labels, Some(assets), fills)?;
@@ -103,8 +89,13 @@ impl SizedProgram {
 
 #[cfg(feature = "physics")]
 fn written_at(doc: &Value, t: i64) -> Map<String, Value> {
-    let mut items = deep_canvas_physics::skin::drawn(doc, t);
-    deep_canvas_physics::written::readout_items(doc, t, &mut items);
+    let now = |_: &str, _: &Value| Some(t);
+    let mut items = deep_canvas::columns::skins::drawn(doc, now);
+    deep_canvas_physics::written::written_items(doc, t, &mut items);
+    let folded = &mut Default::default();
+    items.extend(deep_canvas_scene3d::logic_mesh::skins_drawn(
+        doc, None, now, folded,
+    ));
     items
 }
 
@@ -115,6 +106,8 @@ fn written_at(_: &Value, _: i64) -> Map<String, Value> {
 
 #[cfg(all(test, feature = "physics"))]
 mod tests {
+    use deep_canvas_marks::scene::Palette;
+
     use super::*;
     use serde_json::json;
 
@@ -135,17 +128,9 @@ mod tests {
                 "vy": {"id": "vy", "kind": "overlay.text@1", "layer": "main", "name": "vy", "order": "a1",
                     "params": {"anchor": "corner", "role": "readout", "template": "{value/1} m/s"}}}});
         let shown = |t: i64| {
-            let (palette, mut labels) = (Palette::new(), Labels::new());
+            let (look, mut labels) = (Look3::from_roles(Palette::new()), Labels::new());
             let none: Assets<'_> = &|_| None;
-            let scene = evaluate(
-                &doc,
-                t,
-                &palette,
-                [64, 64],
-                &mut labels,
-                none,
-                Fills::default(),
-            );
+            let scene = evaluate_in(&doc, t, look, [64, 64], &mut labels, none, Fills::default());
             let (scene, _) = scene.expect("the scene evaluates");
             scene.readouts[0].text.clone()
         };

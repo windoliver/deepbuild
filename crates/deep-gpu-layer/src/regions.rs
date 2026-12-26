@@ -19,6 +19,7 @@ pub use deep_canvas_motion::looks::{Side, Timeline};
 use deep_canvas_motion::shots::Edge;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Camera, Shape};
+use deep_canvas_scene3d::strokes::inverse;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::{Queue, Wgpu};
 use deep_gpu::stamps::resolve_after_passes;
@@ -239,29 +240,6 @@ pub fn volumes_2d(items: &Map<String, Value>) -> BTreeMap<String, Volume> {
         out.insert(id.clone(), (shape, m));
     }
     out
-}
-
-fn inverse(m: &[[f64; 4]; 3]) -> Option<[[f64; 4]; 3]> {
-    let a = |r: usize, c: usize| m[r][c];
-    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
-        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
-        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
-    if det.abs() < 1e-18 {
-        return None;
-    }
-    let inv = |r: usize, c: usize| {
-        let (r1, r2) = ((c + 1) % 3, (c + 2) % 3);
-        let (c1, c2) = ((r + 1) % 3, (r + 2) % 3);
-        (a(r1, c1) * a(r2, c2) - a(r1, c2) * a(r2, c1)) / det
-    };
-    let mut out = [[0.0; 4]; 3];
-    for (r, row) in out.iter_mut().enumerate() {
-        for (c, x) in row.iter_mut().take(3).enumerate() {
-            *x = inv(r, c);
-        }
-        row[3] = -(0..3).map(|c| row[c] * m[c][3]).sum::<f64>();
-    }
-    Some(out)
 }
 
 fn apply(m: &[[f64; 4]; 3], p: [f64; 3]) -> [f64; 3] {
@@ -767,28 +745,8 @@ impl Composite {
                     .counted_view(&Default::default())
             })
             .clone();
-        let init = |label, contents: &[u8], usage| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage,
-            })
-        };
-        let uniform = init(
-            "look.regions frame",
-            bytemuck::bytes_of(&frame),
-            wgpu::BufferUsages::UNIFORM,
-        );
-        let none = [<RegionU as bytemuck::Zeroable>::zeroed()];
-        let regions = init(
-            "look.regions regions",
-            bytemuck::cast_slice(if mix.regions.is_empty() {
-                &none
-            } else {
-                &mix.regions
-            }),
-            wgpu::BufferUsages::STORAGE,
-        );
+        let labels = ["look.regions frame", "look.regions regions"];
+        let [uniform, regions] = uploaded(device, labels, &frame, mix);
         let look = |j: usize| renders.get(j).unwrap_or(&renders[0]);
         let depth_view = view.unwrap_or(&blank);
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -873,6 +831,34 @@ pub fn scratch(device: &Wgpu, size: [u32; 2], label: &'static str) -> wgpu::Text
     })
 }
 
+fn uploaded(device: &Wgpu, labels: [&str; 2], frame: &FrameU, mix: &Mix) -> [wgpu::Buffer; 2] {
+    let init = |label, contents: &[u8], usage| {
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some(label),
+            contents,
+            usage,
+        })
+    };
+    let none = [<RegionU as bytemuck::Zeroable>::zeroed()];
+    let regions = if mix.regions.is_empty() {
+        &none[..]
+    } else {
+        &mix.regions[..]
+    };
+    [
+        init(
+            labels[0],
+            bytemuck::bytes_of(frame),
+            wgpu::BufferUsages::UNIFORM,
+        ),
+        init(
+            labels[1],
+            bytemuck::cast_slice(regions),
+            wgpu::BufferUsages::STORAGE,
+        ),
+    ]
+}
+
 /// View depths read back (f32 a pixel, `size`) as the texture the composite reads: nothing drew
 /// where the depth is infinite, 0, which the pass reads as open ground.
 fn view_z_texture(device: &Wgpu, queue: &Queue, z: &[u8], size: [u32; 2]) -> wgpu::TextureView {
@@ -933,36 +919,16 @@ pub fn bounds_read_back(
     let mut frame = mix.frame;
     frame.size[2] = 1.0;
     frame.size[3] = 1.0;
-    let init = |label, contents: &[u8], usage| {
-        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents,
-            usage,
-        })
-    };
-    let uniform = init(
-        "look.regions bounds frame",
-        bytemuck::bytes_of(&frame),
-        wgpu::BufferUsages::UNIFORM,
-    );
-    let none = [<RegionU as bytemuck::Zeroable>::zeroed()];
-    let regions = init(
-        "look.regions bounds regions",
-        bytemuck::cast_slice(if mix.regions.is_empty() {
-            &none
-        } else {
-            &mix.regions
-        }),
-        wgpu::BufferUsages::STORAGE,
-    );
+    let labels = ["look.regions bounds frame", "look.regions bounds regions"];
+    let [uniform, regions] = uploaded(device, labels, &frame, mix);
     let start: Vec<u32> = (0..MOST_LOOKS)
         .flat_map(|_| [u32::MAX, u32::MAX, 0, 0])
         .collect();
-    let found = init(
-        "look.regions bounds",
-        bytemuck::cast_slice(&start),
-        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-    );
+    let found = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("look.regions bounds"),
+        contents: bytemuck::cast_slice(&start),
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+    });
     let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("look.regions bounds"),
         layout: &layout,
@@ -1003,11 +969,7 @@ pub fn bounds_read_back(
         pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
     }
     encoder.copy_buffer_to_buffer(&found, 0, &read, 0, bytes);
-    queue.submit(
-        [encoder.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(device)),
-    );
+    deep_gpu::readback::submit(device, queue, encoder);
     let words: Vec<u32> =
         crate::print2d::map_rows(device, &read, bytes as usize, bytes as usize, 1)?
             .as_chunks::<4>()
@@ -1183,11 +1145,7 @@ pub fn mix_read_back(
         },
         extent,
     );
-    queue.submit(
-        [encoder.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(device)),
-    );
+    deep_gpu::readback::submit(device, queue, encoder);
     let bytes = crate::print2d::map_rows(
         device,
         &buffer,

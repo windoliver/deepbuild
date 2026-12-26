@@ -1,22 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { scratch } from './scratch.mjs';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
 const LINT = join(REPO, 'scripts/module-lists-lint.mjs');
+const CATALOG = 'crates/deep-module-catalog/src/lib.rs';
 
-const lintHost = (t, host) => {
-  const root = mkdtempSync(join(tmpdir(), 'deep-module-lists-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync(join(REPO, 'crates/deep-module-catalog/src/lib.rs'), join(root, 'crates/deep-module-catalog/src/lib.rs'), { recursive: true });
-  mkdirSync(join(root, 'crates/deep-host/src'), { recursive: true });
-  writeFileSync(join(root, 'crates/deep-host/src/lib.rs'), host);
-  return spawnSync(process.execPath, [LINT, '--root', root], { encoding: 'utf8' });
-};
+const lint = (t, files) => spawnSync(process.execPath, [LINT, '--root', scratch(t, 'deep-module-lists-', files)], { encoding: 'utf8' });
+const lintHost = (t, host) => lint(t, { [CATALOG]: readFileSync(join(REPO, CATALOG)), 'crates/deep-host/src/lib.rs': host });
 
 test('module-lists-lint fails a host function that builds two shipped modules itself', (t) => {
   const run = lintHost(t, 'fn sealed() -> Vec<Module> {\n    let mut out = vec![deep_canvas_marks::modules::text()];\n    out.push(deep_canvas_graph::module::module());\n    out\n}\n');
@@ -31,11 +26,7 @@ test('module-lists-lint fails a list a function returns as a fixed-size array', 
 });
 
 test('module-lists-lint is BLOCKED by a catalog whose module arms it cannot read', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'deep-module-lists-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, 'crates/deep-module-catalog/src'), { recursive: true });
-  writeFileSync(join(root, 'crates/deep-module-catalog/src/lib.rs'), 'pub fn modules() {}\n');
-  const run = spawnSync(process.execPath, [LINT, '--root', root], { encoding: 'utf8' });
+  const run = lint(t, { [CATALOG]: 'pub fn modules() {}\n' });
   assert.equal(run.status, 2, run.stdout);
   assert.match(run.stdout, /^BLOCKED module lists: /m);
 });

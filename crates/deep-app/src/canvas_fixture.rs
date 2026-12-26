@@ -47,7 +47,7 @@ pub(crate) fn called(sent: Instant, call: &Value, reply: Option<&Value>) {
     });
 }
 
-fn calls_from(start: Instant) {
+pub fn calls_from(start: Instant) {
     CALLS.set((Some(start), Vec::new()));
 }
 
@@ -140,16 +140,15 @@ pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
 
 /// Whether `DEEP_CANVAS_PLANT` selects the merge base's decode on the UI thread.
 pub(crate) fn in_place() -> bool {
-    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "decodes_in_place")
+    planted("decodes_in_place")
 }
 
 /// #2494: whether `DEEP_CANVAS_PLANT` selects the view that reads every frame it draws back.
 #[cfg(target_os = "macos")]
 pub(crate) fn reads_back() -> bool {
-    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "reads_every_frame_back")
+    planted("reads_every_frame_back")
 }
 
-#[cfg(target_os = "macos")]
 fn planted(name: &str) -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == name)
 }
@@ -171,19 +170,19 @@ pub(crate) fn keeps_own_clock() -> bool {
 }
 
 pub(crate) fn keeps_old_picture() -> bool {
-    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "keeps_old_picture")
+    planted("keeps_old_picture")
 }
 
 pub(crate) fn drops_camera_from_shot_items() -> bool {
-    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "drops_camera_from_shot_items")
+    planted("drops_camera_from_shot_items")
 }
 
 pub(crate) fn paints_nothing_for_the_layer() -> bool {
-    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "paints_nothing_for_the_layer")
+    planted("paints_nothing_for_the_layer")
 }
 
 pub(crate) fn records_nothing() -> bool {
-    std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == "paints_reason_records_nothing")
+    planted("paints_reason_records_nothing")
 }
 
 #[cfg(target_os = "macos")]
@@ -417,20 +416,13 @@ mod live {
 
     use deep_shell::ui::layer_colorspace;
     use deep_shell::ui::*;
-    use objc2_app_kit::{NSEvent, NSEventMask, NSView, NSWindowOcclusionState};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use objc2_app_kit::{NSEvent, NSEventMask};
     use serde_json::{json, Value};
 
     use super::{Scenario, DECODE_MS};
+    use crate::footprint::thread_cpu_ms;
     use crate::show::{CanvasPanel, Presented};
-
-    /// This thread's CPU time, in ms.
-    fn thread_cpu_ms() -> f64 {
-        // SAFETY: a zeroed timespec for clock_gettime to fill.
-        let mut t: libc::timespec = unsafe { std::mem::zeroed() };
-        unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
-        t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
-    }
+    use crate::shown::{native_view, once_visible};
 
     /// A run under way: the panel, the revisions not handed over yet, the first frame's start, the last frame's start
     /// with the UI thread's CPU and the device's read-back buffers then, and what it reports. #2494: the capture
@@ -462,8 +454,7 @@ mod live {
         /// #2494: the frame starting at `at` is captured when it is the first to start at or after a capture time:
         /// its drawable is read back as the window draws it.
         fn arm(&mut self, at: f64) {
-            while self.captures.front().is_some_and(|due| *due <= at) {
-                self.captures.pop_front();
+            while self.captures.pop_front_if(|due| *due <= at).is_some() {
                 self.capturing = true;
             }
             if self.capturing {
@@ -514,7 +505,7 @@ mod live {
         takes_no_os_input();
         open_window(options, cx, move |window, cx| {
             window.on_next_frame(|window, _| {
-                if let Some(native) = window_view(window).and_then(|view| view.window()) {
+                if let Some(native) = native_view(window).and_then(|view| view.window()) {
                     native.setIgnoresMouseEvents(true);
                     native.orderFrontRegardless();
                 }
@@ -546,15 +537,16 @@ mod live {
                 displays: displays.into(),
                 moved: Vec::new(),
             };
+            window.refresh();
             if on_ask {
                 let (shown, revisions) = (panel.clone(), run.revisions.into_iter().collect());
                 let out = run.out;
-                visible(window, 0, move |window, cx| {
+                once_visible(window, move |window, cx| {
                     asked(window, cx, shown, revisions, resizes, run_ms, out)
                 });
                 return panel;
             }
-            visible(window, 0, move |window, _| {
+            once_visible(window, move |window, _| {
                 answered(window, 0, follow, move |window, _| {
                     let mut run = Run {
                         start: Instant::now(),
@@ -747,34 +739,6 @@ mod live {
         std::mem::forget(monitor);
     }
 
-    fn window_view(window: &Window) -> Option<&NSView> {
-        let handle = HasWindowHandle::window_handle(window).ok()?;
-        let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-            panic!("an AppKit window");
-        };
-        // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
-        Some(unsafe { handle.ns_view.cast::<NSView>().as_ref() })
-    }
-
-    /// Runs `then` on the first frame after AppKit reports the window visible, or after 240 frames.
-    fn visible(
-        window: &mut Window,
-        frames: u32,
-        then: impl FnOnce(&mut Window, &mut App) + 'static,
-    ) {
-        window.refresh();
-        window.on_next_frame(move |window, cx| {
-            let shown = window_view(window)
-                .and_then(|view| view.window())
-                .is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
-            if shown || frames > 240 {
-                then(window, cx);
-            } else {
-                visible(window, frames + 1, then);
-            }
-        });
-    }
-
     fn answered(
         window: &mut Window,
         frames: u32,
@@ -801,19 +765,16 @@ mod live {
                 crate::record::read(std::time::Duration::ZERO);
             }
             let (at, cpu, readbacks) = run.last;
-            while run.revisions.front().is_some_and(|(due, _)| *due <= at) {
-                let (_, p) = run.revisions.pop_front().expect("one is due");
+            while let Some((_, p)) = run.revisions.pop_front_if(|(due, _)| *due <= at) {
                 run.handed.push(json!({"rev": p.rev, "frame": k - 1}));
                 run.panel.update(cx, |panel, cx| panel.present(p, cx));
                 cx.refresh_windows();
             }
-            while run.replies.front().is_some_and(|(due, _)| *due <= at) {
-                let (_, reply) = run.replies.pop_front().expect("one is due");
+            while let Some((_, reply)) = run.replies.pop_front_if(|(due, _)| *due <= at) {
                 run.panel.update(cx, |panel, _| panel.took(&reply));
                 cx.refresh_windows();
             }
-            while run.inputs.front().is_some_and(|(due, _)| *due <= at) {
-                let (_, event) = run.inputs.pop_front().expect("one is due");
+            while let Some((_, event)) = run.inputs.pop_front_if(|(due, _)| *due <= at) {
                 if let Some(input) = input(&event, &mut run.pointer) {
                     window.dispatch_event(input, cx);
                 }
@@ -823,8 +784,7 @@ mod live {
                 thread_cpu_ms(),
                 crate::scene_view::readback_buffers(),
             );
-            while run.displays.front().is_some_and(|(due, _)| *due <= now.0) {
-                let (_, scale) = run.displays.pop_front().expect("one is due");
+            while let Some((_, scale)) = run.displays.pop_front_if(|(due, _)| *due <= now.0) {
                 window.simulate_move_to_display_of_scale(scale);
                 run.moved.push(json!({"at_ms": now.0, "scale": scale}));
             }

@@ -16,6 +16,8 @@ use std::{
 use deep_shell::ui::glyph_tiles::{self, GlyphKey, GlyphTile};
 use deep_shell::ui::{Bounds, Hsla, Paint, ScaledPixels, Window};
 
+use crate::snapshot::device_bounds;
+
 type Row = ([i32; 4], i32);
 type Placed = (f32, GlyphKey, Sprite);
 
@@ -223,7 +225,6 @@ impl Glyphs {
                 _ => None,
             })
             .collect();
-        let whole = |v: f32| v.round() as i64;
         seen.painted = window
             .scene()
             .iter()
@@ -246,13 +247,7 @@ impl Glyphs {
                     }
                     _ => return None,
                 };
-                let shown = p.bounds.intersect(&p.clip).scale(scale);
-                let bounds = [
-                    whole(shown.origin.x.0),
-                    whole(shown.origin.y.0),
-                    whole(shown.size.width.0),
-                    whole(shown.size.height.0),
-                ];
+                let bounds = device_bounds(p.bounds.intersect(&p.clip), scale);
                 (bounds[2] > 0 && bounds[3] > 0).then_some(Painted {
                     bounds,
                     fill,
@@ -270,17 +265,11 @@ impl Glyphs {
                     return None;
                 };
                 let (path, size) = seen.svgs.get(&image.id)?;
-                let (b, clip) = (p.bounds.scale(scale), p.clip.scale(scale));
                 Some(Drawn {
                     path: path.clone(),
                     size: *size,
-                    bounds: [
-                        whole(b.origin.x.0),
-                        whole(b.origin.y.0),
-                        whole(b.size.width.0),
-                        whole(b.size.height.0),
-                    ],
-                    visible: b.intersects(&clip),
+                    bounds: device_bounds(p.bounds, scale),
+                    visible: p.bounds.scale(scale).intersects(&p.clip.scale(scale)),
                 })
             })
             .collect();

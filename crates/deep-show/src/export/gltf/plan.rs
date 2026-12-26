@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::normalize;
 use deep_canvas::color::srgb_decode;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::ops::atan;
 use deep_canvas_scene3d::gltf::decoded::{self, Attribute, Decoded};
 use deep_canvas_scene3d::light::{LightKind, Material};
@@ -242,15 +244,11 @@ pub(super) fn pointer_escape(s: &str) -> String {
 
 fn status_bound(doc: &Value, item: &str) -> bool {
     let prefix = format!("items/{item}/");
-    doc.get("status_bindings")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .any(|(_, b)| {
-            b.get("target")
-                .and_then(Value::as_str)
-                .is_some_and(|t| t.trim_start_matches('/').starts_with(&prefix))
-        })
+    entries_in(doc.get("status_bindings")).any(|(_, b)| {
+        b.get("target")
+            .and_then(Value::as_str)
+            .is_some_and(|t| t.trim_start_matches('/').starts_with(&prefix))
+    })
 }
 
 fn unit_shape(shape: Shape) -> Prim {
@@ -263,7 +261,7 @@ fn unit_shape(shape: Shape) -> Prim {
     };
     let mut normals = pick(3, 3);
     for n in normals.chunks_mut(3) {
-        let u = trs::unit([n[0], n[1], n[2]]);
+        let u = normalize([n[0], n[1], n[2]]);
         n.copy_from_slice(&u);
     }
     let mut prim = Prim {
@@ -292,7 +290,7 @@ fn built(m: &deep_canvas_scene3d::geom::Mesh) -> Prim {
         Typed::float(3, m.positions.iter().flatten().copied().collect()),
     );
     if m.normals.len() == n {
-        let normals = m.normals.iter().flat_map(|v| trs::unit(*v)).collect();
+        let normals = m.normals.iter().flat_map(|v| normalize(*v)).collect();
         prim.attributes
             .insert("NORMAL".into(), Typed::float(3, normals));
     }
@@ -314,7 +312,7 @@ fn built(m: &deep_canvas_scene3d::geom::Mesh) -> Prim {
             .tangents
             .iter()
             .flat_map(|t| {
-                let u = trs::unit([t[0], t[1], t[2]]);
+                let u = normalize([t[0], t[1], t[2]]);
                 [u[0], u[1], u[2], t[3]]
             })
             .collect();
@@ -366,8 +364,8 @@ fn bake(prim: &mut Prim, m: &Rows) {
         }
     };
     each("POSITION", 3, &|p| trs::point(m, p));
-    each("NORMAL", 3, &|n| trs::unit(trs::apply(&normal_map, n)));
-    each("TANGENT", 4, &|t| trs::unit(trs::apply(&linear, t)));
+    each("NORMAL", 3, &|n| normalize(trs::apply(&normal_map, n)));
+    each("TANGENT", 4, &|t| normalize(trs::apply(&linear, t)));
     for target in &mut prim.targets {
         if let Some(a) = target.get_mut("POSITION") {
             for v in a.values.chunks_mut(3) {
@@ -419,18 +417,18 @@ fn frame_shift(cam: &Camera) -> [f64; 2] {
 }
 
 fn aimed(right: [f64; 3], toward: [f64; 3], at: [f64; 3]) -> Rows {
-    let z = trs::unit(toward.map(|x| -x));
-    let x0 = trs::unit(right);
+    let z = normalize(toward.map(|x| -x));
+    let x0 = normalize(right);
     let d = x0[0] * z[0] + x0[1] * z[1] + x0[2] * z[2];
-    let mut x = trs::unit([x0[0] - d * z[0], x0[1] - d * z[1], x0[2] - d * z[2]]);
+    let mut x = normalize([x0[0] - d * z[0], x0[1] - d * z[1], x0[2] - d * z[2]]);
     if !x.iter().any(|v| v.abs() > 1e-9) {
-        x = trs::unit(if z[0].abs() < 0.9 {
+        x = normalize(if z[0].abs() < 0.9 {
             [1.0, 0.0, 0.0]
         } else {
             [0.0, 1.0, 0.0]
         });
         let d = x[0] * z[0] + x[1] * z[1] + x[2] * z[2];
-        x = trs::unit([x[0] - d * z[0], x[1] - d * z[1], x[2] - d * z[2]]);
+        x = normalize([x[0] - d * z[0], x[1] - d * z[1], x[2] - d * z[2]]);
     }
     let y = [
         z[1] * x[2] - z[2] * x[1],
@@ -922,12 +920,7 @@ fn asset_prims(
         };
         prim.attributes = read(p.get("attributes").unwrap_or(&Value::Null))?;
         conform_influences(&mut prim.attributes, plants);
-        for t in p
-            .get("targets")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for t in elements_in(p.get("targets")) {
             prim.targets.push(read(t)?);
         }
         let material = p
@@ -1475,12 +1468,7 @@ fn hidden(doc: &Value, id: &str) -> bool {
 }
 
 fn keep_extras(n: &mut NodeOut, node_json: &Value) {
-    for (k, v) in node_json
-        .get("extras")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (k, v) in entries_in(node_json.get("extras")) {
         if k != "id" && k != "kind" {
             n.extras.insert(k.clone(), v.clone());
         }

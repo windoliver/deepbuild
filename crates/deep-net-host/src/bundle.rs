@@ -3,6 +3,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::elements_in;
 use deep_canvas::registry::Sealed;
 use deep_net::card::Card;
 use deep_net::server::Server;
@@ -91,11 +92,7 @@ pub fn load(dir: &Path) -> Result<Bundle, String> {
     let index = std::fs::read(dir.join("index.html")).map_err(|e| format!("index.html: {e}"))?;
     let hash = sha256_hex(&index);
     let m = manifest(&String::from_utf8_lossy(&index))?;
-    let named = m["files"]
-        .as_array()
-        .into_iter()
-        .chain(m["fallback"]["files"].as_array())
-        .flatten();
+    let named = elements_in(m.get("files")).chain(elements_in(m["fallback"].get("files")));
     let mut files = BTreeMap::new();
     for f in named {
         let (sha, bytes) = checked(dir, f)?;
@@ -131,10 +128,7 @@ pub fn load(dir: &Path) -> Result<Bundle, String> {
     };
     let (document, doc) = text("document")?;
     let (recorded, track) = text("track")?;
-    let logic = m["logic"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let logic = elements_in(m.get("logic"))
         .map(|l| {
             let at = |k: &str| l[k].as_str().unwrap_or_default().to_string();
             (at("item"), at("sha256"))

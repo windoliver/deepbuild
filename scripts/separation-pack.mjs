@@ -11,43 +11,15 @@
 //
 // objects/, fixtures/, src/*.wat and pack.json are written whole each run; src/separation.rs and LAYOUT.md are kept. A
 // changed fixture, export or layout changes separation@1's digest, which takes a new major.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { digestOf, json, libraryPack, sig } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/separation-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'separation-1.0.0');
-for (const d of ['objects', 'fixtures']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-/** One canonical form before a hash: sorted keys, no white space. */
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'separation-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 // ---------------------------------------------------------------------------------------------------
 // The library: rustc's relocatable object of src/separation.rs, functions only, importing nothing but the caller's
 // memory.
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
 const EXPORTS = [
   { name: 'minima', params: ['i32', 'i32'], results: ['i32'] },
   { name: 'mover', params: ['i32', 'i32'], results: ['i32'] },
@@ -57,25 +29,8 @@ const EXPORTS = [
   { name: 'delay', params: ['i32', 'i32', 'f64', 'f64', 'i32'], results: ['i32'] },
   { name: 'apply', params: ['i32', 'i32'], results: ['i32'] },
 ];
-function library(name, cfg) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'separation', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', ...(cfg ? ['--cfg', cfg] : []),
-      '-o', out, join(OUT, 'src', 'separation.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('separation_ref', null);
+const { OUT, assets, fixture, library, program: assembled, write } = libraryPack('separation-1.0.0', 'separation', assembler);
+const reference = library('separation_ref');
 // The planted libraries: one looks at each pair once a second; one gives a delay's speed without reading the band.
 const sampler = library('once_a_second', 'sampler');
 const solver = library('leaves_band', 'solver');
@@ -112,7 +67,6 @@ function offsets(writes) {
   return { at, size };
 }
 const KIND = { refused: 0, speed: 1, stretch: 2, hold: 3 }, WHY = { none: 0, band: 1, route: 2 };
-const sig = (e) => `${e.params.length ? `(param ${e.params.join(' ')})` : ''}${e.results.length ? ` (result ${e.results.join(' ')})` : ''}`;
 const S = `(i32.const ${STATE_AT})`;
 /**
  * A program importing separation@1's exports from `module`: init starts the state from the built table and adds movers
@@ -156,20 +110,11 @@ ${EXPORTS.filter((e) => used.has(e.name)).map((e) => `  (import "${module}" "${e
       ${calls.map(call).join('\n      ')}))`).join('')}
     (memory.copy (i32.const ${WRITES_AT}) ${S} (i32.const ${head.size})))
   (data (i32.const ${DATA_AT}) "${Array.from(data, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('')}"))`;
-  mkdirSync(join(OUT, 'src'), { recursive: true });
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
+  return assembled(name, text);
 }
 const item = (scene, programSha, writes, links) => ({
   kind: 'logic@1', params: { program: programSha, writes, separation: scene, ...(links ? { links } : {}) },
 });
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 /** An array's first values, the rest of its `count` zero: what a state holds past what it wrote. */
 const first = (values, count) => [...values, ...Array(count - values.length).fill(0)];
 /** A window as the state's arrays hold it at slot 0 of `n` found: its pair, ends, minimum, row and basis. */
@@ -354,7 +299,7 @@ const manifest = {
   interfaces: {
     'separation@1': {
       exports: EXPORTS, layout, fixtures, planted: [sampler, solver],
-      digest: sha256(canonical({ exports: EXPORTS, layout, fixtures })),
+      digest: digestOf({ exports: EXPORTS, layout, fixtures }),
       rules: { 'separation.clear': {}, 'separation.exact': { tolerance: 0.5 } },
       twins: [
         { planted: sampler, example: breachFixture, expect: 'separation.clear' },
@@ -365,5 +310,5 @@ const manifest = {
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: ['separation@1'] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; separation@1 digest ${manifest.interfaces['separation@1'].digest}`);

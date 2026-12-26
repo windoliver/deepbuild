@@ -1,41 +1,30 @@
 // The hub writes a session's spend off a stop's hook (#45), whether or not the stop names its prompt, and a subagent's stop
 // doesn't count it again.
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { call } from '../src/client.js';
 import { Forge } from '../src/forge.js';
 import { Numbers, numbersLines } from '../src/numbers.js';
 import { search } from '../src/search.js';
 import { startOf, ulid } from '../src/wire.js';
-import { hookLine, send, withHub } from './hub.js';
+import { hookLine, rows, send, session, withHub } from './hub.js';
+import { idleAgent } from './stand-in.js';
 
-const procs: ChildProcess[] = [];
-afterAll(() => { for (const p of procs) p.kill('SIGTERM'); });
 const SESSION = '6b3e4f50-2222-4333-8444-555566667777';
 
 describe('turn.usage at a stop', () => {
   it('records the transcript\'s running total for a stop with no prompt_id, and none for a subagent\'s', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home) => {
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
-      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }, { ppid: claude.pid }));
-      const usages = () => {
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try { return (db.prepare("SELECT data FROM events WHERE kind = 'turn.usage'").all() as { data: string }[]).map((r) => JSON.parse(r.data) as { covers: string; turn: string; tokens: { input: number; cached: number; output: number } }); } finally { db.close(); }
-      };
+      const { payload, transcript } = session(home, SESSION);
+      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
+      const usages = () => rows<{ data: string }>(root, "SELECT data FROM events WHERE kind = 'turn.usage'").map((r) => JSON.parse(r.data) as { covers: string; turn: string; tokens: { input: number; cached: number; output: number } });
       const until = async (n: number) => { for (let i = 0; i < 100 && usages().length < n; i++) await new Promise((r) => setTimeout(r, 100)); };
       await hook('SessionStart', { source: 'startup' });
       await until(0);
@@ -46,7 +35,7 @@ describe('turn.usage at a stop', () => {
       await until(1);
       expect(usages().map((u) => [u.covers, u.tokens.input, u.tokens.cached, u.tokens.output])).toEqual([['session', 11, 20, 5]]);
       // The turn is the user.ask that began it, the handle every other reading of the turn carries (#45).
-      const asks = (() => { const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true }); try { return (db.prepare("SELECT id FROM events WHERE kind = 'user.ask' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id); } finally { db.close(); } })();
+      const asks = rows<{ id: string }>(root, "SELECT id FROM events WHERE kind = 'user.ask' ORDER BY log_pos").map((r) => r.id);
       expect(asks, 'the prompt was recorded').toHaveLength(1);
       expect(usages()[0]!.turn, 'its usage names the ask that began the turn').toBe(asks[0]);
       await hook('SubagentStop', { agent_id: 'a1', stop_hook_active: false });
@@ -58,16 +47,10 @@ describe('turn.usage at a stop', () => {
 
 describe('labelling a period from before the hub', () => {
   it('takes the manifest\'s messages from before the date, hidden and scrubbed, and your labels on them pass; a labels file can\'t add any', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home) => {
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
-      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }, { ppid: claude.pid }));
+      const { payload, transcript } = session(home, SESSION);
+      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
       await hook('SessionStart', { source: 'startup' });
       await new Promise((r) => setTimeout(r, 500));
       appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'now', promptId: 'p1', origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human', message: { role: 'user', content: 'typed after the date' } })}\n`);
@@ -214,8 +197,7 @@ describe('deep numbers from an agent\'s process tree', () => {
 
 describe('Codex\'s usage', () => {
   it('reads the session\'s total from its rollout at a stop, unpriced', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home) => {
       const work = join(home, 'work');
       mkdirSync(work, { recursive: true });
@@ -228,10 +210,7 @@ describe('Codex\'s usage', () => {
       await hook('SessionStart', { source: 'startup' });
       await hook('UserPromptSubmit', { prompt: 'go' });
       await hook('Stop', { stop_hook_active: false, last_assistant_message: 'ok' });
-      const usages = () => {
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try { return (db.prepare("SELECT data FROM events WHERE kind = 'turn.usage'").all() as { data: string }[]).map((r) => JSON.parse(r.data) as { cost: unknown; tokens: { output: number } }); } finally { db.close(); }
-      };
+      const usages = () => rows<{ data: string }>(root, "SELECT data FROM events WHERE kind = 'turn.usage'").map((r) => JSON.parse(r.data) as { cost: unknown; tokens: { output: number } });
       for (let i = 0; i < 100 && !usages().length; i++) await new Promise((r) => setTimeout(r, 100));
       expect(usages()[0]?.cost).toEqual({ basis: 'unpriced' });
       expect(usages()[0]?.tokens.output).toBe(7);

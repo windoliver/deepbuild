@@ -35,13 +35,7 @@ struct Targets {
     velocity: Vec<u8>,
 }
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let pair = |key: &str| {
         serde_json::from_value::<[u32; 2]>(call[key].clone())

@@ -1,4 +1,4 @@
-use deep_canvas::camera::Vec3;
+use deep_canvas::camera::{cross, dot, sub, Vec3};
 use deep_canvas::ops::acos;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -185,14 +185,6 @@ fn basis(z: Vec3) -> [f64; 16] {
     ]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn glb(scene: &Scene, seen: &[Seen<'_>]) -> Vec<u8> {
     let mut bin: Vec<u8> = Vec::new();
     let (mut views, mut accessors, mut meshes, mut materials, mut nodes) =
@@ -329,14 +321,6 @@ fn nearest(faces: &[Face<'_>], o: Vec3, d: Vec3) -> Option<(f64, bool)> {
         }
     }
     best
-}
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 pub fn visibility(scene: &Scene, p: &Probe, g: &Irradiance) -> Vec<[f32; VISIBILITY]> {

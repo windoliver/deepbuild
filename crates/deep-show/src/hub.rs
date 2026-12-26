@@ -26,6 +26,7 @@ use deep_canvas::show::{
 };
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Record;
+use deep_canvas_motion::arrange::Arranged;
 use serde_json::{json, Map, Value};
 
 use crate::evidence;
@@ -35,501 +36,503 @@ use crate::placement::{self, Placement};
 use crate::shared::{self, Clock, CommitFault, Quota, Shared};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
 
-/// The criteria's wrong programs, each reachable only through the scenario's `planted`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    /// #1415: a patch whose ops change nothing is committed as a new revision.
-    NoOpCommits,
-    /// #1415: a create of an ID the document holds replaces the item that holds it.
-    CreateOverwrites,
-    /// #1801: a refusal of a removal lists only the first row that names the removed item.
-    RefusalNamesFirstRef,
-    /// #1801: `refs_to` walks only items' parents.
-    RefsParentsOnly,
-    /// #1801: `refs_to` reads the caller's layer alone and answers as if it read the document.
-    RefsReadOneLayer,
-    /// #1801: `cost` leaves out the assets, which items share by their hash.
-    CostWithoutSharedAssets,
-    PricesPixelsAlone,
-    ChargesEveryPass,
-    /// #544: a start_on run starts at its session's first frame at or after the occurrence.
-    StartOnAtFirstFrame,
-    ProveReadsCurrentChoice,
-    HatchSeedFollowsPlayback,
-    PresentsUnnamedRemoval,
-    DiffsItemsOnly,
-    InlinesEveryIssue,
-    CutsWithoutTruncated,
-    SortsByOrderKeyAlone,
-    /// #96: a stale base rebases when no ID its ops target changed, parents and neighbors aside.
-    RebaseCountsOpTargetsOnly,
-    /// #96: a whole revision is diffed against every ID in the document.
-    DiffsWholeDocument,
-    /// #96: one check queue for every writer, in arrival order.
-    OneFifoCheckQueue,
-    /// #96: on restart, each layer is the newest layer file written for it.
-    NewestLayerFileCurrent,
-    /// #305: replies leave the module-set digest out.
-    ReplyWithoutDigest,
-    /// #305: the check reads a logic program's bytes before refusing the document.
-    ReadsWasmBytes,
-    /// #670: render-back adds noise to each snapshot, seeded from the clock.
-    SeedsNoiseFromClock,
-    /// #1938: the loop's pixel checks hold on any machine: a verdict read against another
-    /// machine's keeps their PASS or FAIL.
-    PixelChecksHoldAnywhere,
-    /// #1939: a snapshot's light readings measure the whole frame, not the kept subject.
-    LightFromWholeFrame,
-    /// #2513: render.exposure's reduction leaves out the frame's last rows, as a dispatch that
-    /// rounds them down to whole 32-row groups would.
-    ReductionLeavesOutLastRows,
-    /// #1941: the ask for an issue the loop already fixed is raised again, as a new ask, by
-    /// every verdict that finds it back.
-    RegressionAsksEveryVerdict,
-    /// #1941: a requirement's first row on a claim is given again for any later revision.
-    LoopChecksCachedByDoc,
-    /// #1941: a stale patch is a conflict even when no ID it touches changed since its base.
-    StaleFixNeverRebases,
-    /// #456: a render.review requirement passes when its model agrees and finds nothing.
-    ReviewPassesOnYes,
-    /// #456: the review's context also holds its session's name, messages and patch reasons.
-    ReviewSeesSession,
-    /// #456: an observation with no number, or one the ID view doesn't list, is kept.
-    KeepsBadObservation,
-    /// #456: the ID view's colors are salted by a value each process draws afresh.
-    IdViewVariesByRun,
-    /// #456: the taste ask is keyed by the reading's words, not the revision's hash.
-    AskKeyedByWords,
-    /// #456: a revision whose taste ask you answered is asked again.
-    AsksAgainAfterAnswer,
-    /// #456: the reading keeps every finding the model returns.
-    KeepsAllFindings,
-    /// #387: content keys leave out the view's locale.
-    KeyWithoutLocale,
-    /// #387: content keys leave out the view's reduced motion.
-    KeyWithoutReducedMotion,
-    /// #387: `test.scatter.draw`'s key hashes the values of `test.scatter.positions`.
-    KeyHashesPositions,
-    /// #138: content keys leave out an item's canonical params.
-    KeyWithoutParams,
-    /// #138: the core refuses some invalid patches with no code.
-    RefusalWithoutCode,
-    /// #138: a refused patch still changes the canonical bytes.
-    RefusedPatchWrites,
-    /// #138: a dry run returns before the incremental re-check.
-    DryRunSkipsRecheck,
-    /// #138: the undo of a reorder mints a new order key.
-    UndoReorderMintsKey,
-    /// #138: order keys are drawn when a patch applies, not from its base.
-    ApplyTimeOrderKeys,
-    /// #379: the check estimates with coefficients for the machine it runs on, not the reference Mac's.
-    EstimatesOnThisMachine,
-    FrameCost(crate::frame_cost::Twin),
-    /// #138: the incremental check after a patch skips the items that refer to what it touched.
-    IncrementalCheckSkipsReferrers,
-    /// #138: a stale patch rebases when no path it writes changed since its base.
-    RebaseByPath,
-    /// #138: `patch_fuzz` runs no sequence and exits 0.
-    FuzzerRunsNone,
-    /// #138: `clean_rebuild` runs half its declared sequences and exits 0.
-    PartRunsHalf,
-    /// #138: `schedule` exits 0 with a failed case in its results.
-    ExitZeroWithFailedCase,
-    /// #1972: a path such as `at/pos` is refused with a fix naming `items/at/pos`, without the ID.
-    PatchFixPathWithoutId,
-    /// #1972: a bare op list is refused with a fix naming the envelope without `reason`.
-    PatchFixEnvelopeWithoutReason,
-    /// #138: the kit counts a case's declared coverage as reached.
-    CountsDeclaredAsReached,
-    /// #138: the kit passes a snapshot case without comparing its pixels.
-    SkipsSnapshotComparison,
-    /// #138: a case passes when its expected codes are among those raised.
-    ChecksExpectedCodeOnly,
-    /// #138: a decision is taken from an agent as from you.
-    AcceptsAgentDecisions,
-    /// #138: the golden store reads every recorded digest as positive.
-    EveryDigestPositive,
-    /// #138: `compare_images` checks only the share of pixels off.
-    ChecksShareOnly,
-    /// #383: on a `view` document a scroll pans in time instead of zooming.
-    LineScrollPans,
-    /// #383: a drag commits on every move.
-    CommitEveryMove,
-    /// #383: a drag hit-tests on every move.
-    PickMidGesture,
-    /// #383: a drag's moves reach the presented frames only when it ends.
-    DragShowsOnRelease,
-    /// #383: a revision current at a latch is first drawn a frame after the vsync that latch begins.
-    PatchShowsAFrameLate,
-    /// #383: only `scene`, `world` and `figure` canvases get a full-screen button.
-    FullScreenOnly3d,
-    /// #383: Esc leaves full screen and goes back to the top at once.
-    EscToRoot,
-    /// #371: show-time admission refuses a revision for any error it has, carried or not.
-    CountsEveryIssue,
-    /// #371: an issue counts as carried when the last good revision had one with its code.
-    MatchesCarriedByCode,
-    /// #371: the check returns its issues without `actual`.
-    IssuesWithoutActual,
-    /// #371: a kind with `deprecated_since` loads with no `deprecated` notice.
-    LoadsDeprecatedSilently,
-    /// #376: the accessibility tree announces every readout on every frame, changed or not.
-    AnnouncesEveryFrame,
-    /// #384: the ask box puts the quote into your words.
-    BoxFoldsQuote,
-    /// #384: the ask box sends no `t`.
-    BoxDropsT,
-    /// #384: the ask box sends no `doc_rev`.
-    BoxDropsDocRev,
-    /// #384: the ask box sends `precision: id` for every reference.
-    BoxSendsEveryId,
-    /// #384: the resolver answers a gone item's handle with `ref_unresolved` alone.
-    ResolverOnlyRefUnresolved,
-    /// #384: the resolver closes the ask-task of a message whose item is gone.
-    ResolverClosesTask,
-    /// #1401: a probe's hits placed where its ray reaches the depth target's view depth.
-    ProbeFromDepth,
-    /// #1401: a probe that meets nothing answers the item drawn nearest its pixel.
-    ProbeNearestItem,
-    /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
-    RenderBack2dOnly,
-    KeepsFirstSizeProgram,
-    RenderBackDrawsUnplayed,
-    /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
-    SkipsMissingMeshAsset,
-    /// #403: a verdict's key names each deliverable by doc ID alone, with no revision.
-    VerdictKeyedByDoc,
-    /// #403: checks in a claim skip an `unknown_kind` item and judge the rest.
-    ChecksSkipUnknownKind,
-    /// #403: a check kind no module in the build registers is INCONCLUSIVE.
-    MissingKindInconclusive,
-    /// #408: film.layout takes its texts by the kinds text@1, vector@1, mark.text and counter,
-    /// not from the core's glyph-box array.
-    LayoutTextByKind,
-    /// #407: a verdict that counts only the issues the patch brought, never those its last good
-    /// revision had too.
-    VerdictCountsNewIssues,
-    /// #407: the flicker check counts each single change of a region as a flash.
-    FlickerCountsSingleChanges,
-    /// #407: the flicker check reads one region, the whole view, by its mean luminance.
-    FlickerWholeViewMean,
-    /// #1399: the flicker check analyzes each rendition's first frame and serves it to every frame.
-    FlickerAnalyzesOnce,
-    /// #407: the claim check takes `cites: []` as cited.
-    CitesEmptyPasses,
-    /// #405's and #1936's: the geometry audit's wrong programs, which its own module names.
-    Audit(crate::geometry_audit::Planted),
-    /// #1921's: a world's outputs' wrong programs, which the physics host names.
-    Physics(crate::physics::Planted),
-    /// #1500's: a run carried on across a revision.
-    Join(crate::joins::Planted),
-    /// #525's live worlds' wrong programs.
-    Ahead(crate::stepped::Planted),
-    Steps(crate::steps::Planted),
-    /// #1250's planted clips.
-    Clip(crate::clip::write::Plant),
-    /// #202: a kind_rules requirement counts the working agent's own pack rule as its cover.
-    OwnRuleCountsAsCover,
-    /// #202: the kind_rules check evaluates a pack kind's recipe rules a second time.
-    RulesEvaluatedTwice,
-    KindRulesReadsAuthored,
-    /// #202: the kind kit tests each kind at its defaults only.
-    KitDefaultsOnly,
-    /// #202: the expander walks an instance's inputs in a hash map's order.
-    ExpandsInHashOrder,
-    /// #458: a recipe's expansion drops one derived item's stroke.
-    ExpansionDropsStroke,
-    /// #1956: the pack check of a kind's migration stops at its first fault.
-    MigrationFirstFault,
-    /// #1959: the loader takes one saved major for the whole document.
-    MigrationOneMajor,
-    /// #1959: the migrator at load reads a param set to 0 as left out.
-    MigrationZeroAsLeftOut,
-    /// #1960: the migrator at load renames params only, and carries no path that names one.
-    MigrationRenamesParamsOnly,
-    /// #1960: the migrator at load carries channel targets, and no other path that names a param.
-    MigrationRewritesChannelTargetsOnly,
-    /// #1960: a writer's patch stores its items' migrated params under the major they were saved at.
-    StoreMigratedParamsUnderSavedMajor,
-    /// #1962: the load drops every instance of a kind its pack's version moved.
-    LoaderDropsMovedInstances,
-    /// #1962: the load's move rewrites the kind and runs the target's steps, and carries no path.
-    MoveRewritesKindOnly,
-    /// #306: a derived item's seed comes from a counter over expansion order.
-    SeedsByExpansionOrder,
-    /// #2015: a repeat over elements seeds each derived item with the part's element count too.
-    EachSeedsByElementCount,
-    /// #2015: a repeat over faces walks the part's triangles, not its polygon view's faces.
-    EachFacePerTriangle,
-    /// #306: a change of inputs re-expands the broken-out item too, over the writer's own.
-    ReexpansionOverwritesBrokenOut,
-    /// #1961: a load under a version that no longer derives a broken-out ID drops the item.
-    OrphanLoadDropsBrokenOut,
-    /// #1961: that load hands the broken-out ID to the new version's expansion.
-    OrphanLoadHandsIdToExpansion,
-    /// #1961: expansions are cached by kind and inputs, without the recipe's version.
-    ExpansionCacheWithoutRecipeVersion,
-    /// #306: the pack check never reads `requires.modules`.
-    PackCheckSkipsRequiresModules,
-    /// #306: the store and a document's `packs` are keyed by the name half alone.
-    PacksKeyedByName,
-    /// #1958: the store's sweep after `uninstall_pack` deletes a retired version, named or not.
-    StoreSweepDeletesNamed,
-    /// #1958: a version the store lacks resolves through the installed one of the same pack.
-    LoaderDrawsMissingWithInstalled,
-    /// #488: a seek restores the checkpoint nearest to t by distance, not the last at or before.
-    CheckpointNearestInDistance,
-    /// #857: results of nodes run on several threads merge in the order they finished.
-    MergesInFinishOrder,
-    /// #854: a session's frame runs every node of its frame phases, changed or not.
-    RunsEveryNode,
-    /// #854: deep_query answers a paged read with every row, unpaged.
-    Unpaged,
-    /// #896: the session takes each patch's revision by loading the whole document.
-    ReloadsRevision,
-    /// #896: `marks2d.frame` rebuilds the whole draw list on every frame.
-    RebuildsDrawList,
-    /// #896: the bench view uploads every mark on every frame.
-    RepaintsEveryMark,
-    ResolvesInPassEncoder,
-    /// #857: the background jobs' threads run at the live view's priority.
-    BackgroundAtLivePriority,
-    /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
-    AcceptsEverySampleRate8To192k,
-    /// #411: `items/<id>/modifiers/<k>#out` reads the stack's final result for every k.
-    PrefixReadsFinal,
-    /// #1162 AC3's wrong program: deep_query evaluates each `at.place` relation against its
-    /// target's box as the previous evaluation in this call left it (at time 0 before any).
-    RelationFromPreviousBox,
-    /// #411: a why names its canvas module and operator and no document field or default.
-    WhyNamesOperatorOnly,
-    /// #411: a why lists only the first write to its value.
-    WhyNamesKeyOnly,
-    /// #411: deep_query's cut keeps the first rows by ID, parents or not.
-    CutsByRowOrder,
-    /// #488: `rate`'s index forms t × p in i64.
-    FrameIndexI64Product,
-    /// #488: `rate`'s index divides truncating toward 0.
-    FrameIndexTruncatingDivision,
-    /// #401: the panel host lets a script's fetch reach the network and its program run.
-    PanelPolicyOpen,
-    /// #401: plug-in toasts keep showing while the question card does.
-    ToastsIgnoreCard,
-    /// #401: a script's focus, pop-out and clipboard write go through with no serial.
-    ScriptOpsNeedNoSerial,
-    /// #401: a placement verb or a suggestion moves any piece, yours too.
-    PlacementMovesYours,
-    /// #401: after a failed call the source serves its cached answer with the call's time as its as-of.
-    RefreshRestampsCached,
-    /// #401: a panel's words reach the session with no serial.
-    SendsWithoutSerial,
-    /// #401: a fresh serial lets every send through until it expires.
-    SerialCarriesManySends,
-    /// #401: a frame shows the readings of the latch a frame before its own.
-    BoundValueAFrameLate,
-    /// #629: a run's assertion value is read from the agent's summary of the run.
-    ResolverReadsSummary,
-    /// #629: an assertion value that doesn't parse as a number reads 0.
-    UnparsableReadsZero,
-    /// #401: install takes any keymap as it is.
-    KeymapUnchecked,
-    /// #401: two bindings of one chord in one context install with no conflict reported.
-    ConflictsUnreported,
-    /// #401: every key, the escape chord too, goes to the focused panel alone.
-    FocusedPanelTakesEscape,
-    /// #402: the terminal applies at most 30 updates a second, merging the rest.
-    Terminal30PerSecond,
-    /// #402: the cell grid draws each patch a frame after the frame it should.
-    CellsAFrameLate,
-    CellsOneCellWide,
-    CellsDrawsMidUpdate,
-    /// #402: a video stream shows the frames a pause queued when its panel resumes.
-    VideoShowsLate,
-    /// #402: a video stream drops frames and its counter stays 0.
-    VideoDropsUncounted,
-    /// #402: the terminal tab draws the terminal's text as text items, outside the cell grid.
-    TabDrawsText,
-    /// #402: the terminal tab redraws at most 30 times a second.
-    TabRedrawsAt30hz,
-    /// #402: a terminal tab for a terminal the hub doesn't host draws its captured screen.
-    TabDrawsCapture,
-    /// #105: the capture gate takes any press of the chord, synthetic ones too, as the hold.
-    RecordsWithoutHold,
-    /// #105: the recorder ignores `max` and keeps frames for as long as the chord is held.
-    RecordsPastMax,
-    /// #105: a saved bug capture is attached to its ask with no check drafted.
-    DraftsNoCheck,
-    /// #105: each frame, as it arrives, is appended to the record holding its bytes in base64.
-    FramesToRecord,
-    /// #105: the frames so far are stored as an asset by hash each time a frame arrives.
-    KeepsAssetAfterCrash,
-    /// #105: the saved capture is labelled redaction `complete`.
-    LabelsRedactionComplete,
-    /// #105: a send delivers its files at once, unasked.
-    SendsWithoutApproval,
-    /// #498: the camera and microphone sessions stay open after a release, so the next request's
-    /// capture keeps what they delivered since.
-    KeepsSessionOpen,
-    /// #498: an agent's tool call is taken as a panel's capture request.
-    RecordsForAgent,
-    /// #498: a device request is armed whatever the OS's permission.
-    RecordsWithoutPermission,
-    /// #498: the decode worker checks no cap.
-    SkipsCaps,
-    /// #498: the decode worker opens what a file points at before answering.
-    FollowsUrls,
-    /// #498: probes and decodes run in this process, not the decode worker.
-    DecodesInApp,
-    /// #498: edit lists are ignored; frames are presented at their stored times.
-    IgnoresEditLists,
-    /// #498: the AAC encoder's priming samples are kept.
-    KeepsPriming,
-    /// #498: an export's encode runs in the decode worker.
-    EncodesInDecodeWorker,
-    /// #498: the probe rounds each presentation time to the nearest flick.
-    ProbeRoundsToFlicks,
-    WebmTimesFromFrameRate,
-    PlatformLacksVp9,
-    /// #397: the table probe keeps each text cell NFC instead of its raw bytes.
-    ProbeStoresNormalized,
-    /// #498: untagged streams are assumed BT.601 at every height.
-    AssumesBt601,
-    /// #499: a video frame looked up by ⌊source time × the nominal frame rate⌋.
-    LookupFloorsFrameRate,
-    /// #501: the video writer starts the timecode track at frame 0 whatever the start.
-    TimecodeTrackZero,
-    /// #501: the png writer stores premultiplied color under `alpha: straight`.
-    PngPremultipliesStraight,
-    Export(crate::export::Guard), // #157: the export guards' wrong programs.
-    /// #1163: the video writer leaves frame 300 out, frame 299 held over its place.
-    VideoDropsFrame300,
-    /// #1163: a range export starts, and ends, one frame late.
-    RangeStartsOneFrameLate,
-    /// #501: each frame's sample count rounded on its own, each span starting where the last ended.
-    SpanRoundsEachFrame,
-    /// #501: a frame's first sample rounded to the nearest instead of floored.
-    SpanRoundsStart,
-    /// #501: the GPU BLAKE3 joins each parent's two children in the wrong order.
-    ChunkTreeWrongOrder,
-    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words, blind to its place.
-    HashXorsWithoutPosition,
-    /// #501: a range's timecode starts at the job's start label, not at its first frame's.
-    RangeRestartsTimecode,
-    /// #501: the export skips its readiness gate, starts and stops at the missing asset's first
-    /// frame, leaving its partial file.
-    ExportStartsThenStops,
-    /// #501: the png target's writer exports only the session's selected items.
-    TargetExportsSelection,
-    /// #501: the png target's writer writes a baked channel back into the document.
-    TargetWritesBakedChannel,
-    /// #501: media fills export.target@1's `png` with a reader that is its own writer.
-    TargetReaderIsWriter,
-    /// #2085: effects sealed with an operator check that trusts a compute write's index.
-    TrustsWriteIndex,
-    /// #501: the mixer's Linux build adds one 16-bit step to every sample.
-    MixerLinuxOneStep,
-    /// #501: the drop-frame labeller drops frame numbers in the tenth minutes too.
-    DropFrameEveryTenthMinute,
-    /// #499: a canonical seek decodes its frame from the asset's short-GOP proxy.
-    SeekReadsProxy,
-    ChecksMatrixAndRangeOnly,
-    Reads16BitPlanesAs8Bit,
-    /// #210: a port sends the steps a seek plays again.
-    PortSendsOnSeek,
-    /// #210: a mute silences the plug-in's output and leaves a sound port's out side sending.
-    MuteLeavesPortSending,
-    /// #210: the gate trusts the document's sound flag over the plug-in's port.
-    GateTrustsDocumentSound,
-    /// #210: the web export writes a port into its bundle.
-    WebExportKeepsPort,
-    /// #211: the web export compares only an init asset's size with `web_max`, never `written_max`.
-    WebExportChecksInitOnly,
-    /// #498: the gate trusts a shipped panel: its own request to play sounds.
-    ShippedPanelsUngated,
-    /// #498: the reserved-sound comparer refuses only an asset whose hash is a reserved sound's.
-    ComparerMatchesHash,
-    /// #498: opening another document leaves the previous one's voices playing.
-    KeepsVoicesOnSwitch,
-    /// #498: closing a panel fades its voices over 5 ms, longer than a block.
-    FadesOnClose,
-    /// #499: a reverb restores its checkpoint without its tail.
-    ReverbRestoresWithoutTail,
-    /// #499: a checkpoint ring past its budget drops its oldest checkpoint.
-    RingDropsOldest,
-    /// #499: the live transport's mixer holds each strip's gain for a block.
-    MixerHoldsGainPerBlock,
-    /// #499: every emitter uses the inverse distance model.
-    EmitterAlwaysInverse,
-    /// #499: the cone's angle is taken against source minus listener.
-    ConeSignReversed,
-    /// #499: while audio plays, the transport keeps the display clock.
-    ClockFollowsDisplay,
-    /// #499: the audio output stays bound to a device after it is removed.
-    BackendKeepsRemovedDevice,
-    /// #499: after a device change the clock counts t from the new stream's sample 0.
-    ClockRestartsFromSample0,
-    /// #525: a golden is compared under another runtime digest; an export's receipt leaves it out.
-    GoldenComparesAcrossDigests,
-    ReceiptOmitsRuntimeDigest,
-    /// #421: a view keeps an item only when its bounds' centre is inside.
-    CullByCenter,
-    /// #421: a node's hierarchy bounds union only its direct children's own bounds.
-    BoundsChildrenOnly,
-    /// #427: a mode's render-back draws on the live view's surface, asking its clock for a frame.
-    ModeDrawsLiveSurface,
-    /// #427: a mode's visible table is kept per document until its item count changes.
-    ModeIdsByCount,
-    /// #427: bounds reads each item's authored position, not its evaluated one at t.
-    BoundsAuthoredPosition,
-    /// #427: lights and cameras reads a light's local position, ignoring its parent.
-    LightsLocalPosition,
-    /// #427: the UV checker fits 8 × 8 cells to each surface's uv0 extent.
-    CheckerFitsSurface,
-    /// #427: deviation measures only from the reference to the item's surface.
-    DeviationOneWay,
-    NormalsFromFaces,
-    SkeletonDrawsBindPose,
-    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
-    ShadedCountSkipsDepthTest,
-    RenderBackKeepsFirstRanks,
-    /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
-    ArmsEachVsync,
-    /// #1551: the window's display link keeps running while it is still.
-    LinkNeverStops,
-    /// #1551: the link stops when idle, but `schedule_frame` doesn't start it again.
-    WakerIgnoresScheduleFrame,
-    /// #1551: a restarted link sits out a full refresh before its first callback.
-    LinkRestartsARefreshLate,
-    LadderPinnedTop,
-    /// #1901: the fingerprint kept output is keyed by leaves out the source digest.
-    FingerprintWithoutSources,
-    /// #1901: `padded_key` keys the fixture by its memory, padding and all.
-    KeyHashesRawBytes,
-    SharedEvaluationMarksEveryItem,
-    /// #504: every evaluated frame of a document with controls runs a program through the
-    /// sandbox module, as a per-frame plug-in callback would.
-    BoardRunsProgramPerFrame,
-    /// #504: a verdict judges, beside a claim's deliverables, the documents its agent showed on it.
-    FigureFeedsVerdict,
-    /// #504: a whole revision presented again rebuilds every part, changed or not.
-    ReloadRebuildsEveryPart,
-    FramesReportNodesInUiMs,
-    /// #504: a control sweep steps the control but poses every assembly at its rest value.
-    SweepPosesAssembliesAtRest,
-    /// #504: a pick on a target also selects the item and opens its panel.
-    PickSelectsItem,
-    /// #504: a view-class pick applies the option's patch as a revision of the document.
-    VariantPickWritesRevision,
-    /// #504: an export applies only the last entry's option, over its whole span.
-    VariantExportFinalChoice,
-    /// #504: a template slot shows the value the document holds as written, never at t.
-    ReadoutReadsDefaults,
-    /// #504: each frame runs a plug-in's code the seal doesn't hold, listed among its nodes.
-    PluginCodePerFrame,
-    TwoCallsOnOneDocument,
-    CheckBesidePatch,
-    BesidePanics,
-    StatusColorsInDark,
+deep_gpu::named! {
+    /// The criteria's wrong programs, each reachable only through the scenario's `planted`.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        /// #1415: a patch whose ops change nothing is committed as a new revision.
+        NoOpCommits = "no_op_commits",
+        /// #1415: a create of an ID the document holds replaces the item that holds it.
+        CreateOverwrites = "create_overwrites",
+        /// #1801: a refusal of a removal lists only the first row that names the removed item.
+        RefusalNamesFirstRef = "refusal_names_first_ref",
+        /// #1801: `refs_to` walks only items' parents.
+        RefsParentsOnly = "refs_parents_only",
+        /// #1801: `refs_to` reads the caller's layer alone and answers as if it read the document.
+        RefsReadOneLayer = "refs_read_one_layer",
+        /// #1801: `cost` leaves out the assets, which items share by their hash.
+        CostWithoutSharedAssets = "cost_without_shared_assets",
+        PricesPixelsAlone = "prices_pixels_alone",
+        ChargesEveryPass = "charges_every_pass",
+        /// #544: a start_on run starts at its session's first frame at or after the occurrence.
+        StartOnAtFirstFrame = "start_on_at_first_frame",
+        ProveReadsCurrentChoice = "prove_reads_current_choice",
+        HatchSeedFollowsPlayback = "hatch_seed_follows_playback",
+        PresentsUnnamedRemoval = "presents_unnamed_removal",
+        DiffsItemsOnly = "diffs_items_only",
+        InlinesEveryIssue = "inlines_every_issue",
+        CutsWithoutTruncated = "cuts_without_truncated",
+        SortsByOrderKeyAlone = "sorts_by_order_key_alone",
+        /// #96: a stale base rebases when no ID its ops target changed, parents and neighbors aside.
+        RebaseCountsOpTargetsOnly = "rebase_counts_op_targets_only",
+        /// #96: a whole revision is diffed against every ID in the document.
+        DiffsWholeDocument = "diffs_whole_document",
+        /// #96: one check queue for every writer, in arrival order.
+        OneFifoCheckQueue = "one_fifo_check_queue",
+        /// #96: on restart, each layer is the newest layer file written for it.
+        NewestLayerFileCurrent = "newest_layer_file_current",
+        /// #305: replies leave the module-set digest out.
+        ReplyWithoutDigest = "reply_without_digest",
+        /// #305: the check reads a logic program's bytes before refusing the document.
+        ReadsWasmBytes = "reads_wasm_bytes",
+        /// #670: render-back adds noise to each snapshot, seeded from the clock.
+        SeedsNoiseFromClock = "seeds_noise_from_clock",
+        /// #1938: the loop's pixel checks hold on any machine: a verdict read against another
+        /// machine's keeps their PASS or FAIL.
+        PixelChecksHoldAnywhere = "pixel_checks_hold_anywhere",
+        /// #1939: a snapshot's light readings measure the whole frame, not the kept subject.
+        LightFromWholeFrame = "light_from_whole_frame",
+        /// #2513: render.exposure's reduction leaves out the frame's last rows, as a dispatch that
+        /// rounds them down to whole 32-row groups would.
+        ReductionLeavesOutLastRows = "reduction_leaves_out_last_rows",
+        /// #1941: the ask for an issue the loop already fixed is raised again, as a new ask, by
+        /// every verdict that finds it back.
+        RegressionAsksEveryVerdict = "regression_asks_every_verdict",
+        /// #1941: a requirement's first row on a claim is given again for any later revision.
+        LoopChecksCachedByDoc = "loop_checks_cached_by_doc",
+        /// #1941: a stale patch is a conflict even when no ID it touches changed since its base.
+        StaleFixNeverRebases = "stale_fix_never_rebases",
+        /// #456: a render.review requirement passes when its model agrees and finds nothing.
+        ReviewPassesOnYes = "review_passes_on_yes",
+        /// #456: the review's context also holds its session's name, messages and patch reasons.
+        ReviewSeesSession = "review_sees_session",
+        /// #456: an observation with no number, or one the ID view doesn't list, is kept.
+        KeepsBadObservation = "keeps_bad_observation",
+        /// #456: the ID view's colors are salted by a value each process draws afresh.
+        IdViewVariesByRun = "id_view_varies_by_run",
+        /// #456: the taste ask is keyed by the reading's words, not the revision's hash.
+        AskKeyedByWords = "ask_keyed_by_words",
+        /// #456: a revision whose taste ask you answered is asked again.
+        AsksAgainAfterAnswer = "asks_again_after_answer",
+        /// #456: the reading keeps every finding the model returns.
+        KeepsAllFindings = "keeps_all_findings",
+        /// #387: content keys leave out the view's locale.
+        KeyWithoutLocale = "key_without_locale",
+        /// #387: content keys leave out the view's reduced motion.
+        KeyWithoutReducedMotion = "key_without_reduced_motion",
+        /// #387: `test.scatter.draw`'s key hashes the values of `test.scatter.positions`.
+        KeyHashesPositions = "key_hashes_positions",
+        /// #138: content keys leave out an item's canonical params.
+        KeyWithoutParams = "key_without_params",
+        /// #138: the core refuses some invalid patches with no code.
+        RefusalWithoutCode = "refusal_without_code",
+        /// #138: a refused patch still changes the canonical bytes.
+        RefusedPatchWrites = "refused_patch_writes",
+        /// #138: a dry run returns before the incremental re-check.
+        DryRunSkipsRecheck = "dry_run_skips_recheck",
+        /// #138: the undo of a reorder mints a new order key.
+        UndoReorderMintsKey = "undo_reorder_mints_key",
+        /// #138: order keys are drawn when a patch applies, not from its base.
+        ApplyTimeOrderKeys = "apply_time_order_keys",
+        /// #379: the check estimates with coefficients for the machine it runs on, not the reference Mac's.
+        EstimatesOnThisMachine = "estimates_on_this_machine",
+        FrameCost(crate::frame_cost::Twin),
+        /// #138: the incremental check after a patch skips the items that refer to what it touched.
+        IncrementalCheckSkipsReferrers = "incremental_check_skips_referrers",
+        /// #138: a stale patch rebases when no path it writes changed since its base.
+        RebaseByPath = "rebase_by_path",
+        /// #138: `patch_fuzz` runs no sequence and exits 0.
+        FuzzerRunsNone = "fuzzer_runs_none",
+        /// #138: `clean_rebuild` runs half its declared sequences and exits 0.
+        PartRunsHalf = "part_runs_half",
+        /// #138: `schedule` exits 0 with a failed case in its results.
+        ExitZeroWithFailedCase = "exit_zero_with_failed_case",
+        /// #1972: a path such as `at/pos` is refused with a fix naming `items/at/pos`, without the ID.
+        PatchFixPathWithoutId,
+        /// #1972: a bare op list is refused with a fix naming the envelope without `reason`.
+        PatchFixEnvelopeWithoutReason,
+        /// #138: the kit counts a case's declared coverage as reached.
+        CountsDeclaredAsReached = "counts_declared_as_reached",
+        /// #138: the kit passes a snapshot case without comparing its pixels.
+        SkipsSnapshotComparison = "skips_snapshot_comparison",
+        /// #138: a case passes when its expected codes are among those raised.
+        ChecksExpectedCodeOnly = "checks_expected_code_only",
+        /// #138: a decision is taken from an agent as from you.
+        AcceptsAgentDecisions = "accepts_agent_decisions",
+        /// #138: the golden store reads every recorded digest as positive.
+        EveryDigestPositive = "every_digest_positive",
+        /// #138: `compare_images` checks only the share of pixels off.
+        ChecksShareOnly = "checks_share_only",
+        /// #383: on a `view` document a scroll pans in time instead of zooming.
+        LineScrollPans = "line_scroll_pans",
+        /// #383: a drag commits on every move.
+        CommitEveryMove = "commit_every_move",
+        /// #383: a drag hit-tests on every move.
+        PickMidGesture = "pick_mid_gesture",
+        /// #383: a drag's moves reach the presented frames only when it ends.
+        DragShowsOnRelease = "drag_shows_on_release",
+        /// #383: a revision current at a latch is first drawn a frame after the vsync that latch begins.
+        PatchShowsAFrameLate = "patch_shows_a_frame_late",
+        /// #383: only `scene`, `world` and `figure` canvases get a full-screen button.
+        FullScreenOnly3d = "full_screen_only_3d",
+        /// #383: Esc leaves full screen and goes back to the top at once.
+        EscToRoot = "esc_to_root",
+        /// #371: show-time admission refuses a revision for any error it has, carried or not.
+        CountsEveryIssue = "counts_every_issue",
+        /// #371: an issue counts as carried when the last good revision had one with its code.
+        MatchesCarriedByCode = "matches_carried_by_code",
+        /// #371: the check returns its issues without `actual`.
+        IssuesWithoutActual = "issues_without_actual",
+        /// #371: a kind with `deprecated_since` loads with no `deprecated` notice.
+        LoadsDeprecatedSilently = "loads_deprecated_silently",
+        /// #376: the accessibility tree announces every readout on every frame, changed or not.
+        AnnouncesEveryFrame = "announces_every_frame",
+        /// #384: the ask box puts the quote into your words.
+        BoxFoldsQuote = "box_folds_quote",
+        /// #384: the ask box sends no `t`.
+        BoxDropsT = "box_drops_t",
+        /// #384: the ask box sends no `doc_rev`.
+        BoxDropsDocRev = "box_drops_doc_rev",
+        /// #384: the ask box sends `precision: id` for every reference.
+        BoxSendsEveryId = "box_sends_every_id",
+        /// #384: the resolver answers a gone item's handle with `ref_unresolved` alone.
+        ResolverOnlyRefUnresolved = "resolver_only_ref_unresolved",
+        /// #384: the resolver closes the ask-task of a message whose item is gone.
+        ResolverClosesTask = "resolver_closes_task",
+        /// #1401: a probe's hits placed where its ray reaches the depth target's view depth.
+        ProbeFromDepth = "probe_from_depth",
+        /// #1401: a probe that meets nothing answers the item drawn nearest its pixel.
+        ProbeNearestItem = "probe_nearest_item",
+        /// #1722: a render-back of a 3D revision drops its 3D writer layers and draws its 2D marks.
+        RenderBack2dOnly = "render_back_2d_only",
+        KeepsFirstSizeProgram = "keeps_first_size_program",
+        RenderBackDrawsUnplayed = "render_back_draws_unplayed",
+        /// #1729: a 3D frame skips a `mesh.asset@1` whose file isn't in the store, with no issue.
+        SkipsMissingMeshAsset = "skips_missing_mesh_asset",
+        /// #403: a verdict's key names each deliverable by doc ID alone, with no revision.
+        VerdictKeyedByDoc = "verdict_keyed_by_doc",
+        /// #403: checks in a claim skip an `unknown_kind` item and judge the rest.
+        ChecksSkipUnknownKind = "checks_skip_unknown_kind",
+        /// #403: a check kind no module in the build registers is INCONCLUSIVE.
+        MissingKindInconclusive = "missing_kind_inconclusive",
+        /// #408: film.layout takes its texts by the kinds text@1, vector@1, mark.text and counter,
+        /// not from the core's glyph-box array.
+        LayoutTextByKind = "layout_text_by_kind",
+        /// #407: a verdict that counts only the issues the patch brought, never those its last good
+        /// revision had too.
+        VerdictCountsNewIssues = "verdict_counts_new_issues",
+        /// #407: the flicker check counts each single change of a region as a flash.
+        FlickerCountsSingleChanges = "flicker_counts_single_changes",
+        /// #407: the flicker check reads one region, the whole view, by its mean luminance.
+        FlickerWholeViewMean = "flicker_whole_view_mean",
+        /// #1399: the flicker check analyzes each rendition's first frame and serves it to every frame.
+        FlickerAnalyzesOnce = "flicker_analyzes_once",
+        /// #407: the claim check takes `cites: []` as cited.
+        CitesEmptyPasses = "cites_empty_passes",
+        /// #405's and #1936's: the geometry audit's wrong programs, which its own module names.
+        Audit(crate::geometry_audit::Planted),
+        /// #1921's: a world's outputs' wrong programs, which the physics host names.
+        Physics(crate::physics::Planted),
+        /// #1500's: a run carried on across a revision.
+        Join(crate::joins::Planted),
+        /// #525's live worlds' wrong programs.
+        Ahead(crate::stepped::Planted),
+        Steps(crate::steps::Planted),
+        /// #1250's planted clips.
+        Clip(crate::clip::write::Plant),
+        /// #202: a kind_rules requirement counts the working agent's own pack rule as its cover.
+        OwnRuleCountsAsCover = "counts_agent_rule_as_cover",
+        /// #202: the kind_rules check evaluates a pack kind's recipe rules a second time.
+        RulesEvaluatedTwice = "recipe_rules_twice",
+        KindRulesReadsAuthored = "kind_rules_reads_authored",
+        /// #202: the kind kit tests each kind at its defaults only.
+        KitDefaultsOnly = "kit_tests_defaults_only",
+        /// #202: the expander walks an instance's inputs in a hash map's order.
+        ExpandsInHashOrder = "expander_hash_map_order",
+        /// #458: a recipe's expansion drops one derived item's stroke.
+        ExpansionDropsStroke = "expansion_drops_stroke",
+        /// #1956: the pack check of a kind's migration stops at its first fault.
+        MigrationFirstFault = "migration_stops_at_first_fault",
+        /// #1959: the loader takes one saved major for the whole document.
+        MigrationOneMajor = "migration_one_major_per_document",
+        /// #1959: the migrator at load reads a param set to 0 as left out.
+        MigrationZeroAsLeftOut = "migration_zero_as_left_out",
+        /// #1960: the migrator at load renames params only, and carries no path that names one.
+        MigrationRenamesParamsOnly = "migration_renames_params_only",
+        /// #1960: the migrator at load carries channel targets, and no other path that names a param.
+        MigrationRewritesChannelTargetsOnly = "migration_rewrites_channel_targets_only",
+        /// #1960: a writer's patch stores its items' migrated params under the major they were saved at.
+        StoreMigratedParamsUnderSavedMajor = "store_migrated_params_under_saved_major",
+        /// #1962: the load drops every instance of a kind its pack's version moved.
+        LoaderDropsMovedInstances = "loader_drops_moved_instances",
+        /// #1962: the load's move rewrites the kind and runs the target's steps, and carries no path.
+        MoveRewritesKindOnly = "move_rewrites_kind_only",
+        /// #306: a derived item's seed comes from a counter over expansion order.
+        SeedsByExpansionOrder = "seeds_by_expansion_order",
+        /// #2015: a repeat over elements seeds each derived item with the part's element count too.
+        EachSeedsByElementCount = "each_seeds_by_element_count",
+        /// #2015: a repeat over faces walks the part's triangles, not its polygon view's faces.
+        EachFacePerTriangle = "each_face_per_triangle",
+        /// #306: a change of inputs re-expands the broken-out item too, over the writer's own.
+        ReexpansionOverwritesBrokenOut = "reexpansion_overwrites_broken_out",
+        /// #1961: a load under a version that no longer derives a broken-out ID drops the item.
+        OrphanLoadDropsBrokenOut = "orphan_load_drops_broken_out",
+        /// #1961: that load hands the broken-out ID to the new version's expansion.
+        OrphanLoadHandsIdToExpansion = "orphan_load_hands_id_to_expansion",
+        /// #1961: expansions are cached by kind and inputs, without the recipe's version.
+        ExpansionCacheWithoutRecipeVersion = "expansion_cache_without_recipe_version",
+        /// #306: the pack check never reads `requires.modules`.
+        PackCheckSkipsRequiresModules = "pack_check_skips_requires_modules",
+        /// #306: the store and a document's `packs` are keyed by the name half alone.
+        PacksKeyedByName = "packs_keyed_by_name",
+        /// #1958: the store's sweep after `uninstall_pack` deletes a retired version, named or not.
+        StoreSweepDeletesNamed = "store_sweep_deletes_named",
+        /// #1958: a version the store lacks resolves through the installed one of the same pack.
+        LoaderDrawsMissingWithInstalled = "loader_draws_missing_with_installed",
+        /// #488: a seek restores the checkpoint nearest to t by distance, not the last at or before.
+        CheckpointNearestInDistance = "checkpoint_nearest_in_distance",
+        /// #857: results of nodes run on several threads merge in the order they finished.
+        MergesInFinishOrder = "merges_in_finish_order",
+        /// #854: a session's frame runs every node of its frame phases, changed or not.
+        RunsEveryNode = "runs_every_node",
+        /// #854: deep_query answers a paged read with every row, unpaged.
+        Unpaged = "unpaged",
+        /// #896: the session takes each patch's revision by loading the whole document.
+        ReloadsRevision = "reloads_revision",
+        /// #896: `marks2d.frame` rebuilds the whole draw list on every frame.
+        RebuildsDrawList = "rebuilds_draw_list",
+        /// #896: the bench view uploads every mark on every frame.
+        RepaintsEveryMark = "repaints_every_mark",
+        ResolvesInPassEncoder = "resolves_in_pass_encoder",
+        /// #857: the background jobs' threads run at the live view's priority.
+        BackgroundAtLivePriority = "background_at_live_priority",
+        /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
+        AcceptsEverySampleRate8To192k = "accepts_every_sample_rate_8_to_192k",
+        /// #411: `items/<id>/modifiers/<k>#out` reads the stack's final result for every k.
+        PrefixReadsFinal = "prefix_reads_final",
+        /// #1162 AC3's wrong program: deep_query evaluates each `at.place` relation against its
+        /// target's box as the previous evaluation in this call left it (at time 0 before any).
+        RelationFromPreviousBox = "relation_from_previous_box",
+        /// #411: a why names its canvas module and operator and no document field or default.
+        WhyNamesOperatorOnly = "why_names_operator_only",
+        /// #411: a why lists only the first write to its value.
+        WhyNamesKeyOnly = "why_names_key_only",
+        /// #411: deep_query's cut keeps the first rows by ID, parents or not.
+        CutsByRowOrder = "cuts_by_row_order",
+        /// #488: `rate`'s index forms t × p in i64.
+        FrameIndexI64Product = "frame_index_i64_product",
+        /// #488: `rate`'s index divides truncating toward 0.
+        FrameIndexTruncatingDivision = "frame_index_truncating_division",
+        /// #401: the panel host lets a script's fetch reach the network and its program run.
+        PanelPolicyOpen = "panel_policy_open",
+        /// #401: plug-in toasts keep showing while the question card does.
+        ToastsIgnoreCard = "toasts_ignore_card",
+        /// #401: a script's focus, pop-out and clipboard write go through with no serial.
+        ScriptOpsNeedNoSerial = "script_ops_need_no_serial",
+        /// #401: a placement verb or a suggestion moves any piece, yours too.
+        PlacementMovesYours = "placement_moves_yours",
+        /// #401: after a failed call the source serves its cached answer with the call's time as its as-of.
+        RefreshRestampsCached = "refresh_restamps_cached",
+        /// #401: a panel's words reach the session with no serial.
+        SendsWithoutSerial = "sends_without_serial",
+        /// #401: a fresh serial lets every send through until it expires.
+        SerialCarriesManySends = "serial_carries_many_sends",
+        /// #401: a frame shows the readings of the latch a frame before its own.
+        BoundValueAFrameLate = "bound_value_a_frame_late",
+        /// #629: a run's assertion value is read from the agent's summary of the run.
+        ResolverReadsSummary = "resolver_reads_summary",
+        /// #629: an assertion value that doesn't parse as a number reads 0.
+        UnparsableReadsZero = "unparsable_reads_zero",
+        /// #401: install takes any keymap as it is.
+        KeymapUnchecked = "keymap_unchecked",
+        /// #401: two bindings of one chord in one context install with no conflict reported.
+        ConflictsUnreported = "conflicts_unreported",
+        /// #401: every key, the escape chord too, goes to the focused panel alone.
+        FocusedPanelTakesEscape = "focused_panel_takes_escape",
+        /// #402: the terminal applies at most 30 updates a second, merging the rest.
+        Terminal30PerSecond = "terminal_30_per_second",
+        /// #402: the cell grid draws each patch a frame after the frame it should.
+        CellsAFrameLate = "cells_a_frame_late",
+        CellsOneCellWide = "cells_one_cell_wide",
+        CellsDrawsMidUpdate = "cells_draws_mid_update",
+        /// #402: a video stream shows the frames a pause queued when its panel resumes.
+        VideoShowsLate = "video_shows_late",
+        /// #402: a video stream drops frames and its counter stays 0.
+        VideoDropsUncounted = "video_drops_uncounted",
+        /// #402: the terminal tab draws the terminal's text as text items, outside the cell grid.
+        TabDrawsText = "tab_draws_text",
+        /// #402: the terminal tab redraws at most 30 times a second.
+        TabRedrawsAt30hz = "tab_redraws_at_30hz",
+        /// #402: a terminal tab for a terminal the hub doesn't host draws its captured screen.
+        TabDrawsCapture = "tab_draws_capture",
+        /// #105: the capture gate takes any press of the chord, synthetic ones too, as the hold.
+        RecordsWithoutHold = "records_without_hold",
+        /// #105: the recorder ignores `max` and keeps frames for as long as the chord is held.
+        RecordsPastMax = "records_past_max",
+        /// #105: a saved bug capture is attached to its ask with no check drafted.
+        DraftsNoCheck = "drafts_no_check",
+        /// #105: each frame, as it arrives, is appended to the record holding its bytes in base64.
+        FramesToRecord = "frames_to_record",
+        /// #105: the frames so far are stored as an asset by hash each time a frame arrives.
+        KeepsAssetAfterCrash = "keeps_asset_after_crash",
+        /// #105: the saved capture is labelled redaction `complete`.
+        LabelsRedactionComplete = "labels_redaction_complete",
+        /// #105: a send delivers its files at once, unasked.
+        SendsWithoutApproval = "sends_without_approval",
+        /// #498: the camera and microphone sessions stay open after a release, so the next request's
+        /// capture keeps what they delivered since.
+        KeepsSessionOpen = "keeps_session_open",
+        /// #498: an agent's tool call is taken as a panel's capture request.
+        RecordsForAgent = "records_for_agent",
+        /// #498: a device request is armed whatever the OS's permission.
+        RecordsWithoutPermission = "records_without_permission",
+        /// #498: the decode worker checks no cap.
+        SkipsCaps = "skips_caps",
+        /// #498: the decode worker opens what a file points at before answering.
+        FollowsUrls = "follows_urls",
+        /// #498: probes and decodes run in this process, not the decode worker.
+        DecodesInApp = "decodes_in_app",
+        /// #498: edit lists are ignored; frames are presented at their stored times.
+        IgnoresEditLists = "ignores_edit_lists",
+        /// #498: the AAC encoder's priming samples are kept.
+        KeepsPriming = "keeps_priming",
+        /// #498: an export's encode runs in the decode worker.
+        EncodesInDecodeWorker = "encodes_in_decode_worker",
+        /// #498: the probe rounds each presentation time to the nearest flick.
+        ProbeRoundsToFlicks = "probe_rounds_to_flicks",
+        WebmTimesFromFrameRate = "webm_times_from_frame_rate",
+        PlatformLacksVp9 = "platform_lacks_vp9",
+        /// #397: the table probe keeps each text cell NFC instead of its raw bytes.
+        ProbeStoresNormalized = "probe_stores_normalized",
+        /// #498: untagged streams are assumed BT.601 at every height.
+        AssumesBt601 = "assumes_bt601",
+        /// #499: a video frame looked up by ⌊source time × the nominal frame rate⌋.
+        LookupFloorsFrameRate = "lookup_floors_frame_rate",
+        /// #501: the video writer starts the timecode track at frame 0 whatever the start.
+        TimecodeTrackZero,
+        /// #501: the png writer stores premultiplied color under `alpha: straight`.
+        PngPremultipliesStraight,
+        Export(crate::export::Guard), // #157: the export guards' wrong programs.
+        /// #1163: the video writer leaves frame 300 out, frame 299 held over its place.
+        VideoDropsFrame300,
+        /// #1163: a range export starts, and ends, one frame late.
+        RangeStartsOneFrameLate,
+        /// #501: each frame's sample count rounded on its own, each span starting where the last ended.
+        SpanRoundsEachFrame,
+        /// #501: a frame's first sample rounded to the nearest instead of floored.
+        SpanRoundsStart,
+        /// #501: the GPU BLAKE3 joins each parent's two children in the wrong order.
+        ChunkTreeWrongOrder,
+        /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words, blind to its place.
+        HashXorsWithoutPosition,
+        /// #501: a range's timecode starts at the job's start label, not at its first frame's.
+        RangeRestartsTimecode,
+        /// #501: the export skips its readiness gate, starts and stops at the missing asset's first
+        /// frame, leaving its partial file.
+        ExportStartsThenStops,
+        /// #501: the png target's writer exports only the session's selected items.
+        TargetExportsSelection,
+        /// #501: the png target's writer writes a baked channel back into the document.
+        TargetWritesBakedChannel,
+        /// #501: media fills export.target@1's `png` with a reader that is its own writer.
+        TargetReaderIsWriter,
+        /// #2085: effects sealed with an operator check that trusts a compute write's index.
+        TrustsWriteIndex = "trusts_write_index",
+        /// #501: the mixer's Linux build adds one 16-bit step to every sample.
+        MixerLinuxOneStep,
+        /// #501: the drop-frame labeller drops frame numbers in the tenth minutes too.
+        DropFrameEveryTenthMinute,
+        /// #499: a canonical seek decodes its frame from the asset's short-GOP proxy.
+        SeekReadsProxy = "seek_reads_proxy",
+        ChecksMatrixAndRangeOnly = "checks_matrix_and_range_only",
+        Reads16BitPlanesAs8Bit = "reads_16bit_planes_as_8bit",
+        /// #210: a port sends the steps a seek plays again.
+        PortSendsOnSeek = "port_sends_on_seek",
+        /// #210: a mute silences the plug-in's output and leaves a sound port's out side sending.
+        MuteLeavesPortSending = "mute_leaves_port_sending",
+        /// #210: the gate trusts the document's sound flag over the plug-in's port.
+        GateTrustsDocumentSound = "gate_trusts_document_sound",
+        /// #210: the web export writes a port into its bundle.
+        WebExportKeepsPort = "web_export_keeps_port",
+        /// #211: the web export compares only an init asset's size with `web_max`, never `written_max`.
+        WebExportChecksInitOnly = "web_export_checks_init_only",
+        /// #498: the gate trusts a shipped panel: its own request to play sounds.
+        ShippedPanelsUngated = "shipped_panels_ungated",
+        /// #498: the reserved-sound comparer refuses only an asset whose hash is a reserved sound's.
+        ComparerMatchesHash = "comparer_matches_hash",
+        /// #498: opening another document leaves the previous one's voices playing.
+        KeepsVoicesOnSwitch = "keeps_voices_on_switch",
+        /// #498: closing a panel fades its voices over 5 ms, longer than a block.
+        FadesOnClose = "fades_on_close",
+        /// #499: a reverb restores its checkpoint without its tail.
+        ReverbRestoresWithoutTail = "reverb_restores_without_tail",
+        /// #499: a checkpoint ring past its budget drops its oldest checkpoint.
+        RingDropsOldest = "ring_drops_oldest",
+        /// #499: the live transport's mixer holds each strip's gain for a block.
+        MixerHoldsGainPerBlock = "mixer_holds_gain_per_block",
+        /// #499: every emitter uses the inverse distance model.
+        EmitterAlwaysInverse = "emitter_always_inverse",
+        /// #499: the cone's angle is taken against source minus listener.
+        ConeSignReversed = "cone_sign_reversed",
+        /// #499: while audio plays, the transport keeps the display clock.
+        ClockFollowsDisplay = "clock_follows_display",
+        /// #499: the audio output stays bound to a device after it is removed.
+        BackendKeepsRemovedDevice = "backend_keeps_removed_device",
+        /// #499: after a device change the clock counts t from the new stream's sample 0.
+        ClockRestartsFromSample0 = "clock_restarts_from_sample_0",
+        /// #525: a golden is compared under another runtime digest; an export's receipt leaves it out.
+        GoldenComparesAcrossDigests,
+        ReceiptOmitsRuntimeDigest,
+        /// #421: a view keeps an item only when its bounds' centre is inside.
+        CullByCenter = "cull_by_center",
+        /// #421: a node's hierarchy bounds union only its direct children's own bounds.
+        BoundsChildrenOnly = "bounds_children_only",
+        /// #427: a mode's render-back draws on the live view's surface, asking its clock for a frame.
+        ModeDrawsLiveSurface = "mode_draws_live_surface",
+        /// #427: a mode's visible table is kept per document until its item count changes.
+        ModeIdsByCount = "mode_ids_by_count",
+        /// #427: bounds reads each item's authored position, not its evaluated one at t.
+        BoundsAuthoredPosition = "bounds_authored_position",
+        /// #427: lights and cameras reads a light's local position, ignoring its parent.
+        LightsLocalPosition = "lights_local_position",
+        /// #427: the UV checker fits 8 × 8 cells to each surface's uv0 extent.
+        CheckerFitsSurface = "checker_fits_surface",
+        /// #427: deviation measures only from the reference to the item's surface.
+        DeviationOneWay = "deviation_one_way",
+        NormalsFromFaces = "normals_from_faces",
+        SkeletonDrawsBindPose = "skeleton_draws_bind_pose",
+        /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
+        ShadedCountSkipsDepthTest = "shaded_count_skips_depth_test",
+        RenderBackKeepsFirstRanks = "render_back_keeps_first_ranks",
+        /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
+        ArmsEachVsync = "arms_each_vsync",
+        /// #1551: the window's display link keeps running while it is still.
+        LinkNeverStops = "link_never_stops",
+        /// #1551: the link stops when idle, but `schedule_frame` doesn't start it again.
+        WakerIgnoresScheduleFrame = "waker_ignores_schedule_frame",
+        /// #1551: a restarted link sits out a full refresh before its first callback.
+        LinkRestartsARefreshLate = "link_restarts_a_refresh_late",
+        LadderPinnedTop = "ladder_pinned_top",
+        /// #1901: the fingerprint kept output is keyed by leaves out the source digest.
+        FingerprintWithoutSources,
+        /// #1901: `padded_key` keys the fixture by its memory, padding and all.
+        KeyHashesRawBytes,
+        SharedEvaluationMarksEveryItem,
+        /// #504: every evaluated frame of a document with controls runs a program through the
+        /// sandbox module, as a per-frame plug-in callback would.
+        BoardRunsProgramPerFrame = "board_runs_program_per_frame",
+        /// #504: a verdict judges, beside a claim's deliverables, the documents its agent showed on it.
+        FigureFeedsVerdict = "figure_feeds_verdict",
+        /// #504: a whole revision presented again rebuilds every part, changed or not.
+        ReloadRebuildsEveryPart = "reload_rebuilds_every_part",
+        FramesReportNodesInUiMs = "frames_reports_nodes_in_ui_ms",
+        /// #504: a control sweep steps the control but poses every assembly at its rest value.
+        SweepPosesAssembliesAtRest = "sweep_poses_assemblies_at_rest",
+        /// #504: a pick on a target also selects the item and opens its panel.
+        PickSelectsItem = "pick_selects_item",
+        /// #504: a view-class pick applies the option's patch as a revision of the document.
+        VariantPickWritesRevision = "variant_pick_writes_revision",
+        /// #504: an export applies only the last entry's option, over its whole span.
+        VariantExportFinalChoice = "variant_export_final_choice",
+        /// #504: a template slot shows the value the document holds as written, never at t.
+        ReadoutReadsDefaults = "readout_reads_defaults",
+        /// #504: each frame runs a plug-in's code the seal doesn't hold, listed among its nodes.
+        PluginCodePerFrame = "plugin_code_per_frame",
+        TwoCallsOnOneDocument = "two_calls_on_one_document",
+        CheckBesidePatch = "check_beside_patch",
+        BesidePanics = "beside_panics",
+        StatusColorsInDark = "status_colors_in_dark",
+    }
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -674,11 +677,11 @@ mod revise;
 mod schedule_options;
 mod session;
 mod settle;
-mod shipped_look;
 mod show_call;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
+pub use deep_canvas_marks::modules::clean as shipped_look;
 pub use flicks::flicks;
 pub use job::Job;
 use machine::planted_costs;
@@ -689,8 +692,6 @@ pub(crate) use record_object::record_objects;
 pub use record_object::RecordObject;
 pub(crate) use reply::{diff_reply, refused_reply};
 use schedule_options::schedule_options;
-pub(crate) use session::planted as session_planted;
-pub use shipped_look::shipped_look;
 pub use show_call::{Body, Include, Show};
 
 pub struct Row {
@@ -758,14 +759,13 @@ pub struct Hub<'a> {
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
     /// #1719: the looks its 3D frames draw in, kept by their hash.
     pub looks3: BTreeMap<String, crate::scene3d::look::Dressed>,
-    /// The GPU pixel hash's pipeline, built on the first canonical render it hashes (#405).
-    pub hash_pass: Option<deep_gpu::pixel_hash::PixelHash>,
+    pub(crate) reduced_motion: bool,
     /// A 3D revision's snapshot drawn for the call being presented, with its size.
     pub pending3d: Option<Result<Raster, Unfit>>,
     /// #1939: that snapshot's light readings, for the document's kept subject.
     pub pending_light: Option<Value>,
     /// Each panel's interaction scope (#383).
-    pub scopes: BTreeMap<String, crate::input::PanelScope>,
+    pub scopes: crate::input::front::Scopes,
     pub serial: u64,
     /// The plug-ins' panels in the trusted ring (#401).
     pub ring: crate::ring::Ring,
@@ -784,7 +784,7 @@ pub struct Hub<'a> {
     /// #456: render.review's model calls and the findings its readings kept.
     pub review: crate::review::State,
     /// #457: what the GPU light reductions cost since last read: ms, bytes read back, runs.
-    pub light_cost: std::sync::Arc<std::sync::Mutex<[f64; 3]>>,
+    pub light_cost: std::sync::Arc<std::sync::Mutex<crate::scene3d::LightCost>>,
     /// The pack store (#306): the versions admitted, and one row per offer.
     pub packs: Packs,
     pub pack_rows: Vec<crate::packs::Row>,
@@ -801,7 +801,7 @@ pub struct Hub<'a> {
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
-    pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
+    pub(crate) pictures: presented::Pictures<'a>,
     // cache: entries 4 motion programs and one document's looks, bytes theirs
     pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
@@ -879,10 +879,10 @@ impl<'a> Hub<'a> {
             panels_shown: BTreeMap::new(),
             gpu3: None,
             looks3: BTreeMap::new(),
-            hash_pass: None,
+            reduced_motion: false,
             pending3d: None,
             pending_light: None,
-            scopes: BTreeMap::new(),
+            scopes: Default::default(),
             serial: 0,
             ring: {
                 let mut ring = crate::ring::Ring::new(
@@ -908,7 +908,7 @@ impl<'a> Hub<'a> {
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
             compares: Default::default(),
-            layer_pictures: Default::default(),
+            pictures: Default::default(),
             programs: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
@@ -994,12 +994,9 @@ impl<'a> Hub<'a> {
         } else {
             t
         };
-        let Some(card) = self.card_at(judged_at) else {
+        let Some(card) = self.card_at(judged_at).filter(|c| c.answer.is_none()) else {
             return json!({"outcome": "ignored"});
         };
-        if card.answer.is_some() {
-            return json!({"outcome": "ignored"});
-        }
         // When the card last armed, if it is armed at `judged_at`.
         let armed_since = card
             .states
@@ -1347,7 +1344,7 @@ impl<'a> Hub<'a> {
             Call::Kinds(c) => self.kinds_reply(c),
             Call::Sandbox => json!({
                 "module": "sandbox",
-                "version": self.startup.sealed.modules.iter().find(|m| m.name == "sandbox").map(|m| m.version.to_string()),
+                "version": self.startup.sealed.module("sandbox").map(|m| m.version.to_string()),
                 "checks": self.sandbox.checks, "links": self.sandbox.links,
                 "rewrites": self.sandbox.rewrites, "runs": self.sandbox.runs,
             }),
@@ -1454,20 +1451,13 @@ impl<'a> Hub<'a> {
                 event,
                 t,
                 gesture,
-            } => match self.join_or_press(panel, event, gesture) {
-                Some(reply) => reply,
-                None => match self.ring_input(panel, event) {
-                    Some(reply) => reply,
-                    None => self
-                        .live_press(panel, event, *t)
-                        .err()
-                        .unwrap_or_else(|| self.input(panel, event, gesture)),
-                },
-            },
-            Call::World { doc, world } => self.world_call(doc, world),
-            Call::PlayBake { doc, world } => self.play_bake_call(doc, world),
+            } => self.input_call(panel, event, *t, gesture),
+            Call::World { doc, world } => self.world_call(doc, world, crate::physics::Series::All),
+            Call::PlayBake { doc, world } => {
+                self.world_call(doc, world, crate::physics::Series::Play)
+            }
             Call::Net(c) => self.net_call(c),
-            Call::Scope(panel) => self.scope_reply(panel),
+            Call::Scope(panel, doc) => self.scope_reply(panel, doc.as_deref()),
             Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),
             Call::PresentedIndices(panel, from) => self.presented_indices(panel, *from),
             Call::Clip { panel, action } => self.player_action(panel, action),
@@ -1668,7 +1658,7 @@ impl<'a> Hub<'a> {
                     crate::packs::timings(&doc, &result, &self.startup.sealed, &self.packs)
                 });
                 let built = crate::packs::drawn(&doc, &result.expansions);
-                fresh = Some((result.expansions, (check_ms, rules_ms)));
+                let (expansions, _) = &*fresh.insert((result.expansions, (check_ms, rules_ms)));
                 (notices, skipped) = self.drawn_notices(&doc, &show.doc, &result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
@@ -1755,7 +1745,7 @@ impl<'a> Hub<'a> {
                     planted,
                 );
                 if let (Some(b), Some(current)) = (&beside, current) {
-                    b.carry(&mut issues, current, &doc, planted);
+                    self.carry(b, &show.doc, &mut issues, [current, &doc], expansions);
                     skipped.extend(shared::hidden(&doc, &issues));
                 }
                 (Some(doc), issues, diff)
@@ -1876,8 +1866,7 @@ impl<'a> Hub<'a> {
             None
         };
         if three {
-            let shown = self.shown_at(&show.doc, &self.with_outputs(&show.doc, &doc), show.t);
-            let placed = self.arranged(&show.doc, &shown);
+            let placed = self.frame_3d(&show.doc, self.expanded(&doc), show.t);
             crate::over3d::unpin(drawn.as_mut(), &placed);
             self.pending3d = Some(self.draw3d(&placed, show.t, show.size));
             self.pending_light = self.light3d(&placed, show.t, show.size);
@@ -1887,18 +1876,15 @@ impl<'a> Hub<'a> {
 
     /// #1732: `document` as a 3D frame draws it, each arranged item at the place its session's
     /// check solved (the derived value), never solved again here.
-    pub(crate) fn arranged(&self, doc: &str, document: &Value) -> Value {
-        let mut out = document.clone();
-        if let Some((v, _)) = self
-            .sessions
-            .get(doc)
-            .and_then(|s| s.read(&self.sched, "motion.arranged", None))
-        {
-            if let Some(a) = v.as_typed::<deep_canvas_motion::arrange::Arranged>() {
-                a.apply(&mut out);
-            }
+    pub(crate) fn arranged<'d>(&self, doc: &str, document: &'d Value) -> Cow<'d, Value> {
+        let mut placed = Cow::Borrowed(document);
+        let session = self.sessions.get(doc);
+        let solve = session.and_then(|s| s.read(&self.sched, "motion.arranged", None));
+        let solve = solve.as_ref().and_then(|(v, _)| v.as_typed::<Arranged>());
+        if let Some(solve) = solve.filter(|s| !s.0.is_empty()) {
+            solve.apply(placed.to_mut());
         }
-        out
+        placed
     }
 
     /// The geometry audit of a document's current revision on its session's frame at `t`
@@ -1928,7 +1914,8 @@ impl<'a> Hub<'a> {
                 .unwrap_or_else(|| deep_canvas_motion::arrange::At::of(item.get("at")))
         };
         let failures = deep_canvas_motion::arrange::audit(document, &at_of);
-        let placed = self.arranged(doc, &self.with_outputs(doc, document));
+        let fed = self.with_outputs(doc, document);
+        let placed = self.arranged(doc, &fed);
         json!({"failures": failures, "support": crate::geometry_audit::resting(&placed, t)})
     }
 
@@ -2058,7 +2045,7 @@ impl<'a> Hub<'a> {
                         None => {
                             let drawn = drawn.expect("a revision with no error was drawn");
                             let size = show.size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
-                            let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+                            let ground = self.look.ground_of(&show.document);
                             let (rgba, drew) =
                                 self.renderer
                                     .raster_batched(drawn, size, Some(ground), &instanced);
@@ -2070,8 +2057,7 @@ impl<'a> Hub<'a> {
                         clock_noise(&mut rgba);
                     }
                     let blank = three.then(|| snapshot::blank(&rgba)).flatten();
-                    let png = snapshot::png(rgba, size);
-                    match evidence::put(&self.scenario.evidence, &png) {
+                    match self.put_png(rgba, size) {
                         Ok(sha) => {
                             // A 3D frame's status marks are scene3d's; a 2D one's carry
                             // their text snapshot (The status-color rule).
@@ -2096,18 +2082,22 @@ impl<'a> Hub<'a> {
                                 }
                                 None => shown.put(&mut reply),
                             }
-                            if let Some(b) = blank {
-                                let notices = reply.entry("notices").or_insert(json!([]));
-                                if let Some(list) = notices.as_array_mut() {
-                                    list.push(b.notice(&sha, None));
-                                }
-                            }
                             // #464: a 2D print look adds this machine's GPU snapshot, display
                             // only, beside the Vello CPU one.
-                            let gpu = match drawn.filter(|_| !three) {
+                            let printed = match drawn.filter(|_| !three) {
                                 Some(d) => self.print_snapshot(show, d, size, &instanced),
-                                None => None,
+                                None => Ok(None),
                             };
+                            let unprinted = printed.as_ref().err().map(snapshot::unprinted);
+                            for told in blank
+                                .map(|b| b.notice(&sha, None))
+                                .into_iter()
+                                .chain(unprinted)
+                            {
+                                let notices = reply.entry("notices").or_insert(json!([]));
+                                notices.as_array_mut().expect("notices").push(told);
+                            }
+                            let gpu = printed.ok().flatten();
                             reply.insert(
                                 "snapshots".into(),
                                 json!([entry].into_iter().chain(gpu).collect::<Vec<_>>()),
@@ -2117,6 +2107,9 @@ impl<'a> Hub<'a> {
                             reply.insert("batches".into(), crate::packs::batches(&batches));
                             snapshot_taken = true;
                             reply.insert("outcome".into(), json!("presented"));
+                        }
+                        Err(u) if u.code == snapshot::GPU_FAILED => {
+                            return self.unfit_frame(u, show, reply)
                         }
                         Err(_) => {
                             reply.insert("outcome".into(), json!("not_presented"));

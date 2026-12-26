@@ -16,9 +16,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
         "uv * 2.0 - 1.0",
         "uv * 1.0 - 1.0",
     )?;
-    let tex = gpu::draw(device, Draw::full_screen(&source, "vs", "fs", SIZE))?;
-    Ok(Ran {
-        gpu: Out::from_bytes(SIZE, 4, &gpu::read_texture(device, &tex, 4)),
-        cpu: Out::from_bytes(SIZE, 4, &FLAT_BYTES.repeat((SIZE[0] * SIZE[1]) as usize)),
-    })
+    let d = Draw::full_screen(&source, "vs", "fs", SIZE);
+    let flat = FLAT_BYTES.repeat((SIZE[0] * SIZE[1]) as usize);
+    gpu::ran(device, d, Out::from_bytes(SIZE, 4, &flat))
 }

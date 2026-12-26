@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use super::member;
+use super::{elements_in, member};
 
 pub fn touched_in(patch: &Value, base: &Value, targets_only: bool) -> BTreeSet<String> {
     let mut out = touched(patch, targets_only);
@@ -17,8 +17,7 @@ pub fn touched_in(patch: &Value, base: &Value, targets_only: bool) -> BTreeSet<S
             .and_then(Value::as_str)
             .map(str::to_string)
     };
-    let ops = member(patch, "ops").and_then(Value::as_array);
-    for op in ops.into_iter().flatten() {
+    for op in elements_in(member(patch, "ops")) {
         let world = member(op, "keep").and_then(Value::as_str) != Some("local");
         if member(op, "op").and_then(Value::as_str) != Some("move") || !world {
             continue;
@@ -40,8 +39,7 @@ pub fn touched_in(patch: &Value, base: &Value, targets_only: bool) -> BTreeSet<S
 }
 pub fn touched(patch: &Value, targets_only: bool) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    let ops = member(patch, "ops").and_then(Value::as_array);
-    for op in ops.into_iter().flatten() {
+    for op in elements_in(member(patch, "ops")) {
         let item = member(op, "item");
         let mut take = |v: Option<&Value>| {
             if let Some(id) = v.and_then(Value::as_str) {

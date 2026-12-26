@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use deep_canvas::document::frame_rate_of;
 use deep_canvas::page::is_page;
 use deep_canvas::template::{self, Part};
 use deep_canvas::time as clock;
@@ -39,12 +38,7 @@ fn sets_of(series: &Value) -> Result<Vec<(String, String)>, Value> {
 
 fn stages(doc: &Value) -> Result<Vec<Row>, Value> {
     let path = crate::present::path_of(&crate::present::with_track_only(doc, &[]));
-    let (p, q) = doc
-        .get("transport")
-        .and_then(frame_rate_of)
-        .unwrap_or((60, 1));
-    let frame = clock::frame_length(p, q)
-        .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+    let (_, frame) = crate::export::grid_of(None, doc)?;
     let stops = path.stops.iter().filter(|s| s.stage.is_some());
     Ok(stops
         .map(|s| Row {

@@ -123,7 +123,6 @@ pub enum Plant {
 }
 
 impl Plant {
-    /// The plant a request's `planted` names, if it names one of these.
     pub fn named(name: &str) -> Option<Plant> {
         Some(match name {
             "decodes_before_header" => Plant::DecodesBeforeHeader,
@@ -301,7 +300,7 @@ fn inside(outer: [f64; 4], inner: [f64; 4]) -> bool {
 }
 
 fn lock(shared: &Shared) -> MutexGuard<'_, State> {
-    shared.state.lock().unwrap_or_else(|p| p.into_inner())
+    source::locked(&shared.state)
 }
 
 impl Images {
@@ -433,11 +432,7 @@ impl Images {
                 *held.entry(stream.hash).or_default() += levels;
             }
         }
-        let players = self
-            .shared
-            .players
-            .lock()
-            .unwrap_or_else(|p| p.into_inner());
+        let players = source::locked(&self.shared.players);
         for (hash, (_, bytes)) in players.iter() {
             *held.entry(*hash).or_default() += bytes.load(std::sync::atomic::Ordering::Relaxed);
         }
@@ -474,11 +469,7 @@ impl Images {
         if !gone.is_empty() {
             s.asked.retain(|_, at| *at >= keep_from);
             drop(s);
-            let mut players = self
-                .shared
-                .players
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
+            let mut players = source::locked(&self.shared.players);
             players.retain(|h, _| !gone.contains(h));
         }
         started
@@ -901,7 +892,7 @@ fn source_of(
     key: &Key,
     plant: Plant,
 ) -> Result<Arc<image::RgbaImage>, Refused> {
-    let last = || shared.source.lock().unwrap_or_else(|p| p.into_inner());
+    let last = || source::locked(&shared.source);
     if let Some((hash, rgba)) = last().as_ref() {
         if *hash == key.hash {
             return Ok(rgba.clone());
@@ -924,7 +915,7 @@ fn source_of(
 /// per source, opened on first need), whose canvas then moves on to the next frame. A frame's
 /// level is never stored: the frames are made again in order.
 fn frame_level(shared: &Shared, store: &Store, key: Key, plant: Plant) -> Result<Level, Refused> {
-    let players = || shared.players.lock().unwrap_or_else(|p| p.into_inner());
+    let players = || source::locked(&shared.players);
     let found = players().get(&key.hash).cloned();
     let (player, held) = match found {
         Some(source) => source,
@@ -937,7 +928,7 @@ fn frame_level(shared: &Shared, store: &Store, key: Key, plant: Plant) -> Result
             players().entry(key.hash).or_insert(made).clone()
         }
     };
-    let mut player = player.lock().unwrap_or_else(|p| p.into_inner());
+    let mut player = source::locked(&player);
     let [w, h] = player.animation.size;
     let [x, y, cw, ch] = key.crop;
     if u64::from(x) + u64::from(cw) > u64::from(w) || u64::from(y) + u64::from(ch) > u64::from(h) {
@@ -1008,7 +999,7 @@ fn make(
         reduce(rgba.as_raw(), key.shown(), key.level)
     };
     if plant != Plant::DecodesPerDraw && store.write(&level.sha256, &level.blob()).is_ok() {
-        let _one = shared.rows.lock().unwrap_or_else(|p| p.into_inner());
+        let _one = source::locked(&shared.rows);
         let path = rows_file(&key.hash);
         let mut rows = store.text(&path).unwrap_or_default();
         rows.push_str(&format!(

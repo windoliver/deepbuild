@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::dot;
+
 use crate::backend::{rotate, Backend, BodyState, Input, State, Targets, VehicleState};
 use crate::doc::{End, Joint, JointKind, Line, Refusal, World};
 
@@ -130,8 +132,4 @@ fn speed(j: &Joint, s: &State) -> f64 {
     };
     let (va, vb) = (of(a), of(b));
     dot([vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]], axis) / length
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }

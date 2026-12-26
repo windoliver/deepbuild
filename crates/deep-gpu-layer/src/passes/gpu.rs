@@ -169,11 +169,7 @@ pub fn read_buffer(device: &Device, buf: &wgpu::Buffer) -> Vec<u8> {
     });
     let mut enc = device.device.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buf, 0, &staging, 0, buf.size());
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
     let slice = staging.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(&device.device, "gpu::read_buffer");
@@ -247,6 +243,14 @@ impl<'a> Draw<'a> {
             clear: wgpu::Color::TRANSPARENT,
         }
     }
+}
+
+pub fn ran(device: &Device, d: Draw<'_>, cpu: Out) -> Result<super::Ran, String> {
+    let tex = draw(device, d)?;
+    Ok(super::Ran {
+        gpu: Out::from_bytes(cpu.size, 4, &read_texture(device, &tex, 4)),
+        cpu,
+    })
 }
 
 pub fn draw(device: &Device, d: Draw<'_>) -> Result<wgpu::Texture, String> {
@@ -421,4 +425,30 @@ pub fn literal(source: &str, name: &str) -> Result<String, String> {
         }
     }
     Err(format!("{name}'s string never closes"))
+}
+
+pub fn bilinear(texels: &[[u8; 4]], size: [u32; 2], u: f64, v: f64) -> [f64; 4] {
+    let [w, h] = size.map(i64::from);
+    let texel = |x: i64, y: i64| {
+        let t = texels[(y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize];
+        t.map(|c| f64::from(c) / 255.0)
+    };
+    let fx = u * f64::from(size[0]) - 0.5;
+    let fy = v * f64::from(size[1]) - 0.5;
+    let (x0, y0) = (fx.floor(), fy.floor());
+    let (tx, ty) = (fx - x0, fy - y0);
+    let (x0, y0) = (x0 as i64, y0 as i64);
+    let mut out = [0.0; 4];
+    for (dx, dy, wt) in [
+        (0, 0, (1.0 - tx) * (1.0 - ty)),
+        (1, 0, tx * (1.0 - ty)),
+        (0, 1, (1.0 - tx) * ty),
+        (1, 1, tx * ty),
+    ] {
+        let t = texel(x0 + dx, y0 + dy);
+        for c in 0..4 {
+            out[c] += wt * t[c];
+        }
+    }
+    out
 }

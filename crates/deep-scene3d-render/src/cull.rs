@@ -525,6 +525,13 @@ impl Run {
     }
 }
 
+fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
+    }
+}
+
 fn storage(
     d: &deep_gpu::counted::Wgpu,
     label: &str,
@@ -669,12 +676,6 @@ impl Culled {
         };
         let n = self.made_for.1;
         let flags = storage(d, "scene3d occlusion flags", n, wgpu::BufferUsages::empty());
-        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: buffer.as_entire_binding(),
-            }
-        }
         let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d occlusion rows"),
             layout: &kernels.occlude_rows,
@@ -716,12 +717,6 @@ impl Culled {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: buffer.as_entire_binding(),
-            }
-        }
         let mut entries = vec![entry(0, &params), entry(1, records), entry(2, &self.flags)];
         if let Some((source, row_of)) = &self.kept {
             entries.extend([

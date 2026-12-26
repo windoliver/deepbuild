@@ -1,11 +1,8 @@
 use super::*;
+use deep_canvas::document::entries_in;
 
 pub(super) fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTreeSet<String> {
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     let templates = items.filter_map(|(_, item)| item.pointer("/params/template")?.as_str());
     let slots = templates.flat_map(|t| deep_canvas::template::parts(t).unwrap_or_default());
     slots
@@ -22,7 +19,7 @@ pub(super) fn assemblies_read(doc: &Map<String, Value>) -> std::collections::BTr
 
 fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Option<Map<String, Value>> {
     let drawn: std::collections::BTreeSet<String> =
-        deep_play::access::draws(doc).into_iter().collect();
+        deep_play::access::may_draw(doc).into_iter().collect();
     let Value::Object(out) =
         deep_canvas_marks::scene::items_2d(doc, |id| drawn.contains(id) && keep(id))
     else {
@@ -232,7 +229,7 @@ type Shown<'a> = (
     &'a Program,
     &'a State,
     &'a Dressed,
-    Option<&'a (Arc<hand::Look>, u64)>,
+    Option<&'a Hand>,
     &'a std::collections::BTreeSet<String>,
 );
 
@@ -370,7 +367,7 @@ fn draw_items(
     kept: &mut Option<(u64, Overlay)>,
     (flat, program, state, look, hand, read_assemblies): Shown<'_>,
     (laid, placed): Over<'_>,
-    (t, size): (i64, [u32; 2]),
+    ((t, still), size): ((i64, bool), [u32; 2]),
     evidence: &std::path::Path,
 ) -> Result<Option<Overlay>, Reason> {
     if flat.is_none() && laid.is_empty() && placed.is_empty() {
@@ -389,10 +386,7 @@ fn draw_items(
         && items
             .values()
             .all(|item| item.pointer("/params/paint/fill/noise").is_none());
-    let boil = hand.and_then(|(look, seed)| {
-        let boil = hand::boil_of(look, *seed)?;
-        Some((boil, boil.drawing(t, false)))
-    });
+    let boil = drawing_at(hand, (t, still));
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
@@ -478,7 +472,7 @@ impl Painter {
         held: &Held,
         scene: &mut Scene,
         state: &State,
-        at: (i64, [u32; 2]),
+        at: ((i64, bool), [u32; 2]),
         placed: &[deep_canvas_scene3d::views::Placed],
         evidence: &std::path::Path,
     ) -> Result<Option<Overlay>, Reason> {
@@ -503,13 +497,13 @@ impl Painter {
         let laid = laid(parts, scene);
         let over = (laid.as_slice(), placed);
         if flat.is_none() || scene.pictures.is_empty() {
-            draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence)?;
+            draw_pictures(drawer, pictures, held.worn(at.0 .0).0, scene, evidence)?;
             return draw_items(page, renderer, items, shown, over, at, evidence);
         }
         std::thread::scope(|threads| {
             let drawn =
                 threads.spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
-            let pictured = draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence);
+            let pictured = draw_pictures(drawer, pictures, held.worn(at.0 .0).0, scene, evidence);
             let drawn = drawn
                 .join()
                 .unwrap_or_else(|_| Err("the 2D items' drawing stopped".into()));
@@ -542,7 +536,7 @@ impl Painter {
             &mut self.items,
             shown,
             (&[], &[]),
-            (t, size),
+            ((t, false), size),
             evidence,
         );
         Ok(drawn?.map(|over| over.image))

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use deep_canvas::columns::baked::{Baked, BakedStep, Elem};
 
 use super::{handed, runs_of, Player, Range};
-use crate::piece::{Item, Piece, Ty};
+use crate::piece::{Item, Piece, Ty, Write};
 use crate::world::Record;
 
 pub fn elem(ty: Ty) -> Elem {
@@ -55,6 +55,30 @@ pub fn written<'a>(rec: &'a Record, piece: &Piece) -> Vec<Written<'a>> {
     out
 }
 
+fn whole(
+    item: &Item,
+    w: &Write,
+    step: i64,
+    linear: bool,
+    cut: Vec<[u64; 2]>,
+    bytes: Vec<u8>,
+) -> (String, Baked) {
+    let row = BakedStep {
+        step,
+        changed: vec![[0, u64::from(w.count)]],
+        cut,
+        runs: vec![(0, bytes)],
+    };
+    let baked = Baked {
+        elem: elem(w.ty),
+        count: w.count as usize,
+        every: item.step,
+        linear,
+        steps: vec![row],
+    };
+    (format!("{}.{}", item.id, w.name), baked)
+}
+
 pub fn written_at(rec: &Record, piece: &Piece, k: i64) -> Vec<(String, Baked)> {
     let mut out = Vec::new();
     for item in &piece.items {
@@ -73,20 +97,8 @@ pub fn written_at(rec: &Record, piece: &Piece, k: i64) -> Vec<(String, Baked)> {
                 let marks: Vec<bool> = c.chunks(4).map(|b| b != [0; 4]).collect();
                 runs_of(&marks)
             });
-            let row = BakedStep {
-                step: k,
-                changed: vec![[0, u64::from(w.count)]],
-                cut: cut.unwrap_or_default(),
-                runs: vec![(0, bytes(&w.name).expect("a write entry"))],
-            };
-            let baked = Baked {
-                elem: elem(w.ty),
-                count: w.count as usize,
-                every: item.step,
-                linear: w.linear,
-                steps: vec![row],
-            };
-            out.push((format!("{}.{}", item.id, w.name), baked));
+            let now = bytes(&w.name).expect("a write entry");
+            out.push(whole(item, w, k, w.linear, cut.unwrap_or_default(), now));
         }
         out.extend(previews(item).map(|w| (w.form.clone(), w.baked())));
     }
@@ -108,20 +120,7 @@ pub fn shown<'a>(
             };
             let from = if w.linear && late { prev } else { arrays };
             let bytes = from[e.offset as usize..(e.offset + e.size) as usize].to_vec();
-            let row = BakedStep {
-                step: k,
-                changed: vec![[0, u64::from(w.count)]],
-                cut: Vec::new(),
-                runs: vec![(0, bytes)],
-            };
-            let baked = Baked {
-                elem: elem(w.ty),
-                count: w.count as usize,
-                every: item.step,
-                linear: false,
-                steps: vec![row],
-            };
-            out.push((format!("{}.{}", item.id, w.name), baked));
+            out.push(whole(item, w, k, false, Vec::new(), bytes));
         }
     }
     out

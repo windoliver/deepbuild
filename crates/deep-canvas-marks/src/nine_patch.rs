@@ -71,10 +71,8 @@ pub fn marks(
     (bounds, turn): ([f64; 4], f64),
     planted: Planted,
 ) -> Result<Vec<Mark>, Refused> {
-    let s = spec(params).map_err(|field| Refused {
-        code: "bad_doc",
-        path: format!("{path}/params/{field}"),
-    })?;
+    let s =
+        spec(params).map_err(|field| Refused::new("bad_doc", format!("{path}/params/{field}")))?;
     let [x, y, w, h] = s.region.unwrap_or([0.0, 0.0, WHOLE[0], WHOLE[1]]);
     let cut = (planted != Planted::NinePatchStretchesWhole).then_some(Cut::Nine(Slice {
         sides: s.margins,

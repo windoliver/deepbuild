@@ -1,19 +1,12 @@
 // #2444: a target-level listed failure must never hide the unrun cases of a custom Cargo harness.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
 import { cargoResults, readRun } from '../scripts/lanes.mjs';
+import { scratch } from './scratch.mjs';
 
 test('a Cargo harness BLOCKED case stays unproven even when its failed target is listed', (t) => {
-  const cwd = mkdtempSync(join(tmpdir(), 'deep-cargo-blocked-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  mkdirSync(join(cwd, 'scripts'));
   const target = '-p replica --test card';
-  writeFileSync(join(cwd, 'scripts/known-failures.json'), JSON.stringify({ failures: {
-    [`cargo ${target}`]: 'known target failure (#2444, added 2026-11-15)',
-  } }));
+  const cwd = scratch(t, 'deep-cargo-blocked-', { 'scripts/known-failures.json': JSON.stringify({ failures: { [`cargo ${target}`]: 'known target failure (#2444, added 2026-11-15)' } }) });
   const output = [
     '     Running tests/card.rs (target/debug/deps/card-0123456789abcdef)',
     'test automated ... ok',

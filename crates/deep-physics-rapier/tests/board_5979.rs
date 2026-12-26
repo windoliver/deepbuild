@@ -10,11 +10,8 @@ const PLACES: [(f64, f64); 5] = [
     (5.0, 50.0),
 ];
 
-fn last_on_a_wide_ground(bodies: Value, inputs: Value, steps: u32, track: Value) -> Value {
-    let mut bodies = bodies;
-    bodies["ground"] = json!({"kind": "static", "shapes": [{"shape": "ground", "contact_material": "m"}],
-                              "pose": {"pos": [-15, -0.5, 60]}});
-    let world = json!({
+fn world(ground: [f64; 3], bodies: Value, inputs: Value) -> Value {
+    json!({
         "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
         "gravity": [0, -9.81, 0], "mode": "dynamic",
         "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 64, "particles": 0},
@@ -23,10 +20,17 @@ fn last_on_a_wide_ground(bodies: Value, inputs: Value, steps: u32, track: Value)
         "shapes": {
             "capsule": {"kind": "capsule", "radius": 0.3, "half_height": 0.6},
             "hull": {"kind": "box", "half": [0.9, 0.5, 2]},
-            "ground": {"kind": "box", "half": [60, 0.5, 110]}
+            "ground": {"kind": "box", "half": ground}
         },
         "bodies": bodies, "inputs": inputs
-    });
+    })
+}
+
+fn last_on_a_wide_ground(bodies: Value, inputs: Value, steps: u32, track: Value) -> Value {
+    let mut bodies = bodies;
+    bodies["ground"] = json!({"kind": "static", "shapes": [{"shape": "ground", "contact_material": "m"}],
+                              "pose": {"pos": [-15, -0.5, 60]}});
+    let world = world([60.0, 0.5, 110.0], bodies, inputs);
     let call =
         json!({"call": "bake", "world": world, "steps": steps, "track": track, "read": ["hero"]});
     let reply = Run::new(None).unwrap().answer(&call).unwrap();
@@ -102,20 +106,8 @@ fn slowed_by_the_cart(steps: u32, seat: Value, friend: Option<Value>, track: Val
         walkers.push("friend");
     }
     let input = |kind: &str| json!({"kind": kind, "targets": walkers});
-    let world = json!({
-        "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
-        "gravity": [0, -9.81, 0], "mode": "dynamic",
-        "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 64, "particles": 0},
-        "backend": {"name": "rapier3d", "version": "=0.36.1"},
-        "contact_materials": {"m": {"friction": 0.5, "restitution": 0, "density": 1000}},
-        "shapes": {
-            "capsule": {"kind": "capsule", "radius": 0.3, "half_height": 0.6},
-            "hull": {"kind": "box", "half": [0.9, 0.5, 2]},
-            "ground": {"kind": "box", "half": [20, 0.5, 20]}
-        },
-        "bodies": bodies,
-        "inputs": {"board": input("board"), "leave": input("leave"), "move": input("move")}
-    });
+    let inputs = json!({"board": input("board"), "leave": input("leave"), "move": input("move")});
+    let world = world([20.0, 0.5, 20.0], bodies, inputs);
     let runs: Vec<u32> = (1..=steps / SLOWED).map(|k| k * SLOWED).collect();
     let call = json!({"call": "bake", "world": world, "steps": runs.len(), "track": [],
         "read": ["hero", "cart"],

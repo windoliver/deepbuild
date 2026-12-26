@@ -1,8 +1,8 @@
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::light::LightKind;
-use crate::scene::Refused;
-use crate::spec::{p, P, S};
+use crate::scene::{bad, Refused};
+use crate::spec::{from_default, P, S};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LightFunction {
@@ -14,24 +14,15 @@ pub struct LightFunction {
 pub(crate) fn function_params() -> [P; 2] {
     let none = || Value::Null;
     [
-        p(
+        from_default(
             "function",
             "operator ID | <pack>.<name>@major",
             "",
-            none(),
             S,
             none(),
-            json!("gobo"),
+            "gobo",
         ),
-        p(
-            "normalize",
-            "flux | none",
-            "",
-            json!("flux"),
-            S,
-            json!("flux"),
-            json!("none"),
-        ),
+        from_default("normalize", "flux | none", "", S, "flux", "none"),
     ]
 }
 
@@ -43,10 +34,7 @@ pub(crate) fn read(
     let Some(f) = params.get("function").filter(|f| !f.is_null()) else {
         return Ok(None);
     };
-    let refuse = |k: &str| Refused {
-        code: "out_of_range",
-        path: field(k),
-    };
+    let refuse = |k: &str| bad("out_of_range", field(k));
     let flux = match params.get("normalize").and_then(Value::as_str) {
         None | Some("flux") => true,
         Some("none") => false,

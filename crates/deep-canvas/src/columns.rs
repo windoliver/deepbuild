@@ -21,10 +21,11 @@ use std::collections::BTreeSet;
 use serde_json::{json, Map, Value};
 
 pub mod baked;
+pub mod skins;
 
 use baked::Steps;
 
-use crate::document::Issue;
+use crate::document::{elements_in, entries_in, Issue};
 use crate::registry::lists::SealedEntry;
 use crate::schedule::Canonical;
 
@@ -545,9 +546,8 @@ pub fn element_path(path: &str) -> Option<(&str, usize)> {
 /// #538: element `index` of the scalar `array` (baked) as a frame at `t` reads it, with the
 /// frame's step; `None` past its count or for a vector array.
 pub fn element_at(array: &Value, index: usize, t: i64) -> Option<(f64, i64)> {
-    let read = Read::of(&Value::Null, array["type"].as_str()?)?;
-    let m = mapped(&read, array, t, None)?;
-    Some((*m.values.get(index)?, m.step))
+    let (value, step) = element_read(array, index, t)?;
+    Some((value.unwrap_or(0.0), step))
 }
 
 pub fn element_read(array: &Value, index: usize, t: i64) -> Option<(Option<f64>, i64)> {
@@ -555,6 +555,14 @@ pub fn element_read(array: &Value, index: usize, t: i64) -> Option<(Option<f64>,
     let m = mapped(&read, array, t, None)?;
     let value = *m.values.get(index)?;
     Some(((!m.hidden[index]).then_some(value), m.step))
+}
+
+pub fn next_step(array: &Value, t: i64) -> Option<i64> {
+    let every = array["every"].as_i64()?.max(1);
+    let steps = array["steps"].as_array()?.iter();
+    let mut starts = steps.filter_map(|s| s["step"].as_i64()?.checked_mul(every));
+    let next = starts.find(|at| *at > t)?;
+    Some(if array["linear"] == true { t + 1 } else { next })
 }
 
 pub fn write_step(array: &mut Value, t: i64, values: &[Value]) {
@@ -631,11 +639,19 @@ pub fn unseen_rows(m: &Mapped, me: Option<u32>) -> Vec<usize> {
 
 /// A mapped column's values as a data column's bytes: f64 little-endian, base64.
 pub fn data_of(m: &Mapped) -> String {
-    let mut bytes = Vec::with_capacity(m.values.len() * 8);
-    for v in &m.values {
+    data(&m.values)
+}
+
+fn data(values: &[f64]) -> String {
+    let mut bytes = Vec::with_capacity(values.len() * 8);
+    for v in values {
         bytes.extend_from_slice(&v.to_le_bytes());
     }
     crate::base64::encode(&bytes)
+}
+
+pub fn f64_column(values: &[f64]) -> Value {
+    json!({"dtype": "f64", "len": values.len(), "data": data(values)})
 }
 
 /// Every step at which a row of `column` (baked) begins to hide, by the rule alone, with its
@@ -843,16 +859,8 @@ fn columns_read(doc: &mut Value, arrays: &Value, entries: &[SealedEntry], t: i64
                     }
                 }
             }
-            let mut bytes = Vec::with_capacity(values.len() * 8);
-            for v in &values {
-                bytes.extend_from_slice(&v.to_le_bytes());
-            }
-            let mut out = Map::new();
-            out.insert("dtype".into(), json!("f64"));
-            out.insert("len".into(), json!(values.len()));
-            out.insert("data".into(), json!(crate::base64::encode(&bytes)));
-            out.insert("hide".into(), json!(hide));
-            *column = Value::Object(out);
+            *column = f64_column(&values);
+            column["hide"] = json!(hide);
         }
     }
     issues
@@ -862,12 +870,7 @@ fn columns_read(doc: &mut Value, arrays: &Value, entries: &[SealedEntry], t: i64
 /// raises: each row whose excursion out of range begins at the frame's step.
 pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
     let mut out = placements_raised(doc, &[], Some(t));
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let p = &item["params"];
         let columns = p["columns"].as_object().into_iter().flatten();
         let alive = p
@@ -926,8 +929,7 @@ fn placement_readers(doc: &Value) -> Vec<PlacementReader> {
                 push(item_of(id), field, format!("placements/{id}/{field}"), v);
             }
         }
-        let by = p.pointer("/recipe/blend2/by").and_then(Value::as_array);
-        for (k, v) in by.into_iter().flatten().enumerate() {
+        for (k, v) in elements_in(p.pointer("/recipe/blend2/by")).enumerate() {
             push(
                 item_of(id),
                 "by",
@@ -936,20 +938,14 @@ fn placement_readers(doc: &Value) -> Vec<PlacementReader> {
             );
         }
     }
-    let drivers = doc.get("drivers").and_then(Value::as_object);
-    for (id, d) in drivers.into_iter().flatten() {
+    for (id, d) in entries_in(doc.get("drivers")) {
         let target = d.get("target").and_then(Value::as_str).unwrap_or_default();
         let Some(pid) =
             (target.strip_prefix("placements/")).and_then(|t| t.strip_suffix("/influence"))
         else {
             continue;
         };
-        for (name, v) in d
-            .get("vars")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, v) in entries_in(d.get("vars")) {
             push(
                 item_of(pid),
                 "influence",

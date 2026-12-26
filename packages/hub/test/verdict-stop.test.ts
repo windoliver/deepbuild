@@ -1,21 +1,18 @@
 // The verdict in the chat at a judged stop (#83), where PR 792 left two gaps: a Codex session's `gh pr create` is
 // recorded from the call's own PostToolUse (its rollout is never read), so its receipt names the PR; and a turn
 // interrupted by a hub restart is still judged at its stop, so the stop carries the line.
-import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, recorded, reply, send, withHub } from './hub.js';
+import { hookLine, recorded, reply, send, session as sessionIn, withHub } from './hub.js';
+import { idleAgent } from './stand-in.js';
 
-const procs: ChildProcess[] = [];
-afterAll(() => { for (const p of procs) p.kill('SIGTERM'); });
 
 describe('a Codex session that opens a pull request', () => {
   it('records the PR from the gh pr create call\'s PostToolUse, so its receipt can name it', async () => {
-    const codex = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(codex);
+    const codex = idleAgent();
     const session = '7c4f5a6b-1111-4222-8333-444455556666';
     const url = 'https://github.com/acme/widgets/pull/7';
     await withHub(async (root, home) => {
@@ -44,17 +41,10 @@ describe('a Codex session that opens a pull request', () => {
 
 describe('a turn interrupted by a hub restart', () => {
   it('is judged at its stop: the Stop reply carries the line, as the turn\'s edit stands in the record', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     const session = '8d5a6b7c-1111-4222-8333-444455556666';
     await withHub(async (root, home, { restart }) => {
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${session}.jsonl`);
-      writeFileSync(transcript, '');
-      const payload = (event: string, extra: Record<string, unknown>) => ({ session_id: session, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra });
+      const { work, transcript, payload } = sessionIn(home, session);
       const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
       await hook('SessionStart', { source: 'startup' });
       expect(await recorded(root, session, 'session.start', 1)).toBe(1);

@@ -5,29 +5,25 @@ use std::time::Instant;
 
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::schedule::Pool;
-use deep_canvas_physics::caps::RAPIER3D;
-use deep_canvas_physics::check::check;
-use deep_canvas_physics::doc::{Read, World};
+use deep_canvas_physics::doc::Read;
 use deep_logic::world::step_blocks::{host_as, Host, ItemOrder};
 use deep_logic::world::{arrays_json, track_of, Record, World as Logic};
-use deep_physics_rapier::runner::{Live, Run};
+use deep_physics_rapier::runner::Live;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
 use crate::workers::{Priority, Workers};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    ReadRunAtOnce,
-    MergeInFinishOrder,
+deep_gpu::named! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        ReadRunAtOnce = "steps_with_read_run_at_once",
+        MergeInFinishOrder = "steps_merge_in_finish_order",
+    }
 }
 
 pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
-    Some(crate::hub::Planted::Steps(match name {
-        "steps_with_read_run_at_once" => Planted::ReadRunAtOnce,
-        "steps_merge_in_finish_order" => Planted::MergeInFinishOrder,
-        _ => return None,
-    }))
+    Planted::named(name).map(crate::hub::Planted::Steps)
 }
 
 pub struct Steps {
@@ -154,17 +150,14 @@ impl Hub<'_> {
         threads: usize,
         planted: Option<Planted>,
     ) -> Result<Value, Value> {
-        let run = Run::new(None)
-            .expect("the unplanted runner")
-            .planting(self.physics_planted());
+        let run = crate::physics::runner(self.physics_planted());
         let mut listed: Vec<(&String, &Value)> =
             doc["worlds"].as_object().into_iter().flatten().collect();
         listed.sort_by(|a, b| a.0.cmp(b.0));
         let mut entries = Vec::new();
         for (id, w) in &listed {
             let refuse = |what: Value| json!({"ok": false, "code": "physics_refused", "world": id, "what": what});
-            let read: World = deep_physics_rapier::bound::expand(Some(doc), w)
-                .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE))
+            let read = crate::physics::checked(doc, w)
                 .map_err(|e| refuse(json!(e.iter().map(|r| &r.what).collect::<Vec<_>>())))?;
             let live = run
                 .live(&json!({"scene": doc, "world": id}))

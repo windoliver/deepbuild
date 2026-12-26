@@ -3,7 +3,7 @@
 // the specs and checks you approved, your decisions and the rules you typed (design: The learned layer).
 // The projection judges a change from the record alone; what only the evidence store holds, the core reads at
 // append and records as learn_check.made, so the layer stays a function of the log.
-import type { JsonValue } from '@deepbuild/contracts';
+import { isObject as isObj, type JsonValue } from '@deepbuild/contracts/json';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import type { Statement } from 'better-sqlite3';
 import { compareReplay, type Comparison, type ReplayResult } from './replay.js';
@@ -56,8 +56,6 @@ export interface LearnedChange { layer: string; target: string; diff: string; ev
 interface Check { outcome: 'refused' | 'held'; reason: string }
 export interface SliceEntry { target: string; text: string }
 
-type Obj = { [key: string]: JsonValue };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Text as quotes are compared: NFC, each whitespace run one space (design: Reading by reference). */
 const norm = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ');
 /** The lines a diff adds (`+`) or removes (`-`). */

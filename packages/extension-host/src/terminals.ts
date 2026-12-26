@@ -14,6 +14,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { ulid } from '@deepbuild/record';
 import { HELPER, processAlive, type Supervisor } from '@deepbuild/supervisor';
+import { isPlain, sleep, texts } from './host-shared.js';
 
 /** The terminal host protocol this build speaks, and its hosts state when the hub connects. */
 export const TERMINAL_PROTOCOL = 2;
@@ -69,10 +70,7 @@ const INPUT_CAP = 16 * 1024 * 1024;
 /** How long a host process gets to start its program, and to answer the hub. */
 const START_MS = 10_000;
 const ANSWER_MS = 10_000;
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const size = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 1 && (v as number) <= 1000;
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Writes `bytes` to `path` whole and synced: a temp file, synced, renamed, and its folder synced. */
 function writeSynced(path: string, bytes: Uint8Array): void {
@@ -96,7 +94,7 @@ function syncFolder(dir: string): void {
 }
 
 /** A terminal as the index holds it: anything else in its place is damage. */
-const isTerminal = (key: string, t: unknown): t is Terminal => isObj(t) && t.terminal === key && typeof t.id === 'string' && typeof t.run === 'string' && typeof t.kept === 'boolean';
+const isTerminal = (key: string, t: unknown): t is Terminal => isPlain(t) && t.terminal === key && typeof t.id === 'string' && typeof t.run === 'string' && typeof t.kept === 'boolean';
 
 /** A terminal whose entry can't be read, from what of it can (#996); taken as kept: nothing stops what it can't prove it started. */
 function lostOne(terminal: string, field: (name: string) => unknown): Terminal {
@@ -193,13 +191,13 @@ export class Terminals {
       // Damaged: read entry by entry below.
     }
     let saved: Record<string, Terminal>;
-    if (isObj(index) && Object.entries(index).every(([key, t]) => isTerminal(key, t))) saved = index as Record<string, Terminal>;
+    if (isPlain(index) && Object.entries(index).every(([key, t]) => isTerminal(key, t))) saved = index as Record<string, Terminal>;
     else {
       // One bad byte loses only its own entry. The index's bytes are kept aside, synced, under a name with its time
       // before it is written again, so a cut in between finds the damaged index, never an empty one.
-      saved = isObj(index)
+      saved = isPlain(index)
         ? Object.fromEntries(Object.entries(index).filter(([key]) => /^term:[0-9A-Za-z]+$/.test(key))
-          .map(([key, t]) => [key, isTerminal(key, t) ? t : lostOne(key, (name) => (isObj(t) ? t[name] : undefined))]))
+          .map(([key, t]) => [key, isTerminal(key, t) ? t : lostOne(key, (name) => (isPlain(t) ? t[name] : undefined))]))
         : salvage(bytes.toString('utf8'));
       const aside = `${this.index}.${new Date(options.now?.() ?? Date.now()).toISOString().replace(/:/g, '-')}`;
       writeSynced(aside, bytes);
@@ -238,7 +236,7 @@ export class Terminals {
 
   async open(id: string, spec: OpenSpec, kept: boolean): Promise<Terminal> {
     const { argv, cwd, env, cols, rows, title } = spec ?? ({} as OpenSpec);
-    if (!strings(argv) || !argv.length || typeof cwd !== 'string' || !isAbsolute(cwd) || (env !== undefined && (typeof env !== 'object' || !strings(Object.values(env ?? {}))))
+    if (!texts(argv) || !argv.length || typeof cwd !== 'string' || !isAbsolute(cwd) || (env !== undefined && (typeof env !== 'object' || !texts(Object.values(env ?? {}))))
       || !size(cols) || !size(rows) || typeof title !== 'string') {
       throw Error('deep.terminal.open takes {argv: [program, ...args], cwd: an absolute path, env?: {name: value}, cols, rows: 1 to 1000, title}');
     }

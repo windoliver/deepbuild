@@ -1,4 +1,6 @@
-use crate::{breakable, planted, runner};
+use crate::runner::contact::Small;
+use crate::{breakable, planted};
+use deep_canvas_physics::wing;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Twin {
@@ -78,7 +80,7 @@ pub enum Twin {
     EveryGearAdmitted,
     IgnoresFrameBAxis,
     ShapelessMassIgnored,
-    Small(runner::contact::Small),
+    Small(Small),
     LawFallsAsR,
     LawHoldsQvb,
     LawTakesBv,
@@ -107,6 +109,104 @@ pub enum Twin {
     LatchDisablesJoint,
     Kit(planted::Kit),
     Breaks(breakable::Plant),
-    Wing(deep_canvas_physics::wing::Planted),
+    Wing(wing::Planted),
     FlyThroughWalls,
+}
+
+impl Twin {
+    pub fn named(name: &str) -> Option<Twin> {
+        Some(match name {
+            "hinge_coordinate_wraps" => Twin::CoordinateWraps,
+            "checkpoint_drops_turns" => Twin::CheckpointDropsTurns,
+            "thrust_world_axes" => Twin::ThrustWorldAxes,
+            "thrust_at_centre" => Twin::ThrustAtCentre,
+            "checkpoint_drops_thrust" => Twin::CheckpointDropsThrust,
+            "flat_hit_speed_after_solve" => Twin::FlatHitAfterSolve,
+            "flat_touching_never_cleared" => Twin::FlatTouchingKept,
+            "flat_lookup_per_step" => Twin::FlatLookupPerStep,
+            "speed_cap_silent" => Twin::SpeedCapSilent,
+            "wrapper_keeps_rotation_as_written" => Twin::FollowKeepsRotation,
+            "wrapper_sets_pose_outright" => Twin::FollowSetsOutright,
+            "reader_normalizes_rotation" => Twin::FollowNormalizes,
+            "joint_force_per_step" => Twin::ForcePerStep,
+            "solve_cap_reports_success" => Twin::SolveCapSuccess,
+            "swept_collision_off" => Twin::NoSweep,
+            "pair_filter_default" => Twin::DefaultPairFilter,
+            "character_as_kinematic" => Twin::PlainKinematic,
+            "ceiling_keeps_upward" => Twin::KeepsUpward,
+            "place_keeps_vertical" => Twin::PlaceKeepsVertical,
+            "crouch_stands_on_release" => Twin::StandsOnRelease,
+            "corner_one_wall_at_a_time" => Twin::EachWallAlone,
+            "checkpoint_drops_vertical" => Twin::CheckpointWithoutVertical,
+            "slope_limit_ignored" => Twin::SlopeIgnored,
+            "contact_hz_quarter" => Twin::ContactsAtAQuarter,
+            "static_contact_same_hz" => Twin::StaticContactSame,
+            "contact_default_30" => Twin::Contact30,
+            "centre_of_mass_ignored" => Twin::CentreIgnored,
+            "centre_of_mass_parallel_axis" => Twin::CentreParallelAxis,
+            "place_blends" => Twin::PlaceBlends,
+            "place_blends_rotation" => Twin::PlaceBlendsRotation,
+            "place_blends_wheels" => Twin::PlaceBlendsWheels,
+            "restore_forgets_place" => Twin::RestoreForgetsPlace,
+            "wrapper_drops_body_ccd" => Twin::DropsBodyCcd,
+            "belt_hook_left_out" => Twin::BeltWithoutHook,
+            "belt_speed_along_world_x" => Twin::BeltAlongWorldX,
+            "belt_speed_along_level_ground" => Twin::BeltAlongLevel,
+            "characters_against_last_step" => Twin::StalePoses,
+            "approach_moves_standing" => Twin::StandingGivesWay,
+            "platform_no_carry" => Twin::NoCarry,
+            "platform_carry_after_move" => Twin::CarryLate,
+            "platform_leave_adds_once" => Twin::LeaveOnce,
+            "checkpoint_drops_stands_on" => Twin::CheckpointWithoutStandsOn,
+            "platform_carry_by_tangential_velocity" => Twin::CarryTangential,
+            "board_keeps_capsule" => Twin::BoardStaysInWorld,
+            "leave_takes_first_exit" => Twin::LeaveFirstExit,
+            "seated_applies_moves" => Twin::SeatedMoves,
+            "checkpoint_drops_seated" => Twin::CheckpointWithoutSeated,
+            "knock_keeps_character" => Twin::KnockKeepsCharacter,
+            "knock_without_floor" => Twin::KnockWithoutFloor,
+            "checkpoint_drops_knock" => Twin::CheckpointWithoutKnock,
+            "world_2d_built_on_rapier3d" => Twin::FlatOnRapier3d,
+            "wind_noise_from_platform_sin" => Twin::WindNoiseFromSin,
+            "inertia_ignored" => Twin::InertiaIgnored,
+            "inertia_off_diagonal_dropped" => Twin::InertiaOffDiagonalDropped,
+            "articulated_built_separate" => Twin::LinksSeparate,
+            "articulated_drops_limits" => Twin::LinksWithoutLimits,
+            "articulated_starts_at_zero" => Twin::LinksAtZero,
+            "articulated_tree_counts_only" => Twin::TreeCountsOnly,
+            "coupling_dropped" => Twin::CouplingsDropped,
+            "coupled_hinges_damped" => Twin::CouplingsDamped,
+            "rack_opposite_sign" => Twin::RackReversed,
+            "caps_allow_dynamic_gear" => Twin::EveryGearAdmitted,
+            "joint_ignores_frame_b_axis" => Twin::IgnoresFrameBAxis,
+            "shapeless_mass_ignored" => Twin::ShapelessMassIgnored,
+            "inverse_square_one_over_r" => Twin::LawFallsAsR,
+            "magnetic_force_held" => Twin::LawHoldsQvb,
+            "magnetic_b_cross_v" => Twin::LawTakesBv,
+            "lennard_jones_no_factor_2" => Twin::LawWithoutTwo,
+            "lennard_jones_no_cutoff" => Twin::LawWithoutCutoff,
+            "spin_lift_v_cross_w" => Twin::SpinTakesVw,
+            "spin_lift_force_held" => Twin::SpinHeld,
+            "spin_lift_v_squared" => Twin::SpinSquared,
+            "spin_lift_pushes_along_v" => Twin::SpinAlongV,
+            "check_admits_force_substeps" => Twin::SubstepsAdmitted,
+            "slip_read_from_end_state" => Twin::SlipFromEndState,
+            "flight_skips_controller" => Twin::FlyThroughWalls,
+            "dent_world_down" => Twin::DentWorldDown,
+            "dent_uncapped" => Twin::DentUncapped,
+            "repair_off_track" => Twin::RepairOffTrack,
+            "latch_disables_joint" => Twin::LatchDisablesJoint,
+            "wing_rises_past_stall" => Twin::Wing(wing::Planted::KeepsRising),
+            "wing_drag_zero_only" => Twin::Wing(wing::Planted::DragWithoutLift),
+            "wing_ignores_deflect" => Twin::Wing(wing::Planted::IgnoresDeflect),
+            "wing_ignores_body_velocity" => Twin::Wing(wing::Planted::IgnoresBodyVelocity),
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn planted(name: &str) -> Option<Twin> {
+        Twin::named(name)
+            .or_else(|| Small::named(name).map(Twin::Small))
+            .or_else(|| planted::Kit::named(name).map(Twin::Kit))
+    }
 }

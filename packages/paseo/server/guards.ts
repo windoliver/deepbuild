@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { statSync } from 'node:fs';
 import type net from 'node:net';
-import { config, type Obj } from './hub.ts';
+import { config, eachLine, type Obj } from './hub.ts';
 import { plant } from './plant.ts';
 
 export interface Ruling { matched: string[]; notes?: Obj; stage?: Obj; denials: string[]; unread?: boolean }
@@ -20,22 +20,15 @@ class Matcher {
   }
   private start(): ChildProcess {
     const child = spawn(this.binary, ['match'], { stdio: ['pipe', 'pipe', 'ignore'] });
-    let buffer = '';
     child.on('error', () => this.stop(child));
     child.on('exit', () => this.stop(child));
     child.stdin!.on('error', () => this.stop(child));
-    child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
+    child.stdout!.setEncoding('utf8').on('data', eachLine((message) => {
       if (child !== this.child) return;
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const text = buffer.slice(0, i);
-        buffer = buffer.slice(i + 1);
-        let ruling: Ruling | undefined;
-        try { ruling = JSON.parse(text) as Ruling; } catch { ruling = undefined; }
-        if (!Array.isArray(ruling?.matched) || !Array.isArray(ruling.denials)) { this.stop(child); return; }
-        this.waiting.shift()?.(ruling);
-      }
-    });
+      const ruling = message as unknown as Ruling | undefined;
+      if (Array.isArray(ruling?.matched) && Array.isArray(ruling.denials)) this.waiting.shift()?.(ruling);
+      else this.stop(child);
+    }));
     child.unref();
     (child.stdin as unknown as net.Socket).unref();
     (child.stdout as unknown as net.Socket).unref();

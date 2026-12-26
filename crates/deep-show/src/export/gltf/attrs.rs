@@ -1,3 +1,4 @@
+use deep_canvas::document::entries_in;
 use deep_canvas_scene3d::scene::Solid;
 use serde_json::Value;
 
@@ -24,11 +25,7 @@ pub(super) fn element_attrs(
             _ => None,
         }
     };
-    let attrs = params
-        .get("attrs")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let attrs = entries_in(params.get("attrs"));
     attrs
         .filter_map(|(name, values)| {
             let values = values.as_array()?;

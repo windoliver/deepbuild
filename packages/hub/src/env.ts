@@ -3,7 +3,7 @@
 import { realpathSync } from 'node:fs';
 import { call, notAnswered } from './client.js';
 import { controlToken, hubAddress, rootOf, rootToken } from './paths.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 const USAGE = 'Usage: deep env up|down [--root <folder>] [--json]';
 
@@ -34,7 +34,7 @@ export async function envCommand(args: readonly string[], setUp: () => Promise<n
   let result: Obj;
   try {
     // Named as this process, so the hub's peer check finds the agent session above it: its leases are that session's (#332).
-    const reply = await call(socket, root ? rootToken(rootOf(root)) : controlToken(socket), `env.${command}`, { worktree }, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
+    const reply = await call(socket, root ? rootToken(rootOf(root)) : controlToken(socket), `env.${command}`, { worktree }, await thisProcess());
     // A refusal is said where every command's is, on stderr; the stack's own states stay on stdout.
     if ('error' in reply) {
       process.stderr.write(`${reply.error.remediation}\n`);

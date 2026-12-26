@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use deep_canvas_marks::look;
 use deep_canvas_marks::scene::{self, Palette, Record, Type};
 use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::look::Look3;
@@ -100,9 +101,8 @@ impl Pictures {
         named: &BTreeMap<String, Named>,
         as_drawn: bool,
     ) -> Pictures {
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
         let drawn_with = |(look, json): (&Look3, &Value)| {
-            let ty = deep_canvas_marks::look::light_type(json, &bundled);
+            let ty = look::light_type(json, &look::bundled());
             (look.roles.clone(), ty.unwrap_or_default())
         };
         let own = drawn_with((&args.look, &args.look_json));
@@ -387,7 +387,7 @@ mod tests {
         ))
         .expect("the shipped look reads");
         def["fallback"] = serde_json::json!(["body"]);
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let bundled = deep_canvas_marks::look::bundled();
         let ty = deep_canvas_marks::look::light_type(&def, &bundled).expect("the look's type");
         let palette = deep_canvas_marks::look::light_roles(&def, &bundled).expect("its roles");
         let pictures = Pictures::new(&BTreeMap::new(), (palette, ty), false);

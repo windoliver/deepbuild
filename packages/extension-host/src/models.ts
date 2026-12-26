@@ -5,7 +5,7 @@ import type { ModelAnswer, ModelFailure, ModelFill, ModelJob } from '@deepbuild/
 import type { LeaseTable } from '@deepbuild/leases';
 import { ulid, type RecordStore } from '@deepbuild/record';
 import { dependents } from './compose.js';
-import { CORE, heldToKit, message } from './host-shared.js';
+import { CORE, counted, heldToKit, message } from './host-shared.js';
 import type { Entry, Ext, ImageRow, RegisteredModel, ServiceAt } from './host-types.js';
 import { IMAGES, ImageReader, imageProxy, loopback, post, type ImageAsk, type Pictured, type Posted } from './images.js';
 
@@ -42,7 +42,6 @@ interface ModelsOptions {
 const JOB_ANSWER: JsonValue = { type: 'object', properties: { value: {}, cites: { type: 'array', items: { type: 'string' } } }, required: ['value', 'cites'], additionalProperties: false };
 const CAUSES: Record<ModelFailure, string> = { timed_out: 'timed_out', refused: 'refusal', unreachable: 'unknown', unreadable: 'unknown' };
 const tokens = (text: string): number => Math.ceil(text.length / 4);
-const counted = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 const basePath = (endpoint: string): string => new URL(endpoint).pathname.replace(/\/+$/, '');
 const overdue = (deadline: number): Failed => ({ failure: 'timed_out', detail: `no answer within ${deadline} ms` });
 

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, Issue};
 use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::transition::{self, Pass};
@@ -28,11 +28,7 @@ pub(crate) fn pass_of(
     op: &str,
     reads: &[String],
 ) -> Result<Pass, Vec<(String, String, &'static str)>> {
-    let packs: Vec<Value> = doc
-        .get("packs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let packs: Vec<Value> = elements_in(doc.get("packs"))
         .filter_map(Value::as_str)
         .filter_map(crate::packs::manifest_of)
         .collect();

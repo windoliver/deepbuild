@@ -283,21 +283,19 @@ impl Reader<'_> {
     }
 
     fn bad(&self, name: &str) -> Refused {
-        Refused {
-            code: "bad_doc",
-            path: format!("{}/{name}", self.path),
-        }
+        Refused::new("bad_doc", format!("{}/{name}", self.path))
     }
 
     fn color(&self) -> Result<Rgb, Refused> {
-        let name = self.o.get("role").and_then(Value::as_str).ok_or(Refused {
-            code: "bad_paint",
-            path: format!("{}/role", self.path),
-        })?;
-        self.palette.get(name).copied().ok_or(Refused {
-            code: "role_unresolved",
-            path: format!("{}/role", self.path),
-        })
+        let name = self
+            .o
+            .get("role")
+            .and_then(Value::as_str)
+            .ok_or(Refused::new("bad_paint", format!("{}/role", self.path)))?;
+        self.palette.get(name).copied().ok_or(Refused::new(
+            "role_unresolved",
+            format!("{}/role", self.path),
+        ))
     }
 
     fn number(&self, name: &str, default: f64) -> Result<f64, Refused> {
@@ -312,10 +310,10 @@ impl Reader<'_> {
         if (lo..=hi).contains(&v) {
             Ok(v)
         } else {
-            Err(Refused {
-                code: "out_of_range",
-                path: format!("{}/{name}", self.path),
-            })
+            Err(Refused::new(
+                "out_of_range",
+                format!("{}/{name}", self.path),
+            ))
         }
     }
 
@@ -430,10 +428,9 @@ impl Fx {
                 Some(_) => return Err(b.bad("light")),
             };
             let side = |name: &str| -> Result<(Rgb, f64), Refused> {
-                let s = b.sub(name)?.ok_or(Refused {
-                    code: "bad_paint",
-                    path: format!("{}/{name}/role", b.path),
-                })?;
+                let s = b
+                    .sub(name)?
+                    .ok_or(Refused::new("bad_paint", format!("{}/{name}/role", b.path)))?;
                 Ok((s.color()?, s.opacity(0.75)?))
             };
             fx.bevel = Some(Bevel {
@@ -474,26 +471,15 @@ pub fn halos(palette: &Palette, halo: Option<&Value>, path: &str) -> Result<Vec<
     let list = match halo {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(l)) => l,
-        Some(_) => {
-            return Err(Refused {
-                code: "bad_doc",
-                path: path.to_string(),
-            })
-        }
+        Some(_) => return Err(Refused::new("bad_doc", path)),
     };
     if list.len() > MAX_HALOS {
-        return Err(Refused {
-            code: "out_of_range",
-            path: path.to_string(),
-        });
+        return Err(Refused::new("out_of_range", path));
     }
     let mut out = Vec::new();
     for (i, h) in list.iter().enumerate() {
         let Some(o) = h.as_object() else {
-            return Err(Refused {
-                code: "bad_doc",
-                path: format!("{path}/{i}"),
-            });
+            return Err(Refused::new("bad_doc", format!("{path}/{i}")));
         };
         let r = Reader {
             palette,

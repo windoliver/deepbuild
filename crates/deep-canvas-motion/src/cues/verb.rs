@@ -23,6 +23,7 @@
 //! start), `here` (on the target), `next_now` (on the next target) and `<input>_now` (on the item
 //! an `ID` input names). A cue step may `repeat: {count, as}` like an item step.
 
+use deep_canvas::document::entries_in;
 use deep_canvas::document::packs::Template;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{json, Map, Value};
@@ -266,11 +267,9 @@ fn scope_of(
             set(&mut scope, k, json!(v));
         }
     }
-    if let Some(lets) = recipe.get("let").and_then(Value::as_object) {
-        for (k, e) in lets {
-            let v = eval(e, &scope).map_err(|why| format!("let `{k}`: {why}"))?;
-            set(&mut scope, k, v);
-        }
+    for (k, e) in entries_in(recipe.get("let")) {
+        let v = eval(e, &scope).map_err(|why| format!("let `{k}`: {why}"))?;
+        set(&mut scope, k, v);
     }
     Ok((scope, ids))
 }
@@ -523,13 +522,7 @@ fn truthy(v: &Value) -> bool {
 fn paths_of(params: &Value) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for field in ["set", "from"] {
-        for k in params
-            .get(field)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, _)| k)
-        {
+        for k in entries_in(params.get(field)).map(|(k, _)| k) {
             if !out.contains(k) {
                 out.push(k.clone());
             }
@@ -547,12 +540,7 @@ fn tween(
     travel: Option<Value>,
 ) -> Vec<Key> {
     if s1 <= s0 {
-        return vec![Key {
-            t: s0,
-            value: end,
-            interp: json!("hold"),
-            travel: None,
-        }];
+        return vec![Key::hold(s0, end)];
     }
     vec![
         Key {
@@ -561,12 +549,7 @@ fn tween(
             interp: ease.clone(),
             travel,
         },
-        Key {
-            t: s1,
-            value: end,
-            interp: json!("hold"),
-            travel: None,
-        },
+        Key::hold(s1, end),
     ]
 }
 
@@ -649,12 +632,8 @@ fn count(start: &Value, to: f64, (s0, s1): (i64, i64), ease: &Value) -> Vec<Key>
                 0 => 0.0,
                 _ => inverse(ease, k as f64 / n as f64),
             };
-            Key {
-                t: s0 + (u * (s1 - s0) as f64).round() as i64,
-                value: json!((a + step * k).to_string()),
-                interp: json!("hold"),
-                travel: None,
-            }
+            let t = s0 + (u * (s1 - s0) as f64).round() as i64;
+            Key::hold(t, json!((a + step * k).to_string()))
         })
         .collect()
 }
@@ -667,16 +646,10 @@ fn count(start: &Value, to: f64, (s0, s1): (i64, i64), ease: &Value) -> Vec<Key>
 fn typed(start: Value, text: &str, (s0, s1): (i64, i64)) -> Vec<Key> {
     let levels = deep_canvas_marks::animator::typed_levels(text);
     let n = levels.len().max(1) as f64;
-    let key = |t: i64, value: Value| Key {
-        t,
-        value,
-        interp: json!("hold"),
-        travel: None,
-    };
-    std::iter::once(key(s0, start))
+    std::iter::once(Key::hold(s0, start))
         .chain(levels.into_iter().enumerate().map(|(k, level)| {
             let t = s0 + ((k + 1) as f64 / n * (s1 - s0) as f64).round() as i64;
-            key(t, json!(level))
+            Key::hold(t, json!(level))
         }))
         .collect()
 }

@@ -455,11 +455,7 @@ fn dispatch_all(device: &Device, jobs: &[&Ready]) -> Vec<BTreeMap<String, Vec<u3
         keep.push((ins, b));
         backs.push(outs);
     }
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
     for outs in &backs {
         for (_, _, back, _) in outs {
             back.slice(..).map_async(wgpu::MapMode::Read, |_| {});

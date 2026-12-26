@@ -33,7 +33,7 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::{Call, Hub, Planted, Scenario, Startup};
 use crate::idle::{self, Asked, By, Track, Usage};
-use crate::live::{ax_node, nodes, ns_view, read_tree, Node, STRIP};
+use crate::live::{ax_node, boxes_on, nodes, ns_view, read_tree, Node, STRIP};
 use crate::shared::FLICKS;
 use crate::window::bounds;
 use crate::window::refused;
@@ -100,10 +100,9 @@ pub fn parse(live: &Value, call: impl Fn(&Map<String, Value>) -> Option<Call>) -
     if o.keys().any(|k| !known.contains(&k.as_str())) {
         return None;
     }
-    let pace_hz = match o.get("pace_hz") {
-        None => None,
-        Some(h) => Some(h.as_u64().filter(|h| *h == 60 || *h == 120)? as u32),
-    };
+    let pace_hz = crate::optional(o.get("pace_hz"), |h| {
+        Some(h.as_u64().filter(|h| *h == 60 || *h == 120)? as u32)
+    })?;
     let watch = match (o.get("watch_from"), o.get("watch_ms")) {
         (None, None) => None,
         (from, Some(ms)) => {
@@ -116,28 +115,18 @@ pub fn parse(live: &Value, call: impl Fn(&Map<String, Value>) -> Option<Call>) -
         }
         (Some(_), None) => return None,
     };
-    let tree = match o.get("tree") {
-        None => false,
-        Some(t) => t.as_bool()?,
-    };
-    let after = match o.get("after") {
-        None => Vec::new(),
-        Some(list) => list
-            .as_array()?
-            .iter()
-            .map(|a| {
-                let c = a.get("call")?.as_object()?;
-                Some(After {
-                    after_ms: a.get("after_ms")?.as_u64()?,
-                    call: call(c)?,
-                    at: match c.get("at") {
-                        None => 0,
-                        Some(t) => t.as_i64().filter(|t| *t >= 0)?,
-                    },
-                })
-            })
-            .collect::<Option<_>>()?,
-    };
+    let tree = o.get("tree").map_or(Some(false), Value::as_bool)?;
+    let after = crate::listed(o.get("after"), |a| {
+        let c = a.get("call")?.as_object()?;
+        Some(After {
+            after_ms: a.get("after_ms")?.as_u64()?,
+            call: call(c)?,
+            at: match c.get("at") {
+                None => 0,
+                Some(t) => t.as_i64().filter(|t| *t >= 0)?,
+            },
+        })
+    })?;
     let hold_ms = match o.get("hold_ms") {
         None => 0,
         Some(h) => h.as_u64()?,
@@ -276,7 +265,8 @@ impl State {
     fn show(hub: &Hub<'static>, doc: &str, panel: [f64; 4]) -> Option<Shown> {
         let rev = hub.current(doc)?.rev;
         let revision = hub.revision(doc, rev)?;
-        let drawable = crate::shared::drawable(&revision).as_object()?.clone();
+        let drawable = crate::shared::drawable(&hub.expanded(&revision));
+        let drawable = drawable.as_object()?.clone();
         let program = Program::compile(&drawable).ok();
         Some(
             Shown {
@@ -416,20 +406,7 @@ impl Shown {
             &hub.record(),
             &hub.scenario.evidence,
         ) {
-            let scale = drawn.scale(px_size);
-            let mut boxes: Vec<(String, [f64; 4])> = drawn
-                .boxes()
-                .into_iter()
-                .map(|(id, b)| {
-                    let at = [
-                        panel[0] + b[0] * scale,
-                        panel[1] + b[1] * scale,
-                        b[2] * scale,
-                        b[3] * scale,
-                    ];
-                    (id, at)
-                })
-                .collect();
+            let mut boxes = boxes_on(panel, &drawn, px_size);
             // An item heard but drawn in no box (a path) is still a node of the tree `see`
             // reads (criterion 4: "VoiceOver names every part"), at the panel it draws in.
             let mut heard = revision.clone();
@@ -466,6 +443,17 @@ fn live_ladder() -> Ladder {
     let mut ladder = Ladder::new(Default::default()).0;
     ladder.skip(&[Rung::EffectsOff, Rung::LodDown]);
     ladder
+}
+
+fn pointed(state: &RefCell<State>, input: usize) -> objc2_foundation::NSPoint {
+    let mut st = state.borrow_mut();
+    st.pending_input = Some(input);
+    let panel = st.panel;
+    let height = panel[1] + panel[3] + f64::from(STRIP);
+    objc2_foundation::NSPoint::new(
+        panel[0] + panel[2] / 2. + (input % 7) as f64,
+        height - (panel[1] + panel[3] / 2.),
+    )
 }
 
 /// Arms the frame `seq`: `left` display-link callbacks, each a wakeup, the last notifying the
@@ -1156,15 +1144,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                         let posted = Arc::new(std::sync::atomic::AtomicI64::new(0));
                         let stamp = posted.clone();
                         let _ = handle.update(cx, |_, window, cx| {
-                            let mut st = state.borrow_mut();
-                            st.pending_input = Some(i);
-                            let panel = st.panel;
-                            drop(st);
-                            let height = panel[1] + panel[3] + f64::from(STRIP);
-                            let point = objc2_foundation::NSPoint::new(
-                                panel[0] + panel[2] / 2. + (i % 7) as f64,
-                                height - (panel[1] + panel[3] / 2.),
-                            );
+                            let point = pointed(&state, i);
                             let ns_window = ns_window(window);
                             let event = (!ns_window.is_null())
                                 .then(|| unsafe {
@@ -1192,15 +1172,7 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     }
                     By::Input => {
                         let _ = handle.update(cx, |_, window, _| {
-                            let mut st = state.borrow_mut();
-                            st.pending_input = Some(i);
-                            let panel = st.panel;
-                            drop(st);
-                            let height = panel[1] + panel[3] + f64::from(STRIP);
-                            let point = objc2_foundation::NSPoint::new(
-                                panel[0] + panel[2] / 2. + (i % 7) as f64,
-                                height - (panel[1] + panel[3] / 2.),
-                            );
+                            let point = pointed(&state, i);
                             let ns_window = ns_window(window);
                             if !ns_window.is_null() {
                                 // SAFETY: the window's live NSWindow, on the main thread.

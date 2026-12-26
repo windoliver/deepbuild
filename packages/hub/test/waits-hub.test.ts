@@ -1,16 +1,14 @@
 // The long waits through the real hub (#120): the session's start names its ticker to watch, a call past the time
 // the same command took before shows one line while it runs (the FileChanged reply) and tells the agent at its next
 // hook, the overrun is recorded, and a command that never ends gets its deadline only where approvals are bypassed.
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, withHub } from './hub.js';
+import { hookLine, reply, rows, session, withHub } from './hub.js';
+import { idleAgent } from './stand-in.js';
 
-const procs: ChildProcess[] = [];
-afterAll(() => { for (const p of procs) p.kill('SIGTERM'); });
 const SESSION = '7c4d5e6f-1111-4222-8333-444455556666';
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const out = (r: { stdout: string }) => (r.stdout ? JSON.parse(r.stdout) as Record<string, unknown> : {});
@@ -18,16 +16,9 @@ const specific = (r: { stdout: string }) => (out(r).hookSpecificOutput ?? {}) as
 
 describe('long waits through the hub', () => {
   it('starts where the last hub left off: a call still running and the time a command took are read from the record', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home, hub) => {
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
-      const payload = (event: string, extra: Record<string, unknown>) => ({ session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra });
+      const { payload } = session(home, SESSION);
       const hook = (event: string, extra: Record<string, unknown> = {}) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
       const bash = (event: string, id: string, command: string, extra: Record<string, unknown> = {}) => hook(event, { tool_name: 'Bash', tool_input: { command }, tool_use_id: id, permission_mode: 'default', ...extra });
       await hook('SessionStart', { source: 'startup' });
@@ -48,16 +39,9 @@ describe('long waits through the hub', () => {
   }, 60_000);
 
   it('names the ticker at the start, shows one line while a call overruns, tells the agent at its next hook, and attaches a deadline only past approvals', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home) => {
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
-      const payload = (event: string, extra: Record<string, unknown>) => ({ session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra });
+      const { payload } = session(home, SESSION);
       const hook = (event: string, extra: Record<string, unknown> = {}) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
       const bash = (event: string, id: string, command: string, extra: Record<string, unknown> = {}) => hook(event, { tool_name: 'Bash', tool_input: { command }, tool_use_id: id, permission_mode: 'default', ...extra });
 
@@ -99,24 +83,14 @@ describe('long waits through the hub', () => {
 
       // The record has the overrun, naming the call, and the session's row says so.
       const until2 = Date.now() + 5000;
-      let rows: { data: string }[] = [];
-      while (Date.now() < until2) {
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try {
-          rows = db.prepare("SELECT data FROM events WHERE kind = 'call.overrun'").all() as { data: string }[];
-        } finally { db.close(); }
-        if (rows.length) break;
-        await sleep(200);
-      }
-      expect(rows).toHaveLength(1);
-      const overrun = JSON.parse(rows[0]!.data) as Record<string, unknown>;
+      const overruns = () => rows<{ data: string }>(root, "SELECT data FROM events WHERE kind = 'call.overrun'");
+      while (Date.now() < until2 && !overruns().length) await sleep(200);
+      expect(overruns()).toHaveLength(1);
+      const overrun = JSON.parse(overruns()[0]!.data) as Record<string, unknown>;
       expect(overrun).toMatchObject({ call: 'c2', kind: 'shell', command: 'sleep 30', deadline: 'none' });
       expect(Number(overrun.ran_ms)).toBeGreaterThanOrEqual(Number(overrun.expected_ms));
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        const readings = db.prepare("SELECT reading FROM session_readings WHERE session_id = ?").all(SESSION) as { reading: string }[];
-        expect(readings.map((r) => r.reading).some((r) => r.includes('still waiting on `sleep 30`'))).toBe(true);
-      } finally { db.close(); }
+      const readings = rows<{ reading: string }>(root, 'SELECT reading FROM session_readings WHERE session_id = ?', SESSION);
+      expect(readings.map((r) => r.reading).some((r) => r.includes('still waiting on `sleep 30`'))).toBe(true);
     });
   }, 60_000);
 });

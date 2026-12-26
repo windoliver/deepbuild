@@ -53,10 +53,9 @@ pub fn reads_me(doc: &Value) -> bool {
             _ => false,
         }
     }
-    let items = doc.get("items").and_then(Value::as_object);
     // #290: a driver's var names it in the document's `drivers`.
     doc.get("drivers").is_some_and(walk)
-        || items.into_iter().flatten().any(|(_, item)| {
+        || deep_canvas::document::entries_in(doc.get("items")).any(|(_, item)| {
             let p = &item["params"];
             p.get("fog").is_some_and(|f| f.get("grid").is_some()) || walk(item)
         })

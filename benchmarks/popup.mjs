@@ -1,17 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
-import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
-import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
+import { judgeOrMeasure, judgeRelease, timeRelease } from './release-task.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const TASK = 'popup-fold-and-dieline';
 const BIN = 'deep-show';
-const RUNS = 5;
 const SIZE = [300, 200];
 const SESSION = 'sess-bench';
 const [TEN, BOOK] = ['01JB829B000000000000000001', '01JB829B000000000000000002'];
@@ -107,31 +106,4 @@ function once() {
   }
 }
 
-function measure() {
-  const built = spawnSync('cargo', ['build', '--locked', '--release', '--bin', BIN, '--no-default-features', '--features', 'full'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (built.status !== 0) throw Error(`cargo build --release --bin ${BIN} exited ${built.status}`);
-  const toolchain = spawnSync('rustc', ['-V'], { cwd: root, encoding: 'utf8' }).stdout.trim();
-  once();
-  const runs = Array.from({ length: RUNS }, once);
-  console.log(JSON.stringify({ task: TASK, fingerprint: { ...fingerprint(), build: { profile: 'release', toolchain } }, runs }));
-}
-
-function judge(current) {
-  const profile = current?.fingerprint?.build?.profile ?? null;
-  if (profile !== 'release') return { task: TASK, status: 'INVALID', profile, targets: {}, reason: 'only a release build is timed' };
-  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
-  const runs = current.runs ?? [];
-  const loads = runs.map((r) => ({ start: r.loadStart, end: r.loadEnd })), idle = runs.map((r) => r.idle);
-  const judged = Object.fromEntries(Object.entries(targets).map(([name, limit]) => [name, judgeLimit({ limit, runs: runs.map((r) => r[name]), fingerprint: current.fingerprint, loads, idle })]));
-  const statuses = Object.values(judged).map((v) => v.status);
-  const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => statuses.includes(s)) ?? 'PASS';
-  const reasons = Object.entries(judged).filter(([, v]) => v.reason).map(([name, v]) => `${name}: ${v.reason}`);
-  return { task: TASK, status, profile, targets: judged, ...(reasons.length ? { reason: reasons.join(' | ') } : {}) };
-}
-
-if (process.argv[2] === 'judge') {
-  try { console.log(JSON.stringify(judge(JSON.parse(readFileSync(0, 'utf8'))?.current))); }
-  catch (error) { console.log(JSON.stringify({ task: TASK, status: 'BLOCKED', targets: {}, reason: `invalid judge input: ${error.message}` })); }
-} else {
-  measure();
-}
+judgeOrMeasure(TASK, (current) => judgeRelease(TASK, current), () => timeRelease(TASK, ['--bin', BIN], once, ['--no-default-features', '--features', 'full']));

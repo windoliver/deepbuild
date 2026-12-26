@@ -1,7 +1,6 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -55,18 +54,9 @@ fn a_text_set_on_a_map_in_a_scene_draws_its_rows_in_its_own_role() {
     let look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
     let call = json!({"call": "view3d", "doc": doc, "look": look, "size": SIZE, "frames": 1,
                       "capture": [0], "targets": ["final"]});
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("the answer is JSON");
-    let frame = answer["replies"][0]["frames"][0]["final"].as_str();
-    let frame = frame.unwrap_or_else(|| panic!("the names are drawn, not refused: {answer}"));
+    let reply = common::run(&dir, &[], json!([call])).remove(0);
+    let frame = reply["frames"][0]["final"].as_str();
+    let frame = frame.unwrap_or_else(|| panic!("the names are drawn, not refused: {reply}"));
     let pixels = image::open(dir.join(format!("{frame}.png")))
         .expect("the frame's PNG")
         .to_rgb8();

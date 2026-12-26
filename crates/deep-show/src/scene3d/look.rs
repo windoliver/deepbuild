@@ -68,7 +68,7 @@ impl Hub<'_> {
             if binds_status(doc) || !self.draws_3d(doc) {
                 return Err(refusal);
             }
-            look::unguarded(def, &bundled())
+            look::unguarded(def, &look::bundled())
         })
     }
 
@@ -173,7 +173,7 @@ impl Hub<'_> {
         let root = &self.scenario.evidence;
         let read = |sha: &str| std::fs::read(crate::evidence::file_of(root, sha)).ok();
         let dress::Dressed { look, json, .. } =
-            dress::dress(doc, json, &bundled(), read).map_err(unfit)?;
+            dress::dress(doc, json, &look::bundled(), read).map_err(unfit)?;
         let colors: BTreeMap<String, [f64; 3]> = (look.roles.iter())
             .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
             .collect();
@@ -210,11 +210,6 @@ impl Hub<'_> {
     }
 }
 
-/// The font files the build ships.
-fn bundled() -> Vec<&'static str> {
-    deep_text::FACES.iter().map(|f| f.file).collect()
-}
-
 /// `def` resolved over the bundled faces for `doc`: the status distance holds wherever status can
 /// show; any other document may use any palette (#464).
 pub(crate) fn resolved(doc: &Value, def: &Value) -> Result<Look, Refusal> {
@@ -223,5 +218,5 @@ pub(crate) fn resolved(doc: &Value, def: &Value) -> Result<Look, Refusal> {
     } else {
         look::Distance::WhereStatusShows
     };
-    look::resolve_in(def, &bundled(), at)
+    look::resolve_in(def, &look::bundled(), at)
 }

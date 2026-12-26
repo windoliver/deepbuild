@@ -16,7 +16,7 @@ use deep_canvas_physics::kit::{self, Planted};
 use serde_json::{json, Value};
 
 use super::Run;
-use crate::planted::Kit;
+pub use super::PLANTED;
 use crate::{Rapier, Twin};
 
 /// A test backend's caps: Rapier's, without soft bodies.
@@ -169,29 +169,6 @@ pub fn test_backend(name: &str) -> Option<&'static TestBackend> {
         .filter(|_| cfg!(feature = "test-backends"))
 }
 
-/// The planted programs this file runs: two planted kits, two planted backend wrappers over Rapier
-/// and the planted recipe.
-pub const PLANTED: [&str; 18] = [
-    "kit_runs_excluded",
-    "kit_without_soft_body_fixtures",
-    "soft_never_steps",
-    "drag_per_substep",
-    "spring_without_mass",
-    "buoyancy_whole_sphere",
-    "balloon_drops_inflate",
-    "tear_at_twice_strain",
-    "tear_at_half_strain",
-    "spring_held_over_substeps",
-    "kit_admits_unfixtured",
-    "pair_filter_default",
-    "swept_collision_off",
-    "recipe_leaves_ccd_off",
-    "kit_runs_every_rate_at_120",
-    "kit_keeps_120_free_fall_answer",
-    "bounce_halved_at_60",
-    "validate_warns_at_no_rate",
-];
-
 const HALVED_CAPS: Caps = Caps {
     rate_misses: &[
         ("bounce_max", 60, "half its bounce"),
@@ -229,14 +206,17 @@ const HALVED_CAPS: Caps = Caps {
     ..RAPIER3D
 };
 
-/// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
+/// Plants `name` in `run`; false for a name that is no plant here.
 pub fn planted(name: &str, run: &mut Run) -> bool {
     match name {
         "kit_runs_excluded" => run.kit_planted = Planted::RunsExcluded,
+        "kit_counts_excluded_passed" | "kit_passes_excluded" => {
+            run.kit_planted = Planted::CountsExcludedPassed
+        }
+        "kit_without_force_law_fixtures" => run.kit_planted = Planted::WithoutLaws,
+        "kit_without_spin_lift_fixtures" => run.kit_planted = Planted::WithoutSpinLift,
         "kit_admits_unfixtured" => run.kit_planted = Planted::AdmitsUnfixtured,
         "kit_without_soft_body_fixtures" => run.kit_planted = Planted::WithoutSoft,
-        "pair_filter_default" => run.twin = Twin::DefaultPairFilter,
-        "swept_collision_off" => run.twin = Twin::NoSweep,
         "recipe_leaves_ccd_off" => run.leave_ccd_off = true,
         "kit_runs_every_rate_at_120" => run.kit_planted = Planted::EveryRateAt120,
         "kit_keeps_120_free_fall_answer" => run.kit_planted = Planted::KeepsFreeFallAnswer,
@@ -244,14 +224,6 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
             (run.twin, run.caps) = (Twin::BounceHalvedAt60, HALVED_CAPS);
             run.rates_quiet = name == "validate_warns_at_no_rate";
         }
-        "soft_never_steps" => run.twin = Twin::Kit(Kit::SoftUnstepped),
-        "drag_per_substep" => run.twin = Twin::Kit(Kit::DragEachSubstep),
-        "spring_without_mass" => run.twin = Twin::Kit(Kit::SpringMassless),
-        "buoyancy_whole_sphere" => run.twin = Twin::Kit(Kit::WholeUnderwater),
-        "balloon_drops_inflate" => run.twin = Twin::Kit(Kit::InflateDropped),
-        "tear_at_twice_strain" => run.twin = Twin::Kit(Kit::TearsLate),
-        "tear_at_half_strain" => run.twin = Twin::Kit(Kit::TearsEarly),
-        "spring_held_over_substeps" => run.twin = Twin::Kit(Kit::SpringHeld),
         _ => return false,
     }
     true

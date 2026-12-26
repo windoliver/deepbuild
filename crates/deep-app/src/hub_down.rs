@@ -82,6 +82,39 @@ fn uid() -> u32 {
     std::fs::metadata(home()).map(|m| m.uid()).unwrap_or(0)
 }
 
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
+fn under_temp(path: &Path) -> bool {
+    let temps: Vec<PathBuf> = [std::env::temp_dir(), "/tmp".into(), "/var/folders".into()]
+        .iter()
+        .flat_map(|temp| [temp.clone(), real(temp)])
+        .collect();
+    [path.to_owned(), real(path)].iter().any(|path| {
+        path.ancestors()
+            .skip(1)
+            .any(|above| temps.iter().any(|temp| temp == above))
+    })
+}
+
+fn restart_by<'a>(
+    printed: &str,
+    (domain, job): (&'a str, &'a str),
+    ours: &'a str,
+) -> Result<[&'a str; 3], String> {
+    let from = printed
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("path = "));
+    match from {
+        None => Ok(["bootstrap", domain, ours]),
+        Some(from) if real(Path::new(from)) == real(Path::new(ours)) => {
+            Ok(["kickstart", "-k", job])
+        }
+        Some(from) => Err(from.to_owned()),
+    }
+}
+
 fn ended(mut child: Child) -> bool {
     let by = Instant::now() + Duration::from_secs(10);
     while Instant::now() < by {
@@ -114,12 +147,14 @@ fn said(program: &str, args: &[&str]) -> String {
     else {
         return String::new();
     };
-    let mut out = String::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        let _ = stdout.read_to_string(&mut out);
-    }
+    let stdout = child.stdout.take();
+    let read = std::thread::spawn(move || {
+        let mut out = String::new();
+        let _ = stdout.map(|mut stdout| stdout.read_to_string(&mut out));
+        out
+    });
     ended(child);
-    out
+    read.join().unwrap_or_default()
 }
 
 fn login_service() -> (bool, bool) {
@@ -266,12 +301,26 @@ fn restart() {
     let file = file.to_string_lossy();
     let started = match std::env::var("DEEP_HUB_LAUNCHER") {
         Ok(launcher) if !launcher.is_empty() => ran(&launcher, &[&file]),
+        _ if cfg!(target_os = "macos") && under_temp(&home()) => {
+            if let Ok(mut state) = STATE.lock() {
+                state.note = Some(copy::fill("hub_down.temp_home", &[&home().display()]));
+            }
+            return;
+        }
         _ => {
             let domain = format!("gui/{}", uid());
-            ran(
-                "/bin/launchctl",
-                &["kickstart", "-k", &format!("{domain}/{LABEL}")],
-            ) || ran("/bin/launchctl", &["bootstrap", &domain, &file])
+            let job = format!("{domain}/{LABEL}");
+            let printed = said("/bin/launchctl", &["print", &job]);
+            match restart_by(&printed, (&domain, &job), &file) {
+                Ok(args) => ran("/bin/launchctl", &args),
+                Err(from) => {
+                    if let Ok(mut state) = STATE.lock() {
+                        let words = copy::fill("hub_down.another_home", &[&LABEL, &from, &job]);
+                        state.note = Some(words);
+                    }
+                    return;
+                }
+            }
         }
     };
     let by = Instant::now() + BACK_WITHIN;
@@ -380,13 +429,6 @@ pub fn place(
         let at = at.unwrap_or(drawn.len());
         drawn.insert(at, section(chrome));
     }
-}
-
-pub fn older_says(side: Older) -> &'static str {
-    copy::text(match side {
-        Older::Hub => "hub_down.hub_older",
-        Older::App => "hub_down.app_older",
-    })
 }
 
 fn section(chrome: &chrome::Chrome) -> AnyElement {
@@ -528,6 +570,88 @@ mod tests {
             ended > started,
             "the work ended and the window wasn't drawn again: {started} draws before, {ended} after"
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_restart_is_refused_only_in_a_home_under_a_temp_folder_and_says_why() {
+        const NAME: &str =
+            "hub_down::tests::a_restart_is_refused_only_in_a_home_under_a_temp_folder_and_says_why";
+        const HOMES: [&str; 2] = ["/private/var/folders/no-such-home", "/no-such-home"];
+        if std::env::var("HOME").is_ok_and(|home| HOMES.contains(&home.as_str())) {
+            super::restart();
+            let note = STATE.lock().unwrap_or_else(|e| e.into_inner()).note.clone();
+            println!("\nNOTE {}", note.unwrap_or_default());
+            return;
+        }
+        let notes = HOMES.map(|home| {
+            let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
+                .args(["--exact", "--nocapture", NAME])
+                .env("HOME", home)
+                .env_remove("DEEP_HUB_LAUNCHER")
+                .env_remove("DEEP_APP_TEST_LOGIN_SERVICE")
+                // blocking call: a test waits for itself, run again in that home
+                .output()
+                .expect("the test runs itself in that home");
+            let said = String::from_utf8_lossy(&ran.stdout);
+            let note = said.lines().find_map(|line| line.strip_prefix("NOTE "));
+            note.unwrap_or(&said).to_owned()
+        });
+        assert_eq!(
+            notes,
+            [
+                "The hub wasn't restarted: this home, /private/var/folders/no-such-home, is under a temp folder, and its hub would keep the one login service every home shares, even after that folder is gone.",
+                "The restart didn't bring the hub back within 10 s: The hub's login service isn't loaded.",
+            ],
+            "what the page says after Restart the hub in {HOMES:?}"
+        );
+    }
+
+    #[test]
+    fn a_restart_kills_a_running_hub_only_when_launchctl_says_this_home_loaded_it() {
+        const DOMAIN: &str = "gui/501";
+        const JOB: &str = "gui/501/com.deepbuild.hub";
+        let dir = std::env::temp_dir().join(format!("deep-2203-plists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let [this, linked, other] =
+            ["this", "linked", "other"].map(|home| dir.join(home).join("com.deepbuild.hub.plist"));
+        std::fs::create_dir_all(dir.join("this")).unwrap();
+        std::fs::write(&this, "").unwrap();
+        std::os::unix::fs::symlink(dir.join("this"), dir.join("linked")).unwrap();
+        let loaded_from = |plist: &std::path::Path| {
+            format!(
+                "gui/501/com.deepbuild.hub = {{\n\tactive count = 1\n\tpath = {}\n\ttype = LaunchAgent\n\tstate = running\n\n\tstdout path = /hub.log\n}}\n",
+                plist.display()
+            )
+        };
+        let ours = this.display().to_string();
+        let no_word = String::new();
+        let found = [
+            loaded_from(&this),
+            loaded_from(&linked),
+            loaded_from(&other),
+            no_word,
+        ]
+        .map(|printed| super::restart_by(&printed, (DOMAIN, JOB), &ours));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            found,
+            [
+                Ok(["kickstart", "-k", JOB]),
+                Ok(["kickstart", "-k", JOB]),
+                Err(other.display().to_string()),
+                Ok(["bootstrap", DOMAIN, &ours]),
+            ],
+            "how the hub is restarted with a job loaded from this home's plist, from this home's through a link, from another home's, and with no word of a job"
+        );
+    }
+
+    #[test]
+    fn a_program_that_never_ends_is_stopped_and_what_it_said_is_kept() {
+        let began = Instant::now();
+        let said = super::said("/bin/sh", &["-c", "echo loaded; exec sleep 60"]);
+        assert_eq!(said, "loaded\n");
+        assert!(began.elapsed() < Duration::from_secs(40), "{began:?}");
     }
 
     #[test]

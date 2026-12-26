@@ -10,6 +10,7 @@
 //! that breaks it alone.
 
 use deep_canvas::document::expands::Lowered;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::registry::lists::RegistryDef;
 use serde_json::{json, Value};
 
@@ -102,10 +103,7 @@ fn once(entry: &Value) -> Result<(Value, Lowered, i64, i64), String> {
 
 /// Each channel's target, with its keys' times and its pulses' ends.
 fn writes(lowered: &Lowered) -> Vec<(String, Vec<i64>)> {
-    let channels = lowered.sections.get("channels").and_then(Value::as_object);
-    channels
-        .into_iter()
-        .flatten()
+    entries_in(lowered.sections.get("channels"))
         .map(|(_, c)| {
             let mut times: Vec<i64> = c["keys"]
                 .as_object()
@@ -195,13 +193,7 @@ fn rule_targets_only(entry: &Value) -> Result<(), String> {
     let mut ok = targets(entry);
     let cue = cue_of(entry);
     let inputs = entry.pointer("/recipe_body/inputs");
-    for joined in entry
-        .get("joins")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
+    for joined in elements_in(entry.get("joins")).filter_map(Value::as_str) {
         let id = cue["params"]
             .get(joined)
             .or_else(|| inputs?.get(joined)?.get("default"))

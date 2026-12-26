@@ -62,17 +62,6 @@ impl Color {
         }
     }
 
-    pub fn of_tags(tags: [u16; 3]) -> Option<Color> {
-        [
-            Color::Bt709,
-            Color::DisplayP3,
-            Color::Bt2020Pq,
-            Color::Bt2020Hlg,
-        ]
-        .into_iter()
-        .find(|c| c.tags() == tags)
-    }
-
     fn transfer(self) -> Transfer {
         match self {
             Color::Bt2020Pq => Transfer::Pq,
@@ -243,7 +232,7 @@ pub fn srgb_linear(signal: f64) -> f64 {
     deep_canvas::color::srgb_decode(signal.clamp(0.0, 1.0))
 }
 
-fn matrix_weights(matrix: &str) -> (f64, f64) {
+pub(crate) fn matrix_weights(matrix: &str) -> (f64, f64) {
     match matrix {
         "bt601" => (0.299, 0.114),
         "bt2020" => (0.2627, 0.0593),

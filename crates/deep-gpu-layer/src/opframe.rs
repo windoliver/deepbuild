@@ -72,20 +72,8 @@ pub(crate) fn read_buffer(device: &Device, b: &wgpu::Buffer, words: u64) -> Vec<
     });
     let mut enc = d.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(b, 0, &back, 0, size);
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "opframe::read_buffer");
-    let v = back
-        .slice(..)
-        .get_mapped_range()
-        .map(|v| v.to_vec())
-        .unwrap_or_default();
-    back.unmap();
-    v
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    deep_gpu::readback::mapped(d, &back, "opframe::read_buffer")
 }
 
 /// A pass's color as the final target encodes it: sRGB, 8 bits a channel, unpremultiplied
@@ -339,7 +327,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         }
     }
     let doc = json!({"seed": 0, "items": items});
-    let assets = crate::effects::authored::assets_of(call);
+    let assets = crate::color_transform::assets_of(call);
     let images = match crate::effects::operator_images(&doc, &assets) {
         Ok(i) => i,
         Err(e) => return e,

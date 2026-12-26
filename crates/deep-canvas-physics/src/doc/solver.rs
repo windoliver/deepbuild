@@ -49,11 +49,7 @@ impl Reader {
                 "slip_speed",
             ],
         );
-        let sl = &self.obj(
-            s.get("sleep").unwrap_or(&Value::Null),
-            "solver/sleep",
-            &["on", "speed", "time"],
-        );
+        let (sp, sl) = &self.part(s, "sleep", p, &["on", "speed", "time"]);
         let hz = most.min(30.0);
         Solver {
             contact_hz: self.num(s, "contact_hz", p, hz, f64::MIN_POSITIVE, f64::MAX),
@@ -62,9 +58,9 @@ impl Reader {
             restitution_threshold: self.num(s, "restitution_threshold", p, 0.0, 0.0, f64::MAX),
             hit_threshold: self.num(s, "hit_threshold", p, 1.0, 0.0, f64::MAX),
             sleep: Sleep {
-                on: self.flag(sl, "on", "solver/sleep", true),
-                speed: self.num(sl, "speed", "solver/sleep", 0.05, 0.0, f64::MAX),
-                time: self.num(sl, "time", "solver/sleep", 0.5, 0.0, f64::MAX),
+                on: self.flag(sl, "on", sp, true),
+                speed: self.num(sl, "speed", sp, 0.05, 0.0, f64::MAX),
+                time: self.num(sl, "time", sp, 0.5, 0.0, f64::MAX),
             },
             ccd: self.flag(s, "ccd", p, true),
             length_unit: self.num(s, "length_unit", p, 1.0, f64::MIN_POSITIVE, 1.0),

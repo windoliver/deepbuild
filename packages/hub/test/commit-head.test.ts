@@ -1,11 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, expect, it } from 'vitest';
 import { COMMITS } from '../src/hub-shared.js';
 import { ulid } from '../src/wire.js';
-import { hookLine, recorded, send, session, withHub } from './hub.js';
+import { hookLine, recorded, rows, send, session, withHub } from './hub.js';
 
 const SESSION = '7d2e4c1a-1726-4b2f-9c3d-5e6f7a8b9c0d';
 const GIT = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
@@ -32,18 +31,13 @@ it('records the commit the session\'s hook saw, not yours made after it, and bef
     const after = s.payload('PostToolUse', { tool_name: 'Bash', tool_input: input, tool_response: { stdout: '', stderr: '', interrupted: false }, tool_use_id: 'toolu_1726commit' });
     expect(await send(sock, hookLine(ulid(Date.now()), 'PostToolUse', after, head(fix)))).toContain('"ack"');
     expect(await send(sock, hookLine(ulid(Date.now()), 'Stop', s.payload('Stop', { stop_hook_active: false, last_assistant_message: 'Fixed and committed.' }), head(fix)))).toContain('"ack"');
-    const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    const rows = () => (db.prepare("SELECT kind, json_extract(data, '$.sha') AS sha FROM events WHERE session_id = ? AND kind IN ('commit.made', 'agent.stop') ORDER BY log_pos").all(SESSION) as { kind: string; sha: string | null }[])
+    const seen = () => rows<{ kind: string; sha: string | null }>(root, "SELECT kind, json_extract(data, '$.sha') AS sha FROM events WHERE session_id = ? AND kind IN ('commit.made', 'agent.stop') ORDER BY log_pos", SESSION)
       .map((r) => (r.kind === 'commit.made' ? `commit ${r.sha === fix ? 'fix' : r.sha === yours ? 'yours' : r.sha}` : 'stop'));
-    try {
-      // deadline: the hub's slowed git takes a second per read; the commit and the stop are in the record well within 15 s
-      for (const until = Date.now() + 15_000; Date.now() < until && !(rows().includes('stop') && rows().some((r) => r.startsWith('commit'))); await new Promise((r) => setTimeout(r, 50)));
-      // deadline: a second more, for a commit of yours a wrong program would record after the session's
-      await new Promise((r) => setTimeout(r, 1500));
-      expect(rows(), 'the session\'s commit, recorded by the head its hook saw, before its stop; yours never').toEqual(['commit fix', 'stop']);
-    } finally {
-      db.close();
-    }
+    // deadline: the hub's slowed git takes a second per read; the commit and the stop are in the record well within 15 s
+    for (const until = Date.now() + 15_000; Date.now() < until && !(seen().includes('stop') && seen().some((r) => r.startsWith('commit'))); await new Promise((r) => setTimeout(r, 50)));
+    // deadline: a second more, for a commit of yours a wrong program would record after the session's
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(seen(), 'the session\'s commit, recorded by the head its hook saw, before its stop; yours never').toEqual(['commit fix', 'stop']);
   }, { PATH: `${SHIM}:${process.env.PATH}` });
 }, 60_000);
 
@@ -111,12 +105,7 @@ it('of all it brings into its folder, a session made only the commits git made t
     await hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response, tool_use_id: 'toolu_other' });
     await hook('PostToolUse', { ...beside, tool_response });
     await recorded(root, SESSION, 'commit.made', 6);
-    const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    try {
-      const made = db.prepare("SELECT json_extract(data, '$.sha') AS sha FROM events WHERE session_id = ? AND kind = 'commit.made' ORDER BY log_pos").all(SESSION) as { sha: string }[];
-      expect(made.map(({ sha }) => Object.keys(own).find((name) => own[name] === sha) ?? git('log', '-1', '--format=%s', sha))).toEqual(['merged', 'picked', 'committed', 'moved', 'rebased', 'beside']);
-    } finally {
-      db.close();
-    }
+    const made = rows<{ sha: string }>(root, "SELECT json_extract(data, '$.sha') AS sha FROM events WHERE session_id = ? AND kind = 'commit.made' ORDER BY log_pos", SESSION);
+    expect(made.map(({ sha }) => Object.keys(own).find((name) => own[name] === sha) ?? git('log', '-1', '--format=%s', sha))).toEqual(['merged', 'picked', 'committed', 'moved', 'rebased', 'beside']);
   });
 }, 60_000);

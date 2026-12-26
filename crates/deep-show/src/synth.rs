@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::expr::{Expr, Nothing};
 use deep_canvas_media::synth::check;
 use deep_canvas_media::synth::play::{Param, Spec};
@@ -12,24 +13,23 @@ use deep_canvas_media::synth::preset::Preset;
 use deep_canvas_media::synth::voice::{key, Twists};
 use deep_canvas_media::FLICKS;
 use deep_canvas_motion::array::Read;
+use deep_canvas_motion::doc::Channel;
 use serde_json::{json, Map, Value};
+
+use super::bad;
 
 /// A synth checkpoint ring's byte budget when the strip names none.
 pub const BUDGET: usize = 64 << 20;
 /// The most names one param's expression reads.
 const VARS: usize = 16;
 
-fn bad(what: String) -> Value {
-    json!({"code": "bad_media", "what": what})
-}
-
 /// The preset a document names as `<pack>.<name>@<major>`, from a pack it pins.
-pub fn preset_of(d: &Value, name: &str) -> Result<(Arc<Preset>, String), Value> {
+pub fn preset_of(d: &Value, name: &str) -> Result<Arc<Preset>, Value> {
     let v = preset_json(d, name)?;
     let p = Preset::compile(&v).map_err(|f| {
         json!({"code": "synth.unknown_preset", "preset": name, "what": format!("the preset `{name}` fails {}: {}", f.rule, f.why)})
     })?;
-    Ok((Arc::new(p), name.to_string()))
+    Ok(Arc::new(p))
 }
 
 /// The preset's own value, as its pack carries it.
@@ -41,12 +41,7 @@ pub fn preset_json(d: &Value, name: &str) -> Result<Value, Value> {
             "the preset `{name}` isn't named <pack>.<name>@<major>"
         )));
     };
-    let pins = d
-        .get("packs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str);
+    let pins = elements_in(d.get("packs")).filter_map(Value::as_str);
     let manifest = pins
         .filter(|pin| {
             let id = pin.rsplit_once('@').map_or(*pin, |(id, _)| id);
@@ -72,19 +67,11 @@ enum Var {
 }
 
 /// The channels a document's motion reads, by ID, for params that read one.
-struct Channels {
-    list: Vec<deep_canvas_motion::doc::Channel>,
-}
-
-impl Channels {
-    fn of(d: &Value) -> Channels {
-        let list = d
-            .as_object()
-            .and_then(|o| deep_canvas_motion::doc::read(o).ok())
-            .map(|m| m.channels)
-            .unwrap_or_default();
-        Channels { list }
-    }
+fn channels_of(d: &Value) -> Vec<Channel> {
+    d.as_object()
+        .and_then(|o| deep_canvas_motion::doc::read(o).ok())
+        .map(|m| m.channels)
+        .unwrap_or_default()
 }
 
 /// Mangles each dotted name (`<logic ID>.<name>`, or a channel ID with dots) to a plain one the
@@ -129,7 +116,7 @@ fn undot(text: &str) -> (String, Vec<(String, String)>) {
 /// One param compiled: its value, clamped to the param's range, at document time t.
 fn param(
     d: &Value,
-    channels: &Channels,
+    channels: &[Channel],
     text: &str,
     of: &deep_canvas_media::synth::preset::Param,
     fields: Option<&Value>,
@@ -155,7 +142,7 @@ fn param(
             Some(Var::T)
         } else if let Some(x) = fields.and_then(|f| f.get(name)).and_then(Value::as_f64) {
             Some(Var::Value(x))
-        } else if let Some(c) = channels.list.iter().position(|c| c.id == name) {
+        } else if let Some(c) = channels.iter().position(|c| c.id == name) {
             Some(Var::Channel(c))
         } else {
             d.pointer(&format!("/arrays/{name}"))
@@ -178,11 +165,11 @@ fn param(
             .collect();
         return Ok(Param::Const(clamp(e.eval_num(&vals))));
     }
-    let chans: Vec<deep_canvas_motion::doc::Channel> = vars
+    let chans: Vec<Channel> = vars
         .iter()
         .filter_map(|v| {
             if let Var::Channel(c) = v {
-                Some(channels.list[*c].clone())
+                Some(channels[*c].clone())
             } else {
                 None
             }
@@ -252,7 +239,7 @@ pub fn spec_of(
         .get("preset")
         .and_then(Value::as_str)
         .ok_or_else(|| bad(format!("synth {id}: preset")))?;
-    let (preset, _) = preset_of(d, name)?;
+    let preset = preset_of(d, name)?;
     let empty = Map::new();
     let given = sy
         .get("params")
@@ -266,7 +253,7 @@ pub fn spec_of(
             );
         }
     }
-    let channels = Channels::of(d);
+    let channels = channels_of(d);
     let mut params = Vec::with_capacity(preset.params.len());
     for p in &preset.params {
         params.push(match given.get(&p.name) {
@@ -305,7 +292,10 @@ pub fn spec_of(
         .and_then(Value::as_u64)
         .map_or(BUDGET, |b| b as usize);
     let tail = (check::tail(&preset, plants.half_tail) * FLICKS as f64).ceil() as i64;
-    let frame = frame_flicks(d);
+    let frame_hold = plants
+        .frame_hold
+        .then(|| crate::time::rate_of(d))
+        .and_then(|(p, q)| deep_canvas::time::frame_length(p, q).ok());
     Ok(Spec {
         name: name.to_string(),
         preset,
@@ -315,23 +305,15 @@ pub fn spec_of(
         tail,
         budget,
         twists: plants.twists,
-        frame_hold: plants.frame_hold.then_some(frame),
+        frame_hold,
         inherits: None,
     })
 }
 
 /// Whether a document plays a synth: a strip's or a spawn template's `src.synth`.
 pub fn holds_synth(d: &Value) -> bool {
-    let strips = d
-        .get("strips")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
-    let spawns = d
-        .get("spawns")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let strips = entries_in(d.get("strips"));
+    let spawns = entries_in(d.get("spawns"));
     strips
         .into_iter()
         .any(|(_, s)| s.pointer("/src/synth").is_some())
@@ -358,20 +340,6 @@ pub fn bake(player: &mut deep_canvas_media::mix::Player) {
     let to = (end as i128 * mix.rate as i128 / FLICKS as i128) as i64;
     player.bake(to);
     player.seek(0);
-}
-
-/// The document's frame in flicks: its transport's frame rate, 60 by default.
-fn frame_flicks(d: &Value) -> i64 {
-    let fr = d.pointer("/transport/frame_rate");
-    let (n, den) = match fr {
-        Some(Value::Array(a)) => (
-            a.first().and_then(Value::as_i64).unwrap_or(60),
-            a.get(1).and_then(Value::as_i64).unwrap_or(1),
-        ),
-        Some(v) => (v.as_i64().unwrap_or(60), 1),
-        None => (60, 1),
-    };
-    FLICKS * den.max(1) / n.max(1)
 }
 
 #[cfg(test)]

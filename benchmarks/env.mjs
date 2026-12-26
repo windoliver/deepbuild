@@ -5,20 +5,18 @@
 // `up` the time up adds beyond the bare start, `down` the teardown. The issue's 1 s and 5 s limits stay in
 // tests/acceptance/331/budgets.test.ts. It stops only the hub and servers it started, by PID.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { CLI, envWithout, median, stop } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
 
 const mode = process.argv[2];
 if (mode !== 'up' && mode !== 'down') throw Error('usage: node benchmarks/env.mjs up|down');
-const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
 const ROUNDS = 5;
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-env-bench-')));
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE'))), HOME: dir, LC_ALL: 'C' };
+const dir = tempFolder('deep-env-bench-');
+const env = { ...envWithout(), HOME: dir, LC_ALL: 'C' };
 const app = join(dir, 'app');
 mkdirSync(join(app, '.deepbuild'), { recursive: true });
 writeFileSync(join(app, 'server.mjs'), [
@@ -63,7 +61,6 @@ try {
   }
   console.log(JSON.stringify(mode === 'up' ? { upMs: median(ups), bareMs: median(bares), addedMs: median(ups) - median(bares) } : { downMs: median(downs) }));
 } finally {
-  hub.kill('SIGTERM');
-  await new Promise((resolve) => (hub.exitCode !== null ? resolve() : hub.once('exit', resolve)));
+  await stop(hub);
   rmSync(dir, { recursive: true, force: true });
 }

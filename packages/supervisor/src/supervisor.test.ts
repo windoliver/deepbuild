@@ -4,12 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openAsks } from '@deepbuild/asks';
-import { openRecord } from '@deepbuild/record';
+import { openRecord, type RecordStore } from '@deepbuild/record';
 import { afterEach, expect, test } from 'vitest';
-import { openSupervisor } from './index.js';
+import { openSupervisor, type Supervisor, type SupervisorOptions } from './index.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+async function supervised({ dir, ...more }: { dir: string } & Pick<SupervisorOptions, 'guarded' | 'plant'>, body: (sup: Supervisor, record: RecordStore) => Promise<void>): Promise<void> {
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+  const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, ...more });
+  try { await body(sup, record); } finally { await sup.close(); await record.close(); }
+}
 
 // A guarded path is kept whole: a run that may write everything else can't move a folder above it aside and put its
 // own in its place, which would leave the guard on a path no longer there.
@@ -17,10 +23,7 @@ test('a run as you can rename no folder above a guarded path', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'supervisor-')));
   dirs.push(dir);
   mkdirSync(join(dir, 'tools', '1.0', 'bin'), { recursive: true });
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, guarded: [join(dir, 'tools', '1.0', 'bin')] });
-  try {
+  await supervised({ dir, guarded: [join(dir, 'tools', '1.0', 'bin')] }, async (sup) => {
     const script = 'mv tools/1.0 tools/old; mv tools tools-old; mkdir -p elsewhere && echo ok > elsewhere/f && mv elsewhere moved';
     const started = await sup.start({ run: 'run:TEST', argv: ['/bin/sh', '-c', script], cwd: dir, grant: { run_as_you: true } });
     expect(started.status).toBe('started');
@@ -28,10 +31,7 @@ test('a run as you can rename no folder above a guarded path', async () => {
     expect(existsSync(join(dir, 'tools', '1.0', 'bin'))).toBe(true);
     // Folders above nothing guarded move as before.
     expect(existsSync(join(dir, 'moved', 'f'))).toBe(true);
-  } finally {
-    await sup.close();
-    await record.close();
-  }
+  });
 }, 60_000);
 
 // Past the newest 64 cleaned, a clean run leaves the supervisor's memory (#824); its handle still answers as it did,
@@ -39,10 +39,7 @@ test('a run as you can rename no folder above a guarded path', async () => {
 test('a clean run forgotten past the newest 64 still answers status and cleanup from the record', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'supervisor-')));
   dirs.push(dir);
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  try {
+  await supervised({ dir }, async (sup) => {
     for (let i = 0; i < 66; i++) {
       const run = `run:R${String(i).padStart(3, '0')}`;
       const started = await sup.start({ run, argv: ['/usr/bin/true'], cwd: dir, grant: { run_as_you: true } });
@@ -53,11 +50,24 @@ test('a clean run forgotten past the newest 64 still answers status and cleanup 
     expect((await sup.status('run:R000')).state).toBe('cleaned');
     expect(await sup.cleanup('run:R000')).toMatchObject({ run: 'run:R000', outcome: 'clean', left: [] });
     await expect(sup.cleanup('run:NEVER')).rejects.toThrow('is no run of this supervisor');
-  } finally {
-    await sup.close();
-    await record.close();
-  }
+  });
 }, 180_000);
+
+test('a run can be read, found alive and stopped from the moment its start resolves', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'supervisor-')));
+  dirs.push(dir);
+  await supervised({ dir }, async (sup) => {
+    const started = async (run: string): Promise<string> => {
+      expect((await sup.start({ run, argv: [process.execPath, '-e', 'setTimeout(() => {}, 10_000)'], cwd: dir, grant: { read: [process.execPath] } })).status).toBe('started');
+      return run;
+    };
+    expect(await sup.read(await started('run:READ'), 5000), 'its first process is read').toHaveLength(1);
+    expect(await sup.lives(await started('run:LIVES')), 'it is found alive').toBe(true);
+    const stopped = await started('run:STOPPED');
+    await sup.signal(stopped, 'SIGTERM');
+    expect((await sup.wait(stopped)).signal, 'the stop reaches it').toBe('SIGTERM');
+  });
+}, 60_000);
 
 // The denial stream filters by the subsystem macOS's sandbox reports carry, so `log` isn't sent every message the
 // machine writes. On a macOS whose reports carry another one (planted here: the filter names a subsystem no report
@@ -76,10 +86,7 @@ test.skipIf(process.platform !== 'darwin').each([
   mkdirSync(join(dir, 'in'));
   mkdirSync(join(dir, 'outside'));
   const target = join(dir, 'outside', 'w.txt');
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, plant });
-  try {
+  await supervised({ dir, plant }, async (sup, record) => {
     const started = await sup.start({ run: 'run:DENIED', argv: ['/usr/bin/touch', target], cwd: join(dir, 'in'), grant: { write: [join(dir, 'in')] } });
     expect(started.status).toBe('started');
     await sup.wait('run:DENIED');
@@ -91,10 +98,7 @@ test.skipIf(process.platform !== 'darwin').each([
     const streams = spawnSync('ps', ['-A', '-o', 'ppid=,command='], { encoding: 'utf8' }).stdout.split('\n')
       .filter((line) => Number(line.trim().split(/\s+/)[0]) === process.pid && line.includes('/usr/bin/log stream'));
     expect(streams.map((line) => line.includes(filter)), `the one stream left is the narrowest that shows a report (${filter}):\n${streams.join('\n')}`).toEqual([true]);
-  } finally {
-    await sup.close();
-    await record.close();
-  }
+  });
 }, 90_000);
 
 // A cleanup that returns leaves no scan of its run behind (#350 AC4 counts this process's children after a disable).

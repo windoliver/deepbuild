@@ -11,6 +11,7 @@
 //! own transform is left out, since the positions are world metres. Any other pairing is refused
 //! at check, naming both items.
 
+use deep_canvas::schedule::Hasher;
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Output, Refusal, Soft, SoftShape, World};
@@ -189,8 +190,13 @@ pub fn arrays(id: &str, w: &World, reply: &Value) -> Map<String, Value> {
         };
         let path = matches!(soft.shape, SoftShape::Rope);
         let (mut prev, mut kept) = (&Value::Null, Vec::new());
+        let mut run = Hasher::new("physics.skin");
         for (k, s) in steps.iter().enumerate() {
             if s != prev {
+                let rows = s.as_array().into_iter().flatten();
+                let numbers = rows.filter_map(Value::as_array).flatten();
+                let bytes = numbers.filter_map(Value::as_f64).flat_map(f64::to_le_bytes);
+                run.int(k as i64).bytes(&bytes.collect::<Vec<u8>>());
                 kept.push(json!({"step": k, "changed": [[0, first.len()]], "values": [[0, s]]}));
             }
             prev = s;
@@ -199,7 +205,8 @@ pub fn arrays(id: &str, w: &World, reply: &Value) -> Map<String, Value> {
             format!("{id}.{oid}.positions"),
             json!({"type": "vec3", "count": first.len(), "every": step_flicks(w), "linear": false,
                    "hold": o.hold, "steps": kept,
-                   "skin": {"item": item, "as": if path { "path" } else { "vertices" }, "auto": built}}),
+                   "skin": {"item": item, "as": if path { "path" } else { "vertices" }, "auto": built,
+                            "hash": run.finish().hex()}}),
         );
     }
     out
@@ -232,89 +239,11 @@ pub fn writes(form: &Value) -> bool {
         .is_some_and(|a| a.values().any(|x| x.get("skin").is_some()))
 }
 
-/// The rows of `array` after step `k`: the last kept step at or before it.
-fn rows(array: &Value, k: i64) -> Option<&Vec<Value>> {
-    let steps = array["steps"].as_array()?;
-    let i = steps.partition_point(|s| s["step"].as_i64().is_some_and(|x| x <= k));
-    steps
-        .get(i.checked_sub(1)?)?
-        .pointer("/values/0/1")?
-        .as_array()
-}
-
-/// `array`'s positions as a frame at `t` (flicks) shows them: step k's where t is on it or the
-/// array holds, else lerped toward step k + 1's, each an f32.
-fn at(array: &Value, t: i64) -> Option<Vec<Value>> {
-    let (every, k, rem) = crate::written::placed(array, t);
-    let a = rows(array, k)?;
-    let b = rows(array, k + 1).filter(|_| rem != 0 && array["hold"] != json!(true));
-    let alpha = rem as f64 / every as f64;
-    let f = |v: &Value, i: usize| v.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN);
-    Some(
-        a.iter()
-            .enumerate()
-            .map(|(r, p)| {
-                let q = b.and_then(|b| b.get(r));
-                json!([0, 1, 2].map(|i| {
-                    let x = f(p, i);
-                    let y = q.map_or(x, |q| f(q, i));
-                    f64::from((x + alpha * (y - x)) as f32)
-                }))
-            })
-            .collect(),
-    )
-}
-
 /// `form` with each skin's item drawn at `t`, from the form's `arrays` (baked by [`arrays`]): an
 /// `auto` item built where none is, its transform left out, and its positions written.
 pub fn write(form: &mut Value, t: i64) {
-    let drawn = drawn(form, t);
+    let drawn = deep_canvas::columns::skins::drawn(form, |_, _| Some(t));
     if let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) {
         items.extend(drawn);
     }
-}
-
-pub fn drawn(form: &Value, t: i64) -> Map<String, Value> {
-    let mut out = Map::new();
-    for a in form
-        .get("arrays")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(_, a)| a)
-    {
-        let Some(skin) = a.get("skin") else { continue };
-        let (Some(id), Some(positions)) = (skin["item"].as_str(), at(a, t)) else {
-            continue;
-        };
-        let own = out.get(id).or_else(|| form.get("items")?.get(id));
-        let Some(mut item) = own
-            .or(Some(&skin["auto"]).filter(|a| !a.is_null()))
-            .cloned()
-        else {
-            continue;
-        };
-        let Some(fields) = item.as_object_mut() else {
-            continue;
-        };
-        if skin["as"] == "dent" {
-            let still = |o: &Value| o.as_array().is_some_and(|o| o.iter().all(|x| *x == 0.0));
-            if !positions.iter().all(still) {
-                fields.insert("dent".into(), json!({ "offsets": positions }));
-                out.insert(id.to_string(), item);
-            }
-            continue;
-        }
-        fields.remove("at");
-        fields.remove("parent");
-        if skin["as"] == "path" {
-            if let Some(params) = fields.get_mut("params").and_then(Value::as_object_mut) {
-                params.insert("path".into(), Value::Array(positions));
-            }
-        } else {
-            fields.insert("skin".into(), json!({ "positions": positions }));
-        }
-        out.insert(id.to_string(), item);
-    }
-    out
 }

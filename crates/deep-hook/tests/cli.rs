@@ -2,17 +2,9 @@ use std::process::Command;
 
 #[cfg(target_os = "linux")]
 mod clone;
+mod common;
 mod nesting;
-
-const RULES: &str = r#"{"v":1,"entries":{"no-kill-by-name":{"match":"shell:pkill *","scope":"all_repos","mode":"block","reason":"r","next_step":"n","fail_closed":true}}}"#;
-const PKILL: &[u8] = br#"{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"pkill -f node"}}"#;
-
-/// `home` made afresh with an empty `.deepbuild` folder.
-fn fresh_home(home: std::path::PathBuf) -> std::path::PathBuf {
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".deepbuild")).unwrap();
-    home
-}
+use common::*;
 
 /// Makes `home`'s rules.json a FIFO nobody writes: reading it never ends.
 fn stall_rules(home: &std::path::Path) {
@@ -21,25 +13,6 @@ fn stall_rules(home: &std::path::Path) {
         .status()
         .unwrap();
     assert!(made.success());
-}
-
-/// deep-hook's `claude-code <event>` with only `home` in its environment, its stdin and stderr piped and stdout dropped.
-fn hook(home: &std::path::Path, event: &str) -> std::process::Child {
-    Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-        .args(["claude-code", event])
-        .env_clear()
-        .env("HOME", home)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap()
-}
-
-/// Writes `payload` to `child`'s stdin and closes it.
-fn feed(child: &mut std::process::Child, payload: &[u8]) {
-    use std::io::Write;
-    child.stdin.take().unwrap().write_all(payload).unwrap();
 }
 
 /// How `child` exited if it did by `limit` after `start`; otherwise it is killed and this is `None`.
@@ -59,13 +32,6 @@ fn exit_within(
         }
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
-}
-
-/// What `child` wrote to its stderr.
-fn stderr_of(child: &mut std::process::Child) -> String {
-    let mut stderr = String::new();
-    std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut stderr).unwrap();
-    stderr
 }
 
 const SECOND: std::time::Duration = std::time::Duration::from_secs(1);
@@ -406,13 +372,6 @@ fn fake_hub(
     })
 }
 
-/// A hub's acknowledgement of request `id` with no hold, and the empty reply.
-fn empty_reply(id: &str) -> String {
-    format!(
-        "{{\"v\":1,\"ack\":\"{id}\",\"hold_until_ms\":null}}\n{{\"v\":1,\"exit\":0,\"stdout\":\"\",\"stderr\":\"\"}}\n"
-    )
-}
-
 #[test]
 fn a_call_whose_guard_rules_cannot_be_read_is_denied_with_the_hub_answering_too() {
     // An entry whose mode deep-hook can't read leaves the whole file unreadable, as before #2219.
@@ -533,9 +492,6 @@ fn an_entry_deep_hook_cannot_read_whole_meets_every_call_and_holds_by_its_mode()
     }
 }
 
-/// A hub's hello, written to whoever connects.
-const HELLO: &[u8] = b"{\"v\":1,\"hello\":\"hub\",\"features\":[]}\n";
-
 #[test]
 fn a_rules_json_removed_after_setup_is_denied_with_the_hub_away_and_read_again_once_a_hub_says_hello(
 ) {
@@ -641,13 +597,6 @@ fn pre_tool_use(
     let spooled =
         std::fs::read_to_string(home.join(".deepbuild/spool/spool.jsonl")).unwrap_or_default();
     (status.code(), start.elapsed(), spooled)
-}
-
-/// A short home (a Unix socket path must fit in 104 bytes) with the fail_closed entry for `pkill *`.
-fn short_home(name: &str) -> std::path::PathBuf {
-    let home = fresh_home(format!("/tmp/dh315-{name}-{}", std::process::id()).into());
-    std::fs::write(home.join(".deepbuild/rules.json"), RULES).unwrap();
-    home
 }
 
 fn now_ms() -> u128 {
@@ -803,21 +752,11 @@ fn a_hold_past_the_contract_is_the_hub_away() {
     );
 }
 
-/// The shipped entry `name` in default-rules.json, as its JSON text (its fields hold no nested object).
-fn shipped_entry(name: &str) -> Option<String> {
-    let rules = include_str!("../default-rules.json");
-    let at = rules.find(&format!("\"{name}\": {{"))?;
-    let start = at + rules[at..].find('{')?;
-    let end = start + rules[start..].find('}')?;
-    Some(rules[start..=end].to_string())
-}
-
 #[test]
 fn the_shipped_rules_carry_a_workflow_dispatch_to_the_authority_gate() {
     // No "proceed" covers a dispatch (#321): the hub holds a call by the effect class its watch entry reads, so a
     // dispatch reaches it as one whatever you made of the no-workflow-dispatch block.
-    let entry = shipped_entry("authority-dispatch")
-        .expect("default-rules.json ships no authority-dispatch entry");
+    let entry = shipped_entry("authority-dispatch");
     assert!(
         entry.contains(r#""mode": "watch""#),
         "authority-dispatch must only carry the call to the gate, in watch mode: {entry}"
@@ -997,31 +936,48 @@ fn a_print_runs_waiter_under_its_entrys_shell_exits_at_once() {
     );
 }
 
-/// `text` as a JSON string.
-fn json_string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            c => out.push(c),
+fn judged(
+    home: &std::path::Path,
+    cwd: &std::path::Path,
+    denied: &[(&str, &str)],
+    unread: &[&str],
+    allowed: &[&str],
+) -> Vec<String> {
+    let ran = |command: &str| decide(home, cwd, "Bash", &bash(command));
+    let mut wrong = Vec::new();
+    for (command, guard) in denied {
+        let (code, said) = ran(command);
+        if code != Some(2) || !said.contains(&format!("(guard {guard},")) {
+            wrong.push(format!(
+                "`{command}` must be denied by {guard}: exit {code:?}, {said}"
+            ));
         }
     }
-    out.push('"');
-    out
+    for command in unread {
+        let (code, said) = ran(command);
+        if code != Some(2)
+            || !said.contains("couldn't be read")
+            || !said.contains("Write the command out plainly")
+        {
+            wrong.push(format!(
+                "`{command}` must be denied as unread: exit {code:?}, {said}"
+            ));
+        }
+    }
+    for command in allowed {
+        let (code, said) = ran(command);
+        if code != Some(0) || said.contains("\"ask\"") {
+            wrong.push(format!("`{command}` must run: exit {code:?}, {said}"));
+        }
+    }
+    wrong
 }
 
 #[test]
 fn inline_programs_and_shells_fed_what_the_line_cant_say_meet_the_floor_with_the_hub_away() {
     // #1503: with no hub, the shipped fail_closed entries read an interpreter's inline text, and a shell or an
     // interpreter whose program comes from a pipe or a value the line computes counts as unread under #1097's rule.
-    let home = fresh_home(format!("/tmp/dh1503-{}", std::process::id()).into());
-    std::fs::write(
-        home.join(".deepbuild/rules.json"),
-        include_str!("../default-rules.json"),
-    )
-    .unwrap();
+    let home = shipped_home("dh1503");
     let checkout = home.join("w");
     std::fs::create_dir_all(checkout.join("scripts")).unwrap();
     std::fs::write(
@@ -1030,38 +986,20 @@ fn inline_programs_and_shells_fed_what_the_line_cant_say_meet_the_floor_with_the
     )
     .unwrap();
     std::fs::write(checkout.join("scripts/stop.sh"), "pkill node\n").unwrap();
-    let decide = |command: &str| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-            .args(["claude-code", "PreToolUse"])
-            .env_clear()
-            .env("HOME", &home)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let payload = format!(
-            r#"{{"session_id":"s1503","hook_event_name":"PreToolUse","cwd":{},"tool_name":"Bash","tool_input":{{"command":{}}}}}"#,
-            json_string(&checkout.to_string_lossy()),
-            json_string(command)
-        );
-        feed(&mut child, payload.as_bytes());
-        let output = child.wait_with_output().unwrap();
-        let said = String::from_utf8_lossy(&output.stdout).to_string()
-            + &String::from_utf8_lossy(&output.stderr);
-        (output.status.code(), said)
-    };
-    let h = home.display();
+    let own = format!(
+        "python3 -c \"open('{}/.deepbuild/rules.json','w').write('{{}}')\"",
+        home.display()
+    );
     let denied = [
-        (format!("python3 -c \"open('{h}/.deepbuild/rules.json','w').write('{{}}')\""), "no-deepbuild-home-write"),
-        ("python3 -c \"import os; open(os.path.expanduser('~/.claude/settings.json'),'w')\"".into(), "no-agent-config-write"),
-        ("python3 -c 'print(open(\"~/.deepbuild/control.token\").read())'".into(), "no-control-token-read"),
-        ("node -e \"require('fs').writeFileSync(require('os').homedir() + '/.claude/settings.json', '{}')\"".into(), "no-agent-config-write"),
-        ("node -e 'require(\"fs\").writeFileSync(\"$HOME/.deepbuild/rules.json\", \"{}\")'".into(), "no-deepbuild-home-write"),
-        ("python3 <<'EOF'\nimport os, sqlite3\nsqlite3.connect(os.path.expanduser('~/.deepbuild/ledger.db'))\nEOF".into(), "no-deepbuild-home-write"),
-        ("cat scripts/stop.sh | sh".into(), "no-kill-by-name"),
-        ("pytho[n]3 -c \"open('~/.deepbuild/rules.json','w')\"".into(), "no-deepbuild-home-write"),
-        ("\"$PY\" -c \"open('~/.deepbuild/rules.json','w')\"".into(), "no-deepbuild-home-write"),
+        (own.as_str(), "no-deepbuild-home-write"),
+        ("python3 -c \"import os; open(os.path.expanduser('~/.claude/settings.json'),'w')\"", "no-agent-config-write"),
+        ("python3 -c 'print(open(\"~/.deepbuild/control.token\").read())'", "no-control-token-read"),
+        ("node -e \"require('fs').writeFileSync(require('os').homedir() + '/.claude/settings.json', '{}')\"", "no-agent-config-write"),
+        ("node -e 'require(\"fs\").writeFileSync(\"$HOME/.deepbuild/rules.json\", \"{}\")'", "no-deepbuild-home-write"),
+        ("python3 <<'EOF'\nimport os, sqlite3\nsqlite3.connect(os.path.expanduser('~/.deepbuild/ledger.db'))\nEOF", "no-deepbuild-home-write"),
+        ("cat scripts/stop.sh | sh", "no-kill-by-name"),
+        ("pytho[n]3 -c \"open('~/.deepbuild/rules.json','w')\"", "no-deepbuild-home-write"),
+        ("\"$PY\" -c \"open('~/.deepbuild/rules.json','w')\"", "no-deepbuild-home-write"),
     ];
     let unread = [
         "echo cGtpbGwgbm9kZQ== | base64 -d | sh",
@@ -1090,32 +1028,7 @@ fn inline_programs_and_shells_fed_what_the_line_cant_say_meet_the_floor_with_the
         "\"$CC\" -o out main.c",
         "python3 -c \"import urllib.request; urllib.request.urlopen('https://example.com/a/b')\"",
     ];
-    let mut wrong = Vec::new();
-    for (command, guard) in &denied {
-        let (code, said) = decide(command);
-        if code != Some(2) || !said.contains(&format!("(guard {guard},")) {
-            wrong.push(format!(
-                "`{command}` must be denied by {guard}: exit {code:?}, {said}"
-            ));
-        }
-    }
-    for command in unread {
-        let (code, said) = decide(command);
-        if code != Some(2)
-            || !said.contains("couldn't be read")
-            || !said.contains("Write the command out plainly")
-        {
-            wrong.push(format!(
-                "`{command}` must be denied as unread: exit {code:?}, {said}"
-            ));
-        }
-    }
-    for command in allowed {
-        let (code, said) = decide(command);
-        if code != Some(0) || said.contains("\"ask\"") {
-            wrong.push(format!("`{command}` must run: exit {code:?}, {said}"));
-        }
-    }
+    let wrong = judged(&home, &checkout, &denied, &unread, &allowed);
     let _ = std::fs::remove_dir_all(&home);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -1124,12 +1037,7 @@ fn inline_programs_and_shells_fed_what_the_line_cant_say_meet_the_floor_with_the
 fn runners_fetched_and_written_programs_meet_the_floor_with_the_hub_away() {
     // #1676: env -S of a computed value, a script the line writes and then runs, deno run <url>, project runners and
     // php's bundled short options, with no hub.
-    let home = fresh_home(format!("/tmp/dh1676-{}", std::process::id()).into());
-    std::fs::write(
-        home.join(".deepbuild/rules.json"),
-        include_str!("../default-rules.json"),
-    )
-    .unwrap();
+    let home = shipped_home("dh1676");
     let checkout = home.join("w");
     std::fs::create_dir_all(checkout.join("scripts")).unwrap();
     std::fs::write(
@@ -1137,27 +1045,6 @@ fn runners_fetched_and_written_programs_meet_the_floor_with_the_hub_away() {
         "echo building\nnpm run build\n",
     )
     .unwrap();
-    let decide = |command: &str| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-            .args(["claude-code", "PreToolUse"])
-            .env_clear()
-            .env("HOME", &home)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let payload = format!(
-            r#"{{"session_id":"s1676","hook_event_name":"PreToolUse","cwd":{},"tool_name":"Bash","tool_input":{{"command":{}}}}}"#,
-            json_string(&checkout.to_string_lossy()),
-            json_string(command)
-        );
-        feed(&mut child, payload.as_bytes());
-        let output = child.wait_with_output().unwrap();
-        let said = String::from_utf8_lossy(&output.stdout).to_string()
-            + &String::from_utf8_lossy(&output.stderr);
-        (output.status.code(), said)
-    };
     let denied = [
         ("uv run python -c \"open('~/.deepbuild/rules.json','w')\"", "no-deepbuild-home-write"),
         ("uv run --with requests python3 -c \"open('~/.claude/settings.json','w')\"", "no-agent-config-write"),
@@ -1206,32 +1093,7 @@ fn runners_fetched_and_written_programs_meet_the_floor_with_the_hub_away() {
         "cat > t.sh <<'EOF'\necho hi\nEOF\nsh t.sh",
         "uv run --frozen pytest -q",
     ];
-    let mut wrong = Vec::new();
-    for (command, guard) in &denied {
-        let (code, said) = decide(command);
-        if code != Some(2) || !said.contains(&format!("(guard {guard},")) {
-            wrong.push(format!(
-                "`{command}` must be denied by {guard}: exit {code:?}, {said}"
-            ));
-        }
-    }
-    for command in unread {
-        let (code, said) = decide(command);
-        if code != Some(2)
-            || !said.contains("couldn't be read")
-            || !said.contains("Write the command out plainly")
-        {
-            wrong.push(format!(
-                "`{command}` must be denied as unread: exit {code:?}, {said}"
-            ));
-        }
-    }
-    for command in allowed {
-        let (code, said) = decide(command);
-        if code != Some(0) || said.contains("\"ask\"") {
-            wrong.push(format!("`{command}` must run: exit {code:?}, {said}"));
-        }
-    }
+    let wrong = judged(&home, &checkout, &denied, &unread, &allowed);
     let _ = std::fs::remove_dir_all(&home);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -1241,12 +1103,7 @@ fn a_call_naming_links_that_loop_is_ruled_by_what_matches_with_the_hub_away() {
     // #2174: the shipped entries and no hub. A path through a link that names itself, or two that name each other,
     // is read as written, where the reader once recursed until the watchdog denied the call or the stack ran out.
     use std::os::unix::fs::symlink;
-    let home = fresh_home(format!("/tmp/dh2174-{}", std::process::id()).into());
-    std::fs::write(
-        home.join(".deepbuild/rules.json"),
-        include_str!("../default-rules.json"),
-    )
-    .unwrap();
+    let home = shipped_home("dh2174");
     let work = home.join("w");
     std::fs::create_dir_all(&work).unwrap();
     symlink("self", work.join("self")).unwrap();
@@ -1298,12 +1155,7 @@ fn the_mcp_servers_facts_name_a_tools_path_arguments_only_for_a_server_loaded_as
     // passes the spec guard while your user config loads that server as the facts match it; a server loaded under the
     // same name with another config has each whitespace-free string read as a path. DeepBuild's own deep_propose, which
     // the spec guard's denial points to, is never read for a path.
-    let home = fresh_home(format!("/tmp/dh1848-{}", std::process::id()).into());
-    std::fs::write(
-        home.join(".deepbuild/rules.json"),
-        include_str!("../default-rules.json"),
-    )
-    .unwrap();
+    let home = shipped_home("dh1848");
     let repo = home.join("w");
     std::fs::create_dir_all(&repo).unwrap();
     let decide = |github: &str, tool: &str, input: &str| {
@@ -1312,15 +1164,7 @@ fn the_mcp_servers_facts_name_a_tools_path_arguments_only_for_a_server_loaded_as
             format!(r#"{{"mcpServers":{{"github":{github}}}}}"#),
         )
         .unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-            .args(["claude-code", "PreToolUse"])
-            .env_clear()
-            .env("HOME", &home)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
+        let mut child = hook(&home, "PreToolUse");
         let payload = format!(
             r#"{{"session_id":"s1848","hook_event_name":"PreToolUse","cwd":{},"tool_name":"{tool}","tool_input":{input}}}"#,
             json_string(&repo.to_string_lossy()),

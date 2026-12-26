@@ -44,10 +44,10 @@ type Ends = (Option<String>, Option<String>);
 type Stepped = (usize, Result<(), Box<Refusal>>, Vec<Island>);
 
 fn by_id(a: &str, b: &str) -> std::cmp::Ordering {
-    id_order(a).cmp(&id_order(b))
+    id_order(a).cmp(&id_order(b)).then_with(|| a.cmp(b))
 }
 
-fn find(r: &Rapier, id: &str) -> Option<RigidBodyHandle> {
+pub(crate) fn find(r: &Rapier, id: &str) -> Option<RigidBodyHandle> {
     let at = r.bodies.binary_search_by(|(b, _)| by_id(b, id));
     at.ok().map(|i| r.bodies[i].1)
 }
@@ -119,6 +119,27 @@ impl Sets {
         if a != b {
             self.0[a.max(b)] = a.min(b);
         }
+    }
+    fn join_overlaps(&mut self, boxes: &[Aabb], may: impl Fn(usize, usize) -> bool) {
+        let mut by_x: Vec<usize> = (0..boxes.len()).collect();
+        by_x.sort_by(|a, b| boxes[*a].mins.x.total_cmp(&boxes[*b].mins.x).then(a.cmp(b)));
+        for (n, &a) in by_x.iter().enumerate() {
+            for &b in &by_x[n + 1..] {
+                if boxes[b].mins.x > boxes[a].maxs.x {
+                    break;
+                }
+                if may(a, b) && boxes[a].intersects(&boxes[b]) {
+                    self.join(a, b);
+                }
+            }
+        }
+    }
+    fn groups(mut self) -> impl Iterator<Item = Vec<usize>> {
+        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for k in 0..self.0.len() {
+            groups.entry(self.root(k)).or_default().push(k);
+        }
+        groups.into_values()
     }
 }
 
@@ -230,24 +251,8 @@ fn first_islands(whole: &Rapier, w: &World, dynamic: &[&String]) -> Vec<Vec<usiz
         .iter()
         .map(|id| reach(whole, find(whole, id).expect("a built body")))
         .collect();
-    let mut by_x: Vec<usize> = (0..dynamic.len()).collect();
-    by_x.sort_by(|a, b| boxes[*a].mins.x.total_cmp(&boxes[*b].mins.x).then(a.cmp(b)));
-    for (n, &a) in by_x.iter().enumerate() {
-        for &b in &by_x[n + 1..] {
-            if boxes[b].mins.x > boxes[a].maxs.x {
-                break;
-            }
-            if boxes[a].intersects(&boxes[b]) {
-                sets.join(a, b);
-            }
-        }
-    }
-    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for k in 0..dynamic.len() {
-        let root = sets.root(k);
-        groups.entry(root).or_default().push(k);
-    }
-    groups.into_values().collect()
+    sets.join_overlaps(&boxes, |_, _| true);
+    sets.groups().collect()
 }
 
 impl Lanes {
@@ -388,33 +393,13 @@ impl Lanes {
     }
 
     fn merge(&mut self, islands: Vec<Island>) {
-        let mut by_x: Vec<usize> = (0..islands.len()).collect();
-        by_x.sort_by(|a, b| {
-            islands[*a]
-                .aabb
-                .mins
-                .x
-                .total_cmp(&islands[*b].aabb.mins.x)
-                .then(a.cmp(b))
-        });
+        let boxes: Vec<Aabb> = islands.iter().map(|i| i.aabb).collect();
         let mut sets = Sets::new(islands.len());
-        for (n, &a) in by_x.iter().enumerate() {
-            for &b in &by_x[n + 1..] {
-                let (x, y) = (&islands[a], &islands[b]);
-                if y.aabb.mins.x > x.aabb.maxs.x {
-                    break;
-                }
-                if x.lane != y.lane && (x.moving || y.moving) && x.aabb.intersects(&y.aabb) {
-                    sets.join(a, b);
-                }
-            }
-        }
-        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for k in 0..islands.len() {
-            let root = sets.root(k);
-            groups.entry(root).or_default().push(k);
-        }
-        for mut group in groups.into_values().filter(|g| g.len() > 1) {
+        sets.join_overlaps(&boxes, |a, b| {
+            let (x, y) = (&islands[a], &islands[b]);
+            x.lane != y.lane && (x.moving || y.moving)
+        });
+        for mut group in sets.groups().filter(|g| g.len() > 1) {
             group.sort_by(|a, b| by_id(&islands[*a].lowest, &islands[*b].lowest));
             let to = islands[group[0]].lane;
             for k in group {
@@ -741,15 +726,19 @@ impl Lanes {
             (Vec<u128>, Vec<u128>),
             Vec<u8>,
         );
-        let unread = |e: String| {
-            Box::new(crate::refusal(
+        let refused = |what: String| {
+            let path = "checkpoint/state".into();
+            crate::refusal(
                 crate::CHECKPOINT_REFUSED,
-                "checkpoint/state".into(),
+                path,
                 serde_json::Value::Null,
-                format!("the checkpoint's lanes don't load: {e}; nothing was loaded"),
-            ))
+                what,
+            )
         };
-        let lanes: Vec<Lane> = crate::frame::decode(&cp.state).map_err(unread)?;
+        let lanes: Vec<Lane> = crate::frame::decode(&cp.state).map_err(|e| {
+            let what = format!("the checkpoint's lanes don't load: {e}; nothing was loaded");
+            Box::new(refused(what))
+        })?;
         let mut owner = BTreeMap::new();
         for (l, lane) in lanes.iter().enumerate() {
             for (id, _) in &lane.0 {
@@ -767,21 +756,9 @@ impl Lanes {
         let mut built = Vec::new();
         for (l, (bodies, uses, joints, world_body, carry, bytes)) in lanes.into_iter().enumerate() {
             let mut lane = self.lane(whole, l).map_err(|e| {
-                Box::new(e.into_iter().next().unwrap_or_else(|| {
-                    crate::refusal(
-                        crate::CHECKPOINT_REFUSED,
-                        "checkpoint/state".into(),
-                        serde_json::Value::Null,
-                        "a lane doesn't build".into(),
-                    )
-                }))
+                let first = e.into_iter().next();
+                Box::new(first.unwrap_or_else(|| refused("a lane doesn't build".into())))
             })?;
-            let kinds: BTreeMap<String, JointKind> = self
-                .doc
-                .joints
-                .iter()
-                .map(|(id, j)| (id.clone(), j.kind))
-                .collect();
             lane.restore(&Checkpoint {
                 state: bytes,
                 ..cp.clone()
@@ -802,7 +779,7 @@ impl Lanes {
                 .collect();
             lane.joints = joints
                 .iter()
-                .map(|(id, h)| (id.clone(), *h, kinds[id]))
+                .map(|(id, h)| (id.clone(), *h, self.doc.joints[id].kind))
                 .collect();
             lane.world_body = world_body;
             lane.carry = carry;

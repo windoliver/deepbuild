@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deep_shell::ui::dock::{Panel, PanelBuildContext, PanelEvent, PanelState, PanelView};
+use deep_shell::ui::dock::{Panel, PanelView};
 use deep_shell::ui::*;
 
 use crate::hosted::{Fallback, FirstCheck, Hosted};
@@ -22,13 +22,12 @@ pub fn register(
         deep_shell::ui::dock::register_panel(
             cx,
             name,
-            move |context: PanelBuildContext, _, cx| -> Arc<dyn PanelView> {
+            move |_: &mut Window, cx: &mut App| -> Arc<dyn PanelView> {
                 match crate::hosted::mount_slot(&slot, &dir, &slot, first, fallback.clone(), cx) {
                     Ok(view) => Arc::new(cx.new(|cx| ScriptPanel::new(name, view, cx))),
                     Err(why) => {
                         eprintln!("deep-app: {name}: {why}");
-                        let state = context.state().clone();
-                        Arc::new(cx.new(|cx| RetainedPanel::new(name, state, cx)))
+                        Arc::new(cx.new(|cx| RetainedPanel::new(name, cx)))
                     }
                 }
             },
@@ -93,8 +92,6 @@ impl Panel for ScriptPanel {
     }
 }
 
-impl EventEmitter<PanelEvent> for ScriptPanel {}
-
 impl Focusable for ScriptPanel {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
@@ -112,15 +109,13 @@ impl Render for ScriptPanel {
 
 struct RetainedPanel {
     name: &'static str,
-    state: PanelState,
     focus_handle: FocusHandle,
 }
 
 impl RetainedPanel {
-    fn new(name: &'static str, state: PanelState, cx: &mut Context<Self>) -> Self {
+    fn new(name: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
             name,
-            state,
             focus_handle: cx.focus_handle(),
         }
     }
@@ -130,13 +125,7 @@ impl Panel for RetainedPanel {
     fn panel_name(&self) -> &'static str {
         self.name
     }
-
-    fn dump(&self, _: &App) -> PanelState {
-        self.state.clone()
-    }
 }
-
-impl EventEmitter<PanelEvent> for RetainedPanel {}
 
 impl Focusable for RetainedPanel {
     fn focus_handle(&self, _: &App) -> FocusHandle {

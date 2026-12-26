@@ -1,7 +1,7 @@
 use serde_json::{json, Map, Value};
 
 use super::{join, Body, BodyKind, Force, ForceKind, Reader};
-use crate::wind::dot;
+use deep_canvas::camera::dot;
 use deep_canvas::ops;
 use std::collections::{BTreeMap, BTreeSet};
 

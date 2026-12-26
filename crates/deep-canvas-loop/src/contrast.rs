@@ -3,6 +3,7 @@
 //! kept subject against what surrounds it, both from the frame as drawn through the object-ID
 //! pass. A text's fix is a role of the look that reaches the minimum on that ground.
 
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::{Frame, Raised, Report};
 use serde_json::{json, Value};
 
@@ -133,11 +134,7 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
             return out;
         }
         // Every text the document holds, 2D and 3D.
-        let texts: Vec<String> = lowered
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let texts: Vec<String> = entries_in(lowered.get("items"))
             .filter(|(_, i)| {
                 matches!(
                     i.get("kind").and_then(Value::as_str),
@@ -179,14 +176,10 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
                 ),
             };
             let raised = Raised {
-                actual: None,
-                code: CODE,
-                severity: "error",
-                path: path.clone(),
-                what,
                 fix_ops: role
                     .as_ref()
                     .map(|(r, _)| vec![json!({"op": "set", "id": id, "path": path, "value": r})]),
+                ..Raised::error(CODE, path.clone(), what)
             };
             let actual = json!({"t": f.t, "ratio": t.ratio, "ground": t.ground, "min": min,
                                 "role": role.map(|(r, _)| r)});
@@ -198,16 +191,13 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
                 .push(json!({"t": f.t, "subject": s, "ratio": r, "min": subject_min, "pass": ok}));
             if !ok && !done.contains(&s[0]) {
                 done.push(s[0].clone());
-                let raised = Raised {
-                    actual: None,
-                    code: CODE,
-                    severity: "error",
-                    path: format!("items/{}", s[0]),
-                    what: format!(
+                let raised = Raised::error(
+                    CODE,
+                    format!("items/{}", s[0]),
+                    format!(
                         "the subject reads {r:.2}:1 against what surrounds it, under {subject_min}:1"
                     ),
-                    fix_ops: None,
-                };
+                );
                 out.raised.push((
                     s[0].clone(),
                     raised,

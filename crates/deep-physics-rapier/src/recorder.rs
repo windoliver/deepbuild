@@ -631,17 +631,8 @@ impl Rapier {
         self.placed.clear();
         self.moved.clear();
         let pin = self.pin();
-        let (world, rest) = postcard::take_from_bytes::<PhysicsWorld>(whole).map_err(|e| {
-            Box::new(refusal(
-                CHECKPOINT_REFUSED,
-                "checkpoint/state".into(),
-                Value::Null,
-                format!(
-                    "the checkpoint's state doesn't load as a {} {} world: {e}; nothing was loaded",
-                    pin.backend, pin.version
-                ),
-            ))
-        })?;
+        let (world, rest) = postcard::take_from_bytes::<PhysicsWorld>(whole)
+            .map_err(|e| unread(pin, &e.to_string()))?;
         self.load_world(world, rest, step);
         Ok(())
     }

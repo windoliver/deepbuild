@@ -7,6 +7,7 @@
 //! a check kind names is judged by a verdict on that check (#1941), and its fix, applied and
 //! then undone by its fault planted back, stops the loop with one ask.
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Value};
 
 use super::catalog::{codes, fixture_issues, stamped};
@@ -75,10 +76,7 @@ pub fn play_scene(hub: &Hub<'_>, scene: &Value) -> Vec<Value> {
             .collect();
         input["packs"] = json!(list);
     }
-    let calls: Vec<Value> = scene["calls"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let calls: Vec<Value> = elements_in(scene.get("calls"))
         .map(|c| {
             let mut c = c.clone();
             if c.get("doc").is_some() {
@@ -191,7 +189,6 @@ fn fault_of(hub: &mut Hub<'_>, ctx: &Ctx<'_>) -> Option<Fault> {
         .of_module(ctx.module)
         .into_iter()
         .filter(|f| !f.is_scene())
-        .cloned()
         .collect();
     for f in &fixtures {
         if f.codes().is_none_or(|c| c.is_empty()) {
@@ -306,12 +303,26 @@ fn other_field(item: &Value, path: &str) -> (String, Value) {
     (format!("items/{id}/name"), json!("Renamed by you"))
 }
 
+fn conflicted(r: &[Value], what: &str, writers: [&String; 2]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let named = conflict_writers(&r[2]);
+    if r[2]["outcome"] != "conflict" {
+        problems.push(format!(
+            "the {what} was {}, not a conflict",
+            r[2]["outcome"]
+        ));
+    } else if !named.iter().eq(writers) {
+        problems.push(format!("the conflict names {named:?}"));
+    }
+    if r[3]["hash"] != r[1]["hash"] {
+        problems.push("the refused fix changed the document".into());
+    }
+    problems
+}
+
 /// The writers a conflict reply names, as `kind:id`, sorted.
 fn conflict_writers(reply: &Value) -> Vec<String> {
-    let mut out: Vec<String> = reply["conflict"]["writers"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let mut out: Vec<String> = elements_in(reply["conflict"].get("writers"))
         .map(|w| {
             format!(
                 "{}:{}",
@@ -325,10 +336,7 @@ fn conflict_writers(reply: &Value) -> Vec<String> {
 }
 
 fn has_fault(reply: &Value, f: &Fault) -> bool {
-    reply["issues"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    elements_in(reply.get("issues"))
         .any(|i| i["code"] == f.code.as_str() && i["path"] == f.path.as_str())
 }
 
@@ -362,8 +370,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         if !problems.is_empty() {
             case.set("problems", json!(problems));
             let fl = failure("repair", module, "repair_loop", json!({"case": name}));
-            case.fail(Verdict::Fail, fl.clone());
-            failures.push(fl);
+            case.fail_in(&mut failures, Verdict::Fail, fl);
         }
         cases.push(case);
     };
@@ -433,18 +440,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             rerun(&f),
         ],
     );
-    let mut problems = Vec::new();
-    if r[2]["outcome"] != "conflict" {
-        problems.push(format!(
-            "the fix after your change was {}, not a conflict",
-            r[2]["outcome"]
-        ));
-    } else if conflict_writers(&r[2]) != vec![alpha.clone(), you.clone()] {
-        problems.push(format!("the conflict names {:?}", conflict_writers(&r[2])));
-    }
-    if r[3]["hash"] != r[1]["hash"] {
-        problems.push("the refused fix changed the document".into());
-    }
+    let problems = conflicted(&r, "fix after your change", [&alpha, &you]);
     judge("stale_same_item", problems, None);
 
     // conflicting: alpha's fix applies; bravo's on the same base is refused naming both.
@@ -461,17 +457,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     if r[0]["outcome"] != "applied" {
         problems.push(format!("the first fix was {}", r[0]["outcome"]));
     }
-    if r[2]["outcome"] != "conflict" {
-        problems.push(format!(
-            "the second fix was {}, not a conflict",
-            r[2]["outcome"]
-        ));
-    } else if conflict_writers(&r[2]) != vec![alpha.clone(), bravo.clone()] {
-        problems.push(format!("the conflict names {:?}", conflict_writers(&r[2])));
-    }
-    if r[3]["hash"] != r[1]["hash"] {
-        problems.push("the refused fix changed the document".into());
-    }
+    problems.extend(conflicted(&r, "second fix", [&alpha, &bravo]));
     judge("conflicting", problems, None);
 
     // dry_run_refused: with the item gone, the fix's dry run is refused with its code.
@@ -543,10 +529,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                 "the verdict finding the fixed fault again asks {asks} times, not once"
             ));
         }
-        let ops = r[4]["requirements"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let ops = elements_in(r[4].get("requirements"))
             .flat_map(|q| q["issues"].as_array().into_iter().flatten())
             .any(|i| i["fix_ops"].is_array() || i["fix"].is_array());
         if ops {
@@ -558,8 +541,5 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         judge("returned", problems, None);
     }
 
-    let mut run = PartRun::new(cases.len() as u64);
-    run.cases = cases;
-    run.failures = failures;
-    Some(run)
+    Some(PartRun::of(cases, failures))
 }

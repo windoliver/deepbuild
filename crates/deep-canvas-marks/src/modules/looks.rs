@@ -3,7 +3,7 @@ use super::*;
 /// The look module.
 pub fn look() -> Module {
     Module {
-        manifest: manifest("look", &[]),
+        manifest: Manifest::first("look", &[], &[]),
         register: register_look,
     }
 }
@@ -12,13 +12,8 @@ pub fn look() -> Module {
 /// canonical, under its own name, whose finish at identity moves one value of one role, so the
 /// kit's bit part fails it and a release build refuses it.
 pub fn look_finish_off() -> Module {
-    let mut m = manifest("look", &[]);
-    m.implementation = deep_canvas::registry::Implementation::reference(
-        "look.finish_off",
-        Semver::parse("1.0.0").expect("a version"),
-    );
     Module {
-        manifest: m,
+        manifest: Manifest::first("look", &[], &[]).implemented_by("look.finish_off"),
         register: |r| look_with(r, finish_off),
     }
 }
@@ -66,7 +61,7 @@ fn pack_looks(manifest: &Value) -> Vec<(String, String)> {
             "looks maps each look's ID to its look@1".into(),
         )];
     };
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let bundled = crate::look::bundled();
     let listed = listed_names();
     let mut out = Vec::new();
     for (id, def) in looks {
@@ -206,68 +201,53 @@ fn look_with(r: &mut Registrar, finish: fn(&mut View<'_>) -> Result<(), OpError>
 }
 
 fn finish_kind() -> deep_canvas::kinds::Entry {
-    use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-    let param = |name, ty, default: Value| Param {
-        name,
-        ty,
-        unit: "",
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
-    Entry {
-        family: "look",
-        name: "finish",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: vec![
-                // The forms each reader takes (#1973): `read_tone_map` takes any object holding
-                // `agx`, whatever its value; `read_grade` any white balance; the finish skips a
-                // deband_lsb that is no number; ao and bloom as look@1's readers take them.
-                param(
-                    "tone_map",
-                    ParamType::Json(
-                        "none | filmic | agx | neutral | {agx} (agx: {white: f32, contrast: f32})",
-                    ),
-                    json!("none"),
+    use deep_canvas::kinds::{Entry, Param, ParamType};
+    let param = |name, ty, default| Param::new(name, ty, "", default);
+    Entry::first(
+        "look",
+        "finish",
+        vec![
+            // The forms each reader takes (#1973): `read_tone_map` takes any object holding
+            // `agx`, whatever its value; `read_grade` any white balance; the finish skips a
+            // deband_lsb that is no number; ao and bloom as look@1's readers take them.
+            param(
+                "tone_map",
+                ParamType::Json(
+                    "none | filmic | agx | neutral | {agx} (agx: {white: f32, contrast: f32})",
                 ),
-                // EV100; the default's exposure scale is 1.
-                param("exposure", ParamType::Json("EV100"), Value::Null),
-                param(
-                    "grade",
-                    ParamType::Json(
-                        "{white_balance, slope: linear RGB, offset: linear RGB, power: linear RGB, saturation: f32} (white_balance: {temperature: K, tint})",
-                    ),
-                    json!({}),
+                json!("none"),
+            ),
+            // EV100; the default's exposure scale is 1.
+            param("exposure", ParamType::Json("EV100"), Value::Null),
+            param(
+                "grade",
+                ParamType::Json(
+                    "{white_balance, slope: linear RGB, offset: linear RGB, power: linear RGB, saturation: f32} (white_balance: {temperature: K, tint})",
                 ),
-                param("deband", ParamType::Str, json!("none")),
-                param(
-                    "deband_lsb",
-                    ParamType::Json("0..2 (8-bit steps)"),
-                    json!(1),
+                json!({}),
+            ),
+            param("deband", ParamType::Str, json!("none")),
+            param(
+                "deband_lsb",
+                ParamType::Json("0..2 (8-bit steps)"),
+                json!(1),
+            ),
+            param(
+                "ao",
+                ParamType::Json(
+                    "none | {radius, strength, samples, resolution, multi_bounce, specular} (radius: m, samples: 8 | 16, resolution: half | full)",
                 ),
-                param(
-                    "ao",
-                    ParamType::Json(
-                        "none | {radius, strength, samples, resolution, multi_bounce, specular} (radius: m, samples: 8 | 16, resolution: half | full)",
-                    ),
-                    json!("none"),
+                json!("none"),
+            ),
+            param(
+                "bloom",
+                ParamType::Json(
+                    "none | {intensity, radius, threshold, tint, dirt} (threshold: EV100 | none, tint: linear RGB, dirt: {texture: sha256 | seeded, intensity})",
                 ),
-                param(
-                    "bloom",
-                    ParamType::Json(
-                        "none | {intensity, radius, threshold, tint, dirt} (threshold: EV100 | none, tint: linear RGB, dirt: {texture: sha256 | seeded, intensity})",
-                    ),
-                    json!("none"),
-                ),
-            ],
-        }],
-        migrations: vec![],
-    }
+                json!("none"),
+            ),
+        ],
+    )
 }
 
 fn is_finish(_: &Value, _: &str, item: &Value) -> bool {

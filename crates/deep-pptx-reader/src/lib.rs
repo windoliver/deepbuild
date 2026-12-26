@@ -119,12 +119,16 @@ pub struct EmbeddedFont {
 impl Shape {
     /// The shape's whole text: its paragraphs' runs joined, paragraphs by `\n`.
     pub fn text(&self) -> String {
-        self.paragraphs
-            .iter()
-            .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n")
+        lines(&self.paragraphs)
     }
+}
+
+fn lines(paragraphs: &[Paragraph]) -> String {
+    paragraphs
+        .iter()
+        .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The package's entries by name: each one's bytes, inflated when stored deflated.
@@ -198,13 +202,9 @@ pub fn entries(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, String> {
 /// pictures, and the fonts it embeds.
 pub fn read(bytes: &[u8]) -> Result<Deck, String> {
     let parts = entries(bytes)?;
-    let text = |name: &str| -> Result<String, String> {
-        let b = parts.get(name).ok_or_else(|| format!("no part {name}"))?;
-        String::from_utf8(b.clone()).map_err(|_| format!("{name} isn't UTF-8"))
-    };
     let mut deck = Deck::default();
     // Content types: each part's, from its override or its extension's default.
-    let types = text("[Content_Types].xml")?;
+    let types = text(&parts, "[Content_Types].xml")?;
     let types =
         roxmltree::Document::parse(&types).map_err(|e| format!("[Content_Types].xml: {e}"))?;
     let mut defaults = BTreeMap::new();
@@ -248,7 +248,7 @@ pub fn read(bytes: &[u8]) -> Result<Deck, String> {
         .find(|(t, _)| t.ends_with("/officeDocument"))
         .map(|(_, target)| target.clone())
         .ok_or("the package names no office document")?;
-    let pres_xml = text(&pres)?;
+    let pres_xml = text(&parts, &pres)?;
     let doc = roxmltree::Document::parse(&pres_xml).map_err(|e| format!("{pres}: {e}"))?;
     let pres_rels = rels(&parts, &pres)?;
     if let Some(sz) = doc.descendants().find(|n| is(n, P, "sldSz")) {
@@ -293,6 +293,11 @@ pub fn read(bytes: &[u8]) -> Result<Deck, String> {
         deck.fonts.push(EmbeddedFont { typeface, styles });
     }
     Ok(deck)
+}
+
+fn text(parts: &BTreeMap<String, Vec<u8>>, name: &str) -> Result<String, String> {
+    let b = parts.get(name).ok_or_else(|| format!("no part {name}"))?;
+    String::from_utf8(b.clone()).map_err(|_| format!("{name} isn't UTF-8"))
 }
 
 fn is(n: &roxmltree::Node<'_, '_>, ns: &str, name: &str) -> bool {
@@ -359,13 +364,7 @@ fn resolve(dir: &str, target: &str) -> String {
 }
 
 fn slide(parts: &BTreeMap<String, Vec<u8>>, part: &str) -> Result<Slide, String> {
-    let xml = String::from_utf8(
-        parts
-            .get(part)
-            .ok_or_else(|| format!("no part {part}"))?
-            .clone(),
-    )
-    .map_err(|_| format!("{part} isn't UTF-8"))?;
+    let xml = text(parts, part)?;
     let doc = roxmltree::Document::parse(&xml).map_err(|e| format!("{part}: {e}"))?;
     let rel = rels(parts, part)?;
     let mut out = Slide {
@@ -406,13 +405,7 @@ fn slide(parts: &BTreeMap<String, Vec<u8>>, part: &str) -> Result<Slide, String>
                 .find(|n| is(n, P, "ph"))
                 .is_some_and(|ph| ph.attribute("type") == Some("body"))
         });
-        out.notes = body.map(|sp| {
-            paragraphs(&sp)
-                .iter()
-                .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>())
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
+        out.notes = body.map(|sp| lines(&paragraphs(&sp)));
     }
     Ok(out)
 }

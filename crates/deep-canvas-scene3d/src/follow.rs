@@ -3,25 +3,16 @@ use deep_canvas::scope::follow::Sighting;
 use deep_canvas::scope::Scope;
 use serde_json::{json, Value};
 
+use crate::geom::box_of;
 use crate::scene::Scene;
 use crate::shore::triangles;
 
 pub type Bounds = (String, [Vec3; 2]);
 
-const EMPTY: [Vec3; 2] = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-
-fn grow(b: &mut [Vec3; 2], p: Vec3) {
-    for k in 0..3 {
-        b[0][k] = b[0][k].min(p[k]);
-        b[1][k] = b[1][k].max(p[k]);
-    }
-}
-
 pub fn meshes(scene: &Scene) -> Vec<Bounds> {
     let mut out = Vec::new();
     for s in scene.drawn_solids() {
-        let mut b = EMPTY;
-        triangles(s).iter().flatten().for_each(|p| grow(&mut b, *p));
+        let b = box_of(triangles(s).into_iter().flatten());
         if b[0][0].is_finite() {
             let owner = s.id.split('#').next().unwrap_or(&s.id);
             out.push((owner.to_string(), b));
@@ -31,11 +22,8 @@ pub fn meshes(scene: &Scene) -> Vec<Bounds> {
 }
 
 pub fn sighted(meshes: &[Bounds], entity: &str) -> Option<Sighting> {
-    let mut own = EMPTY;
-    for (_, b) in meshes.iter().filter(|(id, _)| id == entity) {
-        grow(&mut own, b[0]);
-        grow(&mut own, b[1]);
-    }
+    let of = meshes.iter().filter(|(id, _)| id == entity);
+    let own = box_of(of.flat_map(|(_, b)| *b));
     if !own[0][0].is_finite() {
         return None;
     }
@@ -80,6 +68,7 @@ pub fn posed(form: &mut Value, pose: &Pose) {
     let Some(cam) = form
         .get("camera")
         .and_then(Value::as_str)
+        .filter(|_| !pose.flat)
         .map(str::to_string)
     else {
         return;
@@ -92,6 +81,7 @@ pub fn posed(form: &mut Value, pose: &Pose) {
         return;
     };
     p.remove("orbit");
+    p.remove("fit");
     p.insert("position".into(), json!(pose.position));
     p.insert("target".into(), json!(pose.target));
     p.insert("roll".into(), json!(pose.roll + turned_roll(pose)));

@@ -83,7 +83,7 @@ export function startedAt(run: Record<string, unknown>, reply: Record<string, un
  * What the plays of one run of a passed result lack (#184): a play at all, or values read; and (#1047) a start from
  * what the check's input gives, the save of its `from` or step 0 without one, naming the step a play started at.
  */
-export function lackOf(plays: Played[], input: PlayInput): string | undefined {
+function lackOf(plays: Played[], input: PlayInput): string | undefined {
   if (!plays.length) return ': it was never played';
   const elsewhere = plays.find((p) => p.from !== saveOf(input.from));
   if (elsewhere) return ` started from what its input gives: it started at step ${elsewhere.first}`;
@@ -97,7 +97,7 @@ export function feelProbe(bot: unknown, play: unknown, kind: 'side.feel' | 'cont
   const controls = named.map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
   return Object.keys(policy.keys).every((control) => controls.includes(control));
 }
-export function unprobed(played: Played[], result: CheckResult): string[] {
+function unprobed(played: Played[], result: CheckResult): string[] {
   const probes = played.filter((p) => p.values);
   const lacks = probes.filter((p) => !result.evidence.includes(p.track)).map((p) => `a probe's track ${p.track} among its evidence`);
   return result.testsRun === probes.length ? lacks : [...lacks, `counting its ${probes.length} probes: it counted ${result.testsRun}`];
@@ -109,7 +109,7 @@ export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntri
  * row's without-run at that seed with the row's offers off, each played with values and its track among the evidence,
  * and testsRun counting rows × pairs.
  */
-export function unpaired(played: Played[], input: PlayInput & { seed: number; off: { rows: number } }, pairs: number, result: CheckResult): string[] {
+function unpaired(played: Played[], input: PlayInput & { seed: number; off: { rows: number } }, pairs: number, result: CheckResult): string[] {
   const bot = Array.isArray(input.bots) && input.bots.length ? canonical(botOf(input.bots[0])) : undefined;
   const lacks: string[] = [];
   for (let i = 0; i < pairs; i++) {

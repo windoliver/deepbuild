@@ -11,13 +11,14 @@
 //! `tile + frame`: [`apply`] resolves it at the record's time before the frame is built, as the
 //! parallax fields do, so seeking equals playing.
 
+use deep_canvas::columns::f64_column;
 use deep_canvas::document::Issue;
 use serde_json::{json, Map, Value};
 
 use crate::data::Column;
 use crate::key::KeyBuilder;
 use crate::paint::Adjust;
-use crate::scene::{num, ImageFit, ImageSampling, Mark, Planted, Refused};
+use crate::scene::{num, pair_or, ImageFit, ImageSampling, Mark, Planted, Refused};
 use crate::story::Rows;
 
 /// #1653: the atlas cell an image draws in place of its whole asset (Mark set: atlas tiles): cell
@@ -329,22 +330,10 @@ pub fn is_atlas(params: &Map<String, Value>) -> bool {
     params.get("mark").and_then(Value::as_str) == Some("image") && params.contains_key("atlas")
 }
 
-fn refused(code: &'static str, path: impl Into<String>) -> Refused {
-    Refused {
-        code,
-        path: path.into(),
-    }
-}
-
-fn pair(v: Option<&Value>, default: [f64; 2], path: &str) -> Result<[f64; 2], Refused> {
-    match v {
-        None | Some(Value::Null) => Ok(default),
-        Some(Value::Array(l)) if l.len() == 2 => match (num(l.first()), num(l.get(1))) {
-            (Some(a), Some(b)) if a >= 0.0 && b >= 0.0 => Ok([a, b]),
-            _ => Err(refused("bad_doc", path)),
-        },
-        Some(_) => Err(refused("bad_doc", path)),
-    }
+fn pair(v: Option<&Value>, path: &str) -> Result<[f64; 2], Refused> {
+    pair_or(v, [0.0, 0.0])
+        .filter(|p| p.iter().all(|x| *x >= 0.0))
+        .ok_or_else(|| Refused::new("bad_doc", path))
 }
 
 /// How a grid lays its cells out.
@@ -380,21 +369,21 @@ impl Grid {
                     None | Some(Value::Null) => Ok(false),
                     Some(Value::String(w)) if w == words[0] => Ok(false),
                     Some(Value::String(w)) if w == words[1] => Ok(true),
-                    Some(_) => Err(refused("bad_doc", at(&format!("hex/{name}")))),
+                    Some(_) => Err(Refused::new("bad_doc", at(&format!("hex/{name}")))),
                 };
                 Shape::Hex {
                     flat: word("orient", ["pointy", "flat"])?,
                     odd: !word("offset", ["odd", "even"])?,
                 }
             }
-            Some(_) => return Err(refused("bad_doc", at("shape"))),
+            Some(_) => return Err(Refused::new("bad_doc", at("shape"))),
         };
         let Some(cell) = g.and_then(|g| g.get("cell")) else {
-            return Err(refused("bad_doc", at("cell")));
+            return Err(Refused::new("bad_doc", at("cell")));
         };
-        let cell = pair(Some(cell), [0.0, 0.0], &at("cell"))?;
+        let cell = pair(Some(cell), &at("cell"))?;
         if cell.iter().any(|v| *v <= 0.0) {
-            return Err(refused("out_of_range", at("cell")));
+            return Err(Refused::new("out_of_range", at("cell")));
         }
         Ok(Grid { shape, cell })
     }
@@ -570,26 +559,28 @@ impl Slice {
             return Ok(None);
         };
         if params.get("place").and_then(Value::as_str) != Some("free") {
-            return Err(refused("bad_doc", format!("{path}/slice")));
+            return Err(Refused::new("bad_doc", format!("{path}/slice")));
         }
         let mut sides = [0.0; 4];
         for (side, name) in sides.iter_mut().zip(["left", "top", "right", "bottom"]) {
             *side = match num(slice.get(name)) {
                 Some(px) if px >= 0.0 && px.fract() == 0.0 => px,
-                Some(_) => return Err(refused("out_of_range", format!("{path}/slice/{name}"))),
-                None => return Err(refused("bad_doc", format!("{path}/slice/{name}"))),
+                Some(_) => {
+                    return Err(Refused::new("out_of_range", format!("{path}/slice/{name}")))
+                }
+                None => return Err(Refused::new("bad_doc", format!("{path}/slice/{name}"))),
             };
         }
         if sides[0] + sides[2] >= cell[0] || sides[1] + sides[3] >= cell[1] {
-            return Err(refused("out_of_range", format!("{path}/slice")));
+            return Err(Refused::new("out_of_range", format!("{path}/slice")));
         }
         let Some(fill) = SliceFill::read(params.get("fill")) else {
-            return Err(refused("bad_doc", format!("{path}/fill")));
+            return Err(Refused::new("bad_doc", format!("{path}/fill")));
         };
         let center = match params.get("center") {
             None | Some(Value::Null) => true,
             Some(Value::Bool(center)) => *center,
-            Some(_) => return Err(refused("bad_doc", format!("{path}/center"))),
+            Some(_) => return Err(Refused::new("bad_doc", format!("{path}/center"))),
         };
         Ok(Some(Slice {
             sides,
@@ -619,10 +610,12 @@ pub(crate) fn short_row(id: &str, r: &Refused) -> Option<Issue> {
 fn whole(c: Option<&Column>, i: usize, default: f64, max: f64, path: &str) -> Result<f64, Refused> {
     let v = match c {
         None => default,
-        Some(c) => c.number(i).ok_or_else(|| refused("bad_column", path))?,
+        Some(c) => c
+            .number(i)
+            .ok_or_else(|| Refused::new("bad_column", path))?,
     };
     if v.fract() != 0.0 || v < 0.0 || v > max {
-        return Err(refused("out_of_range", path));
+        return Err(Refused::new("out_of_range", path));
     }
     Ok(v)
 }
@@ -641,7 +634,7 @@ pub fn tiles(
         None | Some(Value::Null) => false,
         Some(Value::String(p)) if p == "cell" => false,
         Some(Value::String(p)) if p == "free" => true,
-        Some(_) => return Err(refused("bad_doc", format!("{path}/place"))),
+        Some(_) => return Err(Refused::new("bad_doc", format!("{path}/place"))),
     };
     let mut grid = Grid::read(params, &path)?;
     if let (Shape::Hex { odd, .. }, Planted::HexOtherParity) = (&mut grid.shape, planted) {
@@ -650,10 +643,10 @@ pub fn tiles(
     let size = sized(params);
     if let Some([cols, rs]) = size {
         if rows.keys.len() != cols * rs {
-            return Err(refused("out_of_range", format!("{path}/grid/size")));
+            return Err(Refused::new("out_of_range", format!("{path}/grid/size")));
         }
     } else if params.get("grid").and_then(|g| g.get("size")).is_some() {
-        return Err(refused("out_of_range", format!("{path}/grid/size")));
+        return Err(Refused::new("out_of_range", format!("{path}/grid/size")));
     }
     let column = |name: &str| rows.columns.get(name);
     let col = |name: &str| format!("{path}/columns/{name}");
@@ -671,7 +664,7 @@ pub fn tiles(
         let at = |name: &str, whole: bool| -> Result<f64, Refused> {
             let v = column(name).and_then(|c| c.number(i));
             v.filter(|v| v.is_finite() && (!whole || v.fract() == 0.0))
-                .ok_or_else(|| refused("bad_column", col(name)))
+                .ok_or_else(|| Refused::new("bad_column", col(name)))
         };
         let or = |name: &str, default: f64| match column(name) {
             None => Ok(default),
@@ -699,7 +692,7 @@ pub fn tiles(
         };
         let scale = or("scale", 1.0)?;
         if scale <= 0.0 {
-            return Err(refused("out_of_range", col("scale")));
+            return Err(Refused::new("out_of_range", col("scale")));
         }
         out.push(Tile {
             key: key.clone(),
@@ -739,39 +732,35 @@ pub fn marks(
     let atlas = params
         .get("atlas")
         .and_then(Value::as_object)
-        .ok_or_else(|| refused("bad_doc", path.as_str()))?;
+        .ok_or_else(|| Refused::new("bad_doc", path.as_str()))?;
     let asset = atlas.get("asset").and_then(Value::as_str).unwrap_or("");
     if asset.len() != 64 {
-        return Err(refused("bad_asset", format!("{path}/asset")));
+        return Err(Refused::new("bad_asset", format!("{path}/asset")));
     }
     if !deep_canvas::stored::is_name(asset) {
-        return Err(refused("asset_missing", format!("{path}/asset")));
+        return Err(Refused::new("asset_missing", format!("{path}/asset")));
     }
-    let cell = pair(atlas.get("cell"), [0.0, 0.0], &format!("{path}/cell"))?;
+    let cell = pair(atlas.get("cell"), &format!("{path}/cell"))?;
     if cell.iter().any(|v| *v < 1.0) {
-        return Err(refused("out_of_range", format!("{path}/cell")));
+        return Err(Refused::new("out_of_range", format!("{path}/cell")));
     }
-    let margin = pair(atlas.get("margin"), [0.0, 0.0], &format!("{path}/margin"))?;
-    let separation = pair(
-        atlas.get("separation"),
-        [0.0, 0.0],
-        &format!("{path}/separation"),
-    )?;
+    let margin = pair(atlas.get("margin"), &format!("{path}/margin"))?;
+    let separation = pair(atlas.get("separation"), &format!("{path}/separation"))?;
     let grid = Grid::read(params, &format!("items/{id}/params"))?;
     // #2386: the size one atlas cell draws at, the grid's cell without one, and the point of
     // that quad, as a fraction of its size from its top left, that sits on the cell's centre.
     let two = |name: &str| match atlas.get(name).map(|v| (num(v.get(0)), num(v.get(1)), v)) {
         None => Ok(None),
         Some((Some(a), Some(b), Value::Array(l))) if l.len() == 2 => Ok(Some([a, b])),
-        Some(_) => Err(refused("bad_doc", format!("{path}/{name}"))),
+        Some(_) => Err(Refused::new("bad_doc", format!("{path}/{name}"))),
     };
     let draw = two("draw")?;
     if draw.is_some_and(|d| d.iter().any(|v| *v <= 0.0)) {
-        return Err(refused("out_of_range", format!("{path}/draw")));
+        return Err(Refused::new("out_of_range", format!("{path}/draw")));
     }
     // A set with `slice` gives each row its own size (#2039).
     if draw.is_some() && params.contains_key("slice") {
-        return Err(refused("bad_doc", format!("{path}/draw")));
+        return Err(Refused::new("bad_doc", format!("{path}/draw")));
     }
     let (draw, anchor) = (
         draw.unwrap_or(grid.cell),
@@ -791,7 +780,7 @@ pub fn marks(
             if size[k] < least[k] {
                 let row = format!("{id}#{} is {} u {long}", t.key, size[k]);
                 let said = format!("{row}, and its corners take {} u", least[k]);
-                return Err(refused(
+                return Err(Refused::new(
                     "out_of_range",
                     format!("items/{id}/params/columns/{name}: {said}"),
                 ));
@@ -879,6 +868,27 @@ pub fn frame(t: i64, (p, q): (i128, i128), phase: f64, frames: u64) -> u64 {
     (whole + extra).rem_euclid(i128::from(frames)) as u64
 }
 
+type Turns = (u64, (i128, i128), f64);
+
+fn next_frame(t: i64, (frames, (p, q), phase): Turns) -> Option<i64> {
+    let (n, d) = (i128::from(t) * p, q * i128::from(FLICKS));
+    let shift = phase * frames as f64;
+    let next = (n.rem_euclid(d) as f64 / d as f64 + shift).floor() + 1.0;
+    let at = n.div_euclid(d) * d + ((next - shift) * d as f64).ceil() as i128;
+    let at = (p != 0).then(|| (at + p - 1).div_euclid(p))?;
+    Some(i64::try_from(at).ok()?.max(t + 1))
+}
+
+pub fn next_cell(doc: &Value, t: i64) -> Option<i64> {
+    let doc = doc.as_object()?;
+    let items = doc.get("items")?.as_object()?;
+    let seed = deep_canvas::document::seed(doc);
+    let animated = items.iter().filter(|(_, item)| animates(item));
+    let cells = animated.filter_map(|(id, item)| cells(seed, id, item, items).ok());
+    let turns = cells.flatten().filter_map(|(_, turns)| turns);
+    turns.filter_map(|turns| next_frame(t, turns)).min()
+}
+
 /// A column's value at row `i`.
 fn cell_of(column: &Column, i: usize) -> Option<Value> {
     match column {
@@ -886,12 +896,6 @@ fn cell_of(column: &Column, i: usize) -> Option<Value> {
         Column::Texts(_) => column.text(i).map(Value::String),
         Column::Numbers(_) => column.number(i).map(|n| json!(n)),
     }
-}
-
-/// Numbers as an f64 column.
-fn numbers(values: &[f64]) -> Value {
-    let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-    json!({"dtype": "f64", "len": values.len(), "data": deep_canvas::base64::encode(&bytes)})
 }
 
 pub fn animates(item: &Value) -> bool {
@@ -903,6 +907,63 @@ pub fn animates(item: &Value) -> bool {
             .is_some_and(is_atlas)
 }
 
+fn cells(
+    seed: u64,
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+) -> Result<Vec<(f64, Option<Turns>)>, Refused> {
+    let path = format!("items/{id}/params/columns");
+    let rows = crate::data::base_rows(id, item, items, &Default::default())?;
+    let at = |name: &str, i: usize| rows.columns.get(name).and_then(|c| cell_of(c, i));
+    let mut cells = Vec::with_capacity(rows.keys.len());
+    for (i, key) in rows.keys.iter().enumerate() {
+        let tile = at("tile", i).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let frames = match at("frames", i) {
+            None => 1,
+            Some(v) => match v.as_f64() {
+                Some(f) if (1.0..=255.0).contains(&f) && f.fract() == 0.0 => f as u64,
+                _ => return Err(Refused::new("out_of_range", format!("{path}/frames"))),
+            },
+        };
+        if frames == 1 {
+            cells.push((tile, None));
+            continue;
+        }
+        let Some(rate) = at("frame_rate", i).as_ref().and_then(rational) else {
+            return Err(Refused::new("bad_column", format!("{path}/frame_rate")));
+        };
+        let phase = match at("phase", i) {
+            None => 0.0,
+            Some(Value::String(s)) if s == "none" => 0.0,
+            Some(Value::String(s)) if s == "hashed" => {
+                deep_canvas_drawn::geometry::seeded(seed, key, 0)
+            }
+            Some(_) => return Err(Refused::new("bad_column", format!("{path}/phase"))),
+        };
+        cells.push((tile, Some((frames, rate, phase))));
+    }
+    Ok(cells)
+}
+
+pub fn tiles_shown(
+    seed: u64,
+    id: &str,
+    items: &Map<String, Value>,
+    t: i64,
+) -> Result<Option<Value>, Refused> {
+    let Some(item) = items.get(id).filter(|item| animates(item)) else {
+        return Ok(None);
+    };
+    let shown = cells(seed, id, item, items)?
+        .into_iter()
+        .map(|(tile, turns)| {
+            let turned = turns.map_or(0, |(frames, rate, phase)| frame(t, rate, phase, frames));
+            tile + turned as f64
+        });
+    Ok(Some(f64_column(&shown.collect::<Vec<_>>())))
+}
+
 /// `items` at `t` flicks with each terrain recipe replaced by the atlas set it expands into, and
 /// each animated atlas row's `tile` moved on to the cell of the frame it shows, its `frames`,
 /// `frame_rate` and `phase` resolved; `None` when there's nothing to resolve.
@@ -911,10 +972,9 @@ pub fn apply(
     items: &Map<String, Value>,
     t: i64,
 ) -> Result<Option<Map<String, Value>>, Refused> {
-    let animated = animates;
     let terrain =
         |item: &Value| item.get("kind").and_then(Value::as_str) == Some(crate::terrain::KIND);
-    if !items.values().any(|i| animated(i) || terrain(i)) {
+    if !items.values().any(|i| animates(i) || terrain(i)) {
         return Ok(None);
     }
     let seed = deep_canvas::document::seed(doc);
@@ -925,49 +985,16 @@ pub fn apply(
             out.insert(name, set);
             continue;
         }
-        if !animated(item) {
-            out.insert(id.clone(), item.clone());
-            continue;
-        }
-        let path = format!("items/{id}/params/columns");
-        let rows = crate::data::base_rows(id, item, items, &Default::default())?;
-        let at = |name: &str, i: usize| rows.columns.get(name).and_then(|c| cell_of(c, i));
-        let mut shown = Vec::new();
-        for (i, key) in rows.keys.iter().enumerate() {
-            let tile = at("tile", i).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let frames = match at("frames", i) {
-                None => 1,
-                Some(v) => match v.as_f64() {
-                    Some(f) if (1.0..=255.0).contains(&f) && f.fract() == 0.0 => f as u64,
-                    _ => return Err(refused("out_of_range", format!("{path}/frames"))),
-                },
-            };
-            if frames == 1 {
-                shown.push(tile);
-                continue;
-            }
-            let Some(rate) = at("frame_rate", i).as_ref().and_then(rational) else {
-                return Err(refused("bad_column", format!("{path}/frame_rate")));
-            };
-            let phase = match at("phase", i) {
-                None => 0.0,
-                Some(Value::String(s)) if s == "none" => 0.0,
-                Some(Value::String(s)) if s == "hashed" => {
-                    deep_canvas_drawn::geometry::seeded(seed, key, 0)
-                }
-                Some(_) => return Err(refused("bad_column", format!("{path}/phase"))),
-            };
-            shown.push(tile + frame(t, rate, phase, frames) as f64);
-        }
+        let tiles = tiles_shown(seed, id, items, t)?;
         let mut item = item.clone();
         let cols = item
             .pointer_mut("/params/columns")
             .and_then(Value::as_object_mut);
-        if let Some(cols) = cols {
+        if let (Some(cols), Some(tiles)) = (cols, tiles) {
             for name in ["frames", "frame_rate", "phase"] {
                 cols.remove(name);
             }
-            cols.insert("tile".into(), numbers(&shown));
+            cols.insert("tile".into(), tiles);
         }
         out.insert(id.clone(), item);
     }
@@ -987,6 +1014,26 @@ mod tests {
         // Just before a frame's start it still shows the one before.
         assert_eq!(frame(FLICKS / 12 - 1, rate, 0.0, 8), 0);
         assert_eq!(frame(FLICKS / 12, rate, 0.0, 8), 1);
+    }
+
+    #[test]
+    fn the_next_frame_starts_where_the_row_turns_to_another() {
+        for (frames, rate, phase) in [
+            (8, (12, 1), 0.0),
+            (8, (12, 1), 0.5),
+            (3, (24000, 1001), 0.37),
+            (5, (2, 3), 0.9),
+        ] {
+            let mut t = 0;
+            for _ in 0..40 {
+                let shown = frame(t, rate, phase, frames);
+                let next = next_frame(t, (frames, rate, phase)).expect("it turns on");
+                assert_eq!(frame(next - 2, rate, phase, frames), shown);
+                assert_ne!(frame(next + 1, rate, phase, frames), shown);
+                t = next + 1;
+            }
+        }
+        assert_eq!(next_frame(0, (8, (0, 1), 0.5)), None);
     }
 
     #[test]
@@ -1406,10 +1453,7 @@ mod tests {
         let said = "items/s/params/columns/h: s#k is 15 u tall, and its corners take 16 u";
         assert_eq!(refusal("free", [8; 4], &short), named("out_of_range", said));
         // At check the row is the issue's ID, and its message holds the smallest size.
-        let frame = |path: &str| Refused {
-            code: "out_of_range",
-            path: path.into(),
-        };
+        let frame = |path: &str| Refused::new("out_of_range", path);
         let issue = short_row("s", &frame(said)).expect("a short row");
         assert_eq!(
             (issue.ids, issue.path.as_str(), issue.what.as_str()),

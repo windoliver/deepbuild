@@ -1,6 +1,7 @@
 use serde_json::{Map, Value};
 
 use super::super::member;
+use crate::camera::three;
 
 pub(super) fn curve_points(items: &Map<String, Value>, v: &Value) -> Option<Vec<[f64; 3]>> {
     let list = match v {
@@ -10,13 +11,7 @@ pub(super) fn curve_points(items: &Map<String, Value>, v: &Value) -> Option<Vec<
         Value::Array(list) => list,
         _ => return None,
     };
-    let points: Option<Vec<[f64; 3]>> = list
-        .iter()
-        .map(|p| {
-            let a = p.as_array().filter(|a| a.len() == 3)?;
-            Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-        })
-        .collect();
+    let points: Option<Vec<[f64; 3]>> = list.iter().map(three).collect();
     points.filter(|p| p.len() >= 2)
 }
 

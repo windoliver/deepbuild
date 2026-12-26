@@ -6,20 +6,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { lintRoot } from './lint-root.mjs';
+import { code, rustFiles } from './rust-source.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const READ = /\benv::var(?:_os)?\s*\(\s*"(DEEP_\w*PLANT|DEEP_APP_NOTIFICATION_SETTING)"/;
 const GATE = /#\[cfg\((?:all\()?(?:feature\s*=|debug_assertions|test\b)/;
 
 const { root, needs } = lintRoot('plant', 'plant-lint');
-
-const files = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? files(path) : name.endsWith('.rs') ? [path] : [];
-});
-
-/** A line with its comment gone and its strings emptied, so neither counts as a brace or an attribute. */
-const code = (line) => line.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/\/\/.*$/, '');
 
 /** The files whose `mod` line in lib.rs or main.rs sits under a gate: `name.rs`, or the `#[path]` it names. */
 function gatedFiles() {
@@ -45,7 +38,7 @@ const gatedByMod = gatedFiles();
 
 let failed = false;
 needs(SOURCE);
-for (const path of files(join(root, SOURCE))) {
+for (const path of rustFiles(join(root, SOURCE))) {
   const lines = readFileSync(path, 'utf8').split('\n');
   // Each open brace's gate; an attribute gates the statement after it and every block that statement opens.
   const stack = [gatedByMod.has(path) || lines.some((l) => /^#!\[cfg\((?:all\()?(?:feature\s*=|test\b)/.test(l))];

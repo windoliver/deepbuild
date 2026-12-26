@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::geom::{add, cross, sub, unit, Mesh, V3};
+use crate::geom::{add, cross, order3, sub, unit, Mesh, V3};
 
 /// The most positions a hull takes.
 pub const MAX_POINTS: usize = 4_096;
@@ -171,13 +171,6 @@ fn collinear(a: V3, b: V3, c: V3) -> bool {
         .all(|&(i, j)| turn(a, b, c, i, j) == Ordering::Equal)
 }
 
-fn order(a: &V3, b: &V3) -> Ordering {
-    (0..3)
-        .map(|k| a[k].total_cmp(&b[k]))
-        .find(|o| *o != Ordering::Equal)
-        .unwrap_or(Ordering::Equal)
-}
-
 /// Why a hull can't build: fewer than four distinct points, or points that span no volume.
 pub const FLAT: &str = "hull.flat";
 
@@ -186,8 +179,8 @@ pub const FLAT: &str = "hull.flat";
 pub fn hull(input: &[V3], plants: Plants) -> Result<Mesh, &'static str> {
     // Each distinct point with the first place it takes in the input.
     let mut pts: Vec<(V3, usize)> = input.iter().copied().zip(0..).collect();
-    pts.sort_by(|a, b| order(&a.0, &b.0).then(a.1.cmp(&b.1)));
-    pts.dedup_by(|b, a| order(&a.0, &b.0) == Ordering::Equal);
+    pts.sort_by(|a, b| order3(&a.0, &b.0).then(a.1.cmp(&b.1)));
+    pts.dedup_by(|b, a| order3(&a.0, &b.0) == Ordering::Equal);
     let p: Vec<V3> = pts.iter().map(|x| x.0).collect();
     let n = p.len();
     // A first tetrahedron: the first point, the next distinct one, the first off their line, and

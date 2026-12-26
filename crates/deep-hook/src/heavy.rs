@@ -36,14 +36,7 @@ pub struct Entry {
 }
 
 /// The entry a call matched: what the hub leases it by.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Hit {
-    pub name: String,
-    pub kinds: Vec<String>,
-    pub jobs: String,
-    pub jobs_flag: Option<String>,
-    pub memory_mb: Option<u64>,
-}
+pub type Hit = Entry;
 
 fn strings(value: Option<&Value>) -> Vec<String> {
     match value {
@@ -319,20 +312,16 @@ pub fn matched_in(
         if plant == Some("leases-every-cargo") && words[0] == "cargo" {
             return Some(Hit {
                 name: "cargo".to_string(),
+                argv_prefix: Vec::new(),
                 kinds: Vec::new(),
                 jobs: "jobserver".to_string(),
                 jobs_flag: None,
                 memory_mb: None,
+                whole: false,
             });
         }
         if let Some(e) = entries.iter().find(|e| covers(e, &words)) {
-            return Some(Hit {
-                name: e.name.clone(),
-                kinds: e.kinds.clone(),
-                jobs: e.jobs.clone(),
-                jobs_flag: e.jobs_flag.clone(),
-                memory_mb: e.memory_mb,
-            });
+            return Some(e.clone());
         }
     }
     None

@@ -75,8 +75,8 @@ pub enum Plant {
     PlaceKeepsAngular,
     /// A check that refuses only a vehicle body's wheel too many (the runner's).
     WheelsOnly,
-    /// #2306: the controller as it is: nothing goes back to the body under a wheel, and a kinematic
-    /// one's velocity is read as the last step left it, by the brake only.
+    /// #2306: the controller as it is: nothing goes back to the body under a wheel, and a
+    /// kinematic one's velocity is read as the last step left it, by the brake only.
     GroundTakesNothing,
     /// #2306: each wheel's grip reads the chassis's velocity alone, whatever is under it.
     GripChassisOnly,
@@ -105,6 +105,45 @@ pub enum Plant {
     AlwaysStands,
     HoldsPitch,
     DropBalance,
+}
+
+impl Plant {
+    pub fn named(name: &str) -> Option<Plant> {
+        Some(match name {
+            "spring_on_whole_mass" => Plant::WholeMassSprings,
+            "brake_whole_force_each_wheel" => Plant::WholeBrake,
+            "steer_clamps_angle" => Plant::ClampSteer,
+            "steer_parallel" => Plant::ParallelSteer,
+            "contact_names_body_only" => Plant::BodyOnly,
+            "checkpoint_drops_steer" => Plant::DropSteer,
+            "place_keeps_spin_rate" => Plant::PlaceKeepsSpinRate,
+            "place_keeps_angular_velocity" => Plant::PlaceKeepsAngular,
+            "check_counts_wheels_only" => Plant::WheelsOnly,
+            "controller_as_is" => Plant::GroundTakesNothing,
+            "grip_reads_chassis_only" => Plant::GripChassisOnly,
+            "controller_without_hold" => Plant::NoHold,
+            "controller_runs_asleep" => Plant::RunsAsleep,
+            "hold_ignores_brake_limit" => Plant::HoldPastBrake,
+            "hold_takes_out_side_slip" => Plant::HoldTakesSlip,
+            "leaves_asleep_on_moving_ground" => Plant::StaysAsleep,
+            "brake_unlimited_by_tyre" => Plant::BrakeUnlimited,
+            "tyre_holds_peak_past_it" => Plant::CurveHoldsPeak,
+            "tyre_grips_at_peak_any_slip" => Plant::CurvePeakAtAnySlip,
+            "handbrake_on_every_braking_wheel" => Plant::HandbrakeEveryBrake,
+            "tyre_grip_ignores_ground" => Plant::GripIgnoresGround,
+            "engine_without_inertia" => Plant::NoEngineInertia,
+            "engine_without_redline" => Plant::NoRedline,
+            "open_differential_held_equal" => Plant::OpenHoldsEqual,
+            "checkpoint_drops_spin_rate" => Plant::DropSpinRate,
+            "checkpoint_drops_engine_speed" => Plant::DropEngineSpeed,
+            "balance_locks_roll" => Plant::HoldsRoll,
+            "balance_holds_asked_steer" => Plant::NoBalance,
+            "balance_stands_without_stand" => Plant::AlwaysStands,
+            "balance_holds_pitch" => Plant::HoldsPitch,
+            "checkpoint_drops_balance" => Plant::DropBalance,
+            _ => return None,
+        })
+    }
 }
 
 /// One vehicle body: its chassis, its wheels as written (by name, the controller's order), the
@@ -963,32 +1002,20 @@ impl Vehicles {
                 (c.ctl.clone(), c.drive, c.steer, c.brake, t.0, t.1)
             })
             .collect();
-        let body = crate::frame::encode(&held);
-        let out = [TAG, &(body.len() as u64).to_le_bytes(), &body].concat();
+        let out = crate::frame::tagged(TAG, &crate::frame::encode(&held));
         if self.cars.iter().all(|c| c.free == 0.0) {
             return [out, self.tyre_bytes(), self.balance_bytes()].concat();
         }
         let free: Vec<f32> = self.cars.iter().map(|c| c.free).collect();
-        let lines = crate::frame::encode(&free);
-        [
-            out,
-            LINE_TAG.to_vec(),
-            (lines.len() as u64).to_le_bytes().to_vec(),
-            lines,
-            self.tyre_bytes(),
-            self.balance_bytes(),
-        ]
-        .concat()
+        let lines = crate::frame::tagged(LINE_TAG, &crate::frame::encode(&free));
+        [out, lines, self.tyre_bytes(), self.balance_bytes()].concat()
     }
 
     /// Loads the vehicles a checkpoint's bytes after the world carry; the rest of them.
     pub(crate) fn restore<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
-        let Some(after) = rest.strip_prefix(TAG) else {
+        let Some((body, after)) = crate::frame::tagged_of(rest, TAG) else {
             return rest;
         };
-        let (len, after) = after.split_at(8.min(after.len()));
-        let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, after) = after.split_at(len.min(after.len()));
         let held: Vec<Kept> = crate::frame::decode(body).unwrap_or_default();
         for (c, (ctl, drive, steer, brake, turned, touch)) in self.cars.iter_mut().zip(held) {
             (c.ctl, c.drive, c.steer, c.brake) = (ctl, drive, steer, brake);
@@ -998,13 +1025,10 @@ impl Vehicles {
             }
             c.free = 0.0;
         }
-        let Some(lines) = after.strip_prefix(LINE_TAG) else {
+        let Some((body, after)) = crate::frame::tagged_of(after, LINE_TAG) else {
             let after = self.tyres_from(after);
             return self.balances_from(after);
         };
-        let (len, lines) = lines.split_at(8.min(lines.len()));
-        let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, after) = lines.split_at(len.min(lines.len()));
         let free: Vec<f32> = crate::frame::decode(body).unwrap_or_default();
         for (c, free) in self.cars.iter_mut().zip(free) {
             c.free = free;
@@ -1117,8 +1141,6 @@ impl Car {
         })
     }
 
-    /// The `contact_begin` and `contact_end` this body's wheels wrote since `before`, each
-    /// naming the body's wheel (`<body>#<wheel>`) and the shape use its ray met.
     /// The `contact_end` and `contact_begin` this body's wheels write going from `before` to
     /// their contacts now, each naming the body's wheel and the shape use its ray met; a begun
     /// contact carries its hit's point and normal from `hits`.

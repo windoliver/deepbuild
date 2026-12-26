@@ -9,11 +9,9 @@
 //! pins the backend and the crates under it as the build resolved them, so the seal's runtime
 //! digest names them.
 
-use std::collections::BTreeMap;
-
 use deep_canvas::columns::REGISTRY;
 use deep_canvas::registry::{
-    Equivalence, Implementation, Manifest, Module, Pin, Range, Registrar, Semver, StateClass,
+    Equivalence, Implementation, Manifest, Module, Pin, Registrar, Semver, StateClass,
 };
 use serde_json::{json, Value};
 
@@ -58,13 +56,6 @@ fn manifest(build: &Build) -> Manifest {
         })
         .collect();
     Manifest {
-        name: "physics".into(),
-        version: Semver::parse("1.0.0").expect("a version"),
-        core: Range::parse("*").expect("a range"),
-        depends_on: BTreeMap::new(),
-        feature: "physics".into(),
-        license: "Apache-2.0".into(),
-        implements: INTERFACE.into(),
         implementation: Implementation {
             name: build.implementation.clone(),
             version: Semver::parse(&build.version).expect("a crate's version"),
@@ -72,6 +63,7 @@ fn manifest(build: &Build) -> Manifest {
             equivalence: Equivalence::Measured,
             state: StateClass::BackendBytes,
         },
+        ..Manifest::first("physics", &[], &[])
     }
 }
 

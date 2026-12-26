@@ -3,11 +3,8 @@
 //! on image@1. Its kit is every part of the canvas kit on its fixtures, the carried-state part
 //! over a reverb's checkpointed tail among them, with no behavior part.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{
-    Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Semver, StepInput,
-    Stepper,
-};
+use deep_canvas::kinds::{Entry, Param};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar, StepInput, Stepper};
 use serde_json::{json, Value};
 
 use crate::mix::BLOCK;
@@ -25,32 +22,7 @@ const RATE: i64 = 48_000;
 const HZ: i64 = RATE / BLOCK;
 
 fn manifest(implementation: &str) -> Manifest {
-    let dep = |r: &str| Dependency {
-        range: Range::parse(r).expect("a range"),
-        optional: true,
-    };
-    Manifest {
-        name: "media".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [
-            ("motion".to_string(), dep("^1")),
-            ("scene3d".to_string(), dep("^1")),
-        ]
-        .into_iter()
-        .collect(),
-        feature: "media".into(),
-        license: "Apache-2.0".into(),
-        implements: "media@1".into(),
-        implementation: Implementation::reference(
-            implementation,
-            Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
+    Manifest::first("media", &[], &["motion", "scene3d"]).implemented_by(implementation)
 }
 
 /// `media`, the shipped implementation of media@1.
@@ -187,17 +159,7 @@ fn spectrum_fixture() -> Value {
 /// `media.strip@1`: Strip and track's fields as params, each with the forms a strip's readers
 /// take (#1973): the mix's (`mixdown`), the picture link's and the score's.
 fn strip_kind() -> Entry {
-    let json = |(name, form): (&'static str, &'static str)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let json = |(name, form)| Param::json(name, form, Value::Null);
     let fields = [
         ("track", "u16"),
         ("src", "sha256 | {asset?: sha256, synth?, score?: item ID}"),
@@ -235,16 +197,7 @@ fn strip_kind() -> Entry {
         ("start_on", "{control: control ID, each?: entry | change}"),
         ("tags", "[text]"),
     ];
-    Entry {
-        family: "media",
-        name: "strip",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: fields.into_iter().map(json).collect(),
-        }],
-        migrations: vec![],
-    }
+    Entry::first("media", "strip", fields.into_iter().map(json).collect())
 }
 
 /// The sound strips of `doc` playing `asset`: the `strips` map's and `media.strip@1` items', each
@@ -313,16 +266,13 @@ fn av_link_strip(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> 
             if crate::doc::link_value(doc, frames, f)
                 != crate::doc::link_value(doc, &item["params"], f)
             {
-                out.push(Raised {
-                    actual: None,
-                    code: "av_unlinked",
-                    severity: "error",
-                    path: format!("items/{pid}/params/frames/{f}"),
-                    what: format!(
+                out.push(Raised::error(
+                    "av_unlinked",
+                    format!("items/{pid}/params/frames/{f}"),
+                    format!(
                         "the sound strip {id} and the picture {pid} of one video disagree on {f}; move both together, or give the strip an offset"
                     ),
-                    fix_ops: None,
-                });
+                ));
             }
         }
     }
@@ -385,16 +335,13 @@ fn av_link(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Ra
     for (at, strip) in strips {
         for f in linked_fields(planted) {
             if crate::doc::link_value(doc, frames, f) != crate::doc::link_value(doc, strip, f) {
-                out.push(Raised {
-                    actual: None,
-                    code: "av_unlinked",
-                    severity: "error",
-                    path: format!("{at}/{f}"),
-                    what: format!(
+                out.push(Raised::error(
+                    "av_unlinked",
+                    format!("{at}/{f}"),
+                    format!(
                         "the picture {id} and the sound strip at {at} of one video disagree on {f}; move both together, or give the strip an offset"
                     ),
-                    fix_ops: None,
-                });
+                ));
             }
         }
     }

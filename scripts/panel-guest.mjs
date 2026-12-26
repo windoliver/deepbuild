@@ -1,27 +1,16 @@
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { root, run } from './wasm-build.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const guest = join(root, 'crates/deep-panel-runtime/guest');
 const runtime = join(root, 'vendor/wasm2c');
 const QUICKJS = { url: 'https://github.com/quickjs-ng/quickjs.git', tag: 'v0.18.0', commit: 'd7215b0ad3fc2c562e8317fd9bca058fd4863804' };
 const WASI_SDK = { url: 'https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-27/wasi-sdk-27.0-arm64-macos.tar.gz', sha256: '055c3dc2766772c38e71a05d353e35c322c7b2c6458a36a26a836f9808a550f8', dir: 'wasi-sdk-27.0-arm64-macos' };
 const WABT = { url: 'https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42-macos-arm64.tar.gz', sha256: '3f654779b436c628db3ca4323c51538815f5fbc887a6d5f3bb1c18d36281e240', dir: 'wabt-1.0.42' };
 const RUNTIME = ['include/wasm-rt.h', 'include/wasm-rt-exceptions.h', 'share/wabt/wasm2c/wasm-rt-impl.h', 'share/wabt/wasm2c/wasm-rt-impl.c', 'share/wabt/wasm2c/wasm-rt-mem-impl.c', 'share/wabt/wasm2c/wasm-rt-mem-impl-helper.inc', 'share/wabt/wasm2c/wasm-rt-impl-tableops.inc', 'share/wabt/wasm2c/wasm-rt-exceptions-impl.c'];
-
-const run = (cmd, args, cwd) => {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  if (r.status !== 0) {
-    console.error(`${cmd} ${args.join(' ')} failed:\n${(r.error?.message ?? `${r.stdout}\n${r.stderr}`).slice(-4000)}`);
-    process.exit(1);
-  }
-  return r.stdout.trim();
-};
 
 const fetched = (tool, work) => {
   const file = join(work, `${tool.dir}.tar.gz`);

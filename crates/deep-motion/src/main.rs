@@ -9,7 +9,7 @@ use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 
 use deep_canvas::canon::revision_hash;
-use deep_canvas::document::DocShape;
+use deep_canvas::document::{entries_in, DocShape};
 use deep_canvas::expr::Scope;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas_motion::clock::{meets, run, Mode, Rect, View};
@@ -20,7 +20,7 @@ use deep_canvas_motion::follow::Source;
 use deep_canvas_motion::input::Entry;
 use deep_canvas_motion::insert::insert;
 use deep_canvas_motion::program::{track_hash, Boxes, Layout, Options, Planted, Program, State};
-use deep_canvas_motion::shots::{bounds_at, project, At};
+use deep_canvas_motion::shots::{bounds_at, project, At, Pose};
 use serde_json::{json, Map, Value};
 
 /// #491: the canvas's auto layout (deep-canvas-marks, through its one shaper), which a frame's
@@ -54,48 +54,10 @@ fn flicks(value: Option<&Value>) -> Option<i64> {
 
 /// The eval line's planted program (the #489 acceptance README: Planted programs).
 fn planted_of(v: Option<&Value>) -> Option<Planted> {
-    Some(match v {
-        None => Planted::None,
-        Some(Value::String(p)) => match p.as_str() {
-            "follow_steps_from_previous_frame" => Planted::FollowStepsFromPreviousFrame,
-            "schedules_whole_items" => Planted::SchedulesWholeItems,
-            "spring_drops_velocity" => Planted::SpringDropsVelocity,
-            "per_loop_rounds_period_to_flick" => Planted::PerLoopRoundsPeriod,
-            "transition_restarts_from_old_target" => Planted::TransitionRestarts,
-            "table_form_samples_8" => Planted::TableFormSamples8,
-            "cells_seeded_from_t" => Planted::CellsSeededFromT,
-            "pulse_leaves_residue" => Planted::PulseLeavesResidue,
-            "back_ignores_params" => Planted::BackIgnoresParams,
-            "beat_grid_f32_seconds" => Planted::BeatGridF32,
-            "placement_f32_seconds" => Planted::PlacementF32Seconds,
-            "replay_at_rate_1" => Planted::ReplayAtRate1,
-            "blend_per_component" => Planted::BlendPerComponent,
-            "slerp_long_arc" => Planted::SlerpLongArc,
-            "unkeyed_resets_to_base" => Planted::UnkeyedResetsToBase,
-            "ramp_sums_per_frame" => Planted::RampSumsPerFrame,
-            "hitstop_matches_parent_time" => Planted::HitstopMatchesParentTime,
-            "log_zoom_eases_width" => Planted::LogZoomEasesWidth,
-            "framer_samples_30hz" => Planted::FramerSamples30Hz,
-            "framer_fits_samples" => Planted::FramerFitsSamples,
-            "lens_zoom_eases_fov_degrees" => Planted::LensZoomEasesFovDegrees,
-            "lens_zoom_dollies" => Planted::LensZoomDollies,
-            "whip_eases_halves" => Planted::WhipEasesHalves,
-            "shake_fresh_per_frame" => Planted::ShakeFreshPerFrame,
-            "shot_writes_roll_0" => Planted::ShotWritesRoll0,
-            "pan_ignores_angle" => Planted::PanIgnoresAngle,
-            "match_framer_ignores_match" => Planted::MatchFramerIgnoresMatch,
-            "kick_fresh_per_frame" => Planted::KickFreshPerFrame,
-            "stage_glide_moves_target_only" => Planted::StageGlideMovesTargetOnly,
-            "take_apart_all_at_once" => Planted::TakeApartAllAtOnce,
-            "framer_ignores_apart" => Planted::FramerIgnoresApart,
-            "readout_reads_document" => Planted::ReadoutReadsDocument,
-            "assembly_value_from_previous_frame" => Planted::AssemblyValueFromPreviousFrame,
-            "iris_center_at_window_start" => Planted::IrisCenterAtWindowStart,
-            "motif_beats_at_first_tempo" => Planted::MotifBeatsAtFirstTempo,
-            _ => return None,
-        },
-        Some(_) => return None,
-    })
+    match v {
+        None => Some(Planted::None),
+        Some(name) => Planted::named(name.as_str()?),
+    }
 }
 
 /// A request's input track (#417 `track`, #489 `input`), or `None` for an entry that isn't
@@ -347,7 +309,7 @@ fn eval_line(input: &Map<String, Value>) -> Value {
         });
         let mut f = frame_with(doc, &program, t, Validity::Full, &mut state);
         if let Some(m) = &motifs {
-            m.apply(&mut f.items, f.doc_t, film_reduced(input));
+            m.apply(&mut f.items, f.doc_t, reduced_motion);
         }
         let passes = previous.map_or(0, |p| {
             let (_, before) = position(motion, p);
@@ -575,13 +537,15 @@ struct Film {
     planted: Planted,
 }
 
-/// Whether the line's view asks for reduced motion.
-fn film_reduced(input: &Map<String, Value>) -> bool {
-    input
-        .get("view")
-        .and_then(|v| v.get("reduced_motion"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+impl Film {
+    fn at<'a>(&self, keyed: &'a dyn Fn(usize) -> Option<Pose>) -> At<'a> {
+        At {
+            reduced: self.reduced,
+            planted: self.planted,
+            indexed: self.indexed,
+            keyed,
+        }
+    }
 }
 
 fn film_of(input: &Map<String, Value>, program: &Program) -> Option<Film> {
@@ -627,12 +591,7 @@ fn transitions_json(
         return Map::new();
     };
     let keyed = |c: usize| plan.keyed_pose(c, program, state);
-    let at = At {
-        reduced: film.reduced,
-        planted: film.planted,
-        indexed: film.indexed,
-        keyed: &keyed,
-    };
+    let at = film.at(&keyed);
     let size = match doc.get("size").and_then(Value::as_array).map(Vec::as_slice) {
         Some([w, h]) => [w.as_f64().unwrap_or(1920.0), h.as_f64().unwrap_or(1080.0)],
         _ => [1920.0, 1080.0],
@@ -671,12 +630,7 @@ fn cameras_json(
             .collect();
     };
     let keyed = |c: usize| plan.keyed_pose(c, program, state);
-    let at = At {
-        reduced: film.reduced,
-        planted: film.planted,
-        indexed: film.indexed,
-        keyed: &keyed,
-    };
+    let at = film.at(&keyed);
     stage
         .iter()
         .map(|(id, target)| {
@@ -716,20 +670,15 @@ fn cameras_json(
 /// (`eval::shown_doc`). A template a slot of which reads nothing shows nothing.
 fn readouts_json(doc: &Map<String, Value>, program: &Program, state: &State) -> Map<String, Value> {
     let shown = shown_doc(doc, program, state);
-    let texts = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(id, item)| {
-            let text = item.get("kind").and_then(Value::as_str) == Some("text@1");
-            Some((
-                id.clone(),
-                item.pointer("/params/template")?
-                    .as_str()
-                    .filter(|_| text)?,
-            ))
-        });
+    let texts = entries_in(doc.get("items")).filter_map(|(id, item)| {
+        let text = item.get("kind").and_then(Value::as_str) == Some("text@1");
+        Some((
+            id.clone(),
+            item.pointer("/params/template")?
+                .as_str()
+                .filter(|_| text)?,
+        ))
+    });
     let card = doc
         .get("card")
         .and_then(|c| c.get("readout"))
@@ -766,12 +715,7 @@ fn projected_json(
         return json!({});
     };
     let keyed = |c: usize| plan.keyed_pose(c, program, state);
-    let at = At {
-        reduced: film.reduced,
-        planted: film.planted,
-        indexed: film.indexed,
-        keyed: &keyed,
-    };
+    let at = film.at(&keyed);
     let projector = plan.shown(c, t, &at).pose.projector(plan.size);
     film.project
         .iter()
@@ -927,14 +871,13 @@ fn answer(command: &str, line: &str) -> Value {
 
 fn main() {
     let command: Vec<String> = std::env::args().skip(1).collect();
-    let [command] = command.as_slice() else {
-        eprintln!("deep-motion: usage: deep-motion eval | insert | run");
-        std::process::exit(2);
+    let command = match command.as_slice() {
+        [c] if ["eval", "insert", "run"].contains(&c.as_str()) => c,
+        _ => {
+            eprintln!("deep-motion: usage: deep-motion eval | insert | run");
+            std::process::exit(2);
+        }
     };
-    if !["eval", "insert", "run"].contains(&command.as_str()) {
-        eprintln!("deep-motion: usage: deep-motion eval | insert | run");
-        std::process::exit(2);
-    }
     let mut out = io::stdout().lock();
     for buf in io::stdin().lock().split(b'\n') {
         let Ok(buf) = buf else { break };

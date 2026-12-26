@@ -151,7 +151,7 @@ impl Shipped {
             });
             (
                 problem,
-                table.readings(&session).to_vec(),
+                unsaid(table.readings(&session), listed.as_ref()),
                 listed,
                 doing,
                 flagged,
@@ -300,5 +300,35 @@ impl Shipped {
             content,
             true,
         ))
+    }
+}
+
+pub(crate) fn leaves_canvas(cx: &mut App) {
+    let session = crate::open::opened_session(cx);
+    if let Some(panel) = CANVAS.with(|canvas| canvas.borrow().clone()) {
+        panel.update(cx, |panel, cx| panel.opens(session.as_deref(), cx));
+    }
+}
+
+fn unsaid(readings: &[String], listed: Option<&[String; 3]>) -> Vec<String> {
+    let why = listed.map_or("", |[_, _, why]| why.as_str());
+    let unsaid = readings.iter().filter(|reading| !why.contains(*reading));
+    unsaid.cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsaid;
+
+    #[test]
+    fn a_reading_the_state_line_already_gives_as_its_reason_is_not_written_twice() {
+        let [idle, waiting] = ["at its prompt", "Waiting on its monitor"].map(str::to_owned);
+        let readings = [idle.clone(), waiting.clone()];
+        let listed = |why: &str| ["working", "running", why].map(str::to_owned);
+        for why in [waiting.clone(), format!("{waiting} · 2 replies unread")] {
+            assert_eq!(unsaid(&readings, Some(&listed(&why))), [idle.as_str()]);
+        }
+        assert_eq!(unsaid(&readings, Some(&listed(""))), readings);
+        assert_eq!(unsaid(&readings, None), readings);
     }
 }

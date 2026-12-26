@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use deep_canvas::camera::{Vec3, FLICKS_PER_SECOND};
 use deep_canvas::columns;
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, Issue};
 use deep_canvas::schedule::Hasher;
 use serde_json::{Map, Value};
 
 use crate::arrays::{self, Reader};
 use crate::contributed::{Fills, Memo};
-use crate::geom::{Mesh, V3};
-use crate::scene::{apply, Affine3, Assets, Items, Layer3, Refused, Shape, Solid};
+use crate::geom::{box_corners, first_word, Mesh, V3};
+use crate::scene::{apply, bad, Affine3, Assets, Items, Layer3, Refused, Shape, Solid};
 use crate::trail::frame_interval;
 
 pub const ADVANCES_BY_FRAMES_DRAWN: &str = "cycle_advances_by_frames_drawn";
@@ -61,10 +61,7 @@ fn sequence(
     read: Assets<'_>,
     memo: Option<&RefCell<Memo>>,
 ) -> Result<(Arc<Mesh>, u64), Refused> {
-    let refused = |code, at: String| Refused {
-        code,
-        path: format!("{path}/{at}"),
-    };
+    let refused = |code, at: String| bad(code, format!("{path}/{at}"));
     let played = crate::fixtures::played(params, path, read)?;
     let rate = played.rate;
     let count = played.len();
@@ -113,9 +110,7 @@ fn sequence(
         cycle: Some(Arc::new(frames)),
         ..rest
     });
-    let shape = u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ]);
+    let shape = first_word(key);
     if let Some(memo) = memo {
         let kept = &mut memo.borrow_mut().sequences;
         if kept.len() >= MOST_SEQUENCES {
@@ -139,8 +134,7 @@ pub(crate) fn rest(
     };
     for (_, id) in instancers {
         let of = items.get(id).and_then(|i| i.pointer("/params/of"));
-        for proto in (of.and_then(Value::as_array).into_iter().flatten()).filter_map(Value::as_str)
-        {
+        for proto in elements_in(of).filter_map(Value::as_str) {
             let Some(item) = items.get(proto).filter(|i| i["kind"] == "mesh.sequence@1") else {
                 continue;
             };
@@ -165,11 +159,7 @@ pub(crate) fn points(mesh: &Mesh, model: &Affine3) -> Vec<Vec3> {
     let Some(frames) = &mesh.cycle else {
         return mesh.positions.iter().map(|p| apply(model, *p)).collect();
     };
-    let corner = |c: usize| {
-        let side = |axis: usize| frames.bounds[(c >> axis) & 1][axis];
-        apply(model, [side(0), side(1), side(2)])
-    };
-    (0..8).map(corner).collect()
+    box_corners(frames.bounds).map(|p| apply(model, p)).to_vec()
 }
 
 pub(crate) struct Spec {
@@ -186,10 +176,7 @@ fn within([lo, hi]: [f64; 2], v: f64) -> bool {
 impl Spec {
     pub(crate) fn read(id: &str, params: &Value, seed: u64) -> Result<Spec, Refused> {
         let cycle = &params["cycle"];
-        let bad = |field: &str| Refused {
-            code: "out_of_range",
-            path: format!("items/{id}/params/cycle/{field}"),
-        };
+        let bad = |field: &str| bad("out_of_range", format!("items/{id}/params/cycle/{field}"));
         let written = |rows: &[Value], field: &str| {
             (rows.iter().map(|v| v.as_f64().ok_or_else(|| bad(field))))
                 .collect::<Result<Vec<f64>, Refused>>()

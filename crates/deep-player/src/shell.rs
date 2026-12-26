@@ -5,10 +5,11 @@ use std::sync::Arc;
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::Sealed;
 use deep_canvas_input::pads::WEB_BUTTONS;
+use deep_canvas_marks::modules::clean;
 use deep_images::Store;
 use deep_logic::shell::run::{Input, Inputs, Plants, Run, Shown};
 use deep_logic::shell::Shell;
-use deep_play::shell::{clean_look, stamped, Painter, Picture};
+use deep_play::shell::{stamped, Painter, Picture};
 use serde_json::{json, Map, Value};
 
 use crate::draw::{straight_over, Draw, Frame, Maps};
@@ -98,7 +99,7 @@ impl Game {
         // fixed: that shell's reader of the bundle's files
         let stored: &'static Stored = Box::leak(Box::new(read));
         // fixed: that shell's screens
-        let screens = Box::leak(Box::new(Painter::new(sealed, clean_look(), store.clone())));
+        let screens = Box::leak(Box::new(Painter::new(sealed, clean(), store.clone())));
         let stages = shell
             .levels
             .iter()
@@ -108,7 +109,7 @@ impl Game {
         let mut game = Game {
             keys: run.keys_read(),
             run: Some(run),
-            painter: Painter::new(sealed, clean_look(), store.clone()),
+            painter: Painter::new(sealed, clean(), store.clone()),
             stages: stages.collect::<Result<_, _>>()?,
             held: BTreeMap::new(),
             opened: Opened::default(),
@@ -471,7 +472,7 @@ mod tests {
         let sealed: &'static Sealed = Box::leak(Box::new(crate::seal::sealed().unwrap()));
         let read = |s: &str| (s == sha).then(|| program.clone());
         let stage = |level: &Value| {
-            let played = Played::new(sealed, level, &[], &read, clean_look())?;
+            let played = Played::new(sealed, level, &[], &read, clean())?;
             Ok((played, Draw::new(store.clone())))
         };
         let size = [64.0, 36.0];

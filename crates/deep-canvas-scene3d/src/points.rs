@@ -7,11 +7,11 @@
 
 use deep_canvas::camera::Vec3;
 use deep_canvas::columns::baked::Arrays;
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use serde_json::{json, Map, Value};
 
 use crate::arrays::{self, Reader};
-use crate::scene::Refused;
+use crate::scene::{bad, refused, Refused};
 
 /// `params` with a 3D line's `fog: bool` (Marks in 3D: true for a line), which a scene's live line
 /// sets false so its color stays its own.
@@ -73,10 +73,7 @@ pub(crate) fn cap(params: &Value, path: &str) -> Result<Cap, Refused> {
             Some("round") => Ok(Cap::Round),
             Some("butt") => Ok(Cap::Butt),
             Some("square") => Ok(Cap::Square),
-            _ => Err(Refused {
-                code: "out_of_range",
-                path: format!("{path}/cap"),
-            }),
+            _ => refused("out_of_range", format!("{path}/cap")),
         },
     }
 }
@@ -151,10 +148,7 @@ pub(crate) fn of(
         return Ok(None);
     };
     let m = arrays::at(map, logic, &r, t)?;
-    let refused = |field: &str| Refused {
-        code: "out_of_range",
-        path: format!("items/{id}/params/points/{field}"),
-    };
+    let refused = |field: &str| bad("out_of_range", format!("items/{id}/params/points/{field}"));
     if m.per != 3 {
         return Err(refused("array"));
     }
@@ -197,12 +191,8 @@ pub fn uploaded_rows(
 /// The planted reader that takes the previous step's array: in `arrays`, each array a line's
 /// points read with every step one step later, so a frame at step k draws step k − 1's points.
 pub fn plant_previous_step(doc: &Value, arrays: &mut Arrays) {
-    let lines = (doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten())
-    .filter(|(_, i)| i["kind"].as_str() == Some("mark.line@1"));
+    let lines =
+        entries_in(doc.get("items")).filter(|(_, i)| i["kind"].as_str() == Some("mark.line@1"));
     for (_, line) in lines {
         let form = line.pointer("/params/points/array").and_then(Value::as_str);
         for s in form

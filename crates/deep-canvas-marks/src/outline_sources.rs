@@ -11,7 +11,7 @@ use crate::path::Verb;
 
 mod ob;
 
-fn refusal(code: &'static str, path: impl Into<String>, what: &str) -> Refusal {
+pub fn refusal(code: &'static str, path: impl Into<String>, what: &str) -> Refusal {
     Refusal {
         code,
         path: path.into(),
@@ -226,13 +226,7 @@ pub fn flatten_verbs(verbs: &[Verb], tol: f64) -> Vec<Vec<[f64; 2]>> {
 /// Contours in their own units (y down) set so their box is `size` meters tall, centered on the
 /// origin, y up; and the scale that took.
 pub fn boxed(rings: &[Vec<[f64; 2]>], size: f64) -> (Vec<Vec<[f64; 2]>>, f64, [f64; 2]) {
-    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-    for p in rings.iter().flatten() {
-        for i in 0..2 {
-            lo[i] = lo[i].min(p[i]);
-            hi[i] = hi[i].max(p[i]);
-        }
-    }
+    let [lo, hi] = deep_canvas::geometry_shape::bounds(rings.iter().flatten());
     let k = size / (hi[1] - lo[1]).max(1e-12);
     let c = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
     let out = rings

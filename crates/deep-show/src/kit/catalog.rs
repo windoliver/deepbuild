@@ -360,24 +360,18 @@ pub fn exact(
 /// applied on every fixture of the module that raises its code.
 pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let module = ctx.module;
-    let fixtures: Vec<Entry> = ctx
-        .manifest
-        .of_module(module)
-        .into_iter()
-        .cloned()
-        .collect();
     let rows = rows(hub, &ctx.manifest.fixtures);
     let own: Vec<&Row> = rows.iter().filter(|r| r.module == module).collect();
     let listed: BTreeSet<&str> = rows.iter().map(|r| r.code.as_str()).collect();
     let mut cases = Vec::new();
     let mut failures = Vec::new();
-    let mut raised_by: Vec<(Entry, Vec<Value>)> = Vec::new();
-    for f in &fixtures {
+    let mut raised_by: Vec<(&Entry, Vec<Value>)> = Vec::new();
+    for f in ctx.manifest.of_module(module) {
         if f.name.ends_with("agent-decision.scene") || is_part_scene(f) {
             continue;
         }
         let issues = fixture_issues(hub, f);
-        raised_by.push((f.clone(), issues));
+        raised_by.push((f, issues));
     }
     // Every code each fixture raised is in the catalog.
     let mut seen = BTreeSet::new();
@@ -407,8 +401,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                 "catalog",
                 json!({"case": case.name(), "probe": "planted_fixture", "issue_code": row.code}),
             );
-            case.fail(Verdict::Fail, fl.clone());
-            failures.push(fl);
+            case.fail_in(&mut failures, Verdict::Fail, fl);
             cases.push(case);
             continue;
         };
@@ -472,8 +465,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                     "catalog",
                     json!({"issue_code": row.code, "fixture": f.name, "added": added, "missing": missing}),
                 );
-                case.fail(Verdict::Fail, fl.clone());
-                failures.push(fl);
+                case.fail_in(&mut failures, Verdict::Fail, fl);
             }
             cases.push(case);
         }
@@ -486,22 +478,23 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                 "catalog",
                 json!({"issue_code": row.code}),
             );
-            case.fail(Verdict::Fail, fl.clone());
-            failures.push(fl);
+            case.fail_in(&mut failures, Verdict::Fail, fl);
             cases.push(case);
         }
     }
     if cases.is_empty() && own.is_empty() && raised_by.is_empty() {
         return None;
     }
-    let mut run = PartRun::new(cases.len() as u64);
-    run.cases = cases;
-    run.failures = failures;
-    Some(run)
+    Some(PartRun::of(cases, failures))
 }
 
 /// A patch's ops applied to `doc` in place as `writer`, in this build, before any check.
-fn apply_as(hub: &Hub<'_>, doc: &mut Value, writer: &str, patch: &Value) -> Result<(), Value> {
+pub(crate) fn apply_as(
+    hub: &Hub<'_>,
+    doc: &mut Value,
+    writer: &str,
+    patch: &Value,
+) -> Result<(), Value> {
     let layer = writer_layer(doc, writer).map_err(|i| i.to_json())?;
     let kinds = hub.startup.sealed.kinds();
     let knows = |kind: &str| {

@@ -1,11 +1,11 @@
 import type { ClientRequest, IncomingMessage } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { Worker } from 'node:worker_threads';
+import { onLoopback } from './host-shared.js';
 import type { ServiceAt } from './host-types.js';
 
 export const IMAGES = 'images@1';
 export interface ImageAsk { prompt: string; size: [number, number]; seed: number; steps?: number }
-export type ImageCost = { gpu_hours: number; host: string } | { usd: number };
+type ImageCost = { gpu_hours: number; host: string } | { usd: number };
 export type Pictured =
   | { png: Uint8Array; b64: Uint8Array; pixels: string; made: { model: string; cost: ImageCost } }
   | { blocked: { model: string; reason: string; redirect?: string }; case: 'timeout' | 'unreachable' | 'redirect' }
@@ -118,15 +118,5 @@ export async function imageProxy(name: string, sizes: [number, number][], serve:
       return reply('blocked' in got ? { blocked: got.blocked } : got);
     })().catch((error: unknown) => reply({ failed: error instanceof Error ? error.message : String(error) })));
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve());
-  });
-  return {
-    via: `127.0.0.1:${(server.address() as AddressInfo).port}`,
-    close: () => new Promise<void>((resolve) => {
-      server.closeAllConnections();
-      server.close(() => resolve());
-    }),
-  };
+  return onLoopback(server);
 }

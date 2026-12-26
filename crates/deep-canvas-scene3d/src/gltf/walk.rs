@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Value};
 
 use super::{
@@ -16,23 +17,12 @@ pub(super) fn import_from(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     keep_lines: bool,
 ) -> Result<Imported, Fault> {
-    let list = |k: &str| {
-        doc.get(k)
-            .and_then(Value::as_array)
-            .map_or(&[][..], Vec::as_slice)
-    };
+    let list = |k: &str| super::list(doc, k);
     let external = |uri: &str| -> Result<Vec<u8>, Fault> {
         read(&format!("{sha}/{uri}"))
             .ok_or_else(|| format!("params/sha256: {uri} isn't resolved by hash"))
     };
-    let mut ext = Vec::new();
-    for b in list("buffers") {
-        ext.push(match b.get("uri").and_then(Value::as_str) {
-            Some(uri) if !uri.starts_with("data:") => Some(external(uri)?),
-            Some(uri) => data_uri(uri),
-            None => None,
-        });
-    }
+    let ext = super::lines::buffers(doc, sha, read)?;
     let view_bytes = |i: usize| -> Result<Vec<u8>, Fault> {
         let v = doc
             .pointer(&format!("/bufferViews/{i}"))
@@ -56,10 +46,9 @@ pub(super) fn import_from(
             im.get("uri").and_then(Value::as_str),
             im.get("bufferView").and_then(Value::as_u64),
         ) {
-            (Some(uri), _) if uri.starts_with("data:") => uri
-                .split_once(";base64,")
-                .and_then(|(_, d)| deep_canvas::base64::decode(d))
-                .ok_or_else(|| bad(&format!("image {i}'s base64")))?,
+            (Some(uri), _) if uri.starts_with("data:") => {
+                data_uri(uri).ok_or_else(|| bad(&format!("image {i}'s base64")))?
+            }
             (Some(uri), _) => external(uri)?,
             (None, Some(v)) => view_bytes(v as usize).map_err(|f| {
                 bad(&format!(
@@ -162,12 +151,7 @@ pub(super) fn import_from(
         lobe_params(m, &mut p);
         let mut lobes = Vec::new();
         let mut first_lobe = true;
-        for (name, body) in m
-            .get("extensions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, body) in entries_in(m.get("extensions")) {
             if READ.contains(&name.as_str()) && reads(name) {
                 continue;
             }
@@ -252,12 +236,8 @@ pub(super) fn import_from(
             continue;
         };
         let mut primitives = Vec::new();
-        for (p, prim) in doc
-            .pointer(&format!("/meshes/{mesh_i}/primitives"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
+        for (p, prim) in
+            elements_in(doc.pointer(&format!("/meshes/{mesh_i}/primitives"))).enumerate()
         {
             if let Some(input) = topology::left_out(prim)? {
                 if !(keep_lines && input == "mode/lines") {
@@ -266,11 +246,7 @@ pub(super) fn import_from(
                 continue;
             }
             topology::read_by_import(doc, prim, &format!("{mesh_i}/{p}"))?;
-            let variants = prim
-                .pointer("/extensions/KHR_materials_variants/mappings")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+            let variants = elements_in(prim.pointer("/extensions/KHR_materials_variants/mappings"))
                 .filter_map(|m| {
                     let material = m.get("material")?.as_u64()? as usize;
                     let vs = m.get("variants")?.as_array()?;

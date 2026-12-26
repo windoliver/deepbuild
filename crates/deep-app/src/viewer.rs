@@ -3,6 +3,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::axes::Marker;
+use crate::select::Page;
 
 const FLICKS: u128 = 705_600_000;
 
@@ -69,7 +70,7 @@ impl Viewer {
         }
     }
 
-    pub(crate) fn next(&mut self, (session, panel): (Option<&str>, &str), now: i64) -> Next {
+    pub(crate) fn next(&mut self, (session, panel): (Option<&str>, &Page), now: i64) -> Next {
         let Some(due) = self.due else {
             return Next::Rest;
         };
@@ -83,10 +84,8 @@ impl Viewer {
                 (flicks * 1_000_000_000).div_ceil(FLICKS) as u64,
             ));
         }
-        let mut call = json!({"call": "scope", "panel": panel, "at": now});
-        if let Some(session) = session {
-            call["session"] = json!(session);
-        }
+        let mut call = json!({"call": "scope", "at": now});
+        panel.aim(&mut call, session);
         Next::Read(json!({ "call": call }))
     }
 
@@ -94,15 +93,24 @@ impl Viewer {
         self.locked
     }
 
-    pub(crate) fn hold(&mut self, panel: &str, at: i64) {
+    pub(crate) fn hold(&mut self, on: &Page, at: i64) {
         let reply = crate::record::call(
             "canvas.user",
-            json!({"call": {"call": "pointer_lock", "at": at}}),
+            json!({"call": {"call": "pointer_lock", "doc": on.doc, "at": at}}),
         );
-        let held = reply.as_ref().and_then(|r| r["held"]["panel"].as_str()) == Some(panel);
+        let held = reply.as_ref().and_then(|r| r["held"]["panel"].as_str()) == Some(on.panel());
         self.locked = held;
         #[cfg(feature = "canvas-fixture")]
         let held = held && !crate::canvas_fixture::running();
+        self.pin(held);
+    }
+
+    pub(crate) fn frees(&mut self) {
+        self.locked = false;
+        self.pin(false);
+    }
+
+    fn pin(&mut self, held: bool) {
         if held != self.pinned {
             self.pinned = held;
             lock::pointer(held);

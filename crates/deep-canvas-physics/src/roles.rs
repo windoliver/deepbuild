@@ -4,6 +4,7 @@
 //! groups out of what it collides with, so it never touches the body that fired it; a pickup or a
 //! trigger is a sensor that sees players. Each expansion is an assumption row shown to the person.
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use crate::doc::Refusal;
@@ -127,21 +128,13 @@ pub fn expand(doc: &Value, table: &[Row]) -> Result<Expanded, Vec<Refusal>> {
                         .flat_map(|row| row.member.iter().map(|m| (*m).to_string())),
                 ),
                 None => g.extend(
-                    u.get("member")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|m| m.as_str().map(String::from)),
+                    elements_in(u.get("member")).filter_map(|m| m.as_str().map(String::from)),
                 ),
             }
         }
         g
     };
-    let mut groups: Vec<String> = doc
-        .get("collision_groups")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let mut groups: Vec<String> = elements_in(doc.get("collision_groups"))
         .filter_map(|g| g.as_str().map(String::from))
         .collect();
     let mut any = false;

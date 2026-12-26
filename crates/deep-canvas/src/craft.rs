@@ -10,6 +10,8 @@
 
 use serde_json::Value;
 
+use crate::camera::{dot, length as len, sub};
+
 /// The pack's name, as its checks' registry entries give it.
 pub const PACK: &str = "craft@1";
 
@@ -415,18 +417,6 @@ pub struct Cam {
     pub target: [f64; 3],
     pub width: f64,
     pub flat: bool,
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn len(a: [f64; 3]) -> f64 {
-    crate::ops::sqrt(dot(a, a))
 }
 
 /// The angle between two directions, degrees; 0 where either is zero.

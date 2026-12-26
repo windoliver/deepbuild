@@ -8,6 +8,26 @@ pub fn submit_to_host(device: &wgpu::Device, queue: &impl crate::stamps::Submits
     }
 }
 
+pub fn submit(
+    device: &wgpu::Device,
+    queue: &crate::counted::Queue,
+    encoder: wgpu::CommandEncoder,
+) -> wgpu::SubmissionIndex {
+    queue.submit([encoder.finish()].into_iter().chain(to_host(device)))
+}
+
+pub fn mapped(device: &wgpu::Device, buffer: &wgpu::Buffer, wait: &str) -> Vec<u8> {
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let _ = crate::wait::poll(device, wait);
+    let bytes = buffer
+        .slice(..)
+        .get_mapped_range()
+        .map(|view| view.to_vec())
+        .unwrap_or_default();
+    buffer.unmap();
+    bytes
+}
+
 #[cfg(target_os = "linux")]
 fn host_barrier(device: &wgpu::Device) -> Option<wgpu::CommandBuffer> {
     use ash::vk;

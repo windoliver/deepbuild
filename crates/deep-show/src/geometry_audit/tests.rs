@@ -18,9 +18,13 @@ fn audited(at: Value, parent: Option<&str>, check: Value) -> DocRun {
         .as_object_mut()
         .expect("an object")
         .extend(check.as_object().expect("an object").clone());
+    run(doc, &input)
+}
+
+fn run(doc: Value, input: &Value) -> DocRun {
     audit_document(&Audit {
         doc,
-        input: &input,
+        input,
         approved: &BTreeSet::new(),
         samples_only: false,
         overlaps_only: false,
@@ -87,16 +91,7 @@ fn scene(items: Value, rest: Value) -> Value {
 fn swept(doc: Value, sweeps: Value) -> DocRun {
     let input = json!({"kind": GEOMETRY_AUDIT, "scope": "scene", "states": ["rest", "sweeps"],
         "sweeps": sweeps, "support": {"floating": ["floor", "jar"]}});
-    audit_document(&Audit {
-        doc,
-        input: &input,
-        approved: &BTreeSet::new(),
-        samples_only: false,
-        overlaps_only: false,
-        assemblies_at_rest: false,
-        support: None,
-        planted: None,
-    })
+    run(doc, &input)
 }
 
 #[test]

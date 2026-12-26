@@ -161,7 +161,7 @@ fn course(name: &str, lanes: Vec<(Walk, Vec<[f64; 2]>, Value)>, steps: u64, spee
         "floor".into(),
         json!({"kind": "box", "half": [60, 0.1, 60]}),
     );
-    bodies.insert("floor".into(), json!({"kind": "static", "shapes": [{"shape": "floor", "contact_material": "m"}], "pose": {"pos": [0, -0.1, 0]}}));
+    bodies.insert("floor".into(), floor("m"));
     let mut track = Vec::new();
     let mut walks = Vec::new();
     for (lane, (walk, side, body)) in lanes.into_iter().enumerate() {
@@ -176,6 +176,17 @@ fn course(name: &str, lanes: Vec<(Walk, Vec<[f64; 2]>, Value)>, steps: u64, spee
         }
         walks.push(walk);
     }
+    walked(name, steps, walks, track, shapes.into(), bodies)
+}
+
+fn walked(
+    name: &str,
+    steps: u64,
+    walks: Vec<Walk>,
+    track: Vec<Value>,
+    shapes: Value,
+    bodies: Map<String, Value>,
+) -> Fixture {
     let targets: Vec<&str> = walks.iter().map(|w| w.body).collect();
     let w = world(json!({"contact_materials": {"m": material(0.5, 0.0)},
                          "shapes": shapes, "bodies": bodies,
@@ -196,6 +207,10 @@ fn course(name: &str, lanes: Vec<(Walk, Vec<[f64; 2]>, Value)>, steps: u64, spee
 
 fn walk(body: &'static str, meets: &'static str, rule: Rule) -> Walk {
     Walk { body, meets, rule }
+}
+
+fn reads(read: &'static str, on: bool) -> Rule {
+    Rule::Reads { read, on }
 }
 
 /// A character's own fields: slope limit, step height and snap.
@@ -279,14 +294,7 @@ fn snap() -> Fixture {
         "character/snap",
         vec![
             (
-                walk(
-                    "snapped",
-                    "hill",
-                    Rule::Reads {
-                        read: "grounded",
-                        on: true,
-                    },
-                ),
+                walk("snapped", "hill", reads("grounded", true)),
                 hill.clone(),
                 walker(-2.0, 3.0, OFFSET, 0, character(45.0, 0.3, 0.2)),
             ),
@@ -333,14 +341,7 @@ fn grounded(name: &str, lift: f64, on: bool) -> Fixture {
     course(
         name,
         vec![(
-            walk(
-                "held",
-                "floor",
-                Rule::Reads {
-                    read: "grounded",
-                    on,
-                },
-            ),
+            walk("held", "floor", reads("grounded", on)),
             Vec::new(),
             body,
         )],
@@ -354,14 +355,7 @@ fn sliding() -> [Fixture; 2] {
     let up = course(
         "character/sliding_30",
         vec![(
-            walk(
-                "walker",
-                "ramp_30",
-                Rule::Reads {
-                    read: "sliding",
-                    on: false,
-                },
-            ),
+            walk("walker", "ramp_30", reads("sliding", false)),
             ramp(30.0, 2.0),
             walker(-1.0, 0.0, OFFSET, 0, character(45.0, 0.3, 0.2)),
         )],
@@ -380,14 +374,7 @@ fn sliding() -> [Fixture; 2] {
     let steep = course(
         "character/sliding_50",
         vec![(
-            walk(
-                "stander",
-                "slope_50",
-                Rule::Reads {
-                    read: "sliding",
-                    on: true,
-                },
-            ),
+            walk("stander", "slope_50", reads("sliding", true)),
             ramp(50.0, 4.0),
             body,
         )],
@@ -480,33 +467,12 @@ fn platforms(name: &str, riders: Vec<Rider>, steps: u64, jump_at: Option<u64>) -
                 .map(|rule| walk(r.body, r.platform, rule)),
         );
     }
-    let targets: Vec<&str> = walks.iter().map(|w| w.body).collect();
-    let w = world(json!({"contact_materials": {"m": material(0.5, 0.0)},
-                         "shapes": {"capsule": {"kind": "capsule", "half_height": HALF, "radius": R},
-                                    "plate": {"kind": "box", "half": [2.0, 0.1, 1.5]},
-                                    "below": {"kind": "box", "half": [60, 0.1, 60]}},
-                         "bodies": bodies,
-                         "inputs": {"walk": {"kind": "move", "targets": targets},
-                                    "jump": {"kind": "jump", "targets": targets}}}));
-    let mut f = fixture(
-        name,
-        w,
-        steps,
-        Measure::Walks(walks),
-        0.0,
-        Tolerance::Relative(0.0),
-    );
-    f.track = Value::Array(track);
+    let shapes = json!({"capsule": {"kind": "capsule", "half_height": HALF, "radius": R},
+                        "plate": {"kind": "box", "half": [2.0, 0.1, 1.5]},
+                        "below": {"kind": "box", "half": [60, 0.1, 60]}});
+    let mut f = walked(name, steps, walks, track, shapes, bodies);
     f.moves = moves;
-    f.caps = vec!["character_controller"];
     f
-}
-
-fn grounded_on() -> Rule {
-    Rule::Reads {
-        read: "grounded",
-        on: true,
-    }
 }
 
 fn carry() -> Fixture {
@@ -523,7 +489,7 @@ fn carry() -> Fixture {
             "plate",
             [2.0, 0.0, 0.0],
             "add_velocity",
-            vec![along, grounded_on()],
+            vec![along, reads("grounded", true)],
         )],
         360,
         None,
@@ -542,7 +508,7 @@ fn rise() -> Fixture {
             "plate",
             [0.0, 1.0, 0.0],
             "add_velocity",
-            vec![above, grounded_on()],
+            vec![above, reads("grounded", true)],
         )],
         240,
         None,

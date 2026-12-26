@@ -306,7 +306,29 @@ fn kept(frame: &Frame, keep: &dyn Fn(usize) -> bool) -> Frame {
     }
 }
 
-fn changed(
+pub(super) fn cut(painted: &Painted, keep: &dyn Fn(usize) -> bool) -> Painted {
+    let drawing = painted.drawing.as_ref().map(|d| {
+        Arc::new(Drawing {
+            frame: kept(&d.frame, keep),
+            runs: d.runs.clone(),
+            animated: d.animated.clone(),
+            built: 0,
+            damage: Vec::new(),
+            basis: None,
+        })
+    });
+    Painted {
+        drawing,
+        boxes: Vec::new(),
+        status: None,
+        size: painted.size,
+        camera: painted.camera,
+        evaluated: painted.evaluated.clone(),
+        noise: painted.noise.clone(),
+    }
+}
+
+pub(super) fn changed(
     end: &[u8],
     start: &[u8],
     size: [u32; 2],
@@ -475,27 +497,10 @@ impl Hub<'_> {
         px: [u16; 2],
     ) -> Result<Vec<u8>, Value> {
         let &Shot { t, painted, .. } = shot;
-        let kept_marks = |k: usize| keep.is_some_and(|most| k < most);
-        let cut = Painted {
-            drawing: painted.drawing.as_ref().map(|d| {
-                Arc::new(Drawing {
-                    frame: kept(&d.frame, &kept_marks),
-                    runs: d.runs.clone(),
-                    animated: d.animated.clone(),
-                    built: 0,
-                    damage: Vec::new(),
-                    basis: None,
-                })
-            }),
-            boxes: Vec::new(),
-            status: None,
-            size: painted.size,
-            camera: painted.camera,
-            evaluated: painted.evaluated.clone(),
-        };
+        let cut = cut(painted, &|k| keep.is_some_and(|most| k < most));
         let caption = self.renderer.caption.take();
         let drawn = if keep.is_none() {
-            self.rgba3d(doc, t, &cut, Some(px), Class::Export)
+            self.rgba3d(doc, (t, false), &cut, Some(px), Class::Export)
                 .map(|(rgba, _)| rgba)
         } else {
             let sides = crate::film::program_of(shot.sched, shot.session)
@@ -647,7 +652,7 @@ impl Hub<'_> {
         (page, sheet, format): (&str, &Sheet, &str),
     ) -> Result<Printed, Value> {
         let painted = self
-            .export_evaluated(sched, session, doc, t)
+            .export_evaluated(sched, session, doc, (t, false))
             .map_err(unfit)?;
         let shot = Shot {
             sched,
@@ -671,7 +676,7 @@ impl Hub<'_> {
             place.u_per_mm = per_inch / MM_PER_INCH;
         }
         self.art_at_size(frame, &place, sheet.dpi)?;
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(shown);
         let mut laying = Laying {
             place,
             sheet,

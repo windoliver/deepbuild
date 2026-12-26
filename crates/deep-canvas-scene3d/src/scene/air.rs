@@ -1,3 +1,4 @@
+use deep_canvas::document::entries_in;
 use serde_json::{Map, Value};
 
 use super::{refused, Refused, Sun};
@@ -57,15 +58,11 @@ fn air(
     let written = |id: &str| {
         let prefix = format!("items/{id}/");
         ["channels", "drivers"].iter().any(|section| {
-            map.get(*section)
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .any(|(_, c)| {
-                    c.get("target")
-                        .and_then(Value::as_str)
-                        .is_some_and(|t| t.starts_with(&prefix))
-                })
+            entries_in(map.get(*section)).any(|(_, c)| {
+                c.get("target")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t.starts_with(&prefix))
+            })
         })
     };
     if sky.atmosphere.is_some() && sky.environment.is_none() {

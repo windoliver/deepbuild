@@ -6,7 +6,7 @@
 // tree, an MCP call or a plug-in, whatever it claims. The agent is the unmodified CLI in a terminal the hub hosts,
 // never typed into, its permission mode set at launch; with no first event in 60 s it ends as never started.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, isAbsolute, join } from 'node:path';
 import type { JsonObject } from '@deepbuild/adapters';
@@ -15,19 +15,20 @@ import type { Asks } from '@deepbuild/asks';
 import type { AppKey, SessionCredentials } from './forge-port.js';
 import { TERMINAL_PROTOCOL } from '@deepbuild/extension-host';
 import { alive, HELPER, type Supervisor } from '@deepbuild/supervisor';
+import { authorityAsk } from './authority-ask.js';
 import { writeThrough } from './agent-files.js';
 import { argsOf, parents, startOf } from './children.js';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { registry } from './hookmap.js';
+import { letters } from './hub-shared.js';
 import { refusal, Refused, ulid, type Plant } from './wire.js';
-import { repoOf } from './paths.js';
+import { real, repoOf } from './paths.js';
 import { ROLES, type Rule } from './work-rule.js';
 import { CHECK_WAIT_MS, minutes } from './check-queue.js';
 import { goalsOf, numberOf } from './goal.js';
 import type { Reference } from './reference.js';
 
 type Obj = Record<string, unknown>;
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 const DAY = 86_400_000;
 /** How long a started agent has to write its first event before it ends as never started. */
 const FIRST_EVENT_MS = 60_000;
@@ -85,7 +86,6 @@ const LOGINS = ['GH_TOKEN', 'GITHUB_TOKEN'];
 const exec = (file: string, args: string[], o: { cwd?: string; env?: NodeJS.ProcessEnv; timeout?: number } = {}): Promise<string> =>
   new Promise((done, fail) => execFile(file, args, { encoding: 'utf8', timeout: o.timeout ?? 30_000, ...o }, (error, stdout, stderr) => (error ? fail(Error(`${file} ${args.join(' ')}: ${String(stderr || error.message).trim()}`)) : done(stdout))));
 const tilde = (p: string): string => (p === '~' ? homedir() : p.startsWith('~/') ? join(homedir(), p.slice(2)) : p);
-const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 /**
  * The default branch's ref in a checkout: origin/HEAD, else origin's main or master as last fetched; a workspace with no
  * remote and no forge (#1347) has its own main. '' when there is none.
@@ -263,12 +263,7 @@ export class Starts {
       // A workspace's run (#1347) has no forge: each task's change finishes on the workspace's own main.
       ...(params.lands === 'workspace' ? ["Each task's change finishes on the workspace's own main, only on its own PASS; no forge is read or written."] : []),
     ].join(' ');
-    const ask = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'start.approve', {
-      kind: 'authority', may_answer: 'trusted_path', question: question.slice(0, 2000),
-      options: [{ id: 'allow', label: 'Approve this run', decision: 'allow' }, { id: 'deny', label: "Don't", decision: 'deny' }],
-      recommended: null, deadline: now + DAY, fallback: 'you', default: 'deny', provisional: false, owner: 'you',
-      key, pinned_to: { kind: 'evidence', ref: key },
-    }, {
+    const ask = await this.o.asks().raise({ writer: 'core', actor: 'you', scope: 'you' }, 'start.approve', authorityAsk(question.slice(0, 2000), ['allow', 'Approve this run'], ['deny', "Don't"], now + DAY, key), {
       steps: [{ does: `Start ${agents.join(' or ')} sessions on ${basename(repo)} ${which}, each in its own worktree`.slice(0, 2000), changes: [`worktrees of ${repo}`, `plan usage, up to ${plan_share}%`], undo: null, public: false, cost: 0 }],
       diff: key,
     });
@@ -527,6 +522,7 @@ export class Starts {
     if (agent !== undefined) try { process.kill(agent, 'SIGTERM'); } catch { /* gone */ }
     await sup.signal(s.run, 'SIGTERM').catch(() => undefined);
     await sup.cleanup(s.run).catch(() => undefined);
+    this.endCredential(s);
   }
 
   /**

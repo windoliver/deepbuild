@@ -107,6 +107,13 @@ fn undrawn(issue: Value) -> Value {
            "reason": issue["code"], "snapshots": [], "issues": [issue]})
 }
 
+fn not_kept(u: &crate::snapshot::Unfit) -> Value {
+    match u.code {
+        crate::snapshot::GPU_FAILED => undrawn(crate::snapshot::issue(u)),
+        _ => refused("not_written"),
+    }
+}
+
 impl Hub<'_> {
     /// Render-back of a 3D revision `shown` at `t` for `session`: drawn on the GPU through
     /// `probes.camera` or its own camera, its snapshot kept by hash, and with probes, `hits`: one
@@ -153,9 +160,7 @@ impl Hub<'_> {
             return self.view_sheet(rev, shown, t, size, &probes.views);
         }
         // Its recipe instances as their derived items, which its probes' hits name (#306).
-        let mut doc = self
-            .expanded3d(shown)
-            .map_or(std::borrow::Cow::Borrowed(shown), std::borrow::Cow::Owned);
+        let mut doc = self.expanded(shown);
         if let Some(cam) = &probes.camera {
             let kind = doc
                 .get("items")
@@ -201,11 +206,15 @@ impl Hub<'_> {
             Some(Ok(f)) => Some(f),
             None => None,
         };
+        self.renderer.videos = self.videos_at(&doc, t, true).1;
         match self.items2d(&doc, t) {
             Ok(Some(mut d)) => {
                 crate::over3d::unpin(Some(&mut d), &doc);
-                let over = self.renderer.raster(&d, size, None);
-                crate::snapshot::over(&mut rgba, &over);
+                d.view = None;
+                if !crate::over3d::clear(&d) {
+                    let over = self.renderer.raster(&d, size, None);
+                    crate::snapshot::over(&mut rgba, &over);
+                }
                 shown.over(d.boxes(), d.scale(size), size);
             }
             Ok(None) => {}
@@ -216,9 +225,9 @@ impl Hub<'_> {
         }
         let light = self.light3d(&doc, t, Some(size));
         let blank = crate::snapshot::blank(&rgba);
-        let png = crate::snapshot::png(rgba, size);
-        let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
-            return refused("not_written");
+        let sha = match self.put_png(rgba, size) {
+            Ok(sha) => sha,
+            Err(u) => return not_kept(&u),
         };
         let mut snapshot = json!({"sha256": sha, "w": size[0], "h": size[1]});
         if let Some(l) = light {
@@ -244,7 +253,11 @@ impl Hub<'_> {
         }
         let frame = size.map(u32::from);
         let depth = planted == Some(Planted::ProbeFromDepth);
-        let Some(targets) = self.gpu3().and_then(|g| g.targets(frame, depth)) else {
+        let targets = self.gpu3().and_then(|g| g.targets(frame, depth));
+        if let Err(u) = self.work_unfailed() {
+            return not_kept(&u);
+        }
+        let Some(targets) = targets else {
             return refused("unsupported_platform");
         };
         let centre = |p: [u32; 2]| p.map(|v| f64::from(v) + 0.5);
@@ -303,8 +316,7 @@ impl Hub<'_> {
         if self.gpu3().is_none() {
             return refused("unsupported_platform");
         }
-        let expanded = self.expanded3d(shown);
-        let shown = expanded.as_ref().unwrap_or(shown);
+        let shown = &*self.expanded(shown);
         // The scene's world bounds, from what it draws through its own camera.
         let scene = match self.evaluate3d(shown, t, size) {
             Ok(f) => f.staged.scene,
@@ -360,9 +372,9 @@ impl Hub<'_> {
                 return refused("unsupported_platform");
             };
             let blank = crate::snapshot::blank(&rgba);
-            let png = crate::snapshot::png(rgba, size);
-            let Ok(sha) = crate::evidence::put(&self.scenario.evidence, &png) else {
-                return refused("not_written");
+            let sha = match self.put_png(rgba, size) {
+                Ok(sha) => sha,
+                Err(u) => return not_kept(&u),
             };
             // #3017: each view's table from its own frame's object-ID pass.
             let mut entry = json!({"view": view, "sha256": sha, "w": size[0], "h": size[1]});

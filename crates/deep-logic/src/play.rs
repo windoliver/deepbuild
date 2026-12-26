@@ -11,12 +11,13 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
-use sha2::Digest as _;
 
 use crate::grid_bot::{Action, Iface};
 use crate::piece::{check_in, h64, History};
-use crate::world::{track_of, Entry, Given, Record, To, World, REWIND};
+use crate::world::{Entry, Given, Record, To, World, REWIND};
 use crate::Planted;
 
 mod from;
@@ -135,11 +136,7 @@ pub(crate) fn budget_class(doc: &Value, piece: &mut Value) {
 }
 
 pub fn piece_of(form: &Value) -> Option<Value> {
-    let items: Map<String, Value> = form
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let items: Map<String, Value> = deep_canvas::document::entries_in(form.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("logic@1"))
         .map(|(id, i)| {
             let mut params = i.get("params").cloned().unwrap_or(json!({}));
@@ -180,11 +177,7 @@ pub fn piece_of(form: &Value) -> Option<Value> {
         piece["packs"] = libraries.clone();
     }
     // #276: a match's seats, each with its block of a profile's read entry.
-    let net = form
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let net = deep_canvas::document::entries_in(form.get("items"));
     if let Some(n) = net
         .filter(|(_, i)| i["kind"] == "net@1")
         .map(|(_, i)| i.pointer("/params/players"))
@@ -217,41 +210,33 @@ pub const VEHICLE_READS: [&str; 6] = ["pos", "yaw", "speed", "lean", "engine_spe
 pub const WING_READS: [&str; 3] = ["lift", "drag", "alpha"];
 
 pub fn world_reads(form: &Value) -> Vec<String> {
-    form.get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    deep_canvas::document::entries_in(form.get("worlds"))
         .flat_map(|(w, doc)| {
-            doc.get("outputs")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .filter_map(move |(_, o)| {
-                    let read = o.get("read")?.as_str()?;
-                    let from = o.get("from")?.as_str()?;
-                    let kind = doc.pointer(&format!("/bodies/{from}/kind"));
-                    let vehicle = kind == Some(&json!("vehicle"));
-                    let balance = doc.pointer(&format!("/bodies/{from}/vehicle/balance"));
-                    let character = kind == Some(&json!("character"));
-                    let force = doc.pointer(&format!("/forces/{from}/kind"));
-                    let wing = force.is_some_and(|k| k == "wing" || k.get("wing").is_some());
-                    (matches!(
-                        read,
-                        "grounded" | "sliding" | "crouched" | "seated" | "dent"
-                    ) || (vehicle
-                        && VEHICLE_READS.contains(&read)
-                        && (read != "lean" || balance.is_some()))
-                        || (character && matches!(read, "pos" | "yaw"))
-                        || (wing && WING_READS.contains(&read)))
-                    .then(|| format!("{w}.{from}.{read}"))
-                })
+            deep_canvas::document::entries_in(doc.get("outputs")).filter_map(move |(_, o)| {
+                let read = o.get("read")?.as_str()?;
+                let from = o.get("from")?.as_str()?;
+                let kind = doc.pointer(&format!("/bodies/{from}/kind"));
+                let vehicle = kind == Some(&json!("vehicle"));
+                let balance = doc.pointer(&format!("/bodies/{from}/vehicle/balance"));
+                let character = kind == Some(&json!("character"));
+                let force = doc.pointer(&format!("/forces/{from}/kind"));
+                let wing = force.is_some_and(|k| k == "wing" || k.get("wing").is_some());
+                (matches!(
+                    read,
+                    "grounded" | "sliding" | "crouched" | "seated" | "dent"
+                ) || (vehicle
+                    && VEHICLE_READS.contains(&read)
+                    && (read != "lean" || balance.is_some()))
+                    || (character && matches!(read, "pos" | "yaw"))
+                    || (wing && WING_READS.contains(&read)))
+                .then(|| format!("{w}.{from}.{read}"))
+            })
         })
         .collect()
 }
 
 pub fn occurrence_reads(form: &Value) -> Vec<String> {
-    let worlds = form.get("worlds").and_then(Value::as_object);
-    let lists = worlds.into_iter().flatten();
+    let lists = deep_canvas::document::entries_in(form.get("worlds"));
     lists.map(|(w, _)| format!("{w}.occurrences")).collect()
 }
 
@@ -287,17 +272,10 @@ fn pick_hash(seed: u64, control: &str, k: i64) -> u64 {
     h64(&b)
 }
 
-fn sha_hex(bytes: &[u8]) -> String {
-    sha2::Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// The recorded track by hash: sha256 over its entries as JSON, in the track's order. The run's
 /// seed is its own evidence beside it.
 fn track_hash(entries: &[Value]) -> String {
-    sha_hex(&serde_json::to_vec(entries).expect("entries serialize"))
+    sha256_hex(&serde_json::to_vec(entries).expect("entries serialize"))
 }
 
 /// The piece's full state as one hash: each of its items' deep hashes, in piece order.
@@ -315,7 +293,7 @@ pub(crate) fn full(hashes: &Map<String, Value>, ids: &[String]) -> String {
         );
         b.push(b'\n');
     }
-    sha_hex(&b)
+    sha256_hex(&b)
 }
 
 fn output_columns(form: &Value) -> Map<String, Value> {
@@ -417,15 +395,9 @@ fn give(
     for (name, t, value) in given {
         let len = world.track.get(&name).map_or(0, Vec::len);
         before.entry(name.clone()).or_insert(len);
-        world.append(Entry {
-            t,
-            seq: len as u32,
-            control: name,
-            value,
-            writer: WORLD.into(),
+        world.push(Entry {
             player: 0,
-            as_of: None,
-            arrived: 0,
+            ..Entry::by(WORLD, t, name, value)
         })?;
     }
     Ok(before)
@@ -487,26 +459,12 @@ fn policy(
     let mut out = Vec::new();
     let mut entry = |t: i64, control: &str, value: &Value| -> Result<(), Value> {
         for value in values(control, value)? {
-            out.push(Entry {
-                t,
-                seq: 0,
-                control: control.to_string(),
-                value,
-                writer: "bot".into(),
-                player: 1,
-                as_of: None,
-                arrived: 0,
-            });
+            out.push(Entry::by("bot", t, control, value));
         }
         Ok(())
     };
     let (begin, end) = (first * step, end * step);
-    for (control, keys) in p
-        .get("keys")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (control, keys) in deep_canvas::document::entries_in(p.get("keys")) {
         for k in keys
             .as_array()
             .ok_or_else(|| bad("keys are [t, value] pairs"))?
@@ -529,12 +487,7 @@ fn policy(
             }
         }
     }
-    for (control, pick) in p
-        .get("pick")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (control, pick) in deep_canvas::document::entries_in(p.get("pick")) {
         let from: Vec<Value> = pick
             .get("from")
             .and_then(Value::as_array)
@@ -702,19 +655,10 @@ fn undeclared(bot: &Value, declared: &dyn Fn(&str) -> bool) -> Option<String> {
     let names: Vec<String> = if let Some(p) = bot.get("policy") {
         ["keys", "pick"]
             .iter()
-            .flat_map(|k| {
-                p.get(*k)
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
-                    .map(|(c, _)| c.clone())
-            })
+            .flat_map(|k| deep_canvas::document::entries_in(p.get(*k)).map(|(c, _)| c.clone()))
             .collect()
     } else if let Some(l) = bot.get("logic") {
-        l.get("plays")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        deep_canvas::document::entries_in(l.get("plays"))
             .filter_map(|(_, c)| c.as_str().map(str::to_string))
             .collect()
     } else {
@@ -782,13 +726,10 @@ pub fn play_bound(
     let mut live = Vec::new();
     // A logic bot: one more item on this copy of the piece, at 60 Hz, its plays as arrays of a
     // value and a serial.
-    let plays: Vec<(String, String)> = logic
-        .and_then(|l| l.get("plays"))
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(n, c)| Some((n.clone(), c.as_str()?.to_string())))
-        .collect();
+    let plays: Vec<(String, String)> =
+        deep_canvas::document::entries_in(logic.and_then(|l| l.get("plays")))
+            .filter_map(|(n, c)| Some((n.clone(), c.as_str()?.to_string())))
+            .collect();
     if let Some(l) = logic {
         let writes: Map<String, Value> = plays
             .iter()
@@ -868,12 +809,7 @@ pub fn play_bound(
     // copied at every step.
     let paths_of = |field: &str| -> Result<Vec<(String, usize, String)>, Value> {
         let mut paths = Vec::new();
-        for p in call
-            .get(field)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for p in elements_in(call.get(field)) {
             let p = p
                 .as_str()
                 .ok_or_else(|| refused("bad_input", json!(format!("{field}: array paths"))))?;
@@ -896,10 +832,7 @@ pub fn play_bound(
     let watched = paths_of("changes")?;
     let mut entries: Vec<Entry> = match call.get("track") {
         None | Some(Value::Null) => Vec::new(),
-        Some(t) => t
-            .as_array()
-            .and_then(|a| a.iter().map(Entry::parse).collect::<Option<_>>())
-            .ok_or_else(|| refused("bad_input", json!("track: entries")))?,
+        Some(t) => Entry::list(t).ok_or_else(|| refused("bad_input", json!("track: entries")))?,
     };
     if let Some(from) = bot
         .filter(|b| b.get("roamer").is_some())
@@ -957,14 +890,7 @@ pub fn play_bound(
         ..Default::default()
     };
     let mut world = match &from {
-        None => World::new(
-            piece.clone(),
-            track_of(&entries),
-            false,
-            Planted::default(),
-            &mut rec,
-            None,
-        )?,
+        None => World::fresh(&piece, &entries, false, Planted::default(), &mut rec)?,
         Some(f) => f.world(&piece, bot_i, &entries, &crate::adapter(call), &mut rec)?,
     };
     if plants.draw_hashes_step {
@@ -1028,18 +954,7 @@ pub fn play_bound(
                 serials[j] = s;
                 if fresh {
                     last[j] = Some(v);
-                    let seq = world.track.get(control).map_or(0, Vec::len) as u32;
-                    let e = Entry {
-                        t: next,
-                        seq,
-                        control: control.clone(),
-                        value: Given::Number(v),
-                        writer: "bot".into(),
-                        player: 1,
-                        as_of: None,
-                        arrived: 0,
-                    };
-                    world.append(e)?;
+                    world.push(Entry::by("bot", next, control, v))?;
                 }
             }
         }
@@ -1054,16 +969,8 @@ pub fn play_bound(
                 .get(&k)
                 .filter(|n| (1..=behind.min(*depth)).contains(*n))
             {
-                world.append(Entry {
-                    t: (k + 1) * step,
-                    seq: world.track.get(REWIND).map_or(0, Vec::len) as u32,
-                    control: REWIND.into(),
-                    value: Given::Rewind(To::Stop(n as u32)),
-                    writer: "bot".into(),
-                    player: 1,
-                    as_of: None,
-                    arrived: 0,
-                })?;
+                let back = Given::Rewind(To::Stop(n as u32));
+                world.push(Entry::by("bot", (k + 1) * step, REWIND, back))?;
             }
         }
         if let Some(answers) = stand_in.as_ref().filter(|_| k + 1 < until) {

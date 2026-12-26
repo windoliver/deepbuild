@@ -14,6 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::length as len;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
@@ -34,10 +35,6 @@ const BOTH_FAST_FIX: &str = "Raise step_rate until neither body is fast, or slow
 type V3 = [f64; 3];
 /// A box by its least and greatest corner.
 type Bounds = (V3, V3);
-
-fn len(v: V3) -> f64 {
-    ops::sqrt(v.iter().map(|x| x * x).sum())
-}
 
 /// The angle, rad, of the turn from rotation `a` to `b` (`[x, y, z, w]`), read from the turn's
 /// own vector part, so a body that keeps its rotation reads 0.

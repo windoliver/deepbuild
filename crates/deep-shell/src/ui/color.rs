@@ -85,21 +85,9 @@ pub const fn transparent_black() -> Hsla {
     hsla(0., 0., 0., 0.)
 }
 
-pub const fn transparent_white() -> Hsla {
-    hsla(0., 0., 1., 0.)
-}
-
 impl Hsla {
     pub fn to_rgb(self) -> Rgba {
         self.into()
-    }
-
-    pub fn is_transparent(&self) -> bool {
-        self.a == 0.
-    }
-
-    pub fn is_opaque(&self) -> bool {
-        self.a >= 1.
     }
 
     pub fn blend(self, other: Hsla) -> Hsla {
@@ -110,14 +98,6 @@ impl Hsla {
         } else {
             Rgba::from(self).blend(Rgba::from(other)).into()
         }
-    }
-
-    pub fn grayscale(&self) -> Hsla {
-        Hsla { s: 0., ..*self }
-    }
-
-    pub fn fade_out(&mut self, factor: f32) {
-        self.a *= 1. - factor.clamp(0., 1.);
     }
 
     pub fn opacity(&self, factor: f32) -> Hsla {

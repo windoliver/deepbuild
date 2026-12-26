@@ -17,6 +17,7 @@ import { basename, join } from 'node:path';
 import type { License } from '@deepbuild/evidence';
 import type { ExtensionHost } from '@deepbuild/extension-host';
 import type { PlanInput } from '@deepbuild/asks';
+import { authorityAsk } from './authority-ask.js';
 import { freeBytes } from './disk.js';
 import { forbiddenLicense, Packs, PUBLICATION_FIELDS } from './packs.js';
 import { isRecord as isObj, sha256Hex } from '@deepbuild/contracts';
@@ -330,10 +331,7 @@ export class Libraries {
     const source = picked.pack ? `${library} (${picked.pack.url}; terms ${picked.license.terms})` : library;
     const named = PUBLICATION_FIELDS.some((f) => picked[f]) ? `; ${PUBLICATION_FIELDS.map((f) => `${f}: ${picked[f] ?? '–'}`).join(', ')}` : '';
     const question = `Fetch ${id} from ${source}: ${bytes} bytes in ${files} file${files === 1 ? '' : 's'}, under ${license}${credit}${named}?`;
-    const ask = await this.d.raise('library.fetch', {
-      kind: 'authority', may_answer: 'trusted_path', question, options: [{ id: 'fetch', label: 'Fetch it', decision: 'allow' }, { id: 'decline', label: "Don't fetch it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref },
-    }, { steps: [{ does: `Download ${id} from ${source}, ${bytes} bytes, into the evidence store under ${license}${credit}${named}, then import it`, changes: [`evidence:${picked.file.sha256}`], undo: null, public: false, cost: 0 }], diff: ref });
+    const ask = await this.d.raise('library.fetch', authorityAsk(question, ['fetch', 'Fetch it'], ['decline', "Don't fetch it"], this.d.now() + DAY, ref), { steps: [{ does: `Download ${id} from ${source}, ${bytes} bytes, into the evidence store under ${license}${credit}${named}, then import it`, changes: [`evidence:${picked.file.sha256}`], undo: null, public: false, cost: 0 }], diff: ref });
     this.fetches.set(key, { state: 'held', ask, picked });
     this.held.set(ask, key);
     (this.saved.held ??= {})[key] = { ask, picked };

@@ -7,11 +7,12 @@
 // revision it makes as doc.patched@2 with the canonical document in evidence, and hands each presented revision to
 // the app over its socket. With no app connected, the reply is the headless worker's all the same.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { shippedOrBuilt } from './canvas-binary.js';
 import { refuse, ulid } from './wire.js';
 import { callAsYou } from './client.js';
 import { agentWords } from './socket-adapters.js';
@@ -28,13 +29,9 @@ const PRESENT_MS = 2000;
  * reaches a checkout.
  */
 function canvasCore(): string {
-  const core = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
-  const shipped = fileURLToPath(new URL(`./${core}`, import.meta.url));
-  if (existsSync(shipped)) return shipped;
-  const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, core)).filter((p) => existsSync(p));
-  if (!built.length) throw refuse('unavailable', '', `No canvas core is built under ${join(repo, 'target')}; run cargo build --bin deep-show first.`, 'deep-show', true);
-  return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
+  const core = shippedOrBuilt('deep-show');
+  if (!core) throw refuse('unavailable', '', `No canvas core is built under ${fileURLToPath(new URL('../../../target', import.meta.url))}; run cargo build --bin deep-show first.`, 'deep-show', true);
+  return core;
 }
 
 const DECODE_MS = 300_000;

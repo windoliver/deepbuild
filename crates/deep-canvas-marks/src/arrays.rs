@@ -151,16 +151,9 @@ fn columns(v: &mut View<'_>) -> Result<(), OpError> {
             Some("seen") => unseen_rows(&m, me),
             _ => hidden_rows(&m, leaf == Some("alive")),
         };
-        edits.push(Edit {
-            add: false,
-            path: at("data"),
-            value: Datum::Text(data_of(&m)),
-        });
-        edits.push(Edit {
-            add: false,
-            path: at("hide"),
-            value: Datum::Nums(hide.into_iter().map(|r| r as f64).collect()),
-        });
+        let hide = hide.into_iter().map(|r| r as f64).collect();
+        edits.push(Edit::set(at("data"), Datum::Text(data_of(&m))));
+        edits.push(Edit::set(at("hide"), Datum::Nums(hide)));
         mapped.insert(key, m);
     }
     v.write("data.columns", Val::typed(Edits(edits)))?;

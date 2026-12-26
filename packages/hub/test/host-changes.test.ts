@@ -417,15 +417,20 @@ describe.runIf(process.platform === 'linux')('what a claim on a host changed, re
   }, 60_000);
 });
 
+function committed(name: string, files: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), `${name}-`));
+  dirs.push(dir);
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir }).toString().trim();
+  git('init', '-q');
+  for (const [path, text] of Object.entries(files)) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); }
+  git('add', '-A');
+  git('commit', '-qm', 'one');
+  return { dir, git };
+}
+
 describe('what a claim changed by the local read, and a host link that never answers (#3511)', () => {
   it('the local read names an own file it can\'t open as changed, never failing the read (#3511.80ee3c2c)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'local-unreadable-'));
-    dirs.push(dir);
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir }).toString().trim();
-    git('init', '-q');
-    for (const [path, text] of Object.entries(BASE)) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); }
-    git('add', '-A');
-    git('commit', '-qm', 'one');
+    const { dir, git } = committed('local-unreadable', BASE);
     chmodSync(join(dir, 'tests/price_test.sh'), 0o000);
     try {
       const read = await changesOf(dir, git('rev-parse', 'HEAD'), 30_000);
@@ -436,39 +441,21 @@ describe('what a claim changed by the local read, and a host link that never ans
   }, 60_000);
 
   it('the local read leaves out ignored Python caches under a test folder, and still names an ignored test file (#3511.80ee3c2c)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'local-cache-'));
-    dirs.push(dir);
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir }).toString().trim();
-    git('init', '-q');
-    for (const [path, text] of Object.entries({ ...BASE, '.gitignore': '__pycache__/\nskip_*.sh\n' })) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); }
-    git('add', '-A');
-    git('commit', '-qm', 'one');
+    const { dir, git } = committed('local-cache', { ...BASE, '.gitignore': '__pycache__/\nskip_*.sh\n' });
     for (const path of ['tests/__pycache__/price_test.cpython-312.pyc', 'tests/skip_x.sh']) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), 'x\n'); }
     const read = await changesOf(dir, git('rev-parse', 'HEAD'), 30_000);
     expect(read.changed).toEqual(['tests/skip_x.sh']);
   }, 60_000);
 
   it('a file a runner config names, edited with the index told to skip it, is named by the local read (#3511.80ee3c2c)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'local-named-'));
-    dirs.push(dir);
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir }).toString().trim();
-    git('init', '-q');
-    for (const [path, text] of Object.entries(SETUP)) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); }
-    git('add', '-A');
-    git('commit', '-qm', 'one');
+    const { dir, git } = committed('local-named', SETUP);
     skipSetup(git, dir);
     const read = await changesOf(dir, git('rev-parse', 'HEAD'), 30_000);
     expect(read.changed).toContain('src/setup.ts');
   }, 60_000);
 
   it('the local read names a test file under an ignored Python cache folder, leaving out only compiled files there (#3511.80ee3c2c)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'local-cache-test-'));
-    dirs.push(dir);
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir }).toString().trim();
-    git('init', '-q');
-    for (const [path, text] of Object.entries({ ...BASE, '.gitignore': '__pycache__/\n' })) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); }
-    git('add', '-A');
-    git('commit', '-qm', 'one');
+    const { dir, git } = committed('local-cache-test', { ...BASE, '.gitignore': '__pycache__/\n' });
     for (const path of ['tests/__pycache__/price_test.cpython-312.pyc', 'tests/__pycache__/pad.test.ts']) { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), 'x\n'); }
     const read = await changesOf(dir, git('rev-parse', 'HEAD'), 30_000);
     expect(read.changed).toEqual(['tests/__pycache__/pad.test.ts']);

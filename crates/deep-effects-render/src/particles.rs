@@ -13,6 +13,7 @@ use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::item;
 use deep_canvas_effects::particles::pack::{self, Tables};
 use deep_canvas_effects::particles::{self as closed, bounds, rule, spec::Refusal, Planted};
+use deep_canvas_scene3d::geom::cross;
 use deep_canvas_scene3d::scene::{Other, Scene};
 use serde_json::{json, Map, Value};
 
@@ -120,14 +121,31 @@ pub type Held = Arc<(Baked, Tables)>;
 
 /// Bakes kept by content key, so a frame packs only its uniform.
 // cache: entries 16, bytes 16 bakes with their packed tables
-static BAKED: Mutex<BTreeMap<String, Held>> = Mutex::new(BTreeMap::new());
+static BAKED: Mutex<Recent<Held>> = Mutex::new(Recent(Vec::new()));
 
 /// At most this many bakes are kept.
 const KEPT: usize = 16;
 
+struct Recent<T>(Vec<(String, T)>);
+
+impl<T: Clone> Recent<T> {
+    fn get(&mut self, key: &str) -> Option<T> {
+        let at = self.0.iter().position(|(kept, _)| kept == key)?;
+        self.0[at..].rotate_left(1);
+        self.0.last().map(|(_, held)| held.clone())
+    }
+
+    fn keep(&mut self, key: String, held: T) {
+        if self.0.len() >= KEPT {
+            self.0.remove(0);
+        }
+        self.0.push((key, held));
+    }
+}
+
 /// #265: each world-space emitter's anchors, by item, anchor, span and document hash.
 // cache: entries 16, bytes 16 anchor lists
-static ANCHORS: Mutex<BTreeMap<String, eval::Anchors>> = Mutex::new(BTreeMap::new());
+static ANCHORS: Mutex<Recent<eval::Anchors>> = Mutex::new(Recent(Vec::new()));
 
 /// Item `id`'s bake: kept, or baked now with every particles item it bursts at baked first; a
 /// chain of `emit.on.particles` that comes back to an item is refused, naming its items. The
@@ -140,12 +158,23 @@ pub fn baked(
     plants: Planted,
     chain: &mut Vec<String>,
 ) -> Result<Held, Refusal> {
+    baked_with_key(doc, scene, id, seed, plants, chain).map(|(_, held)| held)
+}
+
+fn baked_with_key(
+    doc: &Value,
+    scene: &Scene,
+    id: &str,
+    seed: u32,
+    plants: Planted,
+    chain: &mut Vec<String>,
+) -> Result<(String, Held), Refusal> {
     item::cycle(chain, id)?;
     let p = item::prepare(doc, scene, id)?;
     chain.push(id.to_string());
     let doc_seed = deep_canvas::document::seed(doc);
-    let parent = match p.parent {
-        Some(pid) => Some(baked(
+    let (parent_key, parent) = match p.parent {
+        Some(pid) => Some(baked_with_key(
             doc,
             scene,
             pid,
@@ -154,42 +183,39 @@ pub fn baked(
             chain,
         )?),
         None => None,
-    };
+    }
+    .unzip();
     chain.pop();
     let inputs = p.inputs(doc, scene, seed, plants, parent.as_ref().map(|h| &h.0));
-    let key = format!("{}{:?}{}", bake::key(&inputs, &p.spec), plants, p.moved);
+    let key = format!(
+        "{}{:?}{}{}",
+        bake::key(&inputs, &p.spec),
+        plants,
+        p.moved,
+        parent_key.unwrap_or_default()
+    );
     if let Some(h) = BAKED.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
-        return Ok(h.clone());
+        return Ok((key, h));
     }
-    let (span, moved) = (p.spec.span, &p.moved);
+    let (span, moved) = (p.emits(), &p.moved);
     let b = item::finish(&inputs, &p, &mut |anchor| {
         // #265: the anchors are the document's, whatever frame asks: kept by its hash, so a
         // moving anchor that rekeys the bake each frame never reads its buckets again.
         let kept = format!("{id}#{anchor}#{span}#{moved}");
-        let held = ANCHORS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&kept)
-            .cloned();
+        let held = ANCHORS.lock().unwrap_or_else(|e| e.into_inner()).get(&kept);
         if let Some(a) = held {
             return Ok(a);
         }
         let a = item::anchors(doc, id, anchor, span)?;
         let mut all = ANCHORS.lock().unwrap_or_else(|e| e.into_inner());
-        if all.len() >= KEPT {
-            all.clear();
-        }
-        all.insert(kept, a.clone());
+        all.keep(kept, a.clone());
         Ok(a)
     })?;
     let tables = pack::tables(&b);
     let held: Held = Arc::new((b, tables));
     let mut kept = BAKED.lock().unwrap_or_else(|e| e.into_inner());
-    if kept.len() >= KEPT {
-        kept.clear();
-    }
-    kept.insert(key, held.clone());
-    Ok(held)
+    kept.keep(key.clone(), held.clone());
+    Ok((key, held))
 }
 
 /// Whether `bx`, grown by `reach` m and by `pad` px across the view, lies wholly outside what
@@ -264,7 +290,7 @@ pub fn frame(
         let now = held
             .as_ref()
             .and_then(|h| h.0.surface.as_ref().filter(|_| h.0.spec.follow))
-            .map(|sf| sf.now(scene));
+            .map(|sf| sf.now(scene, t));
         // #450: a ribbon's rows back along its length, one dispatch a segment end.
         let draws = drawn(&sp.item, &o.params, plants)?;
         let ribbon = draws.ribbon;
@@ -344,14 +370,6 @@ fn corners_of([lo, hi]: [[f64; 3]; 2]) -> Vec<[f64; 3]> {
     (0..8usize)
         .map(|c| [0, 1, 2].map(|k| if c >> k & 1 == 1 { hi[k] } else { lo[k] }))
         .collect()
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn unit(a: [f64; 3]) -> [f64; 3] {
@@ -487,19 +505,21 @@ pub fn effects(
 /// when no item draws meshes, so the scene drawn first stands.
 pub fn meshes(
     doc: &Value,
+    written: &Value,
     scene: &Scene,
     t: f64,
     plants: Planted,
 ) -> Result<Option<Value>, Refusal> {
     let doc_seed = deep_canvas::document::seed(doc);
     let mut out: Option<Value> = None;
+    let mut own = None;
     for (id, item) in rule::items(doc) {
         let Some(m) = drawn(id, &item["params"], plants)?.mesh else {
             continue;
         };
         let t = slowed(doc, id, t).unwrap_or(t);
         let held = baked(
-            doc,
+            own.get_or_insert_with(|| closed::surface::as_written(doc, written)),
             scene,
             id,
             item_seed(doc_seed, id),
@@ -511,7 +531,7 @@ pub fn meshes(
             .surface
             .as_ref()
             .filter(|_| b.spec.follow)
-            .map(|sf| sf.now(scene));
+            .map(|sf| sf.now(scene, t));
         let rows: Vec<(u32, closed::draws::Instance)> = (0..b.spec.count)
             .filter_map(|e| Some((e, closed::draws::instance(b, &m, e, t, now.as_deref())?)))
             .collect();
@@ -597,4 +617,333 @@ pub fn normals_by_scale(scene: &mut Scene, fed: &Value) {
 
 fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas::document::entries_in;
+    use deep_canvas::grammar::FLICKS_PER_SECOND;
+    use deep_canvas_scene3d::scene::{evaluate, Labels};
+
+    #[test]
+    fn what_is_still_drawn_stays_kept_while_others_come_and_go() {
+        let mut kept = Recent(Vec::new());
+        kept.keep("still drawn".into(), 0);
+        for other in 1..=3 * KEPT {
+            kept.keep(other.to_string(), other);
+            assert_eq!(kept.get("still drawn"), Some(0), "after {other} others");
+        }
+        assert_eq!(kept.0.len(), KEPT);
+        assert_eq!(kept.get("1"), None);
+    }
+
+    fn glints_at_moving_embers(embers_stop: &str) -> Value {
+        let still = json!({"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}});
+        json!({
+            "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
+            "transport": {"span": "3s"},
+            "channels": {
+                "carry": {"target": "items/embers/at/pos/0", "type": "f32", "keys": {
+                    "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                    "k1": {"t": "2s", "value": 2, "interp": "linear"}}},
+                "stop": {"target": "items/embers/params/emit/rate", "type": "f32", "keys": {
+                    "k0": {"t": "0s", "value": 4, "interp": "hold"},
+                    "k1": {"t": embers_stop, "value": 0, "interp": "hold"}}}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
+                "embers": {"id": "embers", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                    "params": {"count": 16, "life": 1, "motion": still,
+                        "emit": {"shape": "point", "rate": 4, "span": 3}}},
+                "glints": {"id": "glints", "kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                    "params": {"count": 64, "life": 1, "motion": still,
+                        "emit": {"shape": "point",
+                            "on": {"particles": "embers", "at": "birth", "count": 3}}}}}})
+    }
+
+    fn drawn_with(doc: &Value, id: &str, t: i64) -> Held {
+        let look = closed::look_for_places(doc);
+        let scene = evaluate(doc, t, &look, &mut Labels::new()).expect("scene");
+        let seed = item_seed(deep_canvas::document::seed(doc), id);
+        baked(doc, &scene, id, seed, Planted::default(), &mut Vec::new()).expect("bake")
+    }
+
+    #[test]
+    fn an_edit_to_when_an_items_rate_stops_changes_how_many_particles_it_draws_with() {
+        let born = |stop: &str| {
+            let held = drawn_with(&glints_at_moving_embers(stop), "embers", 0);
+            eval::records(&held.0, 3.0).len()
+        };
+        assert_eq!([born("1s"), born("2s")], [4, 8]);
+    }
+
+    #[test]
+    fn a_burst_at_another_items_births_comes_where_that_item_is_in_the_frame_drawn() {
+        let doc = glints_at_moving_embers("1s");
+        let first_burst = |t: i64| {
+            let held = drawn_with(&doc, "glints", t);
+            held.0.bursts.as_ref().expect("bursts").rows[0].point[0]
+        };
+        assert_eq!([first_burst(0), first_burst(FLICKS_PER_SECOND)], [0.0, 1.0]);
+    }
+
+    fn filings_off(of: &str, items: Value, sections: Value) -> Value {
+        let mut doc = json!({
+            "format": 1, "profile": "scene", "size": [320, 240], "camera": "cam", "seed": 7,
+            "transport": {"span": "2s"},
+            "items": {
+                "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 0, 6], "target": [0, 0, 0], "fov": 40}},
+                "filings": {"kind": "particles@1", "at": {"pos": [0, 0, 0]},
+                    "params": {"count": 256, "life": 1,
+                        "motion": {"ballistic": {"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0}},
+                        "emit": {"shape": {"surface": {"of": of}},
+                            "bursts": [{"t": "60f", "count": 256}]}}}}});
+        for (name, section) in entries_in(Some(&sections)) {
+            doc[name.as_str()] = section.clone();
+        }
+        for (id, item) in entries_in(Some(&items)) {
+            doc["items"][id.as_str()] = item.clone();
+        }
+        for (id, item) in doc["items"].as_object_mut().expect("items") {
+            item["id"] = json!(id);
+        }
+        doc
+    }
+
+    fn block(at: f64, tall: f64) -> Value {
+        json!({"kind": "mark.box@1", "at": {"pos": [at, 0, 0]},
+            "params": {"size": [0.8, tall, 0.8], "paint": {"fill": {"role": "block"}}}})
+    }
+
+    fn farthest(doc: &Value) -> [f64; 2] {
+        let held = drawn_with(doc, "filings", 0);
+        let born = (0..256).map(|k| eval::state(&held.0, k, 1.0).expect("live").pos);
+        let far = born.fold([0.0_f64; 2], |far, [x, y, _]| {
+            [far[0].max(x), far[1].max(y)]
+        });
+        far.map(f64::round)
+    }
+
+    #[test]
+    fn an_edit_to_where_a_surface_stands_or_is_carried_moves_where_its_particles_leave_it() {
+        let leaves_at = |bench: f64, anvil: f64, bench_rises_to: f64| {
+            let mut items = json!({"bench": block(bench, 0.8), "anvil": block(anvil, 0.8)});
+            items["anvil"]["parent"] = json!("bench");
+            let lift = json!({"target": "items/bench/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": bench_rises_to, "interp": "linear"}}});
+            farthest(&filings_off(
+                "anvil",
+                items,
+                json!({"channels": {"lift": lift}}),
+            ))
+        };
+        assert_eq!(
+            [
+                leaves_at(0.0, 0.0, 0.0),
+                leaves_at(0.0, 10.0, 0.0),
+                leaves_at(20.0, 10.0, 0.0),
+                leaves_at(20.0, 10.0, 5.0)
+            ],
+            [[0.0, 0.0], [10.0, 0.0], [30.0, 0.0], [30.0, 5.0]]
+        );
+    }
+
+    #[test]
+    fn an_edit_to_what_a_surface_is_built_from_moves_where_its_particles_leave_it() {
+        let reaches = |wall: Value, reach: f64| {
+            let rail = json!({"kind": "curve@1", "params": {"points": [[0, 0, 0], [reach, 0, 0]], "mode": "linear"}});
+            let mut items = json!({"rail": rail, "wall": wall});
+            items["wall"]["params"]["paint"] = json!({"fill": {"role": "block"}});
+            let controls = json!({"controls": {"reach": {"default": reach}}});
+            farthest(&filings_off("wall", items, controls))[0]
+        };
+        let walls = |reach: f64| {
+            let tube =
+                |path: Value| json!({"kind": "tube@1", "params": {"path": path, "radius": 0.1}});
+            [
+                tube(json!([[0, 0, 0], [reach, 0, 0]])),
+                tube(json!("rail")),
+                json!({"kind": "slab@1", "params": {"size": [0.2, 0.2, 0.2]}, "modifiers": [
+                    {"kind": "mod.array@1", "params": {"count": 2, "along": "rail"}}]}),
+                formula_wall(),
+            ]
+        };
+        let reached = [1.0, 11.0].map(|reach| walls(reach).map(|wall| reaches(wall, reach)));
+        assert_eq!(reached, [[1.0; 4], [11.0; 4]]);
+    }
+
+    fn formula_wall() -> Value {
+        json!({"kind": "surface@1", "params": {"u": [0, 1], "v": [0, 1], "max": [4, 4],
+            "fn": {"x": "u * reach", "y": "0.1 * v", "z": "0"},
+            "vars": {"reach": "controls/reach/value"},
+            "paint": {"fill": {"role": "block"}}}})
+    }
+
+    #[test]
+    fn an_edit_to_what_carries_props_drives_or_sets_a_surface_moves_where_its_particles_leave_it() {
+        let carried = |by: &str| {
+            let group = json!({"kind": "group@1", "params": {}, "at": {"pos": [0, 0, 0]}});
+            let mut items = json!({"low": group, "high": group, "anvil": block(0.0, 0.8)});
+            items["anvil"]["parent"] = json!(by);
+            let lift = json!({"target": "items/high/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": 5, "interp": "linear"}}});
+            filings_off("anvil", items, json!({"channels": {"lift": lift}}))
+        };
+        let propped = |table: f64| {
+            let mut items = json!({"table": block(0.0, table), "anvil": block(0.0, 0.8)});
+            items["anvil"]["at"]["pos"][1] = json!(4);
+            let rest = json!({"owner": "anvil", "kind": "rest_on", "on": "table"});
+            filings_off("anvil", items, json!({"constraints": {"rest": rest}}))
+        };
+        let driven = |lead: f64| {
+            let items = json!({"lead": block(lead, 0.8), "anvil": block(0.0, 0.8)});
+            let after = json!({"target": "items/anvil/at/pos/0", "expr": "x",
+                "vars": {"x": "items/lead/at/pos/0"}});
+            filings_off("anvil", items, json!({"drivers": {"after": after}}))
+        };
+        let set = |picks: Value| {
+            let reach =
+                json!({"kind": "slider", "class": "document", "range": [0, 20], "default": 1});
+            let sections = json!({"controls": {"reach": reach}, "track": picks});
+            filings_off("wall", json!({"wall": formula_wall()}), sections)
+        };
+        let edits = [
+            [carried("low"), carried("high")],
+            [propped(1.2), propped(5.2)],
+            [driven(0.0), driven(10.0)],
+            [
+                set(json!([])),
+                set(json!([{"t": 0, "control": "reach", "value": 11}])),
+            ],
+        ];
+        assert_eq!(
+            edits.map(|edit| edit.map(|doc| farthest(&doc))),
+            [
+                [[0.0, 0.0], [0.0, 5.0]],
+                [[0.0, 1.0], [0.0, 3.0]],
+                [[0.0, 0.0], [10.0, 0.0]],
+                [[1.0, 0.0], [11.0, 0.0]]
+            ]
+        );
+    }
+
+    #[test]
+    fn an_edit_to_when_a_surface_is_lifted_moves_where_its_particles_leave_it() {
+        let lifted_from = |t: i64| {
+            let emits = json!({"ring": {"fields": {}, "max_per_step": 1}});
+            let bell = json!({"kind": "logic@1", "params": {"emits": emits}});
+            let up = json!({"target": "slot:it/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 5, "interp": "linear"}, "k1": {"t": "1s", "value": 5}}});
+            let rise = json!({"slots": {"it": {"type": "mark.box@1", "required": true}},
+                "span": "1s", "channels": {"up": up}});
+            let lift = json!({"clip": "rise", "slots": {"it": "anvil"},
+                "start_on": {"on": "bell.occurrences", "policy": "restart"}});
+            let rung = json!({"bell.occurrences": [{"t": t, "kind": "ring"}]});
+            let sections = json!({"clips": {"rise": rise}, "placements": {"lift": lift},
+                "occurrences": rung});
+            let items = json!({"anvil": block(0.0, 0.8), "bell": bell});
+            farthest(&filings_off("anvil", items, sections))
+        };
+        let before_the_burst_and_after = [FLICKS_PER_SECOND / 5, FLICKS_PER_SECOND * 3 / 2];
+        assert_eq!(
+            before_the_burst_and_after.map(lifted_from),
+            [[0.0, 5.0], [0.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn what_a_program_shapes_or_moves_sheds_its_particles_where_each_run_put_it() {
+        let after_a_press = |surface: &str, height: f64| {
+            let steps = |ty: &str, rows: Vec<Value>| {
+                let count = rows.len();
+                json!({"type": ty, "count": count, "every": FLICKS_PER_SECOND / 60, "linear": false,
+                    "steps": [{"step": 0, "changed": [[0, count]], "values": [[0, rows]]}]})
+            };
+            let corner = |[x, z]: [i32; 2]| json!([x, height, z]);
+            let corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(corner).to_vec();
+            let skin = json!({"logic": "weaver", "positions": "points", "item": "sheet"});
+            let items = json!({
+                "weaver": {"kind": "logic@1", "params": {"reads": ["press"]}},
+                "drape": {"kind": "mesh.logic@1", "params": {"skin": skin}},
+                "sheet": {"kind": "plate@1", "params": {"grid": [1, 1], "size": [1, 1],
+                    "paint": {"fill": {"role": "block"}}}},
+                "anvil": block(0.0, 0.8)});
+            let sections = json!({
+                "arrays": {"weaver.points": steps("vec3", corners), "weaver.lift": steps("f64", vec![json!(height)])},
+                "drivers": {"lift": {"target": "items/anvil/at/pos/1", "expr": "h", "vars": {"h": "weaver.lift[0]"}}},
+                "controls": {"press": {"kind": "slider", "class": "document", "range": [0, 20], "default": 1}},
+                "track": [{"t": 0, "control": "press", "value": height}]});
+            farthest(&filings_off(surface, items, sections))[1]
+        };
+        let heights = [1.0, 11.0];
+        let shed_at = |surface: &str| heights.map(|height| after_a_press(surface, height));
+        assert_eq!(["sheet", "anvil"].map(shed_at), [heights; 2]);
+    }
+
+    #[test]
+    fn what_leaves_or_rides_a_hidden_surface_is_where_the_surface_is() {
+        let anvil_rising_until_hidden = |hidden: &str| {
+            let rise = json!({"target": "items/anvil/at/pos/1", "type": "f32", "keys": {
+                "k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": 10, "interp": "linear"}}});
+            let shown = json!({"target": "items/anvil/visible", "type": "bool", "keys": {
+                "k0": {"t": "0s", "value": true, "interp": "hold"},
+                "k1": {"t": hidden, "value": false, "interp": "hold"}}});
+            let items = json!({"anvil": block(0.0, 0.8), "chip": block(0.0, 0.1)});
+            let channels = json!({"channels": {"rise": rise, "shown": shown}});
+            filings_off("anvil", items, channels)
+        };
+        let left_at = |hidden: &str| farthest(&anvil_rising_until_hidden(hidden))[1];
+        assert_eq!(["30f", "90f"].map(left_at), [10.0, 10.0]);
+        let rides_at = |hidden: &str| {
+            let mut doc = anvil_rising_until_hidden(hidden);
+            doc["items"]["filings"]["params"]["follow"] = json!(true);
+            doc["items"]["filings"]["params"]["draw"] = json!({"mesh": {"of": ["chip"]}});
+            let look = closed::look_for_places(&doc);
+            let t = FLICKS_PER_SECOND * 5 / 4;
+            let scene = evaluate(&doc, t, &look, &mut Labels::new()).expect("scene");
+            let fed = meshes(&doc, &doc, &scene, 1.25, Planted::default()).expect("meshes");
+            let chips = &fed.expect("chips")["items"]["filings_mesh"]["params"]["pos"];
+            let heights = chips.as_array().expect("places").iter();
+            let highest = heights.fold(0.0_f64, |top, p| top.max(p[1].as_f64().unwrap_or(0.0)));
+            highest.round()
+        };
+        assert_eq!(["30f", "90f"].map(rides_at), [10.0, 10.0]);
+    }
+
+    #[test]
+    fn an_edit_to_a_surfaces_items_a_frames_length_or_a_prototypes_size_is_drawn_with() {
+        let scrap = |id: &str| {
+            let sections = json!({"collections": {"scrap": {"members": [id]}}});
+            let doc = filings_off("scrap", json!({id: block(0.0, 0.8)}), sections);
+            let held = drawn_with(&doc, "filings", 0);
+            held.0.surface.as_ref().expect("a surface").members.clone()
+        };
+        assert_eq!(
+            [scrap("anvil"), scrap("twin")],
+            ["anvil", "twin"].map(|id| vec![(id.to_string(), 0)])
+        );
+        let goes_off = |frames_a_second: u32| {
+            let sections = json!({"transport": {"span": "2s", "frame_rate": frames_a_second}});
+            let mut doc = filings_off("", json!({}), sections);
+            doc["items"]["filings"]["params"]["emit"]["shape"] = json!("point");
+            let held = drawn_with(&doc, "filings", 0);
+            held.0.bursts.as_ref().expect("bursts").rows[0].t
+        };
+        assert_eq!([goes_off(60), goes_off(120)], [1.0, 0.5]);
+        let streaks = |long: f64| {
+            let mut chip = block(0.0, 0.1);
+            chip["params"]["size"][2] = json!(long);
+            let mut doc = filings_off("", json!({"chip": chip}), json!({}));
+            doc["items"]["filings"]["params"]["emit"]["shape"] = json!("point");
+            doc["items"]["filings"]["params"]["draw"] = json!({"mesh": {"of": ["chip"],
+                "orient": "velocity", "stretch": {"shutter": 0.1}}});
+            (drawn_with(&doc, "filings", 0).0.lengths[0] * 1e6).round() / 1e6
+        };
+        assert_eq!([streaks(0.5), streaks(0.75)], [0.5, 0.75]);
+    }
 }

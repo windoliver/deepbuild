@@ -505,6 +505,10 @@
         "deep-app": {
           "spec": "* path=../deep-app",
           "why": "Issue #1408: the replica's suites, #992's planted app among them, build the app with the plants they read; `cargo build` never does."
+        },
+        "deep-images": {
+          "spec": "* path=../deep-images",
+          "why": "Issue #124: the test of deep_drive's animated PNG plays it through deep_images::animated::Player, the reader the app plays a recording with. Already in the workspace tree under deep-app."
         }
       }
     },
@@ -2900,10 +2904,6 @@
           "spec": "^1",
           "why": "Issue #238: a refusal's JSON and a program entry's value. Already in the workspace tree."
         },
-        "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #238: the rewritten program's hash, by which it runs everywhere. Already in the workspace tree."
-        },
         "wasmparser": {
           "spec": "=0.258.3",
           "why": "Issue #238: the subset check's parser and validator, on an allowlist of WebAssembly 2.0 features; the version wasmtime 49.0.5 itself parses with, so Cargo.lock holds one."
@@ -3308,10 +3308,6 @@
         }
       },
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
-        "libc": {
-          "spec": "^0.2",
-          "why": "Issue #532: the copy-on-write step blocks' mapped file (mmap) on macOS and Linux; already in the tree. Thread CPU time comes from deep-cpu-time (#4155)."
-        },
         "wasmtime": {
           "spec": "=49.0.5",
           "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
@@ -3322,6 +3318,10 @@
         }
       },
       "dev-dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4371: its blind cow_checkpoints test reads the process's own memory through task_info; already in the tree."
+        },
         "wasm-encoder": {
           "spec": "=0.258.3",
           "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
@@ -3618,10 +3618,6 @@
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #162: compiles the imported keys as a motion program, and reads a morph's path data."
         },
-        "deep-text": {
-          "spec": "* path=../deep-text",
-          "why": "Issue #162: the faces the canvas bundles, the only ones a generated look's fonts may name."
-        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #162: reads the Lottie file and writes the document, its look and its issues. Already in the workspace tree."
@@ -3885,10 +3881,6 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #172: the bundle's document and the probe's answer. Already in the workspace tree."
-        },
-        "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #172: the hashes a bundle names its parts by. Already in the workspace tree."
         },
         "deep-codecs": {
           "spec": "* path=../deep-codecs",
@@ -4682,7 +4674,7 @@
         },
         "serde_json": {
           "spec": "^1",
-          "why": "Issue #4382: ui::dock's PanelInfo::panel carries a panel's persisted JSON, the shape gpui-kit's dock gave deep-app; already in the tree."
+          "why": "Issue #4382: ui::frame_log writes each drawn frame as one JSON line; already in the tree."
         },
         "deep-gpu": {
           "spec": "* path=../deep-gpu",

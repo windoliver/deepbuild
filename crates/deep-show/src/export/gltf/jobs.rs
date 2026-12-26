@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use deep_canvas::base64;
+use deep_canvas::document::elements_in;
 use deep_canvas_scene3d::gltf::decoded;
 use serde_json::{json, Map, Value};
 
@@ -64,11 +65,7 @@ fn textures_of(t: &Value) -> Result<Textures, String> {
                 .ok_or("gltf.textures.size is the maps' size in pixels")?,
         ),
     };
-    let maps: Vec<String> = t
-        .get("maps")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let maps: Vec<String> = elements_in(t.get("maps"))
         .map(|m| m.as_str().filter(|m| MAPS.contains(m)).map(str::to_string))
         .collect::<Option<_>>()
         .filter(|m: &Vec<String>| !m.is_empty())
@@ -119,15 +116,13 @@ fn job_of(id: &str, j: &Value) -> Result<Job, String> {
 
 pub(super) fn ask(o: &Map<String, Value>) -> Result<Option<Ask>, String> {
     let levels = match o.get("lods") {
-        Some(l) if l.get("from").and_then(Value::as_str) == Some("jobs") => l
-            .get("levels")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|v| v.get("triangles").and_then(Value::as_u64))
-            .collect::<Option<Vec<u64>>>()
-            .filter(|v| !v.is_empty())
-            .ok_or("gltf.lods.levels lists each level as {triangles}")?,
+        Some(l) if l.get("from").and_then(Value::as_str) == Some("jobs") => {
+            elements_in(l.get("levels"))
+                .map(|v| v.get("triangles").and_then(Value::as_u64))
+                .collect::<Option<Vec<u64>>>()
+                .filter(|v| !v.is_empty())
+                .ok_or("gltf.lods.levels lists each level as {triangles}")?
+        }
         _ => Vec::new(),
     };
     let textures = match o.get("textures") {

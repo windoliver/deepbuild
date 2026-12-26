@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param};
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Map, Value};
 
@@ -517,28 +517,9 @@ const PARAMS: [(&str, &str); 6] = [
 ];
 
 pub fn register(r: &mut Registrar) {
-    let param = |(name, form)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let param = |(name, form)| Param::json(name, form, Value::Null);
     r.kind(
-        Entry {
-            family: "world",
-            name: "cells",
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: PARAMS.into_iter().map(param).collect(),
-            }],
-            migrations: Vec::new(),
-        },
+        Entry::first("world", "cells", PARAMS.into_iter().map(param).collect()),
         &[],
         "",
     )

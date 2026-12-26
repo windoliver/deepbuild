@@ -257,6 +257,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         lights,
         sky,
         others,
+        anchors,
         curves,
         pages,
         motion: _,
@@ -308,6 +309,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     same(&mut dst.lights, lights);
     same(&mut dst.sky, sky);
     same(&mut dst.others, others);
+    same(&mut dst.anchors, anchors);
     same(&mut dst.curves, curves);
     same(&mut dst.pages, pages);
     // The decoded maps by reference: their texels are never compared.

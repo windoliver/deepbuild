@@ -36,7 +36,11 @@ struct Lex<'b> {
     depth: usize,
 }
 
-impl Lex<'_> {
+impl<'b> Lex<'b> {
+    fn new(b: &'b [u8], at: usize) -> Self {
+        Lex { b, at, depth: 0 }
+    }
+
     fn skip(&mut self) {
         while let Some(&c) = self.b.get(self.at) {
             if c == b'%' {
@@ -212,14 +216,7 @@ impl<'b> File<'b> {
             o = self
                 .at
                 .get(&n)
-                .and_then(|&at| {
-                    Lex {
-                        b: self.b,
-                        at,
-                        depth: 0,
-                    }
-                    .value()
-                })
+                .and_then(|&at| Lex::new(self.b, at).value())
                 .unwrap_or(Obj::Null);
         }
         Obj::Null
@@ -241,11 +238,7 @@ impl<'b> File<'b> {
 
     fn stream(&self, o: &Obj) -> Option<Vec<u8>> {
         let Obj::Ref(n) = o else { return None };
-        let mut lex = Lex {
-            b: self.b,
-            at: *self.at.get(n)?,
-            depth: 0,
-        };
+        let mut lex = Lex::new(self.b, *self.at.get(n)?);
         let Some(Obj::Dict(d)) = lex.next() else {
             return None;
         };
@@ -283,7 +276,7 @@ impl<'b> File<'b> {
             .at
             .values()
             .copied()
-            .filter_map(|at| match (Lex { b: self.b, at, depth: 0 }).next() {
+            .filter_map(|at| match Lex::new(self.b, at).next() {
                 Some(Obj::Dict(d)) if matches!(key(&d, b"Type"), Some(Obj::Name(t)) if t == b"Catalog") => Some((at, d)),
                 _ => None,
             })
@@ -368,11 +361,7 @@ fn draw(content: &[u8], device: Affine, ctx: &mut RenderContext) -> Option<()> {
     };
     let (mut saved, mut stack, mut clips) = (Vec::new(), Vec::new(), 0);
     let (mut path, mut clip, mut cur, mut start) = (BezPath::new(), None, Point::ZERO, Point::ZERO);
-    let mut lex = Lex {
-        b: content,
-        at: 0,
-        depth: 0,
-    };
+    let mut lex = Lex::new(content, 0);
     while let Some(o) = {
         lex.skip();
         (lex.at < content.len()).then(|| lex.next()).flatten()
@@ -598,7 +587,6 @@ pub fn render(bytes: &[u8], page: usize, dpi: f64) -> Result<Raster, &'static st
 #[cfg(test)]
 mod tests {
     use super::render;
-    use sha2::{Digest, Sha256};
 
     fn pdf(content: &str) -> Vec<u8> {
         format!(
@@ -623,13 +611,9 @@ mod tests {
         let ink = r.luma.iter().filter(|&&y| y < 0.5).count();
         assert!(ink > 300, "{ink} ink pixels");
         assert_eq!(
-            hex(&Sha256::digest(&bytes)),
+            deep_canvas::canon::sha256_hex(&bytes),
             "50ed8fdab106def3442c6e767c4c5eba1f4184c59a3e83b30ebe359046085aab"
         );
-    }
-
-    fn hex(b: &[u8]) -> String {
-        b.iter().map(|x| format!("{x:02x}")).collect()
     }
 
     fn rng(seed: u64) -> impl FnMut(u64) -> u64 {

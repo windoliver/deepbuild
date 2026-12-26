@@ -42,8 +42,7 @@ fn app() -> HeadlessAppContext {
     std::fs::create_dir_all(home.join(".deepbuild")).unwrap();
     std::fs::write(home.join(".deepbuild/setup-finished.json"), "{}").unwrap();
     std::env::set_var("HOME", &home);
-    let text = deep_shell::ui::platform::current_platform(true).text_system();
-    let mut cx = HeadlessAppContext::new(text);
+    let mut cx = deep_shell::ui::headless_context_with(|| Ok(None));
     cx.update(|cx| {
         deep_app::init(cx);
     });

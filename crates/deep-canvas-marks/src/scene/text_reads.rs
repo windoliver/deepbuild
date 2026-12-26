@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use serde_json::{Map, Value};
 
 use super::{num, refuse, role, Align, Palette, Planted, Refused, TextRun, TextSpec, Type};
@@ -121,8 +122,7 @@ pub(super) fn text_runs(
     code: Option<&crate::code::Display>,
 ) -> Result<Vec<TextRun>, Refused> {
     let mut out = Vec::new();
-    let list = params.get("runs").and_then(Value::as_array);
-    for (i, run) in list.into_iter().flatten().enumerate() {
+    for (i, run) in elements_in(params.get("runs")).enumerate() {
         let index = |k: &str| run.get(k).and_then(Value::as_u64).map(|n| n as usize);
         let (Some(from), Some(to), Some(Value::String(name))) =
             (index("from"), index("to"), run.get("role"))

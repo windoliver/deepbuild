@@ -36,10 +36,7 @@ pub(super) fn loaded(
     let Some(bytes) = read(sha) else {
         return refuse("asset_missing", format!("{path}/asset: {sha}"));
     };
-    grid::keep(sha, &bytes).map_err(|why| Refused {
-        code: BAD_GRID,
-        path: format!("{path}/asset: {why}"),
-    })
+    grid::keep(sha, &bytes).map_err(|why| Refused::new(BAD_GRID, format!("{path}/asset: {why}")))
 }
 
 pub(super) fn tabled(
@@ -78,10 +75,9 @@ pub fn read(id: &str, item: &Value, items: &Map<String, Value>) -> Result<Read, 
     };
     let grid =
         grid::read(sha).or_else(|_| refuse("asset_missing", format!("{path}/asset: {sha}")))?;
-    let bounds = grid.bounds_on(&map).map_err(|why| Refused {
-        code: GRID_CRS,
-        path: format!("{path}/asset: {why}"),
-    })?;
+    let bounds = grid
+        .bounds_on(&map)
+        .map_err(|why| Refused::new(GRID_CRS, format!("{path}/asset: {why}")))?;
     Ok(Read { map, grid, bounds })
 }
 

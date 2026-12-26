@@ -1,3 +1,4 @@
+use deep_canvas::camera::{cross, dot, normalize, rotation, scale, sub};
 use serde_json::Value;
 
 pub(super) type Rows = [[f64; 4]; 3];
@@ -12,37 +13,8 @@ pub(super) struct Trs {
 
 pub(super) const IDENTITY: M3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn scaled(a: [f64; 3], k: f64) -> [f64; 3] {
-    a.map(|x| x * k)
-}
-
-fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-pub(super) fn unit(a: [f64; 3]) -> [f64; 3] {
-    let l = dot3(a, a).sqrt();
-    if l > 0.0 {
-        scaled(a, 1.0 / l)
-    } else {
-        a
-    }
-}
-
 pub(super) fn apply(m: &M3, p: [f64; 3]) -> [f64; 3] {
-    [dot3(m[0], p), dot3(m[1], p), dot3(m[2], p)]
+    [dot(m[0], p), dot(m[1], p), dot(m[2], p)]
 }
 
 pub(super) fn transpose(m: &M3) -> M3 {
@@ -106,22 +78,22 @@ fn quaternion(q: &M3) -> [f64; 4] {
 pub(super) fn decompose(m: &Rows) -> (Trs, M3) {
     let col = |c: usize| [m[0][c], m[1][c], m[2][c]];
     let (c0, c1, c2) = (col(0), col(1), col(2));
-    let r00 = dot3(c0, c0).sqrt();
-    let q0 = unit(c0);
-    let r01 = dot3(q0, c1);
-    let u1 = minus(c1, scaled(q0, r01));
-    let r11 = dot3(u1, u1).sqrt();
-    let q1 = unit(u1);
-    let r02 = dot3(q0, c2);
-    let r12 = dot3(q1, c2);
-    let u2 = minus(minus(c2, scaled(q0, r02)), scaled(q1, r12));
-    let mut r22 = dot3(u2, u2).sqrt();
-    let mut q2 = unit(u2);
-    let right = cross3(q0, q1);
+    let r00 = dot(c0, c0).sqrt();
+    let q0 = normalize(c0);
+    let r01 = dot(q0, c1);
+    let u1 = sub(c1, scale(q0, r01));
+    let r11 = dot(u1, u1).sqrt();
+    let q1 = normalize(u1);
+    let r02 = dot(q0, c2);
+    let r12 = dot(q1, c2);
+    let u2 = sub(sub(c2, scale(q0, r02)), scale(q1, r12));
+    let mut r22 = dot(u2, u2).sqrt();
+    let mut q2 = normalize(u2);
+    let right = cross(q0, q1);
     if r22 == 0.0 {
         q2 = right;
-    } else if dot3(right, q2) < 0.0 {
-        q2 = scaled(q2, -1.0);
+    } else if dot(right, q2) < 0.0 {
+        q2 = scale(q2, -1.0);
         r22 = -r22;
     }
     let rot = [
@@ -145,27 +117,6 @@ pub(super) fn decompose(m: &Rows) -> (Trs, M3) {
         s,
     };
     (trs, k)
-}
-
-pub(super) fn rotation(q: [f64; 4]) -> M3 {
-    let [x, y, z, w] = q;
-    [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ]
 }
 
 pub(super) fn compose(t: [f64; 3], r: [f64; 4], s: [f64; 3]) -> Rows {
@@ -214,6 +165,25 @@ pub(super) fn dot4(a: [f64; 4], b: [f64; 4]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
+pub(super) fn node_trs(node: &Value) -> ([f64; 3], [f64; 4], [f64; 3]) {
+    let read = |k: &str, d: &[f64]| -> Vec<f64> {
+        node.get(k)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
+            .unwrap_or_else(|| d.to_vec())
+    };
+    let (t, r, s) = (
+        read("translation", &[0.0; 3]),
+        read("rotation", &[0.0, 0.0, 0.0, 1.0]),
+        read("scale", &[1.0; 3]),
+    );
+    (
+        [t[0], t[1], t[2]],
+        [r[0], r[1], r[2], r[3]],
+        [s[0], s[1], s[2]],
+    )
+}
+
 pub(super) fn node_local(node: &Value) -> Rows {
     if let Some(m) = node.get("matrix").and_then(Value::as_array) {
         let m: Vec<f64> = m.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
@@ -221,20 +191,8 @@ pub(super) fn node_local(node: &Value) -> Rows {
             return [0, 1, 2].map(|r| [m[r], m[4 + r], m[8 + r], m[12 + r]]);
         }
     }
-    let v = |k: &str, d: &[f64]| -> Vec<f64> {
-        node.get(k)
-            .and_then(Value::as_array)
-            .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
-            .unwrap_or_else(|| d.to_vec())
-    };
-    let t = v("translation", &[0.0; 3]);
-    let r = v("rotation", &[0.0, 0.0, 0.0, 1.0]);
-    let s = v("scale", &[1.0; 3]);
-    compose(
-        [t[0], t[1], t[2]],
-        [r[0], r[1], r[2], r[3]],
-        [s[0], s[1], s[2]],
-    )
+    let (t, r, s) = node_trs(node);
+    compose(t, r, s)
 }
 
 #[cfg(test)]

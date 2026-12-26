@@ -235,10 +235,10 @@ impl<'w> Through<'w> {
             let boxes = l.swept.iter().copied();
             l.around = boxes.reduce(|a, b| join(&a, &b)).unwrap_or(bounds([]));
         }
+        let bodies: BTreeMap<&str, _> = state.bodies.iter().map(|b| (b.id.as_str(), b)).collect();
         for u in &mut self.uses {
-            let at = state.bodies.binary_search_by(|b| b.id.as_str().cmp(u.body));
-            let now = at.ok().map(|i| &state.bodies[i]);
-            u.last = std::mem::replace(&mut u.now, now.map(|b| Frame::new(b.pos, b.rot)));
+            let now = bodies.get(u.body).map(|b| Frame::new(b.pos, b.rot));
+            u.last = std::mem::replace(&mut u.now, now);
         }
         for s in 0..self.softs.len() {
             for u in 0..self.uses.len() {
@@ -889,6 +889,44 @@ mod tests {
         t.tear("r", &[["0".to_string(), "1".to_string()]]);
         feed(&mut t, &w, 1, &[at(0.1), at(-0.1)]);
         assert_eq!(t.counts().0, 0);
+    }
+
+    #[test]
+    fn a_rope_through_eleven_plates_of_an_item_is_read_against_every_one() {
+        let plate = json!({"kind": "box", "half": [1.0, 0.002, 1.0]});
+        let mut w = world(plate, rope(2, "a"));
+        let b = w.bodies.remove("b").expect("the plate");
+        w.bodies = (0..11).map(|i| (format!("b#{i}"), b.clone())).collect();
+        let bodies: Vec<BodyState> = crate::occurrence::built_order(&w)
+            .into_iter()
+            .map(|id| BodyState {
+                id: id.clone(),
+                rot: UPRIGHT,
+                ..BodyState::default()
+            })
+            .collect();
+        let mut t = Through::new(&w, 0.01, Planted::None).expect("the world holds a soft body");
+        for (step, y) in [(0, 0.1), (1, -0.1)] {
+            let falling = SoftState {
+                id: "r".to_string(),
+                positions: vec![[0.0, y, 0.0], [0.1, y, 0.0]],
+                velocities: vec![[0.0; 3]; 2],
+            };
+            let state = State {
+                step,
+                bodies: bodies.clone(),
+                soft: vec![falling],
+                panels: Vec::new(),
+                wings: Vec::new(),
+            };
+            t.step(step, &state);
+        }
+        let passed = t.passes.iter().filter_map(|p| match p.met {
+            Met::Use(u) => Some(t.uses[u].body),
+            Met::Soft(..) => None,
+        });
+        let every: BTreeSet<&str> = w.bodies.keys().map(String::as_str).collect();
+        assert_eq!(passed.collect::<BTreeSet<&str>>(), every);
     }
 
     #[test]

@@ -58,14 +58,6 @@ impl Operands {
         })
     }
 
-    /// The operands of `value` as a template writes it with `decimals` fraction digits.
-    pub fn of_number(value: f64, decimals: usize) -> Option<Operands> {
-        value
-            .is_finite()
-            .then(|| format!("{:.*}", decimals, value.abs()))
-            .and_then(|s| Operands::parse(&s))
-    }
-
     fn get(&self, op: u8) -> Option<(u128, bool)> {
         let trimmed = self.fraction.trim_end_matches('0');
         let num = |s: &str| {

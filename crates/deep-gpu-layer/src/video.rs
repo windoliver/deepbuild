@@ -257,24 +257,13 @@ fn read_words(device: &deep_gpu::device::Device, buffer: &wgpu::Buffer, n: u64) 
     });
     let mut enc = d.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buffer, 0, &back, 0, n * 4);
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "video::read_words");
-    let words = (back.slice(..).get_mapped_range())
-        .map(|v| {
-            v.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u32::from_le_bytes(*b))
-                .collect()
-        })
-        .unwrap_or_default();
-    back.unmap();
-    words
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    deep_gpu::readback::mapped(d, &back, "video::read_words")
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect()
 }
 
 /// The inverse of an affine transform's 3 × 3 part, rows.

@@ -169,6 +169,20 @@ pub struct DrawParts {
     pub wait: Duration,
 }
 
+#[derive(Clone, Copy)]
+struct Sent {
+    after: u64,
+    last: u64,
+    thread: std::thread::ThreadId,
+}
+
+impl Sent {
+    fn holds(&self, buffer: &FailedBuffer) -> bool {
+        let within = buffer.submission > self.after && buffer.submission <= self.last;
+        within && buffer.thread == Some(self.thread)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FrameFailed {
     pub frame: u64,
@@ -276,7 +290,7 @@ pub struct View {
     /// leaves a slot whose resize failed rendering.
     failing_resizes: u32,
     resize_leaves_rendering: bool,
-    submitted: Vec<Option<(u64, u64)>>,
+    submitted: Vec<Option<Sent>>,
     failed: Vec<Option<FailedBuffer>>,
     awaiting: Vec<Option<u64>>,
     failed_frames: Vec<FrameFailed>,
@@ -552,6 +566,7 @@ impl View {
             view: storage.target().clone(),
             pass_query: pass_query.clone(),
         };
+        let after = failed::last_submission(&self.device);
         let settling = self.uploads.flush(&self.device.queue);
         let mut raw_layers = self.module.layers(&self.device, &target);
         let declared = self.module.passes();
@@ -614,7 +629,6 @@ impl View {
             self.trails[slot] = Some(pending);
         }
         let before_pool = Instant::now();
-        let first = failed::last_submission(&self.device);
         if let Some((_, buffers)) = self.planted_buffers.iter().find(|(at, _)| *at == frame) {
             failed::plant_next_submission(&self.device, buffers);
         }
@@ -684,7 +698,11 @@ impl View {
             (encode, submit, submit_end)
         };
         self.in_flight[slot] = Some(epoch);
-        self.submitted[slot] = Some((first, failed::last_submission(&self.device)));
+        self.submitted[slot] = Some(Sent {
+            after,
+            last: failed::last_submission(&self.device),
+            thread: std::thread::current().id(),
+        });
         self.render_done[slot] = None;
         self.times[slot] = None;
         self.draw_times[slot] = None;
@@ -750,8 +768,8 @@ impl View {
                     } else {
                         lock(&self.ui.ring).gpu_done(slot);
                     }
-                    if let Some((_, last)) = self.submitted[slot] {
-                        self.release_failed(|at| at < last);
+                    if let Some(sent) = self.submitted[slot] {
+                        self.release_failed(|at| at < sent.last);
                     }
                 }
             }
@@ -762,21 +780,19 @@ impl View {
         if failed::check() == Check::TrustsWorkDone {
             return;
         }
-        let ranges: Vec<(usize, (u64, u64))> = (0..self.submitted.len())
+        let frames: Vec<(usize, Sent)> = (0..self.submitted.len())
             .filter(|&slot| self.in_flight[slot].is_some())
-            .filter_map(|slot| self.submitted[slot].map(|range| (slot, range)))
+            .filter_map(|slot| self.submitted[slot].map(|sent| (slot, sent)))
             .collect();
-        if ranges.is_empty() {
+        if frames.is_empty() {
             return;
         }
-        let of = |submission: u64| {
-            ranges
-                .iter()
-                .find(|(_, (after, last))| submission > *after && submission <= *last)
-                .map(|(slot, _)| *slot)
+        let of = |buffer: &FailedBuffer| {
+            let frame = frames.iter().find(|(_, sent)| sent.holds(buffer));
+            frame.map(|(slot, _)| *slot)
         };
-        for buffer in failed::claim(&self.device, |s| of(s).is_some()) {
-            let slot = of(buffer.submission).expect("claimed for a slot");
+        for buffer in failed::claim(&self.device, |f| of(f).is_some()) {
+            let slot = of(&buffer).expect("claimed for a slot");
             let frame = lock(&self.ui.ring).frame(slot).unwrap_or_default();
             self.failed_frames.push(FrameFailed {
                 frame,
@@ -795,7 +811,7 @@ impl View {
         if failed::check() == Check::FreesAbandonedAtOnce {
             ring.abandon(slot);
         } else {
-            self.awaiting[slot] = self.submitted[slot].map(|(_, last)| last);
+            self.awaiting[slot] = self.submitted[slot].map(|sent| sent.last);
         }
         drop(ring);
         if self.failed_in_a_row >= REPEATED_FAILURES {

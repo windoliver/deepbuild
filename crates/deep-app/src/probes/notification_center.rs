@@ -16,19 +16,12 @@ pub fn setting() -> Option<NotificationSetting> {
     let read = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
         // SAFETY: the OS passes valid settings for the call's duration.
         let settings = unsafe { settings.as_ref() };
-        let _ = sender.send(
-            if settings.authorizationStatus() == UNAuthorizationStatus::Denied {
-                NotificationSetting::Denied
-            } else if settings.authorizationStatus() == UNAuthorizationStatus::NotDetermined {
-                NotificationSetting::NotAsked
-            } else if settings.authorizationStatus() != UNAuthorizationStatus::NotDetermined
-                && settings.alertStyle() == UNAlertStyle::None
-            {
-                NotificationSetting::AlertsNone
-            } else {
-                NotificationSetting::Allowed
-            },
-        );
+        let _ = sender.send(match settings.authorizationStatus() {
+            UNAuthorizationStatus::Denied => NotificationSetting::Denied,
+            UNAuthorizationStatus::NotDetermined => NotificationSetting::NotAsked,
+            _ if settings.alertStyle() == UNAlertStyle::None => NotificationSetting::AlertsNone,
+            _ => NotificationSetting::Allowed,
+        });
     });
     UNUserNotificationCenter::currentNotificationCenter()
         .getNotificationSettingsWithCompletionHandler(&read);

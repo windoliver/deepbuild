@@ -142,7 +142,8 @@ export async function client(socket: string, token: string, role: 'cli' | 'app' 
   const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw Error('no answer from the hub'); };
   await until(() => lines[0]);
   s.write(`${JSON.stringify({ v: 1, hello: role, token })}\n`);
-  await until(() => lines.find((l) => l.role));
+  const greeted = await until(() => lines.find((l) => l.role || l.error));
+  if (greeted.error) throw Error(JSON.stringify(greeted.error));
   let n = 0;
   return async (method, params) => {
     const id = `c${++n}`;
@@ -175,6 +176,14 @@ export function waiter(root: string, session: string, cwd: string): Promise<Reco
   });
 }
 
+export function rows<T>(root: string, sql: string, ...params: string[]): T[] {
+  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+  try { return db.prepare(sql).all(...params) as T[]; } finally { db.close(); }
+}
+
+export const readings = (root: string, session: string): string[] =>
+  rows<{ r: string }>(root, "SELECT json_extract(data, '$.reading') AS r FROM events WHERE kind = 'session.reading' AND session_id = ? ORDER BY log_pos", session).map((x) => x.r);
+
 /** Polls the record until the session has `n` events of `kind`, up to 10 s; the count then. */
 export function recorded(root: string, session: string, kind: string, n: number): Promise<number> {
   const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
@@ -189,6 +198,9 @@ export function session(home: string, id: string) {
   mkdirSync(work, { recursive: true });
   mkdirSync(projects, { recursive: true });
   const transcript = join(projects, `${id}.jsonl`);
-  writeFileSync(transcript, '');
+  writeFileSync(transcript, '', { flag: 'a' });
   return { work, transcript, payload: (event: string, extra: Record<string, unknown>) => ({ session_id: id, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }) };
 }
+
+export const bashCall = (session: string, id: string, command: string, extra: Record<string, unknown> = {}): string =>
+  hookLine(id, 'PreToolUse', { session_id: session, cwd: '/tmp', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: `toolu_${id}` }, extra);

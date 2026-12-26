@@ -398,11 +398,7 @@ mod tests {
         });
         let mut enc = d.create_command_encoder(&Default::default());
         enc.copy_buffer_to_buffer(b, 0, &back, 0, u64::from(n.max(1)) * 4);
-        dev.queue.submit(
-            [enc.finish()]
-                .into_iter()
-                .chain(crate::readback::to_host(&dev.device)),
-        );
+        crate::readback::submit(&dev.device, &dev.queue, enc);
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         let _ = crate::wait::poll(d, "structural::read");
         let v = back

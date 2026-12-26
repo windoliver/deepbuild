@@ -236,15 +236,8 @@ pub(crate) fn layers_report(doc: &Value, hidden: &BTreeSet<String>) -> Value {
         }
         let text = layer["writer"].as_str().unwrap_or_default();
         let (kind, rest) = text.split_once(':').unwrap_or((text, ""));
-        let kind = match kind {
-            "you" => WriterKind::You,
-            "shell" => WriterKind::Shell,
-            "record" => WriterKind::Record,
-            "plugin" => WriterKind::Plugin,
-            _ => WriterKind::Agent,
-        };
         let band = Writer {
-            kind,
+            kind: WriterKind::named(kind).unwrap_or(WriterKind::Agent),
             id: rest.to_string(),
         }
         .band();
@@ -1027,9 +1020,8 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match crate::finals::whole(app, out, call, |app, out| run(app, out, call)) {
-        Ok(v) | Err(v) => v,
-    }
+    let drawn = crate::finals::whole(app, out, call, |app, out| run(app, out, call));
+    crate::answered(drawn)
 }
 
 fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {

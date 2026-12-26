@@ -5,11 +5,13 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::elements_in;
 use deep_canvas::geometry_shape::{self as shape, Rest, Surface, TOUCH, V3};
 use deep_canvas_scene3d::scene::{self, Affine3};
 use deep_canvas_scene3d::{build, builders, building, stack};
 use serde_json::{json, Map, Value};
 
+use super::{judged, refusal};
 use crate::hub::{Claim, Hub};
 
 /// The check kind.
@@ -87,10 +89,6 @@ struct Input {
     /// Each reading as the check writes it.
     written: Vec<Value>,
     expect: Map<String, Value>,
-}
-
-fn refusal(path: &str, why: &str) -> Value {
-    json!({"code": "bad_input", "path": path, "why": why})
 }
 
 fn vec3(v: Option<&Value>) -> Option<V3> {
@@ -271,11 +269,6 @@ impl Hub<'_> {
             .iter()
             .filter(|r| r.check["kind"] == GEOMETRY_SHAPE)
         {
-            let mut row = Map::new();
-            row.insert("id".into(), json!(r.id));
-            row.insert("kind".into(), json!(GEOMETRY_SHAPE));
-            row.insert("machines".into(), json!("any"));
-            row.insert("determinism".into(), json!("exact"));
             let (mut issues, mut results, mut refused, mut blocked) =
                 (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             let (mut unknown, mut ms) = (false, 0.0);
@@ -300,26 +293,14 @@ impl Hub<'_> {
                     unknown |= input.expect.is_empty();
                 }
             }
-            let result = if !refused.is_empty() {
-                blocked = refused;
-                "INVALID"
-            } else if !blocked.is_empty() {
-                "BLOCKED"
-            } else if !issues.is_empty() {
-                "FAIL"
-            } else if unknown {
-                "INCONCLUSIVE"
-            } else {
-                "PASS"
-            };
-            row.insert("issues".into(), Value::Array(issues));
-            row.insert("results".into(), Value::Array(results));
-            row.insert("timing".into(), json!({"check_ms": ms}));
-            row.insert("result".into(), json!(result));
-            if !blocked.is_empty() {
-                row.insert("blocked".into(), Value::Array(blocked));
-            }
-            out.insert(r.id.clone(), Value::Object(row));
+            let row = judged(
+                (&r.id, GEOMETRY_SHAPE),
+                (issues, results),
+                (refused, blocked),
+                unknown,
+                Some(ms),
+            );
+            out.insert(r.id.clone(), row);
         }
         out
     }
@@ -607,10 +588,7 @@ impl Read {
 /// The issue a reading that differs from its expected value raises, naming the part, the reading
 /// and both values.
 fn issue(row: &Value, written: &Value, expected: &Value, t: i64) -> Value {
-    let ids: Vec<&str> = row["ids"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let ids: Vec<&str> = elements_in(row.get("ids"))
         .filter_map(Value::as_str)
         .collect();
     let what_of = match row["reading"].as_str().unwrap_or("") {

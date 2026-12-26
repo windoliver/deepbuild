@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use crate::scene::{self, Palette};
@@ -16,18 +17,13 @@ pub const TYPE_TOKEN: &str = "type";
 pub const THEME_TOKEN: &str = "theme";
 
 pub fn look_tokens(look: &crate::look::Look, theme: &str) -> BTreeMap<String, Value> {
-    let (role_fonts, ty) = match theme {
-        "dark" => (&look.dark_fonts, &look.dark_type),
-        _ => (&look.light_fonts, &look.light_type),
-    };
+    let ty = look.type_of(theme);
     let mut out = tokens(&look.palette(theme));
     let bundled = scene::Type::default();
-    let fonts: Map<String, Value> = role_fonts
-        .keys()
-        .filter_map(|role| {
-            let family = ty.family(role)?;
-            (bundled.family(role) != Some(family)).then(|| (role.clone(), json!(family)))
-        })
+    let own = |(font, family): &(&String, &&str)| bundled.family(font) != Some(**family);
+    let named = ty.fonts.iter().filter(own);
+    let fonts: Map<String, Value> = named
+        .map(|(font, family)| (font.clone(), json!(family)))
         .collect();
     let fallback = &ty.fallback;
     if !fonts.is_empty() || !fallback.is_empty() {
@@ -65,7 +61,7 @@ pub(super) fn type_of(tokens: &BTreeMap<String, Value>) -> scene::Type {
         }
     }
     let fallback = tokens.get(TYPE_TOKEN).and_then(|t| t.get("fallback"));
-    let fallback = fallback.and_then(Value::as_array).into_iter().flatten();
+    let fallback = elements_in(fallback);
     ty.fallback = fallback
         .filter_map(|f| face(f).map(|face| face.family))
         .collect();

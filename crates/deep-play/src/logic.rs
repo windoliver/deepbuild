@@ -11,14 +11,16 @@ use std::collections::BTreeMap;
 #[cfg(feature = "logic")]
 use std::rc::Rc;
 
-use deep_canvas::document::Issue;
+#[cfg(feature = "logic")]
+use deep_canvas::document::elements_in;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::Sealed;
 #[cfg(feature = "logic")]
 use deep_canvas::schedule::sha256_hex;
 #[cfg(feature = "logic")]
 use deep_logic::piece::{check_in, History, Piece};
 #[cfg(feature = "logic")]
-use deep_logic::world::{track_of, Entry, Record, World};
+use deep_logic::world::{Entry, World};
 #[cfg(any(feature = "logic", feature = "cells"))]
 use serde_json::json;
 use serde_json::{Map, Value};
@@ -92,39 +94,18 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
         .values()
         .filter(|i| i["kind"] == deep_logic::module::INTERFACE)
         .flat_map(|i| {
-            let assets = i
-                .pointer("/params/assets")
-                .and_then(Value::as_array)
-                .cloned();
-            let links = i
-                .pointer("/params/links")
-                .and_then(Value::as_array)
-                .cloned();
-            let links = links.into_iter().flatten().map(|l| l["asset"].clone());
-            let init = i
-                .pointer("/params/pages/init")
-                .map(|v| match v.get("asset") {
-                    Some(a) => a.clone(),
-                    None => v.clone(),
-                });
-            assets
-                .into_iter()
-                .flatten()
+            let links = elements_in(i.pointer("/params/links")).map(|l| &l["asset"]);
+            let init = i.pointer("/params/pages/init");
+            let live = entries_in(i.pointer("/params/live")).map(|(_, t)| &t["fallback"]);
+            elements_in(i.pointer("/params/assets"))
                 .chain(links)
-                .chain(init)
-                .chain(
-                    i["params"]["live"]
-                        .as_object()
-                        .into_iter()
-                        .flatten()
-                        .map(|(_, t)| t["fallback"].clone()),
-                )
+                .chain(init.map(|v| v.get("asset").unwrap_or(v)))
+                .chain(live)
                 .chain(
                     ["/params/roads/roads", "/params/roads/transit/tracks"]
-                        .iter()
-                        .filter_map(|lines| i.pointer(lines).cloned()),
+                        .into_iter()
+                        .filter_map(|lines| i.pointer(lines)),
                 )
-                .collect::<Vec<_>>()
         })
         .filter_map(|v| v.as_str().map(str::to_string))
         .chain(shaded)
@@ -132,10 +113,8 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
     let inlined: serde_json::Map<String, Value> = shas
         .into_iter()
         .filter_map(|sha| {
-            Some((
-                sha.clone(),
-                Value::String(deep_canvas::base64::encode(&read(&sha)?)),
-            ))
+            let bytes = deep_canvas::base64::encode(&read(&sha)?);
+            Some((sha, Value::String(bytes)))
         })
         .collect();
     if !inlined.is_empty() {
@@ -186,9 +165,7 @@ pub fn column_view(sealed: &Sealed, form: &mut Value, t: i64) -> Vec<Issue> {
 // arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
 #[cfg(feature = "logic")]
 pub fn reach(form: &Value, track: &[Value]) -> i64 {
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
+    let span = crate::worlds::transport_span(form);
     let given = track.iter().filter(|e| e.get("present").is_none());
     let last = given.filter_map(|e| e["t"].as_i64()).max().unwrap_or(0);
     if last > span {
@@ -233,24 +210,9 @@ pub fn inline_logic(
     let track_json = track_json.to_string();
     let reach = reach(form, track);
     entries.extend(parsed(reads)?);
-    let steps = piece
-        .items
-        .iter()
-        .map(|i| (reach + i.step - 1) / i.step.max(1))
-        .max()
-        .unwrap_or(0);
+    let steps = piece.steps_over(reach);
     let piece = Rc::new(piece);
-    let mut rec = Record::default();
-    let mut world = World::new(
-        piece.clone(),
-        track_of(&entries),
-        false,
-        planted,
-        &mut rec,
-        None,
-    )
-    .map_err(refused)?;
-    world.run(steps, &mut rec, &mut |_, _| {});
+    let (world, rec) = World::ran(&piece, &entries, steps, false, planted).map_err(refused)?;
     // #860: what draws reads the current branch: no rewind, and none of the entries one closed.
     if let Some(list) = form.get_mut("track").and_then(Value::as_array_mut) {
         let off: Vec<(i64, &str, u32)> = world
@@ -289,27 +251,14 @@ pub fn inline_logic(
     }
     let lists = doc.entry("occurrences").or_insert_with(|| json!({}));
     for (id, rows) in rec.occurrences(&piece) {
-        let flat: Vec<Value> = rows
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_object)
-            .map(|r| {
-                let mut out: Map<String, Value> = r
-                    .iter()
-                    .filter(|(k, _)| *k != "fields")
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                out.extend(
-                    r.get("fields")
-                        .and_then(Value::as_object)
-                        .cloned()
-                        .unwrap_or_default(),
-                );
-                Value::Object(out)
-            })
-            .collect();
-        lists[format!("{id}.occurrences")] = Value::Array(flat);
+        let flat = elements_in(Some(&rows)).filter_map(Value::as_object);
+        let flat = flat.map(|r| {
+            let own = r.iter().filter(|(k, _)| *k != "fields");
+            own.chain(entries_in(r.get("fields")))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect::<Value>()
+        });
+        lists[format!("{id}.occurrences")] = flat.collect();
     }
     // #535: the same bake's arrays, each step's changes with the ranges the logic module hands
     // the core's column view, as the drawn form's `arrays`.
@@ -330,18 +279,15 @@ pub fn inline_logic(
     // #538: each item's comparisons after its steps, on its first array, for `frames`' timings.
     let mut compares = BTreeMap::new();
     for (id, list) in &rec.compares {
-        let Some(i) = piece.items.iter().position(|i| &i.id == id) else {
+        let Some(item) = piece.items.iter().find(|i| &i.id == id) else {
             continue;
         };
-        let first = piece.items[i]
-            .writes
-            .first()
-            .map(|w| format!("{id}.{}", w.name));
+        let first = item.writes.first().map(|w| format!("{id}.{}", w.name));
         if let Some(a) = first.and_then(|f| arrays.get_mut(&f)) {
             let ran = sha256_hex(
                 &[
                     spelled.as_slice(),
-                    piece.items[i].hash.as_bytes(),
+                    item.hash.as_bytes(),
                     track_json.as_bytes(),
                 ]
                 .concat(),
@@ -460,12 +406,7 @@ pub fn piece_json(form: &Value) -> Option<Value> {
 fn readers(form: &Value, entries: &[deep_canvas::registry::lists::SealedEntry]) -> Vec<Issue> {
     let worlds = form.get("worlds").unwrap_or(&Value::Null);
     let mut out = Vec::new();
-    for (id, item) in form
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(form.get("items")) {
         let mut paths: Vec<(String, String)> = Vec::new();
         if let Some(a) = item.pointer("/params/flip/array").and_then(Value::as_str) {
             paths.push(("flip/array".into(), a.into()));
@@ -514,12 +455,7 @@ fn readers(form: &Value, entries: &[deep_canvas::registry::lists::SealedEntry]) 
 fn grid_glyphs(form: &Value) -> Vec<Issue> {
     let mut shaper: Option<deep_text::Shaper> = None;
     let mut out = Vec::new();
-    for (id, item) in form
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(form.get("items")) {
         if item["kind"] != "cells@1" {
             continue;
         }

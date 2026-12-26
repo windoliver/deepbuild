@@ -289,7 +289,7 @@ pub enum Call {
     /// opened.
     Net(Box<crate::net::NetCall>),
     /// A panel's interaction scope, with no input (#383).
-    Scope(String),
+    Scope(String, Option<String>),
     /// The frames a panel presented up to now (#383).
     Presented(String),
     CameraPaths(String),

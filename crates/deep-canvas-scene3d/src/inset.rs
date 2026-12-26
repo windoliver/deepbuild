@@ -12,14 +12,18 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use deep_canvas::camera::Vec3;
+use deep_canvas::camera::{cross, dot, sub, unit, Vec3};
 use deep_canvas::color::srgb_decode;
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Map, Value};
 
-use crate::geom::Mesh;
+use crate::geom::{column, Mesh};
 use crate::light::{InsetMap, MapSlot, Maps, Wrap};
+use crate::params::pair;
 use crate::recess::Recess;
-use crate::scene::{Affine3, Camera, Layer3, Refused, Shape, Solid};
+use crate::scene::{
+    apply, bad, num, origin, refused, Affine3, Camera, Layer3, Refused, Shape, Solid,
+};
 use crate::views::{Eye, View};
 
 mod schema;
@@ -135,22 +139,6 @@ pub(crate) struct Insets {
     pub views: Vec<View>,
 }
 
-fn refused<T>(code: &'static str, path: String) -> Result<T, Refused> {
-    Err(Refused { code, path })
-}
-
-fn num(v: Option<&Value>) -> Option<f64> {
-    v.and_then(Value::as_f64).filter(|x| x.is_finite())
-}
-
-fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
-    let a = v?.as_array()?;
-    match a.as_slice() {
-        [x, y] => Some([x.as_f64()?, y.as_f64()?]),
-        _ => None,
-    }
-}
-
 fn mul(a: &Affine3, b: &Affine3) -> Affine3 {
     crate::scene::matmul(a, b)
 }
@@ -175,35 +163,6 @@ fn proxy_auto(v: &Value) -> bool {
         .is_some_and(|o| o.len() == 1 && o.get("proxy").and_then(Value::as_str) == Some("auto"))
 }
 
-fn apply(m: &Affine3, p: Vec3) -> Vec3 {
-    std::array::from_fn(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
-}
-
-fn axis(m: &Affine3, k: usize) -> Vec3 {
-    [m[0][k], m[1][k], m[2][k]]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn unit(a: Vec3) -> Vec3 {
-    let l = deep_canvas::ops::sqrt(dot(a, a));
-    if l > 0.0 {
-        a.map(|x| x / l)
-    } else {
-        a
-    }
-}
-
 /// A rigid frame: `x`, `y`, `z` as its columns at `origin`.
 fn frame(origin: Vec3, x: Vec3, y: Vec3, z: Vec3) -> Affine3 {
     std::array::from_fn(|r| [x[r], y[r], z[r], origin[r]])
@@ -211,7 +170,7 @@ fn frame(origin: Vec3, x: Vec3, y: Vec3, z: Vec3) -> Affine3 {
 
 /// A rigid frame's inverse.
 fn rigid_inverse(m: &Affine3) -> Affine3 {
-    let o = [m[0][3], m[1][3], m[2][3]];
+    let o = origin(m);
     let mut out = [[0.0; 4]; 3];
     for r in 0..3 {
         for c in 0..3 {
@@ -222,28 +181,26 @@ fn rigid_inverse(m: &Affine3) -> Affine3 {
     out
 }
 
+fn across(x: Vec3, a: Vec3) -> Vec3 {
+    unit([
+        x[0] - dot(x, a) * a[0],
+        x[1] - dot(x, a) * a[1],
+        x[2] - dot(x, a) * a[2],
+    ])
+}
+
 /// A frame made orthonormal about its y: its own y, then x as its x less its part along y.
 fn orthonormal_y(m: &Affine3) -> Affine3 {
-    let y = unit(axis(m, 1));
-    let x0 = axis(m, 0);
-    let x = unit([
-        x0[0] - dot(x0, y) * y[0],
-        x0[1] - dot(x0, y) * y[1],
-        x0[2] - dot(x0, y) * y[2],
-    ]);
-    frame([m[0][3], m[1][3], m[2][3]], x, y, cross(x, y))
+    let y = unit(column(m, 1));
+    let x = across(column(m, 0), y);
+    frame(origin(m), x, y, cross(x, y))
 }
 
 /// A frame made orthonormal: its own z, then x as its x less its part along z.
 fn orthonormal(m: &Affine3) -> Affine3 {
-    let z = unit(axis(m, 2));
-    let x0 = axis(m, 0);
-    let x = unit([
-        x0[0] - dot(x0, z) * z[0],
-        x0[1] - dot(x0, z) * z[1],
-        x0[2] - dot(x0, z) * z[2],
-    ]);
-    frame([m[0][3], m[1][3], m[2][3]], x, cross(z, x), z)
+    let z = unit(column(m, 2));
+    let x = across(column(m, 0), z);
+    frame(origin(m), x, cross(z, x), z)
 }
 
 /// `ID#name`'s frame in the world: the item's anchor `name` (`anchors: {name: {pos, rot}}` in
@@ -271,10 +228,7 @@ fn named_frame(ctx: &Ctx, layers: &[Layer3], at: &str) -> Option<(Affine3, Optio
                         let i =
                             |k: usize| mesh.positions[mesh.indices[3 * t as usize + k] as usize];
                         let (a, b, d) = (i(0), i(1), i(2));
-                        let w = cross(
-                            [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-                            [d[0] - a[0], d[1] - a[1], d[2] - a[2]],
-                        );
+                        let w = cross(sub(b, a), sub(d, a));
                         let wa = deep_canvas::ops::sqrt(dot(w, w)) / 2.0;
                         for r in 0..3 {
                             c[r] += wa * (a[r] + b[r] + d[r]) / 3.0;
@@ -332,10 +286,7 @@ pub(crate) fn kept(doc: &Map<String, Value>, names: &[&str]) -> BTreeSet<String>
             Some(c) => {
                 if read.insert(n) {
                     todo.extend(
-                        c.get("members")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
+                        elements_in(c.get("members"))
                             .filter_map(Value::as_str)
                             .map(str::to_string),
                     );
@@ -346,11 +297,8 @@ pub(crate) fn kept(doc: &Map<String, Value>, names: &[&str]) -> BTreeSet<String>
             }
         }
     }
-    let items = doc.get("items").and_then(Value::as_object);
     loop {
-        let more: Vec<String> = items
-            .into_iter()
-            .flatten()
+        let more: Vec<String> = entries_in(doc.get("items"))
             .filter(|(id, item)| {
                 !out.contains(*id)
                     && item
@@ -445,7 +393,7 @@ pub(crate) fn picture_key(id: &str, doc: &Value, look: &crate::look::Look3) -> S
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.inset");
     h.text(&doc.to_string()).key(&look.digest);
     let k = h.finish().0;
-    let hex: String = k[..8].iter().map(|b| format!("{b:02x}")).collect();
+    let hex = deep_canvas::canon::hex(&k[..8]);
     format!("inset:{id}:{hex}")
 }
 
@@ -467,13 +415,6 @@ fn window_mesh(size: [f64; 2]) -> Mesh {
     };
     m.parts.insert("window".into(), vec![0, 1]);
     m
-}
-
-fn mesh_hash(mesh: &Mesh) -> u64 {
-    let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
-    h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(mesh));
-    let k = h.finish().0;
-    u64::from_le_bytes([k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7]])
 }
 
 /// The maps of a window whose base color slot reads `sha`.
@@ -506,7 +447,7 @@ fn window_of(parent: Solid, id: &str, at: Affine3, size: [f64; 2]) -> Solid {
     let mut window = parent;
     let mesh = window_mesh(size);
     window.id = id.to_string();
-    window.shape = Shape::Built(mesh_hash(&mesh));
+    window.shape = Shape::Built(mesh.hash());
     window.model = at;
     window.mesh = Some(Arc::new(mesh));
     window.stroke = None;
@@ -564,8 +505,7 @@ pub(crate) fn evaluate(
 ) -> Result<Insets, Refused> {
     let mut out = Insets::default();
     let mut recessed: Vec<(String, Affine3, [f64; 2], Recess, String)> = Vec::new();
-    let items = ctx.doc.get("items").and_then(Value::as_object);
-    for (id, _) in items.into_iter().flatten() {
+    for (id, _) in entries_in(ctx.doc.get("items")) {
         let Some(item) =
             (ctx.get)(id).filter(|i| i.get("kind").and_then(Value::as_str) == Some(KIND))
         else {
@@ -580,7 +520,11 @@ pub(crate) fn evaluate(
             .get("params")
             .and_then(Value::as_object)
             .unwrap_or(&empty);
-        let Some(size) = pair(p.get("size")).filter(|s| s[0] > 0.0 && s[1] > 0.0) else {
+        let Some(size) = p
+            .get("size")
+            .and_then(pair)
+            .filter(|s| s[0] > 0.0 && s[1] > 0.0)
+        else {
             return refused("out_of_range", format!("{path}/size"));
         };
         let unset = DEFAULT_TEXELS / size[0].max(size[1]);
@@ -596,13 +540,12 @@ pub(crate) fn evaluate(
                     None => Some((ctx.world)(id)),
                 };
                 place
-                    .and_then(|m| drawn_density(ctx.camera, [m[0][3], m[1][3], m[2][3]]))
+                    .and_then(|m| drawn_density(ctx.camera, origin(&m)))
                     .unwrap_or(unset)
             }
-            v => num(v).filter(|v| *v > 0.0).ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/px_per_unit"),
-            })?,
+            v => num(v)
+                .filter(|v| *v > 0.0)
+                .ok_or_else(|| bad("out_of_range", format!("{path}/px_per_unit")))?,
         };
         if p.get("overflow")
             .is_some_and(|o| !o.is_null() && o != "mask")
@@ -704,17 +647,15 @@ pub(crate) fn evaluate(
                 if eye && !plant {
                     let by = match view.get("through").and_then(Value::as_str) {
                         Some(t) => {
-                            let (to, _) = named_frame(ctx, layers, t).ok_or_else(|| Refused {
-                                code: "ref_unresolved",
-                                path: format!("{path}/view/through"),
+                            let (to, _) = named_frame(ctx, layers, t).ok_or_else(|| {
+                                bad("ref_unresolved", format!("{path}/view/through"))
                             })?;
                             mul(&to, &rigid_inverse(&at))
                         }
                         None => frame([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
                     };
                     let place = mul(&by, &at);
-                    let n = axis(&place, 2);
-                    let o = [place[0][3], place[1][3], place[2][3]];
+                    let (n, o) = (column(&place, 2), origin(&place));
                     window.maps = Some(window_maps(view_key(id), InsetMap::AtPixel));
                     out.views.push(View {
                         id: id.clone(),
@@ -737,10 +678,7 @@ pub(crate) fn evaluate(
                         let params = (ctx.get)(c)
                             .and_then(|i| i.get("params"))
                             .and_then(Value::as_object)
-                            .ok_or_else(|| Refused {
-                                code: "ref_unresolved",
-                                path: format!("{path}/view/camera"),
-                            })?;
+                            .ok_or_else(|| bad("ref_unresolved", format!("{path}/view/camera")))?;
                         let path = format!("items/{c}/params");
                         crate::leaves_out::camera(ctx.doc, params, texels, ctx.bounds, &path)?
                     };
@@ -778,12 +716,8 @@ pub(crate) fn evaluate(
 /// centre through a symmetric frustum just holding the window, its picture laid on the face's
 /// corners.
 fn centred(main: &Camera, at: &Affine3, size: [f64; 2], texels: [u32; 2]) -> Camera {
-    let centre = [at[0][3], at[1][3], at[2][3]];
-    let forward = unit([
-        centre[0] - main.eye[0],
-        centre[1] - main.eye[1],
-        centre[2] - main.eye[2],
-    ]);
+    let centre = origin(at);
+    let forward = unit(sub(centre, main.eye));
     let right = unit(cross(forward, [0.0, 1.0, 0.0]));
     let up = cross(right, forward);
     let mut c = Camera {
@@ -855,10 +789,7 @@ fn projected(
             let params = (ctx.get)(c)
                 .and_then(|i| i.get("params"))
                 .and_then(Value::as_object)
-                .ok_or_else(|| Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/from"),
-                })?;
+                .ok_or_else(|| bad("ref_unresolved", format!("{path}/from")))?;
             let cam = crate::scene::camera(params, size, ctx.bounds, &format!("items/{c}/params"))?;
             (
                 frame(cam.eye, cam.right, cam.up, cam.forward.map(|v| -v)),
@@ -886,10 +817,9 @@ fn projected(
             }
         }
         v => {
-            let d = num(v).filter(|d| *d > 0.0).ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: format!("{path}/depth"),
-            })?;
+            let d = num(v)
+                .filter(|d| *d > 0.0)
+                .ok_or_else(|| bad("out_of_range", format!("{path}/depth")))?;
             (-d / 2.0, d / 2.0)
         }
     };
@@ -939,7 +869,7 @@ fn projected(
         id: id.to_string(),
         key,
         to_box,
-        along: axis(&place, 1).map(|v| -v),
+        along: column(&place, 1).map(|v| -v),
         eye: eye.map(|c| c.eye),
         onto: onto.map(|_| solids),
         edge: [edge / size[0], edge / size[1]],

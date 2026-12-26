@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use deep_canvas::camera::{cross, sub};
 use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
@@ -95,10 +96,7 @@ pub struct Reading {
 }
 
 fn bad(path: String) -> Refused {
-    Refused {
-        code: "out_of_range",
-        path,
-    }
+    crate::scene::bad("out_of_range", path)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -409,16 +407,10 @@ fn of<'a>(
         let name = o
             .get("material")
             .and_then(Value::as_str)
-            .ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: format!("{p}/material"),
-            })?;
+            .ok_or_else(|| crate::scene::bad("ref_unresolved", format!("{p}/material")))?;
         let holder = json!({"material": name});
         let m = crate::light::material(&holder, named, look, &format!("{id}/params/cover/{k}"))?
-            .ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: format!("{p}/material"),
-            })?;
+            .ok_or_else(|| crate::scene::bad("ref_unresolved", format!("{p}/material")))?;
         let map = crate::light::maps(&holder, named, &Map::new(), &None)?
             .and_then(|m| m.base_color.clone());
         let projection = match o.get("projection").map(Value::as_str) {
@@ -614,16 +606,4 @@ impl Cover {
             shading,
         })
     }
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }

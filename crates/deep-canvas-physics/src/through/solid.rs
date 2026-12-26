@@ -4,10 +4,11 @@
 //! no inside (a plane, a heightfield, a mesh). A solid answers how deep a point is, where a
 //! straight path goes into it and comes out, and how far a set of points is from it.
 
+pub(super) use deep_canvas::camera::{add, cross, dot, length as len, sub};
 use deep_canvas::ops;
 
 use crate::backend::{product, rotate};
-use crate::doc::{Pose, Rot, Shape, World};
+use crate::doc::{Pose, Shape, World};
 
 pub(super) type V3 = [f64; 3];
 /// A box by its least and greatest corner.
@@ -16,27 +17,8 @@ pub(super) type Bounds = (V3, V3);
 /// How near, m, counts as touching.
 const TOUCH: f64 = 1e-9;
 
-pub(super) fn add(a: V3, b: V3) -> V3 {
-    [0, 1, 2].map(|i| a[i] + b[i])
-}
-pub(super) fn sub(a: V3, b: V3) -> V3 {
-    [0, 1, 2].map(|i| a[i] - b[i])
-}
-pub(super) fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-pub(super) fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
 pub(super) fn lerp(a: V3, b: V3, t: f64) -> V3 {
     [0, 1, 2].map(|i| a[i] + t * (b[i] - a[i]))
-}
-pub(super) fn len(a: V3) -> f64 {
-    ops::sqrt(dot(a, a))
 }
 fn unit(a: V3) -> V3 {
     let l = len(a).max(f64::MIN_POSITIVE);
@@ -78,16 +60,7 @@ impl Frame {
     }
 
     fn of(p: &Pose) -> Frame {
-        let turn = |axis: usize, deg: f64| {
-            let (h, mut q) = (ops::rad(deg) / 2.0, [0.0; 4]);
-            (q[axis], q[3]) = (ops::sin(h), ops::cos(h));
-            q
-        };
-        let rot = match &p.rot {
-            Rot::Quat(q) => *q,
-            Rot::Deg(d) => product(product(turn(0, d[0]), turn(1, d[1])), turn(2, d[2])),
-        };
-        Frame::new(p.pos, rot)
+        Frame::new(p.pos, crate::nav::as_written(&p.rot))
     }
 
     /// `child`, placed in this frame, in the frame this one is placed in.

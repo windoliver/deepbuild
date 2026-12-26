@@ -9,7 +9,7 @@ use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::Val;
 use serde_json::Value;
 
-use super::{box_param, json_param, kind, manifest, of_kind};
+use super::{box_param, json_param, kind, of_kind, test_module};
 
 const FLICKS: i128 = 705_600_000;
 
@@ -72,8 +72,5 @@ fn register(r: &mut Registrar) {
 /// `test.probe`; with `via_media`, the planted one that calls through the media module.
 pub fn module(via_media: bool) -> Module {
     let deps: &[(&str, bool)] = if via_media { &[("media", false)] } else { &[] };
-    Module {
-        manifest: manifest("test.probe", deps),
-        register,
-    }
+    test_module("test.probe", deps, register)
 }

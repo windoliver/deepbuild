@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::columns::f64_column;
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -32,10 +34,7 @@ pub struct Refusal {
 
 impl From<Refusal> for Refused {
     fn from(r: Refusal) -> Refused {
-        Refused {
-            code: r.code,
-            path: r.path,
-        }
+        Refused::new(r.code, r.path)
     }
 }
 
@@ -61,8 +60,8 @@ pub enum Plant {
 }
 
 impl Plant {
-    pub fn named(name: Option<&str>) -> Option<Plant> {
-        Some(match name? {
+    pub fn named(name: &str) -> Option<Plant> {
+        Some(match name {
             "terrain_reads_square_sides" => Plant::HexReadsSquareSides,
             "terrain_labels_counterclockwise" => Plant::LabelsCounterclockwise,
             "terrain_square_no_precedence" => Plant::NoPrecedence,
@@ -574,14 +573,10 @@ pub fn drawn(id: &str, item: &Value) -> Result<(String, Value), Refused> {
     let (name, mut set) = expand(id, item, Plant::None).map_err(Refused::from)?;
     if let Some(Value::Object(columns)) = set.pointer_mut("/params/columns") {
         for column in columns.values_mut() {
-            let values: Vec<f64> = column
-                .as_array()
-                .into_iter()
-                .flatten()
+            let values: Vec<f64> = elements_in(Some(&*column))
                 .filter_map(Value::as_f64)
                 .collect();
-            let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-            *column = json!({"dtype": "f64", "len": values.len(), "data": deep_canvas::base64::encode(&bytes)});
+            *column = f64_column(&values);
         }
     }
     Ok((name, set))

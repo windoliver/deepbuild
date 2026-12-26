@@ -1,8 +1,7 @@
 use std::collections::{btree_map::Entry, BTreeMap};
 
 use deep_canvas::canon::sha256_hex;
-use deep_canvas::document::{apply_ops, writer_layer, Writing};
-use deep_canvas::kinds::{lookup, Lookup};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_loop::review::{self as lr, OBSERVE};
 use deep_canvas_loop::review_kit as kit;
 use serde_json::{json, Map, Value};
@@ -81,10 +80,7 @@ pub(crate) struct Checked {
 }
 
 fn solids(doc: &Value) -> Vec<String> {
-    doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .filter(|(_, it)| it["kind"].as_str().is_some_and(|k| k.starts_with("mark.")))
         .map(|(id, _)| id.clone())
         .collect()
@@ -122,30 +118,15 @@ fn differs_inside(a: &Shot, b: &Shot, [x, y, w, h]: [usize; 4]) -> bool {
 impl Hub<'_> {
     fn twin(&self, frame: &Value, patch: &Value) -> Result<Value, Value> {
         let mut doc = frame.clone();
-        let layer = writer_layer(&doc, "kit").map_err(|i| i.to_json())?;
-        let kinds = self.startup.sealed.kinds();
-        let knows = |kind: &str| {
-            deep_canvas_marks::scene::KINDS.contains(&kind)
-                || !matches!(lookup(&kinds, kind), Lookup::UnknownKind)
-        };
-        let writing = Writing {
-            layer: &layer,
-            writer: "kit",
-            you: false,
-            base: None,
-            knows: &knows,
-            packs: None,
-        };
-        let id = doc["id"].as_str().unwrap_or_default().to_string();
-        let mut envelope =
-            json!({"patch": "01JKREV1EWK1T00000000000AD", "doc": id, "base": 0, "reason": "plant"});
+        let mut envelope = json!({"patch": "01JKREV1EWK1T00000000000AD",
+            "doc": doc["id"].as_str().unwrap_or_default(), "base": 0, "reason": "plant"});
         envelope["ops"] = patch["ops"].clone();
         for k in ["patch", "doc", "base", "reason"] {
             if let Some(v) = patch.get(k) {
                 envelope[k] = v.clone();
             }
         }
-        apply_ops(&mut doc, &envelope, "patch", &id, &writing).map_err(|i| i.to_json())?;
+        crate::kit::catalog::apply_as(self, &mut doc, "kit", &envelope)?;
         Ok(doc)
     }
 
@@ -359,10 +340,7 @@ impl Hub<'_> {
 }
 
 pub(crate) fn not_read_of(run: &Value) -> Vec<String> {
-    run["not_read"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    elements_in(run.get("not_read"))
         .filter_map(|c| {
             c.as_str()
                 .filter(|c| OBSERVE.contains(c))

@@ -14,9 +14,9 @@
 use std::mem::{offset_of, size_of, MaybeUninit};
 use std::path::Path;
 
-use deep_canvas::schedule::{Canonical, Hasher, Scheduler, Session as DocSession};
+use deep_canvas::grammar::Seeded;
+use deep_canvas::schedule::{Canonical, Hasher};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::hub::{EvalTime, Hub, Planted};
 
@@ -58,7 +58,8 @@ impl Hub<'_> {
         let Some(row) = self.current(doc) else {
             return refused("no_revision");
         };
-        let (document, hash) = (row.doc.clone(), row.hash.clone());
+        let (written, hash) = (row.doc.clone(), row.hash.clone());
+        let document = self.expanded(&written);
         let backend = if deep_canvas_scene3d::scene::has_3d(&document) {
             "gpu"
         } else {
@@ -75,15 +76,11 @@ impl Hub<'_> {
         if read(&dir, &entry, &fingerprint) {
             return json!({"output": output, "entry": entry, "read": true});
         }
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(&document);
-        session.load(&mut sched, &document);
+        let (mut sched, mut session) = self.loaded(&document);
         let (rgba, size) =
             match self.export_frame(&mut sched, &mut session, &document, t, None, true) {
                 Ok(drawn) => drawn,
-                Err(unfit) => {
-                    return json!({"outcome": "refused", "code": unfit.code, "path": unfit.path})
-                }
+                Err(unfit) => return crate::snapshot::refused(&unfit),
             };
         if keep(&dir, &entry, &fingerprint, size, &rgba).is_err() {
             return refused("cache_unwritable");
@@ -142,7 +139,7 @@ fn read(dir: &Path, entry: &str, fingerprint: &Value) -> bool {
     let Ok(bytes) = std::fs::read(bytes) else {
         return false;
     };
-    meta["fingerprint"] == *fingerprint && meta["sha256"] == hex_sha256(&bytes)
+    meta["fingerprint"] == *fingerprint && meta["sha256"] == crate::evidence::sha256_hex(&bytes)
 }
 
 /// Keeps `rgba` as `entry`, each file written whole under a temporary name, then renamed.
@@ -161,12 +158,8 @@ fn keep(
         std::fs::rename(&part, path)
     };
     whole(&bytes, rgba)?;
-    let m = json!({"size": size, "sha256": hex_sha256(rgba), "fingerprint": fingerprint});
+    let m = json!({"size": size, "sha256": crate::evidence::sha256_hex(rgba), "fingerprint": fingerprint});
     whole(&meta, m.to_string().as_bytes())
-}
-
-fn hex_sha256(bytes: &[u8]) -> String {
-    deep_canvas::canon::hex(&Sha256::digest(bytes))
 }
 
 /// A key input held in a struct with padding: bytes 1 to 3 sit between `tag` and `count`, and
@@ -188,27 +181,14 @@ impl Canonical for PaddedInput {
     }
 }
 
-/// A seeded source of bytes: SplitMix64 (Steele, Lea and Flood 2014).
-struct SplitMix(u64);
-
-impl SplitMix {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-}
-
 impl PaddedInput {
     fn from_seed(seed: u64) -> PaddedInput {
-        let mut r = SplitMix(seed);
+        let mut r = Seeded::new(seed);
         PaddedInput {
-            tag: r.next() as u8,
-            count: r.next() as u32,
-            weight: (r.next() >> 11) as f64 / (1u64 << 53) as f64 * 1000.0,
-            flag: r.next() & 1 == 1,
+            tag: r.next_u64() as u8,
+            count: r.next_u64() as u32,
+            weight: r.unit() * 1000.0,
+            flag: r.next_u64() & 1 == 1,
         }
     }
 
@@ -229,13 +209,13 @@ impl PaddedInput {
     /// with `seed`, so its padding holds that source's bytes.
     fn built(&self, seed: u64) -> Built {
         let mut slot = MaybeUninit::<PaddedInput>::uninit();
-        let mut r = SplitMix(seed);
+        let mut r = Seeded::new(seed);
         let p = slot.as_mut_ptr();
         // SAFETY: every byte of the slot is written before any is read, and each field is then
         // written in place through its own pointer, which leaves the padding bytes as filled.
         unsafe {
             let bytes = std::slice::from_raw_parts_mut(p.cast::<u8>(), size_of::<PaddedInput>());
-            bytes.iter_mut().for_each(|b| *b = r.next() as u8);
+            bytes.iter_mut().for_each(|b| *b = r.next_u64() as u8);
             std::ptr::addr_of_mut!((*p).tag).write(self.tag);
             std::ptr::addr_of_mut!((*p).count).write(self.count);
             std::ptr::addr_of_mut!((*p).weight).write(self.weight);

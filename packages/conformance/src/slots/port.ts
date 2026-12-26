@@ -5,8 +5,8 @@
 // offers every name the fill lists and one it doesn't, so a port with other lists is held to the same rule.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { list, same, word } from './shared.js';
 
 const PORT = 'port@1';
@@ -27,7 +27,6 @@ export interface PortFill extends SlotFill {
 }
 
 const RULE = { id: 'live-only', rule: 'A port sends what the piece lists, and nothing else, as it plays live; a seek, a replay or an export sends nothing.', message: 'sent other than what the piece lists as it plays live' };
-const rules: SlotRule[] = [{ id: RULE.id, rule: RULE.rule }];
 
 /** The reference port of a piece that lists one entry and one occurrence row; `fault` is the play it wrongly sends on. */
 const reference = (fault?: Play): PortFill => {
@@ -40,17 +39,16 @@ const reference = (fault?: Play): PortFill => {
 };
 
 const plantedFills = (): PlantedFill<PortFill>[] => [
-  { name: 'sends-on-seek', message: RULE.message, codes: ['sent_not_listed_live'], breaks: RULE.id, fill: reference('seek') },
+  plant('sends-on-seek', RULE, ['sent_not_listed_live'], reference('seek')),
 ];
 
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
+const toCase = caseOf<Input>;
 const cases: SlotCase[] = [
   toCase('live', 'fixed', { play: 'live', value: { t: 2, key: 'kick' } }),
   toCase('seek', 'fixed', { play: 'seek', value: 90 }),
   toCase('replay', 'fixed', { play: 'replay', value: 90 }),
   toCase('export', 'fixed', { play: 'export', value: 90 }),
 ];
-const fixtures: Fixture[] = cases.map(({ id, input, expected }) => ({ id, input, expected }));
 
 /** One value from the draw, live and then passed over by a seek. */
 const generate = (random: Random): SlotCase[] => {
@@ -69,6 +67,6 @@ function* judge(fill: PortFill, c: SlotCase): Generator<() => unknown, void, unk
 }
 
 export const portKit = (): SlotKitImpl<PortFill> => ({
-  slot: PORT, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: PORT, fills: 'many', revision: 1, rules: rulesOf({ RULE }), fixtures: fixturesOf(cases), planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

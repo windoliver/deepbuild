@@ -9,8 +9,9 @@ use deep_canvas::ops::sqrt;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::scene::Refused;
-use crate::surface::F;
+use crate::params::given;
+use crate::scene::{bad, ranged, Refused};
+use crate::surface::formula;
 
 /// The most cells the flow's grid holds along each side.
 pub const SIDE: u32 = 128;
@@ -52,27 +53,16 @@ pub struct Grid {
     pub cells: Vec<[f32; 2]>,
 }
 
-fn bad(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
-
 /// Reads a water's `flow` (`none` or absent: still water).
 pub fn parse(material: &str, spec: Option<&Value>) -> Result<Option<Flow>, Refused> {
     let at = |k: &str| format!("items/{material}/params/water/flow{k}");
-    let spec = match spec {
-        None | Some(Value::Null) => return Ok(None),
-        Some(Value::String(s)) if s == "none" => return Ok(None),
+    let spec = match given(spec) {
+        None => return Ok(None),
         Some(s @ Value::Object(_)) => s,
         Some(_) => return Err(bad("out_of_range", at(""))),
     };
-    let num = |k: &str, default: f64, range: [f64; 2]| -> Result<f64, Refused> {
-        match spec.get(k) {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-                .ok_or_else(|| bad("out_of_range", at(&format!("/{k}")))),
-        }
+    let num = |k: &str, default: f64, range: [f64; 2]| {
+        ranged(spec.get(k), default, range, || at(&format!("/{k}")))
     };
     let along = match spec.get("along") {
         Some(Value::String(id)) => Along::Curve(id.clone()),
@@ -113,16 +103,7 @@ pub fn grid(
     plates: &[[f64; 4]],
 ) -> Result<Grid, Refused> {
     let at = |k: &str| format!("items/{material}/params/water/flow/along{k}");
-    let mut lo = [f64::INFINITY; 2];
-    let mut hi = [f64::NEG_INFINITY; 2];
-    for p in plates {
-        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
-        hi = [hi[0].max(p[2]), hi[1].max(p[3])];
-    }
-    if !(lo[0] <= hi[0] && lo[1] <= hi[1]) {
-        lo = [0.0; 2];
-        hi = [0.0; 2];
-    }
+    let (lo, hi) = crate::shore::plates_box(plates);
     let cell = ((hi[0] - lo[0]).max(hi[1] - lo[1]) / f64::from(SIDE)).max(1e-3);
     let side = |a: f64, b: f64| ((((b - a) / cell) - 1e-9).ceil() as u32).clamp(1, SIDE);
     let dims = [side(lo[0], hi[0]), side(lo[1], hi[1])];
@@ -177,9 +158,9 @@ pub fn grid(
         }
         Along::Field { x, z, vars } => {
             let free = ["x", "z"];
-            let fx = F::compile(Some(&Value::String(x.clone())), &free, vars, "x")
+            let fx = formula(Some(&Value::String(x.clone())), &free, vars, "x")
                 .map_err(|_| bad("bad_input", at("/x")))?;
-            let fz = F::compile(Some(&Value::String(z.clone())), &free, vars, "z")
+            let fz = formula(Some(&Value::String(z.clone())), &free, vars, "z")
                 .map_err(|_| bad("bad_input", at("/z")))?;
             for j in 0..dims[1] {
                 for i in 0..dims[0] {
@@ -204,7 +185,7 @@ pub fn grid(
         h.update(v.to_le_bytes());
     }
     Ok(Grid {
-        key: h.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+        key: deep_canvas::canon::hex(&h.finalize()),
         origin: lo,
         cell,
         dims,

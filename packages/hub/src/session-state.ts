@@ -46,7 +46,7 @@ import { Starts } from './starts.js';
 import { Replicas } from './drive.js';
 
 import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead } from './wire.js';
-import type { CallContext, Session, Live } from './session-types.js';
+import type { CallContext, KnownSession, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
 import { adapterOf, ownProcess } from './adapter-facts.js';
@@ -1044,7 +1044,7 @@ export class SessionState {
       this.options.transcripts().cursors.delete(meta.session);
       const left = cursor?.transcript === transcript && typeof cursor.read === 'number' && Array.isArray(cursor.reached) ? cursor : undefined;
       const read = left ? left.read : none ? 0 : await stat(transcript).then((s) => s.size, () => 0);
-      const watched = left?.watch?.pid === meta.ppid && left.watch.start === start;
+      const watched = cursor?.watch?.pid === meta.ppid && cursor.watch.start === start;
       this.sessions.set(meta.session, { id: meta.session, thread: meta.session, agent: meta.agent, pid: meta.ppid, start, cwd: meta.cwd, transcript, ended: false, watched, read, turn: undefined, closed: [], reached: new Set(left?.reached), pending: new Map(), prompts: new Map(), entries: [] });
       // A session's first cursor is written at once: a restart before it would read the session from its end.
       this.options.transcripts().writeCursors();
@@ -1289,11 +1289,16 @@ export class SessionState {
   }
 
   /**
-   * The peer check: the agent session whose process is above the caller's, by PID and start time as that session's
-   * hooks established them. It decides whose session a deep command acts as, never whether an answer counts.
+   * The peer check: the agent session whose process is above the caller's, by PID and start time as that session's hooks
+   * established them, here or at the last hub. It decides whose session a deep command acts as, never whether an answer counts.
    */
   agentAbove(peer: CallContext['peer']): Promise<string | undefined> {
     return this.readAgentAbove(peer).catch(() => undefined);
+  }
+
+  known(): Map<string, KnownSession> {
+    const leftByTheLastHub = [...this.options.transcripts().cursors].flatMap(([id, { watch }]) => (watch ? [[id, { ...watch, id, thread: id, ended: false }] as const] : []));
+    return new Map<string, KnownSession>([...leftByTheLastHub, ...this.sessions]);
   }
 
   /** A failed OS read is not a cached absence of a parent; public peer checks still refuse it as before. */
@@ -1301,7 +1306,7 @@ export class SessionState {
     if (!peer) return undefined;
     // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
     // with one, the caller's start and the table are read together, not one ps after the other (#2328).
-    const others = [...this.sessions.values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
+    const others = [...this.known().values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
     const [actual, up] = await Promise.all([this.startOf(peer.pid, true), others ? parents() : undefined]);
     if (!actual) throw Error('the peer process start could not be read');
     if (actual !== peer.start || !up) return undefined;
@@ -1312,7 +1317,7 @@ export class SessionState {
       // A PID another process now holds, with a start time no session recorded (#806's test seam): no agent's tree.
       if (reusedPids().includes(pid)) continue;
       // After a `/clear` the process's session is its newest one.
-      const session = [...this.sessions.values()].filter((s) => s.pid === pid).at(-1);
+      const session = [...this.known().values()].filter((s) => s.pid === pid).at(-1);
       // A start that can't be read (ps failing under load) proves nothing: the session's process still running counts.
       const start = session ? await this.startOf(pid, true) : undefined;
       if (session && (start === undefined ? running(pid) : start === session.start)) return session.id;

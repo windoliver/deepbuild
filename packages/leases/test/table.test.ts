@@ -25,6 +25,11 @@ afterEach(async () => {
   await record.close();
   rmSync(dir, { recursive: true, force: true });
 });
+async function declared(options: Partial<Parameters<typeof openLeases>[0]> = {}) {
+  const table = await openLeases({ record, now, ...options });
+  await table.declare('env-local', PORT);
+  return table;
+}
 const append = (connection: Connection, kind: string, subject: string, data: Record<string, unknown>) =>
   record.append(connection, { v: 1, id: ulid(T0), kind, subject, ts: T0, data: data as never });
 const endSession = (holder: string) =>
@@ -35,12 +40,10 @@ describe('a table opened again on the log', () => {
     const run = `run:${ulid(T0)}`;
     const holder = `session:${ulid(T0)}`;
     await append(core, 'process.tracked', run, { run, pid: 4242, start: 'Sat Oct 24 12:00:00 2026', pgid: 4242, cwd: dir, token: null });
-    const first = await openLeases({ record, now });
-    await first.declare('env-local', PORT);
+    const first = await declared();
     expect((await first.lease({ holder, run }, port, 'exclusive')).status).toBe('granted');
 
-    const again = await openLeases({ record, now });
-    await again.declare('env-local', PORT);
+    const again = await declared();
     await endSession(holder);
     await again.tick();
     expect((await again.leases()).map((v) => v.lease.holder), 'still held while pid 4242 of its run runs').toEqual([holder]);
@@ -52,8 +55,7 @@ describe('a table opened again on the log', () => {
   });
 
   it('ends only the lease a release names, when its holder holds another on the same key', async () => {
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     const a = await table.lease({ holder: 'ext:acme/x' }, port, 'exclusive');
     const b = await table.lease({ holder: 'ext:acme/x' }, port, 'exclusive');
     if (a.status !== 'granted' || b.status !== 'granted') throw Error('both are granted to one holder');
@@ -64,8 +66,7 @@ describe('a table opened again on the log', () => {
   });
 
   it("refuses one holder's run an exclusive key another of its runs holds, and grants it to the same run", async () => {
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     const [a, b] = [`run:${ulid(T0)}`, `run:${ulid(T0 + 1)}`];
     expect((await table.lease({ holder: 'ext:acme/x', run: a }, port, 'exclusive')).status).toBe('granted');
     const refused = await table.lease({ holder: 'ext:acme/x', run: b }, port, 'exclusive');
@@ -77,8 +78,7 @@ describe('a table opened again on the log', () => {
     const run = `run:${ulid(T0)}`;
     await append(core, 'process.tracked', run, { run, pid: 4242, start: 'Sat Oct 24 12:00:00 2026', pgid: 4242, cwd: dir, token: null });
     await append(core, 'lease.acquired', run, { resource: { ...port, key: '3001' }, holder: 'core', mode: 'exclusive', expires: T0 + 60_000 });
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     expect((await table.lease({ holder: 'ext:acme/x', run }, port, 'exclusive')).status).toBe('granted');
     await table.tick();
     expect((await table.leases()).map((v) => v.lease.holder), 'both held while pid 4242 runs').toEqual(['core', 'ext:acme/x']);
@@ -94,8 +94,7 @@ describe('a table opened again on the log', () => {
     await append(core, 'process.tracked', run, { run, pid: 4242, start: 'Sat Oct 24 12:00:00 2026', pgid: 4242, cwd: dir, token: null });
     const ended = await append(core, 'process.ended', run, { run, pid: 4242 });
     let t = T0;
-    const table = await openLeases({ record, now: () => t, lease_ms: 1000 });
-    await table.declare('env-local', PORT);
+    const table = await declared({ now: () => t, lease_ms: 1000 });
     const granted = await table.lease({ holder: 'ext:acme/x', run }, port, 'exclusive');
     if (granted.status !== 'granted') throw Error('granted');
     t = T0 + 2000;
@@ -105,8 +104,7 @@ describe('a table opened again on the log', () => {
 
   it('records nothing of a lease after its release, when a tick reaches it while the release is appended', async () => {
     let t = T0;
-    const table = await openLeases({ record, now: () => t, lease_ms: 1000 });
-    await table.declare('env-local', PORT);
+    const table = await declared({ now: () => t, lease_ms: 1000 });
     const granted = await table.lease({ holder: 'ext:acme/x' }, port, 'exclusive');
     if (granted.status !== 'granted') throw Error('granted');
     t = T0 + 2000;
@@ -119,8 +117,7 @@ describe('a table opened again on the log', () => {
     const run = `run:${ulid(T0)}`;
     const lease = { resource: port, holder: 'core', mode: 'exclusive', expires: T0 + 60_000 };
     await append(core, 'lease.acquired', run, lease);
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     const refused = await table.lease({ holder: `session:${ulid(T0)}` }, port, 'exclusive');
     expect(refused.status === 'refused' && refused.message).toMatch(/held by core/);
     await append(core, 'lease.released', run, lease);
@@ -128,8 +125,7 @@ describe('a table opened again on the log', () => {
   });
 
   it("ends a session's lease on the session.end its agent's hook wrote, which names the session by its raw ID alone", async () => {
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     expect((await table.lease({ holder: 'session:3f2a9c1e' }, port, 'exclusive')).status).toBe('granted');
     await record.append({ writer: 'hook', actor: 'you', scope: 'you', session: '3f2a-9c1e', agent: 'claude-code' }, { v: 1, id: ulid(T0), kind: 'session.end', ts: T0, data: { reason: 'prompt_input_exit' } });
     await table.tick();
@@ -140,8 +136,7 @@ describe('a table opened again on the log', () => {
     const hook: Connection = { writer: 'hook', actor: 'you', scope: 'you', session: '3f2a-9c1e', agent: 'claude-code' };
     await record.append(hook, { v: 1, id: ulid(T0), kind: 'session.end', ts: T0, data: { reason: 'prompt_input_exit' } });
     await record.append(hook, { v: 1, id: ulid(T0), kind: 'session.start', ts: T0, data: { agent: 'claude-code', worktree: dir, branch: null, thread: 't1' } });
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     expect((await table.lease({ holder: 'session:3f2a9c1e' }, port, 'exclusive')).status).toBe('granted');
     await table.tick();
     expect((await table.leases()).map((v) => v.lease.holder)).toEqual(['session:3f2a9c1e']);
@@ -150,8 +145,7 @@ describe('a table opened again on the log', () => {
 
 describe('a release and a grant race what the record has not yet read', () => {
   it("refuses a session's release of a run lease while the run's process is starting and not yet tracked, and releases it once its process is proven gone", async () => {
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     const run = `run:${ulid(T0)}`;
     const granted = await table.lease({ holder: `session:${ulid(T0)}`, run }, port, 'exclusive');
     if (granted.status !== 'granted') throw Error('the lease is granted');
@@ -166,8 +160,7 @@ describe('a release and a grant race what the record has not yet read', () => {
   });
 
   it("releases a session's run lease whose run's start was cleaned up before any process was tracked", async () => {
-    const table = await openLeases({ record, now });
-    await table.declare('env-local', PORT);
+    const table = await declared();
     const run = `run:${ulid(T0)}`;
     const granted = await table.lease({ holder: `session:${ulid(T0)}`, run }, port, 'exclusive');
     if (granted.status !== 'granted') throw Error('the lease is granted');

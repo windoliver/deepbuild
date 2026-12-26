@@ -104,6 +104,20 @@ fn the_scattered_garden_rests_its_vase_and_prunes_its_shrubs() {
 }
 use serde_json::json;
 
+fn scene_of(items: Value) -> Value {
+    let mut doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+        }
+    });
+    let all = doc["items"].as_object_mut().expect("an object");
+    all.extend(items.as_object().expect("an object").clone());
+    doc
+}
+
 /// #1653: a 2D paint's bevel or shade on a 3D item is refused, naming the field; the
 /// builders' own `bevel` and `shade` params are not paint and draw.
 #[test]
@@ -111,16 +125,10 @@ fn a_bevel_or_a_shade_on_a_3d_item_is_refused() {
     let look = Look3::read(&json!({"roles": {"block": "#808080", "ground": "#ffffff"}}))
         .expect("the look reads");
     let doc = |paint: Value| {
-        json!({
-            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
-                "b": {"id": "b", "kind": "mark.box@1", "layer": "main", "name": "B", "order": "a1",
-                    "params": {"size": [1, 1, 1], "paint": paint}},
-            }
-        })
+        scene_of(json!({
+            "b": {"id": "b", "kind": "mark.box@1", "layer": "main", "name": "B", "order": "a1",
+                "params": {"size": [1, 1, 1], "paint": paint}},
+        }))
     };
     let fill = json!({"role": "block"});
     for field in ["bevel", "shade"] {
@@ -208,16 +216,10 @@ fn a_child_box_rides_its_parent_once() {
     };
     let mut child = solid("child", [1.0, 0.0, 0.0]);
     child["parent"] = json!("parent");
-    let doc = json!({
-        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-        "items": {
-            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
-            "parent": solid("parent", [5.0, 0.0, 0.0]),
-            "child": child,
-        }
-    });
+    let doc = scene_of(json!({
+        "parent": solid("parent", [5.0, 0.0, 0.0]),
+        "child": child,
+    }));
     let child_at = |doc: &Value| {
         let scene = evaluate(doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
         let placed = scene
@@ -268,18 +270,12 @@ fn a_built_slab_whose_material_inks_draws_its_outline_in_the_ink_role() {
     let look =
         Look3::read(&json!({"roles": {"ink": "#102030", "block": "#808080", "ground": "#ffffff"}}))
             .expect("the look reads");
-    let doc = json!({
-        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-        "items": {
-            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
-            "inked": {"id": "inked", "kind": "material@1", "layer": "main", "name": "M", "order": "a1",
-                "params": {"ink": {"role": "ink", "weight": 2}}},
-            "book": {"id": "book", "kind": "slab@1", "layer": "main", "name": "B", "order": "b0", "material": "inked",
-                "params": {"size": [1, 0.2, 1.4], "paint": {"fill": {"role": "block"}}}},
-        }
-    });
+    let doc = scene_of(json!({
+        "inked": {"id": "inked", "kind": "material@1", "layer": "main", "name": "M", "order": "a1",
+            "params": {"ink": {"role": "ink", "weight": 2}}},
+        "book": {"id": "book", "kind": "slab@1", "layer": "main", "name": "B", "order": "b0", "material": "inked",
+            "params": {"size": [1, 0.2, 1.4], "paint": {"fill": {"role": "block"}}}},
+    }));
     let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
     let book = scene
         .layers
@@ -308,18 +304,12 @@ fn a_ribbon_at_value_zero_draws_no_empty_mesh_and_leaves_its_anchors() {
         json!({"id": id, "kind": "mark.box@1", "layer": "main", "name": id, "order": "a1",
             "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "block"}}}, "at": {"pos": [x, 0, 0]}})
     };
-    let doc = json!({
-        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-        "items": {
-            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
-            "a": block("a", -3.0),
-            "b": block("b", 3.0),
-            "flow": {"id": "flow", "kind": "mesh.ribbon@1", "layer": "main", "name": "F", "order": "b0",
-                "params": {"from": "a", "to": "b", "value": 0, "scale": 1, "paint": {"fill": {"role": "block"}}}},
-        }
-    });
+    let doc = scene_of(json!({
+        "a": block("a", -3.0),
+        "b": block("b", 3.0),
+        "flow": {"id": "flow", "kind": "mesh.ribbon@1", "layer": "main", "name": "F", "order": "b0",
+            "params": {"from": "a", "to": "b", "value": 0, "scale": 1, "paint": {"fill": {"role": "block"}}}},
+    }));
     let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
     let solids: Vec<&Solid> = scene.layers.iter().flat_map(|l| &l.solids).collect();
     assert!(
@@ -349,21 +339,15 @@ fn a_ribbon_its_group_hides_draws_nothing_and_casts_no_shadow() {
             "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "block"}}}, "at": {"pos": [x, 0, 0]}})
     };
     let ids = |opacity: f64| {
-        let doc = json!({
-            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
-                "a": block("a", -3.0),
-                "b": block("b", 3.0),
-                "props": {"id": "props", "kind": "group@1", "layer": "main", "name": "P", "order": "a2",
-                    "params": {"opacity": opacity}},
-                "flow": {"id": "flow", "kind": "mesh.ribbon@1", "layer": "main", "name": "F", "order": "b0",
-                    "parent": "props",
-                    "params": {"from": "a", "to": "b", "value": 1, "scale": 1, "paint": {"fill": {"role": "block"}}}},
-            }
-        });
+        let doc = scene_of(json!({
+            "a": block("a", -3.0),
+            "b": block("b", 3.0),
+            "props": {"id": "props", "kind": "group@1", "layer": "main", "name": "P", "order": "a2",
+                "params": {"opacity": opacity}},
+            "flow": {"id": "flow", "kind": "mesh.ribbon@1", "layer": "main", "name": "F", "order": "b0",
+                "parent": "props",
+                "params": {"from": "a", "to": "b", "value": 1, "scale": 1, "paint": {"fill": {"role": "block"}}}},
+        }));
         let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
         let mut ids: Vec<String> = (scene.layers.iter().flat_map(|l| &l.solids))
             .map(|s| s.id.clone())
@@ -431,21 +415,17 @@ fn an_inset_on_the_front_face_of_a_slab_or_a_box_sits_on_that_face_facing_out() 
                 "content": {"t": {"kind": "text@1", "order": "a0",
                     "params": {"text": "N", "at": [4, 4], "size": 24, "font": "body", "paint": {"fill": {"role": "ink"}}}}}}})
     };
-    let doc = json!({
-        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-        "items": {
-            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [3, 2, 20], "fov": 40}},
-            "page": {"id": "page", "kind": "slab@1", "layer": "main", "name": "P", "order": "b0",
-                "params": {"size": [1, 0.2, 1.4], "paint": {"fill": {"role": "block"}}}},
-            "magnet": {"id": "magnet", "kind": "mark.box@1", "layer": "main", "name": "M", "order": "b1",
-                "at": {"pos": [3, 0, 0]}, "params": {"size": [1, 0.4, 0.6], "paint": {"fill": {"role": "block"}}}},
-            "on_page": label("page#front"),
-            "on_magnet": label("magnet#front"),
-            "under_magnet": label("magnet#bottom"),
-        }
-    });
+    let doc = scene_of(json!({
+        "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+            "params": {"projection": "perspective", "target": [0, 0, 0], "position": [3, 2, 20], "fov": 40}},
+        "page": {"id": "page", "kind": "slab@1", "layer": "main", "name": "P", "order": "b0",
+            "params": {"size": [1, 0.2, 1.4], "paint": {"fill": {"role": "block"}}}},
+        "magnet": {"id": "magnet", "kind": "mark.box@1", "layer": "main", "name": "M", "order": "b1",
+            "at": {"pos": [3, 0, 0]}, "params": {"size": [1, 0.4, 0.6], "paint": {"fill": {"role": "block"}}}},
+        "on_page": label("page#front"),
+        "on_magnet": label("magnet#front"),
+        "under_magnet": label("magnet#bottom"),
+    }));
     let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
     let at = |id: &str| {
         let s = (scene.layers.iter().flat_map(|l| &l.solids))
@@ -546,23 +526,19 @@ fn a_3d_group_s_opacity_fades_each_child_through_every_group_above_it() {
     let look = Look3::read(&json!({"roles": {"ink": "#202020", "ground": "#ffffff"}}))
         .expect("the look reads");
     let doc = |outer: f64, inner: f64| {
-        json!({
-            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 5], "fov": 40}},
-                "outer": {"id": "outer", "kind": "group@1", "layer": "main", "name": "O", "order": "a1",
-                    "params": {"opacity": outer}},
-                "inner": {"id": "inner", "kind": "group@1", "layer": "main", "name": "I", "order": "a2",
-                    "parent": "outer", "params": {"opacity": inner}},
-                "box": {"id": "box", "kind": "mark.box@1", "layer": "main", "name": "B", "order": "a3",
-                    "parent": "inner", "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}},
-                "ln": {"id": "ln", "kind": "mark.line@1", "layer": "main", "name": "L", "order": "a4",
-                    "parent": "inner", "params": {"points": [[-1, 0, 0], [1, 0, 0]], "width": 4,
-                        "paint": {"stroke": {"role": "ink"}}}},
-            }
-        })
+        scene_of(json!({
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 5], "fov": 40}},
+            "outer": {"id": "outer", "kind": "group@1", "layer": "main", "name": "O", "order": "a1",
+                "params": {"opacity": outer}},
+            "inner": {"id": "inner", "kind": "group@1", "layer": "main", "name": "I", "order": "a2",
+                "parent": "outer", "params": {"opacity": inner}},
+            "box": {"id": "box", "kind": "mark.box@1", "layer": "main", "name": "B", "order": "a3",
+                "parent": "inner", "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}},
+            "ln": {"id": "ln", "kind": "mark.line@1", "layer": "main", "name": "L", "order": "a4",
+                "parent": "inner", "params": {"points": [[-1, 0, 0], [1, 0, 0]], "width": 4,
+                    "paint": {"stroke": {"role": "ink"}}}},
+        }))
     };
     let drawn = |outer: f64, inner: f64| {
         let scene = evaluate(&doc(outer, inner), 0, &look, &mut Labels::new())
@@ -598,15 +574,11 @@ fn a_3d_line_s_adjust_opacity_fades_it_and_at_zero_it_draws_nothing() {
         if let Some(o) = opacity {
             line["adjust"] = json!({"opacity": o});
         }
-        json!({
-            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 5], "fov": 40}},
-                "ln": line,
-            }
-        })
+        scene_of(json!({
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 5], "fov": 40}},
+            "ln": line,
+        }))
     };
     let drawn = |opacity: Option<f64>| {
         let scene =
@@ -630,18 +602,14 @@ fn kept_tube(
     let look =
         Look3::read(&json!({"roles": {"ink": "#102030", "block": "#808080", "ground": "#ffffff"}}))
             .expect("the look reads");
-    let doc = json!({
-        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-        "items": {
-            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [eye, 1, 6], "fov": 40}},
-            "rail": {"id": "rail", "kind": "curve@1", "layer": "main", "name": "R", "order": "a1",
-                "params": {"points": [[0, 0, 0], [0.5, bend, 0], [1, 0, 0]]}},
-            "rope": {"id": "rope", "kind": "tube@1", "layer": "main", "name": "T", "order": "b0",
-                "params": {"path": "rail", "radius": 0.05, "paint": {"fill": {"role": "block"}}}},
-        }
-    });
+    let doc = scene_of(json!({
+        "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+            "params": {"projection": "perspective", "target": [0, 0, 0], "position": [eye, 1, 6], "fov": 40}},
+        "rail": {"id": "rail", "kind": "curve@1", "layer": "main", "name": "R", "order": "a1",
+            "params": {"points": [[0, 0, 0], [0.5, bend, 0], [1, 0, 0]]}},
+        "rope": {"id": "rope", "kind": "tube@1", "layer": "main", "name": "T", "order": "b0",
+            "params": {"path": "rail", "radius": 0.05, "paint": {"fill": {"role": "block"}}}},
+    }));
     let fills = crate::contributed::Fills {
         memo: Some(memo),
         ..Default::default()
@@ -703,16 +671,10 @@ fn the_key_sun_is_the_brightest_sun_asking_for_a_shadow_in_either_item_order() {
             "params": {"illuminance": lx, "shadow": shadow}, "at": {"rot": [-45, 0, 0]}})
     };
     let key = |a: Value, b: Value| {
-        let doc = json!({
-            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
-                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
-                "a": a,
-                "b": b,
-            }
-        });
+        let doc = scene_of(json!({
+            "a": a,
+            "b": b,
+        }));
         let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
         scene.sun.as_ref().map(|s| (s.id.clone(), s.shadow))
     };

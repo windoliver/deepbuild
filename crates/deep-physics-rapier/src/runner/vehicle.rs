@@ -2,108 +2,13 @@
 //! `bake` and `restore` replies carry `vehicles`, each vehicle body's own state beside `bodies`,
 //! for the bodies `read` names; an output on a wheel's address `<body>#<wheel>` samples its `pose`
 //! (`{pos, rot}`, positions lerped and rotations nlerped between steps) or its `contact_count`
-//! (held from the step at or before the frame) into `outputs.series`; and #251's, #2306's and
-//! #2307's planted names.
+//! (held from the step at or before the frame) into `outputs.series`.
 
+pub use super::PLANTED;
 use super::*;
 use crate::VehiclePlant;
 use deep_canvas_physics::backend::{DriveState, VehicleState};
 use deep_canvas_physics::cut;
-use deep_canvas_physics::kit::Planted;
-
-/// #251's, #2306's, #2307's and #2035's planted wrong programs, by name.
-pub const PLANTED: [&str; 36] = [
-    "place_blends",
-    "place_blends_rotation",
-    "place_blends_wheels",
-    "restore_forgets_place",
-    "spring_on_whole_mass",
-    "brake_whole_force_each_wheel",
-    "steer_clamps_angle",
-    "steer_parallel",
-    "contact_names_body_only",
-    "checkpoint_drops_steer",
-    "check_counts_wheels_only",
-    "kit_counts_excluded_passed",
-    "place_keeps_spin_rate",
-    "place_keeps_angular_velocity",
-    "controller_as_is",
-    "grip_reads_chassis_only",
-    "controller_without_hold",
-    "hold_ignores_brake_limit",
-    "hold_takes_out_side_slip",
-    "controller_runs_asleep",
-    "leaves_asleep_on_moving_ground",
-    "brake_unlimited_by_tyre",
-    "tyre_holds_peak_past_it",
-    "tyre_grips_at_peak_any_slip",
-    "handbrake_on_every_braking_wheel",
-    "tyre_grip_ignores_ground",
-    "engine_without_inertia",
-    "engine_without_redline",
-    "open_differential_held_equal",
-    "checkpoint_drops_spin_rate",
-    "checkpoint_drops_engine_speed",
-    "balance_locks_roll",
-    "balance_holds_asked_steer",
-    "balance_stands_without_stand",
-    "balance_holds_pitch",
-    "checkpoint_drops_balance",
-];
-
-/// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
-pub fn planted(name: &str, run: &mut Run) -> bool {
-    let twin = match name {
-        "place_blends" => Some(Twin::PlaceBlends),
-        "place_blends_rotation" => Some(Twin::PlaceBlendsRotation),
-        "place_blends_wheels" => Some(Twin::PlaceBlendsWheels),
-        "restore_forgets_place" => Some(Twin::RestoreForgetsPlace),
-        _ => None,
-    };
-    if let Some(twin) = twin {
-        run.twin = twin;
-        return true;
-    }
-    run.vehicle = match name {
-        "spring_on_whole_mass" => VehiclePlant::WholeMassSprings,
-        "brake_whole_force_each_wheel" => VehiclePlant::WholeBrake,
-        "steer_clamps_angle" => VehiclePlant::ClampSteer,
-        "steer_parallel" => VehiclePlant::ParallelSteer,
-        "contact_names_body_only" => VehiclePlant::BodyOnly,
-        "checkpoint_drops_steer" => VehiclePlant::DropSteer,
-        "check_counts_wheels_only" => VehiclePlant::WheelsOnly,
-        "place_keeps_spin_rate" => VehiclePlant::PlaceKeepsSpinRate,
-        "place_keeps_angular_velocity" => VehiclePlant::PlaceKeepsAngular,
-        "controller_as_is" => VehiclePlant::GroundTakesNothing,
-        "grip_reads_chassis_only" => VehiclePlant::GripChassisOnly,
-        "controller_without_hold" => VehiclePlant::NoHold,
-        "hold_ignores_brake_limit" => VehiclePlant::HoldPastBrake,
-        "hold_takes_out_side_slip" => VehiclePlant::HoldTakesSlip,
-        "controller_runs_asleep" => VehiclePlant::RunsAsleep,
-        "leaves_asleep_on_moving_ground" => VehiclePlant::StaysAsleep,
-        "brake_unlimited_by_tyre" => VehiclePlant::BrakeUnlimited,
-        "tyre_holds_peak_past_it" => VehiclePlant::CurveHoldsPeak,
-        "tyre_grips_at_peak_any_slip" => VehiclePlant::CurvePeakAtAnySlip,
-        "handbrake_on_every_braking_wheel" => VehiclePlant::HandbrakeEveryBrake,
-        "tyre_grip_ignores_ground" => VehiclePlant::GripIgnoresGround,
-        "engine_without_inertia" => VehiclePlant::NoEngineInertia,
-        "engine_without_redline" => VehiclePlant::NoRedline,
-        "open_differential_held_equal" => VehiclePlant::OpenHoldsEqual,
-        "checkpoint_drops_spin_rate" => VehiclePlant::DropSpinRate,
-        "checkpoint_drops_engine_speed" => VehiclePlant::DropEngineSpeed,
-        "balance_locks_roll" => VehiclePlant::HoldsRoll,
-        "balance_holds_asked_steer" => VehiclePlant::NoBalance,
-        "balance_stands_without_stand" => VehiclePlant::AlwaysStands,
-        "balance_holds_pitch" => VehiclePlant::HoldsPitch,
-        "checkpoint_drops_balance" => VehiclePlant::DropBalance,
-        "kit_counts_excluded_passed" => {
-            run.kit_planted = Planted::CountsExcludedPassed;
-            return true;
-        }
-        _ => return false,
-    };
-    true
-}
 
 /// The world check; under the planted `check_counts_wheels_only`, a vehicle body's only refusal
 /// is a wheel too many: not a 2D world, not a follow channel.

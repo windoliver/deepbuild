@@ -9,14 +9,14 @@ import { writeJson } from './claude-settings.js';
 import { call, failure, notAnswered, Unanswered, withPrompt, type Reply } from './client.js';
 import { hubAddress, hubControl, installedRoot, rootOf, rootToken } from './paths.js';
 import { stopAsPeer } from './service.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 type Obj = Record<string, unknown>;
 
 /** One call as this process, so the hub's peer check can tell whether an agent's process tree runs it. */
 async function asYou(method: string, params: Obj): Promise<Reply> {
   const { path: socket, token } = hubControl(null);
-  const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
+  const peer = await thisProcess();
   return withPrompt(() => call(socket, token, method, params, peer));
 }
 /** Why `command` doesn't count, or undefined once the OS confirmed you through the hub. */
@@ -37,7 +37,7 @@ export async function stopAsYou(command: 'deep hub stop' | 'deep setup --undo', 
   const path = rootOf(installedRoot()).socket;
   try {
     const token = rootToken(rootOf(installedRoot()));
-    const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
+    const peer = await thisProcess();
     return await withPrompt(() => stopAsPeer(path, token, { command }, peer, () => confirmed(command)));
   } catch (error) {
     return error instanceof Unanswered || (error as NodeJS.ErrnoException).code === 'ENOENT' ? noHub(await failure(error, path)) : `${command}: the hub at unix:${path} didn't stop: ${error instanceof Error ? error.message : String(error)}`;

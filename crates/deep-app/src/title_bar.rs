@@ -63,14 +63,13 @@ impl RenderOnce for TitleBar {
             .bg(self.ground)
             .when(cfg!(target_os = "macos"), |bar| {
                 bar.on_click(|event, window, _| {
-                    if event.click_count() == 2 {
+                    if event.click_count == 2 {
                         window.titlebar_double_click();
                     }
                 })
             })
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                let start = !window.default_prevented();
-                pressed.update(cx, |moving, _| *moving = start);
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                pressed.update(cx, |moving, _| *moving = true);
                 deep_shell::ui::GlobalState::suppress_text_selection(cx);
             })
             .on_mouse_up(MouseButton::Left, move |_, _, cx| {
@@ -81,7 +80,6 @@ impl RenderOnce for TitleBar {
                 moved.update(cx, |moving, _| *moving = false);
                 if start {
                     deep_shell::ui::TextSelection::end(window, cx);
-                    cx.stop_active_drag(window);
                     window.start_window_move();
                 }
             })

@@ -240,46 +240,44 @@ pub struct Entry {
 }
 
 impl Entry {
+    pub fn by(writer: &str, t: i64, control: impl Into<String>, value: impl Into<Given>) -> Entry {
+        Entry {
+            t,
+            seq: 0,
+            control: control.into(),
+            value: value.into(),
+            writer: writer.into(),
+            player: 1,
+            as_of: None,
+            arrived: 0,
+        }
+    }
+
     pub fn parse(v: &Value) -> Option<Entry> {
+        let t = v.get("t")?.as_i64()?;
+        let seq = v.get("seq").map_or(Some(0), Value::as_u64)? as u32;
+        let entry = |control: &str, value: Given| {
+            let writer = v.get("writer").map_or(Some("you"), Value::as_str)?;
+            let player = v.get("player").map_or(Some(1), Value::as_u64)? as u32;
+            Some(Entry {
+                seq,
+                player,
+                ..Entry::by(writer, t, control, value)
+            })
+        };
+        let hash = |h: &Value| h.as_str().filter(|h| h.len() == 64).map(String::from);
+        let arrays = || v.get("arrays").cloned().unwrap_or(Value::Null);
         // #189: a carry record's entry, only at step 0: `{t: 0, carry: sha256}`, with beside its
         // hash the record's arrays where a host read them by it (the web player's form).
-        if let Some(hash) = v.get("carry") {
-            let hash = hash.as_str().filter(|h| h.len() == 64)?;
-            return Some(Entry {
-                t: Some(v.get("t")?.as_i64()?).filter(|t| *t == 0)?,
-                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
-                control: crate::carry::CARRY.into(),
-                value: Given::Carry {
-                    hash: hash.into(),
-                    arrays: v.get("arrays").cloned().unwrap_or(Value::Null),
-                },
-                writer: v
-                    .get("writer")
-                    .map_or(Some("you"), Value::as_str)?
-                    .to_string(),
-                player: v.get("player").map_or(Some(1), Value::as_u64)? as u32,
-                as_of: None,
-                arrived: 0,
-            });
+        if let Some(h) = v.get("carry") {
+            let (hash, arrays) = (hash(h)?, arrays());
+            return entry(crate::carry::CARRY, Given::Carry { hash, arrays }).filter(|_| t == 0);
         }
         // #276: a profile record's entry, only at step 0: `{t: 0, profile: sha256, arrays}`.
-        if let Some(hash) = v.get("profile") {
-            return Some(Entry {
-                t: Some(v.get("t")?.as_i64()?).filter(|t| *t == 0)?,
-                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
-                control: crate::profile::PROFILE.into(),
-                value: Given::Profile {
-                    hash: hash.as_str().filter(|h| h.len() == 64)?.into(),
-                    arrays: v.get("arrays").cloned().unwrap_or(Value::Null),
-                },
-                writer: v
-                    .get("writer")
-                    .map_or(Some("you"), Value::as_str)?
-                    .to_string(),
-                player: v.get("player").map_or(Some(1), Value::as_u64)? as u32,
-                as_of: None,
-                arrived: 0,
-            });
+        if let Some(h) = v.get("profile") {
+            let (hash, arrays) = (hash(h)?, arrays());
+            return entry(crate::profile::PROFILE, Given::Profile { hash, arrays })
+                .filter(|_| t == 0);
         }
         // #860: a rewind names no control: `{rewind: {to: {stop: n} | {step: k}}}`.
         let rewind = match v.get("rewind") {
@@ -296,15 +294,10 @@ impl Entry {
         if let Some(row) = v.get("row") {
             use base64::Engine as _;
             let bytes = base64::engine::general_purpose::STANDARD.decode(row.as_str()?);
+            let list = v.get("list")?.as_str()?;
             return Some(Entry {
-                t: v.get("t")?.as_i64()?,
-                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
-                control: v.get("list")?.as_str()?.to_string(),
-                value: Given::Record(bytes.ok()?),
-                writer: "physics".to_string(),
-                player: 1,
-                as_of: None,
-                arrived: 0,
+                seq,
+                ..Entry::by("physics", t, list, Given::Record(bytes.ok()?))
             });
         }
         // #277: a seat entry the net module writes: `{seat: {player, state}, writer: "net"}`.
@@ -312,75 +305,40 @@ impl Entry {
             let state = SEATS
                 .iter()
                 .position(|s| seat.get("state") == Some(&json!(s)))?;
+            let player = seat.get("player")?.as_u64()? as u32;
+            let writer = v.get("writer").map_or(Some("net"), Value::as_str)?;
             return Some(Entry {
-                t: v.get("t")?.as_i64()?,
-                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
-                control: SEAT.to_string(),
-                value: Given::Number(state as f64 + 1.0),
-                writer: v
-                    .get("writer")
-                    .map_or(Some("net"), Value::as_str)?
-                    .to_string(),
-                player: seat.get("player")?.as_u64()? as u32,
-                as_of: None,
-                arrived: 0,
+                seq,
+                player,
+                ..Entry::by(writer, t, SEAT, state as f64 + 1.0)
             });
         }
         if let Some(bytes) = v.get("bytes").and_then(Value::as_str) {
-            let bytes = (0..bytes.len())
-                .step_by(2)
-                .map(|i| u8::from_str_radix(bytes.get(i..i + 2)?, 16).ok())
-                .collect::<Option<Vec<u8>>>()?;
+            let bytes = crate::pages::unhex_bytes(bytes)?;
+            return entry(v.get("control")?.as_str()?, Given::Record(bytes));
+        }
+        if let Some(to) = rewind {
+            return entry(REWIND, Given::Rewind(to));
+        }
+        let value = v.get("value")?;
+        if let Some(name) = v.get("reading").and_then(Value::as_str) {
+            let as_of = Some(v.get("as_of")?.as_i64()?);
             return Some(Entry {
-                t: v.get("t")?.as_i64()?,
-                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
-                control: v.get("control")?.as_str()?.to_string(),
-                value: Given::Record(bytes),
-                writer: v
-                    .get("writer")
-                    .map_or(Some("you"), Value::as_str)?
-                    .to_string(),
-                player: v.get("player").map_or(Some(1), Value::as_u64)? as u32,
-                as_of: None,
-                arrived: 0,
+                as_of,
+                ..entry(name, Given::reading(value)?)?
             });
         }
-        let reading = v
-            .get("reading")
-            .and_then(Value::as_str)
-            .filter(|_| rewind.is_none());
-        Some(Entry {
-            t: v.get("t")?.as_i64()?,
-            seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
-            control: match rewind {
-                Some(_) => REWIND,
-                None => reading.or(v.get("control").and_then(Value::as_str))?,
-            }
-            .to_string(),
-            // A reading's value is a number, a vector's numbers or a layout record's bytes.
-            value: match (rewind, reading) {
-                (Some(to), _) => Given::Rewind(to),
-                (None, Some(_)) => Given::reading(v.get("value")?)?,
-                _ if v["control"]
-                    .as_str()
-                    .is_some_and(|c| c == crate::draws::COMMIT || c == crate::draws::REVEAL) =>
-                {
-                    Given::Draw(v.get("value")?.clone())
-                }
-                (None, None) => Given::parse(v.get("value")?)?,
-            },
-            writer: v
-                .get("writer")
-                .map_or(Some("you"), Value::as_str)?
-                .to_string(),
-            player: v.get("player").map_or(Some(1), Value::as_u64)? as u32,
-            as_of: match reading {
-                Some(_) => Some(v.get("as_of")?.as_i64()?),
-                None => None,
-            },
-            arrived: 0,
-        })
+        let control = v.get("control")?.as_str()?;
+        if [crate::draws::COMMIT, crate::draws::REVEAL].contains(&control) {
+            return entry(control, Given::Draw(value.clone()));
+        }
+        entry(control, Given::parse(value)?)
     }
+
+    pub fn list(v: &Value) -> Option<Vec<Entry>> {
+        v.as_array()?.iter().map(Entry::parse).collect()
+    }
+
     pub fn to_json(&self) -> Value {
         let value = self.value.to_json();
         if self.control == SEAT {
@@ -457,9 +415,8 @@ pub fn row_bytes(row: &Value, bodies: &[&String]) -> Vec<u8> {
 }
 
 pub fn entries_read_by_logic(form: &Value) -> Vec<Value> {
-    let items = form.get("items").and_then(Value::as_object);
     let read = |list: &str| {
-        items.into_iter().flatten().any(|(_, i)| {
+        deep_canvas::document::entries_in(form.get("items")).any(|(_, i)| {
             let reads = i.pointer("/params/reads").and_then(Value::as_array);
             reads.is_some_and(|r| r.iter().any(|name| name == list))
         })
@@ -605,5 +562,16 @@ mod tests {
             Entry::parse(&json!({"t": 0, "control": "place", "value": {"set": 8, "key": [0, 0]}})),
             None
         );
+    }
+
+    #[test]
+    fn a_picture_answer_reads_its_hash_and_one_whose_hash_is_not_hex_is_no_asset() {
+        let read =
+            |hash: &str| Given::reading(&json!({"request": 1, "state": "ready", "sha256": hash}));
+        let mut asset = vec![1u8, 0, 0, 0, 0, 0, 0, 0];
+        asset.extend([15; 32]);
+        assert_eq!(read(&"0f".repeat(32)), Some(Given::Record(asset)));
+        let accents = format!("a{}a", "é".repeat(31));
+        assert_eq!(read(&accents), Some(Given::Record(Vec::new())));
     }
 }

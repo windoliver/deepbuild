@@ -77,8 +77,7 @@ impl Hub<'_> {
                 ));
             }
         }
-        let (form, _) = self.drawing_form(doc);
-        let fed = self.with_baked_arrays(id, &form);
+        let fed = self.with_baked_arrays(id, &self.export_form(doc));
         if !deep_canvas_scene3d::scene::has_3d(&fed) {
             return Err("a glTF export writes a 3D scene, and this document has none".into());
         }

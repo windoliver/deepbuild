@@ -3,42 +3,25 @@
 //! `test.prog`, which declares `test.prog@1`, a registry packs fill with programs in the validator
 //! role. Neither depends on the sandbox module; their programs need it in the build all the same.
 
-use deep_canvas::kinds::{Param, ParamType};
 use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::registry::{Module, Registrar};
 use serde_json::{json, Value};
 
-use super::{kind, manifest};
+use super::{kind, test_module};
 
 /// `test.mesh`: the kind `test.mesh@1`, whose `mesh` is a mesh asset or `{gen, params}`.
 pub fn mesh() -> Module {
-    Module {
-        manifest: manifest("test.mesh", &[]),
-        register: register_mesh,
-    }
+    test_module("test.mesh", &[], register_mesh)
 }
 
 fn register_mesh(r: &mut Registrar) {
-    let mesh = Param {
-        name: "mesh",
-        ty: ParamType::Json("asset ID | {gen: <pack>.<provider>, params}"),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let mesh = super::json_param("mesh", "asset ID | {gen: <pack>.<provider>, params}");
     r.kind(kind("test", "mesh", vec![mesh]), &[], "");
 }
 
 /// `test.prog`: the registry `test.prog@1`, each entry a pack's program by its asset's sha256.
 pub fn prog() -> Module {
-    Module {
-        manifest: manifest("test.prog", &[]),
-        register: register_prog,
-    }
+    test_module("test.prog", &[], register_prog)
 }
 
 /// A program that imports a function: `(module (import "env" "forbidden_fn" (func)))`.

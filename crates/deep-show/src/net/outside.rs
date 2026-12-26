@@ -201,10 +201,6 @@ fn reading(cfg: &Config, source: &str, step: i64, value: &Value) -> Play {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 impl Hub<'_> {
     pub(crate) fn outside(&self, doc: &str, cfg: &Config, ask: &Ask) -> Result<Outside, Value> {
         let planted = self.scenario.module_planted.as_deref();
@@ -283,7 +279,7 @@ impl Hub<'_> {
                 out.plays.entry(b.player).or_default().push(Play {
                     step: b.at + 1,
                     control: kind::BRIDGE.to_string(),
-                    value: json!({"control": id, "value": value, "bytes": hex(&bytes),
+                    value: json!({"control": id, "value": value, "bytes": crate::export::hex(&bytes),
                                   "plugin": b.plugin, "class": class}),
                     to: None,
                 });

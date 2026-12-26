@@ -1,3 +1,4 @@
+import { authorityAsk } from './authority-ask.js';
 import { StopReply } from './stop-reply.js';
 import { LateFailures } from './late-failures.js';
 import { recordRefusal } from './claim-refusal.js';
@@ -58,11 +59,8 @@ export class StopJudging {
   private readonly gateRecord: GateRecord;
   constructor(private readonly options: StopJudgingOptions) {
     this.gateRecord = new GateRecord({ record: () => options.services.record, now: () => options.services.now(), events: options.events });
-    const readclaimRequirements = () => this.claimRequirements;
-    const readverdictWrites = () => this.verdictWrites;
-    const readlanes = () => this.lanes;
     this.late = new LateFailures(options, this);
-    this.reply = new StopReply({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel, schedule: options.schedule, delivery: options.delivery, state: options.state, judging: () => ({ late: this.late, judging: (meta) => this.judging(meta), laneOf: (claim, until, slowToo, said) => this.laneOf(claim, until, slowToo, said), requirementsOf: (session) => this.requirementsOf(session), completion: (meta, claim, sendBack) => this.completion(meta, claim, sendBack), prDelivery: (judged) => this.prDelivery(judged), noWorkOnce: (session, claim) => this.noWorkOnce(session, claim), stallGate: (meta, claim, sendBack) => this.stallGate(meta, claim, sendBack), sizedAt: (claim, meta, deadline) => this.sizedAt(claim, meta, deadline), idleOrResumed: (meta, judged, sentBack) => this.idleOrResumed(meta, judged, sentBack), questionHolds: (session) => this.questionHolds(session), slowStop: (meta, r, claim, held, turnEnds) => this.slowStop(meta, r, claim, held, turnEnds), provisionalCarried: (session) => this.provisionalCarried(session), smallestOf: (claim) => this.smallestOf(claim), stopHold: (meta, r, until) => this.stopHold(meta, r, until), stillNeeded: (meta, claim) => this.stillNeeded(meta, claim), judgedLine: (live) => this.judgedLine(live), heldLine: (session, line) => this.heldLine(session, line), get claimRequirements() { return readclaimRequirements(); }, get verdictWrites() { return readverdictWrites(); }, get lanes() { return readlanes(); } }) });
+    this.reply = new StopReply({ ...options, judging: () => this });
   }
 
   /** The commands each claim's final message told you to run, which its gate ran as the agent's own checks (#323). */
@@ -246,8 +244,7 @@ export class StopJudging {
     const question = `${d.task_ref}'s definition locked with ${n} paid check${n === 1 ? '' : 's'}: ${listed}, ${total} in all. Approve a budget of ${total} for ${n === 1 ? 'its run' : `their ${n} runs`} until ${until}?`;
     const key = sha256Hex(canonicalize({ kind: 'budget.issue', task_ref: d.task_ref, budget } as unknown as JsonValue));
     await this.options.services.asks.raise(this.options.events.connection('core', { session: d.session, agent: d.agent }), 'budget.issue', {
-      action: { kind: 'budget.issue', ...budget }, kind: 'authority', may_answer: 'trusted_path', question, options: [{ id: 'approve', label: `Approve ${total}`, decision: 'allow' }, { id: 'decline', label: "Don't fund them", decision: 'deny' }],
-      recommended: null, deadline: this.options.services.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
+      action: { kind: 'budget.issue', ...budget }, ...authorityAsk(question, ['approve', `Approve ${total}`], ['decline', "Don't fund them"], this.options.services.now() + DAY, key),
     }, { steps: [{ does: `Approve a budget of ${total} for ${d.task_ref}: ${listed}, until ${until}`, changes: [d.task_ref], undo: null, public: false, cost: pricing.total_usd }], diff: key });
   }
 
@@ -950,7 +947,7 @@ export class StopJudging {
   /** Judges a turn that ended with no stop's reply to hold: its claim is made, its fast lane runs and its slow checks start. */
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
-    if (!live?.judged || live.state === 'working') return;
+    if (!live?.judged || live.state === 'working' || watching(live).length) return;
     live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd)))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);

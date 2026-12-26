@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Value};
 
 use crate::caps::Caps;
@@ -131,7 +132,7 @@ pub fn check_planted(
     let mut out = refused_by(doc, caps);
     out.extend(crate::doc::flat(doc));
     match crate::doc::read_planted(doc, planted) {
-        Ok(w) if out.is_empty() => {
+        Ok(w) => {
             out.extend(springs(&w));
             out.extend(capacity(&w));
             out.extend(belts(&w));
@@ -143,16 +144,6 @@ pub fn check_planted(
             if out.is_empty() {
                 return Ok(w);
             }
-        }
-        Ok(w) => {
-            out.extend(springs(&w));
-            out.extend(capacity(&w));
-            out.extend(belts(&w));
-            out.extend(crate::wind::uncaught(&w));
-            out.extend(articulated(&w));
-            out.extend(uncoupled(&w, caps));
-            out.extend(crate::doc::held(&w));
-            out.extend(crate::doc::floats(&w));
         }
         Err(e) => out.extend(e),
     }
@@ -227,12 +218,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
             ));
         }
     }
-    for (id, m) in doc
-        .get("contact_materials")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, m) in entries_in(doc.get("contact_materials")) {
         if !caps.rolling_resistance {
             if let Some(v) = nonzero(m.get("rolling_resistance")) {
                 out.push(cap(format!("contact_materials/{id}/rolling_resistance"), v, caps, "has no rolling resistance; it must be 0, and a ball that should roll to rest takes angular damping"));
@@ -253,12 +239,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
     // #191: a world needing a feature the backend doesn't claim; and #2239: `ccd` on a kinematic
     // or a static body, where the backend starts no sweep from one.
     let claims = |c: &str| caps.claims.contains(&c);
-    for (id, b) in doc
-        .get("bodies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, b) in entries_in(doc.get("bodies")) {
         let Some(v) = b.get("ccd").filter(|v| v.as_bool() == Some(true)) else {
             continue;
         };
@@ -280,12 +261,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         }
     }
     // #1931: a force law on a backend that claims no such law, naming the force.
-    for (id, f) in doc
-        .get("forces")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, f) in entries_in(doc.get("forces")) {
         let kind = f.get("kind").unwrap_or(&Value::Null);
         let written = kind.as_object().and_then(|o| o.keys().next());
         let name = kind.as_str().or(written.map(String::as_str));
@@ -296,12 +272,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
     }
     // #251: a vehicle body on a backend with no vehicle controller, naming the body.
     if !claims("vehicle_controller") {
-        for (id, b) in doc
-            .get("bodies")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, b) in entries_in(doc.get("bodies")) {
             if let Some(v) = b.get("kind").filter(|k| *k == "vehicle") {
                 let what = format!("claims no vehicle controller to move vehicle body {id}");
                 out.push(cap(format!("bodies/{id}/kind"), v, caps, &what));
@@ -328,12 +299,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
     }
     // #182: a character body needs the backend's character controller.
     if !claims("character_controller") {
-        for (id, b) in doc
-            .get("bodies")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, b) in entries_in(doc.get("bodies")) {
             if let Some(v) = b.get("kind").filter(|k| k.as_str() == Some("character")) {
                 out.push(cap(
                     format!("bodies/{id}/kind"),
@@ -347,12 +313,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         }
     }
     // #524: no backend this module runs takes a soft body's pressure (caps.declared).
-    for (id, b) in doc
-        .get("soft")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, b) in entries_in(doc.get("soft")) {
         if let Some(v) = b.get("pressure") {
             out.push(cap(
                 format!("soft/{id}/pressure"),
@@ -365,12 +326,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
         }
     }
     let kinematic = doc.get("mode").and_then(Value::as_str) == Some("kinematic");
-    for (id, j) in doc
-        .get("joints")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, j) in entries_in(doc.get("joints")) {
         // #2310: an articulated joint on a backend with no articulations, naming the joint.
         if let Some(v) = j.get("articulated").filter(|v| v.as_bool() == Some(true)) {
             if !claims("articulations") {
@@ -408,12 +364,7 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
             });
         }
     }
-    for (id, b) in doc
-        .get("breakables")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, b) in entries_in(doc.get("breakables")) {
         if !claims("breakables") {
             let what = format!("claims no breakables, so breakable {id} can't run on it");
             out.push(cap(format!("breakables/{id}"), b, caps, &what));

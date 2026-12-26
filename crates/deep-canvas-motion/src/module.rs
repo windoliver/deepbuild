@@ -8,43 +8,22 @@
 use std::sync::Arc;
 
 use deep_canvas::canon::{canonical_value, NoShape};
+use deep_canvas::document::entries_in;
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Reused, Val, View};
+use deep_canvas_marks::fields::Parallax;
 use serde_json::{json, Value};
 
 use crate::kept::{at_edits, at_into, Channeled, Clocked, Evaluation};
+use crate::other_times::{edits_of, param, reads_other_times};
 use crate::program::Program;
 
 /// The motion module: its manifest and its one register call.
 pub fn module() -> Module {
     Module {
-        manifest: deep_canvas::registry::Manifest {
-            name: "motion".into(),
-            version: deep_canvas::registry::Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: deep_canvas::registry::Range::parse("*").expect("a range"),
-            depends_on: [(
-                "marks2d".to_string(),
-                deep_canvas::registry::Dependency {
-                    range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-                    optional: true,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            feature: "motion".into(),
-            license: "Apache-2.0".into(),
-            implements: "motion@1".into(),
-            implementation: deep_canvas::registry::Implementation::reference(
-                "motion",
-                deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-            ),
-        },
+        manifest: deep_canvas::registry::Manifest::first("motion", &[], &["marks2d"]),
         register,
     }
 }
@@ -249,6 +228,7 @@ fn register_compiling(
     register_score(r);
     // #222: cue lists, expanded at check through the verbs of `cue.kind@1`.
     crate::cues::register(r);
+    r.expands("anim.layer", crate::doc::expand_layer);
     // #538: a flip by array in the frame the hub draws.
     crate::held::register(r);
     r.code(
@@ -349,13 +329,13 @@ const SECTIONS: [&str; 8] = [
     "transitions",
 ];
 
-/// A document with any channel, clip, placement, marker, driver or constraint.
+/// A document with any channel, clip, placement, marker, driver, constraint or animation layer,
+/// or an item that reads other times than the frame's.
 fn has_motion(doc: &Value, _: &str, _: &Value) -> bool {
-    SECTIONS.iter().any(|s| {
-        doc.get(*s)
-            .and_then(Value::as_object)
-            .is_some_and(|m| !m.is_empty())
-    })
+    let held = |s: &&str| entries_in(doc.get(*s)).next().is_some();
+    let of_items =
+        |(_, item): (&String, &Value)| crate::doc::is_layer(item) || reads_other_times(item);
+    SECTIONS.iter().any(held) || entries_in(doc.get("items")).any(of_items)
 }
 
 /// A `rest_on` that names `on` (#2013): it rests its owner on true shapes at check.
@@ -382,32 +362,26 @@ fn has_clock(doc: &Value, _: &str, _: &Value) -> bool {
         doc.get(*s)
             .and_then(Value::as_object)
             .is_some_and(|m| m.values().any(|entry| *s != "constraints" || solves(entry)))
-    })
+    }) || entries_in(doc.get("items")).any(|(_, item)| reads_other_times(item))
 }
 
 /// An item a document channel or driver targets, a constraint moves (but a rest solved at check)
 /// or a placement binds.
 fn is_target(doc: &Value, id: &str, item: &Value) -> bool {
-    // #493: a parallax group moves with the camera's pose and its drift.
-    if item.get("kind").and_then(Value::as_str) == Some("group@1")
-        && item
-            .pointer("/params/parallax")
-            .is_some_and(Value::is_object)
-        && doc.get("camera").is_some()
+    if reads_other_times(item)
+        || doc
+            .as_object()
+            .is_some_and(|d| crate::held::turned(d, item))
     {
         return true;
     }
     let prefix = format!("items/{id}/");
     let targets = |section: &str| {
-        doc.get(section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .any(|(_, c)| {
-                c.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&prefix))
-            })
+        entries_in(doc.get(section)).any(|(_, c)| {
+            c.get("target")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.starts_with(&prefix))
+        })
     };
     let channel = targets("channels")
         || targets("drivers")
@@ -416,23 +390,10 @@ fn is_target(doc: &Value, id: &str, item: &Value) -> bool {
         || reads_moving(doc, item);
     // #162: every constraint's owner, not only a limit's, so an item a follow_path or a child_of
     // alone moves draws where the program puts it.
-    let held = doc
-        .get("constraints")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let held = entries_in(doc.get("constraints"))
         .any(|(_, c)| c.get("owner").and_then(Value::as_str) == Some(id) && solves(c));
-    let bound = doc
-        .get("placements")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .flat_map(|(_, p)| {
-            p.get("slots")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-        })
+    let bound = entries_in(doc.get("placements"))
+        .flat_map(|(_, p)| entries_in(p.get("slots")))
         .any(|(_, items)| match items {
             Value::String(s) => s == id,
             Value::Array(list) => list.iter().any(|v| v.as_str() == Some(id)),
@@ -449,23 +410,10 @@ fn reads_moving(doc: &Value, item: &Value) -> bool {
         return false;
     };
     let written = |slot: &str| {
-        let drivers = doc
-            .get("drivers")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
-        let set = doc
-            .get("controls")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .flat_map(|(_, c)| {
-                c.get("stages")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|(_, s)| s.get("set")?.as_object())
-            });
+        let drivers = entries_in(doc.get("drivers"));
+        let set = entries_in(doc.get("controls")).flat_map(|(_, c)| {
+            entries_in(c.get("stages")).filter_map(|(_, s)| s.get("set")?.as_object())
+        });
         drivers
             .into_iter()
             .any(|(_, d)| d.get("target").and_then(Value::as_str) == Some(slot))
@@ -649,11 +597,23 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         crate::assembly::placed(&program.assembly_world(&state.slots, a), &mut transform);
     }
     // #493: a parallax group's offset (Frame and group: parallax).
-    if let Some(plan) = program.shots.as_deref() {
-        if let Some(o) = plan.parallax(&program, id, t, v.reduced_motion()?) {
-            transform[0] += o[0];
-            transform[1] += o[1];
+    if program.other_times.is_some() {
+        let own = (id, v.item()?);
+        let reduced = v.reduced_motion()?;
+        if let Ok(Some(band)) = Parallax::of(id, own.1) {
+            let [x, y] = program.drift(&band, state, reduced);
+            transform[0] += x;
+            transform[1] += y;
         }
+        let rows_at = kept.rows_at(program.options.planted, t);
+        let rows = program.rows.iter().filter(|rows| rows.item == id);
+        let rows = rows.flat_map(|rows| rows.shown(rows_at));
+        let rows = rows.map(|(name, value)| param(name, value));
+        let edits = rows.chain(edits_of(&evaluation, own, reduced));
+        fields.extend(edits.map(|(path, value)| match value {
+            Value::Bool(on) => (path, Datum::Bool(on)),
+            value => (path, Datum::Typed(Val::json(value))),
+        }));
     }
     // A text whose template reads a keyed data value shows it at t: the value rides on the
     // evaluated item as `params/data/<name>`, which the template reads before the document's.
@@ -756,11 +716,7 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         .edit(|| at_edits(&transform), |old| at_into(old, &transform));
     let edits = fields
         .into_iter()
-        .map(|(path, value)| Edit {
-            add: false,
-            path,
-            value,
-        })
+        .map(|(path, value)| Edit::set(path, value))
         .collect();
     let fields = kept.fields.put(Edits(edits));
     v.retain(kept);
@@ -799,36 +755,21 @@ fn slide() -> Value {
 /// in a frame phase instead.
 fn register_arrange(r: &mut Registrar) {
     use crate::{arrange, relations};
-    use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-    let json_param = |name: &'static str, form: &'static str| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: json!([]),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    use deep_canvas::kinds::{Entry, Param};
+    let json_param = |name, form| Param::json(name, form, json!([]));
     r.kind(
-        Entry {
-            family: "",
-            name: "arrange",
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: vec![
-                    json_param("items", "[item ID]"),
-                    json_param(
-                        "relations",
-                        "[{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}]",
-                    ),
-                    json_param("broken_out", "[item ID]"),
-                ],
-            }],
-            migrations: Vec::new(),
-        },
+        Entry::first(
+            "",
+            "arrange",
+            vec![
+                json_param("items", "[item ID]"),
+                json_param(
+                    "relations",
+                    "[{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}]",
+                ),
+                json_param("broken_out", "[item ID]"),
+            ],
+        ),
         &[],
         "",
     )
@@ -926,27 +867,10 @@ fn is_arranged(_: &Value, _: &str, item: &Value) -> bool {
     crate::arrange::is_solid(item)
 }
 
-/// Every arrangement of the document solved from where it stands its items, in document order.
 fn arrange_op(v: &mut View<'_>) -> Result<(), OpError> {
-    let doc = v.document()?;
-    let planted = v.planted();
-    v.write("motion.arranged", Val::typed(solve_all(doc, planted)?))
-}
-
-fn solve_all(doc: &Value, planted: Option<&str>) -> Result<crate::arrange::Arranged, OpError> {
-    let mut all = crate::arrange::Arranged::default();
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, _) in items
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| crate::arrange::is_arrangement(i))
-    {
-        match crate::arrange::solve_doc(doc, id, planted) {
-            Ok(a) => all.0.extend(a.0),
-            Err((code, path, actual)) => return Err(OpError::new(code, path).with(actual)),
-        }
-    }
-    Ok(all)
+    let arranged = crate::arrange::Arranged::of(v.document()?, v.planted());
+    let refused = |(code, path, actual)| OpError::new(code, path).with(actual);
+    v.write("motion.arranged", Val::typed(arranged.map_err(refused)?))
 }
 
 /// The planted per-frame solve: the arrangement solved again in every frame. As shipped it
@@ -974,11 +898,7 @@ fn placed_op(v: &mut View<'_>) -> Result<(), OpError> {
     let Some((pos, rot)) = arranged.0.get(&id).copied() else {
         return Ok(());
     };
-    let set = |name: &str, x: [f64; 3]| Edit {
-        add: false,
-        path: vec![name.to_string()],
-        value: Datum::Nums(x.to_vec()),
-    };
+    let set = |name: &str, x: [f64; 3]| Edit::set(vec![name.to_string()], Datum::Nums(x.to_vec()));
     v.write(
         "motion.placed",
         Val::typed(Edits(vec![set("pos", pos), set("rot", rot)])),

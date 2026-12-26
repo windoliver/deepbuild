@@ -131,14 +131,7 @@ fn canvas_of(node: &Node) -> Canvas<()> {
 }
 
 fn length(value: &Value) -> Option<Length> {
-    match value {
-        Value::Text(text) => text
-            .strip_suffix('%')
-            .and_then(|percent| percent.trim().parse::<f32>().ok())
-            .filter(|percent| percent.is_finite())
-            .map(|percent| relative(percent / 100.).into()),
-        value => number(value).map(|value| px(value).into()),
-    }
+    definite(value).map(Length::from)
 }
 
 fn definite(value: &Value) -> Option<DefiniteLength> {
@@ -195,7 +188,7 @@ fn style<E: Styled>(mut el: E, node: &Node) -> E {
                 None => el,
             },
             ("border", _, _, _) => match number(value) {
-                Some(v) => bordered(el, px(v)),
+                Some(v) => el.border(px(v)),
                 None => el,
             },
             ("opacity", ..) => match number(value) {
@@ -265,16 +258,6 @@ pub(crate) fn measured(
     .left_0()
     .size_full()
     .into_any_element()
-}
-
-fn bordered<E: Styled>(mut el: E, width: Pixels) -> E {
-    let width = AbsoluteLength::from(width);
-    let edges = &mut el.style().border_widths;
-    edges.top = Some(width);
-    edges.right = Some(width);
-    edges.bottom = Some(width);
-    edges.left = Some(width);
-    el
 }
 
 fn name_of(node: &Node, index: usize) -> Option<SharedString> {
@@ -1034,26 +1017,23 @@ fn stops_of(node: &Node, found: &mut Vec<(u32, bool)>) {
 
 #[cfg(feature = "panel-check")]
 pub(crate) fn click_handler(node: &Node, id: &str) -> Option<u32> {
-    let named = text(node, "id") == Some(id);
-    match node.op("on_click") {
-        Some(Value::Handler(index)) if named => Some(*index),
-        _ => node
-            .children
-            .iter()
-            .find_map(|child| click_handler(child, id)),
-    }
+    handler_of(node, "on_click", &|node| text(node, "id") == Some(id))
 }
 
 fn key_handler(node: &Node, handle: u32) -> Option<u32> {
-    let tracks =
-        matches!(node.op("track_focus"), Some(Value::Number(at)) if *at == f64::from(handle));
-    match node.op("on_key_down") {
-        Some(Value::Handler(index)) if tracks => Some(*index),
-        _ => node
-            .children
-            .iter()
-            .find_map(|child| key_handler(child, handle)),
-    }
+    let handle = f64::from(handle);
+    handler_of(
+        node,
+        "on_key_down",
+        &|node| matches!(node.op("track_focus"), Some(Value::Number(at)) if *at == handle),
+    )
+}
+
+fn handler_of(node: &Node, name: &str, wanted: &dyn Fn(&Node) -> bool) -> Option<u32> {
+    handler(node, name).filter(|_| wanted(node)).or_else(|| {
+        let mut children = node.children.iter();
+        children.find_map(|child| handler_of(child, name, wanted))
+    })
 }
 
 pub(crate) fn scripts_of(dir: &Path) -> Result<Vec<(String, String)>, String> {
@@ -1093,12 +1073,8 @@ pub(crate) fn struck(dir: &Path, now: Instant) -> bool {
     STRUCK.with(|struck| {
         let mut struck = struck.borrow_mut();
         let at = &mut struck.entry(dir.to_owned()).or_default().at;
-        while at
-            .front()
-            .is_some_and(|first| now.duration_since(*first) > STRIKE_WINDOW)
-        {
-            at.pop_front();
-        }
+        let old = |first: &mut Instant| now.duration_since(*first) > STRIKE_WINDOW;
+        while at.pop_front_if(old).is_some() {}
         at.push_back(now);
         at.len() >= STRIKES
     })

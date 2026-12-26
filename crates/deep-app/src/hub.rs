@@ -19,17 +19,19 @@ pub fn root() -> PathBuf {
 
 /// The configured address, if the setting names one.
 pub fn configured_address() -> Option<PathBuf> {
-    let text = std::fs::read_to_string(root().join("config.json")).ok()?;
-    let config: Value = serde_json::from_str(&text).ok()?;
+    let config = config()?;
     let address = config.get("hub")?.get("address")?.as_str()?;
     address.strip_prefix("unix:").map(PathBuf::from)
 }
 
+pub(crate) fn config() -> Option<Value> {
+    let text = std::fs::read_to_string(root().join("config.json")).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
 /// Whether sounds play (#1998): `sounds` in config.json, on unless it says false. You change it in the box's words.
 pub fn sounds_on() -> bool {
-    std::fs::read_to_string(root().join("config.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    config()
         .and_then(|config| config.get("sounds")?.as_bool())
         .unwrap_or(true)
 }
@@ -107,6 +109,13 @@ pub enum Older {
     App,
 }
 
+pub fn older_says(side: Older) -> &'static str {
+    copy::text(match side {
+        Older::Hub => "hub_down.hub_older",
+        Older::App => "hub_down.app_older",
+    })
+}
+
 /// The one screen the app shows instead of calling, when the hub's hello doesn't cover what the app calls: which side
 /// is older and the one step that fixes it, as packages/hub/src/compat.ts words it. `None` when the hello covers it.
 #[cfg(not(feature = "plant-calls-unlisted"))]
@@ -126,45 +135,26 @@ pub fn older(hello: &Value) -> Option<(Older, String)> {
             .is_some_and(|features| features.iter().any(|f| f.as_str() == Some(method)))
     };
     let missing: Vec<&str> = NEEDS.iter().filter(|m| !listed(m)).copied().collect();
+    let theirs = contract.unwrap_or_default();
+    let fix = copy::text(HUB_FIX);
+    let hub = |words: String| Some((Older::Hub, words));
     match contract.map(parts) {
         Some(have) if have.0 > need.0 => Some((
             Older::App,
             copy::fill(
                 "hub.app_older",
-                &[
-                    &CONTRACT,
-                    &contract.unwrap_or_default(),
-                    &copy::text(CLIENT_FIX),
-                ],
+                &[&CONTRACT, &theirs, &copy::text(CLIENT_FIX)],
             ),
         )),
         Some(have) if have >= need && missing.is_empty() => None,
-        Some(have) if have >= need => Some((
-            Older::Hub,
-            copy::fill(
-                "hub.hub_missing",
-                &[&missing.join(", "), &copy::text(HUB_FIX)],
-            ),
-        )),
-        Some(_) => Some((
-            Older::Hub,
-            copy::fill(
-                "hub.hub_older",
-                &[
-                    &contract.unwrap_or_default(),
-                    &CONTRACT,
-                    &copy::text(HUB_FIX),
-                ],
-            ),
-        )),
-        None if crate::plain::planted("older-hub-says-contract-none") => Some((
-            Older::Hub,
-            copy::fill("hub.hub_older", &[&"none", &CONTRACT, &copy::text(HUB_FIX)]),
-        )),
-        None => Some((
-            Older::Hub,
-            copy::fill("hub.hub_older_unnamed", &[&CONTRACT, &copy::text(HUB_FIX)]),
-        )),
+        Some(have) if have >= need => {
+            hub(copy::fill("hub.hub_missing", &[&missing.join(", "), &fix]))
+        }
+        Some(_) => hub(copy::fill("hub.hub_older", &[&theirs, &CONTRACT, &fix])),
+        None if crate::plain::planted("older-hub-says-contract-none") => {
+            hub(copy::fill("hub.hub_older", &[&"none", &CONTRACT, &fix]))
+        }
+        None => hub(copy::fill("hub.hub_older_unnamed", &[&CONTRACT, &fix])),
     }
 }
 
@@ -412,7 +402,7 @@ impl HubClient {
 
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, HubError> {
         self.ids += 1;
-        let id = format!("app#{}", self.ids);
+        let id = self.last_id();
         self.send(json!({ "v": 1, "id": id, "method": method, "params": params }))?;
         loop {
             let mut line = self.read()?;

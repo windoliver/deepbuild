@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::document::{elements_in, entries_in, fnv1a};
 use deep_canvas::grammar::{Seeded, Time, TimeContext, FLICKS_PER_SECOND};
 use serde_json::{Map, Value};
 
@@ -29,12 +30,25 @@ pub struct Refused {
     pub detail: Option<Box<Value>>,
 }
 
-fn refuse<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-        detail: None,
-    })
+impl Refused {
+    pub fn new(code: &'static str, path: impl Into<String>) -> Refused {
+        Refused {
+            code,
+            path: path.into(),
+            detail: None,
+        }
+    }
+
+    pub(crate) fn with(code: &'static str, path: impl Into<String>, detail: Value) -> Refused {
+        Refused {
+            detail: Some(Box::new(detail)),
+            ..Refused::new(code, path)
+        }
+    }
+}
+
+pub(crate) fn refuse<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
+    Err(Refused::new(code, path))
 }
 
 /// What a channel writes: a field path inside an item, after the item's ID.
@@ -800,13 +814,13 @@ pub fn time_of(value: Option<&Value>, ctx: &Ctx, path: &str) -> Result<i64, Refu
         _ => return refuse("bad_time", path),
     };
     match (Time::parse(text), &ctx.tempo) {
-        (Ok(Time::Beats { bar, beat }), Some(tempo)) => {
-            tempo.beat(bar, beat).map_err(|why| Refused {
-                code: "time_unresolved",
-                path: path.to_string(),
-                detail: Some(Box::new(serde_json::json!({"time": text, "why": why}))),
-            })
-        }
+        (Ok(Time::Beats { bar, beat }), Some(tempo)) => tempo.beat(bar, beat).map_err(|why| {
+            Refused::with(
+                "time_unresolved",
+                path.to_string(),
+                serde_json::json!({"time": text, "why": why}),
+            )
+        }),
         (parsed, _) => parsed
             .and_then(|t| t.resolve(ctx))
             .or_else(|_| refuse("bad_time", path)),
@@ -839,11 +853,28 @@ fn number(value: Option<&Value>, path: &str) -> Result<f64, Refused> {
     }
 }
 
+fn range_of(entry: &Map<String, Value>, path: &str) -> Result<Option<(f64, f64)>, Refused> {
+    match entry.get("range") {
+        None => Ok(None),
+        Some(Value::Array(r)) if r.len() == 2 => {
+            let (lo, hi) = (
+                number(r.first(), &format!("{path}/range/0"))?,
+                number(r.get(1), &format!("{path}/range/1"))?,
+            );
+            if lo > hi {
+                return refuse("out_of_range", format!("{path}/range"));
+            }
+            Ok(Some((lo, hi)))
+        }
+        Some(_) => refuse("bad_doc", format!("{path}/range")),
+    }
+}
+
 /// A quantize's `jump`, `end` when absent.
 fn jump_of(value: Option<&Value>, path: &str) -> Result<Jump, Refused> {
     match value {
         None => Ok(Jump::End),
-        Some(v) => match v.as_str().and_then(Jump::parse) {
+        Some(v) => match v.as_str().and_then(Jump::named) {
             Some(jump) => Ok(jump),
             None => refuse("bad_doc", path),
         },
@@ -1193,12 +1224,7 @@ fn authored_number(doc: &Map<String, Value>, target: &Target) -> f64 {
 /// Each `camera@1` item with its target (`params.target`, `[0, 0, 0]` where it names none).
 fn cameras_of(doc: &Map<String, Value>) -> Result<Vec<(String, [f64; 3])>, Refused> {
     let mut cameras = Vec::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         if item.get("kind").and_then(Value::as_str) != Some("camera@1") {
             continue;
         }
@@ -1409,12 +1435,7 @@ fn driver_of(id: &str, d: &Map<String, Value>) -> Result<Driver, Refused> {
     let expr = crate::view::steps(text);
     let mut vars = Vec::new();
     let mut inputs = Vec::new();
-    for (name, v) in d
-        .get("vars")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, v) in entries_in(d.get("vars")) {
         let vpath = format!("{path}/vars/{name}");
         if let Value::Object(f) = v {
             inputs.push((name.clone(), DriverInput::List(filter_of(f, &vpath)?)));
@@ -1469,20 +1490,7 @@ fn driver_of(id: &str, d: &Map<String, Value>) -> Result<Driver, Refused> {
             }
         }
     }
-    let range = match d.get("range") {
-        None => None,
-        Some(Value::Array(r)) if r.len() == 2 => {
-            let (lo, hi) = (
-                number(r.first(), &format!("{path}/range/0"))?,
-                number(r.get(1), &format!("{path}/range/1"))?,
-            );
-            if lo > hi {
-                return refuse("out_of_range", format!("{path}/range"));
-            }
-            Some((lo, hi))
-        }
-        Some(_) => return refuse("bad_doc", format!("{path}/range")),
-    };
+    let range = range_of(d, &path)?;
     let fallback = match d.get("fallback") {
         None => None,
         v => Some(number(v, &format!("{path}/fallback"))?),
@@ -1692,21 +1700,15 @@ fn constraint_of(id: &str, c: &Map<String, Value>) -> Result<Constraint, Refused
             what: c
                 .get("what")
                 .and_then(Value::as_str)
-                .and_then(What::parse)
+                .and_then(What::named)
                 .map_or_else(|| refuse("bad_doc", at("what")), Ok)?,
             target: id_of(c, "target", &path)?,
         },
         Some("reach2") => {
-            let chain: Vec<String> = c
-                .get("chain")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let chain: Vec<String> = elements_in(c.get("chain"))
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
             let Ok(chain) = <[String; 3]>::try_from(chain) else {
                 return refuse("bad_doc", at("chain"));
             };
@@ -2008,14 +2010,6 @@ fn with_target(o: &Map<String, Value>) -> Map<String, Value> {
     c
 }
 
-/// FNV-1a over a string's bytes: the seed a document without one takes from its ID, and what a
-/// placement's ID adds to it, until the design's `hash@1` is defined.
-pub(crate) fn fnv1a(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
-}
-
 /// The cut transitions (canvas primitives: Transition, R1 `cut`): each joins two adjacent
 /// placements, the second starting exactly where the first ends, and switches between them with
 /// no blend. At a cut the outgoing placement stops writing and the incoming one starts, whatever
@@ -2060,11 +2054,7 @@ fn cuts_of(
         let find = |field: &str| -> Result<usize, Refused> {
             let name = tr.get(field).and_then(Value::as_str);
             name.and_then(|n| placements.iter().position(|p| p.id == n))
-                .ok_or(Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/{field}"),
-                    detail: None,
-                })
+                .ok_or(Refused::new("ref_unresolved", format!("{path}/{field}")))
         };
         let (from, to) = (find("from")?, find("to")?);
         let span = |p: &Placement| {
@@ -2117,11 +2107,11 @@ pub(crate) fn markers_of(
             Some(Ok(Time::Beats { .. }))
         );
         if kind == "word" || (kind == "beat" && !(on_beat && ctx.tempo.is_some())) {
-            return Err(Refused {
-                code: "marker_needs_bake",
-                path: format!("{path}/t"),
-                detail: Some(Box::new(serde_json::json!({"marker": id, "kind": kind}))),
-            });
+            return Err(Refused::with(
+                "marker_needs_bake",
+                format!("{path}/t"),
+                serde_json::json!({"marker": id, "kind": kind}),
+            ));
         }
         let tags = match m.get("tags") {
             None => Vec::new(),
@@ -2218,11 +2208,7 @@ fn resolve_markers(
             // The refusal that kept it: a time off the tempo map says why.
             let mut r = placed_time_of(m.get("t"), ctx, &format!("{path}/t"), &marker.id)
                 .err()
-                .unwrap_or(Refused {
-                    code: "time_unresolved",
-                    path: format!("{path}/t"),
-                    detail: None,
-                });
+                .unwrap_or(Refused::new("time_unresolved", format!("{path}/t")));
             if r.code == "bad_time" {
                 r.code = "time_unresolved";
             }
@@ -2253,12 +2239,7 @@ fn first_of(marker: Marker, f: &Map<String, Value>, path: &str) -> Result<First,
         return refuse("bad_doc", format!("{path}/expr"));
     };
     let mut vars = Vec::new();
-    for (name, v) in f
-        .get("vars")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, v) in entries_in(f.get("vars")) {
         let vpath = format!("{path}/vars/{name}");
         let Value::String(text) = v else {
             return refuse("bad_path", vpath);
@@ -2269,11 +2250,11 @@ fn first_of(marker: Marker, f: &Map<String, Value>, path: &str) -> Result<First,
         }
         // The input track has no values after t yet, so a first time can't read it.
         if text.starts_with("controls/") || text.starts_with("input") {
-            return Err(Refused {
-                code: "first_reads_input",
-                path: vpath,
-                detail: Some(Box::new(serde_json::json!({"marker": marker.id}))),
-            });
+            return Err(Refused::with(
+                "first_reads_input",
+                vpath,
+                serde_json::json!({"marker": marker.id}),
+            ));
         }
         vars.push((name.clone(), Some(target_of(text, false, &vpath)?)));
     }
@@ -2521,11 +2502,11 @@ pub(crate) fn ramps(doc: &Map<String, Value>) -> Vec<Ramp> {
     entries.filter_map(ramp).collect()
 }
 
-/// A placement's writer layer's order key, empty with none.
+/// The order key of a placement's layer, its writer's or an animation layer's, empty with none.
 fn layer_key(layers: Option<&Map<String, Value>>, layer: Option<&Value>) -> String {
-    layer
+    let own = layer.and_then(|l| l.get("order"));
+    own.or_else(|| layers?.get(layer?.as_str()?)?.get("order"))
         .and_then(Value::as_str)
-        .and_then(|l| layers?.get(l)?.get("order")?.as_str())
         .unwrap_or_default()
         .to_string()
 }
@@ -2588,11 +2569,7 @@ fn start_on_of(o: &Map<String, Value>, path: &str) -> Result<StartOn, Refused> {
         let kinds = kinds
             .as_array()
             .and_then(|a| a.iter().map(|k| k.as_str().map(str::to_string)).collect());
-        on.kinds = Some(kinds.ok_or_else(|| Refused {
-            code: "bad_doc",
-            path: format!("{path}/kinds"),
-            detail: None,
-        })?);
+        on.kinds = Some(kinds.ok_or_else(|| Refused::new("bad_doc", format!("{path}/kinds")))?);
     }
     Ok(StartOn { on, change, policy })
 }

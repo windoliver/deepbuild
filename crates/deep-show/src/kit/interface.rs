@@ -56,12 +56,7 @@ pub fn bit(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     {
         return None;
     }
-    let fixtures: Vec<_> = ctx
-        .manifest
-        .of_module(module)
-        .into_iter()
-        .filter(|f| super::catalog::accepted(sealed, f))
-        .collect();
+    let fixtures = ctx.documents(sealed);
     let mut run = PartRun::new(fixtures.len() as u64);
     let Some(reference) = reference_build(sealed, &iface.name) else {
         run.failures.push(failure(

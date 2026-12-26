@@ -1,22 +1,12 @@
 // #2817 regression: a test reaches this checkout's hub through a helper's re-export, a path in pieces or a template, and
 // a type-only import reaches none. binaryNames, for runs in the checkout itself, never asks cargo for the hub's sake.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { realpathSync } from 'node:fs';
 import test from 'node:test';
 import { binaryNames, selectBinaries } from '../scripts/proof-binaries.mjs';
+import { crateFiles, scratch } from './scratch.mjs';
 
-function repo(t, files, cargo = '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show"]\nresolver = "2"\n') {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-2817-select-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
-  for (const [path, bytes] of Object.entries({ 'Cargo.toml': cargo, ...crate('deep-hook'), ...crate('deep-show'), ...files })) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), bytes);
-  }
-  return dir;
-}
+const repo = (t, files, crates = ['deep-hook', 'deep-show']) => realpathSync(scratch(t, 'deep-2817-select-', { ...crateFiles(...crates), ...files }));
 const start = "import { spawnSync } from 'node:child_process';\nimport test from 'node:test';\n";
 
 test('a test reaching the CLI through a helper\'s re-export gets the hub\'s binaries', (t) => {
@@ -42,7 +32,7 @@ test('a type-only import of the hub reaches no hub', (t) => {
 });
 
 test('binaryNames never runs cargo for a selection that only reaches the hub', (t) => {
-  const dir = repo(t, { 'tests/acceptance/6/hub.test.mjs': `${start}test('hub', () => spawnSync(process.execPath, ['packages/cli/dist/main.js', 'hub', 'run']));\n` }, 'not a manifest [\n');
+  const dir = repo(t, { 'Cargo.toml': 'not a manifest [\n', 'tests/acceptance/6/hub.test.mjs': `${start}test('hub', () => spawnSync(process.execPath, ['packages/cli/dist/main.js', 'hub', 'run']));\n` });
   assert.deepEqual(binaryNames(dir, ['tests/acceptance/6/hub.test.mjs']), []);
 });
 
@@ -67,15 +57,12 @@ test('a test inside the hub\'s package gets the hub\'s binaries, and a path endi
 });
 
 test('a test inside checks-command\'s package, or one naming it, gets deep-js-list and is in hub; one starting only the hub gets none', (t) => {
-  const cargo = '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list"]\nresolver = "2"\n';
   const dir = repo(t, {
-    'crates/deep-js-list/Cargo.toml': '[package]\nname = "deep-js-list"\nversion = "0.0.0"\nedition = "2021"\n',
-    'crates/deep-js-list/src/main.rs': 'fn main() {}\n',
     'packages/checks-command/test/list.test.ts': "import { test } from 'vitest';\nimport { listSource } from '../src/listing.js';\ntest('list', () => listSource('', 'a.test.ts', ' > '));\n",
     'packages/checks-command/src/listing.ts': 'export const listSource = (..._: unknown[]) => [];\n',
     'tests/acceptance/11/run.test.ts': "import { test } from 'vitest';\nimport { runCommandCheck } from '@deepbuild/checks-command';\ntest('run', () => runCommandCheck());\n",
     'tests/acceptance/12/hub.test.mjs': `${start}test('hub', () => spawnSync(process.execPath, ['packages/cli/dist/main.js', 'hub', 'run']));\n`,
-  }, cargo);
+  }, ['deep-hook', 'deep-show', 'deep-js-list']);
   for (const file of ['packages/checks-command/test/list.test.ts', 'tests/acceptance/11/run.test.ts']) {
     const selected = selectBinaries(dir, [file]);
     assert.deepEqual([selected.target, selected.hub], [['deep-js-list'], [file]], file);
@@ -84,39 +71,33 @@ test('a test inside checks-command\'s package, or one naming it, gets deep-js-li
 });
 
 test('a test inside the evidence store\'s package, or one naming it, gets deep-evidence and is in hub; one naming it and checks-command gets both helpers', (t) => {
-  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
   const dir = repo(t, {
-    ...crate('deep-js-list'), ...crate('deep-evidence'),
     'packages/evidence/test/parts.test.ts': "import { test } from 'vitest';\nimport { openEvidenceStore } from '../src/index.js';\ntest('opens', () => openEvidenceStore({ root: '' }));\n",
     'packages/evidence/src/index.ts': 'export const openEvidenceStore = (..._: unknown[]) => ({});\n',
     'tests/acceptance/13/both.test.ts': "import { test } from 'vitest';\nimport { openEvidenceStore } from '@deepbuild/evidence';\nimport { runCommandCheck } from '@deepbuild/checks-command';\ntest('both', () => [openEvidenceStore(), runCommandCheck()]);\n",
-  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list", "crates/deep-evidence"]\nresolver = "2"\n');
+  }, ['deep-hook', 'deep-show', 'deep-js-list', 'deep-evidence']);
   const selected = selectBinaries(dir, ['packages/evidence/test/parts.test.ts']);
   assert.deepEqual([selected.target, selected.hub], [['deep-evidence'], ['packages/evidence/test/parts.test.ts']]);
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/13/both.test.ts']).target, ['deep-js-list', 'deep-evidence']);
 });
 
 test('a test laying out the installed tree gets the binaries that tree copies from the checkout', (t) => {
-  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
   const dir = repo(t, {
     'tests/acceptance/12/installed.test.mjs': `${start}test('installs', () => spawnSync(process.execPath, [join(REPO, 'scripts', 'install-prefix.mjs'), '--prefix', 'p']));\n`,
     'tests/acceptance/13/other.test.mjs': `${start}test('prefixes', () => spawnSync(process.execPath, ['scripts/my-install-prefix.mjs']));\n`,
-    ...crate('deep-js-list'), ...crate('deep-evidence'),
-  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list", "crates/deep-evidence"]\nresolver = "2"\n');
+  }, ['deep-hook', 'deep-show', 'deep-js-list', 'deep-evidence']);
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/12/installed.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list', 'deep-evidence']);
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/13/other.test.mjs']).target, []);
 });
 
 test('suites named by a template over a list of names, as #1891 AC4 runs the hub\'s, are followed: one reaching checks-command gets deep-js-list', (t) => {
-  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
   const suites = (names) => `${start}const SUITES = [${names.map((n) => `'${n}'`).join(', ')}].map((name) => \`packages/hub/test/\${name}.test.ts\`);\ntest('suites', () => spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...SUITES]));\n`;
   const dir = repo(t, {
-    ...crate('deep-js-list'),
     'packages/hub/test/late.test.ts': "import { test } from 'vitest';\nimport { runCommandCheck } from '@deepbuild/checks-command';\ntest('late', () => runCommandCheck());\n",
     'packages/hub/test/plain.test.ts': "import { test } from 'vitest';\ntest('plain', () => undefined);\n",
     'tests/acceptance/14/suites.test.mjs': suites(['plain', 'late']),
     'tests/acceptance/15/suites.test.mjs': suites(['plain', 'gone']),
-  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list"]\nresolver = "2"\n');
+  }, ['deep-hook', 'deep-show', 'deep-js-list']);
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/14/suites.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list']);
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/15/suites.test.mjs']).target, ['deep-hook', 'deep-show']);
 });

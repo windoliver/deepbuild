@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 
-import { ADAPTERS, factsFiles, FOREIGN, readFacts } from '@deepbuild/adapters';
+import { ADAPTERS, FOREIGN, readFacts } from '@deepbuild/adapters';
 
 import { AskRefused } from '@deepbuild/asks';
 
@@ -22,7 +22,7 @@ import { claudeOnPath, loginPlan } from './mods.js';
 import { ownHome } from './keychain.js';
 
 import { adapterOf } from './hookmap.js';
-import { agentWords } from './socket-adapters.js';
+import { agentWords, factsNow } from './socket-adapters.js';
 import { type Piece } from './context-fit.js';
 
 import { prCommands } from './pr-commands.js';
@@ -57,6 +57,8 @@ export const sql = (text: string): string => text.replace(/'/g, "''");
 /** A session ID as a handle holds it: letters and digits only. */
 export const letters = (session: string): string => session.replace(/[^0-9A-Za-z]/g, '');
 export const KEEP_BOTH = 'keep-both';
+
+export const threadSql = (session: string): string => `COALESCE((SELECT json_extract(data, '$.thread') FROM events WHERE session_id = '${sql(session)}' AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1), '${sql(session)}')`;
 
 /** How long before its default a later ask comes back (#1462): an hour, drafted. */
 export const LATER_BEFORE_MS = 60 * 60 * 1000;
@@ -301,8 +303,7 @@ export const OWN_TURN = "NOT (e.kind = 'agent.stop' AND json_extract(e.data, '$.
 
 export const holdsTurns = (data: Obj): boolean => data.owner === 'you' || ['sign_in_required', 'token_refresh_failed', 'plan_window_spent', 'refusal'].includes(String(data.cause));
 
-const testFacts = process.env.DEEP_HUB_TEST_FACTS;
-const loadedFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; providers?: unknown; mapping?: Record<string, { kind?: unknown } | null> }[];
+const loadedFacts = factsNow().map(([, facts]) => facts) as { agent?: unknown; providers?: unknown; mapping?: Record<string, { kind?: unknown } | null> }[];
 const factsByAdapter = new Map(loadedFacts.flatMap((f) => (typeof f.agent === 'string' ? [[f.agent, f] as const] : [])));
 const factsAtLoad = (agent: string | undefined) => (agent === undefined || FOREIGN.has(agent) ? undefined : factsByAdapter.get(ADAPTERS[agent] ?? agent));
 export const relaysOthers = (agent: string | undefined): boolean => factsAtLoad(agent)?.providers !== undefined;
@@ -337,6 +338,22 @@ function withAppend(record: RecordStore, append: RecordStore['append']): RecordS
 /** The record's methods that read it, each counted as one query. */
 const RECORD_READS = ['raw', 'read', 'table', 'session', 'resolve', 'startSlice', 'loadLearned'];
 
+function onReads(record: RecordStore, names: readonly string[], before: (name: string, args: unknown[]) => void): RecordStore {
+  const reads = new Set(names);
+  return new Proxy(record, {
+    get: (target, key) => {
+      const value = Reflect.get(target, key, target) as unknown;
+      if (typeof value !== 'function') return value;
+      const bound = (value as (...a: unknown[]) => unknown).bind(target);
+      if (typeof key !== 'string' || !reads.has(key)) return bound;
+      return (...args: unknown[]) => {
+        before(key, args);
+        return bound(...args);
+      };
+    },
+  });
+}
+
 /** The queries one call runs (#1576): each read of the record made inside `counting`, its work's own and no other's. */
 const queries = new AsyncLocalStorage<{ n: number }>();
 export async function counting(call: () => Promise<Record<string, unknown>>): Promise<Record<string, unknown>> {
@@ -346,19 +363,9 @@ export async function counting(call: () => Promise<Record<string, unknown>>): Pr
 }
 /** The record, each read counted against the call it runs for, if one counts (#1576). */
 export function counted(record: RecordStore): RecordStore {
-  const reads = new Set([...RECORD_READS, 'rows']);
-  return new Proxy(record, {
-    get: (target, key) => {
-      const value = Reflect.get(target, key, target) as unknown;
-      if (typeof value !== 'function') return value;
-      const bound = (value as (...a: unknown[]) => unknown).bind(target);
-      if (typeof key !== 'string' || !reads.has(key)) return bound;
-      return (...args: unknown[]) => {
-        const count = queries.getStore();
-        if (count) count.n++;
-        return bound(...args);
-      };
-    },
+  return onReads(record, [...RECORD_READS, 'rows'], () => {
+    const count = queries.getStore();
+    if (count) count.n++;
   });
 }
 
@@ -368,20 +375,10 @@ export function counted(record: RecordStore): RecordStore {
  */
 export function readsLogged(record: RecordStore, file: string): RecordStore {
   writeFileSync(file, '');
-  const reads = new Set(RECORD_READS);
-  return new Proxy(record, {
-    get: (target, key) => {
-      const value = Reflect.get(target, key, target) as unknown;
-      if (typeof value !== 'function') return value;
-      const bound = (value as (...a: unknown[]) => unknown).bind(target);
-      if (typeof key !== 'string' || !reads.has(key)) return bound;
-      return (...args: unknown[]) => {
-        // A raw read's bound values follow its SQL, so a read of an ask names its ID whether the ID is in the text or bound.
-        const query = key === 'raw' ? (Array.isArray(args[1]) && args[1].length ? `${String(args[0])} -- ${JSON.stringify(args[1])}` : args[0]) : JSON.stringify(args);
-        appendFileSync(file, `${JSON.stringify({ at: Date.now(), via: key, query })}\n`);
-        return bound(...args);
-      };
-    },
+  return onReads(record, RECORD_READS, (via, args) => {
+    // A raw read's bound values follow its SQL, so a read of an ask names its ID whether the ID is in the text or bound.
+    const query = via === 'raw' ? (Array.isArray(args[1]) && args[1].length ? `${String(args[0])} -- ${JSON.stringify(args[1])}` : args[0]) : JSON.stringify(args);
+    appendFileSync(file, `${JSON.stringify({ at: Date.now(), via, query })}\n`);
   });
 }
 

@@ -53,7 +53,7 @@ impl<'a> Submissions<'a> {
         if device.is_lost() {
             return Err(format!("the GPU device was lost under {label}"));
         }
-        if let Some(buffer) = failed::claim(device, |submission| submission == ours).first() {
+        if let Some(buffer) = failed::claim(device, |f| f.submission == ours).first() {
             return Err(buffer.describe());
         }
         self.longest_ms = self.longest_ms.max(clocked.unwrap_or(took));

@@ -11,7 +11,7 @@ use deep_gpu::device::Gpu;
 use deep_scene3d_render::{draw_offscreen, Post, Renderer};
 use serde_json::Value;
 
-use crate::draw::{straight_over, Draw, Frame, Maps};
+use crate::draw::{is_scene, straight_over, Draw, Frame, Maps};
 use crate::play::Played;
 use crate::worn::{look_def, of_shots};
 
@@ -96,7 +96,7 @@ pub fn still(
     draw.look = Some(deep);
     draw.shots = of_shots(doc, read)?;
     let px = size.map(|v| v.clamp(1, 8192) as u16);
-    if !has_3d(played.document()) && !deep_play::popup::has_spreads(played.document()) {
+    if !is_scene(played.document()) {
         let rgba = (draw.layers(&played, px, Some(played.ground), None))
             .ok_or("the canvas refuses its 2D layers")?;
         return Ok(Still {

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::document::{member, Issue};
+use crate::document::{elements_in, entries_in, member, Issue};
 
 pub const KINDS: [&str; 5] = [
     "measured",
@@ -67,12 +67,8 @@ fn kind_of(certainty: &Value) -> Option<&str> {
 fn creator<'d>(doc: &'d Value, id: &str) -> Option<(String, Option<&'d Value>)> {
     let sets = member(doc, "variants").and_then(Value::as_object)?;
     for (set, spec) in sets {
-        let options = member(spec, "options").and_then(Value::as_array);
-        for (i, option) in options.into_iter().flatten().enumerate() {
-            let creates = member(option, "patch")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+        for (i, option) in elements_in(member(spec, "options")).enumerate() {
+            let creates = elements_in(member(option, "patch"))
                 .any(|op| op["op"] == "create" && op["item"]["id"] == id);
             if creates {
                 return Some((
@@ -164,23 +160,14 @@ pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
         check_disclosure(d, issues);
     }
     for section in ["items", "assemblies"] {
-        for (id, entry) in member(doc, section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, entry) in entries_in(member(doc, section)) {
             if let Some(c) = member(entry, "certainty") {
                 check_mark(c, id, &format!("{section}/{id}/certainty"), issues);
             }
         }
     }
-    for (set, spec) in member(doc, "variants")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        let options = member(spec, "options").and_then(Value::as_array);
-        for (i, o) in options.into_iter().flatten().enumerate() {
+    for (set, spec) in entries_in(member(doc, "variants")) {
+        for (i, o) in elements_in(member(spec, "options")).enumerate() {
             if let Some(c) = member(o, "certainty") {
                 let path = format!("variants/{set}/options/{i}/certainty");
                 check_mark(c, set, &path, issues);
@@ -292,8 +279,7 @@ pub const GENERATED_AS_RECORD: &str = "certainty.generated_as_record";
 pub const INPUTS_NOT_PHOTOS: &str = "certainty.inputs_not_photos";
 
 fn is_sha(v: &Value) -> bool {
-    v.as_str()
-        .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    v.as_str().is_some_and(crate::refs::is_sha256)
 }
 
 fn shas(v: &Value, out: &mut Vec<String>) {
@@ -346,10 +332,7 @@ fn job_output<'v>(job: &'v Value, sha: &str) -> Option<&'v Value> {
 }
 
 fn made_of(doc: &Value, sha: &str, jobs: &Jobs<'_>) -> Option<Made> {
-    let asset = member(doc, "assets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let asset = entries_in(member(doc, "assets"))
         .find(|(_, a)| member(a, "sha256").and_then(Value::as_str) == Some(sha));
     let job = jobs(sha);
     let from_job = job
@@ -381,13 +364,7 @@ fn uses(doc: &Value, item: &Value, parts: &BTreeMap<String, (String, Value)>) ->
         .and_then(Value::as_str)
         .into_iter()
         .collect();
-    materials.extend(
-        member(item, "materials")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str),
-    );
+    materials.extend(elements_in(member(item, "materials")).filter_map(Value::as_str));
     for m in materials {
         let found = member(doc, "items")
             .and_then(|i| member(i, m))
@@ -424,21 +401,12 @@ fn from_photos(doc: &Value, made: &Made, jobs: &Jobs<'_>) -> bool {
 }
 
 fn parts(doc: &Value) -> BTreeMap<String, (String, Value)> {
-    let mut out: BTreeMap<String, (String, Value)> = member(doc, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let mut out: BTreeMap<String, (String, Value)> = entries_in(member(doc, "items"))
         .map(|(id, item)| (id.clone(), (format!("items/{id}"), item.clone())))
         .collect();
-    for (set, spec) in member(doc, "variants")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        let options = member(spec, "options").and_then(Value::as_array);
-        for (i, option) in options.into_iter().flatten().enumerate() {
-            let patch = member(option, "patch").and_then(Value::as_array);
-            for (k, op) in patch.into_iter().flatten().enumerate() {
+    for (set, spec) in entries_in(member(doc, "variants")) {
+        for (i, option) in elements_in(member(spec, "options")).enumerate() {
+            for (k, op) in elements_in(member(option, "patch")).enumerate() {
                 if let (Some("create"), Some(id)) = (op["op"].as_str(), op["item"]["id"].as_str()) {
                     let path = format!("variants/{set}/options/{i}/patch/{k}/item");
                     out.entry(id.to_string())

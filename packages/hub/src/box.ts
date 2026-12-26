@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { authorityAsk } from './authority-ask.js';
 import { yaml } from './yaml.js';
 import { ulid } from '@deepbuild/record';
 import { HOLD_MAX_MS, HOLD_MS, yourHoldMs } from '@deepbuild/asks';
@@ -230,10 +231,7 @@ export class Box {
     const question = `${reason ? `${reason} Drafted again: ` : ''}${asked.question}`;
     const key = sha(JSON.stringify({ kind: 'box.change', proposal: id }));
     const changes = this.things(change).map((t) => t.file ?? t.thing);
-    const ask = await this.o.raise('box.change', {
-      kind: 'authority', may_answer: 'trusted_path', question, options: [{ id: 'apply', label: 'Apply it', decision: 'allow' }, { id: 'keep', label: 'Keep it as it is', decision: 'deny' }],
-      recommended: null, deadline: this.o.now() + WEEK, fallback: 'you', default: 'keep', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
-    }, { steps: [{ does: asked.does, changes: changes.length ? changes : ['the wiki'], undo: asked.undo, public: false, cost: 0 }], diff: sha(JSON.stringify(revisions)) });
+    const ask = await this.o.raise('box.change', authorityAsk(question, ['apply', 'Apply it'], ['keep', 'Keep it as it is'], this.o.now() + WEEK, key), { steps: [{ does: asked.does, changes: changes.length ? changes : ['the wiki'], undo: asked.undo, public: false, cost: 0 }], diff: sha(JSON.stringify(revisions)) });
     const p: Proposal = { id, words, created: this.o.now(), change, revisions, question, ask, status: 'proposed' };
     this.save(p);
     return p;

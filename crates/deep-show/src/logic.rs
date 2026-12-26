@@ -8,9 +8,10 @@ mod plants;
 
 use std::rc::Rc;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_logic::piece::Piece;
 use deep_logic::world::{track_of, Entry, Record, World};
+use deep_play::worlds::transport_span;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
@@ -39,11 +40,7 @@ pub(crate) const MAP_READS_BY_NAME: &str = "region_map_reads_by_name";
 
 /// The logic items' lists in `form`'s `occurrences`, by name.
 fn logic_lists(form: &mut Value) -> Vec<&mut Value> {
-    let logic: Vec<String> = form
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let logic: Vec<String> = entries_in(form.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("logic@1"))
         .map(|(id, _)| format!("{id}.occurrences"))
         .collect();
@@ -349,16 +346,8 @@ impl Hub<'_> {
             Ok(None) => return json!({"code": "no_logic"}),
             Err(e) => return e,
         };
-        let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-            .unwrap_or(0)
-            .max(0);
-        let count = piece
-            .items
-            .iter()
-            .map(|i| (span + i.step - 1) / i.step.max(1))
-            .chain(steps.iter().map(|k| k + 1))
-            .max()
-            .unwrap_or(0);
+        let asked = steps.iter().map(|k| k + 1);
+        let count = asked.fold(piece.steps_over(transport_span(form)), i64::max);
         world.run(count, &mut rec, &mut |_, _| {});
         // The planted map lays the reads out by name (#548's region_map_reads_by_name).
         let planted = self.scenario.module_planted.as_deref() == Some(MAP_READS_BY_NAME);

@@ -13,13 +13,12 @@ import { AskTasks } from './ask-tasks.js';
 
 import { Stacks } from './stacks.js';
 
-import { Refused, refusal, type CoreOptions } from './wire.js';
+import { Refused, refusal } from './wire.js';
 import type { CallContext } from './session-types.js';
 
 import { letters, type Obj } from "./hub-shared.js";
 
 interface WorkspaceActionsOptions {
- settings: CoreOptions;
  services: {
 readonly tasks: AskTasks;
 readonly extensions: ExtensionHost | undefined;

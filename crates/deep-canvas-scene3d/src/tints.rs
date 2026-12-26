@@ -13,11 +13,11 @@ use std::collections::BTreeSet;
 
 use deep_canvas::columns::baked::{Arrays, Baked};
 use deep_canvas::columns::{self, Mapped, Read};
-use deep_canvas::document::{Issue, STATUS_ROLE};
+use deep_canvas::document::{entries_in, Issue, STATUS_ROLE};
 use serde_json::{json, Map, Value};
 
 use crate::look::Look3;
-use crate::scene::Refused;
+use crate::scene::{bad, Refused};
 
 /// #552's planted overlay, which reads player 1's bits on every copy.
 pub const PLAYER_ONE: &str = "fog_overlay_reads_player_one";
@@ -158,10 +158,7 @@ fn out_of_range(path: String, actual: &Value) -> Fault {
 
 /// Every `plate@1` of a document's `items` with its ID and params.
 fn plates<'a>(items: Option<&'a Value>) -> impl Iterator<Item = (&'a String, &'a Value)> + 'a {
-    items
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(items)
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("plate@1"))
         .map(|(id, i)| (id, i.get("params").unwrap_or(&Value::Null)))
 }
@@ -226,10 +223,7 @@ fn overlay<'a, A: Source<'a>>(
     }
     let field = |k: &str| fields.get(k).filter(|v| !v.is_null());
     let bad = |k: &str| out_of_range(format!("{at}/{k}"), field(k).unwrap_or(&Value::Null));
-    let pair = |k: &str| -> Option<[f64; 2]> {
-        let a = field(k)?.as_array().filter(|a| a.len() == 2)?;
-        Some([a[0].as_f64()?, a[1].as_f64()?]).filter(|p| p.iter().all(|x| x.is_finite()))
-    };
+    let pair = |k: &str| field(k).and_then(crate::params::pair);
     let side = |v: &Value| {
         v.as_u64()
             .filter(|n| (1..=u64::from(u16::MAX)).contains(n))
@@ -462,15 +456,12 @@ pub fn tints(
     };
     let mut out = Vec::new();
     for (id, params) in plates(map.get("items")) {
-        let list = read(id, params, find).map_err(|f| Refused {
-            code: f.code,
-            path: f.path,
-        })?;
+        let list = read(id, params, find).map_err(|f| bad(f.code, f.path))?;
         for (k, o) in list.into_iter().enumerate() {
-            let m = o.array.map(t).ok_or_else(|| Refused {
-                code: "bad_column",
-                path: format!("items/{id}/params/overlays/{k}/grid"),
-            })?;
+            let m = o
+                .array
+                .map(t)
+                .ok_or_else(|| bad("bad_column", format!("items/{id}/params/overlays/{k}/grid")))?;
             let n = o.roles.len() as f64;
             let cells = m
                 .values

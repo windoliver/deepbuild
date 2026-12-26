@@ -130,6 +130,7 @@ pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
+    #[cfg(feature = "full")]
     format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
     /// The same pipeline blending a straight-alpha picture over what the canvas holds: the 2D
@@ -347,27 +348,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         })
     };
     let over = blit("over", Some(wgpu::BlendState::ALPHA_BLENDING));
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("blit"),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs"),
-            compilation_options: Default::default(),
-            targets: &[Some(format.into())],
-        }),
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    let pipeline = blit("blit", None);
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
@@ -395,6 +376,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         device,
         queue,
         surface,
+        #[cfg(feature = "full")]
         format,
         pipeline,
         over,
@@ -758,7 +740,6 @@ impl Gpu {
         pass.set_pipeline(if blend { &self.over } else { &self.pipeline });
         pass.set_bind_group(0, group, &[]);
         pass.draw(0..3, 0..1);
-        let _ = self.format;
     }
 
     fn shown<'e>(

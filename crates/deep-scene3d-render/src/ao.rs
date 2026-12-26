@@ -20,23 +20,25 @@ pub const BLUR: &str = "scene3d.ao_blur";
 
 const SHADER: &str = include_str!("ao.wgsl");
 
-/// #2516's wrong estimators and #2706's wrong blurs, selected only by the binary's --planted.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Planted {
-    #[default]
-    None,
-    Main,
-    Uniform,
-    FullRadius,
-    MainPattern,
-    NoSampleIndex,
-    ContactBlur,
-    StaleBlur,
-    ContactSkipsBlur,
-    ContactCountsReceiver,
-    ScalesByTarget([u32; 2]),
-    WithoutNormalOffset,
-    CountsBehindSilhouette,
+deep_gpu::named! {
+    /// #2516's wrong estimators and #2706's wrong blurs, selected only by the binary's --planted.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum Planted {
+        #[default]
+        None,
+        Main = "ao_main_loop",
+        Uniform = "ao_uniform_hemisphere",
+        FullRadius = "ao_full_radius" | "ao_points_at_radius",
+        MainPattern = "ao_main_pattern",
+        NoSampleIndex = "ao_no_sample_index",
+        ContactBlur = "ao_contact_blur",
+        StaleBlur = "ao_stale_blur",
+        ContactSkipsBlur = "ao_contact_skips_blur",
+        ContactCountsReceiver = "contact_counts_receiver",
+        ScalesByTarget([u32; 2]),
+        WithoutNormalOffset = "ao_without_normal_offset",
+        CountsBehindSilhouette = "ao_counts_behind_silhouette",
+    }
 }
 
 fn shader(planted: Planted) -> String {

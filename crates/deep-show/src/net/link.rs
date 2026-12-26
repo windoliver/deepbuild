@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use deep_canvas::grammar::Seeded;
 use deep_net::FLICKS;
 use serde_json::Value;
 
@@ -8,7 +9,7 @@ use serde_json::Value;
 pub struct Link {
     one_way: i64,
     loss: f64,
-    seed: u64,
+    draws: Seeded,
     drop_from: i64,
     drop_left: u32,
     down: VecDeque<(i64, Rc<[u8]>)>,
@@ -44,7 +45,7 @@ impl Link {
         Some(Link {
             one_way: (rtt / 2000.0 * FLICKS as f64).round() as i64,
             loss,
-            seed,
+            draws: Seeded::new(seed),
             drop_from,
             drop_left,
             ..Link::default()
@@ -59,12 +60,7 @@ impl Link {
     }
 
     fn draw(&mut self) -> bool {
-        self.seed = self.seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.seed;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        ((z >> 11) as f64 / (1u64 << 53) as f64) < self.loss
+        self.draws.unit() < self.loss
     }
 
     pub fn send_up(&mut self, now: i64, m: Value) -> bool {

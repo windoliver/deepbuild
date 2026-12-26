@@ -20,22 +20,18 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { SHADER_RECORD, shaderRecord } from './player-shaders.mjs';
+import { TARGET, env, target, useCompilerForC } from './wasm-build.mjs';
 
 // The module sets, smallest first: figure (text, look, marks2d, data, motion and input), game2d (adds physics and
 // logic on sandbox) and full (every module the player carries).
 const SETS = ['figure', 'game2d', 'full'];
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const TARGET = 'wasm32-unknown-unknown';
-const target = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, 'target');
 const dist = join(root, 'crates/deep-player/web/dist');
-const env = { ...process.env, CARGO_INCREMENTAL: '0' };
-for (const k of Object.keys(env)) if (/^(RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_RUSTFLAGS|CARGO_TARGET_\w+_RUSTFLAGS)$/.test(k)) delete env[k];
 
 const run = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts });
@@ -47,19 +43,8 @@ const run = (cmd, args, opts = {}) => {
 };
 
 // LLVM's archiver from the pinned toolchain.
-const sysroot = run('rustc', ['--print', 'sysroot']).trim();
-const host = run('rustc', ['-vV']).match(/^host: (.+)$/m)[1];
-const ar = join(sysroot, 'lib/rustlib', host, 'bin/llvm-ar');
-if (!existsSync(ar)) {
-  console.error(`BLOCKED: no llvm-ar at ${ar}. Unblock: rustup component add llvm-tools --toolchain ${sysroot.split('/').pop()}`);
-  process.exit(2);
-}
-env.AR_wasm32_unknown_unknown = ar;
 // No machine's paths in the bytes: the checkout, cargo's home and the toolchain written as fixed names.
-const cargoHome = process.env.CARGO_HOME ?? join(homedir(), '.cargo');
-const remap = [[root.replace(/\/$/, ''), '.'], [cargoHome, '/cargo'], [sysroot, '/rustc']];
-env.CARGO_ENCODED_RUSTFLAGS = remap.map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join('\x1f');
-env.CFLAGS_wasm32_unknown_unknown = env.CXXFLAGS_wasm32_unknown_unknown = remap.map(([from, to]) => `-ffile-prefix-map=${from}=${to}`).join(' ');
+useCompilerForC();
 const floats = ['floorf', 'ceilf', 'roundf', 'truncf', 'sqrtf', 'log2f', 'logf', 'expf', 'exp2f', 'powf', 'ldexpf', 'frexpf', 'fmodf', 'sinf', 'cosf', 'tanf', 'asinf', 'acosf', 'atanf', 'atan2f'].map((f) => `-D${f}=__builtin_${f}`).join(' ');
 const cc = join(target, 'player-wasm-cc.sh');
 mkdirSync(target, { recursive: true });

@@ -3,6 +3,7 @@
 // with the token given; a forge that doesn't answer within the receipt's budget leaves the state unknown, never a guess.
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { closingIssues, type Pr } from './pr-links.js';
+import { dependsOn, epicOf, unreadDependency } from './work-rule.js';
 
 export { closesIssue, isPrCreate, isPrEdit, parsePrUrl } from './pr-links.js';
 
@@ -15,15 +16,11 @@ const isPerson = (user: unknown, author: unknown): boolean => isObj(user) && typ
 
 type PrState = 'open' | 'checks running' | 'merged' | 'released';
 const closes = (body: string): number | undefined => closingIssues(body)[0];
-/** An issue's epic, `**Epic:** #n` in its body. */
-const epicOf = (body: string): number | undefined => { const m = /\*\*Epic:\*\*\s*#(\d+)/.exec(body); return m ? Number(m[1]) : undefined; };
-/** The issues an issue depends on: the `#n` items under its `### Depends on` heading. */
-function dependsOn(body: string): number[] {
-  const m = /### Depends on\s*\n([\s\S]*?)(?:\n### |\n## |$)/.exec(body);
-  return m ? [...m[1]!.matchAll(/^\s*[-*]\s*#(\d+)/gm)].map((x) => Number(x[1])) : [];
-}
-interface Issue { number: number; state: string; body: string; url: string }
-const issueOf = (i: Obj): Issue => ({ number: Number(i.number), state: String(i.state), body: typeof i.body === 'string' ? i.body : '', url: typeof i.html_url === 'string' ? i.html_url : '' });
+interface Issue { number: number; state: string; body: string; url: string; held: boolean }
+const issueOf = (i: Obj): Issue => ({
+  number: Number(i.number), state: String(i.state), body: typeof i.body === 'string' ? i.body : '', url: typeof i.html_url === 'string' ? i.html_url : '',
+  held: isObj(i.issue_dependencies_summary) && Number(i.issue_dependencies_summary.blocked_by) > 0,
+});
 
 export class Forge {
   private readonly deadline: number;
@@ -171,31 +168,37 @@ export class Forge {
   }
   /**
    * The next unblocked issue in `issue`'s epic once it passed: the lowest-numbered open issue of the same epic,
-   * other than `issue`, whose every dependency is closed or is `issue`; null when there is none, or the forge
-   * doesn't answer. Reads the issue, every open issue (pull requests left out), and each dependency not among them.
+   * other than `issue`, whose every dependency, its text's and the forge's own, is closed or is `issue`; null when there
+   * is none, or the forge doesn't answer. Reads the issue, every open issue but pull requests, and what those wait on.
    */
   async nextIssue(pr: Pr, issue: number): Promise<{ number: number; url: string } | null> {
     const repo = `/repos/${pr.owner}/${pr.repo}`;
     try {
       const own = await this.get(`${repo}/issues/${issue}`);
-      const epic = isObj(own) ? epicOf(issueOf(own).body) : undefined;
+      const passed = issueOf(isObj(own) ? own : {});
+      const epic = epicOf(passed.body);
       if (epic === undefined) return null;
       const open = (await this.all(`${repo}/issues?state=open&per_page=100`)).filter(isObj).filter((i) => !('pull_request' in i)).map(issueOf);
-      const known = new Map(open.map((i) => [i.number, i]));
+      const known = new Map<number | string, Issue>(open.map((i) => [i.number, i]));
       // A dependency the forge doesn't show (deleted, moved) is not closed: it blocks, and the next sibling is tried.
-      const stateOf = async (n: number): Promise<string> => {
+      const stateOf = async (n: number | string): Promise<string> => {
         if (n === issue) return 'closed';
         const seen = known.get(n);
         if (seen) return seen.state;
-        const got = await this.get(`${repo}/issues/${n}`).catch((e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return undefined; });
-        const i = isObj(got) ? issueOf(got) : { number: n, state: 'unknown', body: '', url: '' };
+        const got = await this.get(typeof n === 'string' ? n : `${repo}/issues/${n}`).catch((e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return undefined; });
+        const i = issueOf(isObj(got) ? got : { number: n, state: 'unknown' });
         known.set(n, i);
         return i.state;
       };
+      const waits = async (i: Issue): Promise<boolean> => {
+        if (unreadDependency(i.body) !== undefined) return true;
+        const { here, elsewhere } = dependsOn(i.body, `${pr.owner}/${pr.repo}`);
+        for (const d of [...here, ...elsewhere]) if (await stateOf(d) !== 'closed') return true;
+        const links = i.held ? await this.all(`${repo}/issues/${i.number}/dependencies/blocked_by?per_page=100`) : [];
+        return links.filter(isObj).map(issueOf).some((b) => b.state !== 'closed' && b.url !== passed.url);
+      };
       for (const i of open.filter((o) => o.number !== issue && epicOf(o.body) === epic).sort((a, b) => a.number - b.number)) {
-        let unblocked = true;
-        for (const d of dependsOn(i.body)) if (await stateOf(d) !== 'closed') { unblocked = false; break; }
-        if (unblocked) return { number: i.number, url: i.url };
+        if (!(await waits(i))) return { number: i.number, url: i.url };
       }
       return null;
     } catch { return null; }

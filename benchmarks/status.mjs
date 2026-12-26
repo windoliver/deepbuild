@@ -5,34 +5,20 @@
 // tests/acceptance/19/status/budgets.test.ts. Beside it go, for each timed round, the command's own instructions and
 // peak footprint and an empty Node program's instructions, and the modules the command loads (#2698, by
 // process-reader.mjs). It stops only the hub it started, by PID.
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { askSources } from '../packages/asks/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
+import { CLI, envWithout, median, ready, startHub, stop } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
+import { DAY, END, recordIn, ulidAt } from './month-record.mjs';
 import { loadedModules, readCommand, unread } from './process-reader.mjs';
 
-const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
-const DAY = 86_400_000;
-const END = Date.now() - 60_000;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-let counter = 0n;
-/** A ULID at `ms`, with a counter for its random part: unique and ordered. */
-function ulidAt(ms) {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const taste = askSources().find((row) => row.kind === 'taste').fixture.ask;
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-status-bench-')));
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE'))), HOME: dir, LC_ALL: 'C' };
-mkdirSync(join(dir, '.deepbuild'), { recursive: true, mode: 0o700 });
-const record = await openRecord({ path: join(dir, '.deepbuild', 'ledger.db'), now: () => END });
+const dir = tempFolder('deep-status-bench-');
+const env = { ...envWithout(), HOME: dir, LC_ALL: 'C' };
+const record = await recordIn(dir);
 const hook = (session, project) => ({ writer: 'hook', actor: 'you', scope: 'you', session, project, agent: 'claude-code' });
 const turn = async (session, project, at, stop) => {
   await record.append(hook(session, project), { v: 3, id: ulidAt(at), kind: 'session.start', ts: at, data: { agent: 'claude-code', worktree: `/work/${project}`, branch: 'main', thread: session, loads: [] } });
@@ -51,9 +37,9 @@ for (let n = 0; n < 30; n++) {
 }
 await record.close();
 
-const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const hub = startHub(env);
 try {
-  await new Promise((resolve, reject) => { hub.stdout.once('data', resolve); hub.once('exit', () => reject(Error('the hub did not start'))); });
+  await ready(hub);
   const runs = [], instructions = [], emptyInstructions = [], peakFootprintBytes = [];
   writeFileSync(join(dir, 'empty.mjs'), '');
   for (let i = 0; i <= 5; i++) {
@@ -75,7 +61,6 @@ try {
   console.log(JSON.stringify({ statusMs: median(runs), sessions: 630, instructions, emptyInstructions, peakFootprintBytes, modules,
     ...unread({ "deep status's instructions": instructions, "an empty Node program's instructions": emptyInstructions, "deep status's peak footprint": peakFootprintBytes }) }));
 } finally {
-  hub.kill('SIGTERM');
-  await new Promise((resolve) => (hub.exitCode !== null ? resolve() : hub.once('exit', resolve)));
+  await stop(hub);
   rmSync(dir, { recursive: true, force: true });
 }

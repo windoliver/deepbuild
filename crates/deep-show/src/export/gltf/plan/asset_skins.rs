@@ -1,6 +1,7 @@
 use deep_canvas_scene3d::gltf::skinned::merged;
 
 use super::*;
+use deep_canvas::document::elements_in;
 
 const SUM_SLACK: f64 = 2e-7;
 
@@ -73,10 +74,7 @@ pub(super) fn asset_tree(doc: &Value, scene: usize) -> Vec<(usize, Option<usize>
         };
         out.push((i, parent, trs::node_local(node)));
         stack.extend(
-            node.get("children")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+            elements_in(node.get("children"))
                 .rev()
                 .filter_map(Value::as_u64)
                 .map(|c| (c as usize, Some(i))),

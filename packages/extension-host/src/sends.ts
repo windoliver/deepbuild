@@ -3,15 +3,13 @@
 // on your yes to an authority ask whose plan names what differs from your rules. Its key is claimed in the record and
 // synced before the request goes out, and checked before any retry, so a send goes out once, also across a power cut:
 // a claim with no recorded answer reads unknown and is never sent again on its own. Each step is send.made@1.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { Asks, PlanInput } from '@deepbuild/asks';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import type { HttpClient } from './source-types.js';
-import type { Entry, Ext, Manifest } from './host-types.js';
+import type { Entry, Ext } from './host-types.js';
 import type { RunCtx } from './schedule-types.js';
-import { CALL_MS, HostFiles, isPlain, texts, trustedPath } from './host-shared.js';
+import { CALL_MS, HostFiles, isPlain, manifestOf, texts, trustedPath } from './host-shared.js';
 import type { SendRow, SendRule } from './send-types.js';
 export type { SendRow, SendRule } from './send-types.js';
 import type { SavedNotice, Polled } from './source-types.js';
@@ -21,7 +19,6 @@ import type { SeriesStore } from './series.js';
 export interface NoticeRow { id: string; kind: string; key: string; source: string | null; sentence: string; every: number | null }
 const NOTICES_PER_MINUTE = 10;
 const refuseNotice = (why: string): never => { throw Error(`subscribeNotice: ${why}`); };
-const manifestOf = (folder: string): Manifest => JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as Manifest;
 interface NoticesOptions {
   record: RecordStore; now(): number; files: HostFiles;
   entries: Readonly<Record<string, Entry>>; exts: ReadonlyMap<string, Ext>; scheduler: Schedules;

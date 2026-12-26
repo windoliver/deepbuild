@@ -38,10 +38,7 @@ pub(super) fn placed(
         } else {
             pair(c)
         };
-        at.ok_or(Refused {
-            code: "bad_doc",
-            path: format!("{path}/params/center"),
-        })
+        at.ok_or(Refused::new("bad_doc", format!("{path}/params/center")))
     };
     let path_data = || -> Result<(String, Vec<Verb>), Refused> {
         // #490: a path function in place of `d`, drawn from its samples; its text keys it.
@@ -51,10 +48,8 @@ pub(super) fn placed(
         let Some(Value::String(d)) = params.get("d") else {
             return refuse("bad_doc", format!("{path}/params/d"));
         };
-        let verbs = path::parse(d).ok_or(Refused {
-            code: "bad_path_data",
-            path: format!("{path}/params/d"),
-        })?;
+        let verbs =
+            path::parse(d).ok_or(Refused::new("bad_path_data", format!("{path}/params/d")))?;
         Ok((d.clone(), verbs))
     };
     // R1's rect, circle and path draw an item that only moves, in the paint R1 knows.
@@ -259,10 +254,8 @@ pub(super) fn placed(
             let verbs = attached(ctx, verbs, params, &path)?;
             // #466: a build draws its strokes on in turn, and its fill when its fill says, as
             // `path_report` and `<item>.build` read it.
-            let build = crate::build::read(params).map_err(|f| Refused {
-                code: "out_of_range",
-                path: format!("{path}/params/{f}"),
-            })?;
+            let build = crate::build::read(params)
+                .map_err(|f| Refused::new("out_of_range", format!("{path}/params/{f}")))?;
             let verbs = match &build {
                 Some(b) => b.drawn(&verbs, id),
                 None => verbs,
@@ -456,12 +449,7 @@ pub(super) fn placed(
         }
         _ => vec![match kind {
             "rect@1" => {
-                let Some(Value::Array(b)) = params.get("box") else {
-                    return refuse("bad_doc", format!("{path}/params/box"));
-                };
-                let b: Option<Vec<f64>> = b.iter().map(|v| num(Some(v))).collect();
-                let Some([x, y, w, h]) = b.as_deref().and_then(|b| <[f64; 4]>::try_from(b).ok())
-                else {
+                let Some([x, y, w, h]) = four(params.get("box")) else {
                     return refuse("bad_doc", format!("{path}/params/box"));
                 };
                 let Some(fill) = fill else { return Ok(None) };
@@ -725,13 +713,7 @@ pub(super) fn moved(mark: &Mark, d: [f64; 2], name: &str) -> Mark {
         Mark::Shape { item, verbs, .. } => {
             *item = name.to_string();
             for v in verbs.iter_mut() {
-                *v = match *v {
-                    Verb::Move(p) => Verb::Move(shift(p)),
-                    Verb::Line(p) => Verb::Line(shift(p)),
-                    Verb::Quad(a, b) => Verb::Quad(shift(a), shift(b)),
-                    Verb::Cubic(a, b, c) => Verb::Cubic(shift(a), shift(b), shift(c)),
-                    Verb::Close => Verb::Close,
-                };
+                *v = v.map(shift);
             }
         }
     }

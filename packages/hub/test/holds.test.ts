@@ -24,6 +24,21 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+async function opened(home: string, given: Partial<ConstructorParameters<typeof Holds>[0]> = {}, agent = 'claude-code') {
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d' }, default: { authority: 'no' } } }));
+  let t = 1_760_000_000_000;
+  const now = () => (t += 1000);
+  const record = await openRecord({ path: join(dir, 'record.db'), now });
+  const asks = await openAsks({ record, now, deliver: () => undefined, home });
+  const as = (writer: string, session?: string, by = agent): Connection => ({ writer, actor: 'you', scope: 'you', ...(session ? { session, agent: by } : {}) });
+  const holds = new Holds({
+    raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
+    append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
+    archived: async () => undefined, reading: async () => undefined, ...given,
+  });
+  return { record, asks, as, holds, now, clock: () => t };
+}
+
 const tool = (name: string, schema: object, annotations?: object) => ({ name, description: name, inputSchema: schema, ...(annotations ? { annotations } : {}) });
 const BY_NAME = { type: 'object', properties: { repo: { type: 'string' } } };
 const BY_ID = { type: 'object', properties: { id: { type: 'integer' } } };
@@ -36,22 +51,12 @@ describe('a saved approval of an MCP tool', () => {
     const root = join(dir, '.deepbuild');
     mkdirSync(cwd);
     mkdirSync(root);
-    writeFileSync(join(root, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d' }, default: { authority: 'no' } } }));
     const tools = join(dir, 'tools.json');
     const update = (list: object[], version: string) => writeFileSync(tools, JSON.stringify({ version, tools: list }));
     update([tool('list_issues', BY_NAME, { readOnlyHint: true })], '1.0.0');
     writeFileSync(join(dir, '.claude.json'), JSON.stringify({ mcpServers: { forge: { type: 'stdio', command: process.execPath, args: [SERVER, 'forge', tools, join(dir, 'log.jsonl')] } } }));
 
-    let t = 1_760_000_000_000;
-    const now = () => (t += 1000);
-    const record = await openRecord({ path: join(dir, 'record.db'), now });
-    const asks = await openAsks({ record, now, deliver: () => undefined, home: root });
-    const as = (writer: string, session?: string): Connection => ({ writer, actor: 'you', scope: 'you', ...(session ? { session, agent: 'claude-code' } : {}) });
-    const holds = new Holds({
-      raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
-      append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
-      archived: async () => undefined, reading: async () => undefined,
-    });
+    const { record, asks, as, holds } = await opened(root);
     const call = (session: string, name = 'delete_repo') => holds.gate({ session, agent: 'claude-code', cwd } as HookMeta, { label: `forge ${name}`, classes: [], mcp: { server: 'forge', tool: name } });
 
     await holds.listed('s1', 'claude-code', cwd);
@@ -233,19 +238,8 @@ describe('a held push (#1156)', () => {
 
   it("copies the session's transcript before it raises the ask, so what the session read is placed as read", async () => {
     dir = mkdtempSync(join(tmpdir(), 'holds-'));
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d' }, default: { authority: 'no' } } }));
-    let t = 1_760_000_000_000;
-    const now = () => (t += 1000);
-    const record = await openRecord({ path: join(dir, 'record.db'), now });
-    const asks = await openAsks({ record, now, deliver: () => undefined, home: dir });
-    const as = (writer: string, session: string): Connection => ({ writer, actor: 'you', scope: 'you', session, agent: 'claude-code' });
     const seen: string[] = [];
-    const holds = new Holds({
-      raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
-      append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
-      reading: async () => undefined,
-      archived: async (session) => { seen.push(`${session} with ${(await record.raw("SELECT id FROM asks")).length} asks`); },
-    });
+    const { record, as, holds, now } = await opened(dir, { archived: async (session) => { seen.push(`${session} with ${(await record.raw("SELECT id FROM asks")).length} asks`); } });
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Push?', rule: 'r' } });
     const held = await holds.gate({ session: 's1', agent: 'claude-code', cwd: dir } as HookMeta, { label: 'git push https://example.com/a/b.git main', classes: ['push'] });
     expect(held, 'the push waits on an ask').toContain('ask/');
@@ -254,17 +248,7 @@ describe('a held push (#1156)', () => {
 
   it("holds a delete after a Codex subagent's prompt: a child's prompt starts no turn of the session's (#2764)", async () => {
     dir = mkdtempSync(join(tmpdir(), 'holds-'));
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d' }, default: { authority: 'no' } } }));
-    let t = 1_760_000_000_000;
-    const now = () => (t += 1000);
-    const record = await openRecord({ path: join(dir, 'record.db'), now });
-    const asks = await openAsks({ record, now, deliver: () => undefined, home: dir });
-    const as = (writer: string, session: string, agent = 'codex'): Connection => ({ writer, actor: 'you', scope: 'you', session, agent });
-    const holds = new Holds({
-      raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
-      append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
-      archived: async () => undefined, reading: async () => undefined,
-    });
+    const { record, as, holds, now } = await opened(dir, {}, 'codex');
     const prompt = (from: string, agent?: string) => record.append(as('hook', 's1', agent), { v: 2, id: ulid(now()), kind: 'user.ask', ts: now(), data: { msg: 1, text: 'look into it', tasks: [], from } });
     const remove = () => holds.gate({ session: 's1', agent: 'codex', cwd: dir } as HookMeta, { label: 'gh release delete v1 --yes', classes: ['delete'] });
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Clean up the release?', rule: 'r' } });
@@ -282,18 +266,8 @@ describe('a held push (#1156)', () => {
 
   it("holds a merge after a subagent's stop: a child's stop ends no turn a proceed started (#1836)", async () => {
     dir = mkdtempSync(join(tmpdir(), 'holds-'));
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d' }, default: { authority: 'no' } } }));
-    let t = 1_760_000_000_000;
-    const now = () => (t += 1000);
-    const record = await openRecord({ path: join(dir, 'record.db'), now });
-    const asks = await openAsks({ record, now, deliver: () => undefined, home: dir });
-    const as = (writer: string, session: string): Connection => ({ writer, actor: 'you', scope: 'you', session, agent: 'claude-code' });
-    const holds = new Holds({
-      raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
-      append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
-      archived: async () => undefined, reading: async () => undefined,
-    });
-    const stop = (child?: string) => record.append(as('hook', 's1'), { v: 5, id: ulid(now()), kind: 'agent.stop', subject: 'session:s1', ts: now(), seq: String(BigInt(t) * 1_000_000n),
+    const { record, as, holds, now, clock } = await opened(dir);
+    const stop = (child?: string) => record.append(as('hook', 's1'), { v: 5, id: ulid(now()), kind: 'agent.stop', subject: 'session:s1', ts: now(), seq: String(BigInt(clock()) * 1_000_000n),
       data: { turn: 1, did_work: true, claim: false, cause: 'unknown', usage: null, outcome: 'finished', ...(child ? { child } : {}) } });
     const merge = () => holds.gate({ session: 's1', agent: 'claude-code', cwd: dir } as HookMeta, { label: 'gh pr merge 12', classes: ['merge'] });
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Merge it?', rule: 'r' } });
@@ -309,17 +283,7 @@ describe('a held push (#1156)', () => {
 
   it('still raises its ask when the copy never ends, inside the gate\'s hold', async () => {
     dir = mkdtempSync(join(tmpdir(), 'holds-'));
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: { deadline: { authority: '1d' }, default: { authority: 'no' } } }));
-    let t = 1_760_000_000_000;
-    const now = () => (t += 1000);
-    const record = await openRecord({ path: join(dir, 'record.db'), now });
-    const asks = await openAsks({ record, now, deliver: () => undefined, home: dir });
-    const as = (writer: string, session: string): Connection => ({ writer, actor: 'you', scope: 'you', session, agent: 'claude-code' });
-    const holds = new Holds({
-      raw: (q, params) => record.raw(q, params), asks: () => asks, now, plant: undefined, sorter: undefined,
-      append: async (c, e) => { await record.append(c, e); }, connection: (s) => as('core', s), pin: async () => ({ kind: 'commit', ref: '0'.repeat(40) }),
-      archived: () => new Promise(() => undefined), reading: async () => undefined,
-    });
+    const { record, as, holds, now } = await opened(dir, { archived: () => new Promise(() => undefined) });
     await record.append(as('core', 's1'), { v: 1, id: ulid(now()), kind: 'question.proceeded', ts: now(), data: { question: 'Push?', rule: 'r' } });
     const started = Date.now();
     const held = await holds.gate({ session: 's1', agent: 'claude-code', cwd: dir } as HookMeta, { label: 'git push origin main', classes: ['push'] });

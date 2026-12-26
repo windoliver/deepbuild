@@ -634,12 +634,12 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     out.mask.x = tie;
     let rank = tie & select(0xfffffu, 0x3fffu, tie >= IN_BLEND);
     if frame.light.w >= 0.0 && rank > 0u {
-        let cos_t = max(abs(dot(cof, normalize(cross(frame.up.xyz, frame.right.xyz)))), 1.0 / 64.0);
-        let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1.0);
+        let perspective = frame.viewport.w > 0.5;
         // 2⁻²² a rank is two f32 steps of depth: enough to part an exact tie, and small enough
         // that a thin part 0.05 mm in front of another on a 200 m range stays in front (#428).
-        let k = f32(rank) * (2.384e-7 + slope / 64.0);
-        out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
+        let k = f32(rank) * (2.384e-7 + depth_slope(cof, perspective) / 64.0);
+        let back = select(-k, k, frame.px.w > 0.5);
+        out.pos.z = select(out.pos.z + back, out.pos.z * (1.0 + back), perspective);
     }
     out.normal = cof;
     out.object_n = vec4<f32>(n, plane_offset(cof, world, n4.w < 0.0));
@@ -1355,8 +1355,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
             t = t - n * dot(n, t);
         }
         t = normalize(t + vec3<f32>(1e-9, 0.0, 0.0));
-        let from_behind = dot(n, in.normal) < 0.0;
-        let b = cross(n, t) * select(1.0, -1.0, (in.tangent.w < 0.0) != from_behind);
+        let b = cross(n, t) * select(1.0, -1.0, (in.tangent.w < 0.0) != (dot(n, in.normal) < 0.0));
         // A negative strength stretches across the tangent instead.
         let r = select(x1.y + select(0.0, 0.5 * PI, x1.x < 0.0), 0.0, hair_on(s.k));
         s.t = normalize(t * cos(r) + b * sin(r));

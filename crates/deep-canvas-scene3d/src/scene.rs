@@ -13,8 +13,10 @@ use std::ops::Index;
 use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::kinds::with_defaults;
 use deep_canvas::ops::{cos, rad, sin, sqrt};
+pub(crate) use deep_canvas_motion::assembly::local_of;
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State, TRANSFORM};
 use deep_text::Role;
@@ -36,11 +38,27 @@ pub struct Refused {
     pub path: String,
 }
 
-fn refused<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-    })
+pub(crate) fn refused<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
+    Err(bad(code, path.into()))
+}
+
+pub(crate) fn bad(code: &'static str, path: String) -> Refused {
+    Refused { code, path }
+}
+
+pub(crate) fn ranged(
+    v: Option<&Value>,
+    default: f64,
+    range: [f64; 2],
+    path: impl FnOnce() -> String,
+) -> Result<f64, Refused> {
+    match v {
+        None | Some(Value::Null) => Ok(default),
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
+            .ok_or_else(|| bad("out_of_range", path())),
+    }
 }
 
 /// The scene3d kinds this subset draws, `family.name@major`.
@@ -62,8 +80,9 @@ pub fn is_3d(kind: &str) -> bool {
     KINDS.contains(&kind) || crate::builders::KINDS.contains(&kind)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shape {
+    #[default]
     Box,
     Cylinder,
     Sphere,
@@ -72,7 +91,7 @@ pub enum Shape {
 }
 
 /// An object: one instance record, a 3×4 world matrix (rows), its paint and its item.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Solid {
     pub id: String,
     pub shape: Shape,
@@ -646,6 +665,7 @@ pub struct Scene {
     /// fog and environment; with none, the solids keep the fixed ambient term.
     pub sky: Option<crate::sky::Sky>,
     pub others: Vec<Other>,
+    pub anchors: BTreeMap<String, Vec3>,
     /// Each curve item's samples in world metres, closed ones back to their start (#420).
     pub curves: BTreeMap<String, Vec<Vec3>>,
     /// The core's glyph atlas pages the labels' glyphs sample, by page number.
@@ -849,7 +869,7 @@ mod items;
 pub(crate) use items::Items;
 mod placement;
 use placement::world;
-pub(crate) use placement::{anchor_point, local_of, pivot_of, world_moved};
+pub(crate) use placement::{anchor_point, pivot_of, world_moved};
 
 /// Which of a document's `rest_on`s on true shapes a solve takes (#2013; Constraint: rest_on):
 /// all of them, those with both sides still, or those with a side motion moves.
@@ -1001,13 +1021,26 @@ fn surface(items: &Items<'_>, look: &Look3, id: &str, item: &Value) -> Result<Su
     Ok(out)
 }
 
-fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], Refused> {
-    if params.pointer("/paint/fill/role").is_none() {
-        if let Some(c) = look.role("muted") {
-            return Ok(c);
-        }
+fn solid_color(
+    look: &Look3,
+    params: &Value,
+    path: &str,
+    own: Option<[u8; 3]>,
+    material: &Option<Material>,
+) -> Result<[u8; 3], Refused> {
+    if let Some(c) = own {
+        return Ok(c);
     }
-    paint(look, params, path)
+    // A material's default base color (#421), unless paint gives one.
+    if let (Some(m), None) = (material, params.pointer("/paint/fill")) {
+        return Ok([m.base[0], m.base[1], m.base[2]].map(encode8));
+    }
+    // #540: the box, cylinder and sphere marks wrap their builders (Marks
+    // in 3D), so an unpainted one draws as an unpainted built mesh does.
+    match look.role("muted") {
+        Some(c) if params.pointer("/paint/fill/role").is_none() => Ok(c),
+        _ => paint(look, params, path),
+    }
 }
 
 /// Whether `params` sets `field` to something.
@@ -1173,8 +1206,10 @@ mod cascades;
 mod chunked;
 mod holds_3d;
 pub mod mapped;
+mod other;
+pub(crate) use other::origin_at;
 mod probes;
-pub use holds_3d::{has_3d, holds_nothing_3d};
+pub use holds_3d::{has_3d, holds_nothing_3d, holds_only_3d};
 mod puff;
 mod readout_doc;
 mod shown;
@@ -1194,6 +1229,7 @@ use texts::data_at;
 pub struct Beside {
     pub size: Option<[u32; 2]>,
     pub items: Map<String, Value>,
+    pub only: Option<BTreeSet<String>>,
 }
 
 /// [`evaluate`] of a document whose motion program is compiled already.
@@ -1330,18 +1366,12 @@ fn evaluate_one(
     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
     items.held = props::drawn(assets, &Around::new(map, &near, outlines), (program, t));
     let mut volumes = BTreeMap::new();
-    let own = map
-        .get("size")
-        .and_then(Value::as_array)
-        .map(|s| s.as_slice());
-    let size = match (beside.size, own) {
-        (Some(size), _) if size[0] >= 1 && size[1] >= 1 => size,
-        (Some(_), _) => return refused("out_of_range", "size"),
-        (None, Some([w, h])) => match (num(Some(w)), num(Some(h))) {
-            (Some(w), Some(h)) if w >= 1.0 && h >= 1.0 => [w.round() as u32, h.round() as u32],
-            _ => return refused("out_of_range", "size"),
-        },
-        (None, _) => return refused("out_of_range", "size"),
+    let size = match beside.size {
+        Some(size) => Some(size).filter(|s| s[0] >= 1 && s[1] >= 1),
+        None => other::size(map),
+    };
+    let Some(size) = size else {
+        return refused("out_of_range", "size");
     };
 
     let mut layer_order: Vec<(&str, &str)> = map
@@ -1399,23 +1429,17 @@ fn evaluate_one(
         planted: outlines.planted,
         memo: outlines.memo,
     };
+    let whole = beside.only.is_none();
+    let draws = |items: &Items<'_>, id: &str| match &beside.only {
+        Some(only) => only.contains(id),
+        None => shown(items, id),
+    };
     // #424: the prototypes instancers name, whose solids are kept in their own space whether or
     // not they draw themselves; the instancers, placed once every layer is read; the cutaway.
-    let mut protos_wanted: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-    for (id, item) in items.iter() {
-        if item.get("kind").and_then(Value::as_str) == Some("instance@1") && shown(&items, id) {
-            for p in item
-                .pointer("/params/of")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(p) = p.as_str() {
-                    protos_wanted.insert(p);
-                }
-            }
-        }
-    }
+    let instancing =
+        (items.iter()).filter(|(id, i)| i["kind"] == "instance@1" && draws(&items, id));
+    let of = instancing.flat_map(|(_, item)| elements_in(item.pointer("/params/of")));
+    let protos_wanted: BTreeSet<&str> = of.filter_map(Value::as_str).collect();
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
@@ -1448,7 +1472,7 @@ fn evaluate_one(
             }
             // An item draws when it and every parent are visible (Item: `visible`, inherited);
             // a prototype is read either way, for its instancers.
-            let visible = shown(&items, id);
+            let visible = draws(&items, id);
             let proto = protos_wanted.contains(id.as_str());
             // #462: a box, cylinder or sphere's volume, drawn or not, for the masks regions name.
             let primitive = match kind {
@@ -1520,7 +1544,7 @@ fn evaluate_one(
                     let material = light::material(item, |m| items.get(m), look, id)?;
                     let maps = light::maps(item, |m| items.get(m), doc_items, &material)?;
                     let surface = surface(&items, look, id, item)?;
-                    if surface.alpha <= 0.0 {
+                    if surface.alpha <= 0.0 && whole {
                         continue;
                     }
                     layer.solids.push(Solid {
@@ -1528,29 +1552,14 @@ fn evaluate_one(
                         id: id.clone(),
                         shape,
                         model,
-                        color: match (surface.color, &material) {
-                            (Some(c), _) => c,
-                            // A material's default base color (#421), unless paint gives one.
-                            (None, Some(m)) if params.pointer("/paint/fill").is_none() => {
-                                [m.base[0], m.base[1], m.base[2]].map(encode8)
-                            }
-                            // #540: the box, cylinder and sphere marks wrap their builders (Marks
-                            // in 3D), so an unpainted one draws as an unpainted built mesh does.
-                            (None, _) => paint_or_muted(look, params, &path)?,
-                        },
+                        color: solid_color(look, params, &path, surface.color, &material)?,
                         stroke: inked(
                             stroke(look, params, shape, &path)?,
                             &material,
                             shape,
                             &path,
                         )?,
-                        mesh: None,
                         lod: lod_of(item, &path, [[-0.5; 3], [0.5; 3]], None, map)?,
-                        mask: None,
-                        cast_only: false,
-                        receiver_sets: 0,
-                        caster_sets: 0,
-                        inset: Default::default(),
                         cast_shadow: casts(item, &material),
                         receive_shadow: shadows(item, "receive_shadow"),
                         material: material.map(Arc::new),
@@ -1558,15 +1567,7 @@ fn evaluate_one(
                         alpha: surface.alpha,
                         emission: surface.emission,
                         op: solid_op(&items, map, program, t, id, item)?,
-                        cut: false,
-                        per_pixel: false,
-                        adjust: None,
-                        batch: 0,
-                        row: 0,
-                        sway: None,
-                        skin: None,
-                        strands: None,
-                        dent: None,
+                        ..Default::default()
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
@@ -1581,7 +1582,7 @@ fn evaluate_one(
                     mapped::draw(map, &items, (id, item), size, look, labels, into)?
                 }
                 "mesh.logic@1" | crate::flow3d::KIND => {
-                    let at = (map, program, look, outlines, t);
+                    let at = (map, program, look, outlines, t, whole);
                     chunked::draw(&items, at, id, item, bounds, layer)?
                 }
                 "mesh.asset@1" if assets.is_none() => {}
@@ -1646,7 +1647,6 @@ fn evaluate_one(
                         ];
                         bounds.extend(corners(&model));
                         layer.solids.push(Solid {
-                            maps: None,
                             id: format!("{id}#{}", b.id),
                             shape: Shape::Sphere,
                             model,
@@ -1655,30 +1655,12 @@ fn evaluate_one(
                                 (None, Some(m)) => [m.base[0], m.base[1], m.base[2]].map(encode8),
                                 (None, None) => paint(look, params, &path)?,
                             },
-                            stroke: None,
-                            mesh: None,
-                            lod: None,
-                            mask: None,
-                            cast_only: false,
-                            receiver_sets: 0,
-                            caster_sets: 0,
-                            inset: Default::default(),
                             cast_shadow: casts(item, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),
-                            sort_bias: 0.0,
                             alpha: surface.alpha,
                             emission: surface.emission,
-                            op: None,
-                            cut: false,
-                            per_pixel: false,
-                            adjust: None,
-                            batch: 0,
-                            row: 0,
-                            sway: None,
-                            skin: None,
-                            strands: None,
-                            dent: None,
+                            ..Default::default()
                         });
                     }
                 }
@@ -1752,7 +1734,7 @@ fn evaluate_one(
                         }
                         let maps = light::maps(holder, |m| items.get(m), doc_items, &material)?;
                         let surface = surface(&items, look, id, holder)?;
-                        if surface.alpha <= 0.0 {
+                        if surface.alpha <= 0.0 && whole {
                             return Ok(None);
                         }
                         Ok(Some(Solid {
@@ -1760,14 +1742,7 @@ fn evaluate_one(
                             id: id.clone(),
                             shape: Shape::Built(hash),
                             model,
-                            color: match (surface.color, &material) {
-                                (Some(c), _) => c,
-                                // A material's default base color (#421), unless paint gives one.
-                                (None, Some(m)) if params.pointer("/paint/fill").is_none() => {
-                                    [m.base[0], m.base[1], m.base[2]].map(encode8)
-                                }
-                                (None, _) => paint_or_muted(look, params, &path)?,
-                            },
+                            color: solid_color(look, params, &path, surface.color, &material)?,
                             stroke: inked(
                                 stroke(look, params, Shape::Built(hash), &path)?,
                                 &material,
@@ -1776,11 +1751,6 @@ fn evaluate_one(
                             )?,
                             lod: lod_of(item, &path, mesh.bounds(), Some((&mesh.mesh, hash)), map)?,
                             mesh: Some(mesh.mesh),
-                            mask: None,
-                            cast_only: false,
-                            receiver_sets: 0,
-                            caster_sets: 0,
-                            inset: Default::default(),
                             cast_shadow: casts(holder, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),
@@ -1788,15 +1758,8 @@ fn evaluate_one(
                             alpha: surface.alpha,
                             emission: surface.emission,
                             op: solid_op(&items, map, program, t, id, holder)?,
-                            cut: false,
-                            per_pixel: false,
-                            adjust: None,
-                            batch: 0,
-                            row: 0,
                             sway,
-                            skin: None,
-                            strands: None,
-                            dent: None,
+                            ..Default::default()
                         }))
                     };
                     let before = layer.solids.len();
@@ -2042,12 +2005,7 @@ fn evaluate_one(
                         Some("wave_field" | "plume" | "arc" | "airflow")
                     ) =>
                 {
-                    others.push(Other {
-                        id: id.clone(),
-                        kind: kind.to_string(),
-                        params: params.clone(),
-                        pos: origin(&world(&items, id)),
-                    });
+                    others.push(Other::placed(&items, id, kind, params));
                 }
                 "effect@1" => {
                     let f = crate::flare::parse(id, params, look)?;
@@ -2088,12 +2046,7 @@ fn evaluate_one(
                         pictured: &mut pictured,
                     },
                 )?,
-                _ => others.push(Other {
-                    id: id.clone(),
-                    kind: kind.to_string(),
-                    params: params.clone(),
-                    pos: origin(&world(&items, id)),
-                }),
+                _ => others.push(Other::placed(&items, id, kind, params)),
             }
             if proto {
                 protos.insert(id.clone(), layer.solids[before..].to_vec());
@@ -2109,15 +2062,9 @@ fn evaluate_one(
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
     let mut fed = crate::cycle::rest(map, &items, (assets, outlines), &instancers, &mut protos)?;
-    for (id, item) in doc_items {
-        if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
-            continue;
-        }
-        let outputs = item.pointer("/params/outputs").and_then(Value::as_object);
-        for v in outputs.into_iter().flat_map(|o| o.values()) {
-            let Some(named) = v.pointer("/instances/instancer").and_then(Value::as_str) else {
-                continue;
-            };
+    for (id, item) in (doc_items.iter()).filter(|(_, i)| whole && i["kind"] == "gpu.compute@1") {
+        let outputs = entries_in(item.pointer("/params/outputs"));
+        for named in outputs.filter_map(|(_, v)| v.pointer("/instances/instancer")?.as_str()) {
             if !instancers.iter().any(|(_, i)| i == named) {
                 return refused("ref_unresolved", format!("items/{id}/params/outputs"));
             }
@@ -2382,7 +2329,8 @@ fn evaluate_one(
         }
     };
     // #506: the insets: their windows join the layers; their pictures, views and casts, the scene.
-    let get = |k: &str| items.get(k);
+    let set_in = |k: &str, i: &Value| i["kind"] != crate::inset::KIND || draws(&items, k);
+    let get = |k: &str| items.get(k).filter(|i| whole || set_in(k, i));
     let world_of = |k: &str| world(&items, k);
     let data = data_at(map, program, &state);
     let mut insets = crate::inset::evaluate(
@@ -2516,6 +2464,7 @@ fn evaluate_one(
         painted,
         lights,
         sky,
+        anchors: other::anchors(&items, &others, size),
         others,
         light_cut: None,
         curves,
@@ -2525,7 +2474,7 @@ fn evaluate_one(
         readouts,
         readout_lines,
         texels: BTreeMap::new(),
-        op_arrays: crate::arrays::operator_inputs(map, outlines.logic, t),
+        op_arrays: crate::arrays::operator_inputs(map, outlines.logic, t, whole),
         jitter: [0.0; 2],
         cutaway: None,
         crop: None,
@@ -2555,7 +2504,10 @@ fn evaluate_one(
         probes,
         media,
         grids: Vec::new(),
-        tints: crate::tints::tints((map, outlines.logic), look, t)?,
+        tints: match whole {
+            true => crate::tints::tints((map, outlines.logic), look, t)?,
+            false => Vec::new(),
+        },
         covers,
         volumes,
         stroked: BTreeMap::new(),
@@ -2577,9 +2529,10 @@ fn evaluate_one(
         scene.stroked = crate::strokes::targets(map, s, solids);
     }
     scene.set_cutaway(cutaway);
-    scene.mirror = crate::mirror::find(&scene.layers, scene.camera.eye, |id| items.get(id))?;
+    let material = |id: &str| items.get(id).filter(|_| whole);
+    scene.mirror = crate::mirror::find(&scene.layers, scene.camera.eye, material)?;
     // #166: the water, its wake's path, and its own mirror unless a material names one.
-    let found = crate::water::find(&scene.layers, |id| items.get(id), map, program, t);
+    let found = crate::water::find(&scene.layers, material, map, program, t);
     if let Some(mut w) = found.map_err(|f| f.kept(outlines.memo))? {
         if let Some(wake) = &mut w.wake {
             let step = frame_interval(map);
@@ -2620,14 +2573,12 @@ fn evaluate_one(
     Ok(scene)
 }
 
-/// Item `id`'s world origin at `t`, through the chain its channels and parents give: what a
-/// wake reads at an earlier time, never an earlier frame.
-pub(crate) fn origin_at(doc: &Value, program: &Program, id: &str, t: i64) -> Vec3 {
-    origin(&world_at(doc, program, id, t))
-}
-
 /// Item `id`'s world transform at `t`, evaluated afresh (#450: a local trail's parent then).
 pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affine3 {
+    items_at(doc, program, t, |items| world(items, id))
+}
+
+fn items_at<T>(doc: &Value, program: &Program, t: i64, read: impl FnOnce(&Items<'_>) -> T) -> T {
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();
@@ -2647,7 +2598,7 @@ pub(crate) fn world_at(doc: &Value, program: &Program, id: &str, t: i64) -> Affi
         Rests::All,
         &mut Vec::new(),
     );
-    world(&items, id)
+    read(&items)
 }
 
 use adjust::{faded3, groups_opacity};

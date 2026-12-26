@@ -15,7 +15,7 @@ use deep_canvas_physics::occurrence::{built_order, code, Payload, Raw};
 use rapier2d::prelude::*;
 use serde_json::{json, Value};
 
-use crate::{refusal, Twin};
+use crate::{joints, occurrences, refusal, Twin};
 
 /// Rapier's cap on a body's turn in one step (its solver's `MAX_ROTATION`), rad.
 const MAX_TURN: f32 = PI / 4.0;
@@ -285,12 +285,8 @@ impl World2 {
             return Vec::new();
         }
         let fault = |id: &String, a_use| Raw {
-            kind: code("fault").expect("a physics kind"),
-            a: id.clone(),
             a_use,
-            b: None,
-            b_use: None,
-            payload: Payload::Fault { kind: "nan" },
+            ..joints::fault(id, "nan")
         };
         let mut out = Vec::new();
         for (id, h) in &self.bodies {
@@ -435,7 +431,6 @@ impl World2 {
     /// approach speed before the solve reaches the world's `hit_threshold`, and ended; bodies
     /// come to rest or woken; and a `fault {kind: speed_cap}` for each body the backend capped.
     fn gather(&self, before: &Before) -> Vec<Raw> {
-        let kind = |name: &str| code(name).expect("a physics kind");
         if self.twin == Twin::FlatLookupPerStep {
             std::hint::black_box(self.rebuilt());
         }
@@ -447,7 +442,7 @@ impl World2 {
         let row = |name: &str, p: &Pair, payload: Payload| {
             let ((a, au), (b, bu)) = (use_of(&p.0)?, use_of(&p.1)?);
             Some(Raw {
-                kind: kind(name),
+                kind: code(name).expect("a physics kind"),
                 a: a.to_string(),
                 a_use: Some(au),
                 b: Some(b.to_string()),
@@ -529,14 +524,7 @@ impl World2 {
             if !rb.is_dynamic() {
                 continue;
             }
-            let alone = |name: &str, payload: Payload| Raw {
-                kind: kind(name),
-                a: id.clone(),
-                a_use: None,
-                b: None,
-                b_use: None,
-                payload,
-            };
+            let alone = |name, payload| occurrences::row(name, id, None, payload);
             if *slept != rb.is_sleeping() {
                 let name = if *slept { "wake" } else { "rest" };
                 out.push(alone(name, Payload::None));

@@ -94,7 +94,7 @@ fn watched(item: &Item, params: &Value, declared: &Value) -> Result<Watched, Val
         .find(|(held, _)| Some(held.as_str()) == sha)
         .ok_or_else(|| bad("story.graphs.asset is an index of the item's assets"))?;
     let graph = Graph::read(bytes.clone())
-        .map_err(|why| bad(&format!("story.graphs.asset isn't a graph: {why}")))?;
+        .map_err(|why| bad(format!("story.graphs.asset isn't a graph: {why}")))?;
     Ok(Watched {
         state: declared["state"]
             .as_u64()

@@ -8,6 +8,8 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::grammar::Seeded;
+
 use crate::Backend;
 
 /// The one host the suite gives a backend: its test relay.
@@ -160,7 +162,7 @@ pub struct Counts {
 
 /// The test relay: two copies' connections, frames in flight, and the faults it applies.
 struct Relay {
-    rng: u64,
+    rng: Seeded,
     now: u64,
     order: u64,
     connected: Vec<String>,
@@ -179,7 +181,7 @@ struct Relay {
 impl Relay {
     fn new(seed: u64) -> Relay {
         Relay {
-            rng: seed ^ 0x9e37_79b9_7f4a_7c15,
+            rng: Seeded::new(seed ^ 0x9e37_79b9_7f4a_7c15),
             now: 0,
             order: 0,
             connected: Vec::new(),
@@ -193,18 +195,9 @@ impl Relay {
         }
     }
 
-    /// splitmix64: the relay's faults come from the seed alone.
-    fn next(&mut self) -> u64 {
-        self.rng = self.rng.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.rng;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
     /// True with probability `percent` / 100.
     fn roll(&mut self, percent: u64) -> bool {
-        self.next() % 100 < percent
+        self.rng.next_u64() % 100 < percent
     }
 
     fn send(&mut self, from: usize, frame: Frame) {
@@ -231,7 +224,7 @@ impl Relay {
         for _ in 0..copies {
             let mut delay = 1;
             if self.roll(20) {
-                delay += 1 + self.next() % 8;
+                delay += 1 + self.rng.next_u64() % 8;
                 self.counts.delayed += 1;
             }
             self.order += 1;

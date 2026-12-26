@@ -4,11 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::camera::Vec3;
+use deep_canvas::camera::{length, three, Vec3};
 use deep_canvas::ops;
 use serde_json::Value;
 
-use crate::scene::{local_of, num, Affine3, Refused};
+use crate::params::given;
+use crate::scene::{bad, local_of, num, refused, Affine3, Refused};
 
 /// The most planes a cutaway takes.
 pub const MAX_PLANES: usize = 4;
@@ -61,10 +62,7 @@ impl Cutaway {
                 || doc.get("items").and_then(|i| i.get(n)).is_some()
         };
         if !names.iter().all(known) {
-            return Err(Refused {
-                code: "ref_unresolved",
-                path: format!("{path}/applies_to"),
-            });
+            return refused("ref_unresolved", format!("{path}/applies_to"));
         }
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         self.applies_to = Some(crate::inset::kept(doc, &names));
@@ -114,10 +112,7 @@ pub fn cutaway(
     role: impl Fn(&str) -> Option<[f64; 3]>,
     physical: bool,
 ) -> Result<Cutaway, Refused> {
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("{path}/{k}"));
     let list = match params.get("planes") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(a)) => a.clone(),
@@ -130,11 +125,9 @@ pub fn cutaway(
     for (k, p) in list.iter().enumerate() {
         let n = p
             .get("normal")
-            .and_then(Value::as_array)
-            .filter(|a| a.len() == 3)
-            .and_then(|a| Some([num(a.first())?, num(a.get(1))?, num(a.get(2))?]))
+            .and_then(three)
             .ok_or_else(|| bad(&format!("planes/{k}/normal")))?;
-        let len = ops::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        let len = length(n);
         if len < 1e-9 {
             return Err(bad(&format!("planes/{k}/normal")));
         }
@@ -174,18 +167,14 @@ pub fn cutaway(
         ),
         Some(_) => return Err(bad("applies_to")),
     };
-    let cap = match params.get("cap") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s == "none" => None,
+    let cap = match given(params.get("cap")) {
+        None => None,
         Some(v) => {
             let name = v
                 .as_str()
                 .or_else(|| v.get("role").and_then(Value::as_str))
                 .ok_or_else(|| bad("cap"))?;
-            Some(role(name).ok_or(Refused {
-                code: "role_unresolved",
-                path: format!("{path}/cap"),
-            })?)
+            Some(role(name).ok_or(crate::scene::bad("role_unresolved", format!("{path}/cap")))?)
         }
     };
     Ok(Cutaway {
@@ -213,10 +202,7 @@ pub struct Element {
 
 /// An instancer's prototypes (`of`): 1 to 64 item IDs.
 pub fn prototypes(params: &Value, path: &str) -> Result<Vec<String>, Refused> {
-    let bad = || Refused {
-        code: "out_of_range",
-        path: format!("{path}/of"),
-    };
+    let bad = || bad("out_of_range", format!("{path}/of"));
     let of: Vec<String> = params
         .get("of")
         .and_then(Value::as_array)
@@ -233,10 +219,7 @@ pub fn prototypes(params: &Value, path: &str) -> Result<Vec<String>, Refused> {
 /// An instancer's prototypes (`of`) and its shown elements: its rows less those its `hidden`
 /// column names, in row order.
 pub fn elements(params: &Value, path: &str) -> Result<(Vec<String>, Vec<Element>), Refused> {
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("{path}/{k}"));
     let of = prototypes(params, path)?;
     let column = |k: &str| params.get(k).and_then(Value::as_array);
     let ids: Vec<u64> = match column("ids") {
@@ -261,11 +244,7 @@ pub fn elements(params: &Value, path: &str) -> Result<(Vec<String>, Vec<Element>
         };
         match a.get(i) {
             Some(v @ Value::Number(_)) if k == "scale" => num(Some(v)).map(|s| [s; 3]),
-            Some(Value::Array(c)) if c.len() == 3 => {
-                Some([num(c.first()), num(c.get(1)), num(c.get(2))])
-                    .and_then(|p| Some([p[0]?, p[1]?, p[2]?]))
-            }
-            _ => None,
+            v => v.and_then(three),
         }
         .ok_or_else(|| bad(k))
     };
@@ -327,24 +306,7 @@ pub fn elements(params: &Value, path: &str) -> Result<(Vec<String>, Vec<Element>
 /// A unit quaternion `[x, y, z, w]` as a rotation matrix.
 pub(crate) fn quat(q: [f64; 4]) -> [[f64; 3]; 3] {
     let l = ops::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).max(1e-12);
-    let [x, y, z, w] = q.map(|c| c / l);
-    [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ]
+    deep_canvas::camera::rotation(q.map(|c| c / l))
 }
 
 /// `m` (T·S) with `r` between: T·R·S.
@@ -360,28 +322,9 @@ pub(crate) fn rotated(m: Affine3, r: [[f64; 3]; 3]) -> Affine3 {
 
 /// The inverse of an affine `m` (its 3×3 part invertible).
 pub fn inverse(m: &Affine3) -> Affine3 {
-    let a = |r: usize, c: usize| m[r][c];
-    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
-        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
-        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
+    let det = crate::geom::det(m);
     let d = if det.abs() < 1e-300 { 1.0 } else { 1.0 / det };
-    let inv = [
-        [
-            (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1)) * d,
-            (a(0, 2) * a(2, 1) - a(0, 1) * a(2, 2)) * d,
-            (a(0, 1) * a(1, 2) - a(0, 2) * a(1, 1)) * d,
-        ],
-        [
-            (a(1, 2) * a(2, 0) - a(1, 0) * a(2, 2)) * d,
-            (a(0, 0) * a(2, 2) - a(0, 2) * a(2, 0)) * d,
-            (a(0, 2) * a(1, 0) - a(0, 0) * a(1, 2)) * d,
-        ],
-        [
-            (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0)) * d,
-            (a(0, 1) * a(2, 0) - a(0, 0) * a(2, 1)) * d,
-            (a(0, 0) * a(1, 1) - a(0, 1) * a(1, 0)) * d,
-        ],
-    ];
+    let inv = crate::geom::linear_inverse(m, d);
     let mut out = [[0.0; 4]; 3];
     for r in 0..3 {
         out[r][..3].copy_from_slice(&inv[r]);

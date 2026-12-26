@@ -7,7 +7,6 @@
   "packages/archive/test/forge-deadline.test.ts": 2,
   "packages/archive/test/growth-context.test.ts": 3,
   "packages/archive/test/incremental-safety.test.ts": 1,
-  "packages/archive/test/inline-boundary.test.ts": 2,
   "packages/archive/test/manifest-readback.test.ts": 1,
   "packages/archive/test/multiline-tail.test.ts": 1,
   "packages/archive/test/rotate-retry.test.ts": 2,

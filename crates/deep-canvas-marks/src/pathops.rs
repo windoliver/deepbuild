@@ -13,7 +13,7 @@ use deep_canvas::ops as m;
 use serde_json::{Map, Value};
 
 use crate::path::Verb;
-use crate::scene::{refuse, Refused};
+use crate::scene::{num, pair_or, refuse, Refused};
 
 /// The most ops a path lists (`ops: [path op] ≤ 8`).
 pub const MAX_OPS: usize = 8;
@@ -331,10 +331,6 @@ impl<'a> Measured<'a> {
         }
     }
 
-    fn seg_length(&self, i: usize) -> f64 {
-        self.lengths[i]
-    }
-
     /// The parameter `s` u along segment `i`, from its chord samples scaled to its arc length.
     fn t_of(&self, i: usize, s: f64) -> f64 {
         let l = self.lengths[i];
@@ -346,7 +342,7 @@ impl<'a> Measured<'a> {
     }
 
     fn length(&self) -> f64 {
-        (0..self.sub.segs.len()).map(|i| self.seg_length(i)).sum()
+        self.lengths.iter().sum()
     }
 
     /// The point and the tangent direction `s` u along the sub-path.
@@ -354,7 +350,7 @@ impl<'a> Measured<'a> {
         let mut rest = s.max(0.0);
         let last = self.sub.segs.len().checked_sub(1)?;
         for (i, seg) in self.sub.segs.iter().enumerate() {
-            let l = self.seg_length(i);
+            let l = self.lengths[i];
             if rest <= l || i == last {
                 let t = self.t_of(i, rest.min(l));
                 return Some((seg.at(t), seg.tangent(t)));
@@ -369,7 +365,7 @@ impl<'a> Measured<'a> {
         let mut segs = Vec::new();
         let mut from = 0.0;
         for (i, seg) in self.sub.segs.iter().enumerate() {
-            let l = self.seg_length(i);
+            let l = self.lengths[i];
             let to = from + l;
             if to > s0 && from < s1 && l > 0.0 {
                 let t0 = if s0 > from {
@@ -418,6 +414,24 @@ fn t_at(lengths: &[f64], s: f64) -> f64 {
 impl Sub {
     pub fn length(&self) -> f64 {
         self.segs.iter().map(Seg::length).sum()
+    }
+
+    fn vertex(&self, k: usize) -> P {
+        match self.segs.get(k) {
+            Some(seg) => seg.start(),
+            None => self.segs[self.segs.len() - 1].end(),
+        }
+    }
+
+    fn vertices(&self) -> usize {
+        self.segs.len() + usize::from(!self.closed)
+    }
+
+    fn each(&self, f: impl FnMut(&Seg) -> Seg) -> Sub {
+        Sub {
+            segs: self.segs.iter().map(f).collect(),
+            closed: self.closed,
+        }
     }
 }
 
@@ -754,18 +768,6 @@ impl Op {
     }
 }
 
-fn num(v: Option<&Value>) -> Option<f64> {
-    v?.as_f64().filter(|n| n.is_finite())
-}
-
-fn pair(v: Option<&Value>, default: P) -> Option<P> {
-    match v {
-        None | Some(Value::Null) => Some(default),
-        Some(Value::Array(a)) if a.len() == 2 => Some([num(a.first())?, num(a.get(1))?]),
-        Some(_) => None,
-    }
-}
-
 /// A number field at its default, within `lo..=hi`, else `out_of_range`; another type is `bad_doc`.
 fn field(
     op: &Map<String, Value>,
@@ -777,10 +779,7 @@ fn field(
     match op.get(name) {
         None | Some(Value::Null) => Ok(default),
         Some(v) => {
-            let n = num(Some(v)).ok_or(Refused {
-                code: "bad_doc",
-                path: format!("{path}/{name}"),
-            })?;
+            let n = num(Some(v)).ok_or(Refused::new("bad_doc", format!("{path}/{name}")))?;
             if n < lo || n > hi {
                 return refuse("out_of_range", format!("{path}/{name}"));
             }
@@ -826,10 +825,7 @@ fn read_op(value: &Value, path: &str) -> Result<Op, Refused> {
     // A field's path is `ops/<i>/<field>`: the op's one key names its kind, not a level.
     let path = path.to_string();
     let big = 1_000_000.0;
-    let bad = |f: &str| Refused {
-        code: "bad_doc",
-        path: format!("{path}/{f}"),
-    };
+    let bad = |f: &str| Refused::new("bad_doc", format!("{path}/{f}"));
     let op = match name.as_str() {
         "trim" => Op::Trim {
             start: field(p, "start", 0.0, (0.0, 1.0), &path)?,
@@ -851,10 +847,10 @@ fn read_op(value: &Value, path: &str) -> Result<Op, Refused> {
             }
             Op::OffsetPath {
                 amount: field(p, "amount", 10.0, (-big, big), &path)?,
-                join: match word(p, "join", "miter").ok_or_else(|| bad("join"))? {
-                    "miter" => Join::Miter,
-                    "round" => Join::Round,
-                    "bevel" => Join::Bevel,
+                join: match word(p, "join", "miter") {
+                    Some("miter") => Join::Miter,
+                    Some("round") => Join::Round,
+                    Some("bevel") => Join::Bevel,
                     _ => return Err(bad("join")),
                 },
                 miter_limit: field(p, "miter_limit", 4.0, (1.0, big), &path)?,
@@ -870,9 +866,9 @@ fn read_op(value: &Value, path: &str) -> Result<Op, Refused> {
             Op::Zigzag {
                 size: field(p, "size", 10.0, (0.0, big), &path)?,
                 ridges: ridges as u64,
-                points: match word(p, "points", "corner").ok_or_else(|| bad("points"))? {
-                    "corner" => Points::Corner,
-                    "smooth" => Points::Smooth,
+                points: match word(p, "points", "corner") {
+                    Some("corner") => Points::Corner,
+                    Some("smooth") => Points::Smooth,
                     _ => return Err(bad("points")),
                 },
             }
@@ -882,40 +878,23 @@ fn read_op(value: &Value, path: &str) -> Result<Op, Refused> {
         },
         "twist" => Op::Twist {
             angle: field(p, "angle", 0.0, (-big, big), &path)?,
-            center: pair(p.get("center"), [0.0, 0.0]).ok_or_else(|| bad("center"))?,
+            center: pair_or(p.get("center"), [0.0, 0.0]).ok_or_else(|| bad("center"))?,
         },
         "repeater" => {
-            let empty = Map::new();
             let at = match p.get("at") {
                 None | Some(Value::Null) => &empty,
                 Some(Value::Object(o)) => o,
                 Some(_) => return Err(bad("at")),
             };
             let at_path = format!("{path}/at");
-            let scale = match at.get("scale") {
-                None | Some(Value::Null) => [1.0, 1.0],
-                Some(Value::Array(_)) => {
-                    pair(at.get("scale"), [1.0, 1.0]).ok_or_else(|| bad("at/scale"))?
-                }
-                Some(v) => {
-                    let s = num(Some(v)).ok_or_else(|| bad("at/scale"))?;
-                    [s, s]
-                }
+            let scale = match num(at.get("scale")) {
+                Some(s) => [s, s],
+                None => pair_or(at.get("scale"), [1.0, 1.0]).ok_or_else(|| bad("at/scale"))?,
             };
-            let opacity = match p.get("opacity") {
-                None | Some(Value::Null) => [1.0, 1.0],
-                Some(Value::Array(a)) if a.len() == 2 => {
-                    let o = [num(a.first()), num(a.get(1))];
-                    let (Some(a), Some(b)) = (o[0], o[1]) else {
-                        return Err(bad("opacity"));
-                    };
-                    if !(0.0..=1.0).contains(&a) || !(0.0..=1.0).contains(&b) {
-                        return refuse("out_of_range", format!("{path}/opacity"));
-                    }
-                    [a, b]
-                }
-                Some(_) => return Err(bad("opacity")),
-            };
+            let opacity = pair_or(p.get("opacity"), [1.0, 1.0]).ok_or_else(|| bad("opacity"))?;
+            if opacity.iter().any(|o| !(0.0..=1.0).contains(o)) {
+                return refuse("out_of_range", format!("{path}/opacity"));
+            }
             let ease = match p.get("ease") {
                 None | Some(Value::Null) => Ease::LINEAR,
                 Some(Value::String(s)) => Ease::named(s).ok_or_else(|| bad("ease"))?,
@@ -924,19 +903,19 @@ fn read_op(value: &Value, path: &str) -> Result<Op, Refused> {
             Op::Repeater(Repeater {
                 copies: field(p, "copies", 3.0, (0.0, MAX_COPIES), &path)?,
                 offset: field(p, "offset", 0.0, (-MAX_COPIES, MAX_COPIES), &path)?,
-                pos: pair(at.get("pos"), [0.0, 0.0]).ok_or_else(|| bad("at/pos"))?,
+                pos: pair_or(at.get("pos"), [0.0, 0.0]).ok_or_else(|| bad("at/pos"))?,
                 rot: field(at, "rot", 0.0, (-big, big), &at_path)?,
                 scale,
-                pivot: pair(at.get("pivot"), [0.0, 0.0]).ok_or_else(|| bad("at/pivot"))?,
+                pivot: pair_or(at.get("pivot"), [0.0, 0.0]).ok_or_else(|| bad("at/pivot"))?,
                 opacity,
-                composite: match word(p, "composite", "below").ok_or_else(|| bad("composite"))? {
-                    "below" => Composite::Below,
-                    "above" => Composite::Above,
+                composite: match word(p, "composite", "below") {
+                    Some("below") => Composite::Below,
+                    Some("above") => Composite::Above,
                     _ => return Err(bad("composite")),
                 },
-                partial: match word(p, "partial", "fade").ok_or_else(|| bad("partial"))? {
-                    "fade" => Partial::Fade,
-                    "slide" => Partial::Slide,
+                partial: match word(p, "partial", "fade") {
+                    Some("fade") => Partial::Fade,
+                    Some("slide") => Partial::Slide,
                     _ => return Err(bad("partial")),
                 },
                 ease,
@@ -1086,7 +1065,7 @@ pub fn apply_planted(
                         .and_then(|s| s.get(j))
                         .map_or_else(|| piece.subs.clone(), |p| p.subs.clone())
                 };
-                let mut made = repeat_from(r, &source, piece.opacity);
+                let mut made = repeat(r, &source, piece.opacity);
                 if moved == Some("repeater") {
                     made.iter_mut().for_each(|p| shift(p, MOVED));
                 }
@@ -1156,7 +1135,7 @@ fn run(op: &Op, piece: Piece) -> Vec<Piece> {
             .collect()),
         Op::Pucker { amount } => one(pucker(&subs, *amount)),
         Op::Twist { angle, center } => one(twist(&subs, *angle, *center)),
-        Op::Repeater(r) => repeat(r, subs, opacity)
+        Op::Repeater(r) => repeat(r, &|_| subs.clone(), opacity)
             .into_iter()
             .map(|mut p| {
                 // A repeater after another composes its transform onto the copy's.
@@ -1251,17 +1230,10 @@ const ROUND_CORNER: f64 = 0.5519;
 /// A sub-path as Lottie holds one: each vertex with its in and out handles (the vertex itself
 /// where its segment is straight). A quadratic's handles are its cubic's.
 fn lottie_vertices(sub: &Sub) -> Vec<(P, P, P)> {
-    let n = sub.segs.len();
-    let count = if sub.closed { n } else { n + 1 };
+    let count = sub.vertices();
     let mut v: Vec<(P, P, P)> = (0..count)
-        .map(|k| {
-            let p = if k < n {
-                sub.segs[k].start()
-            } else {
-                sub.segs[n - 1].end()
-            };
-            (p, p, p)
-        })
+        .map(|k| sub.vertex(k))
+        .map(|p| (p, p, p))
         .collect();
     for (k, seg) in sub.segs.iter().enumerate() {
         let next = (k + 1) % count;
@@ -1395,10 +1367,7 @@ fn offset_seg(seg: &Seg, by: f64) -> Vec<Seg> {
     pieces
         .into_iter()
         .filter_map(|piece| match piece {
-            Seg::Line(a, b) => {
-                let n = vmul(left(unit(vsub(b, a))?), by);
-                Some(Seg::Line(vadd(a, n), vadd(b, n)))
-            }
+            Seg::Line(a, b) => offset_line(a, b, by).map(|(a, b)| Seg::Line(a, b)),
             Seg::Quad(a, b, c) => {
                 let l0 = offset_line(a, b, by)?;
                 let l1 = offset_line(b, c, by)?;
@@ -1439,14 +1408,17 @@ fn meet(l0: (P, P), l1: (P, P)) -> Option<P> {
 fn arc_cubics(center: P, from: P, to: P, out: &mut Vec<Seg>) {
     let a0 = m::atan2(from[1] - center[1], from[0] - center[0]);
     let a1 = m::atan2(to[1] - center[1], to[0] - center[0]);
-    let mut sweep = a1 - a0;
-    while sweep > std::f64::consts::PI {
-        sweep -= 2.0 * std::f64::consts::PI;
+    arc_sweep(center, from, half_turn(a1 - a0), Some(to), out);
+}
+
+fn half_turn(mut radians: f64) -> f64 {
+    while radians > std::f64::consts::PI {
+        radians -= 2.0 * std::f64::consts::PI;
     }
-    while sweep < -std::f64::consts::PI {
-        sweep += 2.0 * std::f64::consts::PI;
+    while radians < -std::f64::consts::PI {
+        radians += 2.0 * std::f64::consts::PI;
     }
-    arc_sweep(center, from, sweep, Some(to), out);
+    radians
 }
 
 /// An arc from `from` about `center` through `sweep` radians (clockwise on screen when
@@ -1502,23 +1474,19 @@ fn offset_sub(sub: &Sub, amount: f64, join: Join, miter_limit: f64) -> Sub {
             continue;
         };
         // The join from the previous piece's end to this one's start.
-        let prev = if i > 0 {
-            moved[i - 1].last().map(|s| (s.end(), s.tangent(1.0)))
-        } else if sub.closed {
-            moved[n - 1].last().map(|s| (s.end(), s.tangent(1.0)))
-        } else {
-            None
+        let prev = match i {
+            0 if sub.closed => moved[n - 1].last(),
+            0 => None,
+            _ => moved[i - 1].last(),
         };
-        if let Some((end, out_dir)) = prev {
-            let corner = sub.segs[i].start();
-            let in_dir = first.tangent(0.0);
+        if let Some(prev) = prev {
             join_at(
                 join,
                 miter_limit,
                 by,
-                corner,
-                (end, out_dir),
-                (first.start(), in_dir),
+                sub.segs[i].start(),
+                (prev.end(), prev.tangent(1.0)),
+                (first.start(), first.tangent(0.0)),
                 &mut segs,
             );
         }
@@ -1616,22 +1584,15 @@ fn zigzag(sub: &Sub, size: f64, ridges: u64, points: Points) -> Sub {
         return sub.clone();
     }
     let f = ridges as f64 + 1.0;
-    let count = if sub.closed { n } else { n + 1 };
-    let vertex = |k: usize| -> P {
-        if k < n {
-            sub.segs[k].start()
-        } else {
-            sub.segs[n - 1].end()
-        }
-    };
+    let count = sub.vertices();
     // Each point: where it lands, its direction along the path (for smooth handles), and its
     // handle lengths in and out.
     let mut pts: Vec<(P, P, f64, f64)> = Vec::with_capacity(count + n * ridges as usize);
     let corner = |k: usize, direction: f64| -> (P, P, f64, f64) {
-        let p = vertex(k);
+        let p = sub.vertex(k);
         let open_end = !sub.closed && (k == 0 || k == count - 1);
-        let prev = vertex(if k == 0 { count - 1 } else { k - 1 });
-        let next = vertex((k + 1) % count);
+        let prev = sub.vertex(if k == 0 { count - 1 } else { k - 1 });
+        let next = sub.vertex((k + 1) % count);
         let along = if open_end {
             sub.segs[k.min(n - 1)].tangent(if k == 0 { 0.0 } else { 1.0 })
         } else {
@@ -1744,20 +1705,15 @@ fn pucker(subs: &[Sub], amount: f64) -> Vec<Sub> {
     let anchor = |p: P| vadd(p, vmul(vsub(c, p), amount));
     let handle = |p: P| vsub(p, vmul(vsub(c, p), amount));
     subs.iter()
-        .map(|s| Sub {
-            segs: s
-                .segs
-                .iter()
-                .map(|seg| {
-                    let (a, b, cc, d) = match *seg {
-                        Seg::Line(a, d) => (a, a, d, d),
-                        Seg::Quad(a, b, d) => (a, b, b, d),
-                        Seg::Cubic(a, b, cc, d) => (a, b, cc, d),
-                    };
-                    Seg::Cubic(anchor(a), handle(b), handle(cc), anchor(d))
-                })
-                .collect(),
-            closed: s.closed,
+        .map(|s| {
+            s.each(|seg| {
+                let (a, b, cc, d) = match *seg {
+                    Seg::Line(a, d) => (a, a, d, d),
+                    Seg::Quad(a, b, d) => (a, b, b, d),
+                    Seg::Cubic(a, b, cc, d) => (a, b, cc, d),
+                };
+                Seg::Cubic(anchor(a), handle(b), handle(cc), anchor(d))
+            })
         })
         .collect()
 }
@@ -1787,27 +1743,19 @@ fn twist(subs: &[Sub], angle: f64, center: P) -> Vec<Sub> {
     subs.iter()
         .map(|s| {
             let mut last: Option<(P, P)> = None;
-            let segs = s
-                .segs
-                .iter()
-                .map(|seg| {
-                    let start = match last {
-                        Some((p, turned)) if p == seg.start() => turned,
-                        _ => turn(seg.start()),
-                    };
-                    let end = turn(seg.end());
-                    last = Some((seg.end(), end));
-                    match *seg {
-                        Seg::Line(..) => Seg::Line(start, end),
-                        Seg::Quad(_, b, _) => Seg::Quad(start, turn(b), end),
-                        Seg::Cubic(_, b, c, _) => Seg::Cubic(start, turn(b), turn(c), end),
-                    }
-                })
-                .collect();
-            Sub {
-                segs,
-                closed: s.closed,
-            }
+            s.each(|seg| {
+                let start = match last {
+                    Some((p, turned)) if p == seg.start() => turned,
+                    _ => turn(seg.start()),
+                };
+                let end = turn(seg.end());
+                last = Some((seg.end(), end));
+                match *seg {
+                    Seg::Line(..) => Seg::Line(start, end),
+                    Seg::Quad(_, b, _) => Seg::Quad(start, turn(b), end),
+                    Seg::Cubic(_, b, c, _) => Seg::Cubic(start, turn(b), turn(c), end),
+                }
+            })
         })
         .collect()
 }
@@ -1820,7 +1768,7 @@ pub type Affine = [f64; 6];
 
 pub const IDENTITY: Affine = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
-fn compose(m: Affine, n: Affine) -> Affine {
+pub(crate) fn compose(m: Affine, n: Affine) -> Affine {
     // m ∘ n: n first.
     [
         m[0] * n[0] + m[2] * n[1],
@@ -1911,14 +1859,7 @@ fn between(a: Affine, b: Affine, f: f64) -> Affine {
     };
     let (ra, sa, pa) = parts(a);
     let (rb, sb, pb) = parts(b);
-    let mut dr = rb - ra;
-    while dr > std::f64::consts::PI {
-        dr -= 2.0 * std::f64::consts::PI;
-    }
-    while dr < -std::f64::consts::PI {
-        dr += 2.0 * std::f64::consts::PI;
-    }
-    let r = ra + dr * f;
+    let r = ra + half_turn(rb - ra) * f;
     let scale = |x: f64, y: f64| {
         if x > 0.0 && y > 0.0 {
             x * m::pow(y / x, f)
@@ -1935,12 +1876,7 @@ fn between(a: Affine, b: Affine, f: f64) -> Affine {
 /// ⌈copies⌉ copies, copy k through the transform applied k + offset times, at an opacity from
 /// the first to the last; a fractional count fades its last copy or slides it from the copy
 /// before.
-fn repeat(r: &Repeater, subs: Vec<Sub>, opacity: f64) -> Vec<Piece> {
-    repeat_from(r, &|_| subs.clone(), opacity)
-}
-
-/// [`repeat`] with copy k's source from `source(k)`.
-fn repeat_from(r: &Repeater, source: &dyn Fn(usize) -> Vec<Sub>, opacity: f64) -> Vec<Piece> {
+fn repeat(r: &Repeater, source: &dyn Fn(usize) -> Vec<Sub>, opacity: f64) -> Vec<Piece> {
     let n = r.copies.ceil() as usize;
     if n == 0 {
         return Vec::new();
@@ -1965,14 +1901,7 @@ fn repeat_from(r: &Repeater, source: &dyn Fn(usize) -> Vec<Sub>, opacity: f64) -
         let mx = r.power(power);
         let moved = source(k)
             .iter()
-            .map(|s| Sub {
-                segs: s
-                    .segs
-                    .iter()
-                    .map(|seg| seg.map(|p| transform(mx, p)))
-                    .collect(),
-                closed: s.closed,
-            })
+            .map(|s| s.each(|seg| seg.map(|p| transform(mx, p))))
             .collect();
         out.push(Piece {
             subs: moved,

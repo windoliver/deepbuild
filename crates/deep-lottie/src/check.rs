@@ -52,7 +52,7 @@ pub fn document(doc: &Value, look: &[u8]) -> Vec<Value> {
     } else {
         Distance::WhereStatusShows
     };
-    let resolved = match look::resolve_in(&def, &crate::colors::bundled(), at) {
+    let resolved = match look::resolve_in(&def, &look::bundled(), at) {
         Ok(l) => l,
         Err(r) => return vec![r.to_json()],
     };

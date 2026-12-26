@@ -10,13 +10,15 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::io::{ErrorKind, IoSlice, Read, Write};
+use std::io::{ErrorKind, IoSlice, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use quinn_proto::ConnectionHandle;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{json, Value};
 
@@ -229,28 +231,14 @@ struct Conn {
 }
 
 const UNJOINED: &str = "unjoined";
-const REQUEST_READ_BYTES: usize = 1024;
 
 impl Stream {
     fn shake(&mut self, state: &State) -> Result<Option<bool>, ()> {
         let Some(request) = self.request.as_mut() else {
             return Ok(None);
         };
-        let mut chunk = [0; REQUEST_READ_BYTES];
-        let end = loop {
-            if let Some(end) = ws::head_end(request) {
-                break end;
-            }
-            if request.len() > ws::HEAD_BYTES {
-                return Err(());
-            }
-            match self.tls.read(&mut chunk) {
-                Ok(0) => return Err(()),
-                Ok(n) => request.extend_from_slice(&chunk[..n]),
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(None),
-                Err(_) => return Err(()),
-            }
+        let Some(end) = ws::read_head(&mut self.tls, request).map_err(drop)? else {
+            return Ok(None);
         };
         let asked = std::str::from_utf8(&request[..end]).ok();
         let answer = asked.filter(|_| end == request.len());
@@ -660,6 +648,19 @@ impl Relay {
         #[cfg(unix)]
         crate::memory::give_back();
     }
+}
+
+pub fn tls(cert: &str, key: &str) -> Result<ServerConfig, String> {
+    let chain = CertificateDer::pem_file_iter(cert)
+        .and_then(|certs| certs.collect::<Result<Vec<_>, _>>())
+        .map_err(|e| format!("{cert}: {e}"))?;
+    let key = PrivateKeyDer::from_pem_file(key).map_err(|e| format!("{key}: {e}"))?;
+    ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .map_err(|e| e.to_string())
 }
 
 fn bounds(state: &State) -> Bounds {

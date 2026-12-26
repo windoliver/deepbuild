@@ -4,11 +4,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
-import { openRecord } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, openTrust, packageDigest, type ExtensionHost } from '../src/index.js';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import { packageDigest, type ExtensionHost } from '../src/index.js';
+import { cleanup, openCore, openHost, pkgOf, running } from './package.js';
 
 afterAll(cleanup);
 
@@ -26,26 +23,11 @@ function board(): string {
 }
 
 test('a view\'s listing holds the kit revision its panel was held to and what the current one would refuse, across a restart', async () => {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  const trust = await openTrust({ record, now: Date.now });
-  const home = join(dir, 'home');
-  mkdirSync(home);
-  const open = async (): Promise<ExtensionHost> => {
-    const h = await openExtensionHost({ record, supervisor, trust, home, now: Date.now, release: [] });
-    closing.push(h);
-    await h.ready();
-    return h;
-  };
+  const core = await openCore();
   const listed = (h: ExtensionHost): unknown[] => h.installedViews().map((v) => [v.name, v.kit, v.revision, v.reading]);
 
-  const h = await open();
-  const p = await h.install({ from: board(), builtBy: null });
-  expect((await h.check(p)).passed).toBe(true);
-  expect((await h.load(p)).status).toBe('loaded');
+  const h = await openHost(core);
+  const p = await running(h, { from: board(), builtBy: null });
   expect(listed(h), 'before its kit ran, a view lists none').toEqual([['ext.board.view', null, undefined, undefined]]);
 
   h.keepKit(p.id, { slot: 'panel@1', fill: 'ext.board.view', verdict: 'PASS', revision: 1, reading: READING });
@@ -57,7 +39,7 @@ test('a view\'s listing holds the kit revision its panel was held to and what th
 
   h.keepKit(p.id, { slot: 'panel@1', fill: 'ext.board.view', verdict: 'PASS', revision: 1, reading: READING });
   await h.close();
-  const again = await open();
+  const again = await openHost(core);
   const [kept] = await again.installed();
   expect((await again.load(kept!)).status).toBe('loaded');
   expect(listed(again), 'kept across a restart').toEqual([['ext.board.view', 'PASS', 1, READING]]);

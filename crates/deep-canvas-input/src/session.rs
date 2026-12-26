@@ -22,6 +22,7 @@ use deep_canvas_motion::doc::Feel;
 use deep_canvas_motion::follow::{Follow, Model, Segment};
 use serde_json::{json, Map, Value};
 
+use crate::pads::pair;
 use crate::tour::{Drawn, Layout, Run, Tour};
 use crate::track::{Entry, Sample, Track, Writer};
 
@@ -183,11 +184,6 @@ fn num(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64)
 }
 
-fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
-    let a = v?.as_array()?;
-    Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?])
-}
-
 /// A drag under way.
 #[derive(Clone, Debug)]
 struct Drag {
@@ -269,7 +265,7 @@ pub struct Refused {
     pub path: String,
 }
 
-fn refused(code: &'static str, path: impl Into<String>) -> Refused {
+pub(crate) fn refused(code: &'static str, path: impl Into<String>) -> Refused {
     Refused {
         code,
         path: path.into(),
@@ -374,17 +370,10 @@ impl Session {
         self.index(control)?;
         for i in 0..count {
             self.serial += 1;
-            self.track.append(Entry {
-                t: (i as i64 + 1) * 1000,
-                seq: 0,
-                control: control.into(),
-                value: json!((i % 1000) as f64 / 1000.0),
-                samples: None,
-                writer: Writer::You,
-                serial: Some(self.serial),
-                player: None,
-                device: None,
-            });
+            let t = (i as i64 + 1) * 1000;
+            let value = json!((i % 1000) as f64 / 1000.0);
+            let entry = Entry::new(t, control, value, Writer::You, Some(self.serial));
+            self.track.append(entry);
         }
         Ok(())
     }
@@ -623,15 +612,9 @@ impl Session {
         };
         let id = self.controls[control].id.clone();
         self.append(Entry {
-            t,
-            seq: 0,
-            control: id,
-            value,
             samples,
-            writer: Writer::You,
-            serial: Some(serial),
             player,
-            device: None,
+            ..Entry::new(t, id, value, Writer::You, Some(serial))
         })
     }
 
@@ -1243,17 +1226,7 @@ impl Session {
         } else {
             (Writer::Agent, None)
         };
-        let dropped = self.append(Entry {
-            t,
-            seq: 0,
-            control: id,
-            value,
-            samples: None,
-            writer,
-            serial,
-            player: None,
-            device: None,
-        });
+        let dropped = self.append(Entry::new(t, id, value, writer, serial));
         Ok(json!({"appended": 1, "dropped": dropped}))
     }
 
@@ -1268,17 +1241,7 @@ impl Session {
         let v = self
             .place(&c, self.world(px))
             .map_or_else(|| self.current(i), |x| json!(x.0));
-        self.append(Entry {
-            t,
-            seq: 0,
-            control: c.id,
-            value: v,
-            samples: None,
-            writer: Writer::Agent,
-            serial: None,
-            player: None,
-            device: None,
-        });
+        self.append(Entry::new(t, c.id, v, Writer::Agent, None));
         Ok(1)
     }
 
@@ -1445,13 +1408,16 @@ fn camera_of(doc: &Value) -> ([f64; 2], Option<f64>) {
 mod control;
 use control::*;
 
-/// The point at fraction `f` of a polyline's arc length.
-fn point_at(points: &[[f64; 2]], f: f64) -> [f64; 2] {
-    let total: f64 = points
+fn arc_length(points: &[[f64; 2]]) -> f64 {
+    points
         .windows(2)
         .map(|w| ops::hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]))
-        .sum();
-    let mut d = f.clamp(0.0, 1.0) * total;
+        .sum()
+}
+
+/// The point at fraction `f` of a polyline's arc length.
+fn point_at(points: &[[f64; 2]], f: f64) -> [f64; 2] {
+    let mut d = f.clamp(0.0, 1.0) * arc_length(points);
     for w in points.windows(2) {
         let len = ops::hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]);
         if d <= len && len > 0.0 {
@@ -1468,10 +1434,7 @@ fn point_at(points: &[[f64; 2]], f: f64) -> [f64; 2] {
 
 /// The nearest point of a polyline to `p`: its fraction of the arc length, and the point.
 fn project(points: &[[f64; 2]], p: [f64; 2]) -> (f64, [f64; 2]) {
-    let total: f64 = points
-        .windows(2)
-        .map(|w| ops::hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]))
-        .sum();
+    let total = arc_length(points);
     let mut best = (f64::INFINITY, 0.0, points[0]);
     let mut run = 0.0;
     for w in points.windows(2) {

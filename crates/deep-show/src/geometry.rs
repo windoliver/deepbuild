@@ -10,6 +10,7 @@ use deep_canvas_scene3d::geom::{EdgeKind, Mesh};
 use deep_canvas_scene3d::{road, stack, terrain};
 use serde_json::{json, Map, Value};
 
+use crate::clock_ms;
 use crate::frames::session_view;
 use crate::hub::EvalTime;
 use crate::hub::Hub;
@@ -20,6 +21,40 @@ pub(crate) mod popup;
 pub(crate) mod projected;
 pub(crate) mod relations;
 pub(crate) mod shape;
+
+fn refusal(path: &str, why: &str) -> Value {
+    json!({"code": "bad_input", "path": path, "why": why})
+}
+
+fn judged(
+    (id, kind): (&str, &str),
+    (issues, results): (Vec<Value>, Vec<Value>),
+    (refused, blocked): (Vec<Value>, Vec<Value>),
+    unknown: bool,
+    ms: Option<f64>,
+) -> Value {
+    let (result, blocked) = if !refused.is_empty() {
+        ("INVALID", refused)
+    } else if !blocked.is_empty() {
+        ("BLOCKED", blocked)
+    } else if !issues.is_empty() {
+        ("FAIL", blocked)
+    } else if unknown {
+        ("INCONCLUSIVE", blocked)
+    } else {
+        ("PASS", blocked)
+    };
+    let mut row = json!({"id": id, "kind": kind, "machines": "any", "determinism": "exact",
+                         "issues": issues, "results": results});
+    if let Some(ms) = ms {
+        row["timing"] = json!({"check_ms": ms});
+    }
+    row["result"] = json!(result);
+    if !blocked.is_empty() {
+        row["blocked"] = Value::Array(blocked);
+    }
+    row
+}
 
 /// `geometry`: which items, at what time, which stage, and whether to count only.
 #[derive(Debug)]
@@ -46,73 +81,30 @@ pub struct Geometry {
     pub only: Option<Vec<String>>,
 }
 
-/// Milliseconds on a monotonic clock since its first reading in this process: what `timings`
-/// read around each step (#2017).
-fn now_ms() -> f64 {
-    static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    EPOCH
-        .get_or_init(std::time::Instant::now)
-        .elapsed()
-        .as_secs_f64()
-        * 1e3
-}
-
 pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
-    let items = match c.get("items") {
-        None => None,
-        Some(v) => Some(
-            v.as_array()?
-                .iter()
-                .map(|i| i.as_str().map(str::to_string))
-                .collect::<Option<_>>()?,
-        ),
-    };
-    let only = match c.get("only") {
-        None => None,
-        Some(v) => Some(
-            v.as_array()?
-                .iter()
-                .map(|f| f.as_str().map(str::to_string))
-                .collect::<Option<Vec<_>>>()?,
-        ),
-    };
+    let items = crate::optional(c.get("items"), crate::query::names)?;
+    let only = crate::optional(c.get("only"), crate::query::names)?;
     let built = match c.get("stage").map(Value::as_str) {
         None | Some(Some("final")) => false,
         Some(Some("built")) => true,
         _ => return None,
     };
-    let estimate_only = match c.get("estimate_only") {
-        None => false,
-        Some(v) => v.as_bool()?,
-    };
-    let at = match c.get("at") {
-        None => Vec::new(),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|u| u.as_f64().filter(|u| (0.0..=1.0).contains(u)))
-            .collect::<Option<_>>()?,
-    };
-    let blocks = match c.get("blocks") {
-        None => None,
-        Some(v) => Some(v.as_u64().filter(|b| (1..=64).contains(b))? as usize),
-    };
+    let estimate_only = c.get("estimate_only").map_or(Some(false), Value::as_bool)?;
+    let at = crate::listed(c.get("at"), |u| {
+        u.as_f64().filter(|u| (0.0..=1.0).contains(u))
+    })?;
+    let blocks = crate::optional(c.get("blocks"), |v| {
+        Some(v.as_u64().filter(|b| (1..=64).contains(b))? as usize)
+    })?;
     let rotate = match c.get("rotate_corners") {
         None => 0,
         Some(v) => v.as_u64()? as usize,
     };
-    let timings = match c.get("timings") {
-        None => false,
-        Some(v) => v.as_bool()?,
-    };
-    let track = match c.get("track") {
-        None => None,
-        Some(v) => Some(v.as_array()?.clone()),
-    };
-    let play = match c.get("play") {
-        None => None,
-        Some(v) => Some(v.get("fps")?.as_u64().filter(|f| (1..=240).contains(f))? as i64),
-    };
+    let timings = c.get("timings").map_or(Some(false), Value::as_bool)?;
+    let track = crate::optional(c.get("track"), |v| Some(v.as_array()?.clone()))?;
+    let play = crate::optional(c.get("play"), |v| {
+        Some(v.get("fps")?.as_u64().filter(|f| (1..=240).contains(f))? as i64)
+    })?;
     Some(Geometry {
         track,
         play,
@@ -189,7 +181,7 @@ fn curve_row(
     use deep_canvas_scene3d::curve::Curve;
     let params = item.get("params").cloned().unwrap_or(json!({}));
     let made = if timings {
-        Curve::timed(&params, now_ms).map(|(c, ms)| (c, Some(ms)))
+        Curve::timed(&params, clock_ms).map(|(c, ms)| (c, Some(ms)))
     } else {
         Curve::new(&params).map(|c| (c, None))
     };
@@ -269,6 +261,15 @@ fn placement(item: &Value) -> impl Fn([f64; 3]) -> [f64; 3] {
 }
 
 impl Hub<'_> {
+    pub(crate) fn stack_run(&self) -> stack::Run {
+        stack::Run {
+            planted: self.scenario.module_planted.clone(),
+            outlines: self.startup.sealed.outlines.clone(),
+            fills: self.startup.sealed.fills.clone(),
+            ..Default::default()
+        }
+    }
+
     pub(crate) fn geometry(&mut self, g: &Geometry) -> Value {
         // #1929: the binds the played frames' builds computed, by item and modifier.
         let mut binds = Binds::new();
@@ -373,18 +374,18 @@ impl Hub<'_> {
         if let Some(rows) = mapped {
             return rows;
         }
+        let ctx = Ctx {
+            id: "",
+            doc: &doc,
+            plants: planted
+                .as_deref()
+                .and_then(Plants::named)
+                .unwrap_or_default(),
+            outlines: &outlines,
+            planted: planted.as_deref(),
+            pool: None,
+        };
         if g.estimate_only {
-            let ctx = Ctx {
-                id: "",
-                doc: &doc,
-                plants: planted
-                    .as_deref()
-                    .and_then(Plants::named)
-                    .unwrap_or_default(),
-                outlines: &outlines,
-                planted: planted.as_deref(),
-                pool: None,
-            };
             let mut out = Vec::new();
             for id in &ids {
                 let Some(item) = items.get(id) else {
@@ -403,14 +404,9 @@ impl Hub<'_> {
                     continue;
                 }
                 let run = stack::Run {
-                    planted: planted.clone(),
                     blocks: g.blocks,
                     rotate: g.rotate,
-                    outlines: outlines.clone(),
-                    fills: self.startup.sealed.fills.clone(),
-                    clock: None,
-                    pool: None,
-                    kept: Vec::new(),
+                    ..self.stack_run()
                 };
                 let ctx = Ctx {
                     id: id.as_str(),
@@ -557,7 +553,7 @@ impl Hub<'_> {
                 // #2017: a scatter is laid out afresh on every call; with `timings`, the time
                 // from its document to the elements this row lists.
                 let started =
-                    (g.timings && item.pointer("/params/from/distribute").is_some()).then(now_ms);
+                    (g.timings && item.pointer("/params/from/distribute").is_some()).then(clock_ms);
                 let rows = match deep_canvas_scene3d::scene::elements_at(
                     &doc,
                     t,
@@ -567,7 +563,7 @@ impl Hub<'_> {
                     Ok(rows) => rows.unwrap_or_default(),
                     Err(r) => return json!({"code": r.code, "path": r.path}),
                 };
-                let distribute_ms = started.map(|s| now_ms() - s);
+                let distribute_ms = started.map(|s| clock_ms() - s);
                 let world = worlds.get(id.as_str());
                 let elements: Vec<Value> = rows
                     .iter()
@@ -616,12 +612,9 @@ impl Hub<'_> {
                 })
                 .map(|i| {
                     let run = stack::Run {
-                        planted: planted.clone(),
                         blocks: g.blocks,
                         rotate: g.rotate,
-                        outlines: outlines.clone(),
-                        fills: self.startup.sealed.fills.clone(),
-                        clock: g.timings.then_some(now_ms as fn() -> f64),
+                        clock: g.timings.then_some(clock_ms as fn() -> f64),
                         // #224: on the host's threads, as the frame's rebuild runs.
                         pool: self
                             .sched
@@ -629,12 +622,12 @@ impl Hub<'_> {
                             .pool
                             .clone()
                             .map(|p| (p, evaluated.threads())),
-                        kept: Vec::new(),
+                        ..self.stack_run()
                     };
                     let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
-                    let started = now_ms();
+                    let started = clock_ms();
                     let b = deep_canvas_scene3d::build::built(&doc, id, i, &run, seconds);
-                    (b, now_ms() - started)
+                    (b, clock_ms() - started)
                 });
             // #224: with timings, how long the build took, its stack and count included.
             let build_ms = rebuilt.as_ref().filter(|_| g.timings).map(|(_, ms)| *ms);
@@ -695,14 +688,7 @@ impl Hub<'_> {
                     .unwrap_or(json!({}));
                 let ctx = Ctx {
                     id: id.as_str(),
-                    doc: &doc,
-                    plants: planted
-                        .as_deref()
-                        .and_then(Plants::named)
-                        .unwrap_or_default(),
-                    outlines: &outlines,
-                    planted: planted.as_deref(),
-                    pool: None,
+                    ..ctx
                 };
                 builders::estimate(&b.kind, &params, &ctx).unwrap_or(b.declared)
             } else if let Some(m) = &asset {

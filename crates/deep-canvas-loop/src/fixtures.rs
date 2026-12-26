@@ -109,19 +109,22 @@ fn planted(r: &mut Registrar, name: &str, code: &str, bytes: Option<Vec<u8>>) {
     .fixture_assets(bytes.into_iter().collect());
 }
 
-/// A scene of `items` through the camera `cam`, its modules required.
-fn staged(title: &str, items: Value) -> Value {
-    let mut items = items;
+pub(crate) fn named(mut items: Value) -> Value {
     for (k, (id, item)) in items.as_object_mut().into_iter().flatten().enumerate() {
         item["id"] = json!(id);
         item["name"] = json!(id);
         item["order"] = json!(format!("a{k}"));
     }
+    items
+}
+
+/// A scene of `items` through the camera `cam`, its modules required.
+fn staged(title: &str, items: Value) -> Value {
     json!({
         "format": 1, "profile": "figure", "title": title, "description": title, "size": [320, 240],
         "camera": "cam",
         "requires": {"modules": {"scene3d": "^1", "building": "^1", "loop": "^1"}},
-        "items": items,
+        "items": named(items),
     })
 }
 

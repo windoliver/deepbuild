@@ -6,7 +6,12 @@
 //! draws the current revision and mints none; it draws offscreen, never on a live view. Nothing a
 //! mode returns feeds a check or counts as evidence: its snapshot is held as display only.
 
+use std::borrow::Cow;
+
+use deep_canvas::camera::{add, cross, dot, normalize, scale as mul, sub};
+use deep_canvas::document::entries_in;
 use deep_canvas::schedule::core_ops::{Fields, Transform};
+use deep_canvas_motion::doc::read as read_motion;
 use deep_canvas_scene3d::scene::{Affine3, Layer3, Line, Scene, Segment};
 use deep_effects_render::scene::Staged;
 use serde_json::{json, Map, Value};
@@ -135,34 +140,6 @@ pub(crate) fn world_bounds(b: [f64; 4], t: &Transform) -> ([f64; 3], [f64; 3]) {
 
 type V3 = [f64; 3];
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn mul(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn unit(a: V3) -> V3 {
-    let l = dot(a, a).sqrt();
-    if l > 0.0 {
-        mul(a, 1.0 / l)
-    } else {
-        a
-    }
-}
-
 /// A point under an affine map (rows).
 fn apply(m: &Affine3, p: V3) -> V3 {
     [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
@@ -176,7 +153,7 @@ fn turn_normal(m: &Affine3, n: V3) -> V3 {
     let c = |i: usize| [m[0][i], m[1][i], m[2][i]];
     let (a, b, d) = (c(0), c(1), c(2));
     let (x, y, z) = (cross(b, d), cross(d, a), cross(a, b));
-    unit([
+    normalize([
         x[0] * n[0] + y[0] * n[1] + z[0] * n[2],
         x[1] * n[0] + y[1] * n[1] + z[1] * n[2],
         x[2] * n[0] + y[2] * n[1] + z[2] * n[2],
@@ -222,7 +199,7 @@ fn basis(d: V3) -> (V3, V3) {
     } else {
         [1.0, 0.0, 0.0]
     };
-    let u = unit(cross(d, up));
+    let u = normalize(cross(d, up));
     (u, cross(d, u))
 }
 
@@ -304,7 +281,7 @@ impl Hub<'_> {
                 Err(refusal) => return refusal,
             }
         } else if three {
-            let placed = self.arranged(&show.doc, &self.with_outputs(&show.doc, &revision.drawn));
+            let placed = self.frame_3d(&show.doc, Cow::Borrowed(&revision.drawn), show.t);
             match self.mode_3d(show, args, &placed, &mut reply) {
                 Ok(rows) => rows,
                 Err(refusal) => return refusal,
@@ -354,14 +331,7 @@ impl Hub<'_> {
         reply: &mut Value,
     ) -> Result<Vec<Value>, Value> {
         let mode = args.mode.as_str();
-        let refuse = |code: &str, extra: Value| {
-            let mut r = json!({"outcome": "refused", "code": code, "mode": mode,
-                               "snapshots": [], "drawn": []});
-            if let (Some(r), Some(e)) = (r.as_object_mut(), extra.as_object()) {
-                r.extend(e.clone());
-            }
-            r
-        };
+        let refuse = |code: &str, extra: Value| refused(mode, code, extra);
         let size = show.size.unwrap_or_else(|| {
             crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
         });
@@ -476,9 +446,9 @@ impl Hub<'_> {
         let targets = gpu
             .draw_ids(&scene, &look)
             .ok_or_else(|| refuse("unsupported_platform", json!({})))?;
-        let png = crate::snapshot::png(rgba, size);
-        let sha = crate::evidence::put(&self.scenario.evidence, &png)
-            .map_err(|_| refuse("evidence_unwritable", json!({})))?;
+        let sha = self
+            .put_png(rgba, size)
+            .map_err(|u| refuse(u.code, json!({"path": u.path})))?;
         self.display_only.insert(sha.clone());
         reply["snapshots"] =
             json!([{"sha256": sha, "w": size[0], "h": size[1], "display_only": true}]);
@@ -568,14 +538,7 @@ impl Hub<'_> {
         ),
         Value,
     > {
-        let refuse = |code: &str, extra: Value| {
-            let mut r = json!({"outcome": "refused", "code": code, "mode": "deviation",
-                               "snapshots": [], "drawn": []});
-            if let (Some(r), Some(e)) = (r.as_object_mut(), extra.as_object()) {
-                r.extend(e.clone());
-            }
-            r
-        };
+        let refuse = |code: &str, extra: Value| refused("deviation", code, extra);
         let (Some(item), Some(reference)) = (&args.item, &args.reference) else {
             return Err(refuse("bad_input", json!({"path": "item"})));
         };
@@ -641,12 +604,9 @@ impl Hub<'_> {
             return Vec::new();
         };
         let session = self.evaluated(&revision.drawn, t);
-        let ids: Vec<String> = revision
-            .doc
-            .get("items")
-            .and_then(Value::as_object)
-            .map(|items| items.keys().cloned().collect())
-            .unwrap_or_default();
+        let ids: Vec<String> = entries_in(revision.doc.get("items"))
+            .map(|(id, _)| id.clone())
+            .collect();
         let mut out = Vec::new();
         for id in ids {
             let world = session
@@ -728,7 +688,7 @@ fn lights_cameras(scene: &Scene, doc: &Value, local: bool) -> Read {
             LightKind::Spot => "spot",
             LightKind::Area => "area",
         };
-        let dir = unit(l.dir);
+        let dir = normalize(l.dir);
         match l.kind {
             // A sun has no place: a ring at its own `at.pos` facing its direction, with its rays.
             LightKind::Sun => {
@@ -781,8 +741,10 @@ fn lights_cameras(scene: &Scene, doc: &Value, local: bool) -> Read {
                 }
             }
         }
-        out.rows.push(json!({"id": l.id, "what": "light", "kind": kind, "pos": pos, "dir": dir,
-                             "range": if l.range.is_finite() { json!(l.range) } else { Value::Null }}));
+        out.rows.push(
+            json!({"id": l.id, "what": "light", "kind": kind, "pos": pos, "dir": dir,
+                             "range": l.range}),
+        );
     }
     // The view's camera: its frustum from the near plane to 2 m past it.
     let cam = &scene.camera;
@@ -864,7 +826,7 @@ fn normals(scene: &Scene, from_faces: bool) -> Read {
         if from_faces {
             for t in m.indices.as_chunks::<3>().0 {
                 let [a, b, c] = t.map(|i| m.positions[i as usize]);
-                let n = unit(cross(sub(b, a), sub(c, a)));
+                let n = normalize(cross(sub(b, a), sub(c, a)));
                 for &v in t {
                     face_of[v as usize].get_or_insert(n);
                 }
@@ -927,7 +889,7 @@ fn tangents(scene: &Scene) -> Read {
                 Some(t) => ([t[0], t[1], t[2]], if t[3] < 0.0 { -1 } else { 1 }),
                 None => {
                     // Gram–Schmidt against the normal; the handedness from the bitangent.
-                    let t = unit(sub(tan[k], mul(normal, dot(normal, tan[k]))));
+                    let t = normalize(sub(tan[k], mul(normal, dot(normal, tan[k]))));
                     (
                         t,
                         if dot(cross(normal, t), bit[k]) < 0.0 {
@@ -938,7 +900,7 @@ fn tangents(scene: &Scene) -> Read {
                     )
                 }
             };
-            let world = unit(turn(&s.model, t));
+            let world = normalize(turn(&s.model, t));
             let from = apply(&s.model, m.positions[k]);
             let to = add(from, mul(world, NORMAL_M));
             out.lines.push((from, to));
@@ -951,18 +913,10 @@ fn tangents(scene: &Scene) -> Read {
     out
 }
 
-/// The transport's frame length in flicks, from its `frame_rate` (60/1 by default).
-fn frame_flicks(doc: &Value) -> i64 {
-    let rate = doc
-        .pointer("/transport/frame_rate")
-        .and_then(Value::as_str)
-        .unwrap_or("60/1");
-    let (n, d) = rate.split_once('/').unwrap_or((rate, "1"));
-    let (n, d) = (
-        n.trim().parse::<i64>().unwrap_or(60),
-        d.trim().parse::<i64>().unwrap_or(1),
-    );
-    crate::shared::FLICKS * d / n.max(1)
+fn refused(mode: &str, code: &str, more: Value) -> Value {
+    let reply = json!({"outcome": "refused", "code": code, "mode": mode,
+                       "snapshots": [], "drawn": []});
+    crate::with(reply, more)
 }
 
 /// Each selected item's evaluated positions over the span, one at every frame, with ticks at
@@ -976,7 +930,9 @@ fn motion_paths(doc: &Value, args: &ModeArgs) -> Result<Read, Value> {
     if t1 < t0 {
         return Err(refuse("out_of_range", "span"));
     }
-    let frame = frame_flicks(doc);
+    let (p, q) = crate::time::rate_of(doc);
+    let frame = deep_canvas::time::frame_length(p, q)
+        .map_err(|_| refuse("bad_rate", "transport/frame_rate"))?;
     let at = |t: i64| -> Result<Vec<(String, V3)>, Value> {
         let placed =
             deep_canvas_scene3d::scene::placed_at(doc, t).map_err(|r| refuse(r.code, &r.path))?;
@@ -994,6 +950,8 @@ fn motion_paths(doc: &Value, args: &ModeArgs) -> Result<Read, Value> {
         t += frame;
     }
     let frames: Vec<Vec<(String, V3)>> = times.iter().map(|t| at(*t)).collect::<Result<_, _>>()?;
+    let motion = doc.as_object().and_then(|d| read_motion(d).ok());
+    let channels = motion.map(|m| m.channels).unwrap_or_default();
     let mut out = Read::default();
     for id in &args.select {
         let mut samples = Vec::new();
@@ -1009,24 +967,10 @@ fn motion_paths(doc: &Value, args: &ModeArgs) -> Result<Read, Value> {
             samples.push(json!({"t": t, "pos": p}));
         }
         // The keys of every channel whose target is this item.
-        let prefix = format!("items/{id}/");
-        let mut keys: Vec<i64> = doc
-            .get("channels")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flat_map(|c| c.values())
-            .filter(|c| {
-                c.get("target")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.starts_with(&prefix))
-            })
-            .flat_map(|c| {
-                c.get("keys")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flat_map(|k| k.values())
-            })
-            .filter_map(|k| crate::hub::flicks(k.get("t")?.as_str()?))
+        let mut keys: Vec<i64> = channels
+            .iter()
+            .filter(|c| c.target.owner == *id)
+            .flat_map(|c| c.curve.keys.iter().map(|k| k.t))
             .filter(|t| (t0..=t1).contains(t))
             .collect();
         keys.sort_unstable();
@@ -1195,7 +1139,7 @@ fn outline(
             l
         }
         Shape::Plane { normal } => {
-            let (u, v) = basis(unit(*normal));
+            let (u, v) = basis(normalize(*normal));
             let c = [add(u, v), sub(u, v), mul(add(u, v), -1.0), sub(v, u)];
             (0..4).map(|i| (c[i], c[(i + 1) % 4])).collect()
         }
@@ -1336,6 +1280,31 @@ mod tests {
         assert!(
             near(spans[0], (-3.4, -2.6)) && near(spans[1], (-0.15, 0.65)),
             "drawn where the prism stands: {spans:?}"
+        );
+    }
+
+    #[test]
+    fn motion_paths_hold_one_place_a_frame_however_the_frame_rate_is_written() {
+        let prism = json!({"id": "prism", "name": "prism", "order": "a001", "kind": "extrude@1",
+            "params": {"outline": [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]], "depth": 0.5}, "at": {"pos": [-3, 0.25, 0]}});
+        let run = json!({"target": "items/prism/at/pos/0", "type": "f32", "keys": {
+            "k0": {"t": 0, "value": -3, "interp": "linear"}, "k1": {"t": "12f", "value": 0, "interp": "linear"}}});
+        let call = json!({"select": ["prism"], "span": ["0s", "1s"]});
+        let args = ModeArgs::read("motion_paths", call.as_object().expect("a call")).expect("args");
+        let places_and_ticks_in_a_second = |rate: Value| {
+            let doc = json!({"format": 1, "profile": "scene", "title": "Slab", "size": [320, 180],
+                "transport": {"span": "1s", "frame_rate": rate}, "items": {"prism": prism},
+                "channels": {"run": run}});
+            let read = motion_paths(&doc, &args).expect("paths");
+            let times = |of: &str| -> Vec<i64> {
+                let rows = read.rows[0][of].as_array().into_iter().flatten();
+                rows.filter_map(|row| row["t"].as_i64()).collect()
+            };
+            (times("samples").len(), times("ticks"))
+        };
+        assert_eq!(
+            [json!([30, 1]), json!("30/1"), json!(30)].map(places_and_ticks_in_a_second),
+            [(); 3].map(|()| (31, vec![0, 282_240_000]))
         );
     }
 }

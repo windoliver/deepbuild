@@ -33,15 +33,6 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     f(g.get_or_insert_with(State::default))
 }
 
-pub(crate) fn assets_of(call: &Value) -> BTreeMap<String, PathBuf> {
-    call["assets"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(k, v)| Some((k.clone(), PathBuf::from(v.as_str()?))))
-        .collect()
-}
-
 fn declared(op: &Value) -> f64 {
     op["cost"]["ns_per_px"]
         .as_f64()
@@ -120,7 +111,7 @@ fn reestimates() -> bool {
 }
 
 pub fn assets(call: &Value) {
-    let held = assets_of(call);
+    let held = crate::color_transform::assets_of(call);
     let heightmaps = held.clone();
     with(|s| s.assets = held.clone());
     deep_effects_source::set_reader(Box::new(move |sha: &str| {
@@ -223,7 +214,7 @@ pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result
             graphs.insert(name.clone(), (id.to_string(), op));
         }
     }
-    let assets = assets_of(call);
+    let assets = crate::color_transform::assets_of(call);
     let mut functions = pack_functions(&call["packs"])?;
     let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) else {
         return Ok(());

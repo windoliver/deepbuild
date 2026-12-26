@@ -41,37 +41,20 @@ pub enum Placed {
 }
 
 impl Placed {
-    fn moved(self, dx: f64, dy: f64) -> Self {
-        match self {
-            Placed::Glyph {
-                gid,
-                x,
-                y,
-                size,
-                part,
-            } => Placed::Glyph {
-                gid,
-                x: x + dx,
-                y: y + dy,
-                size,
-                part,
-            },
-            Placed::Rule {
-                x0,
-                y0,
-                x1,
-                y1,
-                thickness,
-                part,
-            } => Placed::Rule {
-                x0: x0 + dx,
-                y0: y0 + dy,
-                x1: x1 + dx,
-                y1: y1 + dy,
-                thickness,
-                part,
-            },
+    fn moved(mut self, dx: f64, dy: f64) -> Self {
+        match &mut self {
+            Placed::Glyph { x, y, .. } => {
+                *x += dx;
+                *y += dy;
+            }
+            Placed::Rule { x0, y0, x1, y1, .. } => {
+                *x0 += dx;
+                *y0 += dy;
+                *x1 += dx;
+                *y1 += dy;
+            }
         }
+        self
     }
 }
 
@@ -187,15 +170,19 @@ struct Stretch {
 }
 
 impl Stretch {
-    fn y(rel: f64, short_fall: f64) -> Self {
+    fn new(axis: Axis, rel: f64, abs: f64, short_fall: f64) -> Self {
         Stretch {
-            axis: Axis::Y,
+            axis,
             rel,
-            abs: 0.0,
+            abs,
             short_fall,
             fall_size: None,
             relative_to: None,
         }
+    }
+
+    fn y(rel: f64, short_fall: f64) -> Self {
+        Stretch::new(Axis::Y, rel, 0.0, short_fall)
     }
 }
 
@@ -295,6 +282,14 @@ impl Item {
     fn script(&self) -> bool {
         self.size <= Size::Script
     }
+
+    fn ssty(&self) -> u8 {
+        match self.size {
+            Size::Script => 1,
+            Size::ScriptScript => 2,
+            _ => 0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -308,7 +303,6 @@ struct GlyphInfo {
 #[derive(Clone, Debug)]
 struct Frag {
     frame: Frame,
-    space: bool,
     size: Option<Size>,
     font_size: f64,
     italics: f64,
@@ -323,7 +317,6 @@ impl Frag {
     fn space(w: f64, font_size: f64) -> Self {
         Frag {
             frame: Frame::new(w, 0.0),
-            space: true,
             size: None,
             font_size,
             italics: 0.0,
@@ -341,7 +334,6 @@ impl Frag {
             base_ascent: frame.ascent(),
             base_descent: frame.descent(),
             frame,
-            space: false,
             size: Some(item.size),
             font_size: item.font_size,
             italics: 0.0,
@@ -356,31 +348,15 @@ impl Frag {
     }
 
     fn height(&self) -> f64 {
-        if self.space {
-            0.0
-        } else {
-            self.frame.h
-        }
+        self.frame.h
     }
 
     fn ascent(&self) -> f64 {
-        if self.space {
-            0.0
-        } else {
-            self.frame.ascent()
-        }
+        self.frame.ascent()
     }
 
     fn descent(&self) -> f64 {
-        if self.space {
-            0.0
-        } else {
-            self.frame.descent()
-        }
-    }
-
-    fn is_text_like(&self) -> bool {
-        self.text_like
+        self.frame.descent()
     }
 }
 
@@ -488,6 +464,19 @@ impl<'f> Layout<'f> {
         item
     }
 
+    fn stretched(
+        &self,
+        c: char,
+        class: Option<Class>,
+        stretch: Stretch,
+        style: Style,
+        part: u32,
+    ) -> Item {
+        let mut item = self.glyph_item(c, c.to_string(), class, style, part);
+        set_stretch(&mut item, stretch);
+        item
+    }
+
     fn wrap(&self, mut entries: Vec<Entry>, style: Style, part: u32) -> Item {
         if entries.len() == 1 && matches!(entries[0], Entry::Item(_)) {
             if let Some(Entry::Item(item)) = entries.pop() {
@@ -534,24 +523,27 @@ impl<'f> Layout<'f> {
     }
 
     fn node(&self, node: &Node, style: Style, part: u32) -> Option<Item> {
+        let made = |kind, class| self.item(kind, class, style, part);
+        let delim = |c, class| {
+            Box::new(self.stretched(c, class, Stretch::y(1.0, DELIM_SHORT_FALL), style, part))
+        };
         Some(match node {
             Node::Sym { text, class } => {
                 let c = text.chars().next()?;
                 self.glyph_item(c, text.clone(), *class, style, part)
             }
             Node::Mid(c) => {
-                let mut g = self.glyph_item(*c, c.to_string(), Some(Class::Relation), style, part);
-                if let Kind::Glyph { mid, stretch, .. } = &mut g.kind {
+                let mut g = delim(*c, Some(Class::Relation));
+                if let Kind::Glyph { mid, .. } = &mut g.kind {
                     *mid = true;
-                    *stretch = Some(Stretch::y(1.0, DELIM_SHORT_FALL));
                 }
-                g
+                *g
             }
-            Node::Number(s) => self.item(Kind::Number(s.clone()), None, style, part),
-            Node::Value(s) => self.item(Kind::Value(s.clone()), None, style, part),
-            Node::Text(s) => self.item(Kind::Text(s.clone()), Some(Class::Alphabetic), style, part),
+            Node::Number(s) => made(Kind::Number(s.clone()), None),
+            Node::Value(s) => made(Kind::Value(s.clone()), None),
+            Node::Text(s) => made(Kind::Text(s.clone()), Some(Class::Alphabetic)),
             Node::Op { text, limits } => {
-                let mut item = self.item(Kind::Text(text.clone()), Some(Class::Large), style, part);
+                let mut item = made(Kind::Text(text.clone()), Some(Class::Large));
                 item.limits = if *limits {
                     Limits::Display
                 } else {
@@ -574,63 +566,32 @@ impl<'f> Layout<'f> {
                     },
                     None => style,
                 };
-                let num = self.group(num, style.num(), part);
-                let den = self.group(den, style.den(), part);
-                let frac = self.item(
-                    Kind::Frac {
-                        num: Box::new(num),
-                        den: Box::new(den),
-                        line: !binom,
-                    },
-                    None,
-                    style,
-                    part,
-                );
+                let kind = Kind::Frac {
+                    num: Box::new(self.group(num, style.num(), part)),
+                    den: Box::new(self.group(den, style.den(), part)),
+                    line: !binom,
+                };
+                let frac = self.item(kind, None, style, part);
                 if !binom {
                     return Some(frac);
                 }
-                let delim = |c: char| {
-                    let mut d = self.glyph_item(c, c.to_string(), None, style, part);
-                    set_stretch(&mut d, Stretch::y(1.0, DELIM_SHORT_FALL));
-                    Box::new(d)
-                };
-                self.item(
-                    Kind::Fenced {
-                        open: Some(delim('(')),
-                        close: Some(delim(')')),
-                        body: vec![Entry::Item(frac)],
-                        balanced: false,
-                    },
-                    None,
-                    style,
-                    part,
-                )
+                self.delimited(frac, 1.0, (Some('('), Some(')')), style, part)
             }
             Node::Sqrt { index, body } => {
-                let radicand = self.group(body, style.cramp(), part);
-                let index = index.as_ref().map(|i| {
-                    Box::new(self.group(
-                        i,
-                        Style {
-                            size: Size::ScriptScript,
-                            cramped: true,
-                            dtls: false,
-                        },
-                        part,
-                    ))
-                });
-                let mut sqrt = self.glyph_item('√', "√".into(), None, style, part);
-                set_stretch(&mut sqrt, Stretch::y(1.0, 0.0));
-                self.item(
-                    Kind::Radical {
-                        radicand: Box::new(radicand),
-                        index,
-                        sqrt: Box::new(sqrt),
-                    },
-                    None,
-                    style,
-                    part,
-                )
+                let degree = Style {
+                    size: Size::ScriptScript,
+                    cramped: true,
+                    dtls: false,
+                };
+                let sqrt = self.stretched('√', None, Stretch::y(1.0, 0.0), style, part);
+                let kind = Kind::Radical {
+                    radicand: Box::new(self.group(body, style.cramp(), part)),
+                    index: index
+                        .as_ref()
+                        .map(|i| Box::new(self.group(i, degree, part))),
+                    sqrt: Box::new(sqrt),
+                };
+                made(kind, None)
             }
             Node::Scripts {
                 base,
@@ -638,10 +599,9 @@ impl<'f> Layout<'f> {
                 sub,
                 limits,
             } => {
-                let mut base = match self.node(base, style, part) {
-                    Some(b) => b,
-                    None => self.item(Kind::Group(Vec::new()), None, style, part),
-                };
+                let mut base = self
+                    .node(base, style, part)
+                    .unwrap_or_else(|| made(Kind::Group(Vec::new()), None));
                 if let Some(l) = limits {
                     base.limits = if *l { Limits::Always } else { Limits::Never };
                 }
@@ -665,58 +625,24 @@ impl<'f> Layout<'f> {
                 } else {
                     (None, None, sup, sub)
                 };
-                self.item(
-                    Kind::Scripts {
-                        base: Box::new(base),
-                        t,
-                        b,
-                        tr,
-                        br,
-                    },
-                    class,
-                    style,
-                    part,
-                )
+                let base = Box::new(base);
+                made(Kind::Scripts { base, t, b, tr, br }, class)
             }
             Node::Fenced { open, close, body } => {
-                let stretch = Stretch::y(1.0, DELIM_SHORT_FALL);
-                let delim = |d: &(char, Option<Class>), class: Class| {
-                    let mut g = self.glyph_item(d.0, d.0.to_string(), Some(class), style, part);
-                    set_stretch(&mut g, stretch);
-                    Box::new(g)
-                };
-                let open = open.as_ref().map(|d| delim(d, Class::Opening));
-                let close = close.as_ref().map(|d| delim(d, Class::Closing));
                 let mut raw = Vec::new();
                 self.resolve(body, style, part, &mut raw);
-                let body = process(raw, close.is_some());
-                self.item(
-                    Kind::Fenced {
-                        open,
-                        close,
-                        body,
-                        balanced: true,
-                    },
-                    None,
-                    style,
-                    part,
-                )
+                let kind = Kind::Fenced {
+                    open: open.map(|(c, _)| delim(c, Some(Class::Opening))),
+                    close: close.map(|(c, _)| delim(c, Some(Class::Closing))),
+                    body: process(raw, close.is_some()),
+                    balanced: true,
+                };
+                made(kind, None)
             }
             Node::Big { c, em, class } => {
-                let mut g = self.glyph_item(*c, c.to_string(), *class, style, part);
-                let fs = self.font_size(style.size);
-                set_stretch(
-                    &mut g,
-                    Stretch {
-                        axis: Axis::Y,
-                        rel: 0.0,
-                        abs: em * fs,
-                        short_fall: DELIM_SHORT_FALL,
-                        fall_size: None,
-                        relative_to: None,
-                    },
-                );
-                g
+                let height = em * self.font_size(style.size);
+                let stretch = Stretch::new(Axis::Y, 0.0, height, DELIM_SHORT_FALL);
+                self.stretched(*c, *class, stretch, style, part)
             }
             Node::Accent {
                 base,
@@ -732,94 +658,47 @@ impl<'f> Layout<'f> {
                 } else {
                     style
                 };
-                let base = self.group(base, base_style, part);
-                let mut acc = self.glyph_item(
-                    *accent,
-                    accent.to_string(),
-                    Some(Class::Diacritic),
-                    style,
-                    part,
-                );
-                set_stretch(
-                    &mut acc,
-                    Stretch {
-                        axis: Axis::X,
-                        rel: 1.0,
-                        abs: 0.0,
-                        short_fall: ACCENT_SHORT_FALL,
-                        fall_size: None,
-                        relative_to: None,
-                    },
-                );
+                let base = Box::new(self.group(base, base_style, part));
+                let stretch = Stretch::new(Axis::X, 1.0, 0.0, ACCENT_SHORT_FALL);
+                let accent = self.stretched(*accent, Some(Class::Diacritic), stretch, style, part);
                 let class = base.class;
-                self.item(
-                    Kind::Accent {
-                        base: Box::new(base),
-                        accent: Box::new(acc),
-                        above: *above,
-                    },
-                    class,
-                    style,
-                    part,
-                )
+                let kind = Kind::Accent {
+                    base,
+                    accent: Box::new(accent),
+                    above: *above,
+                };
+                made(kind, class)
             }
             Node::Line { base, above } => {
                 let base = self.group(base, if *above { style.cramp() } else { style }, part);
                 let class = base.class;
-                self.item(
-                    Kind::Line {
-                        base: Box::new(base),
-                        above: *above,
-                    },
-                    class,
-                    style,
-                    part,
-                )
+                let kind = Kind::Line {
+                    base: Box::new(base),
+                    above: *above,
+                };
+                made(kind, class)
             }
             Node::Matrix { rows, open, close } => {
-                let cells = rows
-                    .iter()
-                    .map(|r| {
-                        r.iter()
-                            .map(|c| vec![self.group(c, style.den(), part)])
-                            .collect()
-                    })
-                    .collect();
-                let table = self.item(
-                    Kind::Table {
-                        rows: cells,
-                        gap: (COL_GAP, ROW_GAP),
-                        start: false,
-                    },
-                    None,
-                    style,
-                    part,
-                );
-                self.delimited(table, *open, *close, style, part)
+                let cell = |c: &Vec<Node>| vec![self.group(c, style.den(), part)];
+                let kind = Kind::Table {
+                    rows: rows.iter().map(|r| r.iter().map(cell).collect()).collect(),
+                    gap: (COL_GAP, ROW_GAP),
+                    start: false,
+                };
+                self.delimited(made(kind, None), 1.1, (*open, *close), style, part)
             }
             Node::Cases { rows } => {
-                let cells = rows
-                    .iter()
-                    .map(|r| vec![self.aligned_row(r, style.den(), part)])
-                    .collect();
-                let table = self.item(
-                    Kind::Table {
-                        rows: cells,
-                        gap: (0.0, ROW_GAP),
-                        start: true,
-                    },
-                    None,
-                    style,
-                    part,
-                );
-                self.delimited(table, Some('{'), None, style, part)
+                let row = |r: &Vec<Vec<Node>>| vec![self.aligned_row(r, style.den(), part)];
+                let kind = Kind::Table {
+                    rows: rows.iter().map(row).collect(),
+                    gap: (0.0, ROW_GAP),
+                    start: true,
+                };
+                self.delimited(made(kind, None), 1.1, (Some('{'), None), style, part)
             }
             Node::Aligned { rows } => {
-                let rows = rows
-                    .iter()
-                    .map(|r| self.aligned_row(r, style, part))
-                    .collect();
-                self.item(Kind::Multiline(rows), None, style, part)
+                let row = |r: &Vec<Vec<Node>>| self.aligned_row(r, style, part);
+                made(Kind::Multiline(rows.iter().map(row).collect()), None)
             }
             Node::Class(class, nodes) => {
                 let mut item = self.group(nodes, style, part);
@@ -858,45 +737,44 @@ impl<'f> Layout<'f> {
     fn delimited(
         &self,
         body: Item,
-        open: Option<char>,
-        close: Option<char>,
+        rel: f64,
+        (open, close): (Option<char>, Option<char>),
         style: Style,
         part: u32,
     ) -> Item {
         if open.is_none() && close.is_none() {
             return body;
         }
-        let delim = |c: char| {
-            let mut d = self.glyph_item(c, c.to_string(), None, style, part);
-            set_stretch(&mut d, Stretch::y(1.1, DELIM_SHORT_FALL));
-            Box::new(d)
+        let stretch = Stretch::y(rel, DELIM_SHORT_FALL);
+        let delim = |c| Box::new(self.stretched(c, None, stretch, style, part));
+        let kind = Kind::Fenced {
+            open: open.map(delim),
+            close: close.map(delim),
+            body: vec![Entry::Item(body)],
+            balanced: false,
         };
-        self.item(
-            Kind::Fenced {
-                open: open.map(delim),
-                close: close.map(delim),
-                body: vec![Entry::Item(body)],
-                balanced: false,
-            },
-            None,
-            style,
-            part,
-        )
+        self.item(kind, None, style, part)
     }
 
     fn fragments(&self, item: &Item) -> R<Vec<Frag>> {
         let mut out = Vec::new();
         match &item.kind {
-            Kind::Group(entries) => self.entries(entries, item.font_size, &mut out)?,
-            _ => self.realized(item, &mut out)?,
+            Kind::Group(entries) => self.entries(entries, item.font_size, None, &mut out)?,
+            _ => self.realized(item, None, &mut out)?,
         }
         Ok(out)
     }
 
-    fn entries(&self, entries: &[Entry], fs: f64, out: &mut Vec<Frag>) -> R<()> {
+    fn entries(
+        &self,
+        entries: &[Entry],
+        fs: f64,
+        mid_height: Option<f64>,
+        out: &mut Vec<Frag>,
+    ) -> R<()> {
         for e in entries {
             match e {
-                Entry::Item(i) => self.realized(i, out)?,
+                Entry::Item(i) => self.realized(i, mid_height, out)?,
                 Entry::Spacing(w) => out.push(Frag::space(*w, fs)),
                 Entry::Align => {}
             }
@@ -912,19 +790,21 @@ impl<'f> Layout<'f> {
         let text_like = frags
             .iter()
             .filter(|f| f.size.is_some())
-            .all(Frag::is_text_like);
+            .all(|f| f.text_like);
         let frame = into_frame(frags);
         let mut f = Frag::of_frame(item, frame);
         f.text_like = text_like;
         Ok(f)
     }
 
-    fn realized(&self, item: &Item, out: &mut Vec<Frag>) -> R<()> {
+    fn realized(&self, item: &Item, mid_height: Option<f64>, out: &mut Vec<Frag>) -> R<()> {
         if let Some(l) = item.lspace.filter(|l| *l != 0.0) {
             out.push(Frag::space(l * item.font_size, item.font_size));
         }
         match &item.kind {
-            Kind::Glyph { .. } => out.push(self.glyph(item, None)?),
+            Kind::Glyph { mid, .. } => {
+                out.push(self.glyph(item, mid_height.filter(|_| *mid))?);
+            }
             Kind::Number(s) | Kind::Value(s) => {
                 let digits = |text: &str| -> R<Vec<Frag>> {
                     text.chars()
@@ -1017,8 +897,7 @@ impl<'f> Layout<'f> {
         Ok(())
     }
 
-    fn shape(&self, text: &str, size: Size, flac: bool, ssty: u8, dtls: bool) -> R<Vec<u16>> {
-        let _ = size;
+    fn shape(&self, text: &str, flac: bool, ssty: u8, dtls: bool) -> R<Vec<u16>> {
         text.chars()
             .filter(|c| !matches!(c, '\u{FE00}'..='\u{FE0F}'))
             .map(|c| {
@@ -1035,22 +914,12 @@ impl<'f> Layout<'f> {
     }
 
     fn base_glyph(&self, text: &str, class: Class, item: &Item, flac: bool) -> R<G> {
-        let ssty = match item.size {
-            Size::Script => 1,
-            Size::ScriptScript => 2,
-            _ => 0,
-        };
-        self.base_with(text, class, item, flac, ssty)
+        self.base_with(text, class, item, flac, item.ssty())
     }
 
     fn base_with(&self, text: &str, class: Class, item: &Item, flac: bool, ssty: u8) -> R<G> {
-        let (text, dtls) = if item.dtls && text.chars().any(|c| matches!(c, '𝑖' | '𝑗' | 'i' | 'j'))
-        {
-            (text.to_owned(), true)
-        } else {
-            (text.to_owned(), false)
-        };
-        let ids = self.shape(&text, item.size, flac, ssty, dtls)?;
+        let dtls = item.dtls && text.contains(['𝑖', '𝑗', 'i', 'j']);
+        let ids = self.shape(text, flac, ssty, dtls)?;
         let fs = item.font_size;
         let glyphs = ids
             .iter()
@@ -1165,11 +1034,7 @@ impl<'f> Layout<'f> {
             }
             let mut action = self.decide(&g, &s);
             if action.is_none() {
-                let prev = match item.size {
-                    Size::Script => 1,
-                    Size::ScriptScript => 2,
-                    _ => 0,
-                };
+                let prev = item.ssty();
                 for (fl, ss) in [
                     (true, 2),
                     (true, 1),
@@ -1347,7 +1212,6 @@ fn into_frag(g: G, part: u32) -> Frag {
         base_ascent: ascent,
         base_descent: g.h - ascent,
         frame,
-        space: false,
         size: Some(g.size),
         font_size: g.fs,
         italics: g.italics,

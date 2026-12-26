@@ -48,7 +48,7 @@ it('names nothing over the published schemas, whose ten state lists are pinned b
 
 // Every word some state list holds, added to each list that holds PASS and doesn't publish it: a state list holds
 // its own words only, and a verdict list none of them.
-const words = [...new Set(stateLists.flatMap((l) => l.words))];
+const words = [...new Set([...stateLists.flatMap((l) => l.words), 'flaky_maybe'])];
 it.each(lists.map((l) => [name(l), l] as const))('names each state word that %s doesn\'t publish, when it is added there', (_name, list) => {
   const foreign = words.filter((w) => !list.words.includes(w));
   expect(foreign.length).toBeGreaterThan(0);
@@ -58,6 +58,11 @@ it.each(lists.map((l) => [name(l), l] as const))('names each state word that %s 
 it.each(stateLists.map((l) => [name(l), l] as const))('names the words of %s on a second list beside it in the same schema', (_name, list) => {
   const twin = planted(list.schema, list.keys, (node, parent) => { parent.planted_twin = structuredClone(node); });
   expect(unmappedCodes(twin).map((u) => u.code).sort()).toEqual([...list.words].sort());
+});
+
+it('names a state word once its list holds FAIL too, since the list then reads as verdicts', () => {
+  const list = stateLists.find((l) => l.schema === 'row.set@4')!;
+  expect(unmappedCodes(planted(list.schema, list.keys, adding('FAIL')))).toContainEqual({ family: 'verdict', code: 'sent back' });
 });
 
 it('names the words of a state list under a property whose name spells the list\'s path', () => {

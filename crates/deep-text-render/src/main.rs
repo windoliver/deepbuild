@@ -34,7 +34,7 @@ fn main() {
                 Some(request) => {
                     #[cfg(target_os = "macos")]
                     {
-                        renderer.render(&request)
+                        renderer.render(&request).unwrap_or_else(|refusal| refusal)
                     }
                     #[cfg(not(target_os = "macos"))]
                     {
@@ -114,15 +114,9 @@ struct LabelRequest {
 }
 
 fn rgb(value: Option<&Value>) -> Option<[u8; 3]> {
-    let parts = value?.as_array()?;
-    if parts.len() != 3 {
-        return None;
-    }
-    let mut color = [0u8; 3];
-    for (slot, part) in color.iter_mut().zip(parts) {
-        *slot = u8::try_from(part.as_u64()?).ok()?;
-    }
-    Some(color)
+    let parts = value?.as_array()?.iter();
+    let color: Option<Vec<u8>> = parts.map(|c| u8::try_from(c.as_u64()?).ok()).collect();
+    color?.try_into().ok()
 }
 
 /// A finite number field as f32.
@@ -180,13 +174,9 @@ impl Request {
             Some("ring32") => (false, true),
             Some(_) => return None,
         };
-        if let Some(frames) = &frames {
-            if frames
-                .iter()
-                .any(|(_, out)| out.as_ref().is_some_and(|o| o.len() != windows))
-            {
-                return None;
-            }
+        let mut paths = frames.iter().flatten().filter_map(|(_, out)| out.as_ref());
+        if paths.any(|paths| paths.len() != windows) {
+            return None;
         }
         Some(Request {
             out,
@@ -234,7 +224,7 @@ mod macos {
     use deep_text::Role;
     use serde_json::{json, Value};
 
-    use crate::{refused, LabelRequest, Request, PAGE_ALLOCS};
+    use crate::{refused, FrameRequest, LabelRequest, Request, PAGE_ALLOCS};
 
     /// One headless app for every line; each render opens its own window, at scale 1.
     pub struct Renderer {
@@ -286,45 +276,34 @@ mod macos {
     }
 
     fn color(rgb: [u8; 3]) -> Rgba {
-        Rgba {
-            r: f32::from(rgb[0]) / 255.,
-            g: f32::from(rgb[1]) / 255.,
-            b: f32::from(rgb[2]) / 255.,
-            a: 1.,
-        }
+        let [r, g, b] = rgb.map(|c| f32::from(c) / 255.);
+        Rgba { r, g, b, a: 1. }
     }
 
     type Labels = Vec<(Label, Point<Pixels>, Rgba)>;
 
     fn labels_of(requests: &[LabelRequest]) -> Result<Labels, Value> {
-        let mut labels = Vec::with_capacity(requests.len());
-        for LabelRequest {
-            text,
-            x,
-            y,
-            size,
-            weight,
-            font,
-            color: tint,
-        } in requests
-        {
-            let Some(role) = Role::parse(font) else {
-                return Err(refused("bad_font"));
-            };
+        let label_of = |request: &LabelRequest| {
+            let role = Role::parse(&request.font).ok_or_else(|| refused("bad_font"))?;
             let label = Label {
                 family: role.family(),
-                size: *size,
-                weight: *weight,
-                ..Label::new(text.clone())
+                size: request.size,
+                weight: request.weight,
+                ..Label::new(request.text.clone())
             };
-            labels.push((label, point(px(*x), px(*y)), color(*tint)));
-        }
-        Ok(labels)
+            let at = point(px(request.x), px(request.y));
+            Ok((label, at, color(request.color)))
+        };
+        requests.iter().map(label_of).collect()
+    }
+
+    fn save(image: &image::RgbaImage, path: &str) -> Result<(), Value> {
+        image.save(path).map_err(|_| refused("not_written"))
     }
 
     impl Renderer {
         /// Opens a window for `card` at scale 1.
-        fn open(&mut self, card: Card, request: &Request) -> Option<AnyWindowHandle> {
+        fn open(&mut self, card: Card, request: &Request) -> Result<AnyWindowHandle, Value> {
             let window_size = size(px(request.width), px(request.height));
             let (handle, _) = self
                 .cx
@@ -343,23 +322,40 @@ mod macos {
                         |_, cx| cx.new(|_| card),
                     )
                 })
-                .ok()?;
+                .map_err(|_| refused("no_window"))?;
             self.cx.simulate_scale_factor_change(handle, 1.);
-            Some(handle)
+            Ok(handle)
+        }
+
+        fn draw(&mut self, handle: AnyWindowHandle) -> Result<(), Value> {
+            self.cx
+                .update_window(handle, |_, window, cx| window.render_frame(cx))
+                .map_err(|_| refused("no_frame"))
+        }
+
+        fn picture(&mut self, handle: AnyWindowHandle) -> Result<image::RgbaImage, Value> {
+            let shot = self.cx.capture_screenshot(handle);
+            shot.map(image::shell::picture)
+                .map_err(|_| refused("no_capture"))
+        }
+
+        fn close(&mut self, handle: AnyWindowHandle) {
+            let _ = self
+                .cx
+                .update_window(handle, |_, window, _| window.remove_window());
         }
 
         /// #1480: each frame drawn once by each window, from empty labels at open, so nothing is
         /// uploaded before the first frame; reports what each window uploaded and allocated.
-        fn render_frames(&mut self, request: &Request) -> Value {
+        fn render_frames(
+            &mut self,
+            request: &Request,
+            frames: &[FrameRequest],
+        ) -> Result<Value, Value> {
             use std::sync::atomic::Ordering::Relaxed;
-            let frames = request.frames.as_ref().expect("frames");
-            let mut parsed = Vec::new();
-            for (labels, _) in frames {
-                match labels_of(labels) {
-                    Ok(labels) => parsed.push(labels),
-                    Err(refusal) => return refusal,
-                }
-            }
+            let parsed: Result<Vec<Labels>, Value> =
+                frames.iter().map(|(labels, _)| labels_of(labels)).collect();
+            let parsed = parsed?;
             deep_shell::ui::label::plant_whole_page_upload(request.whole_page);
             deep_shell::ui::label::plant_ring32_upload(request.ring32);
             deep_shell::ui::label::watch_new_glyphs(true);
@@ -373,10 +369,7 @@ mod macos {
                     painted: painted.clone(),
                     uploads: Rc::new(Cell::new(0)),
                 };
-                let Some(handle) = self.open(card, request) else {
-                    return refused("no_window");
-                };
-                windows.push((handle, labels, painted));
+                windows.push((self.open(card, request)?, labels, painted));
             }
             let mut reports = Vec::new();
             for (i, (_, out)) in frames.iter().enumerate() {
@@ -385,14 +378,10 @@ mod macos {
                 for (k, (handle, labels, painted)) in windows.iter().enumerate() {
                     *labels.borrow_mut() = parsed[i].clone();
                     let before = PAGE_ALLOCS.load(Relaxed);
-                    let drawn = self
-                        .cx
-                        .update_window(*handle, |_, window, cx| window.render_frame(cx));
+                    let drawn = self.draw(*handle);
                     self.cx.present_frame(*handle);
                     let page_allocs = PAGE_ALLOCS.load(Relaxed) - before;
-                    if drawn.is_err() {
-                        return refused("no_frame");
-                    }
+                    drawn?;
                     // Windows after the first find the glyphs already rasterized.
                     new_glyphs.extend(deep_shell::ui::label::take_new_glyphs());
                     let painted = painted.borrow();
@@ -419,13 +408,7 @@ mod macos {
                         "pages": pages,
                     }));
                     if let Some(paths) = out {
-                        let image = match self.cx.capture_screenshot(*handle) {
-                            Ok(shot) => image::shell::picture(shot),
-                            Err(_) => return refused("no_capture"),
-                        };
-                        if image.save(&paths[k]).is_err() {
-                            return refused("not_written");
-                        }
+                        save(&self.picture(*handle)?, &paths[k])?;
                     }
                 }
                 let glyphs: Vec<Value> = new_glyphs
@@ -435,14 +418,9 @@ mod macos {
                 reports.push(json!({"new_glyphs": glyphs, "windows": per_window}));
             }
             for (handle, ..) in &windows {
-                let _ = self
-                    .cx
-                    .update_window(*handle, |_, window, _| window.remove_window());
+                self.close(*handle);
             }
-            deep_shell::ui::label::watch_new_glyphs(false);
-            deep_shell::ui::label::plant_whole_page_upload(false);
-            deep_shell::ui::label::plant_ring32_upload(false);
-            json!({"ok": true, "frames": reports})
+            Ok(json!({"ok": true, "frames": reports}))
         }
 
         pub fn new() -> Self {
@@ -451,14 +429,15 @@ mod macos {
             }
         }
 
-        pub fn render(&mut self, request: &Request) -> Value {
-            if request.frames.is_some() {
-                return self.render_frames(request);
+        pub fn render(&mut self, request: &Request) -> Result<Value, Value> {
+            if let Some(frames) = &request.frames {
+                let answer = self.render_frames(request, frames);
+                deep_shell::ui::label::watch_new_glyphs(false);
+                deep_shell::ui::label::plant_whole_page_upload(false);
+                deep_shell::ui::label::plant_ring32_upload(false);
+                return answer;
             }
-            let labels = match labels_of(&request.labels) {
-                Ok(labels) => labels,
-                Err(refusal) => return refusal,
-            };
+            let labels = labels_of(&request.labels)?;
             let painted = Rc::new(RefCell::new(Vec::new()));
             let uploads = Rc::new(Cell::new(0));
             let card = Card {
@@ -467,30 +446,14 @@ mod macos {
                 painted: painted.clone(),
                 uploads: uploads.clone(),
             };
-            let Some(handle) = self.open(card, request) else {
-                return refused("no_window");
-            };
+            let handle = self.open(card, request)?;
             // Two frames: the first uploads the pages, the second draws from them warm.
-            for _ in 0..2 {
-                if self
-                    .cx
-                    .update_window(handle, |_, window, cx| window.render_frame(cx))
-                    .is_err()
-                {
-                    return refused("no_frame");
-                }
-            }
+            self.draw(handle)?;
+            self.draw(handle)?;
             let runs = deep_shell::ui::label::frame_runs();
-            let image = match self.cx.capture_screenshot(handle) {
-                Ok(shot) => image::shell::picture(shot),
-                Err(_) => return refused("no_capture"),
-            };
-            let _ = self
-                .cx
-                .update_window(handle, |_, window, _| window.remove_window());
-            if image.save(&request.out).is_err() {
-                return refused("not_written");
-            }
+            let image = self.picture(handle)?;
+            self.close(handle);
+            save(&image, &request.out)?;
             let painted = painted.borrow();
             let mut draws = Vec::new();
             let mut pages: Vec<u32> = Vec::new();
@@ -519,7 +482,7 @@ mod macos {
                     })
                 })
                 .collect();
-            json!({
+            Ok(json!({
                 "ok": true,
                 "width": image.width(),
                 "height": image.height(),
@@ -528,7 +491,7 @@ mod macos {
                 "draws": draws,
                 "pages": pages,
                 "uploads": uploads.get(),
-            })
+            }))
         }
     }
 }

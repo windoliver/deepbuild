@@ -48,9 +48,8 @@ pub(super) fn lines(
                 "spawn {sid}: quantize on the tempo map takes its start and its bars from the map, so it names no origin or beats_per_bar"
             ));
         }
-        let frame_rate = doc::rate(d.pointer("/transport/frame_rate")).unwrap_or((60, 1));
         let ctx = TimeContext {
-            frame_rate: (frame_rate.0 as u32, frame_rate.1 as u32),
+            frame_rate: crate::time::rate_of(d),
             ..TimeContext::default()
         };
         let tempo = d

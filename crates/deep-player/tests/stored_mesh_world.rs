@@ -1,7 +1,7 @@
 #![cfg(feature = "game2d")]
 
-use deep_canvas::registry::Sealed;
-use deep_player::play::{sha256_hex, Played, FLICKS};
+use deep_canvas::{canon::sha256_hex, registry::Sealed};
+use deep_player::play::{Played, FLICKS};
 use serde_json::json;
 
 #[test]

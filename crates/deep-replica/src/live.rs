@@ -482,21 +482,24 @@ mod live {
                 .filter(|identifier| !identifier.is_empty()),
             index,
             children: children
-                .map(|children| {
-                    (0..children.count())
-                        .map(|index| {
-                            frames_of(
-                                &children.objectAtIndex(index),
-                                window,
-                                view,
-                                factor,
-                                flipped,
-                            )
-                        })
-                        .collect()
-                })
+                .map(|children| frames_in(&children, window, view, factor, flipped))
                 .unwrap_or_default(),
         }
+    }
+
+    fn frames_in(
+        listed: &NSArray<AnyObject>,
+        window: &NSWindow,
+        view: &NSView,
+        factor: f64,
+        flipped: bool,
+    ) -> Vec<Frame> {
+        (0..listed.count())
+            .map(|index| {
+                let node = listed.objectAtIndex(index);
+                frames_of(&node, window, view, factor, flipped)
+            })
+            .collect()
     }
 
     fn count_frames(frame: &Frame) -> usize {
@@ -660,17 +663,7 @@ mod live {
         let top: Option<Retained<NSArray<AnyObject>>> =
             unsafe { msg_send![&*view, accessibilityChildren] };
         let top = top.ok_or("the content view has no accessibility children")?;
-        let mut roots: Vec<Frame> = (0..top.count())
-            .map(|index| {
-                frames_of(
-                    &top.objectAtIndex(index),
-                    &ns_window,
-                    &view,
-                    factor,
-                    flipped,
-                )
-            })
-            .collect();
+        let mut roots = frames_in(&top, &ns_window, &view, factor, flipped);
         // The window node itself may or may not be among AppKit's children; when it isn't, the
         // content view stands in for it, with the group role AccessKit gives a window and the
         // elements AppKit listed as its children.

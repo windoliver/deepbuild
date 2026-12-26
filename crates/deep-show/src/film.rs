@@ -29,6 +29,12 @@ pub(crate) fn program_of(sched: &Scheduler<'_>, session: &DocSession) -> Option<
 
 pub(crate) use deep_play::drawing::plan_of;
 
+pub(crate) fn scene_time(program: Option<&Program>, t: i64, reduced: bool) -> i64 {
+    let transport = program.map(|p| p.motion.transport);
+    let held = transport.filter(|shown| reduced && shown.holds);
+    held.map_or(t, |shown| shown.start)
+}
+
 /// One side a frame draws: its camera and the look it is finished in.
 pub(crate) struct Side {
     pub pose: Pose,
@@ -86,7 +92,7 @@ fn at<'a>(reduced: bool, keyed: &'a dyn Fn(usize) -> Option<Pose>) -> At<'a> {
 
 /// The sides of the frame at t.
 pub(crate) fn sides(program: &Program, doc: &Value, t: i64, reduced: bool) -> Option<Sides> {
-    let (plan, cam) = plan_of(program, doc)?;
+    let (plan, cam) = plan_of(program, doc, t)?;
     let mut state = program.state();
     program.evaluate(t, Validity::Full, &mut state);
     let t = program.shot_position(t);
@@ -96,7 +102,8 @@ pub(crate) fn sides(program: &Program, doc: &Value, t: i64, reduced: bool) -> Op
     // A transition's window draws both sides; under reduced motion all but a cut, a cross-fade
     // and a dip become cross-fades.
     for tr in &plan.transitions {
-        if plan.shots[tr.from].camera != cam || t < tr.start || t >= tr.end {
+        let shown = |shot: usize| plan.shots[shot].camera == cam;
+        if !(shown(tr.from) || shown(tr.to)) || t < tr.start || t >= tr.end {
             continue;
         }
         let p = tr.progress(t);
@@ -415,12 +422,7 @@ pub(crate) fn block(
     let parallax: Map<String, Value> = plan
         .groups
         .iter()
-        .filter_map(|g| {
-            Some((
-                g.id.clone(),
-                json!(plan.parallax(program, &g.id, t, reduced)?),
-            ))
-        })
+        .map(|(id, band)| (id.clone(), json!(program.drift(band, &state, reduced))))
         .collect();
     json!({"cameras": cameras, "dissolve": dissolve, "parallax": parallax, "glyphs": glyphs, "paths": paths, "morphs": morphs})
 }

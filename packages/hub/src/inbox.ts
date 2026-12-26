@@ -2,7 +2,7 @@
 // undo of a default, through the hub's socket as the cli role. An answer or an undo counts only once the OS confirms
 // you, which the hub asks for; run inside an agent's process tree, the command acts as that agent's session, and no
 // agent answers.
-import { call, notAnswered, UNDECIDED_CODES, withPrompt, type Reply } from './client.js';
+import { call, notAnswered, resultOrExit, UNDECIDED_CODES, withPrompt, type Reply } from './client.js';
 import { write } from './write.js';
 import { hubAddress, hubControl } from './paths.js';
 import { asksNeedYou, databaseRead, hubDown, when } from './list.js';
@@ -10,7 +10,7 @@ import { elapsed } from './promises.js';
 import { activePlant } from './plant.js';
 import type { Row as ListRow } from './rows.js';
 import { typed, visible } from './visible.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 const USAGE = 'Usage: deep inbox [--json]\n       deep inbox answer <ask> [--rows <n,...>] [--] <option>\n       deep inbox hand-on <ask> <person> --why <line>\n       deep inbox undo <ask>\n       deep inbox save <offer>';
 /** One line of output: an ask's, a plan's or a call's text comes from the record, so it prints through `visible` (#1510). */
@@ -55,7 +55,7 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   try {
     const { path: socket, token } = hubControl();
     // Only an answer or an undo is judged by the peer check, so only they pay for the `ps` that names this process.
-    const peer = answering || undoing || saving || handing ? { pid: process.pid, start: (await startOf(process.pid)) ?? '' } : undefined;
+    const peer = answering || undoing || saving || handing ? await thisProcess() : undefined;
     reply = answering
       ? await withPrompt(() => write(socket, token, 'ask.answer', { ask: args[1], option: args[2], ...(rows ? { rows } : {}) }, peer))
       : undoing ? await withPrompt(() => write(socket, token, 'ask.undo', { ask: args[1] }, peer))
@@ -189,17 +189,9 @@ export async function raceCommand(args: readonly string[]): Promise<number> {
     process.stderr.write('Usage: deep race <issue number>\n');
     return 2;
   }
-  let reply: Reply;
-  try {
-    const { path: socket, token } = hubControl();
-    reply = await call(socket, token, 'race.start', { issue: Number(args[0]) }, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
-  } catch (error) {
-    return notAnswered(error);
-  }
-  if ('error' in reply) {
-    process.stderr.write(`${reply.error.remediation}\n`);
-    return UNDECIDED_CODES.has(reply.error.code) ? 3 : 1;
-  }
+  const result = await resultOrExit(async (socket, token) => call(socket, token, 'race.start', { issue: Number(args[0]) }, await thisProcess()),
+    (code) => UNDECIDED_CODES.has(code) ? 3 : 1);
+  if (typeof result === 'number') return result;
   process.stdout.write(`A race on issue #${args[0]} started: its sessions settle on the first PASS.\n`);
   return 0;
 }

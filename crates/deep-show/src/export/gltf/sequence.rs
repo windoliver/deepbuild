@@ -271,12 +271,9 @@ fn sampled(input: &[f64], output: &[f64], linear: bool, at: f64) -> Vec<f64> {
 }
 
 fn issue(s: &Sequence, clip: &str, what: String, extra: Value) -> Value {
-    let mut v = json!({"check": "asset.roundtrip", "code": "roundtrip.sequence", "severity": "error",
+    let issue = json!({"check": "asset.roundtrip", "code": "roundtrip.sequence", "severity": "error",
         "ids": [s.item], "clip": clip, "what": what});
-    if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
-        o.extend(e.clone());
-    }
-    v
+    crate::with(issue, extra)
 }
 
 fn replay(file: &File, s: &Sequence, ask: &ClipAsk) -> Result<Vec<(usize, f64)>, String> {

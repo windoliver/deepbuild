@@ -37,7 +37,11 @@ use crate::paint::{self, Adjust, By, Over, Ramp, Span, Steps};
 use crate::path::{self, Mesh, Verb};
 use crate::pathops;
 use crate::place::Place;
+use crate::relations::union;
 use crate::story;
+use crate::warp::pointwise;
+use deep_canvas::document::{elements_in, entries_in, hidden};
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::schedule::{Key, KeyTree};
 use deep_canvas::template;
 
@@ -85,11 +89,15 @@ pub struct Refused {
     pub path: String,
 }
 
+impl Refused {
+    pub fn new(code: &'static str, path: impl Into<String>) -> Refused {
+        let path = path.into();
+        Refused { code, path }
+    }
+}
+
 pub(crate) fn refuse<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-    })
+    Err(Refused::new(code, path))
 }
 
 /// A fill: one role's color, a two-stop linear gradient from the box's west edge to its east (R1,
@@ -141,9 +149,7 @@ impl Fill {
                     }
                     paint::Geometry::Along => &[],
                 };
-                points.iter().chain(&r.transform).for_each(|v| {
-                    k.number(*v);
-                });
+                k.numbers(points).numbers(&r.transform);
                 for (t, c, alpha) in &r.stops {
                     k.number(*t).number(c[0]).number(c[1]).number(c[2]);
                     k.number(*alpha);
@@ -209,13 +215,12 @@ pub enum MatteMode {
 
 impl MatteMode {
     fn read(id: &str, v: Option<&Value>) -> Result<MatteMode, Refused> {
-        Ok(match v.and_then(Value::as_str) {
-            Some("alpha") => MatteMode::Alpha,
-            Some("alpha_inverted") => MatteMode::AlphaInverted,
-            Some("luma") => MatteMode::Luma,
-            Some("luma_inverted") => MatteMode::LumaInverted,
-            _ => return refuse("bad_doc", format!("items/{id}/params/mode")),
-        })
+        use MatteMode::*;
+        let named = v.and_then(Value::as_str);
+        [Alpha, AlphaInverted, Luma, LumaInverted]
+            .into_iter()
+            .find(|m| named == Some(m.name()))
+            .ok_or_else(|| Refused::new("bad_doc", format!("items/{id}/params/mode")))
     }
 
     /// The mode's name, as a matte writes it.
@@ -338,14 +343,10 @@ impl Blend {
 
     /// A group's `blend`, if it names one.
     fn read(id: &str, v: Option<&Value>) -> Result<Option<Blend>, Refused> {
-        let path = format!("items/{id}/params/blend");
-        match v {
-            None => Ok(None),
-            Some(Value::String(name)) => match Blend::ALL.iter().find(|(n, _)| n == name) {
-                Some((_, b)) => Ok(Some(*b)),
-                None => refuse("bad_doc", path),
-            },
-            Some(_) => refuse("bad_doc", path),
+        let Some(v) = v else { return Ok(None) };
+        match Blend::ALL.iter().find(|(n, _)| v.as_str() == Some(*n)) {
+            Some((_, b)) => Ok(Some(*b)),
+            None => refuse("bad_doc", format!("items/{id}/params/blend")),
         }
     }
 }
@@ -441,10 +442,7 @@ impl Scope {
         k.text(self.item());
         match self {
             Scope::Clip { rect, radius, .. } => {
-                k.text("clip");
-                rect.iter().chain([radius]).for_each(|v| {
-                    k.number(*v);
-                });
+                k.text("clip").numbers(rect).number(*radius);
             }
             Scope::Mask {
                 rect,
@@ -454,9 +452,7 @@ impl Scope {
                 ..
             } => {
                 k.text(if *luminance { "luminance" } else { "alpha" });
-                rect.iter().chain([feather]).for_each(|v| {
-                    k.number(*v);
-                });
+                k.numbers(rect).number(*feather);
                 fill.feed(k);
             }
             Scope::Opacity {
@@ -689,7 +685,7 @@ pub fn text_spans(
         if let Some(field) = fields.keys().find(|k| !FIELDS.contains(&k.as_str())) {
             return refuse("bad_doc", format!("{at}/{field}"));
         }
-        let bad = |field: &str| refuse("bad_doc", format!("{at}/{field}"));
+        let bad = |field: &str| Refused::new("bad_doc", format!("{at}/{field}"));
         let index = |k: &str| fields.get(k).and_then(Value::as_u64).map(|n| n as usize);
         let (Some(from), Some(to)) = (index("from"), index("to")) else {
             return refuse("bad_doc", at);
@@ -698,21 +694,18 @@ pub fn text_spans(
             return refuse("out_of_range", format!("{at}/to"));
         }
         if fields.get("role").is_some_and(|r| !r.is_string()) {
-            return bad("role");
+            return Err(bad("role"));
         }
         let number = |k: &str| match fields.get(k) {
             None => Ok(None),
-            Some(v) => num(Some(v)).map(Some).ok_or(()),
+            Some(v) => num(Some(v)).map(Some).ok_or_else(|| bad(k)),
         };
         let flag = |k: &str| match fields.get(k) {
             None => Ok(false),
             Some(Value::Bool(b)) => Ok(*b),
-            Some(_) => Err(()),
+            Some(_) => Err(bad(k)),
         };
-        let Ok(run_weight) = number("weight") else {
-            return bad("weight");
-        };
-        let run_weight = match run_weight.map(f64::round) {
+        let weight = match number("weight")?.map(f64::round) {
             None => None,
             Some(w) if (1.0..=1000.0).contains(&w) => Some(w as u16),
             Some(_) => return refuse("out_of_range", format!("{at}/weight")),
@@ -723,20 +716,15 @@ pub fn text_spans(
                 Some(f) => Some(f),
                 None => return refuse("ref_unresolved", format!("{at}/font: {font}")),
             },
-            Some(_) => return bad("font"),
+            Some(_) => return Err(bad("font")),
         };
         let italic = match fields.get("style").map(Value::as_str) {
             None => None,
             Some(Some("normal")) => Some(false),
             Some(Some("italic")) => Some(true),
-            Some(_) => return bad("style"),
+            Some(_) => return Err(bad("style")),
         };
-        let Ok(size) = number("size") else {
-            return bad("size");
-        };
-        let Ok(tracking) = number("tracking") else {
-            return bad("tracking");
-        };
+        let (size, tracking) = (number("size")?, number("tracking")?);
         if size.is_some_and(|s| s <= 0.0) {
             return refuse("out_of_range", format!("{at}/size"));
         }
@@ -744,28 +732,22 @@ pub fn text_spans(
             None => None,
             Some(Value::String(s)) if s == "sub" => Some(deep_text::Shift::Sub),
             Some(Value::String(s)) if s == "super" => Some(deep_text::Shift::Super),
-            Some(v) => match num(Some(v)) {
-                Some(u) => Some(deep_text::Shift::By(u as f32)),
-                None => return bad("shift"),
-            },
-        };
-        let Ok(underline) = flag("underline") else {
-            return bad("underline");
-        };
-        let Ok(strike) = flag("strike") else {
-            return bad("strike");
+            Some(v) => {
+                let by = num(Some(v)).ok_or_else(|| bad("shift"))?;
+                Some(deep_text::Shift::By(by as f32))
+            }
         };
         out.push(deep_text::Span {
             from,
             to,
             family,
-            weight: run_weight,
+            weight,
             italic,
             size: size.map(|s| s as f32),
             tracking: tracking.map(|t| t as f32),
             shift,
-            underline,
-            strike,
+            underline: flag("underline")?,
+            strike: flag("strike")?,
         });
     }
     Ok(out)
@@ -1071,26 +1053,16 @@ impl Drawn {
     /// lines at its widest; inside its rect masks.
     pub fn extent(&self) -> [f64; 4] {
         let grown = |b: [f64; 4], m: f64| [b[0] - m, b[1] - m, b[2] + 2.0 * m, b[3] + 2.0 * m];
+        let bare = self.mark.bounds().unwrap_or_default();
         let b = match &self.mark {
-            Mark::Rect { bounds, .. } => *bounds,
-            Mark::Image { bounds, turn, .. } => crate::turn::turned_box(*bounds, *turn),
-            Mark::Circle { center, r, .. } => [center[0] - r, center[1] - r, 2.0 * r, 2.0 * r],
-            Mark::Path {
-                geometry, offset, ..
-            } => {
-                let [x, y, w, h] = bounds_of(&geometry.verbs);
-                grown(
-                    [x + offset[0], y + offset[1], w, h],
-                    geometry.stroke.unwrap_or(0.0),
-                )
-            }
-            Mark::Shape { verbs, stroke, .. } => {
+            Mark::Path { geometry, .. } => grown(bare, geometry.stroke.unwrap_or(0.0)),
+            Mark::Shape { stroke, .. } => {
                 let reach = stroke.as_ref().map_or(0.0, |l| match &l.profile {
                     // A stroke of any width draws to the outline's widest, at most this far.
-                    Some(_) => bounds_of(verbs)[2].max(bounds_of(verbs)[3]),
+                    Some(_) => bare[2].max(bare[3]),
                     None => l.width,
                 });
-                grown(bounds_of(verbs), reach)
+                grown(bare, reach)
             }
             Mark::Text { spec, origin, .. } => {
                 let lines = spec.max_lines.map_or(4.0, f64::from);
@@ -1107,6 +1079,7 @@ impl Drawn {
                     spec.size,
                 )
             }
+            _ => bare,
         };
         match self.clip {
             Some(c) => {
@@ -1161,18 +1134,30 @@ impl Drawn {
     fn feed(&self, k: &mut KeyBuilder, bucket: i32) {
         self.mark.feed(k, bucket);
         self.scopes.iter().for_each(|s| s.feed(k));
-        match self.clip {
-            Some(c) => c.iter().for_each(|v| {
-                k.number(*v);
-            }),
-            None => {
-                k.text("unclipped");
-            }
-        }
+        match &self.clip {
+            Some(c) => k.numbers(c),
+            None => k.text("unclipped"),
+        };
     }
 }
 
 impl Mark {
+    fn bounds(&self) -> Option<[f64; 4]> {
+        Some(match self {
+            Mark::Rect { bounds, .. } => *bounds,
+            Mark::Image { bounds, turn, .. } => crate::turn::turned_box(*bounds, *turn),
+            Mark::Circle { center, r, .. } => [center[0] - r, center[1] - r, 2.0 * r, 2.0 * r],
+            Mark::Path {
+                geometry, offset, ..
+            } => {
+                let [x, y, w, h] = bounds_of(&geometry.verbs);
+                [x + offset[0], y + offset[1], w, h]
+            }
+            Mark::Shape { verbs, .. } => bounds_of(verbs),
+            Mark::Text { .. } => return None,
+        })
+    }
+
     pub fn item(&self) -> &str {
         match self {
             Mark::Rect { item, .. }
@@ -1222,11 +1207,7 @@ impl Mark {
                 fill,
                 ..
             } => {
-                k.text("rect");
-                bounds.iter().for_each(|v| {
-                    k.number(*v);
-                });
-                k.number(*radius);
+                k.text("rect").numbers(bounds).number(*radius);
                 fill.feed(k);
             }
             Mark::Shape {
@@ -1334,13 +1315,9 @@ impl Mark {
                 if *sampling != ImageSampling::Linear {
                     k.text("sampling").int(*sampling as i64);
                 }
-                bounds.iter().for_each(|v| {
-                    k.number(*v);
-                });
+                k.numbers(bounds);
                 if let Some(c) = crop {
-                    c.iter().for_each(|v| {
-                        k.number(*v);
-                    });
+                    k.numbers(c);
                 }
                 if let Some(t) = tile {
                     t.feed(k);
@@ -1474,6 +1451,14 @@ pub(crate) fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
     }
 }
 
+pub(crate) fn pair_or(v: Option<&Value>, default: [f64; 2]) -> Option<[f64; 2]> {
+    match v {
+        None | Some(Value::Null) => Some(default),
+        Some(Value::Array(a)) if a.len() == 2 => pair(v),
+        Some(_) => None,
+    }
+}
+
 /// A circle's `center`, at its listed default `[0, 0]` when left out (#1974).
 pub(crate) fn circle_center(v: Option<&Value>) -> Option<[f64; 2]> {
     v.map_or(Some([0.0, 0.0]), |c| pair(Some(c)))
@@ -1483,10 +1468,10 @@ fn role(palette: &Palette, name: Option<&Value>, path: &str) -> Result<Rgb, Refu
     let Some(Value::String(name)) = name else {
         return refuse("bad_paint", path);
     };
-    palette.get(name).copied().ok_or(Refused {
-        code: "role_unresolved",
-        path: format!("{path}: {name}"),
-    })
+    palette
+        .get(name)
+        .copied()
+        .ok_or_else(|| Refused::new("role_unresolved", format!("{path}: {name}")))
 }
 
 /// A fill over `bounds`: a role, R1's two-stop linear gradient, or any other gradient's ramp.
@@ -1503,15 +1488,11 @@ pub(crate) fn fill_of(
             None => Fill::Ramp(g.ramp(bounds)),
         });
     }
-    Ok(Fill::Solid(role(
-        palette,
-        fill.get("role"),
-        &format!("{path}/role"),
-    )?))
+    role(palette, fill.get("role"), &format!("{path}/role")).map(Fill::Solid)
 }
 
 /// The box of `verbs`' points, `[x, y, w, h]`, a gradient's box on a path.
-pub(crate) fn bounds_of(verbs: &[Verb]) -> [f64; 4] {
+pub fn bounds_of(verbs: &[Verb]) -> [f64; 4] {
     let mut b = [
         f64::INFINITY,
         f64::INFINITY,
@@ -1541,7 +1522,7 @@ pub(crate) fn bounds_of(verbs: &[Verb]) -> [f64; 4] {
 }
 
 /// Four numbers, as a box is written.
-fn four(v: Option<&Value>) -> Option<[f64; 4]> {
+pub(crate) fn four(v: Option<&Value>) -> Option<[f64; 4]> {
     let b: Option<Vec<f64>> = v?.as_array()?.iter().map(|v| num(Some(v))).collect();
     <[f64; 4]>::try_from(b?.as_slice()).ok()
 }
@@ -1555,10 +1536,7 @@ fn opacity(v: Option<&Value>, path: &str) -> Result<f64, Refused> {
         None => Ok(1.0),
         Some(o) => num(Some(o))
             .filter(|o| (0.0..=1.0).contains(o))
-            .ok_or(Refused {
-                code: "out_of_range",
-                path: path.into(),
-            }),
+            .ok_or_else(|| Refused::new("out_of_range", path)),
     }
 }
 
@@ -1580,10 +1558,11 @@ impl Paints<'_> {
             self.wants_boxes.set(true);
             return Ok(None);
         };
-        boxes.get(id).copied().map(Some).ok_or(Refused {
-            code: "ref_unresolved",
-            path: format!("{path}: {id}"),
-        })
+        boxes
+            .get(id)
+            .copied()
+            .map(Some)
+            .ok_or_else(|| Refused::new("ref_unresolved", format!("{path}: {id}")))
     }
 
     /// The paint of `id`'s fill or stroke `p` at `path`: a role, a stepped color, or a gradient
@@ -1603,14 +1582,8 @@ impl Paints<'_> {
             let target = match g.span() {
                 Span::Item => None,
                 Span::Parent => Some(
-                    self.items
-                        .get(id)
-                        .and_then(|i| i.get("parent"))
-                        .and_then(Value::as_str)
-                        .ok_or(Refused {
-                            code: "ref_unresolved",
-                            path: format!("{path}/span"),
-                        })?,
+                    parent_of(self.items, id)
+                        .ok_or_else(|| Refused::new("ref_unresolved", format!("{path}/span")))?,
                 ),
                 Span::Of(other) => Some(other.as_str()),
             };
@@ -1634,32 +1607,19 @@ impl Paints<'_> {
         }
         // #149: a noise fill draws its ramp through the drawn pass, and a named fill or line takes
         // the ink when it names no role; #1646: so does a dither fill its stops.
+        let solid = |name: Option<&Value>, at: &str| {
+            role(self.palette, name, &format!("{path}/{at}")).map(Fill::Solid)
+        };
         if let Some(n) = p.get("dither") {
-            let first = n.pointer("/stops/0");
-            return Ok(Fill::Solid(role(
-                self.palette,
-                first,
-                &format!("{path}/dither/stops/0"),
-            )?));
+            return solid(n.pointer("/stops/0"), "dither/stops/0");
         }
         if let Some(n) = p.get("noise") {
-            let first = n.pointer("/stops/0/role");
-            return Ok(Fill::Solid(role(
-                self.palette,
-                first,
-                &format!("{path}/noise/stops/0/role"),
-            )?));
+            return solid(n.pointer("/stops/0/role"), "noise/stops/0/role");
         }
         if !p.contains_key("role") && (p.contains_key("fill") || p.contains_key("line")) {
-            let ink = Value::String("ink".into());
-            let at = format!("{path}/role");
-            return Ok(Fill::Solid(role(self.palette, Some(&ink), &at)?));
+            return solid(Some(&Value::String("ink".into())), "role");
         }
-        Ok(Fill::Solid(role(
-            self.palette,
-            p.get("role"),
-            &format!("{path}/role"),
-        )?))
+        solid(p.get("role"), "role")
     }
 
     /// Where `id` sits along a stepped fill's stops: by its rank among the members in draw order
@@ -1841,21 +1801,22 @@ impl Paints<'_> {
                 } else {
                     1.0
                 };
-                let dashes = match s.get("dash").and_then(|d| d.get("count")) {
-                    None => None,
-                    Some(c) => {
-                        let subpaths =
-                            verbs.iter().filter(|v| matches!(v, Verb::Move(_))).count() as u64;
-                        let count = c
-                            .as_u64()
-                            .filter(|n| (1..=MAX_DASHES).contains(&(n * subpaths.max(1))))
-                            .and_then(|n| u16::try_from(n).ok());
-                        Some(count.ok_or(Refused {
-                            code: "out_of_range",
-                            path: format!("{path}/dash/count"),
-                        })?)
-                    }
-                };
+                let dashes =
+                    match s.get("dash").and_then(|d| d.get("count")) {
+                        None => None,
+                        Some(c) => {
+                            let subpaths =
+                                verbs.iter().filter(|v| matches!(v, Verb::Move(_))).count() as u64;
+                            let count = c
+                                .as_u64()
+                                .filter(|n| (1..=MAX_DASHES).contains(&(n * subpaths.max(1))))
+                                .and_then(|n| u16::try_from(n).ok());
+                            Some(count.ok_or(Refused::new(
+                                "out_of_range",
+                                format!("{path}/dash/count"),
+                            ))?)
+                        }
+                    };
                 let mut stroke_paint = self.paint(id, s, &path, bounds, place, true)?;
                 // A per-point opacity column paints the stroke along its length (#160).
                 if let Fill::Solid(c) = &stroke_paint {
@@ -1945,18 +1906,12 @@ fn build_path(
         // earlier, which whoever evaluates the document supplies under `#lagged`.
         let lagged: Vec<Vec<Verb>> = match ctx.planted {
             Planted::RepeaterEvaluatesAtT => Vec::new(),
-            _ => params
-                .get(LAGGED)
-                .and_then(Value::as_array)
-                .map(|list| {
-                    list.iter()
-                        .filter_map(|it| {
-                            let p = object_or_empty(it.get("params"));
-                            base_verbs(it.get("kind").and_then(Value::as_str)?, p)
-                        })
-                        .collect()
+            _ => elements_in(params.get(LAGGED))
+                .filter_map(|it| {
+                    let p = object_or_empty(it.get("params"));
+                    base_verbs(it.get("kind").and_then(Value::as_str)?, p)
                 })
-                .unwrap_or_default(),
+                .collect(),
         };
         let moved = match ctx.planted {
             Planted::Moved(op) => Some(op),
@@ -1993,19 +1948,10 @@ fn build_path(
         let mut wk = KeyBuilder::new("warp@marks2d.223");
         wk.key(&k.finish());
         warp.feed(&mut wk);
-        for p in [
-            place.at([0.0, 0.0]),
-            place.at([1.0, 0.0]),
-            place.at([0.0, 1.0]),
-        ] {
-            wk.number(p[0]).number(p[1]);
-        }
-        for p in [
-            gplace.at([0.0, 0.0]),
-            gplace.at([1.0, 0.0]),
-            gplace.at([0.0, 1.0]),
-        ] {
-            wk.number(p[0]).number(p[1]);
+        for space in [place, gplace] {
+            for p in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]] {
+                wk.numbers(&space.at(p));
+            }
         }
         let key = wk.finish();
         k.key(&key);
@@ -2138,10 +2084,7 @@ fn column_values(
             .iter()
             .map(|v| num(Some(v)))
             .collect::<Option<Vec<f64>>>()
-            .ok_or(Refused {
-                code: "bad_doc",
-                path: path.clone(),
-            })?,
+            .ok_or(Refused::new("bad_doc", path.clone()))?,
         Some(Value::Object(c)) => {
             let len = c.get("len").and_then(Value::as_u64).unwrap_or(0) as usize;
             match data::column_of(&Value::Object(c.clone()), len, &path)? {
@@ -2162,22 +2105,14 @@ fn column_values(
 
 /// The outlined group `id` draws inside, if any, with whether a sibling under it carries `name`.
 fn joined_under(ctx: &ItemCtx<'_>, id: &str, name: &str) -> Option<bool> {
-    let parent = ctx.items.get(id)?.get("parent").and_then(Value::as_str)?;
+    let parent = parent_of(ctx.items, id)?;
     let group = ctx.items.get(parent)?;
-    if group.get("kind").and_then(Value::as_str) != Some("group@1")
-        || group
-            .get("params")
-            .and_then(|p| p.get("outline"))
-            .is_none_or(Value::is_null)
+    if group.get("kind").and_then(Value::as_str) != Some("group@1") || !has_param(group, "outline")
     {
         return None;
     }
     Some(ctx.items.iter().any(|(cid, c)| {
-        cid != id
-            && c.get("parent").and_then(Value::as_str) == Some(parent)
-            && c.get("params")
-                .and_then(|p| p.get(name))
-                .is_some_and(|v| !v.is_null())
+        cid != id && c.get("parent").and_then(Value::as_str) == Some(parent) && has_param(c, name)
     }))
 }
 
@@ -2225,10 +2160,7 @@ fn attached(
 ) -> Result<Vec<Verb>, Refused> {
     let bend = match params.get("bend") {
         None | Some(Value::Null) => 0.0,
-        Some(v) => num(Some(v)).ok_or(Refused {
-            code: "bad_doc",
-            path: format!("{path}/params/bend"),
-        })?,
+        Some(v) => num(Some(v)).ok_or(Refused::new("bad_doc", format!("{path}/params/bend")))?,
     };
     let attach = match params.get("attach") {
         None | Some(Value::Null) => None,
@@ -2256,10 +2188,9 @@ fn attached(
         };
         let gap = match a.get("gap") {
             None | Some(Value::Null) => 4.0,
-            Some(v) => num(Some(v)).filter(|g| *g >= 0.0).ok_or(Refused {
-                code: "out_of_range",
-                path: format!("{apath}/gap"),
-            })?,
+            Some(v) => num(Some(v))
+                .filter(|g| *g >= 0.0)
+                .ok_or(Refused::new("out_of_range", format!("{apath}/gap")))?,
         };
         let target = |name: &str| -> Result<Option<String>, Refused> {
             match a.get(name) {
@@ -2269,41 +2200,34 @@ fn attached(
             }
         };
         let (ts, te) = (target("start")?, target("end")?);
+        let box_at = |t: &str, tid: &str| {
+            let paints = ctx.paints;
+            paints
+                .box_of(t, &apath)
+                .or_else(|_| paints.box_of(tid, &apath))
+        };
         // Where the other end points from: its own point, or its target's centre.
         let centre_of = |t: &str| -> Result<Option<[f64; 2]>, Refused> {
             let (tid, part) = t.split_once('#').map_or((t, None), |(i, p)| (i, Some(p)));
             if let Some(f) = part.and_then(|p| p.strip_prefix("at:")) {
-                let f: f64 = f.parse().map_err(|_| Refused {
-                    code: "bad_doc",
-                    path: apath.clone(),
-                })?;
-                let outline = item_outline(ctx.items, tid).ok_or(Refused {
-                    code: "ref_unresolved",
-                    path: apath.clone(),
-                })?;
+                let f: f64 = f
+                    .parse()
+                    .map_err(|_| Refused::new("bad_doc", apath.clone()))?;
+                let outline = item_outline(ctx.items, tid)
+                    .ok_or(Refused::new("ref_unresolved", apath.clone()))?;
                 return Ok(pathops::at(&outline, f).map(|(p, _)| p));
             }
-            let key = part.map_or(tid.to_string(), |p| format!("{tid}#{p}"));
-            let boxed = ctx
-                .paints
-                .box_of(&key, &apath)
-                .or_else(|_| ctx.paints.box_of(tid, &apath))?;
-            Ok(boxed.map(|b| [b[0] + b[2] / 2.0, b[1] + b[3] / 2.0]))
+            Ok(box_at(t, tid)?.map(middle))
         };
         let solve = |t: &str, from: [f64; 2]| -> Result<Option<[f64; 2]>, Refused> {
             let (tid, part) = t.split_once('#').map_or((t, None), |(i, p)| (i, Some(p)));
             if part.is_some_and(|p| p.starts_with("at:")) {
                 return centre_of(t);
             }
-            let key = part.map_or(tid.to_string(), |p| format!("{tid}#{p}"));
-            let Some(b) = ctx
-                .paints
-                .box_of(&key, &apath)
-                .or_else(|_| ctx.paints.box_of(tid, &apath))?
-            else {
+            let Some(b) = box_at(t, tid)? else {
                 return Ok(None);
             };
-            let centre = [b[0] + b[2] / 2.0, b[1] + b[3] / 2.0];
+            let centre = middle(b);
             let hit = match at {
                 "center" => return Ok(Some(centre)),
                 "outline" => match item_outline(ctx.items, tid) {
@@ -2405,10 +2329,7 @@ fn children_in_order(ctx: &ItemCtx<'_>, id: &str) -> Vec<(String, Rank)> {
     let mut out: Vec<(String, Rank)> = ctx
         .items
         .iter()
-        .filter(|(cid, c)| {
-            c.get("visible") != Some(&Value::Bool(false))
-                && ancestors(ctx.items, cid).iter().any(|a| a == id)
-        })
+        .filter(|(cid, _)| *cid != id && scopes::seen_under(ctx.items, cid, id))
         .map(|(cid, c)| (cid.clone(), rank_of(ctx.items, cid, c)))
         .collect();
     out.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
@@ -2441,11 +2362,9 @@ fn union_outline(
         return refuse("out_of_range", format!("{opath}/width"));
     }
     let color = role(ctx.palette, o.get("role"), &format!("{opath}/role"))?;
-    let slits: Vec<&str> = o
-        .get("slits")
-        .and_then(Value::as_array)
-        .map(|l| l.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+    let slits: Vec<&str> = elements_in(o.get("slits"))
+        .filter_map(Value::as_str)
+        .collect();
     let layer = ctx.items.get(id).and_then(|i| i.get("layer"));
     let mut under = Vec::new();
     let mut after = Vec::new();
@@ -2491,13 +2410,10 @@ fn joined_columns(ctx: &ItemCtx<'_>, id: &str) -> Result<BTreeMap<String, Vec<f6
     let children = children_in_order(ctx, id);
     let mut out: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     for name in ["width", "opacity"] {
-        let any = children.iter().any(|(cid, _)| {
-            ctx.items[cid]
-                .get("params")
-                .and_then(|p| p.get(name))
-                .is_some_and(|v| !v.is_null())
-        });
-        if !any {
+        if !children
+            .iter()
+            .any(|(cid, _)| has_param(&ctx.items[cid], name))
+        {
             continue;
         }
         let mut rows = Vec::new();
@@ -2561,11 +2477,7 @@ pub fn path_report(
     let bound = BTreeMap::new();
     let row_readings = BTreeMap::new();
     // Only an attachment reads other items' boxes, which take a first pass over the frame.
-    let attaches = items
-        .get(id)
-        .and_then(|i| i.get("params"))
-        .and_then(|p| p.get("attach"))
-        .is_some_and(|a| !a.is_null());
+    let attaches = items.get(id).is_some_and(|i| has_param(i, "attach"));
     let boxes = if attaches {
         let (frame, _, _) = build(
             doc,
@@ -2645,10 +2557,8 @@ pub fn path_report(
     };
     let place = Place::of(item);
     // #466: a build draws its strokes on in turn, and its fill when its fill says.
-    let build = crate::build::read(params).map_err(|f| Refused {
-        code: "out_of_range",
-        path: format!("{path}/params/{f}"),
-    })?;
+    let build = crate::build::read(params)
+        .map_err(|f| Refused::new("out_of_range", format!("{path}/params/{f}")))?;
     let verbs: Vec<Verb> = match &build {
         Some(b) => b.drawn(&verbs, id),
         None => verbs,
@@ -2660,8 +2570,7 @@ pub fn path_report(
     let paint = object_or_empty(unfilled.as_ref().unwrap_or(params).get("paint"));
     let built = build_path(&ctx, id, verbs, params, paint, place)?;
     let has_repeater = pathops::read(params.get("ops"), "")
-        .map(|ops| ops.iter().any(|o| matches!(o, pathops::Op::Repeater(_))))
-        .unwrap_or(false);
+        .is_ok_and(|ops| ops.iter().any(|o| matches!(o, pathops::Op::Repeater(_))));
     let copies = has_repeater.then(|| {
         built
             .copies
@@ -2736,45 +2645,21 @@ fn r1_paint(paint: &Map<String, Value>) -> bool {
 /// Each item's box with its descendants' where they draw, from a frame's marks (a mark set's rows
 /// count for the set).
 fn boxes_of(frame: &Frame, items: &Map<String, Value>) -> BTreeMap<String, [f64; 4]> {
-    let union = |a: Option<[f64; 4]>, b: [f64; 4]| match a {
-        None => b,
-        Some([x, y, w, h]) => {
-            let (x0, y0) = (x.min(b[0]), y.min(b[1]));
-            let (x1, y1) = ((x + w).max(b[0] + b[2]), (y + h).max(b[1] + b[3]));
-            [x0, y0, x1 - x0, y1 - y0]
-        }
-    };
     let mut own: BTreeMap<String, [f64; 4]> = BTreeMap::new();
     for drawn in frame.layers.iter().flat_map(|l| &l.marks) {
-        let b = match &drawn.mark {
-            Mark::Rect { bounds, .. } => *bounds,
-            Mark::Image { bounds, turn, .. } => crate::turn::turned_box(*bounds, *turn),
-            Mark::Circle { center, r, .. } => [center[0] - r, center[1] - r, 2.0 * r, 2.0 * r],
-            Mark::Path {
-                geometry, offset, ..
-            } => {
-                let [x, y, w, h] = bounds_of(&geometry.verbs);
-                [x + offset[0], y + offset[1], w, h]
-            }
-            Mark::Shape { verbs, .. } => bounds_of(verbs),
-            Mark::Text { .. } => continue,
+        let Some(b) = drawn.mark.bounds() else {
+            continue;
         };
         let id = drawn.mark.item().split('#').next().unwrap_or("");
         own.insert(id.to_string(), union(own.get(id).copied(), b));
     }
     let mut out = own.clone();
     for (id, b) in &own {
-        let mut at = items
-            .get(id)
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str);
+        let mut at = parent_of(items, id);
         for _ in 0..items.len() {
             let Some(p) = at else { break };
             out.insert(p.to_string(), union(out.get(p).copied(), *b));
-            at = items
-                .get(p)
-                .and_then(|i| i.get("parent"))
-                .and_then(Value::as_str);
+            at = parent_of(items, p);
         }
     }
     text_boxes(frame, items, &mut out);
@@ -2860,7 +2745,17 @@ pub struct Shown {
     pub changes_at: Option<i64>,
 }
 
-const FLICKS_PER_SECOND: i64 = 705_600_000;
+impl Shown {
+    pub fn new(bound: &str, text: String) -> Shown {
+        Shown {
+            bound: bound.to_string(),
+            text,
+            stale: false,
+            age: None,
+            changes_at: None,
+        }
+    }
+}
 
 /// An age as a stale value shows it, whole seconds, minutes or hours, and the age it next ticks at.
 fn age_text(age: i64) -> (String, i64) {
@@ -2904,22 +2799,13 @@ fn show(
         None => format.show(value),
     };
     let (Some(after), Some(as_of), Some(_)) = (stale_after, record.as_of.get(source), value) else {
-        return Ok(Shown {
-            bound: bid.to_string(),
-            text,
-            stale: false,
-            age: None,
-            changes_at: None,
-        });
+        return Ok(Shown::new(bid, text));
     };
     let age = record.pinned - as_of;
     if age < after {
         return Ok(Shown {
-            bound: bid.to_string(),
-            text,
-            stale: false,
-            age: None,
             changes_at: Some(as_of + after),
+            ..Shown::new(bid, text)
         });
     }
     // A stale value greys out and shows its age; the frame clock arms again when the age ticks.
@@ -2971,13 +2857,15 @@ fn evaluated_number(
         return Ok(found);
     }
     // #496: a data value by its path, as the frame evaluated it on the item, else as written.
-    if let Some(name) = source.strip_prefix("data/") {
-        let value = item.pointer(&format!("/params/data/{name}")).or_else(|| {
+    let data = |name: &str| {
+        item.pointer(&format!("/params/data/{name}")).or_else(|| {
             doc.get("data")?
                 .get(name)
                 .map(|d| d.get("value").unwrap_or(d))
-        });
-        return Ok(value.and_then(Value::as_f64).map(|v| (v, None)));
+        })
+    };
+    if let Some(name) = source.strip_prefix("data/") {
+        return Ok(data(name).and_then(Value::as_f64).map(|v| (v, None)));
     }
     let target = doc
         .get("drivers")
@@ -2988,11 +2876,7 @@ fn evaluated_number(
         return refuse("ref_unresolved", source);
     };
     let value = match target.split_once('/') {
-        Some(("data", name)) => item.pointer(&format!("/params/data/{name}")).or_else(|| {
-            doc.get("data")?
-                .get(name)
-                .map(|d| d.get("value").unwrap_or(d))
-        }),
+        Some(("data", name)) => data(name),
         Some(("items", rest)) => {
             let (id, field) = rest.split_once('/').unwrap_or((rest, ""));
             items.get(id).and_then(|i| i.pointer(&format!("/{field}")))
@@ -3035,16 +2919,14 @@ fn anchor_of(items: &Map<String, Value>, path: &str) -> Result<Option<Evaluated>
 /// Every item a bound value's text targets or that is a counter, in ID order.
 fn bound_ids(doc: &Map<String, Value>, items: &Map<String, Value>) -> Result<Vec<String>, Refused> {
     let mut ids: Vec<String> = Vec::new();
-    if let Some(bound) = doc.get("bound_values").and_then(Value::as_object) {
-        for (bid, b) in bound {
-            let (Some(Value::String(target)), Some(Value::String(_))) =
-                (b.get("target"), b.get("source"))
-            else {
-                return refuse("bad_doc", format!("bound_values/{bid}"));
-            };
-            if let ["items", id, "params", "text"] = target.split('/').collect::<Vec<_>>()[..] {
-                ids.push(id.to_string());
-            }
+    for (bid, b) in entries_in(doc.get("bound_values")) {
+        let (Some(Value::String(target)), Some(Value::String(_))) =
+            (b.get("target"), b.get("source"))
+        else {
+            return refuse("bad_doc", format!("bound_values/{bid}"));
+        };
+        if let ["items", id, "params", "text"] = target.split('/').collect::<Vec<_>>()[..] {
+            ids.push(id.to_string());
         }
     }
     for (id, item) in items {
@@ -3119,13 +3001,7 @@ pub fn text_at(
             })
             .unwrap_or_default()
             .to_string();
-        return Ok(Some(Shown {
-            bound: COPY.into(),
-            text,
-            stale: false,
-            age: None,
-            changes_at: None,
-        }));
+        return Ok(Some(Shown::new(COPY, text)));
     }
     if let Some(template) = template_of(item) {
         // A template shows each slot's value at its own precision (Text `text@1`, `template`).
@@ -3133,19 +3009,17 @@ pub fn text_at(
         // A slot's value is read from `data` alone (`template::value`), so only it is copied,
         // never the whole document.
         let mut data = doc.get("data").cloned();
-        if let Some(values) = item.pointer("/params/data").and_then(Value::as_object) {
-            for (name, x) in values {
-                let entry = data
-                    .get_or_insert_with(|| json!({}))
-                    .as_object_mut()
-                    .and_then(|d| d.get_mut(name));
-                match entry {
-                    Some(Value::Object(e)) => {
-                        e.insert("value".into(), x.clone());
-                    }
-                    Some(e) => *e = x.clone(),
-                    None => {}
+        for (name, x) in entries_in(item.pointer("/params/data")) {
+            let entry = data
+                .get_or_insert_with(|| json!({}))
+                .as_object_mut()
+                .and_then(|d| d.get_mut(name));
+            match entry {
+                Some(Value::Object(e)) => {
+                    e.insert("value".into(), x.clone());
                 }
+                Some(e) => *e = x.clone(),
+                None => {}
             }
         }
         let path = format!("items/{id}/params/template");
@@ -3158,14 +3032,9 @@ pub fn text_at(
         // document's own (a control's default before any entry).
         for section in ["controls", "assemblies"] {
             let mut entries = doc.get(section).cloned().unwrap_or_else(|| json!({}));
-            if let Some(shown) = item
-                .pointer(&format!("/params/shown/{section}"))
-                .and_then(Value::as_object)
-            {
-                for (k, v) in shown {
-                    if let Some(Value::Object(e)) = entries.get_mut(k) {
-                        e.insert("value".into(), v["value"].clone());
-                    }
+            for (k, v) in entries_in(item.pointer(&format!("/params/shown/{section}"))) {
+                if let Some(Value::Object(e)) = entries.get_mut(k) {
+                    e.insert("value".into(), v["value"].clone());
                 }
             }
             at_t[section] = entries;
@@ -3190,13 +3059,8 @@ pub fn text_at(
                 },
             }
         }
-        return Ok(Some(Shown {
-            bound: if numbered { "template" } else { WORDS }.into(),
-            text,
-            stale: false,
-            age: None,
-            changes_at: None,
-        }));
+        let bound = if numbered { "template" } else { WORDS };
+        return Ok(Some(Shown::new(bound, text)));
     }
     let bound = object_or_empty(doc.get("bound_values"));
     // All a stale-after duration reads of the document is its transport's frame rate.
@@ -3225,23 +3089,16 @@ pub fn text_at(
         let Some(b) = bound.get(named) else {
             let mut format = Format::read(counter.get("format"), None, &path)?;
             format.marks = Marks::of(locale);
-            let found = evaluated_number(doc, items, item, named).map_err(|r| Refused {
-                code: r.code,
-                path: format!("{path}/source"),
-            })?;
+            let found = evaluated_number(doc, items, item, named)
+                .map_err(|r| Refused::new(r.code, format!("{path}/source")))?;
             if let (Some((_, Some(p))), None) = (found, format.precision) {
                 format.precision = Some(p);
             }
             if let Some((_, Some(p))) = found {
                 format.precision = format.precision.map(|f| f.min(p));
             }
-            return Ok(Some(Shown {
-                bound: named.to_string(),
-                text: format.show(found.map(|(v, _)| v)),
-                stale: false,
-                age: None,
-                changes_at: None,
-            }));
+            let text = format.show(found.map(|(v, _)| v));
+            return Ok(Some(Shown::new(named, text)));
         };
         let Some(Value::String(source)) = b.get("source") else {
             return refuse("bad_doc", format!("{path}/source"));
@@ -3252,8 +3109,7 @@ pub fn text_at(
             &path,
         )?;
         format.marks = Marks::of(locale);
-        let bid = counter.get("source").and_then(Value::as_str).unwrap_or("");
-        out = Some(show(&clock, bid, b, &format, source, record)?);
+        out = Some(show(&clock, named, b, &format, source, record)?);
     }
     Ok(out)
 }
@@ -3262,10 +3118,7 @@ pub fn text_at(
 /// readings.
 pub fn bound_rows(doc: &Map<String, Value>, record: &Record) -> BTreeMap<String, data::BoundRows> {
     let mut out: BTreeMap<String, data::BoundRows> = BTreeMap::new();
-    let Some(Value::Object(bound)) = doc.get("bound_values") else {
-        return out;
-    };
-    for b in bound.values() {
+    for (_, b) in entries_in(doc.get("bound_values")) {
         let (Some(Value::String(target)), Some(Value::String(source))) =
             (b.get("target"), b.get("source"))
         else {
@@ -3334,8 +3187,7 @@ fn status_box(kind: &str, item: &Value, params: Option<&Value>) -> Option<([f64;
     let p = |k: &str| params.and_then(|p| p.get(k));
     match kind {
         "rect@1" => {
-            let b: Option<Vec<f64>> = p("box")?.as_array()?.iter().map(|v| num(Some(v))).collect();
-            let [x, y, w, h] = <[f64; 4]>::try_from(b?.as_slice()).ok()?;
+            let [x, y, w, h] = four(p("box"))?;
             Some((
                 [x + pos[0], y + pos[1], w, h],
                 num(p("radius")).unwrap_or(0.0),
@@ -3367,11 +3219,8 @@ pub fn status_marks(
     (status, theme): (Option<&crate::look::Status>, &str),
     palette: &Palette,
 ) -> Result<Vec<StatusMark>, Refused> {
-    let Some(Value::Object(bindings)) = doc.get("status_bindings") else {
-        return Ok(Vec::new());
-    };
     let mut out = Vec::new();
-    for (bid, b) in bindings {
+    for (bid, b) in entries_in(doc.get("status_bindings")) {
         let path = format!("status_bindings/{bid}");
         let Some(status) = status else {
             return refuse("status_unmapped", format!("look: status, for {path}"));
@@ -3401,7 +3250,7 @@ pub fn status_marks(
         let Some(item) = items.get(id) else {
             return refuse("ref_unresolved", format!("{path}/target"));
         };
-        if item.get("visible") == Some(&Value::Bool(false)) {
+        if hidden(items, item) {
             continue;
         }
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -3465,23 +3314,12 @@ type Ordered<'a> = (Cow<'a, Rank>, usize, &'a str, &'a Arc<Drawn>, ContentKey);
 /// A fill drawn as one outline: its verbs where it draws, with nothing else (no stroke, no soft
 /// paint below opacity 1) that a coverage target would change.
 fn fill_outline(mark: &Mark) -> Option<Vec<Verb>> {
-    let moved = |verbs: &[Verb], by: [f64; 2]| -> Vec<Verb> {
-        let m = |p: [f64; 2]| [p[0] + by[0], p[1] + by[1]];
-        verbs
-            .iter()
-            .map(|v| match *v {
-                Verb::Move(p) => Verb::Move(m(p)),
-                Verb::Line(p) => Verb::Line(m(p)),
-                Verb::Quad(a, b) => Verb::Quad(m(a), m(b)),
-                Verb::Cubic(a, b, c) => Verb::Cubic(m(a), m(b), m(c)),
-                Verb::Close => Verb::Close,
-            })
-            .collect()
-    };
     match mark {
         Mark::Path {
             geometry, offset, ..
-        } if geometry.fill && geometry.stroke.is_none() => Some(moved(&geometry.verbs, *offset)),
+        } if geometry.fill && geometry.stroke.is_none() => Some(pointwise(&geometry.verbs, |p| {
+            [p[0] + offset[0], p[1] + offset[1]]
+        })),
         Mark::Shape {
             verbs,
             fill: Some((_, opacity)),
@@ -3536,11 +3374,7 @@ fn cover(built: &mut [(&str, Placed)], items: &Map<String, Value>) {
     type Member = (usize, usize, Vec<Verb>);
     let mut groups: BTreeMap<&str, Vec<Member>> = BTreeMap::new();
     for (i, (id, placed)) in built.iter().enumerate() {
-        let Some(parent) = items
-            .get(*id)
-            .and_then(|it| it.get("parent"))
-            .and_then(Value::as_str)
-        else {
+        let Some(parent) = parent_of(items, id) else {
             continue;
         };
         if items
@@ -3908,12 +3742,12 @@ fn text_head(id: &str, item: &Value, ty: &Type) -> Result<Option<[f64; 2]>, Refu
 }
 
 /// An item's place in its layer's draw order (#160): by z, then by the tree, each level as its
-/// draw-order band (back 0, body 1, front 2), its order key and its ID. A prefix sorts first, so a
-/// group's own marks draw under its children's.
+/// draw-order band (back 0, body 1, front 2), its order key, its ID and an echo's copy by its
+/// number. A prefix sorts first, so a group's own marks draw under its children's.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Rank {
     pub z: f64,
-    pub chain: Vec<(u8, String, String)>,
+    pub chain: Vec<(u8, String, String, i8)>,
 }
 
 impl Eq for Rank {}
@@ -3936,7 +3770,7 @@ impl Rank {
     /// The rank just past every child of this one.
     fn after_children(&self) -> Rank {
         let mut chain = self.chain.clone();
-        chain.push((3, String::new(), String::new()));
+        chain.push((3, String::new(), String::new(), 0));
         Rank { z: self.z, chain }
     }
 }
@@ -3991,25 +3825,31 @@ fn childless_backdrop(id: &str, item: &Value, items: &Map<String, Value>) -> boo
 
 /// The ancestors of `id`, outermost first, bounded so a cycle the check refuses can't spin.
 fn ancestors(items: &Map<String, Value>, id: &str) -> Vec<String> {
-    let mut chain = Vec::new();
-    let mut at = items
-        .get(id)
-        .and_then(|i| i.get("parent"))
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    let mut chain: Vec<String> = Vec::new();
+    let mut at = parent_of(items, id);
     while let Some(p) = at {
-        if chain.len() > items.len() || p == id || chain.contains(&p) {
+        if chain.len() > items.len() || p == id || chain.iter().any(|c| c == p) {
             break;
         }
-        at = items
-            .get(&p)
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        chain.push(p);
+        at = parent_of(items, p);
+        chain.push(p.to_string());
     }
     chain.reverse();
     chain
+}
+
+pub(crate) fn parent_of<'a>(items: &'a Map<String, Value>, id: &str) -> Option<&'a str> {
+    items.get(id)?.get("parent")?.as_str()
+}
+
+fn has_param(item: &Value, name: &str) -> bool {
+    item.get("params")
+        .and_then(|p| p.get(name))
+        .is_some_and(|v| !v.is_null())
+}
+
+fn middle(b: [f64; 4]) -> [f64; 2] {
+    [b[0] + b[2] / 2.0, b[1] + b[3] / 2.0]
 }
 
 /// `id`'s rank among `items`: its z, or inside an isolated group that group's, then its chain.
@@ -4017,22 +3857,22 @@ fn rank_of(items: &Map<String, Value>, id: &str, item: &Value) -> Rank {
     let node = |i: &str, it: &Value| {
         let order = it.get("order").and_then(Value::as_str).unwrap_or("");
         // #467: a `sort: y` group's child orders first by its sort anchor's y at t.
-        let order = match foot_key(items, i, it) {
-            Some(key) => format!("{key}\u{1}{order}"),
-            None => order.to_string(),
-        };
-        (band_of(it), order, i.to_string())
+        let foot = foot_key(items, i, it);
+        let order = foot.map_or(order.to_string(), |y| format!("{y}\u{1}{order}"));
+        let (of, nth) = crate::fields::stack_key(i);
+        (band_of(it), order, of, nth)
     };
-    let mut z = z_of(item);
+    let mut unit = None;
     let mut chain = Vec::new();
     for a in ancestors(items, id) {
         let Some(it) = items.get(&a) else { continue };
-        if isolated(it) && chain.iter().all(|(_, _, i)| !isolated(&items[i])) {
-            z = z_of(it);
+        if isolated(it) {
+            unit.get_or_insert_with(|| z_of(it));
         }
         chain.push(node(&a, it));
     }
     chain.push(node(id, item));
+    let z = unit.unwrap_or_else(|| z_of(item));
     Rank { z, chain }
 }
 
@@ -4179,7 +4019,7 @@ fn first_hit(verbs: &[Verb], from: [f64; 2], to: [f64; 2]) -> Option<[f64; 2]> {
 
 /// Where the segment from `from` to the box's centre meets the box's edge.
 fn box_hit(b: [f64; 4], from: [f64; 2]) -> [f64; 2] {
-    let c = [b[0] + b[2] / 2.0, b[1] + b[3] / 2.0];
+    let c = middle(b);
     let d = [c[0] - from[0], c[1] - from[1]];
     // The largest t in 0..1 at which the segment is still outside the box.
     let mut t_in: f64 = 0.0;
@@ -4278,10 +4118,8 @@ fn warp_over(
 
 /// The verbs a path function `f` of the item at `path` draws, from its samples (#490).
 fn fn_verbs(f: &Value, path: &str) -> Result<Vec<Verb>, Refused> {
-    let drawn = crate::function::draw(f).map_err(|r| Refused {
-        code: "bad_doc",
-        path: format!("{path}/params/fn/{}", r.field),
-    })?;
+    let drawn = crate::function::draw(f)
+        .map_err(|r| Refused::new("bad_doc", format!("{path}/params/fn/{}", r.field)))?;
     Ok(drawn
         .subpaths
         .iter()
@@ -4399,19 +4237,20 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
 mod anchors;
 mod boxes;
 use anchors::{anchor_lengths, graph_row};
-pub use boxes::{item_boxes, item_corners};
+pub use boxes::{drawn_order, item_areas, item_boxes, item_corners, own_point};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
 mod laid_out;
-pub(crate) use laid_out::laid_out;
 use laid_out::laid_out_by;
+pub(crate) use laid_out::{followed, laid_out};
 mod kinds;
 mod placed;
 mod scopes;
 mod text_reads;
 pub use kinds::{items_2d, module_of, DATA_KINDS, KINDS};
 use placed::*;
-use scopes::{ancestor_scope, clip_of, is_under, scopes_of};
+pub use scopes::is_under;
+use scopes::{ancestor_scope, clip_of, scopes_of};
 use text_reads::flow_of;
 pub(crate) use text_reads::{counter_of, template_of};
 
@@ -4555,17 +4394,7 @@ fn shaded(
     // winds against the shape, so under the non-zero rule their overlap is a hole and what shows,
     // inside the clip, is the crescent the move uncovers.
     let less_moved = |by: [f64; 2]| -> Vec<Verb> {
-        let m = |p: [f64; 2]| [p[0] + by[0], p[1] + by[1]];
-        let copy: Vec<Verb> = verbs
-            .iter()
-            .map(|v| match *v {
-                Verb::Move(p) => Verb::Move(m(p)),
-                Verb::Line(p) => Verb::Line(m(p)),
-                Verb::Quad(a, b) => Verb::Quad(m(a), m(b)),
-                Verb::Cubic(a, b, c) => Verb::Cubic(m(a), m(b), m(c)),
-                Verb::Close => Verb::Close,
-            })
-            .collect();
+        let copy = pointwise(&verbs, |p| [p[0] + by[0], p[1] + by[1]]);
         let mut out = verbs.clone();
         out.extend(pathops::reversed(&copy));
         out
@@ -4632,7 +4461,8 @@ pub fn item_placed(
         || item.pointer("/at/anchor").is_some()
         || reads_anchor(item)
         // #1969: a revealed text publishes `#head`, which the frame's anchor pass reads from it.
-        || item.pointer("/params/reveal").is_some_and(|r| !r.is_null())
+        || has_param(item, "reveal")
+        || has_param(item, "trail")
     {
         return None;
     }
@@ -4741,14 +4571,11 @@ fn build(
 ) -> Result<(Frame, bool, Places), Refused> {
     let items = laid_out_by(doc, items, layout)?;
     let items = &*anchored(items, ty)?;
-    let size = pair(doc.get("size")).ok_or(Refused {
-        code: "bad_doc",
-        path: "size".into(),
-    })?;
-    let ground = palette.get("ground").copied().ok_or(Refused {
-        code: "role_unresolved",
-        path: "look: ground".into(),
-    })?;
+    let size = pair(doc.get("size")).ok_or(Refused::new("bad_doc", "size"))?;
+    let ground = palette
+        .get("ground")
+        .copied()
+        .ok_or(Refused::new("role_unresolved", "look: ground"))?;
     let bucket = path::bucket(zoom);
     // Mark sets' rows across the document, before any is built (Mark set: "exceed … 16M per
     // document" it can never); the set that crosses the limit is named.
@@ -4817,19 +4644,16 @@ fn build(
         if item.get("kind").and_then(Value::as_str) != Some("matte@1") {
             continue;
         }
-        let Some(source) = item
-            .get("params")
-            .and_then(|p| p.get("source"))
-            .and_then(Value::as_str)
-        else {
+        let Some(source) = item.pointer("/params/source").and_then(Value::as_str) else {
             return refuse("bad_doc", format!("items/{id}/params/source"));
         };
+        let source = &*crate::fields::beside(items, source, id);
         if !items.contains_key(source) {
             return refuse("ref_unresolved", format!("items/{id}/params/source"));
         }
         let mut marks: Vec<(Rank, usize, &String, Arc<Drawn>)> = Vec::new();
         for (k, member) in items {
-            if !is_under(items, k, source) {
+            if !scopes::seen_under(items, k, source) {
                 continue;
             }
             let mut shown = member.clone();
@@ -4856,15 +4680,13 @@ fn build(
     let scopes = scopes_of(doc, items, palette, &sources, planted)?;
     // Each layer as (order, ID, its marks as (order, ID, mark)), sorted below.
     let mut layers: Vec<(String, String, Vec<Ordered>)> = Vec::new();
-    if let Some(Value::Object(ls)) = doc.get("layers") {
-        for (id, l) in ls {
-            let order = l
-                .get("order")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            layers.push((order, id.clone(), Vec::new()));
-        }
+    for (id, l) in entries_in(doc.get("layers")) {
+        let order = l
+            .get("order")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        layers.push((order, id.clone(), Vec::new()));
     }
     let ctx = ItemCtx {
         items,
@@ -4881,7 +4703,7 @@ fn build(
     };
     // Each item's marks, then each one prebuilt from the item alone (#857), each in its layer.
     let mut built: Vec<(&str, Placed)> = Vec::new();
-    for (id, item) in items {
+    for (id, item) in items.iter().filter(|(_, item)| !hidden(items, item)) {
         let Some(placed) = placed(&ctx, id, item)? else {
             continue;
         };

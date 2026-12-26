@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 use deep_canvas::ops::sqrt;
 
+use crate::count::root;
+
 pub type V2 = [f64; 2];
 
 /// The largest raster side, pixels. A larger `resolution` is BLOCKED, never read coarser.
@@ -82,13 +84,6 @@ fn corner(f: &Face, k: usize) -> Corner {
 /// Each face's chart: faces that share a corner (one welded vertex at one UV) are one chart.
 fn charts(faces: &[Face]) -> Vec<usize> {
     let mut parent: Vec<usize> = (0..faces.len()).collect();
-    fn root(p: &mut [usize], mut i: usize) -> usize {
-        while p[i] != i {
-            p[i] = p[p[i]];
-            i = p[i];
-        }
-        i
-    }
     let mut seen: BTreeMap<Corner, usize> = BTreeMap::new();
     for (i, f) in faces.iter().enumerate() {
         for k in 0..3 {
@@ -234,13 +229,7 @@ fn coverage(
     for (c, fs) in members.iter().enumerate() {
         cells.clear();
         if boxes {
-            let (mut l, mut u) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-            for p in fs.iter().flat_map(|&i| px[i]) {
-                for k in 0..2 {
-                    l[k] = l[k].min(p[k]);
-                    u[k] = u[k].max(p[k]);
-                }
-            }
+            let [l, u] = deep_canvas::geometry_shape::bounds(fs.iter().flat_map(|&i| &px[i]));
             cover([l, [u[0], l[1]], u], win, &mut cells);
             cover([l, u, [l[0], u[1]]], win, &mut cells);
         } else {
@@ -437,13 +426,7 @@ pub fn read(faces: &[Face], o: &Opts) -> Reading {
         .iter()
         .map(|f| f.uv.map(|p| [p[0] * side, p[1] * side]))
         .collect();
-    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-    for p in px.iter().flatten() {
-        for k in 0..2 {
-            lo[k] = lo[k].min(p[k]);
-            hi[k] = hi[k].max(p[k]);
-        }
-    }
+    let [lo, hi] = deep_canvas::geometry_shape::bounds(px.iter().flatten());
     let grow = pad.ceil() + 1.0;
     let edge = |v: f64| v.clamp(0.0, side) as usize;
     let win = [

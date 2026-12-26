@@ -20,10 +20,6 @@ pub enum SharedString {
 }
 
 impl SharedString {
-    pub const fn new_static(s: &'static str) -> SharedString {
-        SharedString::Static(s)
-    }
-
     pub fn new(s: impl Into<Arc<str>>) -> SharedString {
         SharedString::Owned(s.into())
     }
@@ -169,12 +165,6 @@ impl fmt::Display for ElementId {
     }
 }
 
-impl ElementId {
-    pub fn named_usize(name: impl Into<SharedString>, i: usize) -> ElementId {
-        ElementId::NamedInteger(name.into(), i as u64)
-    }
-}
-
 impl From<usize> for ElementId {
     fn from(i: usize) -> Self {
         ElementId::Integer(i as u64)
@@ -279,9 +269,7 @@ pub trait Element: 'static + Sized {
     type RequestLayoutState: 'static;
     type PrepaintState: 'static;
 
-    fn id(&self) -> Option<ElementId>;
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+    fn id(&self) -> Option<ElementId> {
         None
     }
 
@@ -339,10 +327,6 @@ impl<C: RenderOnce> Component<C> {
 impl<C: RenderOnce> Element for Component<C> {
     type RequestLayoutState = AnyElement;
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,
@@ -504,10 +488,6 @@ impl Element for AnyElement {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
     fn request_layout(
         &mut self,
         _: Option<&GlobalElementId>,
@@ -570,10 +550,6 @@ impl Render for Empty {
 impl Element for Empty {
     type RequestLayoutState = ();
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,
@@ -652,22 +628,6 @@ pub trait FluentBuilder {
         }
     }
 
-    fn when_else(
-        self,
-        condition: bool,
-        then: impl FnOnce(Self) -> Self,
-        otherwise: impl FnOnce(Self) -> Self,
-    ) -> Self
-    where
-        Self: Sized,
-    {
-        if condition {
-            then(self)
-        } else {
-            otherwise(self)
-        }
-    }
-
     fn when_some<T>(self, option: Option<T>, then: impl FnOnce(Self, T) -> Self) -> Self
     where
         Self: Sized,
@@ -675,17 +635,6 @@ pub trait FluentBuilder {
         match option {
             Some(value) => then(self, value),
             None => self,
-        }
-    }
-
-    fn when_none<T>(self, option: &Option<T>, then: impl FnOnce(Self) -> Self) -> Self
-    where
-        Self: Sized,
-    {
-        if option.is_none() {
-            then(self)
-        } else {
-            self
         }
     }
 }

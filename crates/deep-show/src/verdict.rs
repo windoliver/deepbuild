@@ -10,13 +10,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::{check_packed, Issue, Notice, CHECK};
+use deep_canvas::document::{check_packed, elements_in, entries_in, Issue, Notice, CHECK};
 use deep_canvas::registry::{Raised, CORE_CHECK_KINDS};
 use deep_canvas_media::profiles::MIX_LOUDNESS;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
+use crate::pixels::unkept;
+use crate::scene3d::LightCost;
+use crate::snapshot::{Unfit, GPU_FAILED};
 use crate::{evidence::keep_pictures, shared::knows};
 
 mod brief_sweeps;
@@ -482,12 +485,7 @@ impl<'a> Hub<'a> {
                 .filter(|r| r["result"] == "PASS" || r["result"] == "FAIL")
             {
                 for i in r["issues"].as_array().into_iter().flatten() {
-                    let mut ids: Vec<String> = i["ids"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect();
+                    let mut ids = crate::strings_in(i.get("ids"));
                     ids.sort();
                     let doc = i["doc"].as_str().unwrap_or(sole).to_string();
                     let code = i["code"].as_str().unwrap_or_default().to_string();
@@ -614,21 +612,17 @@ impl<'a> Hub<'a> {
     /// is not the one the key names, by revision and hash (Pinned to a commit). A key with no
     /// revision (the planted one) can't go stale; a key with no hash always has.
     fn with_stale(&self, mut verdict: Value) -> Value {
-        let stale = verdict["key"]["revisions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|r| {
-                let Some(rev) = r["rev"].as_u64() else {
-                    return false;
-                };
-                let hash = r["hash"].as_str().unwrap_or_default();
-                let doc = r["doc"].as_str().unwrap_or_default();
-                hash.is_empty()
-                    || self
-                        .current_of(doc)
-                        .is_none_or(|c| c.rev != rev || c.hash != hash)
-            });
+        let stale = elements_in(verdict["key"].get("revisions")).any(|r| {
+            let Some(rev) = r["rev"].as_u64() else {
+                return false;
+            };
+            let hash = r["hash"].as_str().unwrap_or_default();
+            let doc = r["doc"].as_str().unwrap_or_default();
+            hash.is_empty()
+                || self
+                    .current_of(doc)
+                    .is_none_or(|c| c.rev != rev || c.hash != hash)
+        });
         verdict["stale"] = json!(stale);
         verdict
     }
@@ -652,20 +646,16 @@ impl<'a> Hub<'a> {
                 continue;
             };
             let session = self.evaluated(&revision.drawn, 0);
-            let ids: Vec<String> = revision
-                .drawn
-                .get("items")
-                .and_then(Value::as_object)
-                .map(|i| i.keys().cloned().collect())
-                .unwrap_or_default();
+            let ids: Vec<String> = entries_in(revision.drawn.get("items"))
+                .map(|(id, _)| id.clone())
+                .collect();
             let mut by_array = Map::new();
             for array in &arrays {
                 let values: Map<String, Value> = ids
                     .iter()
                     .filter_map(|id| {
                         let (v, _) = session.read(&self.sched, array, Some(id))?;
-                        let hex: String = v.bytes().iter().map(|b| format!("{b:02x}")).collect();
-                        Some((id.clone(), json!(hex)))
+                        Some((id.clone(), json!(crate::export::hex(v.bytes()))))
                     })
                     .collect();
                 by_array.insert(array.clone(), Value::Object(values));
@@ -710,6 +700,11 @@ impl<'a> Hub<'a> {
                             Some("compared") => issues.extend(list_of(&compared["issues"])),
                             _ if compared["code"] == "gpu_unavailable" => issues.push(json!({"code": "gpu_unavailable",
                                 "blocked": true, "doc": doc, "ask": "run the check on a machine with a GPU to export on"})),
+                            _ if compared["code"] == GPU_FAILED => {
+                                let failed = &compared["issues"][0];
+                                issues.push(json!({"code": "not_presented", "reason": GPU_FAILED, "blocked": true, "doc": doc,
+                                    "path": failed["buffer"], "frame": failed["frame"]}));
+                            }
                             _ => issues.push(json!({"check": DETERMINISM, "code": "not_drawn", "severity": "error",
                                 "ids": [], "doc": doc, "what": format!("the revision couldn't be exported: {}", compared["code"])})),
                         }
@@ -739,6 +734,11 @@ impl<'a> Hub<'a> {
                 if compared["code"] == "gpu_unavailable" {
                     issues.push(json!({"code": "gpu_unavailable", "blocked": true, "doc": doc,
                         "ask": "run the check on a machine with a GPU to hash the canonical renders on"}));
+                    continue;
+                }
+                if compared["code"] == GPU_FAILED {
+                    issues.push(json!({"code": "not_presented", "reason": GPU_FAILED, "blocked": true, "doc": doc,
+                        "path": compared["path"]}));
                     continue;
                 }
                 let Some(frames) = compared["frames"].as_array() else {
@@ -813,6 +813,12 @@ impl<'a> Hub<'a> {
             return done(row, "INCONCLUSIVE", Vec::new());
         }
         done(row, "PASS", Vec::new())
+    }
+
+    fn counted(&self) -> LightCost {
+        let cost = self.light_cost.lock();
+        cost.map(|mut c| std::mem::take(&mut *c))
+            .unwrap_or_default()
     }
 
     /// One requirement's row: its check input's kind run on every deliverable, with the machines
@@ -1130,9 +1136,7 @@ impl<'a> Hub<'a> {
                             Default::default()
                         }
                         (Some((draws, run)), Some(crate::pixels::Drawn::Frames(f, fp))) => {
-                            if let Ok(mut c) = self.light_cost.lock() {
-                                *c = [0.0; 3];
-                            }
+                            let _ = self.counted();
                             add_timing(
                                 &mut timing,
                                 "times",
@@ -1150,13 +1154,20 @@ impl<'a> Hub<'a> {
                                 f,
                             );
                             // What its reductions added on the GPU and read back.
-                            if let Ok(c) = self.light_cost.lock() {
-                                if c[2] > 0.0 {
-                                    add_timing(&mut timing, "gpu_ms", c[0]);
-                                    add_timing(&mut timing, "readback_bytes", c[1]);
+                            let cost = self.counted();
+                            if cost.runs > 0 {
+                                add_timing(&mut timing, "gpu_ms", cost.gpu_ms);
+                                add_timing(&mut timing, "readback_bytes", cost.readback_bytes);
+                            }
+                            match cost.failed {
+                                None => out,
+                                Some(path) => {
+                                    let code = GPU_FAILED;
+                                    let mut b = in_doc(unkept(&Unfit { code, path }));
+                                    b["kind"] = json!(kind);
+                                    unread(undrawn(), b, &mut blocked, &mut results)
                                 }
                             }
-                            out
                         }
                         (Some(_), Some(crate::pixels::Drawn::Elsewhere(e))) => {
                             elsewhere.push(in_doc(e.clone()));
@@ -1393,13 +1404,7 @@ impl<'a> Hub<'a> {
     /// holds, in base64 by hash (#453).
     pub(crate) fn assets_of(&self, lowered: &Value, named: &[Option<&str>]) -> Value {
         let mut shas: Vec<&str> = Vec::new();
-        for item in lowered
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(_, v)| v)
-        {
+        for item in entries_in(lowered.get("items")).map(|(_, v)| v) {
             // #548: a logic item's program and its debug sidecar, beside a media item's bytes.
             // #457: an image's or a video's own pixels, which camera.framing's raster reads.
             for at in [
@@ -1426,11 +1431,7 @@ impl<'a> Hub<'a> {
     /// #194: the record of each catalog among the data assets a lowered document's logic items
     /// name, by hash, as `catalog_import` kept it beside the bytes (`catalogs/<sha256>.json`).
     fn catalogs_of(&self, lowered: &Value) -> Value {
-        let items = lowered
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let items = entries_in(lowered.get("items"));
         let dir = self.scenario.evidence.join("catalogs");
         let records = items.flat_map(|(_, i)| data_assets(i)).filter_map(|sha| {
             let text = std::fs::read_to_string(dir.join(format!("{sha}.json"))).ok()?;

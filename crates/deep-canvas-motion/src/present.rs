@@ -9,10 +9,11 @@
 //! control, or, in present mode, when it is a stage. Paths only go forward: `then` and `goto`
 //! name later markers, so the fold ends, and back retraces the stages the path took.
 
+use deep_canvas::document::{elements_in, entries_in, variants::class_of};
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Motion, Refused};
-use crate::input::Entry;
+use crate::input::{entries_of, Entry};
 use crate::program::Program;
 use crate::tempo::Tempo;
 
@@ -107,43 +108,17 @@ fn act(e: &Entry) -> Act<'_> {
     }
 }
 
-fn bad(code: &'static str, path: String, detail: Value) -> Refused {
-    Refused {
-        code,
-        path,
-        detail: Some(Box::new(detail)),
-    }
-}
-
-/// A control's input class (Scope and input classes): its own `class`; a choice that names a
-/// variant set is `view`; any other `document`.
-fn class_of(control: &Value) -> &str {
-    match control.get("class").and_then(Value::as_str) {
-        Some(c) => c,
-        None if control.get("variant").is_some() => "view",
-        None => "document",
-    }
-}
-
 /// A control's options in order: a choice's `options`, a stages control's stages, a toggle's
 /// `false` and `true`; none for any other kind.
 pub(crate) fn options_of(control: &Value) -> Vec<String> {
     match control.get("kind").and_then(Value::as_str) {
         Some("toggle") => vec!["false".into(), "true".into()],
-        Some("stages") => control
-            .get("stages")
-            .and_then(Value::as_object)
-            .map(|s| s.keys().cloned().collect())
-            .unwrap_or_default(),
-        _ => control
-            .get("options")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|o| o.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default(),
+        Some("stages") => entries_in(control.get("stages"))
+            .map(|(id, _)| id.clone())
+            .collect(),
+        _ => elements_in(control.get("options"))
+            .filter_map(|o| o.as_str().map(str::to_string))
+            .collect(),
     }
 }
 
@@ -166,8 +141,6 @@ pub(crate) fn choice_read(control: &Value, id: &str, track: &[Entry]) -> Option<
         return None;
     }
     let options = options_of(control);
-    let mut entries: Vec<&Entry> = track.iter().filter(|e| e.control == id).collect();
-    entries.sort_by_key(|e| e.key());
     let pressed = |v: &Value| match v {
         Value::Bool(b) => f64::from(u8::from(*b)),
         v => v.as_f64().unwrap_or(0.0),
@@ -176,7 +149,7 @@ pub(crate) fn choice_read(control: &Value, id: &str, track: &[Entry]) -> Option<
         "press" => pressed(v),
         _ => option_of(&options, v).map_or(-1.0, |i| i as f64),
     };
-    let read = entries
+    let read = entries_of(track, id)
         .into_iter()
         .map(|e| (e.t, e.seq, index(&e.value)))
         .collect();
@@ -206,9 +179,7 @@ pub(crate) fn toggle_read(control: &Value, id: &str, track: &[Entry]) -> Option<
         Value::Number(n) => n.as_f64().filter(|x| *x == 0.0 || *x == 1.0),
         _ => None,
     };
-    let mut entries: Vec<&Entry> = track.iter().filter(|e| e.control == id).collect();
-    entries.sort_by_key(|e| e.key());
-    let read = entries
+    let read = entries_of(track, id)
         .into_iter()
         .filter_map(|e| Some((e.t, e.seq, on(&e.value)?)))
         .collect();
@@ -286,9 +257,9 @@ impl Path {
         };
         let paths = path.paths();
         if paths > MOST_PATHS {
-            return Err(bad(
+            return Err(Refused::with(
                 "too_many_paths",
-                "markers".into(),
+                "markers",
                 json!({"paths": paths, "most": MOST_PATHS}),
             ));
         }
@@ -518,6 +489,10 @@ impl Path {
             .and_then(|s| s.stage)
     }
 
+    pub(crate) fn last(&self) -> i64 {
+        self.pieces.last().map_or(self.start, |piece| piece.t)
+    }
+
     /// The clock at which the position first reaches `end`, or `None` while a hold stays open.
     pub fn clock_end(&self, end: i64) -> Option<i64> {
         if self.pieces.is_empty() {
@@ -619,17 +594,17 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
         // A target is a later marker, named.
         let ahead = |v: &Value, at: String| -> Result<i64, Refused> {
             let Some(name) = v.as_str() else {
-                return Err(bad("bad_doc", at, json!({"marker": m.id})));
+                return Err(Refused::with("bad_doc", at, json!({"marker": m.id})));
             };
             let Some(t) = time(name) else {
-                return Err(bad(
+                return Err(Refused::with(
                     "ref_unresolved",
                     at,
                     json!({"marker": m.id, "target": name}),
                 ));
             };
             if t <= m.start {
-                return Err(bad(
+                return Err(Refused::with(
                     "marker_order",
                     at,
                     json!({"marker": m.id, "target": name, "why": "a then or goto names a later marker"}),
@@ -639,7 +614,7 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
         };
         let staged = |field: &str| -> Result<(), Refused> {
             match (src.get(field), stage) {
-                (Some(_), None) => Err(bad(
+                (Some(_), None) => Err(Refused::with(
                     "bad_marker_kind",
                     format!("{path}/{field}"),
                     json!({"marker": m.id, "why": "only a stage marker takes it"}),
@@ -657,7 +632,7 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
         let waits = match src.get("waits_for") {
             None => {
                 if src.contains_key("then") {
-                    return Err(bad(
+                    return Err(Refused::with(
                         "bad_doc",
                         format!("{path}/then"),
                         json!({"marker": m.id, "why": "then needs waits_for"}),
@@ -668,7 +643,7 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
             Some(Value::String(id)) => {
                 let at = format!("{path}/waits_for");
                 let Some(control) = controls.and_then(|c| c.get(id)) else {
-                    return Err(bad(
+                    return Err(Refused::with(
                         "ref_unresolved",
                         at,
                         json!({"marker": m.id, "control": id}),
@@ -676,7 +651,7 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
                 };
                 let class = class_of(control);
                 if class != "document" {
-                    return Err(bad(
+                    return Err(Refused::with(
                         "waits_for_class",
                         at,
                         json!({"marker": m.id, "control": id, "class": class}),
@@ -686,7 +661,7 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
                 let then = src.get("then").and_then(Value::as_object);
                 for name in then.into_iter().flatten().map(|(k, _)| k) {
                     if !options.contains(name) {
-                        return Err(bad(
+                        return Err(Refused::with(
                             "ref_unresolved",
                             format!("{path}/then/{name}"),
                             json!({"marker": m.id, "option": name}),
@@ -711,7 +686,7 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
                 })
             }
             Some(_) => {
-                return Err(bad(
+                return Err(Refused::with(
                     "bad_doc",
                     format!("{path}/waits_for"),
                     json!({"marker": m.id}),
@@ -728,21 +703,21 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
                     .and_then(|l| l.get("from"))
                     .and_then(Value::as_str)
                 else {
-                    return Err(bad(
+                    return Err(Refused::with(
                         "bad_doc",
                         format!("{path}/hold"),
                         json!({"marker": m.id}),
                     ));
                 };
                 let Some(t) = time(name) else {
-                    return Err(bad(
+                    return Err(Refused::with(
                         "ref_unresolved",
                         at,
                         json!({"marker": m.id, "target": name}),
                     ));
                 };
                 if t >= m.start {
-                    return Err(bad(
+                    return Err(Refused::with(
                         "marker_order",
                         at,
                         json!({"marker": m.id, "target": name, "why": "a loop replays from an earlier marker"}),
@@ -755,14 +730,14 @@ fn stops_of(doc: &Map<String, Value>, motion: &Motion) -> Result<Vec<Stop>, Refu
             None => String::new(),
             Some(Value::String(n)) if n.chars().count() <= NOTES => n.clone(),
             Some(Value::String(_)) => {
-                return Err(bad(
+                return Err(Refused::with(
                     "out_of_range",
                     format!("{path}/notes"),
                     json!({"marker": m.id, "most": NOTES}),
                 ))
             }
             Some(_) => {
-                return Err(bad(
+                return Err(Refused::with(
                     "bad_doc",
                     format!("{path}/notes"),
                     json!({"marker": m.id}),

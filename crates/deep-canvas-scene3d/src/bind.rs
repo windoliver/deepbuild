@@ -8,12 +8,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use deep_canvas::camera::three;
 use deep_canvas::ops::{asin, atan2, powi, sin, sqrt, PI, TAU};
 use deep_canvas::schedule::{canonical, Canonical, Hasher, Key};
 use serde_json::{json, Value};
 
 use crate::geom::{add, cross, dot, length, scale, sub, Mesh, V3};
-use crate::stack::vec3;
 
 pub const BOX: &str = "mod.box_deform@1";
 pub const MESH: &str = "mod.mesh_deform@1";
@@ -76,8 +76,8 @@ fn list<T>(v: Option<&Value>, f: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>>
 /// A `box_deform`'s box and grid; a side of 0 m or `points` outside 2 to 4 is refused.
 fn grid(p: &Value) -> Result<Control, Refused> {
     let no = |reason: &str| (CODES[1], json!({"reason": reason}));
-    let from = vec3(p.get("from")).ok_or_else(|| no("from"))?;
-    let to = vec3(p.get("to")).ok_or_else(|| no("to"))?;
+    let from = p.get("from").and_then(three).ok_or_else(|| no("from"))?;
+    let to = p.get("to").and_then(three).ok_or_else(|| no("to"))?;
     if (0..3).any(|a| from[a] == to[a]) {
         return Err(no("side"));
     }
@@ -97,7 +97,7 @@ fn grid(p: &Value) -> Result<Control, Refused> {
 fn cage(p: &Value) -> Result<Control, Refused> {
     let no = |reason: &str| (CODES[3], json!({"reason": reason}));
     let mesh = p.get("mesh");
-    let points = list(mesh.and_then(|m| m.get("points")), |v| vec3(Some(v)))
+    let points = list(mesh.and_then(|m| m.get("points")), three)
         .filter(|p| (4..=64).contains(&p.len()))
         .ok_or_else(|| no("points"))?;
     let corner = |i: &Value| i.as_u64().map(|i| i as usize).filter(|i| *i < points.len());
@@ -298,7 +298,7 @@ pub fn deform(
     let count = control.points();
     let moves = match params.get("moves") {
         None => vec![[0.0; 3]; count],
-        v => list(v, |m| vec3(Some(m)))
+        v => list(v, three)
             .filter(|m| m.len() == count)
             .ok_or_else(|| (code, json!({"reason": "moves"})))?,
     };

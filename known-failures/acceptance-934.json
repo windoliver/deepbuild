@@ -15,20 +15,6 @@
       "redraft": "tests/acceptance/934-redraft-a/ac2-block.test.ts"
     },
     {
-      "id": "tests/acceptance/934/ac3-diagonals.test.ts › #934.89646ef2 on a 5 × 5 grass grid with water at (2, 2), each diagonal cell takes the tile whose corner toward the water is water › #934.89646ef2 under corners_and_sides the library gives each of the 4 diagonal cells the tile whose corner toward (2, 2) is water, as the recipe does, and tiles.agree passes",
-      "note": "",
-      "reason": "retired by #934's blind redraft: its 5 × 5 grass grid names no precedence and lists the grass and water pair under pixel@1's 47 masks. Since #2385 (5e8f4a4d36) the square terrain recipe wants a neighbour's terrain only where precedence puts it before the cell's own, so with no precedence it refuses at check every tile that names another terrain (\"no cell could take tile 1: … under precedence []\"), and no library can pass. tests/acceptance/934-redraft-a/ keeps the criterion's expected values, gives the square grids a precedence and lists only tiles the recipe takes, and passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: a redraft that fails the first draft comes to you once, naming the criterion, the test and the redraft's outcome on the work; this entry, 934-redraft-a/DISPUTE.md and the PR's description are that ask, and merging is the answer (#3850)",
-      "redraft": "tests/acceptance/934-redraft-a/ac3-diagonals.test.ts"
-    },
-    {
-      "id": "tests/acceptance/934/ac3-diagonals.test.ts › #934.89646ef2 on a 5 × 5 grass grid with water at (2, 2), each diagonal cell takes the tile whose corner toward the water is water › #934.89646ef2 the planted library that ignores diagonals gives (1, 1) the full grass tile and fails the interface's fixture and tiles.agree, naming (1, 1)",
-      "note": "",
-      "reason": "retired by #934's blind redraft: its 5 × 5 grass grid names no precedence and lists the grass and water pair under pixel@1's 47 masks. Since #2385 (5e8f4a4d36) the square terrain recipe wants a neighbour's terrain only where precedence puts it before the cell's own, so with no precedence it refuses at check every tile that names another terrain (\"no cell could take tile 1: … under precedence []\"), and no library can pass. tests/acceptance/934-redraft-a/ keeps the criterion's expected values, gives the square grids a precedence and lists only tiles the recipe takes, and passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: a redraft that fails the first draft comes to you once, naming the criterion, the test and the redraft's outcome on the work; this entry, 934-redraft-a/DISPUTE.md and the PR's description are that ask, and merging is the answer (#3850)",
-      "redraft": "tests/acceptance/934-redraft-a/ac3-diagonals.test.ts"
-    },
-    {
       "id": "tests/acceptance/934/ac4-order.test.ts › #934.5b086e09 a cell's tile depends only on the terrain and the seed, never on the order of edits, and seeking equals playing › #934.5b086e09 a planted library that draws variants from a counter in its memory ends in different tiles for the reversed order and fails tiles.agree, naming the first cell",
       "note": "",
       "reason": "retired by #934's blind redraft: its planted twin runs on the 64 × 64 square grid, which names no precedence and lists a tile for each of pixel@1's masks of each other terrain. Since #2385 (5e8f4a4d36) the square terrain recipe wants a neighbour's terrain only where precedence puts it before the cell's own, so with no precedence it refuses at check every tile that names another terrain (\"no cell could take tile 1: … under precedence []\"), and no library can pass. tests/acceptance/934-redraft-a/ keeps the criterion's expected values, gives the square grids a precedence and lists only tiles the recipe takes, and passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",

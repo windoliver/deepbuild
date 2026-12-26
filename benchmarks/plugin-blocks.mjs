@@ -12,15 +12,13 @@
 // It prints how long the work took, as one JSON line (for the last two, the reads alone). The issues' limits (5 ms
 // beyond the network, 10 ms at p95 over 100,000 rows, 1 s; 1 ms for 500 values, 1 ms at p50) stay in
 // tests/acceptance/365/budgets.test.ts and tests/acceptance/262/budgets.test.ts.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openAsks } from '../packages/asks/dist/index.js';
 import { openEvidenceStore } from '../packages/evidence/dist/index.js';
 import { openExtensionHost, openTrust, packageDigest } from '../packages/extension-host/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
-import { openSupervisor } from '../packages/supervisor/dist/index.js';
+import { stamp, tempFolder } from './folders.mjs';
+import { openCore } from './temp-core.mjs';
 
 const task = process.argv[2];
 const CODE = {
@@ -65,11 +63,9 @@ if (!CODE) throw Error('usage: node benchmarks/plugin-blocks.mjs <source-call | 
 const items = [];
 const SERIES = Array.from({ length: 500 }, (_, i) => `svc${String(i).padStart(3, '0')}`);
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-blocks-bench-')));
+const dir = tempFolder('deep-blocks-bench-');
 const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: Date.now });
-const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now, evidence });
-const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 172_800_000 } } } });
+const { record, supervisor, close } = await openCore(dir, Date.now, { evidence });
 const trust = await openTrust({ record, now: Date.now });
 let calls = 0;
 const server = createServer((req, res) => res.writeHead(200, { 'content-type': 'application/json' })
@@ -92,9 +88,7 @@ const manifest = {
   sources: [{ name: 'ext.bench.price', variant: 'polled' }, { name: 'ext.bench.fleet', variant: 'polled' },
     ...(task === 'work-item' ? [{ name: 'ext.bench.work', variant: 'stream', reading: 'work.item@1' }] : [])], requires: { preview: ['deep.registerSource', 'deep.store', 'deep.store.put', 'deep.store.get', 'deep.registerAction', 'deep.schedule'] },
 };
-writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
-manifest.digest = packageDigest(folder);
-writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
+stamp(folder, manifest, packageDigest);
 const home = join(dir, 'home');
 mkdirSync(home);
 const host = await openExtensionHost({ record, supervisor, trust, home, release: [{ id: manifest.id, version: manifest.version, digest: manifest.digest }], now: Date.now, http, evidence });
@@ -164,7 +158,5 @@ try {
 } finally {
   await host.close();
   server.close();
-  await supervisor.close();
-  await record.close();
-  rmSync(dir, { recursive: true, force: true });
+  await close();
 }

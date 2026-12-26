@@ -14,6 +14,7 @@ pub mod text;
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::hidden;
 use deep_canvas::schedule::core_ops::Datum;
 use deep_canvas_marks::scene::{Palette, Type};
 use deep_canvas_motion::eval::{self, Validity};
@@ -219,6 +220,7 @@ impl Ctx<'_> {
 
     /// A sampled value's warning, naming what sets it.
     pub fn sampled(&mut self, id: &str, field: &str) {
+        let id = deep_canvas_marks::fields::original(id);
         let source = self.source(id, field);
         let what = format!(
             "items/{id}/{field} sampled as linear keys at each export frame: {}",
@@ -347,20 +349,26 @@ pub fn write(
                     put(item, &path, value);
                 }
             }
+            let spread = deep_canvas_marks::fields::apply(doc, &items, frames.t(j));
+            let mut items = spread.ok().flatten().unwrap_or(items);
+            let unseen = items.iter().filter(|(_, item)| hidden(&items, item));
+            for id in unseen.map(|(id, _)| id.clone()).collect::<Vec<_>>() {
+                items[&id]["visible"] = json!(false);
+            }
             items
         })
         .collect();
-    let items = doc
+    let mut items = doc
         .get("items")
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    let mut warnings = holds::listed(doc, &items);
+    let off = |item: Option<&Value>| item.is_some_and(|item| item["visible"] == false);
+    let unseen = |id: &str| evals.iter().all(|frame| off(frame.get(id)));
+    let mut warnings = holds::listed(doc, &items, unseen);
     if !images {
         for (id, item) in &items {
-            if item.get("kind").and_then(Value::as_str) == Some("image@1")
-                && item.get("visible") != Some(&Value::Bool(false))
-            {
+            if item.get("kind").and_then(Value::as_str) == Some("image@1") && !unseen(id) {
                 warnings.push(Warning::cant_hold(
                     id,
                     "an image left out: images: none".into(),
@@ -370,6 +378,11 @@ pub fn write(
         }
     }
     warnings.extend(orders_that_change(&items, &evals));
+    for (id, drawn) in evals.iter().flatten() {
+        if !items.contains_key(id) {
+            items.insert(id.clone(), drawn.clone());
+        }
+    }
     let mut ctx = Ctx {
         doc,
         program: &program,
@@ -382,12 +395,6 @@ pub fn write(
         texts,
     };
     let (layers, assets) = layers::all(&mut ctx, &items, images);
-    let size = doc.get("size").and_then(Value::as_array);
-    let dim = |i: usize| {
-        size.and_then(|s| s.get(i))
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0)
-    };
     let (p, q) = frames.rate;
     let mut root = Map::new();
     root.insert("v".into(), json!("5.12.2"));
@@ -398,8 +405,8 @@ pub fn write(
     root.insert("fr".into(), num(f64::from(p) / f64::from(q)));
     root.insert("ip".into(), json!(0));
     root.insert("op".into(), json!(frames.n));
-    root.insert("w".into(), num(dim(0)));
-    root.insert("h".into(), num(dim(1)));
+    root.insert("w".into(), num(side(doc, 0)));
+    root.insert("h".into(), num(side(doc, 1)));
     root.insert("ddd".into(), json!(0));
     root.insert("assets".into(), Value::Array(assets));
     root.insert("layers".into(), Value::Array(layers));
@@ -487,6 +494,12 @@ pub(crate) fn union(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     let x1 = (a[0] + a[2]).max(b[0] + b[2]);
     let y1 = (a[1] + a[3]).max(b[1] + b[3]);
     [x0, y0, x1 - x0, y1 - y0]
+}
+
+pub(crate) fn side(doc: &Map<String, Value>, i: usize) -> f64 {
+    let size = doc.get("size").and_then(Value::as_array);
+    let side = size.and_then(|s| s.get(i)).and_then(Value::as_f64);
+    side.unwrap_or(0.0)
 }
 
 /// A JSON pointer into a document held as a map.
@@ -611,14 +624,7 @@ fn turned_boxes(ctx: &Ctx) -> Vec<Vec<(String, [f64; 4])>> {
                         .and_then(|t| t.get(id))
                         .and_then(|g| text::bounds(g))?;
                     let r = deep_canvas::ops::rad(rot);
-                    let pos = [
-                        item.pointer("/at/pos/0")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(0.0),
-                        item.pointer("/at/pos/1")
-                            .and_then(Value::as_f64)
-                            .unwrap_or(0.0),
-                    ];
+                    let pos = [0, 1].map(|i| layers::at_num(item, "pos", i, 0.0));
                     let (c, s) = (deep_canvas::ops::cos(r), deep_canvas::ops::sin(r));
                     let corners = [
                         [drawn[0], drawn[1]],
@@ -633,12 +639,7 @@ fn turned_boxes(ctx: &Ctx) -> Vec<Vec<(String, [f64; 4])>> {
                             [pos[0] + c * x - s * y, pos[1] + s * x + c * y]
                         })
                         .collect();
-                    let (x0, x1) = turned
-                        .iter()
-                        .fold((f64::MAX, f64::MIN), |(a, z), p| (a.min(p[0]), z.max(p[0])));
-                    let (y0, y1) = turned
-                        .iter()
-                        .fold((f64::MAX, f64::MIN), |(a, z), p| (a.min(p[1]), z.max(p[1])));
+                    let [[x0, y0], [x1, y1]] = deep_canvas::geometry_shape::bounds(&turned);
                     Some((id.clone(), union(drawn, [x0, y0, x1 - x0, y1 - y0])))
                 })
                 .collect()

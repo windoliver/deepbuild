@@ -9,22 +9,12 @@ use std::cmp::Ordering;
 
 use serde_json::{json, Map, Value};
 
-use crate::scene::{num, Refused};
+use crate::scene::{four, num, Refused};
 
 /// `items/<id>/params/box` as four numbers.
 pub(crate) fn frame_box(id: &str, item: &Value) -> Result<[f64; 4], Refused> {
-    let b: Option<Vec<f64>> = item
-        .get("params")
-        .and_then(|p| p.get("box"))
-        .and_then(Value::as_array)
-        .map(|b| b.iter().map(|v| num(Some(v))).collect())
-        .unwrap_or(None);
-    b.as_deref()
-        .and_then(|b| <[f64; 4]>::try_from(b).ok())
-        .ok_or(Refused {
-            code: "bad_doc",
-            path: format!("items/{id}/params/box"),
-        })
+    four(item.pointer("/params/box"))
+        .ok_or(Refused::new("bad_doc", format!("items/{id}/params/box")))
 }
 
 /// IDs in order with their numbers read whole, so `t.cell.10` comes after `t.cell.9`: the order

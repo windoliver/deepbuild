@@ -842,7 +842,7 @@ pub(crate) fn estimate_by(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::{BuildSet, Manifest, Module, Range, Registrar, Registry, Semver};
+    use crate::registry::{BuildSet, Manifest, Module, Registrar, Registry};
     use crate::schedule::Val;
 
     fn register_tick(r: &mut Registrar) {
@@ -855,27 +855,7 @@ mod tests {
     /// A module whose operator reads the time over the items marked `moves`, as a channel does.
     fn tick() -> Module {
         Module {
-            manifest: Manifest {
-                name: "tick".into(),
-                version: Semver {
-                    major: 1,
-                    minor: 0,
-                    patch: 0,
-                },
-                core: Range::parse("*").expect("a range"),
-                depends_on: BTreeMap::new(),
-                feature: "tick".into(),
-                license: "Apache-2.0".into(),
-                implements: "tick@1".into(),
-                implementation: crate::registry::Implementation::reference(
-                    "tick",
-                    Semver {
-                        major: 1,
-                        minor: 0,
-                        patch: 0,
-                    },
-                ),
-            },
+            manifest: Manifest::first("tick", &[], &[]),
             register: register_tick,
         }
     }
@@ -941,17 +921,21 @@ mod tests {
             .run(|v| v.write("sized.out", Val::typed(0.0f64)));
     }
 
-    #[test]
-    fn an_operator_that_declares_a_cost_is_charged_it_on_each_item_it_applies_to() {
+    fn sized() -> Sealed {
         let mut sized = tick();
         sized.manifest.name = "sized".into();
         sized.manifest.feature = "sized".into();
         sized.manifest.implements = "sized@1".into();
         sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
+        Registry::new(BuildSet::Core)
             .with(sized)
             .seal()
-            .expect("seals");
+            .expect("seals")
+    }
+
+    #[test]
+    fn an_operator_that_declares_a_cost_is_charged_it_on_each_item_it_applies_to() {
+        let sealed = sized();
         let coefficients = Coefficients {
             terms: BTreeMap::from([(
                 "sized.work".to_string(),
@@ -974,15 +958,7 @@ mod tests {
 
     #[test]
     fn a_patch_that_adds_a_costly_item_is_checked_against_the_whole_documents_budget() {
-        let mut sized = tick();
-        sized.manifest.name = "sized".into();
-        sized.manifest.feature = "sized".into();
-        sized.manifest.implements = "sized@1".into();
-        sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
-            .with(sized)
-            .seal()
-            .expect("seals");
+        let sealed = sized();
         let over =
             |issues: &[crate::document::Issue]| issues.iter().any(|i| i.code == "over_budget");
         // One item of 1.5 ms fits a data view's 2 ms; a second makes 3 ms, which doesn't.
@@ -1002,15 +978,7 @@ mod tests {
 
     #[test]
     fn a_refusal_names_the_costliest_operator_only_when_the_cpu_is_past_its_cap() {
-        let mut sized = tick();
-        sized.manifest.name = "sized".into();
-        sized.manifest.feature = "sized".into();
-        sized.manifest.implements = "sized@1".into();
-        sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
-            .with(sized)
-            .seal()
-            .expect("seals");
+        let sealed = sized();
         let refusal = |rows: f64, bytes: f64| {
             let coefficients = Coefficients {
                 terms: BTreeMap::from([(

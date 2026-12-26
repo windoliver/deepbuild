@@ -1,73 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, linkSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-
-const throttle = fileURLToPath(new URL('../scripts/throttle.mjs', import.meta.url));
-
-const until = async (found, ms) => {
-  // deadline: a look each 100 ms, for at most the bound a loaded machine's slowest step takes.
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((look) => setTimeout(look, 100))) if (found()) return true;
-  return found();
-};
-
-function box(t) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-throttle-own-lock-')));
-  const table = join(dir, 'table');
-  mkdirSync(table, { recursive: true });
-  const readings = join(dir, 'readings.json');
-  writeFileSync(readings, JSON.stringify({ memory: 2 ** 40, load: 0, cores: 4 }));
-  const env = { ...process.env, HOME: join(dir, 'home'), DEEP_THROTTLE_TABLE: table, DEEP_THROTTLE_READINGS: readings };
-  for (const key of ['DEEP_THROTTLE', 'DEEP_THROTTLE_RUN', 'DEEP_WINDOW']) delete env[key];
-  const started = [];
-  t.after(() => {
-    for (const child of started) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  });
-  return { dir, table, env, started };
-}
-
-function psStart(pid) {
-  const listing = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
-  return listing.stdout.trim();
-}
-
-async function plantLock(sandbox, holder) {
-  const written = join(sandbox.dir, 'planted-lock');
-  writeFileSync(written, JSON.stringify(holder));
-  const mark = join(sandbox.table, 'table.lock');
-  assert.ok(await until(() => {
-    try {
-      linkSync(written, mark);
-      return true;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      return false;
-    }
-  }, 10_000), 'the lock was never free to plant');
-}
-
-function run(sandbox, args, { preload = [], env = {} } = {}) {
-  const child = spawn(process.execPath, [...preload, throttle, ...args], { env: { ...sandbox.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-  sandbox.started.push(child);
-  let out = '';
-  child.stdout.on('data', (data) => (out += data));
-  child.stderr.on('data', (data) => (out += data));
-  const result = { status: null, out: () => out, pid: child.pid };
-  child.on('exit', (status, signal) => (result.status = status ?? signal));
-  return result;
-}
-
-const logged = (sandbox) => (existsSync(join(sandbox.table, 'log')) ? readFileSync(join(sandbox.table, 'log'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
-const grants = (sandbox) => JSON.parse(readFileSync(join(sandbox.table, 'table.json'), 'utf8')).grants;
+import { box, endsOnceThere, grants, logged, plantLock, psStart, run, until } from './throttle-sandbox.mjs';
 
 test('an admitted build that finds the table lock naming itself, left by an earlier look of its own, takes it and goes on to exit with its command', async (t) => {
   const sandbox = box(t);
   const go = join(sandbox.dir, 'go');
-  const build = run(sandbox, ['build', '--stall', '30', '--', process.execPath, '-e', `const fs = require('node:fs'); const end = Date.now() + 60000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`]);
+  const build = run(sandbox, ['build', '--stall', '30', '--', process.execPath, '-e', endsOnceThere(go, 60_000)]);
   assert.ok(await until(() => logged(sandbox).some((line) => line.event === 'turn'), 60_000), `the build never took its turn:\n${build.out()}`);
   const start = psStart(build.pid);
   assert.match(start, /\d{4}$/, `ps printed no start for the build's throttle ${build.pid}: ${JSON.stringify(start)}`);
@@ -136,26 +77,31 @@ fs.readFileSync = function (path, options) {
 syncBuiltinESMExports();
 `;
 
-test('a lock that a take-over of a dead holder puts back after its live owner gave it up does not stop that owner or the requests behind it', async (t) => {
+async function judged(t, as, env = {}) {
   const sandbox = box(t);
   const at = (name) => join(sandbox.dir, name);
-  const preload = ['--import', at('pauses.mjs')];
   writeFileSync(at('pauses.mjs'), PAUSES);
+  const paused = (role, args, more = {}) => run(sandbox, args, { preload: ['--import', at('pauses.mjs')], env: { T_ROLE: role, T_DIR: sandbox.dir, ...more } });
+  const reached = (...names) => until(() => names.some((name) => existsSync(at(name))), 60_000);
   const dead = spawnSync('/usr/bin/true');
   await plantLock(sandbox, { pid: dead.pid, start: 'Thu Jan  1 00:00:00 1970' });
-  const taker = run(sandbox, ['test', '--wait', '5', '--', '/usr/bin/true'], { preload, env: { T_ROLE: 'taker', T_DIR: sandbox.dir } });
-  assert.ok(await until(() => existsSync(at('taker-judged')), 60_000), `the taker never judged the planted lock's holder gone:\n${taker.out()}`);
+  const taker = paused('taker', [as, '--wait', '5', '--', '/usr/bin/true'], env);
+  assert.ok(await reached('taker-judged'), `the taker never judged the planted lock's holder gone:\n${taker.out()}`);
   rmSync(join(sandbox.table, 'table.lock'));
-  const go = at('go');
-  const holder = run(sandbox, ['build', '--stall', '30', '--', process.execPath, '-e', `const fs = require('node:fs'); const end = Date.now() + 300000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir } });
-  assert.ok(await until(() => existsSync(at('holder-inside')), 60_000), `the holder never took the lock:\n${holder.out()}`);
+  return { sandbox, at, go: at('go'), paused, reached, taker };
+}
+
+test('a lock that a take-over of a dead holder puts back after its live owner gave it up does not stop that owner or the requests behind it', async (t) => {
+  const { sandbox, at, go, paused, reached, taker } = await judged(t, 'test');
+  const holder = paused('holder', ['build', '--stall', '30', '--', process.execPath, '-e', endsOnceThere(go, 300_000)]);
+  assert.ok(await reached('holder-inside'), `the holder never took the lock:\n${holder.out()}`);
   assert.equal(JSON.parse(readFileSync(join(sandbox.table, 'table.lock'), 'utf8')).pid, holder.pid, 'the lock does not name the holder');
   writeFileSync(at('taker-rename'), '');
-  assert.ok(await until(() => existsSync(at('taker-renamed')), 60_000), `the taker never moved the lock aside:\n${taker.out()}`);
+  assert.ok(await reached('taker-renamed'), `the taker never moved the lock aside:\n${taker.out()}`);
   writeFileSync(at('holder-leave'), '');
-  assert.ok(await until(() => existsSync(at('holder-outside')), 60_000), `the holder never gave the lock up and asked again:\n${holder.out()}`);
+  assert.ok(await reached('holder-outside'), `the holder never gave the lock up and asked again:\n${holder.out()}`);
   writeFileSync(at('taker-return'), '');
-  assert.ok(await until(() => existsSync(at('taker-put-back')), 60_000), `the taker never put the lock back:\n${taker.out()}`);
+  assert.ok(await reached('taker-put-back'), `the taker never put the lock back:\n${taker.out()}`);
   assert.equal(JSON.parse(readFileSync(at('taker-put-back'), 'utf8')).pid, holder.pid, 'the lock put back does not name the holder');
   writeFileSync(at('holder-asks-again'), '');
   writeFileSync(go, '');
@@ -165,25 +111,16 @@ test('a lock that a take-over of a dead holder puts back after its live owner ga
 });
 
 test('a lock put back on a holder that never asks again does not stop the next request', async (t) => {
-  const sandbox = box(t);
-  const at = (name) => join(sandbox.dir, name);
-  const preload = ['--import', at('pauses.mjs')];
-  writeFileSync(at('pauses.mjs'), PAUSES);
-  const dead = spawnSync('/usr/bin/true');
-  await plantLock(sandbox, { pid: dead.pid, start: 'Thu Jan  1 00:00:00 1970' });
-  const taker = run(sandbox, ['build', '--wait', '5', '--', '/usr/bin/true'], { preload, env: { T_ROLE: 'taker', T_DIR: sandbox.dir } });
-  assert.ok(await until(() => existsSync(at('taker-judged')), 60_000), `the taker never judged the planted lock's holder gone:\n${taker.out()}`);
-  rmSync(join(sandbox.table, 'table.lock'));
-  const go = at('go');
+  const { sandbox, at, go, paused, reached, taker } = await judged(t, 'build');
   writeFileSync(at('holder-asks-again'), '');
-  const holder = run(sandbox, ['test', '--wait', '5', '--', process.execPath, '-e', `const fs = require('node:fs'); fs.writeFileSync(${JSON.stringify(at('holder-runs'))}, ''); const end = Date.now() + 300000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir, T_WRITE: '2', DEEP_THROTTLE_RUN: '0' } });
-  assert.ok(await until(() => existsSync(at('holder-inside')), 60_000), `the holder never took the lock:\n${holder.out()}`);
+  const holder = paused('holder', ['test', '--wait', '5', '--', process.execPath, '-e', `require('node:fs').writeFileSync(${JSON.stringify(at('holder-runs'))}, ''); ${endsOnceThere(go, 300_000)}`], { T_WRITE: '2', DEEP_THROTTLE_RUN: '0' });
+  assert.ok(await reached('holder-inside'), `the holder never took the lock:\n${holder.out()}`);
   writeFileSync(at('taker-rename'), '');
-  assert.ok(await until(() => existsSync(at('taker-renamed')), 60_000), `the taker never moved the lock aside:\n${taker.out()}`);
+  assert.ok(await reached('taker-renamed'), `the taker never moved the lock aside:\n${taker.out()}`);
   writeFileSync(at('holder-leave'), '');
-  assert.ok(await until(() => existsSync(at('holder-runs')), 60_000), `the holder never left the table and ran its command:\n${holder.out()}`);
+  assert.ok(await reached('holder-runs'), `the holder never left the table and ran its command:\n${holder.out()}`);
   writeFileSync(at('taker-return'), '');
-  assert.ok(await until(() => existsSync(at('taker-put-back')), 60_000), `the taker never put the lock back:\n${taker.out()}`);
+  assert.ok(await reached('taker-put-back'), `the taker never put the lock back:\n${taker.out()}`);
   assert.ok(await until(() => taker.status !== null, 60_000), `60 s after the lock was put back the next request still waits, the holder ${holder.pid} running and asking for nothing: lock ${JSON.stringify(existsSync(join(sandbox.table, 'table.lock')) ? readFileSync(join(sandbox.table, 'table.lock'), 'utf8') : null)}:\n${taker.out()}`);
   assert.equal(taker.status, 0, taker.out());
   assert.equal(holder.status, null, `the holder ended before the request was served:\n${holder.out()}`);
@@ -193,23 +130,14 @@ test('a lock put back on a holder that never asks again does not stop the next r
 });
 
 test('a take-over whose lock changed hands since it judged the holder gone leaves the live lock where it is, and no request enters the table beside its holder', async (t) => {
-  const sandbox = box(t);
-  const at = (name) => join(sandbox.dir, name);
-  const preload = ['--import', at('pauses.mjs')];
-  writeFileSync(at('pauses.mjs'), PAUSES);
-  const dead = spawnSync('/usr/bin/true');
-  await plantLock(sandbox, { pid: dead.pid, start: 'Thu Jan  1 00:00:00 1970' });
-  const taker = run(sandbox, ['build', '--wait', '5', '--', '/usr/bin/true'], { preload, env: { T_ROLE: 'taker', T_GATE: 'read', T_DIR: sandbox.dir } });
-  assert.ok(await until(() => existsSync(at('taker-judged')), 60_000), `the taker never judged the planted lock's holder gone:\n${taker.out()}`);
-  rmSync(join(sandbox.table, 'table.lock'));
-  const go = at('go');
+  const { sandbox, at, go, paused, reached, taker } = await judged(t, 'build', { T_GATE: 'read' });
   writeFileSync(at('holder-asks-again'), '');
-  const holder = run(sandbox, ['test', '--wait', '5', '--', process.execPath, '-e', `const fs = require('node:fs'); const end = Date.now() + 300000; const wait = () => fs.existsSync(${JSON.stringify(go)}) || Date.now() > end ? process.exit(0) : setTimeout(wait, 50); wait();`], { preload, env: { T_ROLE: 'holder', T_DIR: sandbox.dir, DEEP_THROTTLE_RUN: '0' } });
-  assert.ok(await until(() => existsSync(at('holder-inside')), 60_000), `the holder never took the lock:\n${holder.out()}`);
+  const holder = paused('holder', ['test', '--wait', '5', '--', process.execPath, '-e', endsOnceThere(go, 300_000)], { DEEP_THROTTLE_RUN: '0' });
+  assert.ok(await reached('holder-inside'), `the holder never took the lock:\n${holder.out()}`);
   writeFileSync(at('taker-rename'), '');
-  assert.ok(await until(() => existsSync(at('taker-renamed')) || existsSync(at('taker-read-again')), 60_000), `the taker neither moved the lock nor read it again:\n${taker.out()}`);
-  const third = run(sandbox, ['build', '--wait', '5', '--', '/usr/bin/true'], { preload, env: { T_ROLE: 'third', T_DIR: sandbox.dir } });
-  assert.ok(await until(() => existsSync(at('third-inside')) || existsSync(at('third-waits')), 60_000), `the third request neither wrote the table nor waited for the lock:\n${third.out()}`);
+  assert.ok(await reached('taker-renamed', 'taker-read-again'), `the taker neither moved the lock nor read it again:\n${taker.out()}`);
+  const third = paused('third', ['build', '--wait', '5', '--', '/usr/bin/true']);
+  assert.ok(await reached('third-inside', 'third-waits'), `the third request neither wrote the table nor waited for the lock:\n${third.out()}`);
   assert.ok(!existsSync(at('third-inside')), `the third request wrote the table while the holder ${holder.pid} was inside it, its live lock moved aside by the take-over`);
   assert.ok(!existsSync(at('taker-renamed')), 'the take-over moved the live lock aside');
   writeFileSync(at('taker-return'), '');

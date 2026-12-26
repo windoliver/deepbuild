@@ -143,16 +143,9 @@ mod tests {
         }
         for n in library() {
             let c = read_and_check(&n.graph).expect("checks");
-            let env = Env {
-                t: 0.0,
-                seed: 7,
-                clip: [0.0; 16],
-                inverse_clip: [0.0; 16],
-                eye: [0.0; 4],
-                inputs: interp::inputs(&c, &BTreeMap::new(), &BTreeMap::new()),
-                textures: BTreeMap::from([("src".to_string(), &img)]),
-                normals: [[0.0; 3]; 3],
-            };
+            let inputs = interp::inputs(&c, &BTreeMap::new(), &BTreeMap::new());
+            let textures = BTreeMap::from([("src".to_string(), &img)]);
+            let env = Env::new(0.0, 7, inputs, textures);
             let out = interp::pass(&c, &env, [8, 8]).unwrap_or_else(|e| panic!("{}: {e}", n.name));
             assert!(
                 out.px.iter().flatten().all(|v| v.is_finite()),

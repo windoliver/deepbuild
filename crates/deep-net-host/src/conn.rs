@@ -1,17 +1,13 @@
 use std::collections::VecDeque;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Instant;
 
+use deep_relay::host::{socket_of, Socket};
 use deep_relay::ws::{self, Got};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::Value;
-
-#[cfg(unix)]
-pub type Socket = i32;
-#[cfg(windows)]
-pub type Socket = usize;
 
 #[repr(C)]
 pub struct PollFd {
@@ -44,16 +40,6 @@ extern "C" {
 extern "system" {
     #[link_name = "WSAPoll"]
     fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
-}
-
-#[cfg(unix)]
-pub fn socket_of(socket: &impl std::os::fd::AsRawFd) -> Socket {
-    socket.as_raw_fd()
-}
-
-#[cfg(windows)]
-pub fn socket_of(socket: &impl std::os::windows::io::AsRawSocket) -> Socket {
-    socket.as_raw_socket() as Socket
 }
 
 pub fn wait_for(fds: &mut [PollFd], wait: Option<std::time::Duration>) {
@@ -114,27 +100,12 @@ impl Conn {
         let Some(request) = self.request.as_mut() else {
             return;
         };
-        let mut chunk = [0; 1024];
-        let end = loop {
-            if let Some(end) = ws::head_end(request) {
-                break end;
-            }
-            if request.len() > ws::HEAD_BYTES {
+        let end = match ws::read_head(&mut self.tls, request) {
+            Ok(Some(end)) => end,
+            Ok(None) => return,
+            Err(_) => {
                 self.gone = true;
                 return;
-            }
-            match self.tls.read(&mut chunk) {
-                Ok(0) => {
-                    self.gone = true;
-                    return;
-                }
-                Ok(n) => request.extend_from_slice(&chunk[..n]),
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) if e.kind() == ErrorKind::WouldBlock => return,
-                Err(_) => {
-                    self.gone = true;
-                    return;
-                }
             }
         };
         let asked = std::str::from_utf8(&request[..end])

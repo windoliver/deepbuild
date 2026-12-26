@@ -1,8 +1,8 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
+mod common;
+
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
@@ -47,18 +47,9 @@ fn drawn(name: &str, doc: &Value) -> [Vec<u8>; 2] {
     let look = json!({"roles": {"ink": "#ffffff", "ground": "#000000"}});
     let call = json!({"call": "view3d", "doc": path, "look": look, "size": SIZE, "fps": FRAMES_A_SECOND,
                       "frames": LATER + 1, "capture": [STOPPED_AT, LATER], "targets": ["final"]});
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    let frames = &answer["replies"][0]["frames"];
-    let at = |k: u64| picture(&dir, &frames[k as usize]["final"], &answer);
+    let reply = common::run(&dir, &[], json!([call])).remove(0);
+    let frames = &reply["frames"];
+    let at = |k: u64| picture(&dir, &frames[k as usize]["final"], &reply);
     let pictures = [STOPPED_AT, LATER].map(at);
     std::fs::remove_dir_all(&dir).ok();
     pictures

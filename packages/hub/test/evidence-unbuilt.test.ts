@@ -2,10 +2,9 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hookLine, recorded, reply } from './hub.js';
+import { hookLine, recorded, reply, rows } from './hub.js';
 import { ulid } from '../src/wire.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
@@ -29,14 +28,7 @@ async function hubRunFrom(copy: string, home: string): Promise<ChildProcess> {
   return hub;
 }
 
-function recordedCommands(home: string, session: string): string[] {
-  const db = new DatabaseSync(join(home, '.deepbuild', 'ledger.db'), { readOnly: true });
-  try {
-    return (db.prepare("SELECT json_extract(data, '$.command') AS c FROM events WHERE session_id = ? AND kind = 'tool.before'").all(session) as { c: string }[]).map((r) => r.c);
-  } finally {
-    db.close();
-  }
-}
+const recordedCommands = (home: string, session: string): string[] => rows<{ c: string }>(join(home, '.deepbuild'), "SELECT json_extract(data, '$.command') AS c FROM events WHERE session_id = ? AND kind = 'tool.before'", session).map((r) => r.c);
 
 describe('a hub whose checkout has no deep-evidence built', () => {
   let copy: string;

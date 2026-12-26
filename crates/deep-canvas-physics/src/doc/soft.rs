@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::three;
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{Map, Value};
 
 use super::{join, Body, Material, Reader};
@@ -248,15 +250,10 @@ impl Reader {
     }
 
     fn stiffness(&mut self, m: &Map<String, Value>, key: &str, p: &str, d: Stiffness) -> Stiffness {
-        let s = &self.obj(
-            m.get(key).unwrap_or(&Value::Null),
-            &join(p, key),
-            &["hz", "damping_ratio"],
-        );
-        let p = join(p, key);
+        let (p, s) = &self.part(m, key, p, &["hz", "damping_ratio"]);
         Stiffness {
-            hz: self.num(s, "hz", &p, d.hz, f64::MIN_POSITIVE, f64::MAX),
-            damping_ratio: self.num(s, "damping_ratio", &p, d.damping_ratio, 0.0, f64::MAX),
+            hz: self.num(s, "hz", p, d.hz, f64::MIN_POSITIVE, f64::MAX),
+            damping_ratio: self.num(s, "damping_ratio", p, d.damping_ratio, 0.0, f64::MAX),
         }
     }
 
@@ -284,7 +281,7 @@ impl Reader {
                 let v = &v;
                 let points: Vec<[f64; 3]> = match v {
                     Value::Array(a) => {
-                        let pts: Option<Vec<[f64; 3]>> = a.iter().map(vec3_of).collect();
+                        let pts: Option<Vec<[f64; 3]>> = a.iter().map(three).collect();
                         let Some(pts) = pts else {
                             let what = format!("{at} must be a list of points, m");
                             self.refuse("out_of_range", at, v, what);
@@ -386,7 +383,7 @@ impl Reader {
                 let vertices: Option<Vec<[f64; 3]>> = o
                     .get("vertices")
                     .and_then(Value::as_array)
-                    .and_then(|a| a.iter().map(vec3_of).collect());
+                    .and_then(|a| a.iter().map(three).collect());
                 let triangles: Option<Vec<[u32; 3]>> = o
                     .get("triangles")
                     .and_then(Value::as_array)
@@ -612,27 +609,11 @@ impl Reader {
             }
         }
         // Masses.
-        let mo = &self.obj(
-            s.get("masses").unwrap_or(&Value::Null),
-            &join(p, "masses"),
-            &["default", "by"],
-        );
-        let mp = join(p, "masses");
-        let default = self.num(
-            mo,
-            "default",
-            &mp,
-            DEFAULT_MASS,
-            f64::MIN_POSITIVE,
-            f64::MAX,
-        );
+        let (mp, mo) = &self.part(s, "masses", p, &["default", "by"]);
+        let least = f64::MIN_POSITIVE;
+        let default = self.num(mo, "default", mp, DEFAULT_MASS, least, f64::MAX);
         let mut masses = vec![default; n as usize];
-        for (sel, kg) in mo
-            .get("by")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (sel, kg) in entries_in(mo.get("by")) {
             let at = format!("{mp}/by/{sel}");
             let Some(kg) = kg.as_f64().filter(|x| *x > 0.0) else {
                 self.refuse(
@@ -649,13 +630,7 @@ impl Reader {
         }
         // Pins: held where they start, or carried by a body.
         let mut pins: Vec<Pin> = Vec::new();
-        for (k, a) in s
-            .get("pins")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (k, a) in elements_in(s.get("pins")).enumerate() {
             let at = format!("{p}/pins/{k}");
             let sel = a.as_str().unwrap_or_default();
             for i in self.selected(sel, &at, &index, &clusters, id) {
@@ -674,12 +649,7 @@ impl Reader {
                 format!("{p}/pins must be a list of addresses"),
             );
         }
-        for (a, to) in s
-            .get("pinned_to")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (a, to) in entries_in(s.get("pinned_to")) {
             let at = format!("{p}/pinned_to/{a}");
             let particles = self.selected(a, &at, &index, &clusters, id);
             let name = to.as_str().unwrap_or_default();
@@ -765,21 +735,7 @@ impl Reader {
                 smoothing: self.num(o, "smoothing", &tp, 0.0, 0.0, f64::MAX),
             }
         });
-        let material = s
-            .get("contact_material")
-            .and_then(Value::as_str)
-            .map(String::from);
-        if let Some(m) = &material {
-            if !materials.contains_key(m) {
-                let what = format!("{m:?} is not a contact material of this world");
-                self.refuse(
-                    "ref_unresolved",
-                    join(p, "contact_material"),
-                    &s["contact_material"],
-                    what,
-                );
-            }
-        }
+        let material = self.contact_material(s, p, materials);
         Some(Soft {
             shape,
             addresses,
@@ -823,11 +779,6 @@ impl Reader {
             }
         }
     }
-}
-
-fn vec3_of(v: &Value) -> Option<[f64; 3]> {
-    let a = v.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
 }
 
 fn tri_of(v: &Value) -> Option<[u32; 3]> {

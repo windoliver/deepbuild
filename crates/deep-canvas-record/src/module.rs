@@ -2,8 +2,8 @@
 //! issue #388 lays R1's canvas out as canvas modules): each `salience@1` item's level, the items
 //! it shows ranked by their record facts and the rest folded into one count, one node per item.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
+use deep_canvas::kinds::{Entry, Param};
+use deep_canvas::registry::{Manifest, Module, Registrar};
 use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
@@ -13,69 +13,30 @@ use crate::{item, level, Options};
 /// The record module: its manifest and its one register call.
 pub fn module() -> Module {
     Module {
-        manifest: Manifest {
-            name: "record".into(),
-            version: Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: Range::parse("*").expect("a range"),
-            depends_on: [(
-                "marks2d".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            feature: "record".into(),
-            license: "Apache-2.0".into(),
-            implements: "record@1".into(),
-            implementation: deep_canvas::registry::Implementation::reference(
-                "record",
-                deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-            ),
-        },
+        manifest: Manifest::first("record", &["marks2d"], &[]),
         register,
     }
 }
 
 fn register(r: &mut Registrar) {
     r.kind(
-        Entry {
-            family: "",
-            name: "salience",
-            migrations: Vec::new(),
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: [
-                    ("show", "u8", json!(9)),
-                    ("fits", "u32", Value::Null),
-                    (
-                        "items",
-                        "[{id: ID, facts: {needs_you: bool, sent_back: bool, failing: bool, lacks_proof: bool, touched: bool, changed: bool, priority?: i16}, priority?: i16, file?: bool}]",
-                        json!([]),
-                    ),
-                    ("evidence", "bool", json!(false)),
-                ]
-                .into_iter()
-                .map(|(name, form, default)| Param {
-                    name,
-                    ty: ParamType::Json(form),
-                    unit: "",
-                    default,
-                    min: None,
-                    max: None,
-                    minor: 0,
-                    module: "",
-                    operator: "",
-                })
-                .collect(),
-            }],
-        },
+        Entry::first(
+            "",
+            "salience",
+            [
+                ("show", "u8", json!(9)),
+                ("fits", "u32", Value::Null),
+                (
+                    "items",
+                    "[{id: ID, facts: {needs_you: bool, sent_back: bool, failing: bool, lacks_proof: bool, touched: bool, changed: bool, priority?: i16}, priority?: i16, file?: bool}]",
+                    json!([]),
+                ),
+                ("evidence", "bool", json!(false)),
+            ]
+            .into_iter()
+            .map(|(name, form, default)| Param::json(name, form, default))
+            .collect(),
+        ),
         &[],
         "",
     ).drawn(Value::clone)

@@ -1,6 +1,4 @@
-use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
-use std::process::{Command, Stdio};
+mod common;
 
 use deep_canvas_motion::eval::{items, Validity};
 use deep_canvas_motion::program::Program;
@@ -28,36 +26,18 @@ fn card_over_a_lamp() -> Value {
     }})
 }
 
+fn presented(store: &common::Store, document: Value) -> Value {
+    let mut world = common::world(&store.0, DOC);
+    world["world"]["packs"] = common::packs("verbs");
+    let show =
+        json!({"call": {"call": "deep_show", "session": "s", "doc": DOC, "document": document}});
+    common::canvas(&[world, show]).remove(1)["presented"].take()
+}
+
 fn presented_scene() -> Value {
-    let verbs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/verbs-1.0.0");
-    let root = std::env::temp_dir().join(format!("deep-show-0687-cues-{}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("the store");
-    let session = json!({"thread": "t", "name": "A", "process": {"pid": 0, "start": 0}});
-    let world = json!({"world": {"evidence": root, "record": {}, "sessions": {"s": session},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}}, "docs": {DOC: {"panel": "main"}},
-        "packs": [{"id": "deepbuild/verbs", "dir": verbs}]}});
-    let show = json!({"call": {"call": "deep_show", "session": "s", "doc": DOC, "document": card_over_a_lamp()}});
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("canvas")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    let mut stdin = child.stdin.take().expect("stdin");
-    writeln!(stdin, "{world}\n{show}").expect("written");
-    drop(stdin);
-    let answers: Vec<Value> = BufReader::new(child.stdout.take().expect("stdout"))
-        .lines()
-        .map(|l| serde_json::from_str(&l.expect("a line")).expect("JSON"))
-        .collect();
-    child.wait().expect("deep-show ends");
-    let presented = &answers[1]["presented"];
-    let sha = (presented["layers"].as_array().into_iter().flatten())
-        .find_map(|l| l["scene"].as_str())
-        .unwrap_or_else(|| panic!("a 3D layer names its scene: {}", answers[1]));
-    let bytes = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the scene");
-    std::fs::remove_dir_all(&root).ok();
-    serde_json::from_slice(&bytes).expect("a JSON scene")
+    let store = common::Store::new("0687-cues");
+    let presented = presented(&store, card_over_a_lamp());
+    common::scene(&store.0, &presented)
 }
 
 fn opacity_at(doc: &Value, seconds: f64) -> f64 {
@@ -77,5 +57,30 @@ fn the_scene_the_app_draws_hides_a_card_before_its_fade_in_cue_and_shows_it_afte
         [opacity_at(&scene, 0.5), opacity_at(&scene, 4.0)],
         [0.0, 1.0],
         "the card's opacity at 0.5 s and 4 s in the scene the app draws"
+    );
+}
+
+#[test]
+fn the_picture_the_app_is_sent_of_a_flat_document_leaves_out_a_card_before_its_fade_in_cue() {
+    let store = common::Store::new("0687-flat-cues");
+    let mut faded = card_over_a_lamp();
+    faded["camera"].take();
+    faded["requires"] = json!({"modules": {"motion": "^1", "marks2d": "^1"}});
+    let items = faded["items"].as_object_mut().expect("the items");
+    items.retain(|id, _| ["card", "story"].contains(&id.as_str()));
+    faded
+        .as_object_mut()
+        .expect("an object")
+        .retain(|_, v| !v.is_null());
+    let mut bare = faded.clone();
+    bare["items"] = json!({});
+    let [faded, bare] = [faded, bare].map(|document| {
+        let presented = presented(&store, document);
+        presented["layers"][0]["picture"].clone()
+    });
+    assert!(bare.is_string(), "a document without items has a picture");
+    assert_eq!(
+        faded, bare,
+        "at 0 s the card isn't in the picture the app draws"
     );
 }

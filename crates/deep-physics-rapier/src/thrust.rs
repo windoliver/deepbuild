@@ -101,18 +101,14 @@ impl Rapier {
         if self.thrusts.is_empty() {
             return Vec::new();
         }
-        let body = crate::frame::encode(&self.thrusts);
-        [TAG, &(body.len() as u64).to_le_bytes(), &body].concat()
+        crate::frame::tagged(TAG, &crate::frame::encode(&self.thrusts))
     }
 
     pub(crate) fn thrusts_of<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
         self.thrusts.clear();
-        let Some(after) = rest.strip_prefix(TAG) else {
+        let Some((body, rest)) = crate::frame::tagged_of(rest, TAG) else {
             return rest;
         };
-        let (len, after) = after.split_at(8.min(after.len()));
-        let n = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, rest) = after.split_at(n.min(after.len()));
         if self.twin != Twin::CheckpointDropsThrust {
             self.thrusts = crate::frame::decode(body).unwrap_or_default();
         }

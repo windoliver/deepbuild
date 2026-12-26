@@ -69,9 +69,7 @@ pub fn linear(app: &App) -> wgpu::TextureFormat {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run(app, out, call))
 }
 
 fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {

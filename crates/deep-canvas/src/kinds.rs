@@ -54,6 +54,28 @@ pub struct Param {
     /// out, for an optional dependency the build lacks, setting the field is `module_missing`
     /// naming that dependency (Registry and seal).
     pub operator: &'static str,
+    pub keeps_written_order: bool,
+}
+
+impl Param {
+    pub fn new(name: &'static str, ty: ParamType, unit: &'static str, default: Value) -> Param {
+        Param {
+            name,
+            ty,
+            unit,
+            default,
+            min: None,
+            max: None,
+            minor: 0,
+            module: "",
+            operator: "",
+            keeps_written_order: false,
+        }
+    }
+
+    pub fn json(name: &'static str, form: &'static str, default: Value) -> Param {
+        Param::new(name, ParamType::Json(form), "", default)
+    }
 }
 
 /// One major of a kind: its minor and its params.
@@ -106,6 +128,19 @@ pub struct Entry {
 }
 
 impl Entry {
+    pub fn first(family: &'static str, name: &'static str, params: Vec<Param>) -> Entry {
+        Entry {
+            family,
+            name,
+            versions: vec![Version {
+                major: 1,
+                minor: 0,
+                params,
+            }],
+            migrations: Vec::new(),
+        }
+    }
+
     /// `family.name`, or the bare name of a core kind, which has no family.
     pub fn full_name(&self) -> String {
         if self.family.is_empty() {
@@ -223,45 +258,15 @@ fn f32_param(
     minor: u32,
 ) -> Param {
     Param {
-        name,
-        ty: ParamType::F32,
-        unit,
-        default: json!(default),
         min: Some(min),
         max: Some(max),
         minor,
-        module: "",
-        operator: "",
+        ..Param::new(name, ParamType::F32, unit, json!(default))
     }
 }
 
 fn str_param(name: &'static str, default: &str) -> Param {
-    Param {
-        name,
-        ty: ParamType::Str,
-        unit: "",
-        default: json!(default),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
-}
-
-/// A structured param, with the forms its reader takes (`crate::form`, #1973).
-fn json_param(name: &'static str, form: &'static str, default: Value) -> Param {
-    Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::new(name, ParamType::Str, "", json!(default))
 }
 
 /// A field another canvas module evaluates into the kind's array (Array and table).
@@ -273,7 +278,7 @@ fn module_param(
 ) -> Param {
     Param {
         module,
-        ..json_param(name, form, default)
+        ..Param::json(name, form, default)
     }
 }
 
@@ -293,19 +298,8 @@ fn score() -> Entry {
         ("loop", "{from: text, to: text} (each a bar:beat)"),
         ("stems", "{name → sha256}"),
     ];
-    Entry {
-        family: "score",
-        name: "music",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: params
-                .into_iter()
-                .map(|(name, form)| module_param(name, "motion", form, Value::Null))
-                .collect(),
-        }],
-        migrations: vec![],
-    }
+    let motion = |(name, form)| module_param(name, "motion", form, Value::Null);
+    Entry::first("score", "music", params.into_iter().map(motion).collect())
 }
 
 fn anim_layer() -> Entry {
@@ -322,22 +316,11 @@ fn anim_layer() -> Entry {
         ("mask", "[text]"),
         (
             "placements",
-            "[{clip: ID, slots: {name → ID}, start: time}]",
+            "[{clip: ID, slots: {name → ID}, start: time | flick}]",
         ),
     ];
-    Entry {
-        family: "anim",
-        name: "layer",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: params
-                .into_iter()
-                .map(|(name, form)| module_param(name, "motion", form, Value::Null))
-                .collect(),
-        }],
-        migrations: vec![],
-    }
+    let motion = |(name, form)| module_param(name, "motion", form, Value::Null);
+    Entry::first("anim", "layer", params.into_iter().map(motion).collect())
 }
 
 /// A camera's point, as `Spec::read` reads `target` and `position` (m; u in a 2D document).
@@ -351,107 +334,97 @@ const POINT: &str = "[x: m, y: m, z: m]";
 /// exposure, depth of field, near and far are scene3d's contribution, which this build lacks,
 /// so setting one is `module_missing`.
 fn camera() -> Entry {
-    Entry {
-        family: "",
-        name: "camera",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: vec![
-                json_param(
-                    "projection",
-                    "perspective | orthographic | isometric",
-                    json!("perspective"),
-                ),
-                json_param("target", POINT, json!([0, 0, 0])),
-                json_param("position", POINT, Value::Null),
-                json_param(
-                    "orbit",
-                    "{azimuth?: deg, elevation?: deg, distance?: m}",
-                    Value::Null,
-                ),
-                f32_param("roll", "deg", 0.0, -360.0, 360.0, 0),
-                json_param("view_width", "m", Value::Null),
-                f32_param("fov", "deg", 40.0, 0.0, 179.0, 0),
-                json_param("shift", "[x, y] (fractions of the view)", json!([0, 0])),
-                json_param(
-                    "user",
-                    "{turn | tilt | zoom_rate: f32, pitch | yaw: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye | orbit | free, pan?: {bounds | margin | edge, on?: view | ground}, zoom_at?: pointer | center, drag?: turn | pan, fling?: {decay: s}, idle_turn?: {after: s, rate: deg/s}, move?: orbit | walk {eye | radius: m, speed: m/s} | fly {speed: m/s, roll?: bool}}",
-                    json!({}),
-                ),
-                json_param(
-                    "fit",
-                    "{keep: [ID], pad?: f32, avoid?: overlay | none, place?: [x, y] | thirds_left | thirds_right, fill?: 0..1}",
-                    Value::Null,
-                ),
-                json_param(
-                    "yield",
-                    "{resume_after?: s, ease_back?: s, ease?: in_out_cubic}",
-                    Value::Null,
-                ),
-                json_param("reduced_motion", "hold", json!("hold")),
-                module_param("near", "scene3d", "m | auto", json!("auto")),
-                module_param("far", "scene3d", "m | auto", json!("auto")),
-                module_param("leaves_out", "scene3d", "[ID | collection]", json!([])),
-                module_param(
-                    "dof",
-                    "scene3d",
-                    "{focus?: ID | m, f_stop?: f32, blades?: u8}",
-                    Value::Null,
-                ),
-                module_param("exposure", "scene3d", "EV100 | from_lens", Value::Null),
-                module_param(
-                    "lens",
-                    "scene3d",
-                    "{focal_length: mm, sensor?: [w: mm, h: mm], fit?: horizontal | vertical | wider}",
-                    Value::Null,
-                ),
-                module_param(
-                    "aperture",
-                    "scene3d",
-                    "{f_stop?: f32, blades?: u8}",
-                    Value::Null,
-                ),
-                module_param("shutter", "scene3d", "{angle?: deg}", Value::Null),
-                module_param("iso", "scene3d", "f32", Value::Null),
-            ],
-        }],
-        migrations: vec![],
-    }
+    Entry::first(
+        "",
+        "camera",
+        vec![
+            Param::json(
+                "projection",
+                "perspective | orthographic | isometric",
+                json!("perspective"),
+            ),
+            Param::json("target", POINT, json!([0, 0, 0])),
+            Param::json("position", POINT, Value::Null),
+            Param::json(
+                "orbit",
+                "{azimuth?: deg, elevation?: deg, distance?: m}",
+                Value::Null,
+            ),
+            f32_param("roll", "deg", 0.0, -360.0, 360.0, 0),
+            Param::json("view_width", "m", Value::Null),
+            f32_param("fov", "deg", 40.0, 0.0, 179.0, 0),
+            Param::json("shift", "[x, y] (fractions of the view)", json!([0, 0])),
+            Param::json(
+                "user",
+                "{turn | tilt | zoom_rate: f32, pitch | yaw: [min: deg, max: deg], zoom?: [min, max], pivot?: target | eye | orbit | free, pan?: {bounds | margin | edge, on?: view | ground}, zoom_at?: pointer | center, drag?: turn | pan, fling?: {decay: s}, idle_turn?: {after: s, rate: deg/s}, move?: orbit | walk {eye | radius: m, speed: m/s} | fly {speed: m/s, roll?: bool}}",
+                json!({}),
+            ),
+            Param::json(
+                "fit",
+                "{keep: [ID], pad?: f32, avoid?: overlay | none, place?: [x, y] | thirds_left | thirds_right, fill?: 0..1}",
+                Value::Null,
+            ),
+            Param::json(
+                "yield",
+                "{resume_after?: s, ease_back?: s, ease?: in_out_cubic}",
+                Value::Null,
+            ),
+            Param::json("reduced_motion", "hold", json!("hold")),
+            module_param("near", "scene3d", "m | auto", json!("auto")),
+            module_param("far", "scene3d", "m | auto", json!("auto")),
+            module_param("leaves_out", "scene3d", "[ID | collection]", json!([])),
+            module_param(
+                "dof",
+                "scene3d",
+                "{focus?: ID | m, f_stop?: f32, blades?: u8}",
+                Value::Null,
+            ),
+            module_param("exposure", "scene3d", "EV100 | from_lens", Value::Null),
+            module_param(
+                "lens",
+                "scene3d",
+                "{focal_length: mm, sensor?: [w: mm, h: mm], fit?: horizontal | vertical | wider}",
+                Value::Null,
+            ),
+            module_param(
+                "aperture",
+                "scene3d",
+                "{f_stop?: f32, blades?: u8}",
+                Value::Null,
+            ),
+            module_param("shutter", "scene3d", "{angle?: deg}", Value::Null),
+            module_param("iso", "scene3d", "f32", Value::Null),
+        ],
+    )
 }
 
 /// R1's circle (Circle `circle@1`): a dot or a ring, its radius never below 0. Its paint, status,
 /// arc and path ops are read by the marks it draws as.
 fn circle() -> Entry {
-    Entry {
-        family: "",
-        name: "circle",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: vec![
-                json_param("center", "[x: u, y: u]", json!([0, 0])),
-                f32_param("r", "u", 0.0, 0.0, 100_000.0, 0),
-                f32_param("inner_r", "u", 0.0, 0.0, 100_000.0, 0),
-                json_param("arc", "{from: deg, to: deg}", Value::Null),
-                json_param(
-                    "paint",
-                    "{fill?: {role | gradient | hatch | steps | fill | opacity}, stroke?: {role | width | dash | line | opacity}, opacity?: 0..1, shade?: {kind | role}, drop?, glow?, bevel?, satin?}",
-                    Value::Null,
-                ),
-                json_param("status", "{source: text, as_of?, legend?}", Value::Null),
-                json_param(
-                    "ops",
-                    "[{trim | round_corners | offset_path | zigzag | pucker | twist | repeater}] ≤ 8 (one op each)",
-                    Value::Null,
-                ),
-                // #160: its place in the draw order (Frame and group: draw order).
-                json_param("z", "f32", json!(0)),
-                json_param("draw_order", "back | body | front | auto", json!("auto")),
-            ],
-        }],
-        migrations: vec![],
-    }
+    Entry::first(
+        "",
+        "circle",
+        vec![
+            Param::json("center", "[x: u, y: u]", json!([0, 0])),
+            f32_param("r", "u", 0.0, 0.0, 100_000.0, 0),
+            f32_param("inner_r", "u", 0.0, 0.0, 100_000.0, 0),
+            Param::json("arc", "{from: deg, to: deg}", Value::Null),
+            Param::json(
+                "paint",
+                "{fill?: {role | gradient | hatch | steps | fill | opacity}, stroke?: {role | width | dash | line | opacity}, opacity?: 0..1, shade?: {kind | role}, drop?, glow?, bevel?, satin?}",
+                Value::Null,
+            ),
+            Param::json("status", "{source: text, as_of?, legend?}", Value::Null),
+            Param::json(
+                "ops",
+                "[{trim | round_corners | offset_path | zigzag | pucker | twist | repeater}] ≤ 8 (one op each)",
+                Value::Null,
+            ),
+            // #160: its place in the draw order (Frame and group: draw order).
+            Param::json("z", "f32", json!(0)),
+            Param::json("draw_order", "back | body | front | auto", json!("auto")),
+        ],
+    )
 }
 
 /// R2's series (Series and decimation `series@1`, #397): rows in typed columns, drawn decimated
@@ -491,19 +464,8 @@ fn series() -> Entry {
         ("box", "[x, y, w, h]"),
         ("role", "role"),
     ];
-    Entry {
-        family: "",
-        name: "series",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: params
-                .into_iter()
-                .map(|(p, form)| json_param(p, form, Value::Null))
-                .collect(),
-        }],
-        migrations: vec![],
-    }
+    let column = |(name, form)| Param::json(name, form, Value::Null);
+    Entry::first("", "series", params.into_iter().map(column).collect())
 }
 
 /// The two flat test kinds of the #372 acceptance README: a 2D rectangle from its top-left
@@ -512,33 +474,23 @@ fn test_shapes() -> [Entry; 2] {
     // Three sRGB bytes, as `draw::fill_of` reads them; or a role, which the status-color rule
     // reads (the kit's `status_color_unbound` fixture paints one).
     const FILL: &str = "[r: u8, g: u8, b: u8] | {role}";
-    let rect = Entry {
-        family: "test",
-        name: "rect",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: vec![
-                f32_param("w", "u", 100.0, 0.0, 100_000.0, 0),
-                f32_param("h", "u", 100.0, 0.0, 100_000.0, 0),
-                json_param("fill", FILL, json!([255, 255, 255])),
-            ],
-        }],
-        migrations: vec![],
-    };
-    let dot = Entry {
-        family: "test",
-        name: "dot",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: vec![
-                f32_param("radius", "m", 0.1, 0.0, 1000.0, 0),
-                json_param("fill", FILL, json!([255, 255, 255])),
-            ],
-        }],
-        migrations: vec![],
-    };
+    let rect = Entry::first(
+        "test",
+        "rect",
+        vec![
+            f32_param("w", "u", 100.0, 0.0, 100_000.0, 0),
+            f32_param("h", "u", 100.0, 0.0, 100_000.0, 0),
+            Param::json("fill", FILL, json!([255, 255, 255])),
+        ],
+    );
+    let dot = Entry::first(
+        "test",
+        "dot",
+        vec![
+            f32_param("radius", "m", 0.1, 0.0, 1000.0, 0),
+            Param::json("fill", FILL, json!([255, 255, 255])),
+        ],
+    );
     [rect, dot]
 }
 
@@ -618,25 +570,20 @@ fn build() -> Registry {
 /// #1974's fixture kind: one field defaulting to each shape a default takes (a number, a choice, a
 /// list of 3 numbers and an object), so the defaults run compares each shape.
 fn test_defaults() -> Entry {
-    Entry {
-        family: "test",
-        name: "defaults",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: vec![
-                f32_param("count", "u", 1.0, 0.0, 100.0, 0),
-                json_param("pace", "slow | fast", json!("slow")),
-                json_param("reach", "[x: u, y: u, z: u]", json!([1, 2, 3])),
-                json_param(
-                    "tint",
-                    "{r: 0..1, g: 0..1, b: 0..1}",
-                    json!({"r": 1, "g": 0.5, "b": 0}),
-                ),
-            ],
-        }],
-        migrations: vec![],
-    }
+    Entry::first(
+        "test",
+        "defaults",
+        vec![
+            f32_param("count", "u", 1.0, 0.0, 100.0, 0),
+            Param::json("pace", "slow | fast", json!("slow")),
+            Param::json("reach", "[x: u, y: u, z: u]", json!([1, 2, 3])),
+            Param::json(
+                "tint",
+                "{r: 0..1, g: 0..1, b: 0..1}",
+                json!({"r": 1, "g": 0.5, "b": 0}),
+            ),
+        ],
+    )
 }
 
 /// The build's registry, built on each call: a static would be an address a check could carry
@@ -662,7 +609,7 @@ pub fn with_defaults(kind_text: &str, params: &Map<String, Value>) -> Map<String
 }
 
 /// A whole number with no leading zero, as a version part is written.
-fn parse_part(s: &str) -> Option<u32> {
+pub(crate) fn parse_part<T: std::str::FromStr>(s: &str) -> Option<T> {
     if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) || (s.len() > 1 && s.starts_with('0'))
     {
         return None;

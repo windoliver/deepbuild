@@ -32,11 +32,7 @@ impl Hub<'_> {
     }
 
     fn stylized(&self, docs: &[(String, Current)]) -> Vec<String> {
-        let look = |doc: &Value| -> Option<Value> {
-            let id = doc.pointer("/look/asset")?.as_str()?.split('@').next()?;
-            let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
-            serde_json::from_slice(&crate::evidence::read(&self.scenario.evidence, sha)?).ok()
-        };
+        let look = |doc: &Value| crate::sizes::look(doc, &self.scenario.evidence);
         docs.iter()
             .filter(|(_, cur)| look(cur.doc).is_some_and(|l| l["pbr"] == "stylized"))
             .map(|(d, _)| d.clone())

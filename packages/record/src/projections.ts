@@ -2,11 +2,11 @@
 // projection reads no clock, setting, file or evidence bytes; a state that comes from time, such as a
 // stale lease or a defaulted ask, comes from an event that says so. Dropping every table here and
 // replaying the log rebuilds them all (design: One event log, with tables built from it).
-import type { JsonValue } from '@deepbuild/contracts';
+import { isObject as isObj, type JsonObject as Obj, type JsonValue } from '@deepbuild/contracts/json';
 import type { Statement } from 'better-sqlite3';
 import { CHECKED, judge, parseClaimLine, ROLLERS, YOURS, type LearnedChange } from './learned.js';
 import { isAgent, letters } from './rules.js';
-import { gate, isNewLease, liveLeaseOfHolder, type Refusal } from './lifecycle.js';
+import { bare, gate, isNewLease, liveLeaseOfHolder, type Refusal } from './lifecycle.js';
 import type { Db } from './storage.js';
 
 /** One event as the projections read it: the stored row, with its data parsed and migrated. */
@@ -31,7 +31,6 @@ export interface Projected {
 
 interface TableDef { name: string; pk: string[]; columns: string; indexes?: string[]; fts?: true; fill?: string }
 type Row = Record<string, unknown>;
-type Obj = { [key: string]: JsonValue };
 
 const T = (name: string, pk: string[], columns: string, indexes?: string[]): TableDef => ({ name, pk, columns, ...(indexes ? { indexes } : {}) });
 const EVIDENCED = ['reading.recorded', 'ci.archived', 'decision.created', 'decision.applied', 'verdict.made'];
@@ -99,15 +98,12 @@ export const tableDef = (name: string): TableDef | undefined => byName.get(name)
 
 interface Turn { idx: number; number: number | null; startSeq: bigint | null; startId: string; stopSeq: bigint | null; stopped: boolean; lastSeq: bigint | null; lastId: string }
 
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Whether key (seq, id) sorts after key (seq2, id2): by stamp, a null stamp first, ties by ID. */
 const after = (seq: bigint | null, id: string, seq2: bigint | null, id2: string): boolean =>
   seq === seq2 ? id > id2 : seq2 === null ? true : seq === null ? false : seq > seq2;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : v === null || v === undefined ? null : typeof v === 'number' || typeof v === 'boolean' ? String(v) : JSON.stringify(v));
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) ? v : typeof v === 'boolean' ? Number(v) : null);
 const json = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v));
-/** A handle's ID: `claim:01K…` reads as `01K…`. */
-const bare = (v: unknown): string | null => (typeof v === 'string' ? v.replace(/^[a-z_]+:/, '') : null);
 /** The session a handle names: session:<id>, or session:<id>#<message> for a message of it. */
 const sessionOf = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('session:') ? v.slice(8).split('#')[0]! : null);
 /** The start of every write below: `INSERT INTO table (cols) VALUES (?, …)`. */

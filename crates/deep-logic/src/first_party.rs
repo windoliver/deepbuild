@@ -29,7 +29,7 @@ macro_rules! pack_file {
 type Files = &'static [(&'static str, &'static [u8])];
 
 /// Each first-party pack's `pack.json`, and each asset it lists by its path.
-const PACKS: &[(&str, Files)] = &[
+static PACKS: &[(&str, Files)] = &[
     (
         include_str!("../../../packs/interfaces-1.0.0/pack.json"),
         &[
@@ -539,6 +539,11 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
 ];
+
+pub(crate) fn number(path: &str) -> Option<f64> {
+    let value = packs().iter().find_map(|p| p.pointer(path));
+    value.and_then(Value::as_f64)
+}
 
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and
 /// the interfaces each declares.

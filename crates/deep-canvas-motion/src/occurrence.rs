@@ -204,14 +204,14 @@ impl Read {
     }
 }
 
-/// Why a list or a read is refused: the code and what it names.
+/// Why a list, a read or a lag is refused: the code and what it names.
 #[derive(Debug, PartialEq)]
 pub struct Refusal {
     pub code: &'static str,
     pub why: String,
 }
 
-fn refuse<T>(code: &'static str, why: impl Into<String>) -> Result<T, Refusal> {
+pub(crate) fn refuse<T>(code: &'static str, why: impl Into<String>) -> Result<T, Refusal> {
     Err(Refusal {
         code,
         why: why.into(),
@@ -261,16 +261,11 @@ pub fn matches(
     v: &Value,
     path: &str,
 ) -> Result<Vec<Occurrence>, crate::doc::Refused> {
-    let refused = |code, path: &str| crate::doc::Refused {
-        code,
-        path: path.to_string(),
-        detail: None,
-    };
     let filter = crate::doc::list_of(v, path)?;
     let list = program
         .occurrences(&filter, doc, path, &[])?
-        .ok_or_else(|| refused("ref_unresolved", path))?;
-    filtered(&filter, list).map_err(|r| refused(r.code, path))
+        .ok_or_else(|| crate::doc::Refused::new("ref_unresolved", path))?;
+    filtered(&filter, list).map_err(|r| crate::doc::Refused::new(r.code, path))
 }
 
 /// A payload field's number, NaN where the occurrence lacks one.

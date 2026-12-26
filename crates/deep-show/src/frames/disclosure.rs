@@ -47,7 +47,7 @@ impl Hub<'_> {
         if !certainty::real(doc) || !self.draws_3d(doc) {
             return Ok(None);
         }
-        let posed = crate::film::posed(doc, t);
+        let posed = self.posed3d(doc, (t, t), size).0;
         let at = posed.as_ref().unwrap_or(doc);
         let cover = match self.scenario.module_planted.as_deref() {
             Some(FROM_DOCUMENT) => every_part(at),
@@ -101,21 +101,24 @@ impl Hub<'_> {
         Ok(out)
     }
 
-    pub(crate) fn disclosed_texts(&mut self, doc: Option<&Value>, t: i64) -> Map<String, Value> {
-        let Some(doc) = doc else {
-            return Map::new();
-        };
-        let Ok(Some((_, shown))) = self.disclosed(doc, t, size_of(doc)) else {
-            return Map::new();
-        };
+    pub(crate) fn disclosed_texts(
+        &mut self,
+        doc: Option<&Value>,
+        t: i64,
+    ) -> Result<Map<String, Value>, Unfit> {
+        let disclosed = doc.map(|doc| self.disclosed(doc, t, size_of(doc)));
+        self.work_unfailed()?;
         let mut out = Map::new();
+        let Some(Ok(Some((_, shown)))) = disclosed else {
+            return Ok(out);
+        };
         if let Some(line) = shown.line {
             out.insert(LINE.into(), json!(line));
         }
         for (card, text) in shown.badges {
             out.insert(disclosure::badge_id(&card), json!(text));
         }
-        out
+        Ok(out)
     }
 
     pub(crate) fn disclosed_at(&mut self, drawn: &Value, t: i64, mut at: FrameAt) -> FrameAt {

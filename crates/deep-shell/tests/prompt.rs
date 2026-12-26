@@ -5,9 +5,45 @@ use std::time::Duration;
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
     bounds, deferred, div, paint_order, point, px, rgb, size, App, Context, Dispatcher,
-    EventEmitter, FocusHandle, Focusable, Modifiers, Paint, PromptLevel, PromptResponse, Window,
-    WindowBounds, WindowOptions,
+    EventEmitter, FocusHandle, Focusable, Modifiers, Paint, PromptResponse, Window, WindowBounds,
+    WindowId, WindowOptions,
 };
+
+fn open<V: Render>(cx: &mut App, page: V) -> WindowId {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds(
+            point(px(0.), px(0.)),
+            size(px(300.), px(300.)),
+        ))),
+        ..WindowOptions::default()
+    };
+    let id = cx
+        .open_window(options, |_, cx| cx.new(|_| page))
+        .expect("a window")
+        .window_id();
+    cx.draw_window(id);
+    id
+}
+
+fn show<V: EventEmitter<PromptResponse> + Focusable + Render>(
+    cx: &mut App,
+    id: WindowId,
+    card: impl FnOnce(FocusHandle) -> V,
+) -> Rc<Cell<Option<usize>>> {
+    let answer = Rc::new(Cell::new(None));
+    let got = answer.clone();
+    cx.update_window(id, |window, cx| {
+        let focus = window.focus_handle();
+        let card = cx.new(|_| card(focus));
+        cx.subscribe(&card, move |_, response: &PromptResponse, _| {
+            got.set(Some(response.0))
+        })
+        .detach();
+        window.show_prompt(card, cx);
+    })
+    .expect("the window is open");
+    answer
+}
 
 struct Page;
 
@@ -19,7 +55,7 @@ impl Render for Page {
 
 struct Card {
     focus: FocusHandle,
-    answers: Vec<String>,
+    answers: usize,
 }
 
 impl EventEmitter<PromptResponse> for Card {}
@@ -39,7 +75,7 @@ impl Render for Card {
                 .left(px(50.))
                 .w(px(200.))
                 .debug_selector(|| "card".into())
-                .children(self.answers.iter().enumerate().map(|(index, _)| {
+                .children((0..self.answers).map(|index| {
                     div()
                         .id(("answer", index))
                         .h(px(20.))
@@ -53,32 +89,9 @@ impl Render for Card {
 fn a_custom_prompt_shows_its_card_over_the_page_and_answers_with_the_clicked_index_then_closes() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    cx.set_prompt_builder(|_, _, _, answers, handle, window, cx| {
-        let answers = answers.iter().map(|a| a.label().to_string()).collect();
-        let card = cx.new(|_| Card {
-            focus: window.focus_handle(),
-            answers,
-        });
-        handle.with_view(card, window, cx)
-    });
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds(
-            point(px(0.), px(0.)),
-            size(px(300.), px(300.)),
-        ))),
-        ..WindowOptions::default()
-    };
-    let handle = cx
-        .open_window(options, |_, cx| cx.new(|_| Page))
-        .expect("a window");
-    let id = handle.window_id();
-    cx.draw_window(id);
+    let id = open(cx, Page);
 
-    let mut answer = cx
-        .update_window(id, |window, cx| {
-            window.prompt(PromptLevel::Info, "Ship it?", None, &["Yes", "No"], cx)
-        })
-        .expect("the window is open");
+    let answer = show(cx, id, |focus| Card { focus, answers: 2 });
     cx.draw_window(id).expect("the prompt draws a frame");
     let card = cx
         .update_window(id, |window, _| window.debug_bounds("card"))
@@ -88,14 +101,12 @@ fn a_custom_prompt_shows_its_card_over_the_page_and_answers_with_the_clicked_ind
     cx.update_window(id, |window, cx| {
         window.simulate_click(point(px(60.), px(80.)), Modifiers::none(), cx)
     });
-    assert_eq!(answer.try_recv().ok().flatten(), Some(1));
+    assert_eq!(answer.get(), Some(1));
     cx.draw_window(id);
     let shown = cx
-        .update_window(id, |window, _| {
-            (window.debug_bounds("card"), window.has_active_prompt())
-        })
+        .update_window(id, |window, _| window.debug_bounds("card"))
         .expect("the window is open");
-    assert_eq!(shown, (None, false), "the card stayed after its answer");
+    assert_eq!(shown, None, "the card stayed after its answer");
 }
 
 struct Tip;
@@ -125,26 +136,7 @@ fn a_tooltip_showing_when_the_card_opens_is_not_drawn_while_the_card_shows() {
     let app = App::start(dispatcher.clone());
     let id = {
         let cx = &mut *app.borrow_mut();
-        cx.set_prompt_builder(|_, _, _, answers, handle, window, cx| {
-            let answers = answers.iter().map(|a| a.label().to_string()).collect();
-            let card = cx.new(|_| Card {
-                focus: window.focus_handle(),
-                answers,
-            });
-            handle.with_view(card, window, cx)
-        });
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds(
-                point(px(0.), px(0.)),
-                size(px(300.), px(300.)),
-            ))),
-            ..WindowOptions::default()
-        };
-        let id = cx
-            .open_window(options, |_, cx| cx.new(|_| TippedPage))
-            .expect("a window")
-            .window_id();
-        cx.draw_window(id);
+        let id = open(cx, TippedPage);
         cx.update_window(id, |window, cx| {
             window.simulate_mouse_move(point(px(20.), px(20.)), cx)
         });
@@ -168,9 +160,7 @@ fn a_tooltip_showing_when_the_card_opens_is_not_drawn_while_the_card_shows() {
     };
     let cx = &mut *app.borrow_mut();
     assert_eq!(tips(cx), 1, "the tooltip didn't show before the card");
-    drop(cx.update_window(id, |window, cx| {
-        window.prompt(PromptLevel::Info, "Ship it?", None, &["Yes"], cx)
-    }));
+    show(cx, id, |focus| Card { focus, answers: 1 });
     assert_eq!(tips(cx), 0, "the tooltip drew while the card showed");
 }
 
@@ -181,17 +171,14 @@ struct CoveredPage {
 impl Render for CoveredPage {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let clicked = self.clicked.clone();
-        div().size_full().child(
-            deferred(
-                div()
-                    .id("over")
-                    .absolute()
-                    .size(px(300.))
-                    .bg(rgb(0x00FF00))
-                    .on_click(move |_, _, _| clicked.set(true)),
-            )
-            .with_priority(999),
-        )
+        div().size_full().child(deferred(
+            div()
+                .id("over")
+                .absolute()
+                .size(px(300.))
+                .bg(rgb(0x00FF00))
+                .on_click(move |_, _, _| clicked.set(true)),
+        ))
     }
 }
 
@@ -223,38 +210,15 @@ impl Render for OccludingCard {
 }
 
 #[test]
-fn the_card_paints_over_and_takes_the_click_from_a_deferred_overlay_of_the_highest_priority() {
+fn the_card_paints_over_and_takes_the_click_from_a_deferred_overlay() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    cx.set_prompt_builder(|_, _, _, _, handle, window, cx| {
-        let card = cx.new(|_| OccludingCard {
-            focus: window.focus_handle(),
-        });
-        handle.with_view(card, window, cx)
-    });
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds(
-            point(px(0.), px(0.)),
-            size(px(300.), px(300.)),
-        ))),
-        ..WindowOptions::default()
-    };
     let clicked = Rc::new(Cell::new(false));
-    let page_clicked = clicked.clone();
-    let id = cx
-        .open_window(options, |_, cx| {
-            cx.new(|_| CoveredPage {
-                clicked: page_clicked,
-            })
-        })
-        .expect("a window")
-        .window_id();
-    cx.draw_window(id);
-    let mut answer = cx
-        .update_window(id, |window, cx| {
-            window.prompt(PromptLevel::Info, "Ship it?", None, &["Yes"], cx)
-        })
-        .expect("the window is open");
+    let page = CoveredPage {
+        clicked: clicked.clone(),
+    };
+    let id = open(cx, page);
+    let answer = show(cx, id, |focus| OccludingCard { focus });
     cx.draw_window(id);
     let colors = cx
         .update_window(id, |window, _| {
@@ -278,10 +242,6 @@ fn the_card_paints_over_and_takes_the_click_from_a_deferred_overlay_of_the_highe
     cx.update_window(id, |window, cx| {
         window.simulate_click(point(px(100.), px(100.)), Modifiers::none(), cx)
     });
-    assert_eq!(
-        answer.try_recv().ok().flatten(),
-        Some(0),
-        "the card missed the click"
-    );
+    assert_eq!(answer.get(), Some(0), "the card missed the click");
     assert!(!clicked.get(), "the overlay under the card took the click");
 }

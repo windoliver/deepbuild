@@ -4,7 +4,7 @@
 //! fixture and two valid values per path, so a sweep can hold every path's incremental frame to
 //! a clean rebuild.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param};
 use serde_json::{json, Map, Value};
 
 /// One param: its schema and the two values a sweep sets it to.
@@ -69,6 +69,29 @@ pub(crate) fn p(
     }
 }
 
+pub(crate) fn from_default(
+    name: &'static str,
+    ty: &'static str,
+    unit: &'static str,
+    class: &'static str,
+    from: impl Into<Value>,
+    to: impl Into<Value>,
+) -> P {
+    let from = from.into();
+    p(name, ty, unit, from.clone(), class, from, to.into())
+}
+
+pub(crate) fn without_default(
+    name: &'static str,
+    ty: &'static str,
+    unit: &'static str,
+    class: &'static str,
+    from: impl Into<Value>,
+    to: impl Into<Value>,
+) -> P {
+    p(name, ty, unit, Value::Null, class, from.into(), to.into())
+}
+
 pub(crate) fn ranged(mut p: P, min: f64, max: f64) -> P {
     p.min = Some(min);
     p.max = Some(max);
@@ -107,11 +130,10 @@ pub(crate) const ENDS: &str = "{start | end: none | arrow | open | stealth | dot
 pub(crate) const TRAIL: &str = "{of: ID, span: s, segments: 1 to 64, width: px, taper: f32, fade: f32, space: world | local, window: span | since {on, until, keep: 1 to 8} | whole {from}, rate: Hz, max_points: u32}";
 
 fn paint() -> P {
-    p(
+    without_default(
         "paint",
         "paint",
         "",
-        Value::Null,
         S,
         json!({"fill": {"role": "accent"}}),
         json!({"fill": {"role": "muted"}}),
@@ -122,15 +144,7 @@ fn paint() -> P {
 /// A light's color as a blackbody temperature, in place of `color` (#421).
 fn temperature() -> P {
     ranged(
-        p(
-            "temperature",
-            "K",
-            "K",
-            Value::Null,
-            S,
-            json!(6500),
-            json!(2700),
-        ),
+        without_default("temperature", "K", "K", S, 6500, 2700),
         1000.0,
         40000.0,
     )
@@ -138,73 +152,46 @@ fn temperature() -> P {
 
 /// What scales a light's power at t (#421): a gain, or the channel whose value is one.
 fn lit_set(name: &'static str) -> P {
-    p(
-        name,
-        COLLECTIONS,
-        "",
-        json!("all"),
-        S,
-        json!("all"),
-        json!("solids"),
-    )
+    from_default(name, COLLECTIONS, "", S, "all", "solids")
 }
 
 fn flicker() -> P {
-    p(
-        "flicker",
-        "f32 | channel",
-        "",
-        json!(1),
-        S,
-        json!(1),
-        json!(0.5),
-    )
+    from_default("flicker", "f32 | channel", "", S, 1, 0.5)
 }
 
 /// A mark in 3D's `fog` (Marks in 3D; #1992): whether the sky's fog applies to it.
 pub(crate) fn fog(default: bool) -> P {
-    p(
-        "fog",
-        "bool",
-        "",
-        json!(default),
-        S,
-        json!(default),
-        json!(!default),
-    )
+    from_default("fog", "bool", "", S, json!(default), json!(!default))
 }
 
 fn shade() -> P {
-    p(
+    from_default(
         "shade",
         "smooth | flat | by_angle {angle}",
         "",
-        json!("smooth"),
         G,
-        json!("smooth"),
-        json!("flat"),
+        "smooth",
+        "flat",
     )
     .takes("smooth | flat | by_angle {angle: deg}")
 }
 
 /// Every mark in 3D's common fields (Marks in 3D: common fields).
 pub(crate) fn common(mut params: Vec<P>) -> Vec<P> {
-    params.push(p(
+    params.push(from_default(
         "size_space",
         "screen | world",
         "",
-        json!("screen"),
         G,
-        json!("screen"),
-        json!("world"),
+        "screen",
+        "world",
     ));
     params.push(paint());
     params.push(
-        p(
+        without_default(
             "status",
             "status binding",
             "",
-            Value::Null,
             S,
             json!({"binding": "build"}),
             json!({"binding": "ship"}),
@@ -212,11 +199,10 @@ pub(crate) fn common(mut params: Vec<P>) -> Vec<P> {
         .takes(STATUS),
     );
     params.push(
-        p(
+        without_default(
             "open",
             "level of detail",
             "",
-            Value::Null,
             S,
             json!({"at_px": 600, "doc": "01JB420D0000000000000000090"}),
             json!({"at_px": 400, "doc": "01JB420D0000000000000000090"}),
@@ -251,28 +237,19 @@ fn of_scene3d(kind: &str) -> Option<Spec> {
     if crate::builders::KINDS.contains(&kind) {
         // Builder: uv, on every builder.
         spec.params.push(
-            p(
-                "uv0",
-                "natural | box {size} | planar {axis} | cylinder {axis} | sphere",
-                "",
-                json!("natural"),
-                G,
-                json!("natural"),
-                json!("box"),
-            )
+            from_default("uv0", "natural | box {size} | planar {axis} | cylinder {axis} | sphere", "", G, "natural", "box")
             .takes("natural | box {size: m} | planar {axis: x | y | z} | cylinder {axis: x | y | z} | sphere"),
         );
         spec.params.push(ranged(
-            p("uv_scale", "m", "m", json!(1), G, json!(1), json!(0.5)),
+            from_default("uv_scale", "m", "m", G, 1, 0.5),
             0.0,
             1000.0,
         ));
         spec.params.push(
-            p(
+            without_default(
                 "scatter",
                 "{count, part?}",
                 "",
-                Value::Null,
                 G,
                 json!({"count": 8}),
                 json!({"count": 16}),
@@ -299,27 +276,11 @@ fn mesh_sequence() -> Spec {
         kind: "mesh.sequence@1",
         module: "scene3d",
         params: vec![
-            p(
-                "frames",
-                "[sha256]",
-                "",
-                Value::Null,
-                G,
-                json!([a]),
-                json!([b]),
-            ),
-            p("asset", "sha256", "", Value::Null, G, json!(a), json!(b)),
-            p("frame_rate", "f32", "", json!(24), G, json!(24), json!(30)),
-            p("start", "s | text", "", json!(0), G, json!(0), json!(1)),
-            p(
-                "interpolate",
-                "none | linear",
-                "",
-                json!("none"),
-                G,
-                json!("none"),
-                json!("linear"),
-            ),
+            without_default("frames", "[sha256]", "", G, json!([a]), json!([b])),
+            without_default("asset", "sha256", "", G, json!(a), json!(b)),
+            from_default("frame_rate", "f32", "", G, 24, 30),
+            from_default("start", "s | text", "", G, 0, 1),
+            from_default("interpolate", "none | linear", "", G, "none", "linear"),
             shade(),
             paint(),
         ],
@@ -333,11 +294,10 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
     let solid = |kind: &'static str| Spec {
         kind,
         module: "scene3d",
-        params: common(vec![p(
+        params: common(vec![from_default(
             "size",
             "vec3",
             "m",
-            json!([1, 1, 1]),
             G,
             json!([1, 1, 1]),
             json!([1, 2, 1]),
@@ -350,91 +310,53 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
         kind: "mark.line@1",
         module: "scene3d",
         params: crate::points::params(common(vec![
-            p(
+            without_default(
                 "points",
                 "points | item IDs",
                 "m",
-                Value::Null,
                 G,
                 json!([[0, 0, 0], [1, 1, 0]]),
                 json!([[0, 0, 0], [1, 2, 0]]),
             )
             .takes(POINTS),
-            p(
-                "edges",
-                "{of, kind}",
-                "",
-                Value::Null,
-                G,
-                json!(null),
-                json!(null),
-            )
-            .takes(EDGES),
-            p(
+            without_default("edges", "{of, kind}", "", G, json!(null), json!(null)).takes(EDGES),
+            from_default(
                 "mode",
                 "strip | segments | loop",
                 "",
-                json!("strip"),
                 G,
-                json!("strip"),
-                json!("segments"),
+                "strip",
+                "segments",
             ),
             p("width", "px | [px]", "px", json!(1), S, json!(2), json!(3)),
-            p(
-                "dash",
-                "[px]",
-                "px",
-                Value::Null,
-                S,
-                json!([4, 2]),
-                json!([6, 2]),
-            )
-            .takes("[px] ≤ 2"),
+            without_default("dash", "[px]", "px", S, json!([4, 2]), json!([6, 2]))
+                .takes("[px] ≤ 2"),
             // #1782: the style a mesh-edge line's spans behind opaque geometry draw in.
-            p(
+            without_default(
                 "hidden",
                 "{dash, paint}",
                 "",
-                Value::Null,
                 S,
                 json!({"dash": [4, 2]}),
                 json!({"dash": [6, 2]}),
             )
             .takes(HIDDEN),
-            p(
+            without_default(
                 "ends",
                 "{start, end}",
                 "",
-                Value::Null,
                 S,
                 json!({"end": "arrow"}),
                 json!({"start": "arrow"}),
             )
             .takes(ENDS),
-            p(
-                "cap",
-                "butt | round | square",
-                "",
-                json!("butt"),
-                S,
-                json!("butt"),
-                json!("round"),
-            ),
-            p(
-                "join",
-                "miter | round | bevel",
-                "",
-                json!("miter"),
-                S,
-                json!("miter"),
-                json!("round"),
-            ),
+            from_default("cap", "butt | round | square", "", S, "butt", "round"),
+            from_default("join", "miter | round | bevel", "", S, "miter", "round"),
             // #450: the path of the item it names, in place of points.
-            p(
+            without_default(
                 "trail",
                 "{of, span, segments, width, taper, fade, space, window, rate, max_points}",
                 "",
-                Value::Null,
                 G,
                 json!({"of": "cube", "span": 1}),
                 json!({"of": "cube", "span": 2}),
@@ -470,24 +392,15 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!("Block"),
                 json!("Drum"),
             ),
-            p(
-                "font",
-                "role",
-                "",
-                json!("body"),
-                "text",
-                json!("body"),
-                json!("title"),
-            ),
-            p("size", "px | m", "px", Value::Null, G, json!(13), json!(15)),
-            p(
+            from_default("font", "role", "", "text", "body", "title"),
+            without_default("size", "px | m", "px", G, 13, 15),
+            from_default(
                 "facing",
                 "camera | upright | fixed",
                 "",
-                json!("camera"),
                 G,
-                json!("camera"),
-                json!("upright"),
+                "camera",
+                "upright",
             ),
             fog(false),
         ]),
@@ -501,7 +414,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "mark.image@1",
             module: "scene3d",
             params: common(vec![
-                p("asset", "sha256", "", Value::Null, S, json!(a), json!(b)),
+                without_default("asset", "sha256", "", S, json!(a), json!(b)),
                 p(
                     "alt",
                     "text",
@@ -511,23 +424,14 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!("A picture"),
                     json!("A plan"),
                 ),
-                p(
-                    "size",
-                    "[w, h]",
-                    "px",
-                    Value::Null,
-                    G,
-                    json!([64, 64]),
-                    json!([96, 64]),
-                ),
-                p(
+                without_default("size", "[w, h]", "px", G, json!([64, 64]), json!([96, 64])),
+                from_default(
                     "facing",
                     "camera | upright | fixed",
                     "",
-                    json!("camera"),
                     G,
-                    json!("camera"),
-                    json!("upright"),
+                    "camera",
+                    "upright",
                 ),
                 fog(true),
             ]),
@@ -539,33 +443,9 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
         kind: "light.sun@1",
         module: "scene3d",
         params: vec![
-            p(
-                "illuminance",
-                "lux",
-                "lx",
-                json!(10_000),
-                S,
-                json!(10_000),
-                json!(20_000),
-            ),
-            p(
-                "shadow",
-                "bool",
-                "",
-                json!(false),
-                S,
-                json!(false),
-                json!(true),
-            ),
-            p(
-                "angle",
-                "deg",
-                "deg",
-                json!(0.53),
-                S,
-                json!(0.53),
-                json!(1.0),
-            ),
+            from_default("illuminance", "lux", "lx", S, 10_000, 20_000),
+            from_default("shadow", "bool", "", S, false, true),
+            from_default("angle", "deg", "deg", S, 0.53, 1.0),
             p(
                 "color",
                 "linear RGB",
@@ -577,11 +457,11 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             )
             .takes(COLOR),
             temperature(),
-            p("priority", "integer", "", json!(0), S, json!(0), json!(1)),
+            from_default("priority", "integer", "", S, 0, 1),
             flicker(),
             // Its shadow's cascades (#422; Light policy: cascades).
-            p("cascades", "1 to 4", "", json!(3), S, json!(3), json!(4)),
-            p("split", "f32", "", json!(0.5), S, json!(0.5), json!(0.75)),
+            from_default("cascades", "1 to 4", "", S, 3, 4),
+            from_default("split", "f32", "", S, 0.5, 0.75),
             p(
                 "shadow_far",
                 "m | auto",
@@ -591,15 +471,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(50),
                 json!(80),
             ),
-            p(
-                "fade",
-                "bool",
-                "",
-                json!(true),
-                S,
-                json!(true),
-                json!(false),
-            ),
+            from_default("fade", "bool", "", S, true, false),
             // What it lights and what shadows it (#446; Light: receivers, casters).
             lit_set("receivers"),
             lit_set("casters"),
@@ -610,17 +482,9 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
     // A point, spot or area light (#421): its lumens counted over the whole sphere.
     let local = |kind: &'static str, spot: bool| {
         let mut params = vec![
-            p(
-                "power",
-                "lumens | from_file",
-                "lm",
-                json!(800),
-                S,
-                json!(800),
-                json!(1600),
-            ),
+            from_default("power", "lumens | from_file", "lm", S, 800, 1600),
             p("range", "m", "m", json!("auto"), S, json!(10), json!(20)).takes("m | auto"),
-            p("radius", "m", "m", json!(0.05), S, json!(0.05), json!(0.2)),
+            from_default("radius", "m", "m", S, 0.05, 0.2),
             p(
                 "color",
                 "color",
@@ -632,66 +496,25 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             )
             .takes(COLOR),
             temperature(),
-            p("priority", "integer", "", json!(0), S, json!(0), json!(1)),
-            p(
-                "shadow",
-                "bool",
-                "",
-                json!(false),
-                S,
-                json!(false),
-                json!(true),
-            ),
+            from_default("priority", "integer", "", S, 0, 1),
+            from_default("shadow", "bool", "", S, false, true),
             flicker(),
             lit_set("receivers"),
             lit_set("casters"),
-            p(
-                "distribution",
-                "sha256",
-                "",
-                Value::Null,
-                S,
-                Value::Null,
-                Value::Null,
-            ),
-            p(
-                "distribution_rotation",
-                "deg",
-                "deg",
-                json!(0),
-                S,
-                json!(0),
-                json!(90),
-            ),
+            from_default("distribution", "sha256", "", S, Value::Null, Value::Null),
+            from_default("distribution_rotation", "deg", "deg", S, 0, 90),
         ];
         params.extend(crate::light_fn::function_params());
         if kind != "light.area@1" {
             // #1634: a fill light, which its clusters shade and which casts no shadow.
-            params.push(p(
-                "fill",
-                "bool",
-                "",
-                json!(false),
-                S,
-                json!(false),
-                json!(true),
-            ));
+            params.push(from_default("fill", "bool", "", S, false, true));
         }
         if kind == "light.area@1" {
-            params.push(p(
-                "shape",
-                "rect | disk",
-                "",
-                json!("rect"),
-                S,
-                json!("rect"),
-                json!("disk"),
-            ));
-            params.push(p(
+            params.push(from_default("shape", "rect | disk", "", S, "rect", "disk"));
+            params.push(from_default(
                 "size",
                 "[m, m]",
                 "m",
-                json!([0.5, 0.5]),
                 S,
                 json!([0.5, 0.5]),
                 json!([1, 0.25]),
@@ -699,12 +522,12 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
         }
         if spot {
             params.push(ranged(
-                p("inner", "deg", "deg", json!(0), S, json!(0), json!(20)),
+                from_default("inner", "deg", "deg", S, 0, 20),
                 0.0,
                 90.0,
             ));
             params.push(ranged(
-                p("outer", "deg", "deg", json!(45), S, json!(45), json!(60)),
+                from_default("outer", "deg", "deg", S, 45, 60),
                 0.0,
                 90.0,
             ));
@@ -724,7 +547,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             1.0,
         )
     };
-    let flag = |name| p(name, "bool", "", json!(false), S, json!(false), json!(true));
+    let flag = |name| from_default(name, "bool", "", S, false, true);
     let material = || {
         Spec {
         kind: "material@1",
@@ -732,166 +555,70 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
         params: vec![
             // `light::material` and `scene::surface` read it: a role, as a name or `{role}`, or
             // linear RGB with an alpha or without.
-            p(
-                "base_color",
-                "color | role",
-                "",
-                json!([0.8, 0.8, 0.8, 1]),
-                S,
-                json!([0.8, 0.8, 0.8, 1]),
-                json!([0.6, 0.3, 0.2, 1]),
-            )
+            from_default("base_color", "color | role", "", S, json!([0.8, 0.8, 0.8, 1]), json!([0.6, 0.3, 0.2, 1]))
             .takes("[r, g, b, a] | [r, g, b] | role | {role: role}"),
             unit("metallic", 0.0, 0.0, 1.0),
             unit("roughness", 0.5, 0.5, 0.2),
-            p(
-                "specular_level",
-                "f32",
-                "",
-                json!(0.5),
-                S,
-                json!(0.5),
-                json!(0.25),
-            ),
-            p(
-                "specular_color",
-                "linear RGB",
-                "",
-                json!([1, 1, 1]),
-                S,
-                json!([1, 1, 1]),
-                json!([1, 0.8, 0.6]),
-            )
+            from_default("specular_level", "f32", "", S, 0.5, 0.25),
+            from_default("specular_color", "linear RGB", "", S, json!([1, 1, 1]), json!([1, 0.8, 0.6]))
             .takes(COLOR),
-            p(
-                "emission",
-                "color",
-                "",
-                json!([0, 0, 0]),
-                S,
-                json!([0, 0, 0]),
-                json!([1, 0.5, 0]),
-            )
+            from_default("emission", "color", "", S, json!([0, 0, 0]), json!([1, 0.5, 0]))
             .takes(COLOR),
-            p(
-                "emission_strength",
-                "f32",
-                "",
-                json!(1),
-                S,
-                json!(1),
-                json!(2),
-            ),
-            p("from", "material name", "", Value::Null, S, json!("steel"), json!("glass")),
+            from_default("emission_strength", "f32", "", S, 1, 2),
+            without_default("from", "material name", "", S, "steel", "glass"),
             unit("alpha", 1.0, 1.0, 0.5),
-            p(
-                "alpha_mode",
-                "opaque | mask | blend | add",
-                "",
-                json!("opaque"),
-                S,
-                json!("opaque"),
-                json!("blend"),
-            ),
+            from_default("alpha_mode", "opaque | mask | blend | add", "", S, "opaque", "blend"),
             // The alpha a mask part draws from (Material: texture maps, `alpha_cutoff`), which the
             // material already reads.
-            p("alpha_cutoff", "f32", "", json!(0.5), S, json!(0.5), json!(0.25)),
+            from_default("alpha_cutoff", "f32", "", S, 0.5, 0.25),
             unit("coat", 0.0, 0.0, 1.0),
             unit("coat_roughness", 0.03, 0.03, 0.2),
             // The extra lobes (#428), each off at its zero.
-            p("sheen", "{weight, color | base, roughness}", "", Value::Null, S, Value::Null, json!({"weight": 1, "color": [1, 1, 1], "roughness": 0.5}))
+            from_default("sheen", "{weight, color | base, roughness}", "", S, Value::Null, json!({"weight": 1, "color": [1, 1, 1], "roughness": 0.5}))
                 .takes("{weight: 0..1, color: linear RGB | [r, g, b, a] | base, roughness: 0..1}"),
-            p("anisotropy", "{strength, rotation}", "deg", Value::Null, S, Value::Null, json!({"strength": 0.8, "rotation": 30}))
+            from_default("anisotropy", "{strength, rotation}", "deg", S, Value::Null, json!({"strength": 0.8, "rotation": 30}))
                 .takes("{strength: -1..1, rotation: deg}"),
-            p("translucency", "{kind: thin | wrap, amount, color | base, wrap}", "", Value::Null, S, Value::Null, json!({"kind": "wrap", "amount": 1, "wrap": 0.5}))
+            from_default("translucency", "{kind: thin | wrap, amount, color | base, wrap}", "", S, Value::Null, json!({"kind": "wrap", "amount": 1, "wrap": 0.5}))
                 .takes("{kind: thin | wrap, amount: 0..1, color: linear RGB | [r, g, b, a] | base, wrap: 0..1}"),
             unit("transmission", 0.0, 0.0, 1.0),
-            p("ior", "f32", "", json!(1.5), S, json!(1.5), json!(1.33)),
-            p("absorption", "{thickness, attenuation: {color, distance}}", "m", Value::Null, S, Value::Null, json!({"thickness": 0.02, "attenuation": {"color": [0.5, 0.8, 1], "distance": 0.02}}))
+            from_default("ior", "f32", "", S, 1.5, 1.33),
+            from_default("absorption", "{thickness, attenuation: {color, distance}}", "m", S, Value::Null, json!({"thickness": 0.02, "attenuation": {"color": [0.5, 0.8, 1], "distance": 0.02}}))
                 .takes("{thickness: m, attenuation: {color: linear RGB | [r, g, b, a], distance: m}}"),
-            p("dispersion", "f32", "", json!(0), S, json!(0), json!(1)),
-            p("iridescence", "{weight, ior, thickness: nm}", "nm", Value::Null, S, Value::Null, json!({"weight": 1, "ior": 1.3, "thickness": 400}))
+            from_default("dispersion", "f32", "", S, 0, 1),
+            from_default("iridescence", "{weight, ior, thickness: nm}", "nm", S, Value::Null, json!({"weight": 1, "ior": 1.3, "thickness": 400}))
                 .takes("{weight: 0..1, ior: f32, thickness: nm}"),
             unit("diffuse_roughness", 0.0, 0.0, 1.0),
             unit("retroreflection", 0.0, 0.0, 1.0),
-            p("flakes", "{weight, size, tilt, color | base}", "m", Value::Null, S, Value::Null, json!({"weight": 1, "size": 0.001, "tilt": 15}))
+            from_default("flakes", "{weight, size, tilt, color | base}", "m", S, Value::Null, json!({"weight": 1, "size": 0.001, "tilt": 15}))
                 .takes("{weight: 0..1, size: m, tilt: deg, color: linear RGB | [r, g, b, a] | base}"),
-            p("subsurface", "{weight, color | base, radius: [m, m, m], thin}", "m", Value::Null, S, Value::Null, json!({"weight": 1, "radius": [0.0036, 0.0014, 0.0007], "thin": true}))
+            from_default("subsurface", "{weight, color | base, radius: [m, m, m], thin}", "m", S, Value::Null, json!({"weight": 1, "radius": [0.0036, 0.0014, 0.0007], "thin": true}))
                 .takes("{weight: 0..1, color: linear RGB | [r, g, b, a] | base, radius: [m, m, m], thin: bool}"),
-            p("hair", "{melanin, redness, roughness, azimuthal_roughness, tilt: deg, ior}", "deg", Value::Null, S, Value::Null, json!({"melanin": 0.6, "redness": 0.3}))
+            from_default("hair", "{melanin, redness, roughness, azimuthal_roughness, tilt: deg, ior}", "deg", S, Value::Null, json!({"melanin": 0.6, "redness": 0.3}))
                 .takes("{melanin: 0..1, redness: 0..1, roughness: 0..1, azimuthal_roughness: 0..1, tilt: deg, ior: f32}"),
             // #465: the planar part it mirrors in.
-            p("mirror", "{strength, blur: px, plane: named part}", "px", Value::Null, S, json!({"strength": 1, "blur": 0, "plane": "top"}), json!({"strength": 0.5, "blur": 2, "plane": "top"}))
+            without_default("mirror", "{strength, blur: px, plane: named part}", "px", S, json!({"strength": 1, "blur": 0, "plane": "top"}), json!({"strength": 0.5, "blur": 2, "plane": "top"}))
                 .takes("{strength: 0..1, blur: px, plane: named part}"),
             // #166: water on a plate's part.
             // `water::parse` also takes a wind's fields bare, in place of `{wind: {..}}`.
-            p("water", "{waves: wind {speed, direction} | sea {wind, direction, spread, seed} | [{direction, length, amplitude, steepness}], ripples: {scale, strength}, rain, absorption: {color, depth}, distort: px, ior, foam: {threshold, speed}, flow: {along, speed, cycle} | none, wake: {item, span} | none, rings: {on, speed, span, strength} | none}", "m", Value::Null, S, json!({"waves": {"speed": 2, "direction": 0}}), json!({"waves": {"speed": 4, "direction": 90}}))
+            without_default("water", "{waves: wind {speed, direction} | sea {wind, direction, spread, seed} | [{direction, length, amplitude, steepness}], ripples: {scale, strength}, rain, absorption: {color, depth}, distort: px, ior, foam: {threshold, speed}, flow: {along, speed, cycle} | none, wake: {item, span} | none, rings: {on, speed, span, strength} | none}", "m", S, json!({"waves": {"speed": 2, "direction": 0}}), json!({"waves": {"speed": 4, "direction": 90}}))
                 .takes("{waves: wind {speed, direction} | sea {wind: m/s, direction: deg, spread: deg, seed} | {speed, direction} | [{direction, length, amplitude, steepness}] ≤ 4, ripples, rain: f32, absorption, distort: px, ior: f32, foam: {threshold, speed: m/s | none}, flow: {along: curve ID | field {x, z}, speed: m/s, cycle: s} | none, wake: {item, span} | none, rings: {on: occurrence list | {list: occurrence list} (filtered by kind, tags and where, as Spawn takes it), speed: m/s, span: s, strength: 0..1} | none, shore}"),
-            p(
-                "pattern",
-                "none | plaster | stone_courses | roof_tiles | wood | rock | grass | cobbles | glass_curtain | concrete | asphalt",
-                "",
-                json!("none"),
-                S,
-                json!("none"),
-                json!("plaster"),
-            ),
-            p("pattern_scale", "m", "m", json!(1), S, json!(1), json!(2)),
+            from_default("pattern", "none | plaster | stone_courses | roof_tiles | wood | rock | grass | cobbles | glass_curtain | concrete | asphalt", "", S, "none", "plaster"),
+            from_default("pattern_scale", "m", "m", S, 1, 2),
             // `light::seed` hashes any value's JSON text; the form language has no "any".
-            p("pattern_seed", "seed", "", Value::Null, S, json!(1), json!(2)).takes("seed | text"),
-            p(
-                "ink",
-                "{role, weight: px}",
-                "",
-                Value::Null,
-                S,
-                json!({"role": "accent", "weight": 1}),
-                json!({"role": "muted", "weight": 2}),
-            )
+            without_default("pattern_seed", "seed", "", S, 1, 2).takes("seed | text"),
+            without_default("ink", "{role, weight: px}", "", S, json!({"role": "accent", "weight": 1}), json!({"role": "muted", "weight": 2}))
             .takes("{role: role, weight: px}"),
-            p(
-                "shadow",
-                "auto | cast | none",
-                "",
-                json!("auto"),
-                S,
-                json!("auto"),
-                json!("none"),
-            ),
-            p(
-                "catch",
-                "none | shadow",
-                "",
-                json!("none"),
-                S,
-                json!("none"),
-                json!("shadow"),
-            ),
+            from_default("shadow", "auto | cast | none", "", S, "auto", "none"),
+            from_default("catch", "none | shadow", "", S, "none", "shadow"),
             unit("catch_strength", 1.0, 1.0, 0.5),
             flag("unlit"),
             flag("double_sided"),
             // A `gpu.material@1` item whose outputs lay over these per pixel (#429).
-            p("op", "ID", "", Value::Null, S, Value::Null, json!("shader")),
+            from_default("op", "ID", "", S, Value::Null, "shader"),
             // Material: texture maps (#423 reads them, #1938 declares them): each an image by
             // hash.
-            p(
-                "maps",
-                "{base_color, metallic_roughness, emission, occlusion: sha256 | {sha256, uv, transform, wrap, filter_taps, filter}}",
-                "",
-                Value::Null,
-                S,
-                json!({"base_color": "a".repeat(64)}),
-                json!({"base_color": "b".repeat(64)}),
-            ),
-            p(
-                "normal_map",
-                "sha256 | {sha256, uv, transform, wrap, filter_taps, filter}",
-                "",
-                Value::Null,
-                S,
-                json!("a".repeat(64)),
-                json!("b".repeat(64)),
-            ),
+            without_default("maps", "{base_color, metallic_roughness, emission, occlusion: sha256 | {sha256, uv, transform, wrap, filter_taps, filter}}", "", S, json!({"base_color": "a".repeat(64)}), json!({"base_color": "b".repeat(64)})),
+            without_default("normal_map", "sha256 | {sha256, uv, transform, wrap, filter_taps, filter}", "", S, json!("a".repeat(64)), json!("b".repeat(64))),
         ],
         reads: None,
         fixture: json!({"it": item("material@1", json!({"roughness": 0.4}))}),
@@ -914,39 +641,15 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "light.probe@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "type",
-                    "reflection | irradiance",
-                    "",
-                    json!("reflection"),
-                    S,
-                    json!("reflection"),
-                    json!("irradiance"),
-                ),
-                p(
-                    "size",
-                    "vec3",
-                    "m",
-                    json!([4, 3, 4]),
-                    S,
-                    json!([4, 3, 4]),
-                    json!([2, 2, 2]),
-                ),
-                p(
-                    "shape",
-                    "box | ellipsoid",
-                    "",
-                    json!("box"),
-                    S,
-                    json!("box"),
-                    json!("ellipsoid"),
-                ),
+                from_default("type", "reflection | irradiance", "", S, "reflection", "irradiance"),
+                from_default("size", "vec3", "m", S, json!([4, 3, 4]), json!([2, 2, 2])),
+                from_default("shape", "box | ellipsoid", "", S, "box", "ellipsoid"),
                 ranged(
-                    p("falloff", "f32", "", json!(0.2), S, json!(0.2), json!(0.5)),
+                    from_default("falloff", "f32", "", S, 0.2, 0.5),
                     0.0,
                     1.0,
                 ),
-                p("priority", "i8", "", json!(0), S, json!(0), json!(1)),
+                from_default("priority", "i8", "", S, 0, 1),
             ],
             reads: None,
             fixture: json!({"it": item("light.probe@1", json!({"type": "irradiance"})),
@@ -1008,118 +711,30 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!("background"),
                 )
                 .takes("background | linear RGB | [r, g, b, a] | role (or #rrggbb)"),
-                p(
-                    "fog_density",
-                    "1/m",
-                    "1/m",
-                    json!(0),
-                    S,
-                    json!(0),
-                    json!(0.02),
-                ),
-                p(
-                    "fog_curve",
-                    "exp | exp2 | linear {near: m, far: m}",
-                    "",
-                    json!("exp2"),
-                    S,
-                    json!("exp2"),
-                    json!("exp"),
-                ),
-                p(
-                    "fog_height",
-                    "{top, density}",
-                    "",
-                    Value::Null,
-                    S,
-                    json!({"top": 1, "density": 0}),
-                    json!({"top": 1, "density": 0.2}),
-                )
+                from_default("fog_density", "1/m", "1/m", S, 0, 0.02),
+                from_default("fog_curve", "exp | exp2 | linear {near: m, far: m}", "", S, "exp2", "exp"),
+                without_default("fog_height", "{top, density}", "", S, json!({"top": 1, "density": 0}), json!({"top": 1, "density": 0.2}))
                 .takes("{top: m, density: 1/m}"),
                 ranged(
-                    p("stars", "f32", "", json!(0), S, json!(0), json!(0.5)),
+                    from_default("stars", "f32", "", S, 0, 0.5),
                     0.0,
                     1.0,
                 ),
-                p(
-                    "moon",
-                    "{azimuth, elevation, radius}",
-                    "deg",
-                    Value::Null,
-                    S,
-                    Value::Null,
-                    json!({"azimuth": 30, "elevation": 20, "radius": 1}),
-                )
+                from_default("moon", "{azimuth, elevation, radius}", "deg", S, Value::Null, json!({"azimuth": 30, "elevation": 20, "radius": 1}))
                 .takes("{azimuth: deg, elevation: deg, radius: deg}"),
-                p(
-                    "sun",
-                    "light ID",
-                    "",
-                    Value::Null,
-                    S,
-                    Value::Null,
-                    json!("key"),
-                ),
-                p(
-                    "exposure",
-                    "EV100",
-                    "",
-                    Value::Null,
-                    S,
-                    json!(10),
-                    json!(12),
-                ),
-                p(
-                    "environment",
-                    "{from, intensity, rotation, size, mix}",
-                    "",
-                    Value::Null,
-                    S,
-                    json!({"from": "studio"}),
-                    json!({"from": "sky"}),
-                )
+                from_default("sun", "light ID", "", S, Value::Null, "key"),
+                without_default("exposure", "EV100", "", S, 10, 12),
+                without_default("environment", "{from, intensity, rotation, size, mix}", "", S, json!({"from": "studio"}), json!({"from": "sky"}))
                 .takes("{from: sky | studio | sha256, intensity: f32, rotation: deg, size: px, mix: {to: sha256, by: 0..1}}"),
-                p(
-                    "background",
-                    "auto | sky | environment | video",
-                    "",
-                    json!("auto"),
-                    S,
-                    json!("auto"),
-                    json!("sky"),
-                )
+                from_default("background", "auto | sky | environment | video", "", S, "auto", "sky")
                 .takes("auto | sky | environment | video {asset: sha256, frames}"),
-                p(
-                    "background_intensity",
-                    "f32",
-                    "",
-                    json!(1),
-                    S,
-                    json!(1),
-                    json!(0.25),
-                ),
+                from_default("background_intensity", "f32", "", S, 1, 0.25),
                 ranged(
-                    p(
-                        "background_blur",
-                        "f32",
-                        "",
-                        json!(0),
-                        S,
-                        json!(0),
-                        json!(0.5),
-                    ),
+                    from_default("background_blur", "f32", "", S, 0, 0.5),
                     0.0,
                     1.0,
                 ),
-                p(
-                    "background_ground",
-                    "{height, radius} | none",
-                    "m",
-                    json!("none"),
-                    S,
-                    json!("none"),
-                    json!({"height": 1.5, "radius": 20}),
-                )
+                from_default("background_ground", "{height, radius} | none", "m", S, "none", json!({"height": 1.5, "radius": 20}))
                 .takes("{height: m, radius: m} | none"),
             ],
             reads: None,
@@ -1133,39 +748,23 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "effect@1",
             module: "scene3d",
             params: vec![
-                p("kind", "flare | dof | wave_field | plume | arc | airflow", "", json!("flare"), S, json!("flare"), json!("dof")),
-                p("anchor", "ID", "", Value::Null, S, Value::Null, json!("post")),
-                p("axis", "vec3", "", json!([0, 1, 0]), S, json!([0, 1, 0]), json!([1, 0, 0])),
-                p("seed", "item | u64", "", json!("item"), S, json!("item"), json!(7))
+                from_default("kind", "flare | dof | wave_field | plume | arc | airflow", "", S, "flare", "dof"),
+                from_default("anchor", "ID", "", S, Value::Null, "post"),
+                from_default("axis", "vec3", "", S, json!([0, 1, 0]), json!([1, 0, 0])),
+                from_default("seed", "item | u64", "", S, "item", 7)
                     .takes("item | u64"),
-                p("resolution", "full | half | quarter", "", json!("half"), S, json!("half"), json!("full")),
-                p("wave_field", "{amplitude, wavelength: m, speed: m/s, radius: m, role}", "", Value::Null, S, json!({"amplitude": 1}), json!({"amplitude": 2}))
+                from_default("resolution", "full | half | quarter", "", S, "half", "full"),
+                without_default("wave_field", "{amplitude, wavelength: m, speed: m/s, radius: m, role}", "", S, json!({"amplitude": 1}), json!({"amplitude": 2}))
                     .takes("{amplitude?: 0 to 64, wavelength?: 0.001 to 1000 m, speed?: -1000 to 1000 m/s, radius?: 0.001 to 10000 m, role?: role}"),
-                p("plume", "{radius: m, reach: m, heat, shock_cells, turbulence: m, seed, haze: {strength: px, scale: m}}", "", Value::Null, S, json!({"reach": 2}), json!({"reach": 3}))
+                without_default("plume", "{radius: m, reach: m, heat, shock_cells, turbulence: m, seed, haze: {strength: px, scale: m}}", "", S, json!({"reach": 2}), json!({"reach": 3}))
                     .takes("{radius?: 0.001 to 100 m, reach?: 0 to 1000 m, heat?: 0 to 64, shock_cells?: 0 to 4, turbulence?: 0 to 100 m, seed?: 0 to 4294967295, haze?: {strength?: 0 to 32 px, scale?: 0.001 to 100 m}}"),
-                p("arc", "{to: ID, intensity, width: px, jitter: px, rate: Hz, waves, role}", "", Value::Null, S, json!({"intensity": 4}), json!({"intensity": 2}))
+                without_default("arc", "{to: ID, intensity, width: px, jitter: px, rate: Hz, waves, role}", "", S, json!({"intensity": 4}), json!({"intensity": 2}))
                     .takes("{to: ID, intensity?: 0 to 64, width?: 0.25 to 64 px, jitter?: 0 to 256 px, rate?: 0 to 120 Hz, waves?: 1 to 64, role?: role}"),
-                p("airflow", "{paths: [ID], around: {axis, copies, span: [deg, deg]}, count, speed: m/s, length: m, fade: {in: s, out: s}}", "", Value::Null, S, json!({"count": 64}), json!({"count": 128}))
+                without_default("airflow", "{paths: [ID], around: {axis, copies, span: [deg, deg]}, count, speed: m/s, length: m, fade: {in: s, out: s}}", "", S, json!({"count": 64}), json!({"count": 128}))
                     .takes("{paths: [curve ID] ≤ 8 (at least 1), around?: {axis?: vec3, copies?: 1 to 16, span?: [-360 to 360 deg, -360 to 360 deg]}, count?: 1 to 65536, speed?: 0.001 to 1000 m/s, length?: 0.001 to 1000 m, fade?: {in?: 0 to 60 s, out?: 0 to 60 s}}"),
-                p(
-                    "dof",
-                    "{focus: ID | m, coc: physical, max_coc: px, taps: 64 | 96 | 128, rotate: pixel_hash, far_over_near: refuse, projection: perspective | orthographic, ortho_coc: px per m, band: {center: ID | screen y, width, feather, angle: deg, amount: px}}",
-                    "",
-                    Value::Null,
-                    S,
-                    json!({"focus": 2}),
-                    json!({"focus": 4}),
-                )
+                without_default("dof", "{focus: ID | m, coc: physical, max_coc: px, taps: 64 | 96 | 128, rotate: pixel_hash, far_over_near: refuse, projection: perspective | orthographic, ortho_coc: px per m, band: {center: ID | screen y, width, feather, angle: deg, amount: px}}", "", S, json!({"focus": 2}), json!({"focus": 4}))
                 .takes("{focus: ID | m, coc?: physical, max_coc?: px, taps?: 64 | 96 | 128, rotate?: pixel_hash, far_over_near?: refuse, projection?: perspective | orthographic, ortho_coc?: f32, band?: {center: ID | px, width: px, feather?: px, angle?: deg, amount: px}}"),
-                p(
-                    "flare",
-                    "{from: lights | {emissive: EV100}, ghosts: u8 <= 8, streak: {count: 0 | 2 | 4 | 6, length: ratio, anamorphic}, halo: ratio, starburst: {blades: u8}, intensity, tint: role}",
-                    "",
-                    Value::Null,
-                    S,
-                    json!({"from": "lights", "ghosts": 4}),
-                    json!({"from": "lights", "ghosts": 6, "halo": 0.05}),
-                )
+                without_default("flare", "{from: lights | {emissive: EV100}, ghosts: u8 <= 8, streak: {count: 0 | 2 | 4 | 6, length: ratio, anamorphic}, halo: ratio, starburst: {blades: u8}, intensity, tint: role}", "", S, json!({"from": "lights", "ghosts": 4}), json!({"from": "lights", "ghosts": 6, "halo": 0.05}))
                 .takes("{from: lights | {emissive: EV100}, ghosts: u8 ≤ 8, streak: {count: 0 | 2 | 4 | 6, length: ratio, anamorphic: bool}, halo: ratio, starburst: {blades: u8}, intensity: f32, tint: role}"),
             ],
             reads: None,
@@ -1186,62 +785,14 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!([{"normal": [1, 0, 0], "offset": 0.5}]),
                 )
                 .takes("[{normal: [x, y, z], offset: m}] ≤ 4"),
-                p(
-                    "mode",
-                    "union | intersect",
-                    "",
-                    json!("union"),
-                    S,
-                    json!("union"),
-                    json!("intersect"),
-                ),
-                p(
-                    "applies_to",
-                    "collection | all",
-                    "",
-                    json!("all"),
-                    S,
-                    json!("all"),
-                    json!("solids"),
-                )
+                from_default("mode", "union | intersect", "", S, "union", "intersect"),
+                from_default("applies_to", "collection | all", "", S, "all", "solids")
                 .takes("collection | [collection] | all"),
-                p(
-                    "cap",
-                    "none | role",
-                    "",
-                    json!("none"),
-                    S,
-                    json!("none"),
-                    json!("muted"),
-                )
+                from_default("cap", "none | role", "", S, "none", "muted")
                 .takes("none | role | {role: role}"),
-                p(
-                    "class",
-                    "view | document",
-                    "",
-                    json!("view"),
-                    S,
-                    json!("view"),
-                    json!("document"),
-                ),
-                p(
-                    "shadows",
-                    "cut | whole",
-                    "",
-                    json!("cut"),
-                    S,
-                    json!("cut"),
-                    json!("whole"),
-                ),
-                p(
-                    "cap_light",
-                    "auto | lit | flat",
-                    "",
-                    json!("auto"),
-                    S,
-                    json!("auto"),
-                    json!("flat"),
-                ),
+                from_default("class", "view | document", "", S, "view", "document"),
+                from_default("shadows", "cut | whole", "", S, "cut", "whole"),
+                from_default("cap_light", "auto | lit | flat", "", S, "auto", "flat"),
             ],
             reads: None,
             fixture: json!({"it": item("cutaway@1", json!({"planes": [{"normal": [1, 0, 0], "offset": 0}]})), "post": post()}),
@@ -1250,107 +801,27 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "instance@1",
             module: "scene3d",
             params: crate::slots::params(vec![
-                p(
-                    "of",
-                    "[ID] ≤ 64",
-                    "",
-                    Value::Null,
-                    G,
-                    json!(["seed", "seed2"]),
-                    json!(["seed2", "seed"]),
-                ),
+                without_default("of", "[ID] ≤ 64", "", G, json!(["seed", "seed2"]), json!(["seed2", "seed"])),
                 // A column is written, one row per element (`cut::elements`), or reads a logic
                 // array (`slots::readers`).
-                p(
-                    "proto",
-                    "u16 column",
-                    "",
-                    Value::Null,
-                    G,
-                    json!([0, 0]),
-                    json!([0, 1]),
-                )
+                without_default("proto", "u16 column", "", G, json!([0, 0]), json!([0, 1]))
                 .takes("[u16] | {array: <logic>.<name>, as, part, range}"),
-                p(
-                    "ids",
-                    "u32 column",
-                    "",
-                    Value::Null,
-                    G,
-                    json!([0, 1]),
-                    json!([3, 4]),
-                )
+                without_default("ids", "u32 column", "", G, json!([0, 1]), json!([3, 4]))
                 .takes("[u32]"),
-                p(
-                    "pos",
-                    "vec3 column",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([[0, 0, 0], [1, 0, 0]]),
-                    json!([[0, 0, 0], [2, 0, 0]]),
-                )
+                without_default("pos", "vec3 column", "m", G, json!([[0, 0, 0], [1, 0, 0]]), json!([[0, 0, 0], [2, 0, 0]]))
                 .takes("[[x, y, z]] | {array: <logic>.<name>, as, part, range}"),
-                p(
-                    "rot",
-                    "quat column",
-                    "",
-                    Value::Null,
-                    G,
-                    json!([[0, 0, 0, 1], [0, 0, 0, 1]]),
-                    json!([[0, 0, 0, 1], [0, 1, 0, 0]]),
-                )
+                without_default("rot", "quat column", "", G, json!([[0, 0, 0, 1], [0, 0, 0, 1]]), json!([[0, 0, 0, 1], [0, 1, 0, 0]]))
                 .takes("[[x, y, z, w]] | {array: <logic>.<name>, as, part, range}"),
-                p(
-                    "yaw",
-                    "f32 column",
-                    "deg",
-                    Value::Null,
-                    G,
-                    json!([0, 0]),
-                    json!([0, 90]),
-                )
+                without_default("yaw", "f32 column", "deg", G, json!([0, 0]), json!([0, 90]))
                 .takes("[deg] | {array: <logic>.<name>, as, part, range}"),
-                p(
-                    "scale",
-                    "vec3 | f32 column",
-                    "",
-                    json!(1),
-                    G,
-                    json!(1),
-                    json!(2),
-                )
+                from_default("scale", "vec3 | f32 column", "", G, 1, 2)
                 .takes("f32 | [f32 | [x, y, z]] | {array: <logic>.<name>, as, part, range}"),
-                p(
-                    "attrs",
-                    "{name → column}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"heat": [0, 1]}),
-                    json!({"heat": [1, 0]}),
-                )
+                without_default("attrs", "{name → column}", "", G, json!({"heat": [0, 1]}), json!({"heat": [1, 0]}))
                 .takes("{name → [f32 | [f32]] | {array: <logic>.<name>, as, part, range}}"),
-                p(
-                    "hidden",
-                    "u32 column",
-                    "",
-                    Value::Null,
-                    G,
-                    json!([0, 0]),
-                    json!([0, 1]),
-                )
+                without_default("hidden", "u32 column", "", G, json!([0, 0]), json!([0, 1]))
                 .takes("[u32] | {array: <logic>.<name>, as, part, range}"),
                 // #2013: its rows from a scatter, in place of written columns.
-                p(
-                    "from",
-                    "{distribute}",
-                    "",
-                    Value::Null,
-                    G,
-                    Value::Null,
-                    Value::Null,
-                )
+                from_default("from", "{distribute}", "", G, Value::Null, Value::Null)
                 .takes("{distribute: {on, mode, spacing, min_distance, margin, density, prune, avoid, project, scale, yaw, tilt, max, seed}}"),
             ]),
             reads: None,
@@ -1364,34 +835,18 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "puff@1",
             module: "scene3d",
             params: vec![
-                p("radius", "m", "m", json!(1), G, json!(1), json!(2)),
-                p("aspect", "f32", "", json!(1.6), G, json!(1.6), json!(2)),
+                from_default("radius", "m", "m", G, 1, 2),
+                from_default("aspect", "f32", "", G, 1.6, 2),
                 ranged(
-                    p("density", "f32", "", json!(0.5), S, json!(0.5), json!(0.8)),
+                    from_default("density", "f32", "", S, 0.5, 0.8),
                     0.0,
                     1.0,
                 ),
-                p("bright", "f32", "", json!(1), S, json!(1), json!(1.5)),
-                p("seed", "integer", "", json!(0), S, json!(0), json!(1)),
-                p(
-                    "light",
-                    "{sun, ambient, phase, shade}",
-                    "",
-                    Value::Null,
-                    S,
-                    Value::Null,
-                    json!({"phase": 0.7}),
-                )
+                from_default("bright", "f32", "", S, 1, 1.5),
+                from_default("seed", "integer", "", S, 0, 1),
+                from_default("light", "{sun, ambient, phase, shade}", "", S, Value::Null, json!({"phase": 0.7}))
                 .takes("{sun: key | none, ambient: sky | none, phase: 0..1, shade: 0..1}"),
-                p(
-                    "near_fade",
-                    "m | auto",
-                    "m",
-                    json!("auto"),
-                    S,
-                    json!("auto"),
-                    json!(2),
-                ),
+                from_default("near_fade", "m | auto", "m", S, "auto", 2),
             ],
             reads: None,
             fixture: json!({"it": item("puff@1", json!({"radius": 2, "density": 0.6}))}),
@@ -1400,31 +855,15 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "slab@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "size",
-                    "vec3",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([1, 1, 1]),
-                    json!([2, 1, 1]),
-                ),
-                p(
-                    "outline",
-                    "polygon",
-                    "m",
-                    Value::Null,
-                    G,
-                    rect.clone(),
-                    json!([[0, 0], [3, 0], [3, 1], [0, 1]]),
-                ),
+                without_default("size", "vec3", "m", G, json!([1, 1, 1]), json!([2, 1, 1])),
+                without_default("outline", "polygon", "m", G, rect.clone(), json!([[0, 0], [3, 0], [3, 1], [0, 1]])),
                 ranged(
-                    p("thickness", "m", "m", json!(0.2), G, json!(0.2), json!(0.3)),
+                    from_default("thickness", "m", "m", G, 0.2, 0.3),
                     0.0,
                     100.0,
                 ),
                 ranged(
-                    p("radius", "m", "m", json!(0), G, json!(0), json!(0.1)),
+                    from_default("radius", "m", "m", G, 0, 0.1),
                     0.0,
                     100.0,
                 ),
@@ -1438,54 +877,22 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "lathe@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "outline",
-                    "[[r, y, smooth]]",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([[0.4, 0, false], [0.5, 0.5, true], [0.3, 1, false]]),
-                    json!([[0.4, 0, false], [0.6, 0.5, true], [0.3, 1, false]]),
-                )
+                without_default("outline", "[[r, y, smooth]]", "m", G, json!([[0.4, 0, false], [0.5, 0.5, true], [0.3, 1, false]]), json!([[0.4, 0, false], [0.6, 0.5, true], [0.3, 1, false]]))
                 .takes("[[r, y, smooth: bool] | [r, y]]"),
-                p(
-                    "axis",
-                    "x | y | z",
-                    "",
-                    json!("y"),
-                    G,
-                    json!("y"),
-                    json!("x"),
-                ),
+                from_default("axis", "x | y | z", "", G, "y", "x"),
                 ranged(
                     p("segments", "u16", "", json!(32), G, json!(16), json!(12)),
                     3.0,
                     1024.0,
                 ),
                 ranged(
-                    p("sweep", "deg", "deg", json!(360), G, json!(360), json!(180)),
+                    from_default("sweep", "deg", "deg", G, 360, 180),
                     0.0,
                     360.0,
                 ),
-                p("from", "deg", "deg", json!(0), G, json!(0), json!(90)),
-                p(
-                    "caps",
-                    "none | flat | cut",
-                    "",
-                    json!("flat"),
-                    G,
-                    json!("flat"),
-                    json!("none"),
-                ),
-                p(
-                    "closed",
-                    "bool",
-                    "",
-                    json!(false),
-                    G,
-                    json!(false),
-                    json!(true),
-                ),
+                from_default("from", "deg", "deg", G, 0, 90),
+                from_default("caps", "none | flat | cut", "", G, "flat", "none"),
+                from_default("closed", "bool", "", G, false, true),
                 shade(),
                 paint(),
             ],
@@ -1496,67 +903,27 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "extrude@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "outline",
-                    "polygon",
-                    "m",
-                    Value::Null,
-                    G,
-                    rect.clone(),
-                    json!([[0, 0], [3, 0], [3, 1], [0, 1]]),
-                )
+                without_default("outline", "polygon", "m", G, rect.clone(), json!([[0, 0], [3, 0], [3, 1], [0, 1]]))
                 .takes("polygon | {text: text | {copy: key}, size: m, font?: role, weight?: u16, align?: start | center | end, lang?} | {path: ID, size: m} | {vector: ID, size: m}"),
-                p(
-                    "holes",
-                    "[polygon]",
-                    "m",
-                    json!([]),
-                    G,
-                    json!([]),
-                    json!([[[0.5, 0.25], [1.5, 0.25], [1.5, 0.75], [0.5, 0.75]]]),
-                ),
+                from_default("holes", "[polygon]", "m", G, json!([]), json!([[[0.5, 0.25], [1.5, 0.25], [1.5, 0.75], [0.5, 0.75]]])),
                 ranged(
                     p("depth", "m", "m", json!(0.1), G, json!(0.5), json!(0.6)),
                     0.0,
                     1000.0,
                 )
                 .takes("m | {from: m, to: m, up: vec3}"),
-                p("twist", "deg", "deg", json!(0), G, json!(0), json!(30)),
-                p(
-                    "levels",
-                    "[[z, polygon]]",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([
-                        [0, [[0, 0], [1, 0], [0, 1]]],
-                        [0.5, [[0, 0], [1, 0], [0, 1]]]
-                    ]),
-                    json!([
-                        [0, [[0, 0], [1, 0], [0, 1]]],
-                        [0.3, [[-0.1, -0.1], [1.2, -0.1], [-0.1, 1.2]]],
-                        [0.6, [[0, 0], [1, 0], [0, 1]]]
-                    ]),
-                ),
-                p(
-                    "along",
-                    "{curve: ID, range, scale, rings}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"curve": "rail", "rings": 4}),
-                    json!({"curve": "rail", "rings": 6}),
-                )
+                from_default("twist", "deg", "deg", G, 0, 30),
+                without_default("levels", "[[z, polygon]]", "m", G, json!([
+                    [0, [[0, 0], [1, 0], [0, 1]]],
+                    [0.5, [[0, 0], [1, 0], [0, 1]]]
+                ]), json!([
+                    [0, [[0, 0], [1, 0], [0, 1]]],
+                    [0.3, [[-0.1, -0.1], [1.2, -0.1], [-0.1, 1.2]]],
+                    [0.6, [[0, 0], [1, 0], [0, 1]]]
+                ])),
+                without_default("along", "{curve: ID, range, scale, rings}", "", G, json!({"curve": "rail", "rings": 4}), json!({"curve": "rail", "rings": 6}))
                 .takes("{curve: ID, range: [0..1, 0..1], scale: f32 | expr (over u), rings: u16}"),
-                p(
-                    "caps",
-                    "none | flat",
-                    "",
-                    json!("flat"),
-                    G,
-                    json!("flat"),
-                    json!("none"),
-                ),
+                from_default("caps", "none | flat", "", G, "flat", "none"),
                 shade(),
                 paint(),
             ],
@@ -1570,44 +937,20 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "tube@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "path",
-                    "points | curve ID",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([[0, 0, 0], [0, 1, 0]]),
-                    json!("rail"),
-                )
+                without_default("path", "points | curve ID", "m", G, json!([[0, 0, 0], [0, 1, 0]]), "rail")
                 .takes("[vec3] | curve ID"),
                 ranged(
-                    p("radius", "m", "m", json!(0.05), G, json!(0.05), json!(0.08)),
+                    from_default("radius", "m", "m", G, 0.05, 0.08),
                     0.0,
                     100.0,
                 ),
                 ranged(
-                    p("segments", "u16", "", json!(16), G, json!(16), json!(8)),
+                    from_default("segments", "u16", "", G, 16, 8),
                     3.0,
                     512.0,
                 ),
-                p(
-                    "twist",
-                    "minimum | z_up",
-                    "",
-                    json!("minimum"),
-                    G,
-                    json!("minimum"),
-                    json!("z_up"),
-                ),
-                p(
-                    "caps",
-                    "none | flat | round",
-                    "",
-                    json!("flat"),
-                    G,
-                    json!("flat"),
-                    json!("round"),
-                ),
+                from_default("twist", "minimum | z_up", "", G, "minimum", "z_up"),
+                from_default("caps", "none | flat | round", "", G, "flat", "round"),
                 shade(),
                 paint(),
             ],
@@ -1622,7 +965,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             module: "scene3d",
             params: vec![
                 ranged(
-                    p("radius", "m", "m", json!(0.5), G, json!(0.5), json!(0.6)),
+                    from_default("radius", "m", "m", G, 0.5, 0.6),
                     0.0,
                     1000.0,
                 ),
@@ -1631,24 +974,8 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     4.0,
                     1024.0,
                 ),
-                p(
-                    "tessellation",
-                    "uv | geodesic",
-                    "",
-                    json!("uv"),
-                    G,
-                    json!("uv"),
-                    json!("geodesic"),
-                ),
-                p(
-                    "base",
-                    "tetra | octa | icosa | dodeca",
-                    "",
-                    json!("icosa"),
-                    G,
-                    json!("icosa"),
-                    json!("octa"),
-                ),
+                from_default("tessellation", "uv | geodesic", "", G, "uv", "geodesic"),
+                from_default("base", "tetra | octa | icosa | dodeca", "", G, "icosa", "octa"),
                 ranged(
                     p("detail", "u8", "", json!(0), G, json!(1), json!(2)),
                     0.0,
@@ -1665,17 +992,17 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             module: "scene3d",
             params: vec![
                 ranged(
-                    p("radius", "m", "m", json!(0.2), G, json!(0.2), json!(0.3)),
+                    from_default("radius", "m", "m", G, 0.2, 0.3),
                     0.0,
                     100.0,
                 ),
                 ranged(
-                    p("pitch", "m", "m", json!(0.05), G, json!(0.05), json!(0.08)),
+                    from_default("pitch", "m", "m", G, 0.05, 0.08),
                     0.0,
                     100.0,
                 ),
                 ranged(
-                    p("wire", "m", "m", json!(0.01), G, json!(0.01), json!(0.02)),
+                    from_default("wire", "m", "m", G, 0.01, 0.02),
                     0.0,
                     10.0,
                 ),
@@ -1696,42 +1023,10 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "plate@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "outline",
-                    "polygon",
-                    "m",
-                    Value::Null,
-                    G,
-                    rect.clone(),
-                    json!([[0, 0], [3, 0], [3, 1], [0, 1]]),
-                ),
-                p(
-                    "grid",
-                    "[u16, u16]",
-                    "",
-                    Value::Null,
-                    G,
-                    json!([4, 3]),
-                    json!([2, 2]),
-                ),
-                p(
-                    "size",
-                    "[m, m]",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([2, 1.5]),
-                    json!([3, 1.5]),
-                ),
-                p(
-                    "two_sided",
-                    "bool",
-                    "",
-                    json!(false),
-                    G,
-                    json!(false),
-                    json!(true),
-                ),
+                without_default("outline", "polygon", "m", G, rect.clone(), json!([[0, 0], [3, 0], [3, 1], [0, 1]])),
+                without_default("grid", "[u16, u16]", "", G, json!([4, 3]), json!([2, 2])),
+                without_default("size", "[m, m]", "m", G, json!([2, 1.5]), json!([3, 1.5])),
+                from_default("two_sided", "bool", "", G, false, true),
                 shade(),
                 paint(),
             ],
@@ -1742,15 +1037,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: crate::attrs::FIXTURE,
             module: "scene3d",
             params: vec![
-                p(
-                    "attributes",
-                    "[{name, domain, type, values}]",
-                    "",
-                    json!([]),
-                    G,
-                    json!([]),
-                    json!([{"name": "tag", "domain": "face", "type": "u32", "values": [1, 2, 3, 4, 5, 6]}]),
-                ),
+                from_default("attributes", "[{name, domain, type, values}]", "", G, json!([]), json!([{"name": "tag", "domain": "face", "type": "u32", "values": [1, 2, 3, 4, 5, 6]}])),
                 shade(),
                 paint(),
             ],
@@ -1761,25 +1048,9 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "hull@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "points",
-                    "vec3 column",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]),
-                    json!([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]]),
-                )
+                without_default("points", "vec3 column", "m", G, json!([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]), json!([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]]))
                 .takes("[vec3] (at most 4,096 points, refused by the builder)"),
-                p(
-                    "of",
-                    "ID[#part]",
-                    "",
-                    Value::Null,
-                    G,
-                    Value::Null,
-                    Value::Null,
-                )
+                from_default("of", "ID[#part]", "", G, Value::Null, Value::Null)
                 .takes("ID | <ID>#<part>"),
                 shade(),
                 paint(),
@@ -1791,76 +1062,36 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "surface@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "fn",
-                    "{x, y, z: expressions over u, v}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"x": "u", "y": "0.1 * sin(3 * u) * v", "z": "v"}),
-                    json!({"x": "u", "y": "0.2 * cos(2 * v)", "z": "v"}),
-                )
+                without_default("fn", "{x, y, z: expressions over u, v}", "", G, json!({"x": "u", "y": "0.1 * sin(3 * u) * v", "z": "v"}), json!({"x": "u", "y": "0.2 * cos(2 * v)", "z": "v"}))
                 .takes("{x: text, y: text, z: text}"),
-                p("u", "[f64, f64]", "", Value::Null, G, json!([0, 1]), json!([-1, 1]))
+                without_default("u", "[f64, f64]", "", G, json!([0, 1]), json!([-1, 1]))
                     .takes("[f64, f64]"),
-                p("v", "[f64, f64]", "", Value::Null, G, json!([0, 1]), json!([0, 2]))
+                without_default("v", "[f64, f64]", "", G, json!([0, 1]), json!([0, 2]))
                     .takes("[f64, f64]"),
                 // The implicit form's fields; the sweep leaves `zero` unset, since its fixture is
                 // a formula over (u, v).
-                p("zero", "expression over x, y, z", "", Value::Null, G, Value::Null, Value::Null)
+                from_default("zero", "expression over x, y, z", "", G, Value::Null, Value::Null)
                     .takes("text"),
-                p("box", "[[m, m], [m, m], [m, m]]", "m", Value::Null, G, json!([[-1, 1], [-1, 1], [-1, 1]]), json!([[-2, 2], [-2, 2], [-2, 2]]))
+                without_default("box", "[[m, m], [m, m], [m, m]]", "m", G, json!([[-1, 1], [-1, 1], [-1, 1]]), json!([[-2, 2], [-2, 2], [-2, 2]]))
                     .takes("[[m, m], [m, m], [m, m]]"),
-                p("max_cells", "u32", "", json!(65536), G, json!(65536), json!(4096)),
-                p(
-                    "vars",
-                    "{name → path | control | channel}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"a": 1}),
-                    json!({"a": 2}),
-                )
+                from_default("max_cells", "u32", "", G, 65536, 4096),
+                without_default("vars", "{name → path | control | channel}", "", G, json!({"a": 1}), json!({"a": 2}))
                 .takes("{name → f64 | text}"),
                 ranged(
-                    p("tolerance", "m", "m", json!(0.002), G, json!(0.002), json!(0.01)),
+                    from_default("tolerance", "m", "m", G, 0.002, 0.01),
                     1e-9,
                     1e6,
                 ),
                 p("max", "[u16, u16]", "", json!([256, 256]), G, json!([16, 16]), json!([24, 12]))
                     .takes("[u16, u16]"),
-                p("closed", "{u, v: auto | bool}", "", json!("auto"), G, json!("auto"), json!({"u": false, "v": false}))
+                from_default("closed", "{u, v: auto | bool}", "", G, "auto", json!({"u": false, "v": false}))
                     .takes("auto | bool | {u: auto | bool, v: auto | bool}"),
-                p("two_sided", "bool", "", json!(true), S, json!(true), json!(false)),
-                p(
-                    "color",
-                    "{by: u | v | x | y | z | expression, ramp: [role] ≤ 8, domain}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"by": "y", "ramp": ["muted", "accent"], "domain": [-0.2, 0.2]}),
-                    json!({"by": "u", "ramp": ["ink", "accent", "muted"], "domain": [0, 1]}),
-                )
+                from_default("two_sided", "bool", "", S, true, false),
+                without_default("color", "{by: u | v | x | y | z | expression, ramp: [role] ≤ 8, domain}", "", G, json!({"by": "y", "ramp": ["muted", "accent"], "domain": [-0.2, 0.2]}), json!({"by": "u", "ramp": ["ink", "accent", "muted"], "domain": [0, 1]}))
                 .takes("{by: text, ramp: [role] ≤ 8, domain: [f64, f64]}"),
-                p(
-                    "checker",
-                    "{roles: [role] ≤ 4, cells: [u16, u16]}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"roles": ["muted", "accent"], "cells": [4, 4]}),
-                    json!({"roles": ["muted", "accent"], "cells": [8, 8]}),
-                )
+                without_default("checker", "{roles: [role] ≤ 4, cells: [u16, u16]}", "", G, json!({"roles": ["muted", "accent"], "cells": [4, 4]}), json!({"roles": ["muted", "accent"], "cells": [8, 8]}))
                 .takes("{roles: [role] ≤ 4, cells: [u16, u16]}"),
-                p(
-                    "grid_lines",
-                    "{u, v: f64 | none, stroke}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"u": 0.25}),
-                    json!({"u": 0.5, "v": 0.25}),
-                )
+                without_default("grid_lines", "{u, v: f64 | none, stroke}", "", G, json!({"u": 0.25}), json!({"u": 0.5, "v": 0.25}))
                 .takes("{u: f64 | none, v: f64 | none, stroke: {role: role, width: px, dash: [px, px], line: text}}"),
                 shade(),
                 paint(),
@@ -1872,29 +1103,13 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "display@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "size",
-                    "[m, m]",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([0.6, 0.4]),
-                    json!([0.8, 0.5]),
-                ),
+                without_default("size", "[m, m]", "m", G, json!([0.6, 0.4]), json!([0.8, 0.5])),
                 ranged(
                     p("bezel", "m", "m", json!(0.01), G, json!(0.02), json!(0.03)),
                     0.0,
                     10.0,
                 ),
-                p(
-                    "screen",
-                    "inset ID",
-                    "",
-                    Value::Null,
-                    S,
-                    json!("feed"),
-                    json!("feed2"),
-                ),
+                without_default("screen", "inset ID", "", S, "feed", "feed2"),
                 paint(),
             ],
             reads: None,
@@ -1904,36 +1119,12 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             kind: "curve@1",
             module: "scene3d",
             params: vec![
-                p(
-                    "points",
-                    "points",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!([[0, 0, 0], [1, 1, 0], [2, 0, 0]]),
-                    json!([[0, 0, 0], [1, 2, 0], [2, 0, 0]]),
-                )
+                without_default("points", "points", "m", G, json!([[0, 0, 0], [1, 1, 0], [2, 0, 0]]), json!([[0, 0, 0], [1, 2, 0], [2, 0, 0]]))
                 .takes("[vec3]"),
-                p(
-                    "ids",
-                    "u32 column",
-                    "",
-                    Value::Null,
-                    G,
-                    json!([0, 1, 2]),
-                    json!([5, 6, 7]),
-                )
+                without_default("ids", "u32 column", "", G, json!([0, 1, 2]), json!([5, 6, 7]))
                 .takes("[u32]"),
                 // #224: x, y and z over s, in place of points.
-                p(
-                    "fn",
-                    "{x, y, z: expressions over s, over: [a, b], vars, tolerance: m}",
-                    "",
-                    Value::Null,
-                    G,
-                    json!({"x": "s", "y": "0", "z": "0", "over": [0, 1]}),
-                    json!({"x": "s", "y": "s*s", "z": "0", "over": [0, 1]}),
-                )
+                without_default("fn", "{x, y, z: expressions over s, over: [a, b], vars, tolerance: m}", "", G, json!({"x": "s", "y": "0", "z": "0", "over": [0, 1]}), json!({"x": "s", "y": "s*s", "z": "0", "over": [0, 1]}))
                 .takes("{x: text, y: text, z: text, over: [f64, f64], vars: {name → f64 | text}, tolerance: m}"),
                 p(
                     "mode",
@@ -1944,60 +1135,20 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                     json!("linear"),
                     json!("bspline"),
                 ),
-                p(
-                    "handles",
-                    "{in, out: vec3 column}",
-                    "m",
-                    Value::Null,
-                    G,
-                    json!({"in": [[0, 0, 0], [-0.2, 0, 0], [0, 0, 0]], "out": [[0.2, 0, 0], [0.2, 0, 0], [0, 0, 0]]}),
-                    json!({"in": [[0, 0, 0], [-0.4, 0, 0], [0, 0, 0]], "out": [[0.4, 0, 0], [0.4, 0, 0], [0, 0, 0]]}),
-                )
+                without_default("handles", "{in, out: vec3 column}", "m", G, json!({"in": [[0, 0, 0], [-0.2, 0, 0], [0, 0, 0]], "out": [[0.2, 0, 0], [0.2, 0, 0], [0, 0, 0]]}), json!({"in": [[0, 0, 0], [-0.4, 0, 0], [0, 0, 0]], "out": [[0.4, 0, 0], [0.4, 0, 0], [0, 0, 0]]}))
                 .takes("{in: [vec3], out: [vec3]}"),
                 ranged(
-                    p("alpha", "f32", "", json!(0.5), G, json!(0.5), json!(0.25)),
+                    from_default("alpha", "f32", "", G, 0.5, 0.25),
                     0.0,
                     1.0,
                 ),
-                p(
-                    "closed",
-                    "bool",
-                    "",
-                    json!(false),
-                    G,
-                    json!(false),
-                    json!(true),
-                ),
-                p(
-                    "roll",
-                    "f32 column",
-                    "deg",
-                    json!(0),
-                    G,
-                    json!(0),
-                    json!([0, 10, 0]),
-                )
+                from_default("closed", "bool", "", G, false, true),
+                from_default("roll", "f32 column", "deg", G, 0, json!([0, 10, 0]))
                 .takes("deg | [deg]"),
-                p(
-                    "frames",
-                    "rmf | up",
-                    "",
-                    json!("rmf"),
-                    G,
-                    json!("rmf"),
-                    json!("up"),
-                ),
-                p(
-                    "up",
-                    "vec3",
-                    "",
-                    json!([0, 1, 0]),
-                    G,
-                    json!([0, 1, 0]),
-                    json!([0, 0, 1]),
-                ),
+                from_default("frames", "rmf | up", "", G, "rmf", "up"),
+                from_default("up", "vec3", "", G, json!([0, 1, 0]), json!([0, 0, 1])),
                 ranged(
-                    p("samples", "u16", "", json!(16), G, json!(16), json!(8)),
+                    from_default("samples", "u16", "", G, 16, 8),
                     1.0,
                     1024.0,
                 ),

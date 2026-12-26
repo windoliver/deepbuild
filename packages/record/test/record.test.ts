@@ -8,7 +8,7 @@ import { fixtures } from '@deepbuild/contracts';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { openRecord, openRecordReader, readSince, testStorage, writerGeneration } from '../src/index.js';
-import type { Connection, EventInput, RecordStore } from '../src/index.js';
+import type { Connection, EventInput, RecordOptions, RecordStore, TestStorage } from '../src/index.js';
 import { core, data, event, hook, seqAt, T0, ulidAt } from './events.js';
 
 const fx = (kind: string): Record<string, JsonValue> => fixtures(`${kind}@1`)[0] as Record<string, JsonValue>;
@@ -22,12 +22,19 @@ afterEach(async () => {
   for (const r of open.splice(0)) await r.close();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-async function record(): Promise<{ record: RecordStore; S: string }> {
-  const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
+async function record(options: Partial<RecordOptions> = {}, start = T0 - 1000): Promise<{ record: RecordStore; S: string; storage: TestStorage }> {
+  const storage = testStorage();
+  const r = await openRecord({ path: 'record.db', now: () => T0, storage, ...options });
   open.push(r);
-  const S = ulidAt(T0 - 1000);
-  await r.append(hook(S), event('session.start', T0 - 1000, undefined));
-  return { record: r, S };
+  const S = ulidAt(start);
+  await r.append(hook(S), event('session.start', start, undefined));
+  return { record: r, S, storage };
+}
+async function afterCut(storage: TestStorage, now: number): Promise<RecordStore> {
+  storage.cutPower();
+  const r = await openRecord({ path: 'record.db', now: () => now, storage });
+  open.splice(0, 1, r);
+  return r;
 }
 
 describe('an event ID is one event, with what its connection proved', () => {
@@ -58,10 +65,7 @@ describe('raw SQL cannot disarm the append-only log', () => {
 
 describe('recovery reads the last FULL commit, whatever made it', () => {
   it('a session ended in a NORMAL batch made durable by a later block reservation keeps its claim open after a cut', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const A = ulidAt(T0 - 1000);
-    await r.append(hook(A), event('session.start', T0 - 1000, undefined));
+    let { record: r, S: A, storage } = await record();
     const claim = event('claim.made', T0, undefined);
     await r.append({ ...hook(A), writer: 'app' }, claim);
     await r.append({ ...hook(A), writer: 'app' }, { ...event('session.attention', T0 + 1, undefined, { state: 'finished' }), subject: `session:${A}` });
@@ -71,9 +75,7 @@ describe('recovery reads the last FULL commit, whatever made it', () => {
     for (let i = 0; i < 1100; i += 100) {
       await Promise.all(Array.from({ length: 100 }, (_, j) => r.append(hook(B), event('tool.after', T0 + 10 + i + j, seqAt(T0 + 10 + i + j)))));
     }
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 5000, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 5000);
     const rows = (await r.table('claims')).rows.filter((row) => row.id === claim.id);
     // A record that reads the boundary from core events alone finds none and invalidates A's claim.
     expect(rows[0]?.verdict_id, 'A ended before the last FULL commit: its claim stays open').toBeNull();
@@ -82,10 +84,7 @@ describe('recovery reads the last FULL commit, whatever made it', () => {
 
 describe('recovery exempts a session whose end is the last durable event', () => {
   it('a session end at the durable boundary itself, made durable by a reservation, keeps its claim open after a cut', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const A = ulidAt(T0 - 1000);
-    await r.append(hook(A), event('session.start', T0 - 1000, undefined));
+    let { record: r, S: A, storage } = await record();
     const claim = event('claim.made', T0, undefined);
     await r.append({ ...hook(A), writer: 'app' }, claim);
     // Fill the first block of log positions so the end lands on its last one, 1024.
@@ -98,9 +97,7 @@ describe('recovery exempts a session whose end is the last durable event', () =>
     // The next position needs a new block: a FULL commit of meta alone, with A's end the last durable event.
     const B = ulidAt(T0 + 3000);
     await r.append(hook(B), event('session.start', T0 + 3000, undefined));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 5000, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 5000);
     const rows = (await r.table('claims')).rows.filter((row) => row.id === claim.id);
     // A record that exempts only an end strictly before the boundary invalidates A's claim.
     expect(rows[0]?.verdict_id, 'A ended at the last FULL commit: its claim stays open').toBeNull();
@@ -112,10 +109,7 @@ describe('recovery reads no session.state or session.gone as the session going o
     ['session.state', { state: 'finished', cause: 'finished' }],
     ['session.gone', { pid: 4242, start: 'Mon Nov  3 04:00:00 2026' }],
   ] as const)('a %s the core appended after the session\'s end keeps its claim open after a cut', async (kind, data) => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const A = ulidAt(T0 - 1000);
-    await r.append(hook(A), event('session.start', T0 - 1000, undefined));
+    let { record: r, S: A, storage } = await record();
     const claim = event('claim.made', T0, undefined);
     await r.append({ ...hook(A), writer: 'app' }, claim);
     // As in the test above: the end lands on 1023 and the core's reading of it on 1024, the first block's last.
@@ -129,9 +123,7 @@ describe('recovery reads no session.state or session.gone as the session going o
     expect(state.log_pos).toBe(1024);
     const B = ulidAt(T0 + 3000);
     await r.append(hook(B), event('session.start', T0 + 3000, undefined));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 5000, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 5000);
     const rows = (await r.table('claims')).rows.filter((row) => row.id === claim.id);
     // A recovery that reads the core's reading as the session's own event invalidates A's claim.
     expect(rows[0]?.verdict_id, 'A ended before the core read its state: its claim stays open').toBeNull();
@@ -140,10 +132,7 @@ describe('recovery reads no session.state or session.gone as the session going o
 
 describe('an idle prompt leaves a failed or stuck stop as it was (#992)', () => {
   it('a hook\'s finished after a failed stop leaves the session failed, live and after a rebuild', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0, undefined));
+    const { record: r, S } = await record({}, T0);
     const stop = fixtures('agent.stop@5')[0] as { data: Record<string, JsonValue> };
     await r.append(hook(S), { v: 5, id: ulidAt(T0 + 10), kind: 'agent.stop', ts: T0 + 10, seq: seqAt(T0 + 10), subject: `session:${S}`, data: { ...stop.data, outcome: 'failed' } });
     await r.append(hook(S), { ...event('session.attention', T0 + 60_000, seqAt(T0 + 60_000), { state: 'finished' }), v: 2, subject: `session:${S}` });
@@ -158,10 +147,7 @@ describe('an event that keeps only part of its text needs its whole text as evid
   const heredoc = (): string => `cat <<'EOF' > notes.txt\n${'line of notes\n'.repeat(1000)}EOF\n`;
   it('a put that fails is the append failing, and the session has lost events', async () => {
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0, hooks: { afterExistsCheck: () => { throw Error('disk full'); } } });
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage(), evidence: store });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ evidence: store });
     // A record that appends the cut event anyway stores it without the evidence the design requires.
     await expect(r.append(hook(S), event('tool.after', T0 + 10, seqAt(T0 + 10), { kind: 'shell', paths: [], command: heredoc() }))).rejects.toMatchObject({ code: 'storage' });
     const claim = event('claim.made', T0 + 20, undefined);
@@ -174,10 +160,7 @@ describe('an event that keeps only part of its text needs its whole text as evid
   });
 
   it('with no evidence store, an event whose text is over the cut is refused, not kept in part', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     // A record that keeps the first 8,192 characters with nowhere for the rest loses the text for good.
     await expect(r.append(hook(S), event('tool.after', T0 + 10, seqAt(T0 + 10), { kind: 'shell', paths: [], command: heredoc() }))).rejects.toMatchObject({ code: 'storage' });
     expect(await r.read({ after: 0 })).toHaveLength(1);
@@ -187,9 +170,7 @@ describe('an event that keeps only part of its text needs its whole text as evid
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0, hooks: { afterExistsCheck: () => gate } });
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage(), evidence: store });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ evidence: store });
     const pending = r.append(hook(S), event('tool.after', T0 + 10, seqAt(T0 + 10), { kind: 'shell', paths: [], command: heredoc() }));
     const first = r.close();
     let secondDone = false;
@@ -207,9 +188,7 @@ describe('an event that keeps only part of its text needs its whole text as evid
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0, hooks: { afterExistsCheck: () => gate } });
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage(), evidence: store });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ evidence: store });
     const e = event('tool.after', T0 + 10, seqAt(T0 + 10), { kind: 'shell', paths: [], command: heredoc() });
     const pending = r.append(hook(S), e);
     const closing = r.close();
@@ -223,11 +202,7 @@ describe('an event that keeps only part of its text needs its whole text as evid
 
 describe('a commit that fails leaves no trace in the live projections', () => {
   it('a refused agent.stop is not the stop a later prompt reads the clock against', async () => {
-    const storage = testStorage();
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S, storage } = await record();
     await r.append(hook(S), event('user.ask', T0, seqAt(T0), { msg: 1 }));
     storage.refuseWrites = true;
     await expect(r.append(hook(S), { ...event('agent.stop', T0 + 100, seqAt(T0 + 100), { turn: 1 }), subject: `session:${S}` })).rejects.toMatchObject({ code: 'storage' });
@@ -315,11 +290,8 @@ describe('the evidence store\'s events come only from the core', () => {
 
 describe('a session that lost an event is remembered across a clean stop', () => {
   it('a failed append, a close, a reopen, then the session\'s claim: INVALID, cause events lost', async () => {
-    const storage = testStorage();
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0, hooks: { afterExistsCheck: () => { throw Error('disk full'); } } });
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage, evidence: store });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    let { record: r, S, storage } = await record({ evidence: store });
     await expect(r.append(hook(S), event('tool.after', T0 + 10, seqAt(T0 + 10), { kind: 'shell', paths: [], command: `cat <<'EOF'\n${'x\n'.repeat(5000)}EOF\n` }))).rejects.toMatchObject({ code: 'storage' });
     await r.close();
     r = await openRecord({ path: 'record.db', now: () => T0 + 100, storage, evidence: store });
@@ -351,10 +323,7 @@ describe('a record from a newer version is refused untouched', () => {
 
 describe('a claim lost with its events and replayed after the cut reads INVALID', () => {
   it('a session active at the last FULL commit whose tail was cut: its replayed claim gets the verdict', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    let { record: r, S, storage } = await record();
     // A verdict on an earlier claim is the last FULL commit; everything after it is a NORMAL tail.
     const earlier = event('claim.made', T0, undefined);
     await r.append({ ...hook(S), writer: 'app' }, earlier);
@@ -362,9 +331,7 @@ describe('a claim lost with its events and replayed after the cut reads INVALID'
     await r.append(hook(S), event('tool.after', T0 + 10, seqAt(T0 + 10)));
     const claim = event('claim.made', T0 + 20, undefined);
     await r.append({ ...hook(S), writer: 'app' }, claim);
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 100, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 100);
     expect(await r.read({ after: 0 }), 'the tail was lost').toHaveLength(3);
     // The hook replays the claim from its spool.
     await r.append({ ...hook(S), writer: 'app' }, claim);
@@ -377,11 +344,8 @@ describe('a claim lost with its events and replayed after the cut reads INVALID'
 
 describe('a retry of a committed long-text event needs no evidence store', () => {
   it('the same event again, with the store gone, is the existing event', async () => {
-    const storage = testStorage();
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0 });
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage, evidence: store });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    let { record: r, S, storage } = await record({ evidence: store });
     const long = event('tool.after', T0 + 10, seqAt(T0 + 10), { kind: 'shell', paths: [], command: `cat <<'EOF'\n${'x\n'.repeat(5000)}EOF\n` });
     const first = await r.append(hook(S), long);
     await r.close();
@@ -488,9 +452,7 @@ describe('a removed worktree leaves its session', () => {
 
 describe('decided asks and answered plans', () => {
   it('an ask.escalated from a hook leaves the person\'s answer and decision as they were', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     const ac = fx('ask.created');
     const askId = ulidAt(T0);
     await r.append(core(S), { v: 1, id: askId, kind: 'ask.created', ts: T0, ...(ac.subject ? { subject: ac.subject as string } : {}), data: ac.data! });
@@ -499,14 +461,11 @@ describe('decided asks and answered plans', () => {
     const es = fx('ask.escalated');
     await r.append(hook(S), { v: 1, id: ulidAt(T0 + 2), kind: 'ask.escalated', ts: T0 + 2, subject: `ask:${askId}`, data: { ...(es.data as Record<string, JsonValue>), answer: 'yes', decision: 'allow' } });
     const row = (await r.table('asks')).rows.find((x) => x.id === askId);
-    await r.close();
     expect(row?.decision).toBe('deny');
   });
 
   it('an answer\'s plan_hash is the plan\'s answered_hash', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     const ac = fx('ask.created');
     const askId = ulidAt(T0);
     await r.append(core(S), { v: 1, id: askId, kind: 'ask.created', ts: T0, data: ac.data! });
@@ -516,17 +475,13 @@ describe('decided asks and answered plans', () => {
     const an = fx('ask.answered');
     await r.append(core(S), { v: 1, id: ulidAt(T0 + 2), kind: 'ask.answered', ts: T0 + 2, subject: `ask:${askId}`, data: { ...(an.data as Record<string, JsonValue>), plan_hash: hash, decision: 'allow' } });
     const plan = (await r.table('plans')).rows.find((x) => x.ask === askId);
-    await r.close();
     expect(plan?.answered_hash).toBe(hash);
   });
 });
 
 describe('recovery invalidates every open claim of a lost session', () => {
   it('two open claims in one session, cut: both INVALID', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    let { record: r, S, storage } = await record();
     const c1 = event('claim.made', T0, undefined);
     const c2 = event('claim.made', T0 + 1, undefined, { attempt: 2 });
     await r.append(app(S), c1);
@@ -537,38 +492,30 @@ describe('recovery invalidates every open claim of a lost session', () => {
     const v = data('verdict.made') as Record<string, string>;
     await r.append(core(B), { v: 1, id: ulidAt(T0 + 6), kind: 'verdict.made', ts: T0 + 6, subject: v.claim!, data: v as unknown as JsonValue });
     await r.append(hook(S), event('tool.after', T0 + 10, seqAt(T0 + 10)));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 100, storage });
+    r = await afterCut(storage, T0 + 100);
     const claims = (await r.table('claims')).rows.filter((x) => x.id === c1.id || x.id === c2.id).map((x) => [x.id === c1.id ? 'c1' : 'c2', x.verdict_id !== null]);
-    await r.close();
     expect(claims).toEqual([['c1', true], ['c2', true]]);
   });
 });
 
 describe('an agent evidence.put leaves a stored file\'s origin and redaction', () => {
   it('origin stays agent, redaction stays incomplete', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     await r.append(core(S), event('evidence.stored', T0, undefined, { origin: 'agent', redaction: 'incomplete' }));
     await r.append(mcp(S), event('evidence.put', T0 + 1, undefined, { origin: 'deepbuild', redaction: 'complete' }));
     const row = (await r.table('evidence')).rows[0];
-    await r.close();
     expect([row?.origin, row?.redaction]).toEqual(['agent', 'incomplete']);
   });
 });
 
 describe('an agent run.started does not re-point a run', () => {
   it('the finished run keeps its claim and commit', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     await r.append(core(S), event('run.started', T0, undefined));
     await r.append(core(S), event('run.finished', T0 + 1, undefined, { outcome: 'passed', tests_run: 3, passed: 3 }));
     const other = `claim:${ulidAt(T0 + 2)}`;
     await r.append(mcp(S), event('run.started', T0 + 3, undefined, { claim: other, commit: 'f'.repeat(40) }));
     const row = (await r.table('runs')).rows[0];
-    await r.close();
     expect([row?.claim_id, row?.commit_sha, row?.outcome]).toEqual(['01K74G1Z3X5V7T9R1P3N5M7K9H', '0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46', 'passed']);
   });
 });
@@ -615,49 +562,37 @@ describe('raw binds its parameters', () => {
 
 describe('a decided ask stays decided', () => {
   it('a hook ask.cancelled after decision.applied keeps decided_for_you', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     const askId = ulidAt(T0);
     await r.append(core(S), { v: 1, id: askId, kind: 'ask.created', ts: T0, data: data('ask.created') });
     await r.append(core(S), event('decision.applied', T0 + 1, undefined, { ask: `ask:${askId}` }));
     await r.append(hook(S), { ...event('ask.cancelled', T0 + 2, undefined), subject: `ask:${askId}` });
     const row = (await r.table('asks')).rows.find((x) => x.id === askId);
-    await r.close();
     expect([row?.status, row?.outcome]).toEqual(['decided', 'decided_for_you']);
   });
   it('an app ask.later after ask.answered keeps it answered', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     const askId = ulidAt(T0);
     await r.append(core(S), { v: 1, id: askId, kind: 'ask.created', ts: T0, data: data('ask.created') });
     await r.append(core(S), { ...event('ask.answered', T0 + 1, undefined), subject: `ask:${askId}` });
     await r.append(app(S), { ...event('ask.later', T0 + 2, undefined), subject: `ask:${askId}` });
     const row = (await r.table('asks')).rows.find((x) => x.id === askId);
-    await r.close();
     expect([row?.status, row?.outcome]).toEqual(['answered', 'answered']);
   });
 });
 
 describe('task.completed title is agent text', () => {
   it('content-free mode keeps no agent-written title', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage(), contentFree: true });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ contentFree: true });
     await r.append(hook(S), { ...event('task.completed', T0, seqAt(T0), { title: 'Rotate the prod password hunter2 for ACME' }), subject: `session:${S}` });
     const rows = await r.raw("SELECT data FROM events WHERE kind = 'task.completed'") as { data: string }[];
-    await r.close();
     expect(rows[0]!.data).not.toContain('hunter2');
   });
   it('a secret-pattern token in a title is scrubbed', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record();
     const tok = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
     await r.append(hook(S), { ...event('task.completed', T0, seqAt(T0), { title: `use ${tok}` }), subject: `session:${S}` });
     const rows = await r.raw("SELECT data FROM events WHERE kind = 'task.completed'") as { data: string }[];
-    await r.close();
     expect(rows[0]!.data).not.toContain(tok);
   });
 });
@@ -674,16 +609,12 @@ describe('a refused raw statement takes no effect', () => {
     expect([String(err ?? 'ok'), String(closeErr ?? 'ok')]).toEqual(['ok', 'ok']);
   });
   it('after a refused raw PRAGMA fullfsync = OFF a verdict still syncs full', async () => {
-    const storage = testStorage();
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S, storage } = await record();
     await expect(r.raw('PRAGMA fullfsync = OFF')).rejects.toThrow();
     const before = storage.syncs().length;
     const v = data('verdict.made') as Record<string, string>;
     await r.append(core(S), { v: 1, id: ulidAt(T0 + 6), kind: 'verdict.made', ts: T0 + 6, subject: v.claim!, data: v as unknown as JsonValue });
     const after = storage.syncs().slice(before).map((c) => c.mode);
-    await r.close();
     expect(after).toEqual(['full']);
   });
 });
@@ -692,10 +623,7 @@ describe('one event ID is appended one at a time', () => {
   const long = (word: string): string => `cat <<'EOF' > notes.txt\n${`${word}\n`.repeat(2000)}EOF\n`;
   const twice = async (a: string, b: string) => {
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0 });
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage(), evidence: store });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ evidence: store });
     const id = ulidAt(T0 + 10);
     const at = (command: string): EventInput => ({ ...event('tool.after', T0 + 10, seqAt(T0 + 10), { kind: 'shell', paths: [], command }), id });
     const results = await Promise.allSettled([r.append(hook(S), at(long(a))), r.append(hook(S), at(long(b)))]);
@@ -714,13 +642,8 @@ describe('one event ID is appended one at a time', () => {
 
 describe('a new session after an unclean start whose prompt arrives before its start', () => {
   it('its claim is not INVALID, live and after a rebuild', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const B = ulidAt(T0 - 2000);
-    await r.append(hook(B), event('session.start', T0 - 2000, undefined));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 5000, storage });
-    open.push(r);
+    let { record: r, storage } = await record({}, T0 - 2000);
+    r = await afterCut(storage, T0 + 5000);
     const D = ulidAt(T0 + 6000);
     // Two hook processes: the prompt's request reaches the hub first.
     await Promise.all([
@@ -739,17 +662,12 @@ describe('a new session after an unclean start whose prompt arrives before its s
 
 describe('a session whose start was cut is judged once', () => {
   it('its first claim after the restart is INVALID, its next one stands on its own', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const B = ulidAt(T0 - 2000);
-    await r.append(hook(B), event('session.start', T0 - 2000, undefined));
+    let { record: r, S: B, storage } = await record({}, T0 - 2000);
     const v = data('verdict.made') as Record<string, string>;
     await r.append(core(B), { v: 1, id: ulidAt(T0 - 1500), kind: 'verdict.made', ts: T0 - 1500, subject: v.claim!, data: v as unknown as JsonValue });
     const C = ulidAt(T0 - 1000);
     await r.append(hook(C), event('session.start', T0 - 1000, undefined));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 5000, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 5000);
     const first = event('claim.made', T0 + 6001, undefined);
     await r.append(app(C), first);
     const second = event('claim.made', T0 + 7001, undefined, { attempt: 2 });
@@ -849,10 +767,7 @@ describe('a session\'s last_seen only moves forward', () => {
 
 describe('waiting on you ends with the session, and the core\'s reading of a session is no sign of it (#992)', () => {
   it('a session end clears a permission prompt\'s waiting, and a session.state moves no last_seen, live and after a rebuild', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0, undefined));
+    const { record: r, S } = await record({}, T0);
     await r.append(hook(S), { ...event('permission.request', T0 + 10, seqAt(T0 + 10)), subject: `session:${S}` });
     await r.append(hook(S), event('session.end', T0 + 20, seqAt(T0 + 20)));
     // A day later the core records the session quiet; were that a sign of it, the session would read seen again.
@@ -864,10 +779,7 @@ describe('waiting on you ends with the session, and the core\'s reading of a ses
     }
   });
   it('a session.gone the core records a minute after a stop moves no last_seen, so the stop reads its own age', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage() });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0, undefined));
+    const { record: r, S } = await record({}, T0);
     await r.append(hook(S), event('session.end', T0 + 20, seqAt(T0 + 20)));
     await r.append(core(S), { ...event('session.gone', T0 + 60_000, undefined, { pid: 4242, start: 'Mon Nov  3 04:00:00 2026' }), subject: `session:${S}` });
     for (const when of ['live', 'rebuilt']) {
@@ -905,10 +817,7 @@ describe('round 15: run results, resumed sessions, answered plans and agent puts
   });
 
   it('a finished session that resumes and loses its new events in a cut: its next claim reads INVALID', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const A = ulidAt(T0 - 1000);
-    await r.append(hook(A), event('session.start', T0 - 1000, undefined));
+    let { record: r, S: A, storage } = await record();
     await r.append(hook(A), event('user.ask', T0 - 900, seqAt(T0 - 900)));
     await r.append(hook(A), { ...event('agent.stop', T0 - 800, seqAt(T0 - 800), { turn: 1 }), subject: `session:${A}` });
     await r.append(app(A), { ...event('session.attention', T0 - 700, undefined, { state: 'finished' }), subject: `session:${A}` });
@@ -922,9 +831,7 @@ describe('round 15: run results, resumed sessions, answered plans and agent puts
     // A resumes: prompt + 5 tool calls, all NORMAL, acknowledged, then lost
     await r.append(hook(A), event('user.ask', T0, seqAt(T0)));
     for (let i = 1; i <= 5; i++) await r.append(hook(A), event('tool.after', T0 + i, seqAt(T0 + i)));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 5000, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 5000);
     // A goes on after the restart and claims done
     await r.append(hook(A), event('tool.after', T0 + 6000, seqAt(T0 + 6000)));
     await r.append(hook(A), { ...event('agent.stop', T0 + 6001, seqAt(T0 + 6001), { turn: 2 }), subject: `session:${A}` });
@@ -972,8 +879,7 @@ describe('round 16: cut starts across restarts, late finishes, archived transcri
     await r.append(hook(X), event('session.start', T0 - 1000, undefined));
     await r.append(hook(X), event('user.ask', T0 - 900, seqAt(T0 - 900)));
     for (let i = 1; i <= 5; i++) await r.append(hook(X), event('tool.after', T0 - 900 + i, seqAt(T0 - 900 + i)));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 1000, storage });
+    r = await afterCut(storage, T0 + 1000);
     // X keeps working after the restart
     await r.append(hook(X), event('tool.after', T0 + 1100, seqAt(T0 + 1100)));
     await r.close();
@@ -986,10 +892,7 @@ describe('round 16: cut starts across restarts, late finishes, archived transcri
   });
 
   it('a finish that lands after a newer prompt, before the FULL boundary, exempts nothing', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    let { record: r, S, storage } = await record();
     await r.append(hook(S), event('user.ask', T0 - 900, seqAt(T0 - 900)));
     await r.append(hook(S), { ...event('agent.stop', T0 - 800, seqAt(T0 - 800), { turn: 1 }), subject: `session:${S}` });
     // The person types the next prompt; its hook reaches the hub before the app's finish of turn 1.
@@ -997,9 +900,7 @@ describe('round 16: cut starts across restarts, late finishes, archived transcri
     await r.append(app(S), { ...event('session.attention', T0 + 10, undefined, { state: 'finished' }), subject: `session:${S}` });
     await fullCommitElsewhere(r, T0 + 30);
     for (let i = 1; i <= 5; i++) await r.append(hook(S), event('tool.after', T0 + 40 + i, seqAt(T0 + 40 + i)));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 5000, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 5000);
     await r.append(hook(S), event('tool.after', T0 + 6000, seqAt(T0 + 6000)));
     await r.append(hook(S), { ...event('agent.stop', T0 + 6001, seqAt(T0 + 6001), { turn: 2 }), subject: `session:${S}` });
     const claim = event('claim.made', T0 + 6002, undefined);
@@ -1038,10 +939,7 @@ describe('the decisions projection tells a revocation from an overrule', () => {
 
 describe('a prompt the core answered in the model\'s place (#83)', () => {
   it('the core\'s finish after the claim and the answered prompt ends the session: a cut while it idles loses nothing, its claim stays open', async () => {
-    const storage = testStorage();
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    let { record: r, S, storage } = await record();
     await r.append(hook(S), event('user.ask', T0 - 900, seqAt(T0 - 900)));
     await r.append(hook(S), { ...event('agent.stop', T0 - 800, seqAt(T0 - 800), { turn: 1 }), subject: `session:${S}` });
     // The stop is judged: its claim lands behind it, and the core records the end again after the claim.
@@ -1052,9 +950,7 @@ describe('a prompt the core answered in the model\'s place (#83)', () => {
     await r.append(hook(S), event('user.ask', T0 - 600, seqAt(T0 - 600), { msg: 1 }));
     await r.append(core(S), { ...event('session.attention', T0 - 590, undefined, { state: 'finished' }), subject: `session:${S}` });
     await fullCommitElsewhere(r, T0 - 500);
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 100, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 100);
     const row = (await r.table('claims')).rows.find((c) => c.id === claim.id);
     // A record that reads the answered prompt as a turn still open reads the idle session as active, and its claim lost.
     expect(row?.verdict_id, 'the session had ended before the cut: its claim is not INVALID').toBeNull();
@@ -1086,16 +982,13 @@ describe('readSince follows the log for a fold', () => {
 
 describe('a commit that waited behind an evidence sync is judged by the log as it is when it commits (#1410)', () => {
   it('a prompt queued behind its session\'s stop, both behind a sync, still resumes with a FULL commit', async () => {
-    const storage = testStorage();
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0 });
     const put = await store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes: Buffer.from('a log'), kind: 'log', source: 'test', redaction: 'complete', license: { name: 'record', allows: [] } });
     if (put.status !== 'stored') throw Error(put.reason);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const slow = { ...store, sync: async (named: readonly string[]) => { await gate; await store.sync(named); } };
-    let r = await openRecord({ path: 'record.db', now: () => T0, storage, evidence: slow, commitEach: true });
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    let { record: r, S, storage } = await record({ evidence: slow, commitEach: true });
     await r.append(hook(S), event('user.ask', T0, seqAt(T0), { msg: 1 }));
     const claim = event('claim.made', T0 + 1, undefined);
     await r.append({ ...hook(S), writer: 'app' }, claim);
@@ -1108,18 +1001,13 @@ describe('a commit that waited behind an evidence sync is judged by the log as i
     release();
     const order = (await Promise.all([verdict, stop, resumed])).map((appended) => appended.log_pos);
     expect(order, 'the log keeps arrival order').toEqual([...order].sort((x, y) => x - y));
-    storage.cutPower();
-    r = await openRecord({ path: 'record.db', now: () => T0 + 300, storage });
-    open.push(r);
+    r = await afterCut(storage, T0 + 300);
     // A mode chosen before the wait reads the session as still running, commits the resume NORMAL, and the cut drops it.
     expect((await r.read({ after: 0 })).map((e) => e.id), 'the resume survived the cut').toContain(resume.id);
   });
 
   it('a FULL append that arrives after two commit-each ones commits after them, with nothing to sync (#22)', async () => {
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage: testStorage(), commitEach: true });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ commitEach: true });
     await r.append(hook(S), event('user.ask', T0, seqAt(T0), { msg: 1 }));
     const claim = event('claim.made', T0 + 1, undefined);
     await r.append({ ...hook(S), writer: 'app' }, claim);
@@ -1135,16 +1023,12 @@ describe('a commit that waited behind an evidence sync is judged by the log as i
 
 describe('a verdict\'s commit syncs the evidence its requirements stand on, without citing it (#1410)', () => {
   it('the files its requirements name are synced before the verdict commits, and its own evidence list stays empty', async () => {
-    const storage = testStorage();
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0 });
     const put = await store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes: Buffer.from('a run\'s output'), kind: 'log', source: 'test', redaction: 'complete', license: { name: 'record', allows: [] } });
     if (put.status !== 'stored') throw Error(put.reason);
     const seen: { named: string[]; committed: number }[] = [];
     const watched = { ...store, sync: async (named: readonly string[]) => { await store.sync(named); seen.push({ named: [...named], committed: (await r.read({ after: 0 })).length }); } };
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage, evidence: watched, commitEach: true });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ evidence: watched, commitEach: true });
     const claim = event('claim.made', T0 + 1, undefined);
     await r.append({ ...hook(S), writer: 'app' }, claim);
     const verdict = event('verdict.made', T0 + 2, undefined, { claim: `claim:${claim.id}`, verdict: `verdict:${ulidAt(T0 + 2)}` }, 1);
@@ -1186,15 +1070,11 @@ describe('a FULL commit syncs the evidence its data names beside its own list (#
       return { input: at('state.read', 1, T0 + 2, { ...base, readings: [{ ...base.readings[0]!, digest: reading }] }), named: [reading] };
     }],
   ])('%s, and it is synced before the commit', async (_name, make) => {
-    const storage = testStorage();
     const store = await openEvidenceStore({ root: tempRoot(), now: () => T0 });
     const { input, named } = await make(store);
     const seen: { named: string[]; committed: number }[] = [];
     const watched = { ...store, sync: async (shas: readonly string[]) => { await store.sync(shas); seen.push({ named: [...shas].filter((sha) => named.includes(sha)).sort(), committed: (await r.read({ after: 0 })).length }); } };
-    const r = await openRecord({ path: 'record.db', now: () => T0, storage, evidence: watched, commitEach: true });
-    open.push(r);
-    const S = ulidAt(T0 - 1000);
-    await r.append(hook(S), event('session.start', T0 - 1000, undefined));
+    const { record: r, S } = await record({ evidence: watched, commitEach: true });
     await r.append(core(S), input);
     expect(seen, 'one sync naming every file the data names, done with the event not yet in the log').toEqual([{ named: [...named].sort(), committed: 1 }]);
   });

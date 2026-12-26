@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use deep_canvas::kinds::{Entry, ParamType, Version};
+use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::kinds::{Entry, Param, ParamType};
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Value};
 
 use crate::copy::{Change, Defect, Seat, Stepper, SEAT};
-use crate::kind::{self, param, ranged, FLICKS};
+use crate::kind::{self, ranged, FLICKS};
 
 pub const KIND: &str = "net.server@1";
 pub const MAX_PLAYERS: u8 = 64;
@@ -24,8 +25,6 @@ pub const VISIBILITY_LEAK: &str = "net.visibility_leak";
 pub const TRUSTS_CLIENT_POSITIONS: &str = "server_trusts_client_positions";
 pub const BROADCASTS_FULL_STATE: &str = "server_broadcasts_full_state";
 pub const REPLAYS_ACKED_INPUTS: &str = "client_replays_acked_inputs";
-pub const ORDERS_BY_ARRIVAL: &str = "host_orders_by_arrival";
-pub const STRIPS_AFTER_SERIALIZING: &str = "host_strips_after_serializing";
 
 pub mod client;
 pub mod delta;
@@ -36,7 +35,7 @@ use masks::{Masks, Scope};
 
 pub(crate) fn register(r: &mut Registrar) {
     let params = vec![
-        param(
+        Param::new(
             "host",
             ParamType::Json("text (one https URL)"),
             "",
@@ -45,34 +44,24 @@ pub(crate) fn register(r: &mut Registrar) {
         ranged("max_players", "", 64.0, [1.0, f64::from(MAX_PLAYERS)]),
         ranged("step_rate", "Hz", 60.0, [1.0, 240.0]),
         ranged("snapshot_rate", "Hz", 20.0, [1.0, 240.0]),
-        param("auth", ParamType::Json("token | none"), "", json!("token")),
+        Param::new("auth", ParamType::Json("token | none"), "", json!("token")),
         ranged("auth_timeout", "s", 5.0, [0.05, 3600.0]),
-        param("join_in_progress", ParamType::Json("bool"), "", json!(true)),
+        Param::new("join_in_progress", ParamType::Json("bool"), "", json!(true)),
         ranged("delta_window", "snapshots", 16.0, [1.0, 255.0]),
-        param(
+        Param::new(
             "visibility",
             ParamType::Json("{<logic>.<name> → all | owner | team | spatial}"),
             "",
             json!({}),
         ),
-        param(
+        Param::new(
             "interest",
             ParamType::Json("{cell_size: m, radius: m}"),
             "",
             Value::Null,
         ),
     ];
-    let server = Entry {
-        family: "net",
-        name: "server",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: vec![],
-    };
-    r.kind(server, &[], "").described(
+    r.kind(Entry::first("net", "server", params), &[], "").described(
         "the headless host of a net@1 match: it lets in players with its token, runs the step loop and serves each its snapshots",
     );
     r.rule("net.server", host_rule);
@@ -142,7 +131,7 @@ fn visibility_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
             w["count"].as_u64().unwrap_or(1),
         ))
     };
-    for (path, word) in params["visibility"].as_object().into_iter().flatten() {
+    for (path, word) in entries_in(params.get("visibility")) {
         let Some(scope) = word.as_str().and_then(Scope::named) else {
             continue;
         };
@@ -187,11 +176,7 @@ fn visibility_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 }
 
 pub fn item(form: &Value) -> Option<(&str, &Value)> {
-    form.get("items")?
-        .as_object()?
-        .iter()
-        .find(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
-        .map(|(id, i)| (id.as_str(), i))
+    kind::item_of(form, KIND)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -233,10 +218,7 @@ impl Server {
             join_in_progress: p.get("join_in_progress") != Some(&json!(false)),
             delta_window: whole("delta_window", 16, [1, 255]) as usize,
             controls: form.get("controls").cloned().unwrap_or(json!({})),
-            visibility: p["visibility"]
-                .as_object()
-                .into_iter()
-                .flatten()
+            visibility: entries_in(p.get("visibility"))
                 .filter_map(|(k, v)| Some((k.clone(), Scope::named(v.as_str()?)?)))
                 .collect(),
             radius: p["interest"]["radius"].as_f64().unwrap_or(0.0),
@@ -320,9 +302,7 @@ impl Record {
     }
 }
 
-pub fn hex(h: u64) -> String {
-    format!("{h:016x}")
-}
+pub use crate::message::hex;
 
 pub struct Host<S: Stepper> {
     pub cfg: Server,
@@ -493,12 +473,7 @@ impl<S: Stepper> Host<S> {
             return refuse(CLIENT_STATE, json!({"field": field}));
         }
         let mut stamped = Vec::new();
-        for i in m
-            .get("inputs")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for i in elements_in(m.get("inputs")) {
             let step = i.get("step").and_then(Value::as_i64);
             let field = only(i, &["step", "entries"]).or(step.is_none().then(|| "step".into()));
             if let Some(field) = field {
@@ -529,7 +504,7 @@ impl<S: Stepper> Host<S> {
 
     fn admitted(&self, entries: &Value) -> Result<Vec<(String, Value)>, (String, Value)> {
         let mut taken = Vec::new();
-        for e in entries.as_array().into_iter().flatten() {
+        for e in elements_in(Some(entries)) {
             if let Some(k) = only(e, &["control", "value"]) {
                 return Err((CLIENT_STATE.into(), json!({"field": k})));
             }
@@ -759,19 +734,10 @@ impl Seats {
     ) -> Vec<(u8, usize, String, Value)> {
         let joined = self.joins.get(&k).map_or(&[][..], Vec::as_slice);
         let left = self.leaves.get(&k).map_or(&[][..], Vec::as_slice);
-        let seated = |p: u8| {
-            let joins = self
-                .joins
-                .iter()
-                .filter(|(s, ps)| **s <= k && ps.contains(&p))
-                .count();
-            let leaves = self
-                .leaves
-                .iter()
-                .filter(|(s, ps)| **s <= k && ps.contains(&p))
-                .count();
-            joins > leaves
+        let count = |of: &BTreeMap<i64, Vec<u8>>, p: u8| {
+            of.range(..=k).filter(|(_, ps)| ps.contains(&p)).count()
         };
+        let seated = |p: u8| count(&self.joins, p) > count(&self.leaves, p);
         let mut players: Vec<u8> = joined.iter().chain(left).copied().collect();
         players.extend(
             self.joins

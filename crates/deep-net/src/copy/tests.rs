@@ -111,6 +111,44 @@ impl Stepper for Word {
     }
 }
 
+pub(crate) fn pushes(people: u8, steps: i64, every: i64) -> BTreeMap<u8, Vec<crate::play::Play>> {
+    (1..=people)
+        .map(|p| {
+            let list = (0..steps)
+                .filter(|g| (g + p as i64) % every == 0)
+                .map(|g| crate::play::Play {
+                    step: g,
+                    control: "push".into(),
+                    value: json!((g * 7 + p as i64 * 3) % 17 - 8),
+                    to: None,
+                })
+                .collect();
+            (p, list)
+        })
+        .collect()
+}
+
+pub(crate) fn seats(c: &Copy<Word>) -> Vec<(i64, i64, String)> {
+    let r = c.report();
+    let list = r["seats"].as_array().unwrap().iter();
+    list.map(|s| {
+        (
+            s["step"].as_i64().unwrap(),
+            s["player"].as_i64().unwrap(),
+            s["state"].as_str().unwrap().to_string(),
+        )
+    })
+    .collect()
+}
+
+pub(crate) fn track(c: &Copy<Word>) -> Vec<Value> {
+    let mut t = c.record()["track"].as_array().unwrap().clone();
+    for e in &mut t {
+        e.as_object_mut().unwrap().remove("writer");
+    }
+    t
+}
+
 pub(crate) fn cfg(delay: i64, hash_every: i64) -> Config {
     Config {
         item: "match".into(),

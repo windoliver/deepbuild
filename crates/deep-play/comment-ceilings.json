@@ -10,7 +10,7 @@
   "crates/deep-play/src/net.rs": 95,
   "crates/deep-play/src/net_worlds.rs": 34,
   "crates/deep-play/src/read.rs": 17,
-  "crates/deep-play/src/scene.rs": 10,
+  "crates/deep-play/src/scene.rs": 9,
   "crates/deep-play/src/worlds.rs": 30,
   "crates/deep-play/tests/net_rollback.rs": 3
 }

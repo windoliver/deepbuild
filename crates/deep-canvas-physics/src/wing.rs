@@ -1,10 +1,11 @@
 use std::f64::consts::PI;
 
+use deep_canvas::camera::{cross, dot};
 use deep_canvas::ops;
 
 use crate::backend::rotate;
 use crate::doc::Wing;
-use crate::wind::{cross, dot, Seen, V3};
+use crate::wind::{Seen, V3};
 
 pub const FALL_DEG: f64 = 10.0;
 

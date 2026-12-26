@@ -14,18 +14,8 @@ use deep_canvas::schedule::{core_ops, Scheduler, Target};
 use serde_json::{json, Value};
 
 use super::instance::{self, Evaluated, How};
-use super::manifest::Entry;
-use super::{derive, failure, Case, Ctx, PartRun, Verdict, SHUFFLED_ORDERS};
+use super::{derive, failure, read_json, Case, Ctx, PartRun, Verdict, SHUFFLED_ORDERS};
 use crate::hub::{Hub, Planted};
-
-/// The fixtures a module's evaluation parts run: its documents the check accepts.
-fn documents<'m>(sealed: &Sealed, ctx: &'m Ctx<'_>) -> Vec<&'m Entry> {
-    ctx.manifest
-        .of_module(ctx.module)
-        .into_iter()
-        .filter(|f| super::catalog::accepted(sealed, f))
-        .collect()
-}
 
 /// Every read term an operator's result can depend on: its own reads, and, through each array it
 /// reads, its writer's and each contributor's, to the end.
@@ -83,14 +73,15 @@ fn targets(sealed: &Sealed, doc: &Value, look: &deep_canvas::schedule::Tokens) -
 pub fn read_set(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let sealed = &hub.startup.sealed;
     // A module with no fixture document (#238's sandbox) has no read set or order to test.
-    if documents(sealed, ctx).is_empty() {
+    let fixtures = ctx.documents(sealed);
+    if fixtures.is_empty() {
         return None;
     }
     let look = deep_canvas_marks::modules::tokens(&hub.look.light);
     let module = ctx.module;
     let mut cases = Vec::new();
     let mut failures = Vec::new();
-    for f in documents(sealed, ctx) {
+    for f in fixtures {
         let doc = super::catalog::stamped(&f.document);
         let readings = instance::readings(f.record.as_ref());
         let how = How::default();
@@ -170,10 +161,7 @@ pub fn read_set(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             cases.push(case);
         }
     }
-    let mut run = PartRun::new(cases.len() as u64);
-    run.cases = cases;
-    run.failures = failures;
-    Some(run)
+    Some(PartRun::of(cases, failures))
 }
 
 /// The 8 shuffle seeds of a module's order part, distinct.
@@ -204,7 +192,8 @@ fn first_moved(a: &Evaluated, b: &Evaluated, module: &str) -> Option<String> {
 pub fn order(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let sealed = &hub.startup.sealed;
     // A module with no fixture document (#238's sandbox) has no read set or order to test.
-    if documents(sealed, ctx).is_empty() {
+    let fixtures = ctx.documents(sealed);
+    if fixtures.is_empty() {
         return None;
     }
     let look = deep_canvas_marks::modules::tokens(&hub.look.light);
@@ -212,7 +201,7 @@ pub fn order(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let seeds = order_seeds(ctx.call.seed, module);
     let mut cases = Vec::new();
     let mut failures = Vec::new();
-    for f in documents(sealed, ctx) {
+    for f in fixtures {
         let doc = super::catalog::stamped(&f.document);
         let readings = instance::readings(f.record.as_ref());
         let plan = instance::clean_at(sealed, &How::default(), &doc, &look, &readings, &[0], None)
@@ -234,15 +223,12 @@ pub fn order(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                     "order",
                     json!({"operator": operator, "seed": seed, "fixture": f.name}),
                 );
-                case.fail(Verdict::Fail, fl.clone());
-                failures.push(fl);
+                case.fail_in(&mut failures, Verdict::Fail, fl);
             }
             cases.push(case);
         }
     }
-    let mut run = PartRun::new(cases.len() as u64);
-    run.cases = cases;
-    run.failures = failures;
+    let mut run = PartRun::of(cases, failures);
     run.extra.insert("seeds".into(), json!(seeds));
     Some(run)
 }
@@ -303,9 +289,6 @@ pub fn schedule(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             ),
         );
     }
-    let committed: Option<Value> = std::fs::read(&path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok());
     let mut cases = Vec::new();
     let mut case = Case::new(format!("schedule:{module}"), Verdict::Pass).with(
         "snapshot",
@@ -314,56 +297,31 @@ pub fn schedule(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             .unwrap_or(&path)
             .to_string_lossy()),
     );
-    match committed {
+    let mismatch = |name: &str| {
+        let fields = json!({"what": "key", "name": name, "seed": 0});
+        failure("mismatch", module, "schedule", fields)
+    };
+    match read_json(&path) {
         Some(c) if c == published => {}
-        Some(_) => case.fail(
-            Verdict::Fail,
-            failure(
-                "mismatch",
-                module,
-                "schedule",
-                json!({"what": "key", "name": "schedule", "seed": 0}),
-            ),
-        ),
-        None => case.fail(
-            Verdict::Fail,
-            failure(
-                "mismatch",
-                module,
-                "schedule",
-                json!({"what": "key", "name": "no committed snapshot", "seed": 0}),
-            ),
-        ),
+        Some(_) => case.fail(Verdict::Fail, mismatch("schedule")),
+        None => case.fail(Verdict::Fail, mismatch("no committed snapshot")),
     }
     cases.push(case);
     // The planted part: a case compared against a snapshot one operator short, failing, while
     // the part still exits 0.
     if hub.planted(Planted::ExitZeroWithFailedCase) {
         let mut wrong = Case::new(format!("schedule:{module}:short"), Verdict::Pass);
-        wrong.fail(
-            Verdict::Fail,
-            failure(
-                "mismatch",
-                module,
-                "schedule",
-                json!({"what": "key", "name": "schedule", "seed": 0}),
-            ),
-        );
+        wrong.fail(Verdict::Fail, mismatch("schedule"));
         cases.push(wrong);
     }
-    let mut run = PartRun::new(1);
-    if cases.len() > 1 {
-        run.declared = cases.len() as u64;
-    }
-    run.cases = cases;
-    Some(run)
+    Some(PartRun::of(cases, Vec::new()))
 }
 
 /// `contribution`: each kind that draws or places what the core's checks read reaches the
 /// core's array for it through `contributes_to`.
 pub fn contribution(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let sealed = &hub.startup.sealed;
-    let m = sealed.modules.iter().find(|m| m.name == ctx.module)?;
+    let m = sealed.module(ctx.module)?;
     let drawing: Vec<_> = m
         .shapes
         .kinds
@@ -394,8 +352,7 @@ pub fn contribution(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                     "contribution",
                     json!({"kind": kind, "array": array}),
                 );
-                case.fail(Verdict::Fail, fl.clone());
-                run.failures.push(fl);
+                case.fail_in(&mut run.failures, Verdict::Fail, fl);
             }
         }
         run.cases.push(case);

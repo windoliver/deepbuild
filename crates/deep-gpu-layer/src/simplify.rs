@@ -13,6 +13,7 @@
 //! evaluated mesh at t = 0 in item space, written as a JSON glTF of its own with the levels on it.
 //! With `proxy` in place of `levels`, the job makes one proxy (Level of detail: proxies) instead.
 
+use deep_canvas::document::elements_in;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_scene3d::geom::{Mesh, V3};
@@ -63,12 +64,6 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
         }
     }
     s
-}
-
-pub fn call(out: &str, call: &Value, planted: Option<Planted>) -> Value {
-    match run(out, call, planted) {
-        Ok(v) | Err(v) => v,
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -125,7 +120,7 @@ impl Maker<'_> {
     }
 }
 
-fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value> {
+pub fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let (mut doc, mesh_i, mesh) = match call.get("doc") {
         Some(_) => {
@@ -368,13 +363,7 @@ fn proxy(out: &str, p: &Value, mesh: &Mesh) -> Result<Value, Value> {
         }
     }
     // A card's triangles go with the part of the branch it hangs on.
-    let outputs = |key: &str| {
-        mesh.outputs
-            .get(key)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-    };
+    let outputs = |key: &str| elements_in(mesh.outputs.get(key));
     let part_of: BTreeMap<&str, &str> = outputs("branches")
         .filter_map(|b| Some((b["id"].as_str()?, b["part"].as_str()?)))
         .collect();
@@ -528,11 +517,12 @@ mod tests {
         std::fs::write(&path, items.to_string()).unwrap();
         let (out, doc) = (dir.to_str().unwrap(), path.to_str().unwrap());
         let ask = |item: &str, drop: Value| {
-            call(
+            run(
                 out,
                 &json!({"call": "simplify", "doc": doc, "item": item, "proxy": {"drop": drop}}),
                 None,
             )
+            .unwrap_or_else(|refused| refused)
         };
         let full = item_mesh(&json!({"doc": doc, "item": "tree"})).unwrap();
         let r = ask("tree", json!(["twigs"]));

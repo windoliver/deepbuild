@@ -4,23 +4,19 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { openAsks } from '@deepbuild/asks';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { openExtensionHost, openTrust, packageDigest } from '@deepbuild/extension-host';
 import { openRecord } from '@deepbuild/record';
 import { openSupervisor } from '@deepbuild/supervisor';
-import { hookLine, withHub } from './hub.js';
+import { bashCall, rows, withHub } from './hub.js';
 
 const SESSION = '6f1c2b9e-1111-4222-8333-444455556666';
 const ID = 'test/guard';
 
 /** A hook request as deep-hook writes it, for a Bash call. */
-function request(id: string, command: string, extra: Record<string, unknown> = {}): string {
-  const payload = { session_id: SESSION, cwd: '/tmp', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: `toolu_${id}` };
-  return hookLine(id, 'PreToolUse', payload, extra);
-}
+const request = (id: string, command: string, extra?: Record<string, unknown>) => bashCall(SESSION, id, command, extra);
 
 /** Sends one hook request the way deep-hook does and reads both lines back: the acknowledgement and the reply. */
 function exchange(socket: string, line: string): Promise<{ ack: Record<string, unknown>; reply: Record<string, unknown>; sent: number; replied: number }> {
@@ -130,14 +126,9 @@ describe('an extension on the hub answers tool.before', () => {
       expect(late.replied, 'the reply came before the hold deep-hook was given').toBeLessThan(Number(late.ack.hold_until_ms));
 
       // Held or not, each hook's event is in the record.
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        const commands = () => (db.prepare("SELECT json_extract(data, '$.command') AS c FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { c: string }[]).map((r) => r.c);
-        for (const until = Date.now() + 3000; Date.now() < until && commands().length < 5; await new Promise((r) => setTimeout(r, 20)));
-        expect(commands()).toEqual(['ls', 'pkill -f deny-me', 'git push --force deny-me', 'ls', 'late-me']);
-      } finally {
-        db.close();
-      }
+      const commands = () => rows<{ c: string }>(root, "SELECT json_extract(data, '$.command') AS c FROM events WHERE kind = 'tool.before' ORDER BY log_pos").map((r) => r.c);
+      for (const until = Date.now() + 3000; Date.now() < until && commands().length < 5; await new Promise((r) => setTimeout(r, 20)));
+      expect(commands()).toEqual(['ls', 'pkill -f deny-me', 'git push --force deny-me', 'ls', 'late-me']);
     });
   }, 120_000);
 

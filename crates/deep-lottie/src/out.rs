@@ -4,6 +4,7 @@
 //! holds and Bézier eases. A property whose ease differs by dimension splits into one channel a
 //! dimension.
 
+pub use deep_canvas::canon::number as n;
 use serde_json::{json, Map, Value};
 
 use crate::colors::Colors;
@@ -94,16 +95,6 @@ pub fn put(v: &mut Value, path: &[&str], value: Value) {
         at = &mut at[*k];
     }
     at[*last] = value;
-}
-
-/// A number as JSON: a whole one as an integer, so a document reads as an author writes it.
-pub fn n(x: f64) -> Value {
-    let x = if x == 0.0 { 0.0 } else { x };
-    if x.fract() == 0.0 && x.abs() < 9.0e15 {
-        json!(x as i64)
-    } else {
-        json!(x)
-    }
 }
 
 pub fn ns(v: &[f64]) -> Value {

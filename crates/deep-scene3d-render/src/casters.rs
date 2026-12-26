@@ -138,23 +138,6 @@ impl Renderer {
                     }
                 }
             }
-            let slots = if kind_mask {
-                &mut self.shadow.mask
-            } else {
-                &mut self.shadow.pipeline
-            };
-            for (k, slot) in slots.iter_mut().enumerate() {
-                if wanted[k] && slot.is_none() {
-                    *slot = Some(shadow_pipeline(
-                        &device.device,
-                        name,
-                        layout,
-                        module,
-                        ("mesh_vs", &mesh_buffers()),
-                        fs[k],
-                    ));
-                }
-            }
             let mut sets: Vec<&str> = casters.iter().map(|s| created::caster_set(s)).collect();
             sets.sort_unstable();
             sets.dedup();

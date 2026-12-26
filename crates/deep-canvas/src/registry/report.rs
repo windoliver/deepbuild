@@ -11,4 +11,11 @@ pub struct Report {
     pub inconclusive: Vec<Value>,
 }
 
+impl Report {
+    pub fn issues(self) -> Vec<(String, Raised)> {
+        let raised = self.raised.into_iter();
+        raised.map(|(id, raised, _)| (id, raised)).collect()
+    }
+}
+
 pub type ReportRun = fn(&Value, &Value) -> Report;

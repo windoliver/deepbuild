@@ -10,10 +10,11 @@
 //! its own, so a frame sought to and a frame played to draw the same pointer.
 
 use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas::time::flicks;
 use deep_canvas_motion::curve::Ease;
 use serde_json::{json, Value};
 
-use crate::session::Refused;
+use crate::session::{refused, Refused};
 use crate::track::{Entry, Sample, Writer};
 
 const F: i64 = FLICKS_PER_SECOND;
@@ -83,24 +84,6 @@ pub trait Layout {
     fn anchor(&self, control: &str, value: &Value, t: i64) -> Option<[f64; 2]>;
     /// Whether a key on `control` presses it: a press or a toggle, which shows a ring.
     fn presses(&self, control: &str) -> bool;
-}
-
-/// Whole flicks for the decimal seconds a document writes.
-fn flicks(seconds: f64) -> i64 {
-    let x = seconds * F as f64;
-    let r = x as i64;
-    if x - r as f64 >= 0.5 {
-        r + 1
-    } else {
-        r
-    }
-}
-
-fn refused(code: &'static str, path: impl Into<String>) -> Refused {
-    Refused {
-        code,
-        path: path.into(),
-    }
 }
 
 /// The document's tour at check: its keys as the tour reads them, a refusal naming the key.
@@ -207,18 +190,13 @@ impl Tour {
             at: None,
             px: None,
         };
+        let samples = stop
+            .to
+            .map(|(t, v)| vec![sample(stop.t, stop.value.clone()), sample(t, json!(v))]);
+        let control = self.keys[stop.control].0.clone();
         Entry {
-            t: stop.t,
-            seq: 0,
-            control: self.keys[stop.control].0.clone(),
-            value: stop.value.clone(),
-            samples: stop
-                .to
-                .map(|(t, v)| vec![sample(stop.t, stop.value.clone()), sample(t, json!(v))]),
-            writer: Writer::Tour,
-            serial: None,
-            player: None,
-            device: None,
+            samples,
+            ..Entry::new(stop.t, control, stop.value.clone(), Writer::Tour, None)
         }
     }
 

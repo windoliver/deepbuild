@@ -1,5 +1,8 @@
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_physics::{doc, roles};
 use serde_json::{json, Map, Value};
+
+use crate::piece::unknown;
 
 pub const MOST_CARS: usize = 16;
 pub const MOST_POINTS: usize = 7_680;
@@ -34,26 +37,15 @@ pub struct Race {
 }
 
 fn refusal(what: String, extra: Value) -> Value {
-    let mut out = json!({"rule": "race", "what": what});
-    if let (Some(o), Value::Object(e)) = (out.as_object_mut(), extra) {
-        o.extend(e);
-    }
-    out
+    crate::piece::refusal("race", what, extra)
 }
 
 fn number(v: &Value, key: &str) -> Option<f64> {
     v.get(key)?.as_f64().filter(|x| x.is_finite())
 }
 
-fn unknown<'a>(v: &'a Value, known: &[&str]) -> Option<&'a String> {
-    v.as_object()?.keys().find(|k| !known.contains(&k.as_str()))
-}
-
 pub(crate) fn parts(form: &Value, piece: &mut Value) {
-    let races: Vec<Value> = piece["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let races: Vec<Value> = entries_in(piece.get("items"))
         .filter_map(|(_, i)| i.pointer("/params/race").cloned())
         .collect();
     let mut worlds = Map::new();
@@ -62,11 +54,11 @@ pub(crate) fn parts(form: &Value, piece: &mut Value) {
         if let Some(item) = (form["items"].get(line)).filter(|i| i["kind"] == "curve@1") {
             piece["items"][line] = json!({"kind": "curve@1", "params": item["params"]});
         }
-        for (id, world) in form["worlds"].as_object().into_iter().flatten() {
+        for (id, world) in entries_in(form.get("worlds")) {
             let holds = |car: &Value| {
                 (car["body"].as_str()).is_some_and(|b| world["bodies"].get(b).is_some())
             };
-            if race["cars"].as_array().into_iter().flatten().any(holds) {
+            if elements_in(race.get("cars")).any(holds) {
                 worlds.insert(id.clone(), world.clone());
             }
         }
@@ -204,7 +196,7 @@ pub fn build(race: &Value, piece: &Value, step: i64) -> Result<Race, Vec<Value>>
         return Err(one(what, "race.cars"));
     }
     let first = listed[0]["body"].as_str().unwrap_or_default();
-    let (id, world) = (piece["worlds"].as_object().into_iter().flatten())
+    let (id, world) = entries_in(piece.get("worlds"))
         .find(|(_, w)| w["bodies"].get(first).is_some())
         .ok_or_else(|| {
             let what = format!("race.cars[0] names {first}, in none of the document's worlds");
@@ -299,12 +291,11 @@ impl Race {
 }
 
 pub fn races(piece: &Value) -> Result<Vec<Race>, Value> {
-    (piece["items"].as_object().into_iter().flatten())
+    entries_in(piece.get("items"))
         .filter_map(|(_, i)| Some((i.pointer("/params/race")?, i)))
         .map(|(race, i)| {
             let hz = i.pointer("/params/step_rate").and_then(Value::as_f64);
-            let step = deep_canvas::time::step_length(hz.unwrap_or(60.0))
-                .map_err(|why| json!({"ok": false, "code": "bad_input", "what": why}))?;
+            let step = deep_canvas::time::step_length(hz.unwrap_or(60.0)).map_err(crate::bad)?;
             build(race, piece, step).map_err(
                 |r| json!({"ok": false, "code": "bad_input", "what": r[0]["what"].clone()}),
             )

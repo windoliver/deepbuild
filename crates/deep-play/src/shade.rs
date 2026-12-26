@@ -12,7 +12,7 @@ use deep_canvas_scene3d::scene::Labels;
 use deep_canvas_scene3d::shade::{self, Handles, Planted};
 use deep_logic::piece::{check_in, History, Piece};
 use deep_logic::services::{Kind, Service};
-use deep_logic::world::{track_of, Entry, Record, World};
+use deep_logic::world::{Entry, Record, World};
 use serde_json::{json, Map, Value};
 
 pub const KINDS: [Kind; 2] = [
@@ -27,8 +27,7 @@ pub const KINDS: [Kind; 2] = [
 ];
 
 fn items(form: &Value) -> impl Iterator<Item = &Value> {
-    let items = form.get("items").and_then(Value::as_object);
-    items.into_iter().flatten().map(|(_, i)| i)
+    deep_canvas::document::entries_in(form.get("items")).map(|(_, i)| i)
 }
 
 pub fn asked(form: &Value) -> bool {
@@ -48,8 +47,7 @@ fn names(v: &Value, name: &str, sha: &str) -> bool {
 }
 
 pub fn drawn_assets(form: &Value) -> Vec<String> {
-    let listed = form.get("assets").and_then(Value::as_object);
-    (listed.into_iter().flatten())
+    deep_canvas::document::entries_in(form.get("assets"))
         .filter_map(|(name, a)| Some((name, a.get("sha256")?.as_str()?)))
         .filter(|(name, sha)| {
             items(form)
@@ -71,15 +69,7 @@ impl Ahead {
         let entries: Vec<Entry> = track.iter().filter_map(Entry::parse).collect();
         let piece = Rc::new(piece);
         let mut rec = Record::default();
-        let world = World::new(
-            piece.clone(),
-            track_of(&entries),
-            false,
-            Default::default(),
-            &mut rec,
-            None,
-        )
-        .ok()?;
+        let world = World::fresh(&piece, &entries, false, Default::default(), &mut rec).ok()?;
         Some(Ahead { world, rec, piece })
     }
 

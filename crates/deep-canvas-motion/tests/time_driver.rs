@@ -17,12 +17,11 @@ fn circling() -> Map<String, Value> {
     doc.as_object().expect("an object").clone()
 }
 
-fn presented(view: Option<&View<'_>>) -> Vec<i64> {
-    let doc = circling();
-    let program = Program::compile(&doc).expect("the document reads");
+fn presented(doc: &Map<String, Value>, view: Option<&View<'_>>) -> Vec<i64> {
+    let program = Program::compile(doc).expect("the document reads");
     let mut out = Vec::new();
     run(
-        &doc,
+        doc,
         &program,
         S,
         VSYNC,
@@ -38,6 +37,15 @@ fn presented(view: Option<&View<'_>>) -> Vec<i64> {
     out
 }
 
+fn corner() -> View<'static> {
+    View {
+        rect: [0.0, 0.0, 500.0, 500.0],
+        pans: &[],
+        meets,
+        stale_return: false,
+    }
+}
+
 #[test]
 fn a_frame_a_time_driver_moves_is_valid_one_flick() {
     let program = Program::compile(&circling()).expect("the document reads");
@@ -48,14 +56,9 @@ fn a_frame_a_time_driver_moves_is_valid_one_flick() {
 
 #[test]
 fn a_time_driver_keeps_the_armed_clock_presenting_every_vsync() {
-    assert_eq!(presented(None).len(), 61);
-    let view = View {
-        rect: [0.0, 0.0, 500.0, 500.0],
-        pans: &[],
-        meets,
-        stale_return: false,
-    };
-    assert_eq!(presented(Some(&view)).len(), 61);
+    let doc = circling();
+    assert_eq!(presented(&doc, None).len(), 61);
+    assert_eq!(presented(&doc, Some(&corner())).len(), 61);
 }
 
 #[test]
@@ -63,27 +66,5 @@ fn a_time_driver_on_an_item_out_of_view_that_only_turns_it_stops_the_clock() {
     let mut doc = circling();
     doc["drivers"]["around"]["target"] = json!("items/truck/at/rot/2");
     doc["items"]["truck"]["at"]["pos"] = json!([1500, 100, 0]);
-    let program = Program::compile(&doc).expect("the document reads");
-    let view = View {
-        rect: [0.0, 0.0, 500.0, 500.0],
-        pans: &[],
-        meets,
-        stale_return: false,
-    };
-    let mut out = Vec::new();
-    run(
-        &doc,
-        &program,
-        S,
-        VSYNC,
-        Mode::Armed,
-        Validity::Full,
-        Some(&view),
-        |v| {
-            if v.presented {
-                out.push(v.t);
-            }
-        },
-    );
-    assert_eq!(out, vec![0]);
+    assert_eq!(presented(&doc, Some(&corner())), vec![0]);
 }

@@ -8,6 +8,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::document::{elements_in, entries_in};
 use serde_json::{json, Value};
 
 use super::{member, Issue};
@@ -41,6 +42,12 @@ pub fn set_path(doc: &mut Value, path: &str, value: Value) {
     }
 }
 
+fn lowest_layer(doc: &Value) -> Option<Value> {
+    let layers = entries_in(doc.get("layers"));
+    let lowest = layers.min_by_key(|&(id, layer)| (layer["order"].as_str(), id));
+    lowest.map(|(id, _)| json!(id))
+}
+
 /// One op of a variant's patch: `set` a path, `create` an item, `delete` one.
 fn apply_op(doc: &mut Value, op: &Value) {
     match op["op"].as_str() {
@@ -50,9 +57,14 @@ fn apply_op(doc: &mut Value, op: &Value) {
             }
         }
         Some("create") => {
-            let item = &op["item"];
-            if let (Some(id), Some(items)) = (item["id"].as_str(), doc["items"].as_object_mut()) {
-                items.insert(id.to_string(), item.clone());
+            let mut item = op["item"].clone();
+            let layer = (item.get("layer").cloned()).or_else(|| lowest_layer(doc));
+            let id = op["item"]["id"].as_str();
+            if let (Some(id), Some(items)) = (id, doc["items"].as_object_mut()) {
+                if let Some(layer) = layer {
+                    item["layer"] = layer;
+                }
+                items.insert(id.to_string(), item);
             }
         }
         Some("delete") => {
@@ -91,12 +103,7 @@ pub fn applied<'d>(doc: &'d Value, picked: &BTreeMap<String, String>) -> Cow<'d,
             .into_iter()
             .flatten()
             .find(|o| name.is_some() && o["name"].as_str() == name);
-        for op in option
-            .map(|o| &o["patch"])
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for op in elements_in(option.map(|o| &o["patch"])) {
             if !already_set(&out, op) {
                 apply_op(out.to_mut(), op);
             }
@@ -128,12 +135,7 @@ pub fn bind_toggle(doc: &mut Value, control: &Value, on: bool) {
 pub fn toggles_at(form: &Value, t: i64) -> BTreeMap<String, bool> {
     let entries = form.get("track").and_then(Value::as_array);
     let mut out = BTreeMap::new();
-    for (id, c) in form
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(form.get("controls")) {
         if c.get("kind").and_then(Value::as_str) != Some("toggle") || c.get("binds").is_none() {
             continue;
         }
@@ -155,16 +157,11 @@ pub fn toggles_at(form: &Value, t: i64) -> BTreeMap<String, bool> {
 pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
     let entries = form.get("track").and_then(Value::as_array);
     let mut out = BTreeMap::new();
-    for (id, c) in form
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(form.get("controls")) {
         let Some(set) = c.get("variant").and_then(Value::as_str) else {
             continue;
         };
-        let entry = (c.get("class").and_then(Value::as_str) == Some("document"))
+        let entry = (class_of(c) == "document")
             .then(|| {
                 entries?.iter().rfind(|e| {
                     e["control"] == id.as_str() && e["t"].as_i64().is_some_and(|et| et <= t)
@@ -179,13 +176,54 @@ pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
     out
 }
 
+pub fn shown_at(form: &Value, t: i64) -> Cow<'_, Value> {
+    shown_as(form, form, t)
+}
+
+pub fn shown_as<'f>(form: &'f Value, played: &Value, t: i64) -> Cow<'f, Value> {
+    let toggled = toggles_at(played, t);
+    if form.get("variants").is_none() && toggled.is_empty() {
+        return Cow::Borrowed(form);
+    }
+    let mut out = applied(form, &picks_at(played, t));
+    for (id, on) in toggled {
+        bind_toggle(out.to_mut(), &form["controls"][&id], on);
+    }
+    out
+}
+
+pub fn reframes(doc: &Value) -> bool {
+    let camera = doc.get("camera").and_then(Value::as_str);
+    let is_camera = |id: Option<&str>| id.is_none_or(|id| Some(id) == camera);
+    let writes = |path: &Value| {
+        let mut parts = (path.as_str().unwrap_or_default().split('/')).filter(|p| !p.is_empty());
+        match parts.next() {
+            Some("items") => is_camera(parts.next()),
+            section => !matches!(section, Some("data" | "look")),
+        }
+    };
+    let changes = |op: &Value| match op["op"].as_str() {
+        Some("create") => is_camera(op["item"]["id"].as_str()),
+        Some("delete") => is_camera(op["id"].as_str()),
+        _ => writes(&op["path"]),
+    };
+    let sets = entries_in(doc.get("variants")).flat_map(|(_, set)| elements_in(set.get("options")));
+    let mut ops = sets.flat_map(|option| elements_in(option.get("patch")));
+    let mut binds = entries_in(doc.get("controls")).flat_map(|(_, c)| elements_in(c.get("binds")));
+    ops.any(changes) || binds.any(writes)
+}
+
+pub fn class_of(control: &Value) -> &str {
+    let the_viewers_own = control.get("variant").is_some() || control["kind"] == "scroll";
+    let unsaid = if the_viewers_own { "view" } else { "document" };
+    control["class"].as_str().unwrap_or(unsaid)
+}
+
 /// The option names a control picks among: a variant choice's set's options, a choice's
 /// `options`, or a stages control's stage IDs.
 pub fn option_names(doc: &Value, control: &Value) -> Vec<String> {
     let names = |list: Option<&Value>| -> Vec<String> {
-        list.and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        elements_in(list)
             .filter_map(|o| {
                 o.as_str()
                     .or_else(|| o["name"].as_str())
@@ -287,11 +325,7 @@ pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
     }
     let items = member(doc, "items").and_then(Value::as_object);
     let collections = member(doc, "collections").and_then(Value::as_object);
-    for (id, c) in member(doc, "controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(member(doc, "controls")) {
         let mut bad = |code, field: &str, actual: Value, what: &str| {
             issues.push(Issue::error(
                 code,
@@ -384,6 +418,50 @@ mod tests {
             applied(&d, &picked)["items"]["case"]["params"]["color"],
             "b"
         );
+    }
+
+    #[test]
+    fn an_item_a_choice_makes_lies_in_the_lowest_layer_unless_it_names_one() {
+        let shown = |layers: Value, item: Value| {
+            let set = json!({"default": "a", "options": [{"name": "a",
+                "patch": [{"op": "create", "item": item}]}]});
+            let page = json!({"layers": layers, "items": {}, "variants": {"v": set}});
+            applied(&page, &BTreeMap::new())["items"]["note"]["layer"].clone()
+        };
+        let two = json!({"a": {"order": "a1"}, "b": {"order": "a0"}});
+        assert_eq!(shown(two.clone(), json!({"id": "note"})), "b");
+        assert_eq!(shown(two, json!({"id": "note", "layer": "a"})), "a");
+        assert_eq!(shown(json!({}), json!({"id": "note"})), Value::Null);
+    }
+
+    #[test]
+    fn a_choice_or_a_switch_reframes_a_page_when_it_writes_what_its_camera_shows() {
+        let page = |op: Value, bind: &str| {
+            json!({"camera": "cam",
+                "variants": {"v": {"options": [{"name": "a", "patch": [op]}]}},
+                "controls": {"t": {"kind": "toggle", "binds": [bind]}}})
+        };
+        let set = |path: &str| json!({"op": "set", "path": path, "value": 1});
+        let create = |id: &str| json!({"op": "create", "item": {"id": id}});
+        let delete = |id: &str| json!({"op": "delete", "id": id});
+        let idle = "look/theme";
+        for path in [
+            "items/cam/params/view_width",
+            "/size/0",
+            "camera",
+            "controls/go/verb",
+            "shots/s/view_width",
+        ] {
+            assert!(reframes(&page(set(path), idle)), "a variant's {path}");
+            assert!(reframes(&page(set(idle), path)), "a toggle's {path}");
+        }
+        for path in ["items/card/params/fill", "data/price", idle] {
+            assert!(!reframes(&page(set(path), path)), "{path}");
+        }
+        for op in [create, delete] {
+            assert!(reframes(&page(op("cam"), idle)), "{}", op("cam"));
+            assert!(!reframes(&page(op("card"), idle)), "{}", op("card"));
+        }
     }
 
     #[test]

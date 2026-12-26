@@ -1,15 +1,12 @@
 // An environment finishing its start while disabled belongs to the old load: stop it before disable completes.
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
-import { openRecord, openTrust } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, packageDigest } from '@deepbuild/extension-host';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import { packageDigest } from '@deepbuild/extension-host';
+import { cleanup, openCore, openHost, pkgOf, temp } from './package.js';
 
 afterAll(cleanup);
 it('disabling drains a late start and downs its exact handle once before rejecting the stale result', async () => {
@@ -36,15 +33,8 @@ it('disabling drains a late start and downs its exact handle once before rejecti
         async down(handle) { await (await fill()).down(handle); appendFileSync(${JSON.stringify(stops)}, JSON.stringify(handle) + '\\n'); }
       });
     }`, { environments: ['late'] });
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 60000 } } } });
-  closing.push(record, supervisor);
-  const home = join(dir, 'host'); mkdirSync(home);
-  const host = await openExtensionHost({ record, asks, supervisor, trust: await openTrust({ record, now: Date.now }), home,
-    release: [{ id: 'test/late-environment', version: '1.0.0', digest: packageDigest(folder) }], now: Date.now });
-  closing.push(host);
-  await host.ready();
+  const core = await openCore();
+  const host = await openHost(core, { asks: core.asks, release: [{ id: 'test/late-environment', version: '1.0.0', digest: packageDigest(folder) }] });
   const pkg = await host.install({ from: folder, builtBy: null });
   expect(pkg.kits).toContainEqual({ slot: 'environment@1', fill: 'late', verdict: 'PASS' });
   expect((await host.check(pkg)).passed).toBe(true);

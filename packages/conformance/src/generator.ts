@@ -3,7 +3,7 @@
 // enum value off its list, a number past its range, an unknown field.
 import { compilePattern, registry } from '@deepbuild/contracts';
 import type { Inst, JsonValue, Schema } from '@deepbuild/contracts';
-import { segment } from './pointer.js';
+import { getAt, segment, segments } from './pointer.js';
 import { isObject } from './types.js';
 import type { Drawn, Mutation, MutationKind } from './types.js';
 
@@ -147,16 +147,10 @@ function sites(root: Schema, value: JsonValue): Site[] {
   const defs = isObject(root.$defs) ? root.$defs : {};
   const resolve = (node: Schema): Schema => (typeof node.$ref === 'string' ? resolve(defs[node.$ref.replace(/^#\/\$defs\//, '')] as Schema) : node);
   const found: Site[] = [];
-  const parentOf = (copy: JsonValue, path: string): { [k: string]: JsonValue } | JsonValue[] => {
-    let at: JsonValue = copy;
-    for (const key of path === '' ? [] : path.slice(1).split('/').map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'))) at = Array.isArray(at) ? at[Number(key)]! : (at as { [k: string]: JsonValue })[key]!;
-    return at as { [k: string]: JsonValue } | JsonValue[];
-  };
   const set = (copy: JsonValue, path: string, next: JsonValue | undefined): JsonValue => {
     if (path === '') return next as JsonValue;
-    const keys = path.slice(1).split('/').map((s) => s.replace(/~1/g, '/').replace(/~0/g, '~'));
-    const last = keys.pop()!;
-    const parent = parentOf(copy, keys.length ? `/${keys.map((k) => k.replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}` : '');
+    const last = segments(path).pop()!;
+    const parent = getAt(copy, path.slice(0, path.lastIndexOf('/'))) as { [k: string]: JsonValue } | JsonValue[];
     if (Array.isArray(parent)) parent[Number(last)] = next as JsonValue;
     else if (next === undefined) delete parent[last];
     else parent[last] = next;

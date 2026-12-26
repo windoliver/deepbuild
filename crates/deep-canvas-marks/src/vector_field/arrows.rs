@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas::grammar::Seeded;
 
 /// An expression over x, y (and z) and `magnitude`, for a color.
 #[derive(Clone, Debug)]
@@ -15,7 +16,7 @@ impl Comp3 {
         vars: &BTreeMap<String, f64>,
         path: &str,
     ) -> Result<Comp3, Refused> {
-        let expr = Expr::compile(text, &Nothing, NODES).or_else(|_| refused("bad_doc", path))?;
+        let expr = Expr::compile(text, &Nothing, NODES).or_else(|_| refuse("bad_doc", path))?;
         let axes = ["x", "y", "z"];
         let slots = expr
             .vars
@@ -27,10 +28,9 @@ impl Comp3 {
                 if n == "magnitude" {
                     return Ok((Some(3), 0.0));
                 }
-                vars.get(n).map(|v| (None, *v)).ok_or_else(|| Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}: {n}"),
-                })
+                vars.get(n)
+                    .map(|v| (None, *v))
+                    .ok_or_else(|| Refused::new("ref_unresolved", format!("{path}: {n}")))
             })
             .collect::<Result<_, _>>()?;
         Ok(Comp3 { expr, slots })
@@ -141,12 +141,7 @@ pub struct Flow {
 
 /// Stream i's phase, hashed from its index alone, in [0, 1).
 pub fn phase_of(i: usize) -> f64 {
-    // splitmix64.
-    let mut z = (i as u64).wrapping_add(0x9e37_79b9_7f4a_7c15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^= z >> 31;
-    (z >> 11) as f64 / (1u64 << 53) as f64
+    (Seeded::new(i as u64).next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
 impl Flow {
@@ -225,7 +220,7 @@ pub fn var_values(
         return Ok(out);
     };
     let Some(vars) = vars.as_object() else {
-        return refused("bad_doc", format!("{path}/vars"));
+        return refuse("bad_doc", format!("{path}/vars"));
     };
     for (name, v) in vars {
         let at = format!("{path}/vars/{name}");
@@ -235,7 +230,7 @@ pub fn var_values(
             _ => None,
         };
         let Some(n) = n else {
-            return refused("ref_unresolved", at);
+            return refuse("ref_unresolved", at);
         };
         out.insert(name.clone(), n);
     }
@@ -260,7 +255,7 @@ impl VectorField {
                 let y = s.get("y").and_then(Value::as_str);
                 match (x, y) {
                     (Some(x), Some(y)) => Some([x.to_string(), y.to_string()]),
-                    _ => return refused("bad_doc", at("scales")),
+                    _ => return refuse("bad_doc", at("scales")),
                 }
             }
         };
@@ -269,11 +264,11 @@ impl VectorField {
             Some(a) => Some(
                 a.as_str()
                     .map(str::to_string)
-                    .map_or_else(|| refused("bad_doc", at("axes")), Ok)?,
+                    .map_or_else(|| refuse("bad_doc", at("axes")), Ok)?,
             ),
         };
         if scales.is_some() && axes.is_some() {
-            return refused("bad_doc", at("axes"));
+            return refuse("bad_doc", at("axes"));
         }
         let arrows = match params.get("arrows") {
             None => None,
@@ -350,20 +345,20 @@ pub(super) fn arrows_of(
         &at("grid"),
     )?;
     if grid.len() > MAX_ARROWS {
-        return refused("out_of_range", at("grid"));
+        return refuse("out_of_range", at("grid"));
     }
     let l = a.get("length");
     let length = match l.and_then(|l| l.get("by")).and_then(Value::as_str) {
         None | Some("sigmoid") => Length::Sigmoid,
         Some("linear") => Length::Linear,
         Some("constant") => Length::Constant,
-        Some(_) => return refused("bad_doc", at("length/by")),
+        Some(_) => return refuse("bad_doc", at("length/by")),
     };
     let max = match l.and_then(|l| l.get("max")) {
         None => 0.45 * grid.step(),
         v => num(v)
             .filter(|m| *m > 0.0)
-            .map_or_else(|| refused("out_of_range", at("length/max")), Ok)?,
+            .map_or_else(|| refuse("out_of_range", at("length/max")), Ok)?,
     };
     let c = a.get("color");
     let color = match c.and_then(|c| c.get("by")) {
@@ -371,7 +366,7 @@ pub(super) fn arrows_of(
         Some(Value::String(s)) if s == "magnitude" => ColorBy::Magnitude,
         Some(Value::String(s)) if s == "expression" => {
             let Some(text) = c.and_then(|c| c.get("expression")).and_then(Value::as_str) else {
-                return refused("bad_doc", at("color/expression"));
+                return refuse("bad_doc", at("color/expression"));
             };
             ColorBy::Expression(Box::new(Comp3::compile(
                 text,
@@ -380,7 +375,7 @@ pub(super) fn arrows_of(
                 &at("color/expression"),
             )?))
         }
-        Some(_) => return refused("bad_doc", at("color/by")),
+        Some(_) => return refuse("bad_doc", at("color/by")),
     };
     let ramp: Vec<String> = match c.and_then(|c| c.get("ramp")) {
         None => vec!["ink".into()],
@@ -388,17 +383,17 @@ pub(super) fn arrows_of(
             .iter()
             .map(|x| x.as_str().map(str::to_string))
             .collect::<Option<_>>()
-            .map_or_else(|| refused("bad_doc", at("color/ramp")), Ok)?,
-        Some(_) => return refused("bad_doc", at("color/ramp")),
+            .map_or_else(|| refuse("bad_doc", at("color/ramp")), Ok)?,
+        Some(_) => return refuse("bad_doc", at("color/ramp")),
     };
     if ramp.is_empty() || ramp.len() > MAX_RAMP {
-        return refused("out_of_range", at("color/ramp"));
+        return refuse("out_of_range", at("color/ramp"));
     }
     let domain = match c.and_then(|c| c.get("domain")) {
         None => [0.0, 2.0],
         Some(d) => match vec3(d) {
             Some([a, b, _]) if d.as_array().is_some_and(|d| d.len() == 2) && a != b => [a, b],
-            _ => return refused("out_of_range", at("color/domain")),
+            _ => return refuse("out_of_range", at("color/domain")),
         },
     };
     Ok(Arrows {
@@ -423,7 +418,7 @@ pub(super) fn streams_of(
         None => Ok(d),
         v => num(v)
             .filter(|x| *x > 0.0)
-            .map_or_else(|| refused("out_of_range", at(k)), Ok),
+            .map_or_else(|| refuse("out_of_range", at(k)), Ok),
     };
     let step = positive("step", 0.05)?;
     let time = positive("time", 3.0)?;
@@ -431,7 +426,7 @@ pub(super) fn streams_of(
         None => 3.0,
         v => num(v)
             .filter(|x| *x >= 0.0)
-            .map_or_else(|| refused("out_of_range", at("pad")), Ok)?,
+            .map_or_else(|| refuse("out_of_range", at("pad")), Ok)?,
     };
     let starts = s.get("starts").unwrap_or(&Value::Null);
     // `points [vec3]`, written bare or as `{points}`, or a grid `{x, y, z, step}`.
@@ -439,21 +434,21 @@ pub(super) fn streams_of(
     let (mut points, grid) = match starts {
         Value::Array(list) => {
             if list.len() > MAX_STARTS {
-                return refused("out_of_range", at("starts"));
+                return refuse("out_of_range", at("starts"));
             }
             let p = list
                 .iter()
                 .enumerate()
                 .map(|(i, p)| vec3(p).ok_or(i))
                 .collect::<Result<Vec<_>, _>>()
-                .or_else(|i| refused("bad_doc", format!("{}/{i}", at("starts"))))?;
+                .or_else(|i| refuse("bad_doc", format!("{}/{i}", at("starts"))))?;
             (p, None)
         }
         Value::Object(g) => {
             // `{x, y, z, step}`: each axis [a, b] at the one step.
             let gstep = num(g.get("step"))
                 .filter(|x| *x > 0.0)
-                .map_or_else(|| refused("out_of_range", at("starts/step")), Ok)?;
+                .map_or_else(|| refuse("out_of_range", at("starts/step")), Ok)?;
             let mut axes = serde_json::Map::new();
             for name in &["x", "y", "z"][..dim] {
                 let r = g.get(*name).and_then(Value::as_array);
@@ -462,22 +457,22 @@ pub(super) fn streams_of(
                         axes.insert((*name).into(), serde_json::json!([v[0], v[1], gstep]));
                     }
                     _ if *name == "z" => {}
-                    _ => return refused("bad_doc", format!("{}/{name}", at("starts"))),
+                    _ => return refuse("bad_doc", format!("{}/{name}", at("starts"))),
                 }
             }
             let grid = Grid::read(&Value::Object(axes), dim, &at("starts"))?;
             if grid.len() > MAX_STARTS {
-                return refused("out_of_range", at("starts"));
+                return refuse("out_of_range", at("starts"));
             }
             (grid.points(), Some(grid))
         }
-        _ => return refused("bad_doc", at("starts")),
+        _ => return refuse("bad_doc", at("starts")),
     };
     let jitter = match s.get("jitter") {
         None => 0.0,
         v => num(v)
             .filter(|x| *x >= 0.0)
-            .map_or_else(|| refused("out_of_range", at("jitter")), Ok)?,
+            .map_or_else(|| refuse("out_of_range", at("jitter")), Ok)?,
     };
     if jitter > 0.0 {
         let seed = s.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32;
@@ -499,10 +494,10 @@ pub(super) fn streams_of(
             .and_then(Value::as_u64)
             .map(|n| n as usize)
             .filter(|n| (2..=cap).contains(n))
-            .map_or_else(|| refused("out_of_range", at("max_points")), Ok)?,
+            .map_or_else(|| refuse("out_of_range", at("max_points")), Ok)?,
     };
     if !matches!(s.get("method").and_then(Value::as_str), None | Some("rk4")) {
-        return refused("bad_doc", at("method"));
+        return refuse("bad_doc", at("method"));
     }
     // The grid's box: the starts' grid, else the arrows', else the box the start points span,
     // widened by `pad`.
@@ -536,23 +531,23 @@ pub(super) fn flow_of(f: &Value, path: &str) -> Result<Flow, Refused> {
     let at = |k: &str| format!("{path}/{k}");
     let speed = match f.get("speed") {
         None => 1.0,
-        v => num(v).map_or_else(|| refused("out_of_range", at("speed")), Ok)?,
+        v => num(v).map_or_else(|| refuse("out_of_range", at("speed")), Ok)?,
     };
     let flash = match f.get("flash") {
         None => 0.3,
         v => num(v)
             .filter(|x| (0.0..=1.0).contains(x))
-            .map_or_else(|| refused("out_of_range", at("flash")), Ok)?,
+            .map_or_else(|| refuse("out_of_range", at("flash")), Ok)?,
     };
     let phase = match f.get("phase").and_then(Value::as_str) {
         None | Some("hashed") => Phase::Hashed,
         Some("zero") => Phase::Zero,
-        Some(_) => return refused("bad_doc", at("phase")),
+        Some(_) => return refuse("bad_doc", at("phase")),
     };
     let warm_up = match f.get("warm_up") {
         None => true,
         Some(Value::Bool(b)) => *b,
-        Some(_) => return refused("bad_doc", at("warm_up")),
+        Some(_) => return refuse("bad_doc", at("warm_up")),
     };
     Ok(Flow {
         speed,

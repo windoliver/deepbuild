@@ -18,6 +18,8 @@ use deep_canvas_physics::doc::Refusal;
 use deep_canvas_scene3d::{build, geom::Mesh, gltf, scene::placed_at, scene::Affine3, stack};
 use serde_json::{json, Map, Value};
 
+use crate::bound::refusal;
+
 /// Reads a stored asset's bytes by its SHA-256, as a host's asset store answers.
 pub type Assets<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
@@ -77,15 +79,6 @@ pub fn stored(root: &std::path::Path, sha: &str) -> Option<Vec<u8>> {
     let file = named.then(|| root.join(&sha[..2]).join(&sha[2..]))?;
     let bytes = std::fs::read(file).ok()?;
     (deep_canvas::canon::sha256_hex(&bytes) == sha).then_some(bytes)
-}
-
-fn refusal(code: &'static str, path: String, actual: &Value, what: String) -> Refusal {
-    Refusal {
-        code,
-        path,
-        actual: actual.clone(),
-        what,
-    }
 }
 
 /// `m`'s welded vertices placed by `place`, and its triangles over them, a triangle two of whose

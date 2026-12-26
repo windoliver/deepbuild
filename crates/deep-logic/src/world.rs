@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use deep_canvas::canon::hex;
 use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
@@ -159,11 +160,7 @@ impl Record {
     }
     /// An item's checkpoints, as `(step, deep hash)`.
     pub fn deep(&self, id: &str) -> Vec<(i64, String)> {
-        self.checkpoints
-            .get(id)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        deep_canvas::document::elements_in(self.checkpoints.get(id))
             .filter_map(|c| {
                 Some((
                     c.get("step")?.as_i64()?,
@@ -192,12 +189,7 @@ impl Record {
             let name = format!("{}.occurrences", item.id);
             let mut list = Vec::new();
             for (k, (_, arrays)) in &self.steps {
-                for row in arrays
-                    .get(&name)
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
+                for row in deep_canvas::document::elements_in(arrays.get(&name)) {
                     let offset = row.get("offset").and_then(Value::as_i64).unwrap_or(0);
                     let mut r = json!({"step": k, "t": k * item.step + offset});
                     if let (Some(o), Some(fields)) = (r.as_object_mut(), row.as_object()) {
@@ -516,6 +508,44 @@ pub(crate) fn merge_shared(earlier: Option<Shared>, later: Shared) -> Shared {
 }
 
 impl Live {
+    fn of(runner: Runner, names: Rc<Names>, item: &Item) -> Live {
+        Live {
+            runner,
+            names,
+            failed: false,
+            next: 0,
+            ran: 0,
+            last: -1,
+            arrays: Vec::new(),
+            prev: Vec::new(),
+            cursor: BTreeMap::new(),
+            pending: BTreeMap::new(),
+            asked: None,
+            mirrors: Vec::new(),
+            late: false,
+            filled: None,
+            mirror_ns: 0,
+            read_ns: 0,
+            pages_ns: 0,
+            dirty: BTreeSet::new(),
+            table: Vec::new(),
+            untabled: BTreeSet::new(),
+            kdirty: BTreeSet::new(),
+            rdirty: BTreeSet::new(),
+            stored: Vec::new(),
+            checked: None,
+            spacing: item.every,
+            rerun: false,
+            spare: None,
+            forked: None,
+            previewed: None,
+            preview: preview_region(item),
+            paged: None,
+            stepping: Default::default(),
+            standing: Vec::new(),
+        }
+    }
+
     /// This state as a checkpoint holds it, with `memory`.
     pub(crate) fn stored(&mut self, memory: Shared) -> Stored {
         Stored {
@@ -674,18 +704,6 @@ fn encode_globals(globals: &[Val]) -> Vec<u8> {
             }
             _ => {}
         }
-    }
-    out
-}
-
-/// Lower-case hex, two digits a byte, written into one buffer (#3056: a string a byte made a
-/// large memory's state cost a step's time many times over).
-fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(2 * bytes.len());
-    for b in bytes {
-        out.push(char::from(DIGITS[usize::from(b >> 4)]));
-        out.push(char::from(DIGITS[usize::from(b & 15)]));
     }
     out
 }

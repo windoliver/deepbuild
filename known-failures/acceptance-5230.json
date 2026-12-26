@@ -1,13 +1,6 @@
 {
   "skips": [
     {
-      "id": "tests/acceptance/5230/answer-race.test.ts › #5230.b4dc39b7 A second answer that arrives while the first is being recorded is refused naming the first answer's channel › #5230.b4dc39b7 the app's C, sent the moment the record shows the phone's B answered, is refused naming B and the paseo channel, and only B is recorded",
-      "note": "",
-      "reason": "retired by #1582: the shipped channels install only on their provider's recorded run and paseo is no longer a device, so this test, which installs channels through tests/acceptance/65/helpers.ts, fails at that setup on main (Spark i5230h, plain main 7a1c89d88) and not on what it tests; tests/acceptance/5230-redraft-1582a/ and tests/acceptance/5230-redraft-1582b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the owner, 2026-12-10, in reply to \"Retire the 7 old #5230 tests as skips — yes or no?\": \"Yes, retire them\"",
-      "redraft": "tests/acceptance/5230-redraft-1582b/answers.test.ts"
-    },
-    {
       "id": "tests/acceptance/5230/task.test.ts › #5230.e50c22f7 The Proof case passes on main: the phone's \"I did it\" starts the task's check again, and the task closes on its result › #5230.e50c22f7 a task done and answered \"I did it\" on the paired phone has its check started again, passes, and closes on the phone, chat, email and in Needs you",
       "note": "",
       "reason": "retired by #1582: the shipped channels install only on their provider's recorded run and paseo is no longer a device, so this test, which installs channels through tests/acceptance/65/helpers.ts, fails at that setup on main (Spark i5230h, plain main 7a1c89d88) and not on what it tests; tests/acceptance/5230-redraft-1582a/ and tests/acceptance/5230-redraft-1582b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",

@@ -11,7 +11,7 @@
 //! order, so the two agree within one 8-bit level.
 
 use deep_canvas::columns::{begun_at, excursions_by, mapped, source, Mapped, Read};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use deep_canvas::registry::Registrar;
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
@@ -155,11 +155,7 @@ pub fn is_grid_image(item: &Value) -> bool {
 }
 
 fn grid_images(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    form.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| is_grid_image(i))
+    entries_in(form.get("items")).filter(|(_, i)| is_grid_image(i))
 }
 
 fn path(id: &str, f: &str) -> String {
@@ -321,11 +317,7 @@ fn op(v: &mut View<'_>) -> Result<(), OpError> {
     let (fields, m) = at(&s, array, t, last.as_deref(), planted);
     let edits = fields
         .into_iter()
-        .map(|(k, value)| Edit {
-            add: false,
-            path: vec!["params".into(), k.into()],
-            value,
-        })
+        .map(|(k, value)| Edit::set(vec!["params".into(), k.into()], value))
         .collect();
     v.write("data.grid", Val::typed(Edits(edits)))?;
     v.write("data.grid_mapped", Val::typed(m.unwrap_or_default()))
@@ -441,10 +433,7 @@ pub fn marks(
 ) -> Result<Vec<crate::scene::Mark>, crate::scene::Refused> {
     use crate::scene::{ImageFit, ImageSampling, Mark, Refused};
     let p = Value::Object(params.clone());
-    let refuse = |f: &str| Refused {
-        code: "bad_doc",
-        path: format!("items/{id}/params/{f}"),
-    };
+    let refuse = |f: &str| Refused::new("bad_doc", format!("items/{id}/params/{f}"));
     let s = spec(&p).map_err(|(f, _)| refuse(&f))?;
     let n = s.cols * s.rows;
     let classes = match p["classes"].as_str() {
@@ -455,9 +444,8 @@ pub fn marks(
     let mut colors = [[0f32; 4]; MAX_ROLES + 1];
     for (i, r) in s.roles.iter().enumerate() {
         let Some(r) = r else { continue };
-        let c = palette.get(*r).ok_or_else(|| Refused {
-            code: "role_unresolved",
-            path: format!("items/{id}/params/roles/{i}"),
+        let c = palette.get(*r).ok_or_else(|| {
+            Refused::new("role_unresolved", format!("items/{id}/params/roles/{i}"))
         })?;
         colors[i] = [
             f32::from(c[0]) / 255.0,

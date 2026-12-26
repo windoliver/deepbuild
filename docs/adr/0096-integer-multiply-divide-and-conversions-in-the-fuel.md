@@ -67,5 +67,5 @@ Status: accepted (#5367). The design states the outcome under Logic: sandbox (`d
   - #212's block fuel (two tests), its step of 0.8M fuel and its item without `parallel`, all counted at one unit an instruction;
   - #959's planted ridge library, whose step then passes the 10,000,000 fuel cap and traps.
 
-  They are retired in `known-failures/` as tests this decision contradicts, and #5409 redrafts their criteria.
+  They were retired as tests this decision contradicts, and #5409 redrafted their criteria.
 - **Four sandbox kit fixtures are re-recorded.** `fuel.fill`, `trap.divide`, `trap.overflow` and `trap.conversion` hold these instructions, so their rewritten function and program hashes change. Each fixture's result, trap kind and trap offset are unchanged.

@@ -145,13 +145,6 @@
       "redraft": "tests/acceptance/2648-redraft-4578/"
     },
     {
-      "id": "cargo -p deep-logic --test acceptance_4371_cow_checkpoints › ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu",
-      "note": "",
-      "reason": "retired by #4371's amended criterion 4: this first draft holds all 1,200 checkpoints to 20% of the CPU of full copies, and #547 criterion 1 needs each whole checkpoint (the first and every eighth) to check every unwritten page against live memory, which alone costs about 24% of them; the owner amended criterion 4 on 2026-12-03 so the CPU budget counts only the checkpoints of pages. tests/acceptance/4371-redraft-ac4/ is its blind redraft (it fails on the base 813bf1947 at 13.87% of the memory of full copies and on the unknown plant, and passes at its head at 2.01% memory and 11.17% CPU)",
-      "approval": "#4371, the owner's choice typed in the #4371 session on 2026-12-03 (\"Approve amendment, then close\"); the issue body's Amendments section records it",
-      "redraft": "tests/acceptance/4371-redraft-ac4/"
-    },
-    {
       "id": "tests/acceptance/1880/tagged-redraft/agent-names.test.ts › #1880.fe1487a3 no new comparison against an agent's name › #1880.fe1487a3 tests/agent-name-branches.json is unchanged from the base commit",
       "note": "",
       "reason": "retired by #1880's amended criterion 3 (was #1880.f9683a09, now #1880.fe1487a3): this test holds tests/agent-name-branches.json equal to the merge base's, and #1689 must shrink that list, so every #1689 change failed it by construction; the amended criterion allows removing entries. tests/acceptance/1880-redraft-amended/ is the amended criterion's blind test (it passes at its head; each of its three line-form twins, a listed new comparison, a raised count and an unlisted comparison, fails it). The other two tests of this file keep running under the new tag",
@@ -194,20 +187,6 @@
       "redraft": "tests/acceptance/4291-redraft2-merge-base/"
     },
     {
-      "id": "tests/acceptance/4291-redraft-4609/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores › #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call",
-      "note": "",
-      "reason": "retired by #4291's second blind redraft: this first redraft pins its merge base to bb228c4b5, and on PR 4752's branch merged with main 4746e2084 it read the 10 s lab at 1.36 to 1.39 of bb228c4b5 (FAIL), where the same tree reads 0.82 to 1.11 against its real merge base 4746e2084; main's own slowdown is #4777. tests/acceptance/4291-redraft2-merge-base/ is its test, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
-      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
-      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
-    },
-    {
-      "id": "tests/acceptance/4291-redraft-4609/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores › #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's",
-      "note": "",
-      "reason": "retired by #4291's second blind redraft: this first redraft pins its merge base to bb228c4b5, and on PR 4752's branch merged with main 4746e2084 it read the 10 s lab at 1.36 to 1.39 of bb228c4b5 (FAIL), where the same tree reads 0.82 to 1.11 against its real merge base 4746e2084; main's own slowdown is #4777. tests/acceptance/4291-redraft2-merge-base/ is its test, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
-      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
-      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
-    },
-    {
       "id": "tests/acceptance/1820-redraft-3525/scope/reuse.test.ts › #1820 (supplement) a document names pack@version, so a re-export uses the same bytes › two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names",
       "note": "",
       "reason": "retired by #4723's blind redrafts: the first draft accepts a document only when deep show --check exits 0, and since #1723 (#1723's criterion: a presented document with no run never reads PASS) a presented document with no recorded run reads INCONCLUSIVE and exits 3, so this test fails on main however the pack is bound; tests/acceptance/1820-redraft-4723/ and tests/acceptance/1820-redraft2-4723/ are its tests (each passes at main 4746e2084 and on #4723's branch, and its twins fail it). It still runs and reads as LISTED.",
@@ -220,118 +199,6 @@
       "reason": "retired by #4723's blind redrafts: the first draft accepts a document only when deep show --check exits 0, and since #1723 (#1723's criterion: a presented document with no run never reads PASS) a presented document with no recorded run reads INCONCLUSIVE and exits 3, so this test fails on main however the pack is bound; tests/acceptance/1820-redraft-4723/ and tests/acceptance/1820-redraft2-4723/ are its tests (each passes at main 4746e2084 and on #4723's branch, and its twins fail it). It still runs and reads as LISTED.",
       "approval": "#4723, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; two blind redrafts written from #1820, #3525, the design and base 4746e2084 both pass",
       "redraft": "tests/acceptance/1820-redraft-4723/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac1-overlap-flip-stretch.test.ts › AC1 #1911.16e33ce2 A stub unwrap that overlaps two of the chest's charts and flips a triangle fails naming both charts and the triangle, storing nothing; one past the stretch bound fails naming the chart; their twin passes › the right tool unwraps the chest into its coplanar charts with no overlap, flip, stretch, density or padding fault, and a rerun is a cache hit on the same hashes",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac1-overlap-flip-stretch.test.ts › AC1 #1911.16e33ce2 A stub unwrap that overlaps two of the chest's charts and flips a triangle fails naming both charts and the triangle, storing nothing; one past the stretch bound fails naming the chart; their twin passes › the planted overlap-and-flip unwrap fails unwrap.charts naming charts 0 and 1 and chart 1's flipped first face, and stores nothing",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac1-overlap-flip-stretch.test.ts › AC1 #1911.16e33ce2 A stub unwrap that overlaps two of the chest's charts and flips a triangle fails naming both charts and the triangle, storing nothing; one past the stretch bound fails naming the chart; their twin passes › the planted stretched unwrap fails unwrap.charts naming chart 1 past the 0.25 stretch bound, and stores nothing",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac2-padding.test.ts › AC2 #1911.dfe357f7 A stub unwrap whose charts touch fails the padding rule naming both charts; its 4 px twin passes › the right tool at padding 4 leaves every pair of the chest's charts at least 4 px apart at 1024 px",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac2-padding.test.ts › AC2 #1911.dfe357f7 A stub unwrap whose charts touch fails the padding rule naming both charts; its 4 px twin passes › the planted charts-touch unwrap fails unwrap.charts on padding, naming two of the chest's charts",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac3-density.test.ts › AC3 #1911.906be65b Three planes of 1, 2 and 4 m unwrapped together at 64 px/m get texel densities within 1% of each other; a planted unwrap at each chart's own scale fails naming the chart and its density › the right tool gives the three planes three charts whose texel densities agree within 1%",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac3-density.test.ts › AC3 #1911.906be65b Three planes of 1, 2 and 4 m unwrapped together at 64 px/m get texel densities within 1% of each other; a planted unwrap at each chart's own scale fails naming the chart and its density › the planted own-scale unwrap fails unwrap.charts naming charts 1 and 2 with the densities their own scale gives them",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac4-items.test.ts › AC4 #1911.ac513cce One mesh placed four times, once mirrored and once scaled non-uniformly, gets four sets of charts with none overlapping in uv1; a planted unwrap reusing the shared charts fails naming both items › the right tool gives each of the four placed copies its own set of charts, none overlapping another",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac4-items.test.ts › AC4 #1911.ac513cce One mesh placed four times, once mirrored and once scaled non-uniformly, gets four sets of charts with none overlapping in uv1; a planted unwrap reusing the shared charts fails naming both items › the planted shares-charts unwrap fails unwrap.charts with overlaps naming charts of two different items",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac5-fit.test.ts › AC5 #1911.d27350da When the charts at the declared density can't fit resolution with padding, the job fails naming the smallest resolution that fits, stores nothing, and the input's hash is unchanged › the chest at one pixel under its layout's extent fails naming the smallest resolution that fits, keeps nothing, leaves the input's hash, and passes at that resolution",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac6-degenerate.test.ts › AC6 #1911.9d566ffb A mesh with 10 zero-area faces and a non-manifold edge finishes, keeps every face in order, lists the 10 as excluded; a planted tool dropping them fails on the face count; split vertices carry their source's attributes bit for bit › the right tool finishes the degenerate mesh with every face in its order, the 10 zero-area faces excluded, and every split vertex its source's attributes bit for bit",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1911/ac6-degenerate.test.ts › AC6 #1911.9d566ffb A mesh with 10 zero-area faces and a non-manifold edge finishes, keeps every face in order, lists the 10 as excluded; a planted tool dropping them fails on the face count; split vertices carry their source's attributes bit for bit › the planted drops-degenerate unwrap fails unwrap.charts on the face count",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1911-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1912/ac3-padding.test.ts › AC3 #1912.a3450a66 A bake's padding holds across the treasure chest's UV seams at mips 0 to 3 › AC3 #1912.a3450a66 every texel within padding outside a chart equals its nearest chart texel, the base colour across each seam at mips 0 to 3 differs no more than across a non-seam edge, and a rerun is a cache hit on the same hashes",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF and the bake's atlas mode reads the unwrap's stored .glb, and this first draft hands the unwrap a JSON chest and reads its output as JSON; tests/acceptance/1912-redraft-4615/ is its test, AC3 with the chest as a .glb through unwrap and bake (2 of 2 pass on #4615's branch). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1912-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/1912/ac3-padding.test.ts › AC3 #1912.a3450a66 A bake's padding holds across the treasure chest's UV seams at mips 0 to 3 › AC3 #1912.a3450a66 the planted no-padding bake bleeds the background across the seams and fails bake.padding naming the map and the edge, storing nothing",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF and the bake's atlas mode reads the unwrap's stored .glb, and this first draft hands the unwrap a JSON chest and reads its output as JSON; tests/acceptance/1912-redraft-4615/ is its test, AC3 with the chest as a .glb through unwrap and bake (2 of 2 pass on #4615's branch). It still runs and reads as LISTED.",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
-      "redraft": "tests/acceptance/1912-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.1.0 for unwrap, and xatlas@1.1.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
-      "redraft": "tests/acceptance/4595-redraft-4615/"
-    },
-    {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.1.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
-      "note": "",
-      "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
-      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
-      "redraft": "tests/acceptance/4595-redraft-4615/"
     },
     {
       "id": "tests/acceptance/4395/budget.test.mjs › AC1: on a 30-day record of 100k events, 5k claims and 2k asks, inbox.read and sessions.read execute in < 2 ms p95 and >= 10x faster than unindexed scans",
@@ -395,20 +262,6 @@
       "redraft": "tests/acceptance/3262-redraft-4212/"
     },
     {
-      "id": "tests/acceptance/2888/ac1-cascades.test.ts › AC1 #2888.cc2d04d5 the every-pass scene's four cascades on the device › AC1 #2888.cc2d04d5 on Metal the every-pass scene holds its four cascades in at most 34 MB, read from the device as held_memory.rs reads it",
-      "note": "",
-      "reason": "retired by #2888's blind redraft: the first draft compares with 34,000,000 B, which no four-layer 2048 px 16-bit map meets on Metal (a bare one holds 34,078,720 B, 128 KiB a layer over its texels), while the issue writes the base's 67.6 MB as 67; it also reads the scene the first time in the process. tests/acceptance/2888-redraft-ac1-ac2-ac4/ac1-cascades.test.ts reads it in whole MB after one draw and passes on the work (34.08 MB a set). It still runs and reads as LISTED.",
-      "approval": "#2888, the owner's call in its session (2026-12-05) to close the issue on its blind redrafts' readings",
-      "redraft": "tests/acceptance/2888-redraft-ac1-ac2-ac4/"
-    },
-    {
-      "id": "tests/acceptance/2888/ac2-local-maps.test.ts › AC2 #2888.6f1bc79f a local light's map at the default 512 px on the device › AC2 #2888.6f1bc79f one shadowed point light holds its cube in at most 3.2 MB and one shadowed spot its map in at most 0.6 MB",
-      "note": "",
-      "reason": "retired by #2888's blind redraft: the first draft reads the point light's scene first in its process, so its cube is charged the 1.64 MB the device pays once for the first shadowed scene (4.83 MB first, 3.19 MB again). tests/acceptance/2888-redraft-ac1-ac2-ac4/ac2-local-maps.test.ts reads each map after one draw and passes on the work (cube 3.19 MB, spot 0.54 MB). It still runs and reads as LISTED.",
-      "approval": "#2888, the owner's call in its session (2026-12-05) to close the issue on its blind redrafts' readings",
-      "redraft": "tests/acceptance/2888-redraft-ac1-ac2-ac4/"
-    },
-    {
       "id": "tests/acceptance/2888/ac4-estimate.test.ts › AC4 #2888.1d04919e the check's estimate beside what the device holds › AC4 #2888.1d04919e the estimate counts each local light's map within 10% of what the device holds for it, naming the map",
       "note": "",
       "reason": "retired by #2888's blind redraft: the first draft compares each map's estimate with the device's first reading in its process, which holds the 1.64 MB first-use cost (it fails on the base too: 6.29 MB counted, 7.98 MB held). tests/acceptance/2888-redraft-ac1-ac2-ac4/ac4-estimate.test.ts reads after one draw and passes on the work (cube 3.15 vs 3.19 MB, spot 0.52 vs 0.54 MB); its twin estimate-other-format fails it. It still runs and reads as LISTED.",
@@ -442,27 +295,6 @@
       "reason": "retired by #487's blind redraft: the first draft reads the clamp at 0.95 m up a blade whose box has two rows of vertices, where a per-vertex offset interpolates linearly between the base and the clamped tip, so it reads 0.285 m on a right program. tests/acceptance/487-redraft-ac3/ reads the clamp at the tip (0.3 m within 0.01 m) and passes on the work; its twin cull_ignores_offset_max fails it. It still runs and reads as LISTED.",
       "approval": "#487, the owner's yes in its session (2026-12-05) to retire the first-draft AC3 bounds test for its redraft",
       "redraft": "tests/acceptance/487-redraft-ac3/"
-    },
-    {
-      "id": "tests/acceptance/479/ac4-openvdb.test.ts › AC4 #479.12633b46 an OpenVDB float grid converts to a dense grid over its active bounds › AC4 #479.12633b46 a density sphere of radius 16 voxels converts to within 1% of 4⁄3·π·16³ voxels above 0.5, centred at the transform's world position within half a voxel, and a planted convert ignoring the transform fails naming the grid",
-      "note": "",
-      "reason": "retired by a blind redraft: the first draft's fixture writer puts a UniformScaleTranslateMap as two Vec3d (translation, scale), where OpenVDB's ScaleTranslateMap::read reads six (translation, scale, voxel size, inverse scale, inverse scale squared, inverse twice scale), so every later byte is read four Vec3d early and no conforming reader finds the grid's tree; tests/acceptance/479-redraft-ac4/ is AC4's test over a fixture written with the full map. With the four missing Vec3d inserted, the first draft's own sphere converts to 17,071 voxels against 17,157 and a centre of exactly (12, 3, -7).",
-      "approval": "none in words: proposed in PR for #479 and approved by its merge (#3850)",
-      "redraft": "tests/acceptance/479-redraft-ac4/"
-    },
-    {
-      "id": "cargo -p deep-scene3d-render --test acceptance_4429_static_orbit › ac2_a_camera_orbit_over_a_static_10000_solid_scene_draws_no_shadow_pass_after_frame_0_and_redraws_at_once_on_a_sun_or_caster_change",
-      "note": "",
-      "reason": "retired by #4429's blind redraft: the first draft draws its static 10,000-solid orbit with no post module, and a frame no post module reads the key light's map in never draws that map, so it counts 0 key-light shadow draws on frame 0, on the sun turn and on the caster move alike, and no program can pass it or fail its planted key_shadow_keeps_stale. tests/acceptance/4429-redraft-ac2-orbit/orbit.rs draws the orbit under a post module that reads the map and passes on the work (0 draws after frame 0, a redraw on the sun turn and on the caster move); its planted key_shadow_keeps_stale fails it. It still runs and reads as LISTED.",
-      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
-      "redraft": "tests/acceptance/4429-redraft-ac2-orbit/"
-    },
-    {
-      "id": "cargo -p deep-scene3d-render --test acceptance_4429_static_orbit › ac2_planted_key_shadow_keeps_stale_fails_the_invalidation_check_on_the_sun_turn_and_the_caster_move",
-      "note": "",
-      "reason": "retired by #4429's blind redraft: the first draft draws its static 10,000-solid orbit with no post module, and a frame no post module reads the key light's map in never draws that map, so it counts 0 key-light shadow draws on frame 0, on the sun turn and on the caster move alike, and no program can pass it or fail its planted key_shadow_keeps_stale. tests/acceptance/4429-redraft-ac2-orbit/orbit.rs draws the orbit under a post module that reads the map and passes on the work (0 draws after frame 0, a redraw on the sun turn and on the caster move); its planted key_shadow_keeps_stale fails it. It still runs and reads as LISTED.",
-      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
-      "redraft": "tests/acceptance/4429-redraft-ac2-orbit/"
     },
     {
       "id": "tests/acceptance/4429/fusion-timing.test.ts › #4429 the five-operator post chain fused against unfused, timed on the GPU › AC3 #4429.9ed70f0e at 1920 × 1080 on the reference Mac the fused chain's GPU time at p50 is at least 40% under the unfused chain's",
@@ -640,55 +472,6 @@
       "redraft": "tests/acceptance/1820-redraft-5390/"
     },
     {
-      "id": "tests/acceptance/1820-redraft-3525/disk.test.ts › #1820.bd8f8f74 with less than 2.2× the asset's size free on disk, the fetch is refused before any byte is read, naming both sizes › refuses an asset listed at 0.6 of the free space (more than free/2.2, less than free), reading no byte, naming its size and the free space",
-      "note": "",
-      "reason": "retired by #5390's blind redraft, with its sibling license.test.ts: it counts asks the same way (`before` as every ask, `newAsks` from that index among the authority asks). The hub refuses on disk room before any ask, so it passes on main, but #5390 names it with license.test.ts. tests/acceptance/1820-redraft-5390/ is its test. It still runs and reads as LISTED.",
-      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
-      "redraft": "tests/acceptance/1820-redraft-5390/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/scope/license-file.test.ts › #1820.a489b5cd (supplement) the license FILE is read, not just the listing's license id › refuses an asset listed CC0 whose license file reads CC BY-SA, naming CC BY-SA",
-      "note": "",
-      "reason": "retired by #5765: its `fetched` reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the fetch's one authority ask falls before the index, gets no yes, and stays held. The hub reads a license file only after that yes, so on main 82c5afe740 all four tests read `held`: the three refusals and the CC0 control. tests/acceptance/1820-redraft-5390/license.test.ts is its test. That blind redraft of #1820.a489b5cd lists every asset CC0-1.0, so only its license file can refuse it, in both places a license file lives, with a CC0 control in each pack. It counts the authority asks among the asks raised after the fetch. This test still runs and reads as LISTED.",
-      "approval": "#5765's criterion, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\". That redraft was written blind from #1820, #3525, the design and base 850a2d2bf1. It passes on main 82c5afe740 (2 of 2), and its planted twin license-file-unread fails both its tests there (first run, Dec 15)",
-      "redraft": "tests/acceptance/1820-redraft-5390/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/scope/license-file.test.ts › #1820.a489b5cd (supplement) the license FILE is read, not just the listing's license id › refuses an asset listed CC0 whose license file reads CC BY-NC, naming NC",
-      "note": "",
-      "reason": "retired by #5765: its `fetched` reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the fetch's one authority ask falls before the index, gets no yes, and stays held. The hub reads a license file only after that yes, so on main 82c5afe740 all four tests read `held`: the three refusals and the CC0 control. tests/acceptance/1820-redraft-5390/license.test.ts is its test. That blind redraft of #1820.a489b5cd lists every asset CC0-1.0, so only its license file can refuse it, in both places a license file lives, with a CC0 control in each pack. It counts the authority asks among the asks raised after the fetch. This test still runs and reads as LISTED.",
-      "approval": "#5765's criterion, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\". That redraft was written blind from #1820, #3525, the design and base 850a2d2bf1. It passes on main 82c5afe740 (2 of 2), and its planted twin license-file-unread fails both its tests there (first run, Dec 15)",
-      "redraft": "tests/acceptance/1820-redraft-5390/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/scope/license-file.test.ts › #1820.a489b5cd (supplement) the license FILE is read, not just the listing's license id › refuses an asset listed CC0 whose license file reads GPL, naming GPL",
-      "note": "",
-      "reason": "retired by #5765: its `fetched` reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the fetch's one authority ask falls before the index, gets no yes, and stays held. The hub reads a license file only after that yes, so on main 82c5afe740 all four tests read `held`: the three refusals and the CC0 control. tests/acceptance/1820-redraft-5390/license.test.ts is its test. That blind redraft of #1820.a489b5cd lists every asset CC0-1.0, so only its license file can refuse it, in both places a license file lives, with a CC0 control in each pack. It counts the authority asks among the asks raised after the fetch. This test still runs and reads as LISTED.",
-      "approval": "#5765's criterion, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\". That redraft was written blind from #1820, #3525, the design and base 850a2d2bf1. It passes on main 82c5afe740 (2 of 2), and its planted twin license-file-unread fails both its tests there (first run, Dec 15)",
-      "redraft": "tests/acceptance/1820-redraft-5390/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/scope/license-file.test.ts › #1820.a489b5cd (supplement) the license FILE is read, not just the listing's license id › control: an asset whose license file reads CC0 is fetched, after its license file was requested",
-      "note": "",
-      "reason": "retired by #5765: its `fetched` reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the fetch's one authority ask falls before the index, gets no yes, and stays held. The hub reads a license file only after that yes, so on main 82c5afe740 all four tests read `held`: the three refusals and the CC0 control. tests/acceptance/1820-redraft-5390/license.test.ts is its test. That blind redraft of #1820.a489b5cd lists every asset CC0-1.0, so only its license file can refuse it, in both places a license file lives, with a CC0 control in each pack. It counts the authority asks among the asks raised after the fetch. This test still runs and reads as LISTED.",
-      "approval": "#5765's criterion, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\". That redraft was written blind from #1820, #3525, the design and base 850a2d2bf1. It passes on main 82c5afe740 (2 of 2), and its planted twin license-file-unread fails both its tests there (first run, Dec 15)",
-      "redraft": "tests/acceptance/1820-redraft-5390/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft2-4723/reuse.test.ts › #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes › two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names",
-      "note": "",
-      "reason": "retired by #5765: `fetchAfterOneYes` in its world.ts reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor's start asks come first, so the first fetch gets no yes and stays held (`expected 'held' to be 'fetched'` on main 82c5afe740), and the offline re-export then finds no bytes kept (asset_blocked). tests/acceptance/1820-redraft-4723/ is its test: #4723's other blind draft of the same two #1820 scope 4 tests, which counts every ask raised after the fetch and keeps the authority ones. No further draft is written, since the design redrafts a test at most twice and these two are its drafts. This test still runs and reads as LISTED.",
-      "approval": "#5765's criterion, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\". tests/acceptance/1820-redraft-4723/ was written blind from #1820, #3525, the design and base 4746e2084, passes on main 82c5afe740 (2 of 2), and fails on both its planted twins (TWINS-RUN.txt)",
-      "redraft": "tests/acceptance/1820-redraft-4723/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft2-4723/reuse.test.ts › #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes › a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED",
-      "note": "",
-      "reason": "retired by #5765: `fetchAfterOneYes` in its world.ts reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor's start asks come first, so the first fetch gets no yes and stays held (`expected 'held' to be 'fetched'` on main 82c5afe740), and the offline re-export then finds no bytes kept (asset_blocked). tests/acceptance/1820-redraft-4723/ is its test: #4723's other blind draft of the same two #1820 scope 4 tests, which counts every ask raised after the fetch and keeps the authority ones. No further draft is written, since the design redrafts a test at most twice and these two are its drafts. This test still runs and reads as LISTED.",
-      "approval": "#5765's criterion, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\". tests/acceptance/1820-redraft-4723/ was written blind from #1820, #3525, the design and base 4746e2084, passes on main 82c5afe740 (2 of 2), and fails on both its planted twins (TWINS-RUN.txt)",
-      "redraft": "tests/acceptance/1820-redraft-4723/"
-    },
-    {
       "id": "tests/acceptance/1820-redraft-3525/fetch.test.ts › #1820.34edde87 a pack asset fetched on first use, after its one ask, lands in the store by its sha256, and a second use fetches nothing; a fetched file whose bytes don't match its listed sha256 is refused and removed, naming the asset, and a planted fetch that keeps it fails › refuses a file whose bytes don't match its listed sha256, removes it, and names the asset",
       "note": "",
       "reason": "retired by #5765: this test reads `asksBefore` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the fetch's one authority ask falls before the index, and on main 82c5afe740 the test stops at `one ask: expected +0 to be 1` before it reaches the sha256 check. tests/acceptance/1820-redraft-5765/mismatch.test.ts is its test: it counts the asks raised after its mark that name its pack. The file's first test slices asks of every kind and stays. This test still runs and reads as LISTED.",
@@ -722,34 +505,6 @@
       "reason": "retired by #5765: their fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor's start asks come first, so on main 82c5afe740 both stop at `one ask: expected +0 to be 1` before any download. tests/acceptance/1820-redraft-5765/resume.test.ts is their test. The file's judge self-check stays. They still run and read as LISTED.",
       "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (5 of 5) and fails on its planted hub twins (TWINS-RUN.txt)",
       "redraft": "tests/acceptance/1820-redraft-5765/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/export-redraft/export.test.ts › #1820 scope: a document names pack@version, so a re-export uses the same bytes › each pinned version exports its own bytes: the document naming v1 draws red, the one naming v2 draws blue",
-      "note": "",
-      "reason": "retired by #5765: `fetchAfterYes` in export-redraft/world.ts reads `before` as every ask, then takes the authority asks from that index. Since 4e2a407335 the doctor's start asks come first, so on main 82c5afe740 the first fetch reads `raised 0 authority asks, not one`. The re-export test then has no v1 still. AC4 relies on the test before it to close the pack server, so it runs with the server up, and its export raises a first-use authority ask. The not-installed test passes on main and retires with its file. tests/acceptance/1820-export-redraft-5765/ is their test. They still run and read as LISTED.",
-      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, #4723, the design and base 82c5afe740 without reading these files, passes at that base (4 of 4) and fails on its planted hub twins (TWINS-RUN.txt)",
-      "redraft": "tests/acceptance/1820-export-redraft-5765/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/export-redraft/export.test.ts › #1820 scope: a document names pack@version, so a re-export uses the same bytes › after v2 exists and the upstream changed and the network is gone, v1 re-exports the same bytes twice: no request, no ask",
-      "note": "",
-      "reason": "retired by #5765: `fetchAfterYes` in export-redraft/world.ts reads `before` as every ask, then takes the authority asks from that index. Since 4e2a407335 the doctor's start asks come first, so on main 82c5afe740 the first fetch reads `raised 0 authority asks, not one`. The re-export test then has no v1 still. AC4 relies on the test before it to close the pack server, so it runs with the server up, and its export raises a first-use authority ask. The not-installed test passes on main and retires with its file. tests/acceptance/1820-export-redraft-5765/ is their test. They still run and read as LISTED.",
-      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, #4723, the design and base 82c5afe740 without reading these files, passes at that base (4 of 4) and fails on its planted hub twins (TWINS-RUN.txt)",
-      "redraft": "tests/acceptance/1820-export-redraft-5765/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/export-redraft/export.test.ts › #1820 scope: a document names pack@version, so a re-export uses the same bytes › a document naming a pack version that is not installed is refused with no PNG, naming the pack, and no other version stands in",
-      "note": "",
-      "reason": "retired by #5765: `fetchAfterYes` in export-redraft/world.ts reads `before` as every ask, then takes the authority asks from that index. Since 4e2a407335 the doctor's start asks come first, so on main 82c5afe740 the first fetch reads `raised 0 authority asks, not one`. The re-export test then has no v1 still. AC4 relies on the test before it to close the pack server, so it runs with the server up, and its export raises a first-use authority ask. The not-installed test passes on main and retires with its file. tests/acceptance/1820-export-redraft-5765/ is their test. They still run and read as LISTED.",
-      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, #4723, the design and base 82c5afe740 without reading these files, passes at that base (4 of 4) and fails on its planted hub twins (TWINS-RUN.txt)",
-      "redraft": "tests/acceptance/1820-export-redraft-5765/"
-    },
-    {
-      "id": "tests/acceptance/1820-redraft-3525/export-redraft/export.test.ts › #1820.09114f60 AC4: offline, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS › two exports are each BLOCKED with no PNG; together they raised exactly one unblock ask and no authority ask, and nothing was fetched",
-      "note": "",
-      "reason": "retired by #5765: `fetchAfterYes` in export-redraft/world.ts reads `before` as every ask, then takes the authority asks from that index. Since 4e2a407335 the doctor's start asks come first, so on main 82c5afe740 the first fetch reads `raised 0 authority asks, not one`. The re-export test then has no v1 still. AC4 relies on the test before it to close the pack server, so it runs with the server up, and its export raises a first-use authority ask. The not-installed test passes on main and retires with its file. tests/acceptance/1820-export-redraft-5765/ is their test. They still run and read as LISTED.",
-      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, #4723, the design and base 82c5afe740 without reading these files, passes at that base (4 of 4) and fails on its planted hub twins (TWINS-RUN.txt)",
-      "redraft": "tests/acceptance/1820-export-redraft-5765/"
     },
     {
       "id": "tests/acceptance/4791/cross-version.test.ts › #4791 an export draws only assets the document's named pack version lists › #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2",
@@ -792,13 +547,6 @@
       "reason": "retired by #2372's two blind redrafts of AC6's per-frame clause: this first-draft test holds frame 0's allocations too, the frame that loads each piece and decodes its PNG files, and deep-show's frames call counts every allocation of the process while a frame runs (crates/deep-show/src/counting.rs), so that count follows the files' bytes. On #2372's change, where sprite.rows writes the same bytes as at base 2a831022ca, it reads ran 17 on frame 0 from both pieces and allocs 4674 from the job's files against 4673 from #161's encoding of the same pixels, and 0 and 0 on frames 1 to 59; the blind job's own run at main 1691b933a7 reads the same (its BASE-FAILURE.txt). With the pieces' ids swapped the job's files still read 4674 and #161's 4673, while the job's files under an 18-character piece id read 4673: the load frame's count moves by one with incidental bytes and names, so no program meets the test but by tuning them. tests/acceptance/2372-redraft-a/ (1 of 1: each frame's least count over three passes after a loading pass, 2:524 from both on every frame) and tests/acceptance/2372-redraft-b/ (1 of 1: a second 60-frame pass, 36181 allocations from both) pass on the base and on #2372's change; redraft b's mutant, a second animated row, fails it. The suite's other AC6 tests, the write and read budgets, are timed and read INCONCLUSIVE under load. It still runs and reads as LISTED.",
       "approval": "#2372, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
       "redraft": "tests/acceptance/2372-redraft-a/"
-    },
-    {
-      "id": "tests/acceptance/1498/ac5-kit-text.test.ts › #1498.0cea7471 AC5: a check's failure line copies; a row's title selects nothing › a drag over a row's title copies nothing, and a drag over the failure line copies its text",
-      "note": "",
-      "reason": "retired by #5593's two blind redrafts of AC5: this first-draft test finds its fixture row's title \"Quarterly forecast\" by the drawn string, and the 260 pt list cuts a title to fit its slot (#1808), so since rows gained slots after #1498 it draws \"Quarterly forec…\" and the probe answers locate.none before any assertion, on base 2f4303fcdd and at every head. tests/acceptance/1498-redraft-5593a/ (4 of 4, its two twins failing) and tests/acceptance/1498-redraft-5593b/ (1 of 1, failing on each of its twins rows-select and failure-line-unselectable at the step it names) pass on #5593's change with titles that fit. The suite's other ten tests, AC8 among them, pass on the change. It still runs and reads as LISTED.",
-      "approval": "#5593, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
-      "redraft": "tests/acceptance/1498-redraft-5593a/"
     },
     {
       "id": "tests/acceptance/412/tools.test.ts › AC2 every new tool says what its result does not prove, its errors share one shape, and its schemas pass the strict validators › AC2 every tool the merge base didn't list, deep_kinds among them, says what its result does not prove",
@@ -915,30 +663,6 @@
       "reason": "retired by #5942's blind redraft of its twins: the first draft's twin position-joined changes packages/jobs/unwrap/check/charts.mjs and not the package's digest in deepbuild.json, so deep install refuses the planted package before any assertion and the test fails on neither the merge base nor its twin (Spark k5942d, PR 5973); tests/acceptance/5942-redraft-twins/ holds the same test with a twin that carries its digest (PASS before on it, PASS trace Closes #5942 in k5942d). It still runs and reads as LISTED.",
       "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
       "redraft": "tests/acceptance/5942-redraft-twins/",
-      "retired": true
-    },
-    {
-      "id": "tests/acceptance/5965/ac1-clean-build.test.ts › #5965.fd4b8913 a project with no import cache builds: its receipt lists both steps and every file, its package runs alone, and the checkout is untouched",
-      "note": "",
-      "reason": "retired by #5965's amendment of 2026-12-17: the owner asked to close the gaps PR #5995 listed, which put a scripts step in scope, so the clean build's receipt lists import, export and scripts, and the criterion this first-draft test covers (#5965.6ad62955, a receipt of import and export) is no longer the issue's. Its blind redraft, tests/acceptance/5965-redraft-scripts/, tests the amended criterion #5965.fd4b8913 and the new #5965.e80465a7; at the base 3849737f5f with the first draft's suites it fails all 3 tests for want of the release package, and its twins no-scripts-step and loads-before-autoloads each fail it. This test still runs and reads as LISTED.",
-      "approval": "#5965, amended at the owner's ask in this PR's session to close its gaps; the PR's merge gives the owner's approval (#3850).",
-      "redraft": "tests/acceptance/5965-redraft-scripts/",
-      "retired": true
-    },
-    {
-      "id": "tests/acceptance/6016/spool-order.test.ts › #6016.78b94270 claim-replay writes its spool only after the hooks sent before it are in the record, and passes with its assertions unchanged › #6016.78b94270 claim-replay's spool is written once, when the record holds session.start, user.ask and the edit's tool.before, and no tool.after",
-      "note": "",
-      "reason": "retired by #6016's two blind redrafts, tests/acceptance/6016-redraft-a/ and tests/acceptance/6016-redraft-b/: this first-draft test runs packages/hub/test/claim-replay.test.ts in a child Vitest but names that file only in fixtures/base-assertions.json, so the proof lanes' binary selection (scripts/proof-binaries.mjs selectBinaries reads the test's .ts source) gives its bays no hub binaries, the child hub exits before it is ready, and the test fails on the change in the before lane (Spark i6016a, i6016b; coord-test-runs RULING 6016, 2026-12-18T09:41Z). Both redrafts name the file in their .ts, fail on 6a231f2f19 at their spool-order assertion (the record holds [] when the spool is written) and on their twin no-wait at their assertions, and pass at main with #6028 (Spark i6016b: PASS trace Closes #6016). It still runs and reads as LISTED.",
-      "approval": "#6016, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask (coord-test-runs RULING 6016 and RESULT-READ i6016b, 2026-12-18); no owner approval was asked; the PR's merge gives the owner's approval (#3850).",
-      "redraft": "tests/acceptance/6016-redraft-b/",
-      "retired": true
-    },
-    {
-      "id": "tests/acceptance/6016/spool-order.test.ts › #6016.78b94270 claim-replay writes its spool only after the hooks sent before it are in the record, and passes with its assertions unchanged › #6016.78b94270 claim-replay passes with its assertions those of the base",
-      "note": "",
-      "reason": "retired by #6016's two blind redrafts, tests/acceptance/6016-redraft-a/ and tests/acceptance/6016-redraft-b/: this first-draft test runs packages/hub/test/claim-replay.test.ts in a child Vitest but names that file only in fixtures/base-assertions.json, so the proof lanes' binary selection (scripts/proof-binaries.mjs selectBinaries reads the test's .ts source) gives its bays no hub binaries, the child hub exits before it is ready, and the test fails on the change in the before lane (Spark i6016a, i6016b; coord-test-runs RULING 6016, 2026-12-18T09:41Z). Both redrafts name the file in their .ts, fail on 6a231f2f19 at their spool-order assertion (the record holds [] when the spool is written) and on their twin no-wait at their assertions, and pass at main with #6028 (Spark i6016b: PASS trace Closes #6016). It still runs and reads as LISTED.",
-      "approval": "#6016, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask (coord-test-runs RULING 6016 and RESULT-READ i6016b, 2026-12-18); no owner approval was asked; the PR's merge gives the owner's approval (#3850).",
-      "redraft": "tests/acceptance/6016-redraft-b/",
       "retired": true
     },
     {

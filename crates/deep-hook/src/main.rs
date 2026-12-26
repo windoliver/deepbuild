@@ -531,6 +531,10 @@ fn covered(called: Option<&matcher::Call>, rules: &Rules) -> bool {
 /// denial says them too, and `,"stage":{...}` for what the hub stages before the call runs: the folders a delete whose
 /// reach can't be worked out names (#347), the paths a delete past its worktree reaches (#1507), the paths a discard of tracked edits reaches and the stash a drop names (#1294).
 fn read_fields(called: Option<&matcher::Call>, matched: &[(&Guard, matcher::Hit)]) -> String {
+    let field = |name: &str, entries: Vec<String>| match entries.is_empty() {
+        true => String::new(),
+        false => format!(",\"{name}\":{{{}}}", entries.join(",")),
+    };
     let notes = matched
         .iter()
         .filter_map(|(g, hit)| {
@@ -538,13 +542,7 @@ fn read_fields(called: Option<&matcher::Call>, matched: &[(&Guard, matcher::Hit)
                 .as_ref()
                 .map(|d| format!("{}:{}", quoted(&g.name), quoted(d)))
         })
-        .collect::<Vec<_>>()
-        .join(",");
-    let notes = if notes.is_empty() {
-        notes
-    } else {
-        format!(",\"notes\":{{{notes}}}")
-    };
+        .collect();
     // None when one can't be named, or written exactly.
     let reach = |pattern: &str| {
         let called = called?;
@@ -565,14 +563,8 @@ fn read_fields(called: Option<&matcher::Call>, matched: &[(&Guard, matcher::Hit)
         .filter_map(|(g, _)| {
             reach(&g.pattern).map(|f| format!("{}:[{}]", quoted(&g.name), f.join(",")))
         })
-        .collect::<Vec<_>>()
-        .join(",");
-    let stage = if stage.is_empty() {
-        stage
-    } else {
-        format!(",\"stage\":{{{stage}}}")
-    };
-    format!("{notes}{stage}")
+        .collect();
+    field("notes", notes) + &field("stage", stage)
 }
 
 // ---- The exchange with the hub.

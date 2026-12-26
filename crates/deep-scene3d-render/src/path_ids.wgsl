@@ -34,15 +34,22 @@ fn hit_of(c: RayIntersection) -> Hit {
 fn tie_push(c: RayIntersection) -> f32 {
     let rank = insts[c.instance_custom_data].flags >> TIE_SHIFT;
     if rank == 0u {
-        return 1.0;
+        return 0.0;
     }
     var r: Ray;
     let g = geometry(hit_of(c), r);
     let axis = normalize(cross(params.up.xyz, params.right.xyz));
     let cos_t = max(abs(dot(g.ns, axis)), 1.0 / 64.0);
-    let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1.0);
-    let k = f32(rank) * (2.384e-7 + slope / 64.0);
-    return 1.0 / max(1.0 - k, 1e-6);
+    let steep = sqrt(1.0 - cos_t * cos_t) / cos_t;
+    if params.up.w < 0.5 {
+        let depth_a_meter = length(vec3<f32>(params.view[0].z, params.view[1].z, params.view[2].z));
+        return f32(rank) * (2.384e-7 / depth_a_meter + steep / params.pick.z / 64.0);
+    }
+    return f32(rank) * (2.384e-7 + steep / max(params.pick.z, 1.0) / 64.0);
+}
+
+fn pushed(t: f32, push: f32) -> f32 {
+    return select(t + push, t * (1.0 / max(1.0 - push, 1e-6)), params.up.w > 0.5);
 }
 
 fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
@@ -58,7 +65,7 @@ fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
             continue;
         }
         let push = tie_push(c);
-        let t = c.t * push;
+        let t = pushed(c.t, push);
         if t < best {
             best = t;
             out.hit = hit_of(c);
@@ -165,7 +172,7 @@ fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {
         if covers == 0 || (covers < 0 && j != 0u) {
             continue;
         }
-        let t = plane_t(h, ray) * h.push;
+        let t = pushed(plane_t(h, ray), h.push);
         if t < best {
             best = t;
             item = h.item;

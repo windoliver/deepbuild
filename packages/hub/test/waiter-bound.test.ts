@@ -1,31 +1,16 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { client, hookLine, mcp, reply, session, withHub } from './hub.js';
+import { client, hookLine, reply, session, withHub } from './hub.js';
+import { readyToAsk, roadAsk } from './stream.js';
 
 const HOOK = fileURLToPath(new URL('../../../target/debug/deep-hook', import.meta.url));
 // deadline: a wake that never comes ends the race as 'still waiting', in place of hanging the test.
 const late = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-function firstAsk(root: string): Promise<string> {
-  const read = () => {
-    const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    try { return (db.prepare('SELECT id FROM asks').get() as { id: string } | undefined)?.id; } catch { return undefined; } finally { db.close(); }
-  };
-  return new Promise((resolve, reject) => {
-    const watcher = watch(root);
-    // deadline: an ask the record never holds fails the test, naming it, in place of hanging it.
-    const timer = setTimeout(() => { watcher.close(); reject(Error('the ask never reached the record')); }, 30_000);
-    const look = () => { const id = read(); if (id) { clearTimeout(timer); watcher.close(); resolve(id); } };
-    watcher.on('change', look);
-    look();
-  });
-}
 
 function rawWaiter(sock: string, session: string, on: string, gate = '', mark = '', bound = () => {}): Promise<{ pid: number; lines: Record<string, unknown>[] }> {
   const script = `const s=require('net').connect(process.argv[1]);let got='',n=0;s.setEncoding('utf8');
@@ -39,15 +24,25 @@ else process.exit(0);}});s.on('close',()=>process.exit(0));setTimeout(()=>proces
   return new Promise((resolve) => child.on('exit', () => resolve({ pid: child.pid!, lines: out.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>) })));
 }
 
+async function wakes(home: string, s: ReturnType<typeof session>, ask: string): Promise<void> {
+  const waiter = spawn(HOOK, ['claude-code', 'waiter'], { env: { ...process.env, HOME: home }, stdio: ['pipe', 'ignore', 'pipe'] });
+  let said = '';
+  waiter.stderr.on('data', (d: Buffer) => { said += d.toString(); });
+  const exited = new Promise<number | null>((done) => waiter.on('exit', (code) => done(code)));
+  waiter.stdin.end(JSON.stringify(s.payload('Stop', { stop_hook_active: false })));
+  const code = await Promise.race([exited, late(10_000).then(() => 'still waiting' as const)]);
+  if (code === 'still waiting') waiter.kill('SIGTERM');
+  expect(code, `the waiter wakes the session with the answer to ask:${ask}; stderr: ${said}`).toBe(2);
+  expect(said).toContain('North');
+}
+
 it('wakes an idle session through its waiter with control.token gone, and binds a waiter only to its own session', async () => {
   const a = '7c4d5e60-1851-4222-8333-44445555aaaa';
   const b = '7c4d5e60-1851-4222-8333-44445555bbbb';
   const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   try {
     await withHub(async (root, home, hub) => {
-      writeFileSync(join(root, 'config.json'), JSON.stringify({ asks: { deadline: { taste: '3d' }, default: { taste: 'recommended' } } }));
-      writeFileSync(join(home, 'confirm'), 'confirmed\n');
-      await hub.restart({ DEEP_HUB_TEST_CONFIRM: join(home, 'confirm') });
+      await readyToAsk(root, home, hub);
       const sock = join(root, 'hub.sock');
       const sa = session(home, a);
       const sb = session(home, b);
@@ -61,25 +56,13 @@ it('wakes an idle session through its waiter with control.token gone, and binds 
       expect(asking.lines[1], 'bound to A').toMatchObject({ role: `waiter:${a}` });
       expect(JSON.stringify(asking.lines[2])).toContain(`This waiter is bound to session ${a} by its agent, process ${process.pid}`);
 
-      const tools = mcp(home, sa.work, false);
-      await tools.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
-      void tools.call('deep_ask', { kind: 'taste', question: 'Which road?', options: [{ id: 'first', label: 'North' }, { id: 'second', label: 'South' }], recommended: 'second' }).catch(() => undefined);
-      const ask = await firstAsk(root);
-      tools.close();
+      const ask = await roadAsk(root, home, sa.work);
       const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
       rmSync(join(root, 'control.token'));
 
       const cli = await client(sock, token);
       await cli('ask.answer', { ask: `ask:${ask}`, option: 'first' });
-      const waiter = spawn(HOOK, ['claude-code', 'waiter'], { env: { ...process.env, HOME: home }, stdio: ['pipe', 'ignore', 'pipe'] });
-      let said = '';
-      waiter.stderr.on('data', (d: Buffer) => { said += d.toString(); });
-      const exited = new Promise<number | null>((done) => waiter.on('exit', (code) => done(code)));
-      waiter.stdin.end(JSON.stringify(sa.payload('Stop', { stop_hook_active: false })));
-      const code = await Promise.race([exited, late(10_000).then(() => 'still waiting' as const)]);
-      if (code === 'still waiting') waiter.kill('SIGTERM');
-      expect(code, `the waiter wakes the session with the answer to ask:${ask}; stderr: ${said}`).toBe(2);
-      expect(said).toContain('North');
+      await wakes(home, sa, ask);
     });
   } finally {
     other.kill('SIGTERM');
@@ -89,30 +72,15 @@ it('wakes an idle session through its waiter with control.token gone, and binds 
 it('binds the waiter of an idle session the restarted hub has not heard from, by the agent the last hub watched', async () => {
   const id = '7c4d5e60-1851-4222-8333-44445555cccc';
   await withHub(async (root, home, hub) => {
-    writeFileSync(join(root, 'config.json'), JSON.stringify({ asks: { deadline: { taste: '3d' }, default: { taste: 'recommended' } } }));
-    writeFileSync(join(home, 'confirm'), 'confirmed\n');
-    const env = { DEEP_HUB_TEST_CONFIRM: join(home, 'confirm') };
-    await hub.restart(env);
+    const env = await readyToAsk(root, home, hub);
     const sock = join(root, 'hub.sock');
     const s = session(home, id);
     for (const event of ['SessionStart', 'Stop']) await reply(sock, hookLine(ulid(Date.now()), event, s.payload(event, event === 'Stop' ? { stop_hook_active: false } : { source: 'startup' }), { ppid: process.pid }));
-    const tools = mcp(home, s.work, false);
-    await tools.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
-    void tools.call('deep_ask', { kind: 'taste', question: 'Which road?', options: [{ id: 'first', label: 'North' }, { id: 'second', label: 'South' }], recommended: 'second' }).catch(() => undefined);
-    const ask = await firstAsk(root);
-    tools.close();
+    const ask = await roadAsk(root, home, s.work);
     await hub.restart(env);
     const cli = await client(sock, readFileSync(join(root, 'control.token'), 'utf8').trim());
     await cli('ask.answer', { ask: `ask:${ask}`, option: 'first' });
-    const waiter = spawn(HOOK, ['claude-code', 'waiter'], { env: { ...process.env, HOME: home }, stdio: ['pipe', 'ignore', 'pipe'] });
-    let said = '';
-    waiter.stderr.on('data', (d: Buffer) => { said += d.toString(); });
-    const exited = new Promise<number | null>((done) => waiter.on('exit', (code) => done(code)));
-    waiter.stdin.end(JSON.stringify(s.payload('Stop', { stop_hook_active: false })));
-    const code = await Promise.race([exited, late(10_000).then(() => 'still waiting' as const)]);
-    if (code === 'still waiting') waiter.kill('SIGTERM');
-    expect(code, `the waiter wakes the session with the answer to ask:${ask}; stderr: ${said}`).toBe(2);
-    expect(said).toContain('North');
+    await wakes(home, s, ask);
   });
 }, 120_000);
 

@@ -17,7 +17,7 @@ The import job's first tool, `lottie-import` (#162; canvas primitives: Asset job
 
 ## What it may import
 
-The canvas core (`deep-canvas`), the marks2d and motion modules (`deep-canvas-marks`, `deep-canvas-motion`) for the document check, `deep-text` for the faces a look may name, and `serde_json`. Its math goes through `deep_canvas::ops`; its maps iterate in key order.
+The canvas core (`deep-canvas`), the marks2d and motion modules (`deep-canvas-marks`, `deep-canvas-motion`) for the document check, and `serde_json`. Its math goes through `deep_canvas::ops`; its maps iterate in key order.
 
 ## Deviations
 

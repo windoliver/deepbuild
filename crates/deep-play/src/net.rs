@@ -11,7 +11,7 @@ use deep_logic::budget::cpu_ns;
 use deep_logic::piece::Piece;
 use deep_logic::piece::Ty;
 use deep_logic::world::rollback::{Plant, Ring};
-use deep_logic::world::{track_of, Entry, Record, World};
+use deep_logic::world::{Entry, Record, World};
 use deep_net::play::Play;
 use deep_net::{Array, Change, Defect, Stepper};
 use serde_json::{json, Map, Value};
@@ -194,14 +194,7 @@ impl Logic {
         let mut rec = Record::default();
         rec.deferred = true;
         // A match keeps logic's own ring, which a seek after it restores from (#551).
-        let world = World::new(
-            piece.clone(),
-            track_of(&entries),
-            true,
-            logic,
-            &mut rec,
-            None,
-        )?;
+        let world = World::fresh(&piece, &entries, true, logic, &mut rec)?;
         Ok(Logic {
             range: None,
             piece,
@@ -877,21 +870,11 @@ pub fn planted(name: Option<&str>) -> (deep_net::Planted, Plant, deep_logic::Pla
 /// #551: what each player does when the check names no plays: from step `delay` on, every few
 /// steps, an entry on one of the piece's controls with a value it can take, by the seed.
 pub fn seeded(doc: &Value, players: u8, steps: i64, seed: u64) -> BTreeMap<u8, Vec<Play>> {
-    let controls: Vec<(&String, &Value)> = doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let controls: Vec<(&String, &Value)> = deep_canvas::document::entries_in(doc.get("controls"))
         .filter(|(_, c)| c.get("range").is_some())
         .collect();
-    let mut z = seed ^ 0x6e65_7435_3531;
-    let mut next = || {
-        z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut x = z;
-        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        x ^ (x >> 31)
-    };
+    let mut rng = deep_canvas::grammar::Seeded::new(seed ^ 0x6e65_7435_3531);
+    let mut next = || rng.next_u64();
     let mut out = BTreeMap::new();
     for p in 1..=players {
         let mut list = Vec::new();
@@ -921,10 +904,7 @@ fn setup(doc: &Value, input: &Value) -> Result<Setup, Value> {
         .ok_or_else(|| json!({"what": "the document has no net@1 item to play a match of"}))?;
     let (planted, ring, logic) = planted(input.get("planted").and_then(Value::as_str));
     let (piece, entries, _) = deep_logic::module::baked_with(doc, input, &logic)?;
-    let span = doc
-        .pointer("/transport/span")
-        .map_or(Ok(0), |v| deep_canvas::document::duration(doc, v))
-        .map_err(|e| json!({"what": format!("the transport's span: {e}")}))?;
+    let span = deep_logic::module::span(doc)?;
     let steps = input
         .get("steps")
         .and_then(Value::as_i64)
@@ -1033,12 +1013,7 @@ fn run_check(
     let (piece, track, ring) = (s.piece.clone(), s.track.clone(), s.ring);
     let rounds = s.planted == deep_net::Planted::HashRoundsFloats;
     // #280: the items net.feel names.
-    let items: Vec<String> = input["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|p| p.as_str().map(str::to_string))
-        .collect();
+    let items = strings(input.get("items"));
     let make = &mut |_: u8| {
         let mut l = Logic::new(piece.clone(), &track, false)?;
         l.rounds = rounds;
@@ -1105,15 +1080,15 @@ fn feel_report(doc: &Value, input: &Value) -> Report {
     })
 }
 
+fn strings(list: Option<&Value>) -> Vec<String> {
+    deep_canvas::document::elements_in(list)
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect()
+}
+
 /// #551: the hosts net.budget measures for, its input's `on` (`app` by default).
 pub fn hosts(input: &Value) -> Vec<String> {
-    let on: Vec<String> = input
-        .get("on")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|h| h.as_str().map(str::to_string))
-        .collect();
+    let on = strings(input.get("on"));
     if on.is_empty() {
         vec!["app".to_string()]
     } else {

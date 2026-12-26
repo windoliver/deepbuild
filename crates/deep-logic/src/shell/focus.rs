@@ -10,19 +10,22 @@ pub type Box4 = [f64; 4];
 
 /// The screen's controls in focus order, as indices into its controls; a control with no box sorts last.
 pub fn order(screen: &Screen, boxes: &[Option<Box4>]) -> Vec<usize> {
-    if let Some(f) = &screen.focus {
-        let mut out: Vec<usize> = f
-            .iter()
+    let mut out: Vec<usize> = match &screen.focus {
+        Some(f) => (f.iter())
             .filter_map(|id| screen.controls.iter().position(|c| &c.id == id))
-            .collect();
-        let rest: Vec<usize> = (0..screen.controls.len())
-            .filter(|i| !out.contains(i))
-            .collect();
-        out.extend(rest);
-        return out;
-    }
-    let mut placed: Vec<(usize, Box4)> = (0..screen.controls.len())
-        .filter_map(|i| Some((i, boxes.get(i).copied().flatten()?)))
+            .collect(),
+        None => by_rows(boxes),
+    };
+    let rest: Vec<usize> = (0..screen.controls.len())
+        .filter(|i| !out.contains(i))
+        .collect();
+    out.extend(rest);
+    out
+}
+
+fn by_rows(boxes: &[Option<Box4>]) -> Vec<usize> {
+    let mut placed: Vec<(usize, Box4)> = (boxes.iter().enumerate())
+        .filter_map(|(i, b)| Some((i, (*b)?)))
         .collect();
     placed.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]).then(a.1[0].total_cmp(&b.1[0])));
     // Rows: a control joins the row above when their vertical spans overlap by half the shorter one's height.
@@ -45,10 +48,6 @@ pub fn order(screen: &Screen, boxes: &[Option<Box4>]) -> Vec<usize> {
         row.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
         out.extend(row.into_iter().map(|(i, _)| i));
     }
-    let rest: Vec<usize> = (0..screen.controls.len())
-        .filter(|i| !out.contains(i))
-        .collect();
-    out.extend(rest);
     out
 }
 

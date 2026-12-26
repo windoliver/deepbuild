@@ -19,7 +19,7 @@ import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
 import { credentialManagerDelete, credentialManagerGet, credentialManagerSet, keychainDelete, keychainGet, keychainSet, secretServiceDelete, secretServiceGet, secretServiceSet } from '@deepbuild/supervisor';
 import { sha256Hex, validate } from '@deepbuild/contracts';
 import type { Entry, Ext, HostGrant, Manifest } from './host-types.js';
-import { CALL_MS, HostFiles, isPlain, message, trustedPath, within } from './host-shared.js';
+import { CALL_MS, HostFiles, isPlain, message, trustedPath, whole, within } from './host-shared.js';
 import { SERIES_MAX, missing, shownValue, type SeriesStore, type BoundValue, type Span, type Rollup } from './series.js';
 import type { HttpRequest, HttpAnswer, HttpClient, SecretStore, RecordedCall, Recording, Reading, Batch, SourceRead, KeyTest, StreamEvent, StreamRead, Polled, WorkDecl, LibraryDecl, Declared, ViewShown, SavedNotice } from './source-types.js';
 export type { HttpRequest, HttpAnswer, HttpClient, SecretStore, RecordedCall, Recording, Reading, Batch, SourceRead, KeyTest, StreamEvent, StreamRead, Polled, WorkDecl, LibraryDecl, Declared } from './source-types.js';
@@ -430,7 +430,6 @@ const SHOWN_MIN_MS = 10_000;
 const WORK_MS = 20_000;
 /** A work source call that went out with no answer: whether it landed is unknown (#66). */
 class NoAnswer extends Error {}
-const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
 const path = (p: unknown): p is string => typeof p === 'string' && p.startsWith('/') && !p.startsWith('//');
 
 /**

@@ -48,4 +48,4 @@ Status: accepted (#5408). The design states the outcome under Logic: sandbox (`d
   - #5367's `unchanged.rs`, whose programs leave out #5367's instructions but hold `i32.popcnt`;
   - #5409's redraft of #5335's `float_free.rs`, whose float-free programs hold it too.
 
-  They are retired in `known-failures/` as tests this decision contradicts, each naming its blind redraft at these units.
+  They were retired as tests this decision contradicts, and each was redrafted blind at these units.

@@ -10,16 +10,12 @@ use serde_json::{json, Value};
 
 use super::check::resolve;
 use super::{member, Issue};
+use crate::document::entries_in;
 use crate::grammar::Path;
 use crate::kinds::Registry;
 
 pub(super) fn check(doc: &Value, kinds: &Registry, issues: &mut Vec<Issue>) {
-    let entries = |section: &str| {
-        member(doc, section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-    };
+    let entries = |section: &str| entries_in(member(doc, section));
     issues.extend(targets(doc, kinds));
     // A param's path, `items/<id>/params/…`, that reaches nothing: a driver's other reads are
     // the motion module's to resolve.
@@ -42,8 +38,7 @@ pub(super) fn check(doc: &Value, kinds: &Registry, issues: &mut Vec<Issue>) {
         }
     };
     for (id, driver) in entries("drivers") {
-        let vars = member(driver, "vars").and_then(Value::as_object);
-        for (name, var) in vars.into_iter().flatten() {
+        for (name, var) in entries_in(member(driver, "vars")) {
             read(id, &format!("drivers/{id}/vars/{name}"), var);
         }
     }
@@ -55,12 +50,7 @@ pub(super) fn check(doc: &Value, kinds: &Registry, issues: &mut Vec<Issue>) {
 }
 
 fn targets(doc: &Value, kinds: &Registry) -> Vec<Issue> {
-    let entries = |section: &str| {
-        member(doc, section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-    };
+    let entries = |section: &str| entries_in(member(doc, section));
     let mut issues = Vec::new();
     for (id, driver) in entries("drivers") {
         if let Some(text) = member(driver, "target").and_then(Value::as_str) {
@@ -81,11 +71,11 @@ fn targets(doc: &Value, kinds: &Registry) -> Vec<Issue> {
             continue;
         };
         let slots = member(placement, "slots").and_then(Value::as_object);
-        let channels = member(doc, "clips")
-            .and_then(|clips| member(clips, clip))
-            .and_then(|c| member(c, "channels"))
-            .and_then(Value::as_object);
-        for (channel, entry) in channels.into_iter().flatten() {
+        for (channel, entry) in entries_in(
+            member(doc, "clips")
+                .and_then(|clips| member(clips, clip))
+                .and_then(|c| member(c, "channels")),
+        ) {
             let Some(text) = member(entry, "target").and_then(Value::as_str) else {
                 continue;
             };

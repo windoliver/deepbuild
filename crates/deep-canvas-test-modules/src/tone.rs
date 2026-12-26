@@ -3,25 +3,15 @@
 //! words, drawn as a rect. `test-tone-unclosed` gives that list no closure, so the seal refuses
 //! the set; `test-tone-closed` closes it for determinism, with nothing in its place.
 
-use deep_canvas::kinds::{Param, ParamType};
+use deep_canvas::kinds::Param;
 use deep_canvas::registry::fields::{Closure, NOTHING};
 use deep_canvas::registry::{Module, Registrar};
 use serde_json::{json, Value};
 
-use super::{box_param, kind, manifest};
+use super::{box_param, kind, test_module};
 
 fn tone() -> Param {
-    Param {
-        name: "tone",
-        ty: ParamType::Json("warm | cool | neutral"),
-        unit: "",
-        default: json!("warm"),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::json("tone", "warm | cool | neutral", json!("warm"))
 }
 
 fn tint(r: &mut Registrar) -> &mut Registrar {
@@ -38,27 +28,21 @@ fn tint(r: &mut Registrar) -> &mut Registrar {
 
 /// `test-tone-unclosed`: `test.tint@1.tone` with no closure.
 pub fn unclosed() -> Module {
-    Module {
-        manifest: manifest("test.tone", &[]),
-        register: |r| {
-            tint(r);
-        },
-    }
+    test_module("test.tone", &[], |r| {
+        tint(r);
+    })
 }
 
 /// `test-tone-closed`: the same list, closed.
 pub fn closed() -> Module {
-    Module {
-        manifest: manifest("test.tone", &[]),
-        register: |r| {
-            tint(r).closes(
-                "tone",
-                Closure::closed(
-                    "determinism",
-                    "a tint needs a tone the three can't give",
-                    NOTHING,
-                ),
-            );
-        },
-    }
+    test_module("test.tone", &[], |r| {
+        tint(r).closes(
+            "tone",
+            Closure::closed(
+                "determinism",
+                "a tint needs a tone the three can't give",
+                NOTHING,
+            ),
+        );
+    })
 }

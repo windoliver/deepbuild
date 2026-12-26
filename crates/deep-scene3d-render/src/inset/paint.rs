@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::paint::{self as rules, Bytes};
+use deep_canvas_scene3d::geom::{add, cross, dot, length, scale, sub};
 use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Affine3, Scene};
@@ -207,34 +208,6 @@ impl Chart {
         let r = |k: usize| [self.x[k], self.y[k], self.n[k], self.centre[k]];
         [r(0), r(1), r(2)]
     }
-}
-
-fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn length(a: [f64; 3]) -> f64 {
-    dot(a, a).sqrt()
 }
 
 fn faces_of(item: &str, model: &Affine3, density: f64) -> Vec<Chart> {

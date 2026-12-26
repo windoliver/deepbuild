@@ -5,6 +5,7 @@
 // collaborator wrote, never an outside author's or one an agent opened, and one it takes joins only once it is ready:
 // it has acceptance criteria, a design link that resolves and dependencies that read. One that isn't ready stays out,
 // named on the run's page, with no ask. Joined issues go earliest milestone first, then in the run's own order.
+import { isRecord } from '@deepbuild/contracts';
 
 /** What a standing run's approval names: the rule as said, and what it reads of the forge. */
 export interface Rule { words: string; labels: string[]; milestone: string | null; epic: number | null; roles: string[] }
@@ -79,7 +80,7 @@ export function meets(rule: Rule, i: Listed, under: ReadonlySet<number> | undefi
 }
 
 /** The epic an issue's `**Epic:** #n` field names. */
-function epicOf(body: string): number | undefined {
+export function epicOf(body: string): number | undefined {
   const m = /(?:^\s*|\*\*)Epic:?(?:\*\*)?:?\s*#(\d+)/im.exec(body);
   return m ? Number(m[1]) : undefined;
 }
@@ -88,6 +89,39 @@ function epicOf(body: string): number | undefined {
 function section(body: string, name: string): string[] | undefined {
   const m = new RegExp(`^#+\\s*${name}\\s*$([\\s\\S]*?)(?=^#+\\s|(?![\\s\\S]))`, 'im').exec(body);
   return m ? m[1]!.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : undefined;
+}
+
+const MARKER = /^(?:[-*+]|\d+[.)])?\s*(?:\[[ xX]\])?/;
+const NOTE = /\([^()]*\)/g;
+const BETWEEN = /[,;](?:\s*and\b)?|(?<=[\d*\]]\s*)(?:&|\band\b)/;
+const ISSUE = /^[\s*[]*(?:(?:https?:\/\/[^\s/]+\/)?([\w-]+\/[\w.-]+)(?:#|\/(?:issues|pull)\/)|#)(\d+)\b/;
+/** An item that says there is none, with or without why, reads as none. */
+const NO_DEPENDENCY = /^(?:[-*+]\s*)?(?:none|nothing|n\/a)\b|^(?:[-*+]\s*)?[—–]$/i;
+function issuesNamed(line: string): RegExpExecArray[] {
+  const parts = line.replace(MARKER, '').replace(NOTE, '').split(BETWEEN).map((part) => ISSUE.exec(part));
+  return parts[0] ? parts.filter((issue) => issue !== null) : [];
+}
+export function dependsOn(body: string, repo: string): { here: number[]; elsewhere: string[] } {
+  const named = (section(body, 'depends on') ?? []).flatMap(issuesNamed).map(([, owner = repo, n]) => ({ n: Number(n), path: `/repos/${owner}/issues/${n}`, own: owner.toLowerCase() === repo.toLowerCase() }));
+  return { here: named.filter((issue) => issue.own).map((issue) => issue.n), elsewhere: named.filter((issue) => !issue.own).map((issue) => issue.path) };
+}
+export function unreadDependency(body: string): string | undefined {
+  return section(body, 'depends on')?.find((line) => !NO_DEPENDENCY.test(line) && !issuesNamed(line).length);
+}
+export async function blockersOf(get: (path: string) => Promise<{ status: number; body: unknown }>, repo: string, n: number, body: string): Promise<number[] | { unread: string }> {
+  const links = await get(`/repos/${repo}/issues/${n}/dependencies/blocked_by?per_page=100`);
+  if (links.status !== 200 || !Array.isArray(links.body)) return { unread: `#${n}'s blocked-by links, which the forge answered ${links.status} for` };
+  const { here, elsewhere } = dependsOn(body, repo);
+  const blockers = links.body.filter(isRecord);
+  for (const path of elsewhere) {
+    const issue = await get(path);
+    if (issue.status !== 200 || !isRecord(issue.body)) return { unread: `${path.slice('/repos/'.length).replace('/issues/', '#')}, which the forge answered ${issue.status} for` };
+    blockers.push(issue.body);
+  }
+  const ours = (issue: Record<string, unknown>) => typeof issue.repository_url !== 'string' || issue.repository_url.toLowerCase().endsWith(`/repos/${repo}`.toLowerCase());
+  const open = blockers.find((issue) => !ours(issue) && issue.state !== 'closed');
+  if (open) return { unread: `${String(open.html_url)}, which is open in another repository` };
+  return [...new Set([...blockers.filter(ours).map((issue) => Number(issue.number)), ...here])].sort((a, b) => a - b);
 }
 
 /** The links on an issue's `**Design:**` field, as written, up to the line's next bold field. */
@@ -141,13 +175,10 @@ export async function whyOut(i: Listed, o: { repo: string; doc(path: string): Pr
     const problem = await unresolved(link, o.repo, o.doc);
     if (problem) return `#${i.n}'s design link ${link} doesn't resolve: ${problem}`;
   }
-  for (const line of section(i.body, 'depends on') ?? []) {
-    // An item that says there is none, with or without why, reads as none.
-    if (/^(?:[-*+]\s*)?(?:none|nothing|n\/a)\b|^(?:[-*+]\s*)?[—–]$/i.test(line)) continue;
-    if (!/^[-*+]\s*(?:\[[ xX]\]\s*)?#\d+\b/.test(line)) return `#${i.n}'s dependency "${line.replace(/^[-*+]\s*/, '').slice(0, 200)}" names no issue by number`;
-  }
+  const unread = unreadDependency(i.body);
+  if (unread !== undefined) return `#${i.n}'s dependency "${unread.replace(/^[-*+]\s*/, '').slice(0, 200)}" names no issue by number`;
   if (o.blockers === undefined) return `#${i.n}'s blocked-by links are not read yet`;
-  if (!Array.isArray(o.blockers)) return `#${i.n}'s dependencies don't read: ${o.blockers.unread}`;
+  if (!Array.isArray(o.blockers)) return `#${i.n} waits for ${o.blockers.unread}`;
   return undefined;
 }
 

@@ -8,15 +8,17 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::camera::three;
 use deep_canvas::contributed::{self as filled, Fill, Request};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::outline::Refusal;
 use serde_json::{Map, Value};
 
 use crate::builders::{coded, Fault};
-use crate::geom::{add, cross, sub, unit, Mesh, V3};
+use crate::geom::{face_sums, first_word, unit, Mesh, V3};
 use crate::label::Labels;
 use crate::look::Look3;
-use crate::scene::{Items, Layer3, Refused};
+use crate::scene::{bad, Items, Layer3, Refused};
 
 /// What an evaluation reads through the core from modules scene3d doesn't name: the outline
 /// sources an extrude reads (#443) and the module fills (#226), with the build's planted name.
@@ -124,10 +126,7 @@ impl<'a> Fills<'a> {
             outlines: &sealed.outlines,
             module: &sealed.fills,
             planted,
-            memo: None,
-            clock_ms: None,
-            logic: None,
-            bake: None,
+            ..Default::default()
         }
     }
 }
@@ -153,10 +152,7 @@ fn left_to_a_module(kind: &str) -> bool {
 fn mesh_hash(write: impl FnOnce(&mut deep_canvas::schedule::Hasher)) -> u64 {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
     write(&mut h);
-    let key = h.finish().0;
-    u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ])
+    first_word(h.finish().0)
 }
 
 pub fn asset_shape(source: &str) -> crate::scene::Shape {
@@ -262,10 +258,7 @@ fn deform(ask: &Ask<'_>, id: &str, modifier: &Value, points: &mut [V3]) -> Resul
 
 /// The item's enabled module deforms, with their index in its stack.
 fn carried<'v>(item: &'v Value, deform: &dyn Fn(&str) -> bool) -> Vec<(usize, &'v Value)> {
-    item.get("modifiers")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(item.get("modifiers"))
         .enumerate()
         .filter(|(_, m)| {
             crate::stack::enabled(m) && m.get("kind").and_then(Value::as_str).is_some_and(deform)
@@ -320,23 +313,11 @@ pub(crate) fn mesh(
 /// Each vertex's normal: the area-weighted sum of the triangles that use it, so a vertex shared
 /// across a smooth surface stays smooth and a split one stays sharp.
 fn normals(m: &Mesh) -> Vec<V3> {
-    let mut acc = vec![[0.0; 3]; m.positions.len()];
-    for t in m.indices.as_chunks::<3>().0 {
-        let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.positions[i as usize]);
-        let n = cross(sub(b, a), sub(c, a));
-        for i in t {
-            acc[*i as usize] = add(acc[*i as usize], n);
-        }
-    }
-    acc.into_iter()
+    face_sums(&m.positions, &m.indices)
+        .into_iter()
         .zip(&m.normals)
         .map(|(n, old)| if n == [0.0; 3] { *old } else { unit(n) })
         .collect()
-}
-
-fn vec3(v: &Value) -> Option<V3> {
-    let a = v.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
 }
 
 /// The params a line or a curve draws with: its numeric `points` through its module deforms, in
@@ -360,7 +341,7 @@ pub(crate) fn params<'v>(
     let numeric: Vec<(usize, V3)> = list
         .iter()
         .enumerate()
-        .filter_map(|(i, v)| vec3(v).map(|p| (i, p)))
+        .filter_map(|(i, v)| three(v).map(|p| (i, p)))
         .collect();
     let mut points: Vec<V3> = numeric.iter().map(|(_, p)| *p).collect();
     let key = ask.key(item, &serde_json::json!(points));
@@ -478,10 +459,7 @@ pub(crate) fn drawn(
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let fail = |r: Refusal| refused(id, 0, r, |_| format!("items/{id}"));
     let Fill::Marks(f) = fill_of(ask.fills, kind).map_err(fail)? else {
-        return Err(Refused {
-            code: "out_of_range",
-            path: format!("items/{id}/kind"),
-        });
+        return Err(bad("out_of_range", format!("items/{id}/kind")));
     };
     let request = Request {
         id,
@@ -520,10 +498,7 @@ pub(crate) fn drawn(
             "mark.image@1" => {
                 let of = mark.params.get("item").and_then(Value::as_str);
                 let Some((of, pictured)) = of.and_then(|i| Some((i, (ask.item)(i)?))) else {
-                    return Err(Refused {
-                        code: "ref_unresolved",
-                        path,
-                    });
+                    return Err(bad("ref_unresolved", path));
                 };
                 let image = crate::scene::quad(&sub, "", &mark.params, &path, &m)?;
                 out.bounds.push(image.pos);
@@ -531,12 +506,7 @@ pub(crate) fn drawn(
                 out.pictured
                     .push((sub.clone(), of.to_string(), pictured.clone()));
             }
-            _ => {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: format!("items/{id}/kind"),
-                })
-            }
+            _ => return Err(bad("out_of_range", format!("items/{id}/kind"))),
         }
         if mark.opacity < 1.0 {
             out.layer.fades.insert(sub, mark.opacity);
@@ -602,7 +572,7 @@ fn reads<'d>(
 }
 
 /// Every string a value holds: the IDs it may name.
-fn names(v: &Value) -> Vec<&str> {
+pub fn names(v: &Value) -> Vec<&str> {
     match v {
         Value::String(s) => vec![s.as_str()],
         Value::Array(a) => a.iter().flat_map(names).collect(),
@@ -633,18 +603,19 @@ fn plate(
     Ok(mesh)
 }
 
+fn placeless(item: &Value) -> Value {
+    let mut own = item.clone();
+    if let Some(o) = own.as_object_mut() {
+        o.remove("at");
+    }
+    own
+}
+
 fn mesh_key(
     (doc, id, item): (&Value, &str, &Value),
     seconds: f64,
     planted: Option<&str>,
 ) -> String {
-    let placeless = |i: &Value| {
-        let mut own = i.clone();
-        if let Some(o) = own.as_object_mut() {
-            o.remove("at");
-        }
-        own
-    };
     let names = |i: &Value| {
         let mut out = crate::build::refs(i, planted);
         out.extend(
@@ -707,10 +678,7 @@ pub(crate) fn built(
     if carried(item, &|k| named(ask.fills, k)).is_empty() {
         return plate(ask, (doc, id, item), seconds, fills);
     }
-    let mut own = item.clone();
-    if let Some(o) = own.as_object_mut() {
-        o.remove("at");
-    }
+    let mut own = placeless(item);
     if crate::stack::reads_time_by_kind(item) {
         own["\u{0}t"] = Value::from(seconds);
     }
@@ -722,12 +690,7 @@ pub(crate) fn built(
     }
     let mut at_t = doc.clone();
     let read = reads(item, ask.item, false);
-    for rid in read
-        .as_ref()
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|r| r.keys())
-    {
+    for (rid, _) in entries_in(read.as_ref()) {
         if let (Some(v), Some(slot)) = ((ask.item)(rid), at_t.pointer_mut(&format!("/items/{rid}")))
         {
             *slot = v.clone();

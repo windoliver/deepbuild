@@ -577,7 +577,7 @@ pub fn read_back<T: Pod>(device: &Device, buffer: &wgpu::Buffer, offset: u64, si
     );
     let mut encoder = d.create_command_encoder(&Default::default());
     encoder.copy_buffer_to_buffer(buffer, offset, &staging, 0, size);
-    device.queue.submit([encoder.finish()]);
+    deep_gpu::readback::submit(d, &device.queue, encoder);
     let slice = staging.slice(..size);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(d, "scene3d path read back");
@@ -954,8 +954,9 @@ impl Renderer {
             x * 4,
             wgpu::BufferUsages::STORAGE | copy,
         );
-        let mut encoder =
-            d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+        let begin =
+            || d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+        let mut encoder = begin();
         for (shape, &(fv, fx)) in &at {
             let Some(mesh) = self.meshes.peek(shape) else {
                 continue;
@@ -1216,16 +1217,14 @@ impl Renderer {
                      params: &wgpu::Buffer,
                      batches: &[([u32; 2], bool)],
                      cell: Cell| {
-            let mut encoder =
-                d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+            let mut encoder = begin();
             encoder.clear_buffer(&accum, 0, None);
             encoder.clear_buffer(&aux, 0, None);
             over(&mut encoder, (&built.ids, 8), params, [0, 0], cell);
             submissions.complete(encoder, PASS, 0)?;
             let mut ran = 0;
             for &(batch, checked) in batches {
-                let mut encoder =
-                    d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+                let mut encoder = begin();
                 over(&mut encoder, (&built.path, 8), params, batch, cell);
                 if checked {
                     over(&mut encoder, (&built.stop, stop::TILE), params, batch, cell);
@@ -1252,8 +1251,7 @@ impl Renderer {
             traced.batches = traced.batches.max(ran);
             accumulators.read_into(device, cell, &mut traced)?;
             if let Some(aov) = &mut traced.aov {
-                let mut encoder =
-                    d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+                let mut encoder = begin();
                 over(&mut encoder, (&built.aov(d), 8), &params, [0, 0], cell);
                 submissions.complete(encoder, PASS, 0)?;
                 accumulators.read_aov(device, cell, size[0], aov)?;

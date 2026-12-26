@@ -1,3 +1,4 @@
+use deep_canvas::document::entries_in;
 use serde_json::{Map, Value};
 
 use super::{Pending, Piece, Remap, Seg};
@@ -97,11 +98,7 @@ pub fn excursions(column: &Value) -> Vec<(i64, f64)> {
 }
 
 pub fn item_time(doc: &Value, item: &str, t: i64) -> i64 {
-    let remaps = doc.get("time_remaps").and_then(Value::as_object);
-    let on = remaps
-        .into_iter()
-        .flatten()
-        .filter(|(_, r)| r["target"] == item);
+    let on = entries_in(doc.get("time_remaps")).filter(|(_, r)| r["target"] == item);
     let rates = on.filter_map(|(id, r)| Some((id, r.pointer("/map/logic/rate")?.as_str()?)));
     rates.fold(t, |t, (id, rate)| {
         let column = doc.get("arrays").and_then(|a| a.get(rate));
@@ -118,8 +115,7 @@ pub fn item_time(doc: &Value, item: &str, t: i64) -> i64 {
 
 pub fn raised(doc: &Value, at: Option<i64>) -> Vec<deep_canvas::document::Issue> {
     let mut out = Vec::new();
-    let remaps = doc.get("time_remaps").and_then(Value::as_object);
-    for (id, r) in remaps.into_iter().flatten() {
+    for (id, r) in entries_in(doc.get("time_remaps")) {
         let Some(rate) = r.pointer("/map/logic/rate").and_then(Value::as_str) else {
             continue;
         };
@@ -161,11 +157,6 @@ impl Remap {
 }
 
 pub fn pending_of(name: &str, fields: &Map<String, Value>, map: &str) -> Result<Pending, Refused> {
-    let refused = |code, path: String| Refused {
-        code,
-        path,
-        detail: None,
-    };
     let named = |r: &&str| {
         r.split_once('.')
             .is_some_and(|(l, n)| !l.is_empty() && !n.is_empty())
@@ -177,8 +168,8 @@ pub fn pending_of(name: &str, fields: &Map<String, Value>, map: &str) -> Result<
         ("logic", Some(rate)) => Ok(Pending::Logic {
             rate: rate.to_string(),
         }),
-        ("logic", None) => Err(refused("bad_doc", format!("{map}/logic/rate"))),
-        _ => Err(refused("out_of_range", map.to_string())),
+        ("logic", None) => Err(Refused::new("bad_doc", format!("{map}/logic/rate"))),
+        _ => Err(Refused::new("out_of_range", map)),
     }
 }
 
@@ -190,10 +181,10 @@ pub fn logic_of(
 ) -> Result<Vec<Seg>, Refused> {
     match doc.get("arrays").and_then(|a| a.get(rate)) {
         Some(column) => Ok(logic(column, planted == Planted::RemapClampsRate)),
-        None => Err(Refused {
-            code: "ref_unresolved",
-            path: format!("{path}/logic/rate"),
-            detail: Some(Box::new(serde_json::json!({"array": rate}))),
-        }),
+        None => Err(Refused::with(
+            "ref_unresolved",
+            format!("{path}/logic/rate"),
+            serde_json::json!({"array": rate}),
+        )),
     }
 }

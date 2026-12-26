@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::unit as unit3;
+use deep_canvas::document::elements_in;
 use deep_canvas::ops;
 use serde_json::Value;
 
 use super::morph::{self, Delta};
 pub(crate) use super::mul;
 use super::pointers::{self, Pointed, Target};
-use super::{accessor_in, bad, local, primitive, probe, split, topology, Fault};
+use super::{accessor_in, attribute, bad, list, local, primitive, probe, split, topology, Fault};
 use crate::geom::{Mesh, V3};
 
 pub type M34 = [[f64; 4]; 3];
@@ -19,7 +21,6 @@ pub const IDENTITY: M34 = [
 
 pub const MAX_INFLUENCES: usize = 4;
 pub const MAX_BONES: usize = 256;
-pub const PALETTE_BYTES_PER_BONE: usize = 48;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trs {
@@ -190,11 +191,7 @@ impl From<Fault> for Refused {
 }
 
 pub fn bone_ids(doc: &Value) -> Vec<String> {
-    let nodes = doc
-        .get("nodes")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
-    let clean: Vec<String> = nodes
+    let clean: Vec<String> = list(doc, "nodes")
         .iter()
         .enumerate()
         .map(|(i, n)| {
@@ -227,38 +224,14 @@ pub fn bone_ids(doc: &Value) -> Vec<String> {
         .collect()
 }
 
-pub fn external(
-    doc: &Value,
-    sha: &str,
-    read: &dyn Fn(&str) -> Option<Vec<u8>>,
-) -> Result<Vec<Option<Vec<u8>>>, Fault> {
-    doc.get("buffers")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|b| match b.get("uri").and_then(Value::as_str) {
-            Some(uri) if !uri.starts_with("data:") => read(&format!("{sha}/{uri}"))
-                .map(Some)
-                .ok_or_else(|| format!("params/sha256: {uri} isn't resolved by hash")),
-            _ => Ok(None),
-        })
-        .collect()
-}
-
 pub fn skeleton(
     bytes: &[u8],
     sha: &str,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Skeleton, Refused> {
     let (doc, bin) = split(bytes)?;
-    let ext = external(&doc, sha, read)?;
+    let ext = super::lines::buffers(&doc, sha, read)?;
     skeleton_from(&doc, bin, &ext)
-}
-
-fn list<'a>(doc: &'a Value, k: &str) -> &'a [Value] {
-    doc.get(k)
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
 }
 
 fn rest_of(n: &Value, i: usize) -> Result<Local, Fault> {
@@ -288,13 +261,7 @@ fn rest_of(n: &Value, i: usize) -> Result<Local, Fault> {
 fn parents(nodes: &[Value]) -> Vec<Option<usize>> {
     let mut parent = vec![None; nodes.len()];
     for (p, n) in nodes.iter().enumerate() {
-        for c in n
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_u64)
-        {
+        for c in elements_in(n.get("children")).filter_map(Value::as_u64) {
             if let Some(slot) = parent.get_mut(c as usize) {
                 slot.get_or_insert(p);
             }
@@ -315,11 +282,7 @@ fn parents_first(nodes: &[Value], parent: &[Option<usize>]) -> Vec<usize> {
             continue;
         }
         order.push(i);
-        let children: Vec<usize> = nodes[i]
-            .get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let children: Vec<usize> = elements_in(nodes[i].get("children"))
             .filter_map(Value::as_u64)
             .map(|c| c as usize)
             .filter(|c| *c < nodes.len() && parent[*c] == Some(i))
@@ -348,11 +311,7 @@ pub fn skeleton_from(
         .collect::<Result<Vec<_>, _>>()?;
     let mut skins = Vec::new();
     for (k, s) in list(doc, "skins").iter().enumerate() {
-        let joints: Vec<usize> = s
-            .get("joints")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let joints: Vec<usize> = elements_in(s.get("joints"))
             .filter_map(Value::as_u64)
             .map(|j| j as usize)
             .filter(|j| *j < nodes.len())
@@ -566,10 +525,8 @@ fn influences(
     let mut sets = Vec::new();
     for k in 0.. {
         let (Some(j), Some(w)) = (
-            prim.pointer(&format!("/attributes/JOINTS_{k}"))
-                .and_then(Value::as_u64),
-            prim.pointer(&format!("/attributes/WEIGHTS_{k}"))
-                .and_then(Value::as_u64),
+            attribute(prim, &format!("JOINTS_{k}")),
+            attribute(prim, &format!("WEIGHTS_{k}")),
         ) else {
             break;
         };
@@ -1279,14 +1236,6 @@ fn cofactor(m: &M34) -> [[f64; 3]; 3] {
             a(0, 0) * a(1, 1) - a(0, 1) * a(1, 0),
         ],
     ]
-}
-
-fn unit3(v: V3) -> V3 {
-    let len = ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-    match len > 0.0 {
-        true => v.map(|x| x / len),
-        false => v,
-    }
 }
 
 pub struct SkinnedVertices {

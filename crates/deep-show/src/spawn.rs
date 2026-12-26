@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::document::{elements_in, entries_in, frame_rate_of};
 use deep_canvas::expr::{Expr, Nothing};
 use deep_canvas_media::air::Air;
 use deep_canvas_media::analysis::onsets::{self, Method, Onset};
@@ -16,7 +17,7 @@ use deep_canvas_media::{doc, FLICKS};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
-use crate::mixdown::{along, listener, path_of, Path};
+use crate::mixdown::{along, bad, listener, path_of, Path};
 
 pub(crate) mod quantize;
 #[cfg(test)]
@@ -143,8 +144,8 @@ fn cue(d: &Value, c: &Value, strips: &mut [Strip]) -> Result<i64, String> {
     let at = (moment + offset) as i128;
     let lands = match c.get("land").and_then(Value::as_str).unwrap_or("frame") {
         "frame" => {
-            let (p, q) = doc::rate(d.pointer("/transport/frame_rate"))
-                .filter(|_| d.pointer("/transport/frame_rate").is_some())
+            let (p, q) = (d.get("transport").and_then(frame_rate_of))
+                .filter(|(p, q)| *p > 0 && *q > 0)
                 .ok_or("land: frame needs the transport's frame_rate")?;
             let frame = FLICKS as i128 * q as i128;
             // The first frame that shows the moment: ⌈t ÷ Δ⌉ · Δ, in integer arithmetic.
@@ -376,7 +377,6 @@ impl Hub<'_> {
         planted: Option<&str>,
         source: Sources,
     ) -> Result<(Vec<Strip>, Vec<Value>, Planning), Value> {
-        let bad = |what: String| json!({"code": "bad_media", "what": what});
         let empty = Map::new();
         let obj = |k: &str| d.get(k).and_then(Value::as_object).unwrap_or(&empty);
         let plants = crate::mixdown::synth::Plants::of(planted);
@@ -385,11 +385,7 @@ impl Hub<'_> {
         let three_d = d.get("scene").is_some_and(Value::is_object);
         let (ear, right) = listener(d);
         // Each item's place by the body it shows.
-        let bodies: BTreeMap<i64, Path> = d
-            .pointer("/scene/items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let bodies: BTreeMap<i64, Path> = entries_in(d.pointer("/scene/items"))
             .filter_map(|(_, it)| Some((it.get("body")?.as_i64()?, path_of(it.get("position"))?)))
             .collect();
         let heard = |r: &Value, at: &str, panned: bool| -> Option<Path> {
@@ -467,13 +463,8 @@ impl Hub<'_> {
                 return Err(bad(format!("spawn {sid}: pitch isn't read here")));
             }
             let kinds_of = |k: &str| -> Option<Vec<String>> {
-                Some(
-                    on.get(k)?
-                        .as_array()?
-                        .iter()
-                        .filter_map(|v| v.as_str().map(str::to_string))
-                        .collect(),
-                )
+                let list = on.get(k).filter(|v| v.is_array())?;
+                Some(crate::strings_in(Some(list)))
             };
             if !planted("undeclared_field_reads_zero") {
                 if let Some(mut u) = undeclared(d, sid, sp) {
@@ -556,7 +547,7 @@ impl Hub<'_> {
                         FLICKS
                     };
                     let name = sy.get("preset").and_then(Value::as_str).unwrap_or_default();
-                    let (preset, _) = crate::mixdown::synth::preset_of(d, name)?;
+                    let preset = crate::mixdown::synth::preset_of(d, name)?;
                     let tail = (deep_canvas_media::synth::check::tail(&preset, plants.half_tail)
                         * FLICKS as f64)
                         .ceil() as i64;
@@ -1066,18 +1057,11 @@ pub(crate) fn undeclared(d: &Value, sid: &str, sp: &Value) -> Option<Value> {
 
 /// Each spawn's [`undeclared`] read, as the check's error on it.
 pub(crate) fn undeclared_issues(d: &Value) -> Vec<deep_canvas::document::Issue> {
-    let spawns = d
-        .get("spawns")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let spawns = entries_in(d.get("spawns"));
     spawns
         .filter_map(|(sid, sp)| {
             let u = undeclared(d, sid, sp)?;
-            let close = u["close"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let close = elements_in(u.get("close"))
                 .map(|n| json!({"name": n}))
                 .collect();
             let why = u["why"].as_str().unwrap_or_default().to_string();

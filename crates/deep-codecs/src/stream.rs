@@ -15,18 +15,14 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::export::error;
 use crate::pipe::Pipe;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::track_color;
-use crate::{backed, codec, mp4, over_caps, points_at, refused, Caps, Format, Job, Planted};
-
-fn error(e: impl ToString) -> Value {
-    json!({"error": e.to_string()})
-}
-
-fn unreadable(e: impl ToString) -> Value {
-    refused("unreadable", json!({"why": e.to_string()}))
-}
+use crate::{
+    backed, codec, mp4, over_cap, over_caps, points_at, refused, unreadable, Caps, Format, Job,
+    Planted,
+};
 
 /// Runs one `stream` job, answering on `pipe`.
 pub(crate) fn run<R: BufRead, W: Write>(
@@ -60,8 +56,7 @@ fn streamed<R: BufRead, W: Write>(
     let len = file.metadata().map_err(unreadable)?.len();
     let skips = planted.is("skips_caps");
     if len > caps.max_bytes && !skips {
-        let cap = json!({"cap": "max_bytes", "limit": caps.max_bytes});
-        return Err(refused("over_cap", cap));
+        return Err(over_cap("max_bytes", caps.max_bytes));
     }
     let head = mp4::Head::read(&mut file).map_err(unreadable)?;
     let movie = backed(
@@ -546,8 +541,7 @@ fn pngs<R: BufRead, W: Write>(
         .map(|m| m.len())
         .sum();
     if total > caps.max_bytes {
-        let cap = json!({"cap": "max_bytes", "limit": caps.max_bytes});
-        return Err(refused("over_cap", cap));
+        return Err(over_cap("max_bytes", caps.max_bytes));
     }
     let mut size = None;
     for (k, path) in files.iter().enumerate() {
@@ -596,19 +590,7 @@ mod tests {
     use super::*;
     use crate::color;
     use crate::pipe::tests::{piped, piped_job, streamed};
-    use std::path::PathBuf;
-
-    fn folder(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("deep-codecs-stream-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn path(dir: &Path, name: &str) -> String {
-        dir.join(name).to_str().unwrap().to_string()
-    }
+    use crate::tests::{folder, path};
 
     /// A `w` × `h` BGRA frame k: a gradient whose blue follows k, and a block that walks with it.
     fn picture(w: usize, h: usize, k: usize) -> Vec<u8> {
@@ -708,7 +690,7 @@ mod tests {
 
     #[test]
     fn a_master_keeps_moving_hatching_above_45_db_unless_starved() {
-        let dir = folder("hatching");
+        let dir = folder("stream-hatching");
         let (w, h) = (640, 360);
         let frames: Vec<_> = (0..18)
             .map(|k| {
@@ -772,7 +754,7 @@ mod tests {
     /// 600 timescale moves frame 1, and the planted writer leaves a frame out.
     #[test]
     fn a_delivery_streams_back_its_frames_at_their_times() {
-        let dir = folder("frames");
+        let dir = folder("stream-frames");
         let (w, h) = (320, 180);
         let frames: Vec<Vec<u8>> = (0..12).map(|k| picture(w, h, k)).collect();
         let make = |name: &str, planted: &str| {
@@ -910,7 +892,7 @@ mod tests {
     /// its channels crossed, and the planted reader's runs on to a whole packet.
     #[test]
     fn aac_through_the_stream_and_its_edit_is_the_pcm_at_lag_0() {
-        let dir = folder("aac");
+        let dir = folder("stream-aac");
         let frames: Vec<Vec<u8>> = (0..4).map(|k| picture(64, 64, k)).collect();
         let sound = |rate: u32, n: usize, planted: &str, reader: &str| {
             let pcm = noise(n);
@@ -965,7 +947,7 @@ mod tests {
     /// encoders fed full-range or premultiplied colour don't.
     #[test]
     fn prores_4444_reads_back_limited_colour_and_full_alpha() {
-        let dir = folder("prores");
+        let dir = folder("stream-prores");
         let (w, h) = (64usize, 64usize);
         let ramp: Vec<u8> = (0..w * h)
             .flat_map(|i| {
@@ -1057,7 +1039,7 @@ mod tests {
     /// HEVC's patches are off by up to 3 and 4: a chroma step is 2 code values of blue.)
     #[test]
     fn the_colour_probe_reads_back_within_2_through_each_codec() {
-        let dir = folder("probe");
+        let dir = folder("stream-probe");
         let (w, h) = (1920usize, 1080usize);
         for (codec, planted, within) in [
             ("h264", "none", true),

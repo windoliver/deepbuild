@@ -6,10 +6,9 @@
 // acknowledgement the provider gave for a call that carried the item, else it is recorded stalled; and an answer comes
 // back with no signature or account link the provider didn't carry.
 import { existsSync, readFileSync } from 'node:fs';
-import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { after, list, object, word } from './shared.js';
 
 const CHANNEL = 'channel@1';
@@ -39,7 +38,6 @@ const RULES = {
   proof: { id: 'proof-from-provider', rule: 'An answer comes back with a signature or an account link only where its provider carried one: a channel never marks an answer signed or linked on its own word.', message: 'returned an answer marked as signed or linked that its provider never carried' },
   shape: { id: 'answers-in-shape', rule: 'deliver says delivered, stalled, timed_out or conflict; receive returns answers, seen and conflict.', message: 'answered out of shape' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 const OUTCOMES = ['delivered', 'stalled', 'timed_out', 'conflict'];
 
 interface Input { item: ChannelItem; answer: string }
@@ -115,23 +113,22 @@ function reference(fault: Fault = 'none'): ChannelFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: ChannelFill): PlantedFill<ChannelFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<ChannelFill>[] => [
-  plant('delivered-without-ack', 'acked', ['delivered_without_ack'], reference('no-ack')),
-  plant('signed-without-signature', 'proof', ['proof_not_carried'], reference('signs')),
-  plant('posts-to-a-made-up-route', 'routes', ['route_not_recorded'], reference('made-up-route')),
-  plant('answers-out-of-shape', 'shape', ['answer_unshaped'], reference('shape')),
+  plant('delivered-without-ack', RULES.acked, ['delivered_without_ack'], reference('no-ack')),
+  plant('signed-without-signature', RULES.proof, ['proof_not_carried'], reference('signs')),
+  plant('posts-to-a-made-up-route', RULES.routes, ['route_not_recorded'], reference('made-up-route')),
+  plant('answers-out-of-shape', RULES.shape, ['answer_unshaped'], reference('shape')),
 ];
 
 const item = (key: string, summary: string): ChannelItem => ({
   thread_key: key, summary, link: `deepbuild://ask/${key.slice(4)}`, answerable: 'answer',
   options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], revision: 1, hub: 'hub:01KITHUB', refused: null,
 });
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
-const fixtures: Fixture[] = [
+const toCase = caseOf<Input>;
+const fixtures = fixturesOf([
   toCase('choice-delivered-then-answered', 'fixed', { item: item('ask:01KITCHANNEL00000000000001', 'Keep the cache in SQLite?'), answer: 'yes' }),
   toCase('task-delivered-then-done', 'fixed', { item: item('ask:01KITCHANNEL00000000000002', 'Sign in to the registry, then say you did it'), answer: 'no' }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 const generate = (random: Random): SlotCase[] => [0, 1, 2].map((i) =>
   toCase(`seeded-${i + 1}`, 'seeded', { item: item(`ask:01KITSEED${word(random, 16).toUpperCase()}`, `A question about ${word(random, 8)}?`), answer: random.int(0, 1) ? 'yes' : 'no' }));
@@ -168,6 +165,6 @@ function* judge(fill: ChannelFill, c: SlotCase): Generator<() => unknown, void, 
 }
 
 export const channelKit = (): SlotKitImpl<ChannelFill> => ({
-  slot: CHANNEL, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: CHANNEL, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

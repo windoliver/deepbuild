@@ -2,30 +2,21 @@
 // DeepBuild writes, nor declare what may answer it; and a file it puts as evidence is on the record as an evidence.stored event, as the hub's own puts
 // are. Each runs a real sandboxed package through a real host, asks core, evidence store and record.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
 import { openEvidenceStore } from '@deepbuild/evidence';
-import { openRecord, type RecordStore } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, openTrust, packageDigest } from '../src/index.js';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import type { RecordStore } from '@deepbuild/record';
+import { packageDigest } from '../src/index.js';
+import { cleanup, openCore, openHost, passing, pkgOf, running } from './package.js';
 
 afterAll(cleanup);
 
 /** Loads `code` as test/plug, sandboxed, and returns what its code returned at the load, and the record. */
 async function loaded(code: string, files: Record<string, string> = {}): Promise<{ result: Record<string, unknown> | undefined; record: RecordStore }> {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: Date.now });
-  closing.push(record, supervisor);
-  mkdirSync(join(dir, 'home'));
-  const h = await openExtensionHost({ record, supervisor, trust: await openTrust({ record, now: Date.now }), home: join(dir, 'home'), release: [], now: Date.now, asks, evidence });
-  closing.push(h);
-  await h.ready();
+  const core = await openCore();
+  const evidence = await openEvidenceStore({ root: join(core.dir, 'evidence'), now: Date.now });
+  const h = await openHost(core, { asks: core.asks, evidence });
   const folder = pkgOf('test/plug', code, { access: { words: ['files'] } });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
   // The extra files change the package's bytes: stamp it again.
@@ -34,11 +25,10 @@ async function loaded(code: string, files: Record<string, string> = {}): Promise
     writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
     writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify({ ...manifest, digest: packageDigest(folder) }));
   }
-  const p = await h.install({ from: folder, builtBy: null });
-  expect((await h.check(p)).passed).toBe(true);
+  const p = await passing(h, { from: folder, builtBy: null });
   const load = await h.load(p);
   expect(load.status === 'loaded' && load.place).toBe('sandbox');
-  return { result: h.loadResult('test/plug'), record };
+  return { result: h.loadResult('test/plug'), record: core.record };
 }
 
 const ASK = (decision: string) => JSON.stringify({
@@ -81,18 +71,9 @@ it('a file a plug-in puts as evidence is on the record as evidence.stored, by it
 }, 60_000);
 
 it('a disabled package has no load result: what its last load returned goes with it (#4479)', async () => {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  mkdirSync(join(dir, 'home'));
-  const h = await openExtensionHost({ record, supervisor, trust: await openTrust({ record, now: Date.now }), home: join(dir, 'home'), release: [], now: Date.now, asks });
-  closing.push(h);
-  await h.ready();
-  const p = await h.install({ from: pkgOf('test/plug', 'export default async function () { return { loaded: true }; }\n'), builtBy: null });
-  expect((await h.check(p)).passed).toBe(true);
-  expect((await h.load(p)).status).toBe('loaded');
+  const core = await openCore();
+  const h = await openHost(core, { asks: core.asks });
+  await running(h, { from: pkgOf('test/plug', 'export default async function () { return { loaded: true }; }\n'), builtBy: null });
   expect(h.loadResult('test/plug')).toEqual({ loaded: true });
   await h.disable('test/plug');
   expect(h.loadResult('test/plug')).toBeUndefined();

@@ -7,11 +7,11 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use deep_canvas::camera::Vec3;
+use deep_canvas::camera::{dot, three, Vec3};
 use deep_canvas::ops::sqrt;
 use serde_json::{json, Map, Value};
 
-use crate::scene::{camera, corners8, matmul, placed_at, Affine3, Camera, Refused};
+use crate::scene::{camera, corners8, matmul, placed_at, refused, Affine3, Camera, Refused};
 
 /// An axis-aligned box in world metres, closed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,17 +22,8 @@ pub struct Aabb {
 
 impl Aabb {
     fn of(points: &[Vec3]) -> Aabb {
-        let mut b = Aabb {
-            min: [f64::INFINITY; 3],
-            max: [f64::NEG_INFINITY; 3],
-        };
-        for p in points {
-            for (k, &v) in p.iter().enumerate() {
-                b.min[k] = b.min[k].min(v);
-                b.max[k] = b.max[k].max(v);
-            }
-        }
-        b
+        let [min, max] = crate::geom::box_of(points.iter().copied());
+        Aabb { min, max }
     }
 
     fn union(self, o: Aabb) -> Aabb {
@@ -91,28 +82,21 @@ pub enum Query {
     Radius(Vec3, f64),
 }
 
-fn vec3(v: Option<&Value>) -> Option<Vec3> {
-    match v?.as_array()?.as_slice() {
-        [x, y, z] => Some([x.as_f64()?, y.as_f64()?, z.as_f64()?]),
-        _ => None,
-    }
-}
-
 impl Query {
     pub fn parse(v: &Value) -> Option<Query> {
         let (name, q) = v.as_object().filter(|o| o.len() == 1)?.iter().next()?;
         Some(match name.as_str() {
             "view" => Query::View(q.as_str()?.to_string()),
             "box" => Query::Box(Aabb {
-                min: vec3(q.get("min"))?,
-                max: vec3(q.get("max"))?,
+                min: q.get("min").and_then(three)?,
+                max: q.get("max").and_then(three)?,
             }),
             "nearest" => Query::Nearest(
-                vec3(q.get("point"))?,
+                q.get("point").and_then(three)?,
                 usize::try_from(q.get("n")?.as_u64()?).ok()?,
             ),
             "radius" => Query::Radius(
-                vec3(q.get("point"))?,
+                q.get("point").and_then(three)?,
                 q.get("r")?.as_f64().filter(|r| *r >= 0.0)?,
             ),
             _ => return None,
@@ -122,10 +106,6 @@ impl Query {
 
 /// A plane, inside where `n · p + k ≥ 0`.
 type Plane = (Vec3, f64);
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
 
 fn comb(a: Vec3, x: f64, b: Vec3, y: f64) -> Vec3 {
     [0, 1, 2].map(|k| a[k] * x + b[k] * y)
@@ -220,7 +200,10 @@ impl Index {
             let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
             let c = match kind {
                 "mark.box@1" | "mark.cylinder@1" | "mark.sphere@1" => {
-                    let size = vec3(item.pointer("/params/size")).unwrap_or([1.0; 3]);
+                    let size = item
+                        .pointer("/params/size")
+                        .and_then(three)
+                        .unwrap_or([1.0; 3]);
                     Some(corners8(&model(world, size)))
                 }
                 // A set from a depth video: its frustum's box, never its points (#503).
@@ -328,10 +311,7 @@ impl Index {
         match q {
             Query::View(id) => {
                 let Some(cam) = self.cameras.get(id) else {
-                    return Err(Refused {
-                        code: "ref_unresolved",
-                        path: format!("items/{id}"),
-                    });
+                    return refused("ref_unresolved", format!("items/{id}"));
                 };
                 let p = planes(cam);
                 if self.plants.cull_by_center {

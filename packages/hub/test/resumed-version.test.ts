@@ -3,10 +3,9 @@ import { appendFileSync, closeSync, constants, copyFileSync, existsSync, mkdirSy
 import { open, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ulid } from '@deepbuild/record';
-import { hookLine, recorded, send, session, withHub } from './hub.js';
+import { hookLine, readings, recorded, send, session, withHub } from './hub.js';
 
 const FAKE = `#include <libgen.h>
 #include <stdio.h>
@@ -90,14 +89,6 @@ async function answer(dir: string, text: string): Promise<void> {
 
 const holdOf = async (socket: string, line: string): Promise<number | null> => (JSON.parse(await send(socket, line)) as { hold_until_ms: number | null }).hold_until_ms;
 
-function readings(root: string, id: string): string[] {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try {
-    return (db.prepare("SELECT data FROM events WHERE kind = 'session.reading' AND session_id = ? ORDER BY log_pos").all(id) as { data: string }[]).map((r) => String((JSON.parse(r.data) as { reading: unknown }).reading));
-  } finally {
-    db.close();
-  }
-}
 
 function claudeSession(home: string, id: string) {
   const s = session(home, id);

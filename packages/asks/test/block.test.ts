@@ -1,14 +1,14 @@
 // A block's task answered "I did it" (#85): until the done gate re-runs a task's check on that answer (#323), the
 // answer closes the task and every session it covers resumes, so the next turn is the check: a block that still
 // holds stops them again with the same signature and raises a fresh task. "Leave it blocked" resumes nothing.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks } from '../src/index.js';
-import { id as ulid, seq } from './ids.js';
+import { configured, id as ulid, seq, USAGE } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 9, 29, 12, 0, 0);
@@ -18,19 +18,13 @@ const card: Connection = { writer: 'app', ...who };
 const S1 = '0b1dba30-7d4e-4c66-83df-ce84df27db32';
 const S2 = '1c2eeb41-8e5f-4d77-94e0-df95e038ec43';
 
-const USAGE: Obj = { covers: 'turn', model: 'claude-haiku-5-5', input: { value: 2156, exact: true }, cached: { value: 0, exact: true }, output: { value: 118, exact: true }, context_fill: 0.08, cost: { usd: 0.01, basis: 'reported' } };
-
 let dir: string;
 let now: number;
 let record: RecordStore;
 let asks: Asks;
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-asks-block-'));
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: {
-    deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '2d', definition: '4h' },
-    default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
-    fallback: ['change-owner'], fold: 5,
-  } }));
+  configured(dir);
   now = T0;
   record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
   asks = await openAsks({ record, now: () => now, deliver: () => undefined, home: dir });

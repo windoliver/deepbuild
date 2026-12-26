@@ -36,6 +36,7 @@ import { kept, type ExtensionHost } from '@deepbuild/extension-host';
 import { ulid } from '@deepbuild/record';
 import type { Used } from '@deepbuild/supervisor';
 import type { RunningJob } from './rows.js';
+import { authorityAsk } from './authority-ask.js';
 import { tableRecord } from './table-record.js';
 
 type Obj = Record<string, unknown>;
@@ -54,6 +55,7 @@ type CheckSpec = Parameters<Host['runCheck']>[1];
 /** Each input's hash by name, a list input's as a list in its order (#154). */
 const hashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
   Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map(sha256Hex) : sha256Hex(b)]));
+const madeWith = (tool: string, bytes: Record<string, Uint8Array | Uint8Array[]>): { tool: string; version: string; input: Record<string, string | string[]> } => ({ tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) });
 const givenHashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
   Object.fromEntries(Object.entries(hashes(bytes)).filter(([, h]) => !Array.isArray(h) || h.length > 0));
 const JOB_OUTPUT: License = { name: 'job output', allows: [] };
@@ -434,7 +436,7 @@ export class Jobs {
       kind, tool, key, build, cache, inputs: hashes(bytes), triple: this.d.triple, same_bytes: same,
       ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }), ...(data && { data }), ...(held.descriptor.expand && { chain }),
     });
-    const madeBy = { tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
+    const madeBy = madeWith(tool, bytes);
     const license = await this.inheritedLicense(bytes, pinned.descriptor.license);
     const done = (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings: Record<string, number> = {}, made: Obj = {}, pick?: string): Obj => ({ status: 'done', outputs: Object.fromEntries(Object.entries(outputs).map(([n, sha]) => [n, { sha256: sha, made_by: { ...made, ...madeBy }, license: { name: license.name, allows: [...license.allows] } }])), receipt: { ...readings, ...receipt(build, cache) }, ...(pick && { pick }) });
 
@@ -639,11 +641,8 @@ export class Jobs {
     return Object.values(this.saved.cache).find((c) => c.identifiers === 'keep' && Object.values(c.outputs).includes(sha))?.tool;
   }
   private async askReencode(sha: string, by: string, kind: string, tool: string, key: string): Promise<string> {
-    const ask = await this.d.raise('job.reencode', {
-      kind: 'authority', may_answer: 'trusted_path', question: `Re-encode the texture ${sha}, which ${by} generated under terms that forbid altering identifiers it embeds, with ${tool} for ${kind}?`,
-      options: [{ id: 'reencode', label: 'Re-encode it', decision: 'allow' }, { id: 'decline', label: "Don't re-encode it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: sha },
-    }, { steps: [{ does: `Re-encode the generated texture ${sha} with ${tool} for ${kind}, which may alter identifiers its provider's terms keep`, changes: [], undo: null, public: false, cost: 0 }], diff: key });
+    const question = `Re-encode the texture ${sha}, which ${by} generated under terms that forbid altering identifiers it embeds, with ${tool} for ${kind}?`;
+    const ask = await this.d.raise('job.reencode', authorityAsk(question, ['reencode', 'Re-encode it'], ['decline', "Don't re-encode it"], this.d.now() + DAY, key, sha), { steps: [{ does: `Re-encode the generated texture ${sha} with ${tool} for ${kind}, which may alter identifiers its provider's terms keep`, changes: [], undo: null, public: false, cost: 0 }], diff: key });
     this.reencodeAsks.set(key, ask);
     this.reencodeHeld.set(ask, key);
     return ask;
@@ -737,7 +736,7 @@ export class Jobs {
     const made = this.recordedMadeBy(wrote.record);
     const kept: Record<string, string> = {};
     for (const n of outputs) kept[n] = await this.d.keep(wrote[n]!, `job:${kind}/${tool}#${n}`, license);
-    const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
+    const madeBy = { ...made, ...madeWith(tool, bytes) };
     for (const sha of Object.values(kept)) (this.saved.made ??= {})[sha] = madeBy;
     const pick = await this.pick(held, params, kept, tool, kind, key, bytes);
     if (tables !== undefined && isObj(record)) {
@@ -807,7 +806,7 @@ export class Jobs {
       const made = this.recordedMadeBy(group.record);
       const kept: Record<string, string> = {};
       for (const n of judged[c]!.outputs) kept[n] = await this.d.keep(group[n]!, `job:${kind}/${tool}#${c}/${n}`, license);
-      const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
+      const madeBy = { ...made, ...madeWith(tool, bytes) };
       for (const sha of Object.values(kept)) (this.saved.made ??= {})[sha] = madeBy;
       candidates[c] = { outputs: kept, made, readings: judged[c]!.readings };
     }
@@ -886,11 +885,8 @@ export class Jobs {
   }
   private async askSend(sha: string, where: string, tool: string, kind: string, pair: string): Promise<string> {
     const ref = sha256Hex(new TextEncoder().encode(pair));
-    const ask = await this.d.raise('job.send', {
-      kind: 'authority', may_answer: 'trusted_path', question: `Send the file ${sha}, which an agent put in the evidence store, to ${where} for ${tool} (${kind})?`,
-      options: [{ id: 'send', label: 'Send it', decision: 'allow' }, { id: 'decline', label: "Don't send it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref: sha },
-    }, { steps: [{ does: `Send the file ${sha}, which an agent put in the evidence store, to ${where}, where ${tool} runs, for this and every later job there`, changes: [], undo: null, public: false, cost: 0 }], diff: ref });
+    const question = `Send the file ${sha}, which an agent put in the evidence store, to ${where} for ${tool} (${kind})?`;
+    const ask = await this.d.raise('job.send', authorityAsk(question, ['send', 'Send it'], ['decline', "Don't send it"], this.d.now() + DAY, ref, sha), { steps: [{ does: `Send the file ${sha}, which an agent put in the evidence store, to ${where}, where ${tool} runs, for this and every later job there`, changes: [], undo: null, public: false, cost: 0 }], diff: ref });
     this.sendAsks.set(pair, ask);
     this.sendHeld.set(ask, pair);
     return ask;
@@ -950,11 +946,7 @@ export class Jobs {
     });
   }
   private async ask(kind: string, tool: string, usd: number, key: string, issue: string): Promise<string> {
-    const ask = await this.d.raise('job.paid', {
-      kind: 'authority', may_answer: 'trusted_path', question: `Run ${tool} for ${kind} once, at $${usd} a run?`,
-      options: [{ id: 'run', label: 'Run it once', decision: 'allow' }, { id: 'decline', label: "Don't run it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
-    }, { steps: [{ does: `Run the paid tool ${tool} once for ${kind}, at $${usd}`, changes: [], undo: null, public: false, cost: usd }], diff: key });
+    const ask = await this.d.raise('job.paid', authorityAsk(`Run ${tool} for ${kind} once, at $${usd} a run?`, ['run', 'Run it once'], ['decline', "Don't run it"], this.d.now() + DAY, key), { steps: [{ does: `Run the paid tool ${tool} once for ${kind}, at $${usd}`, changes: [], undo: null, public: false, cost: usd }], diff: key });
     this.asked.set(key, ask);
     (this.saved.paid ??= {})[ask] ??= { decision: null, kind, key, usd, issue };
     this.save();

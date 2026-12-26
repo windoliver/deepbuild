@@ -1,13 +1,11 @@
 //! `net@1` (canvas primitives: Net `net@1`): the kind, the module that holds it, its check (one
 //! relay, an https host) and a document's match as its net item declares it.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use std::sync::OnceLock;
 
-use deep_canvas::registry::{
-    Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Report, ReportRun,
-    Semver,
-};
+use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::kinds::{Entry, Param, ParamType};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar, Report, ReportRun};
 use serde_json::{json, Value};
 
 /// Flicks in a second, the one clock's unit.
@@ -16,25 +14,6 @@ pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
 pub const KIND: &str = "net@1";
 pub const LINE: &str =
     "a match for two to eight players over a relay, stepped in lockstep with rollback";
-
-pub(crate) fn param(
-    name: &'static str,
-    ty: ParamType,
-    unit: &'static str,
-    default: Value,
-) -> Param {
-    Param {
-        name,
-        ty,
-        unit,
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
-}
 
 pub(crate) fn ranged(
     name: &'static str,
@@ -45,20 +24,20 @@ pub(crate) fn ranged(
     Param {
         min: Some(range[0]),
         max: Some(range[1]),
-        ..param(name, ParamType::F32, unit, json!(default))
+        ..Param::new(name, ParamType::F32, unit, json!(default))
     }
 }
 
 fn register(r: &mut Registrar) {
     let params = vec![
-        param(
+        Param::new(
             "relay",
             ParamType::Json("text (one https URL)"),
             "",
             json!(""),
         ),
         // #278: one count, or a range a room starts within on the first player's Start.
-        param(
+        Param::new(
             "players",
             ParamType::Json("2 to 8 | {min: 1 to 8, max: 2 to 8}"),
             "",
@@ -70,25 +49,16 @@ fn register(r: &mut Registrar) {
         ranged("hash_every", "", 60.0, [1.0, 100_000.0]),
         ranged("timeout", "s", 5.0, [0.05, 3600.0]),
         // #552: the controls whose entries take a random draw (Net: random draws after commit).
-        param("draw_after", ParamType::Json("[control ID]"), "", json!([])),
-        param(
+        Param::new("draw_after", ParamType::Json("[control ID]"), "", json!([])),
+        Param::new(
             "readings_from",
             ParamType::Json("1 to 8 | none"),
             "",
             json!("none"),
         ),
     ];
-    let net = Entry {
-        family: "",
-        name: "net",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: vec![],
-    };
-    r.kind(net, &[], "").described(LINE);
+    r.kind(Entry::first("", "net", params), &[], "")
+        .described(LINE);
     r.rule("net", relay_rule);
     r.rule("net", players_rule);
     r.rule("net", readings_rule);
@@ -97,20 +67,20 @@ fn register(r: &mut Registrar) {
     // #550: deep_run's net kinds (Check input: net kinds), each running copies of the document's
     // match in one process over the test relay, through what the build binds.
     r.check("net.rollback", "any", &["net.rollback"], |d, i| {
-        issues(rollback_report(d, i))
+        rollback_report(d, i).issues()
     })
     .check_report(rollback_report);
     r.check("net.desync", "any", &["net.desync"], |d, i| {
-        issues(desync_report(d, i))
+        desync_report(d, i).issues()
     })
     .check_report(desync_report);
     r.check("net.budget", "any", &["net.budget"], |d, i| {
-        issues(budget_report(d, i))
+        budget_report(d, i).issues()
     })
     .check_report(budget_report);
     // #280: net.feel, what players would feel on a seeded network.
     r.check("net.feel", "any", &["net.feel"], |d, i| {
-        issues(feel_report(d, i))
+        feel_report(d, i).issues()
     })
     .check_report(feel_report);
     r.code(
@@ -211,14 +181,6 @@ fn budget_report(doc: &Value, input: &Value) -> Report {
 fn feel_report(doc: &Value, input: &Value) -> Report {
     RUNS.get()
         .map_or_else(|| unbound("net.feel"), |r| (r.feel)(doc, input))
-}
-
-fn issues(report: Report) -> Vec<(String, Raised)> {
-    report
-        .raised
-        .into_iter()
-        .map(|(id, r, _)| (id, r))
-        .collect()
 }
 
 /// The host a relay URL names, when it is one https URL: `https://<host>[:port][/...]`.
@@ -367,16 +329,8 @@ fn rate_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     };
     let faster_only = FASTER_ONLY.load(std::sync::atomic::Ordering::Relaxed);
     let mut out = Vec::new();
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
-    let worlds = doc
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
+    let worlds = entries_in(doc.get("worlds"));
     let stepping = items
         .filter(|(other, i)| other.as_str() != id && i["kind"] == "logic@1")
         .map(|(other, i)| {
@@ -422,36 +376,20 @@ fn rate_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 
 /// The net module, holding `net@1`; it depends on logic.
 pub fn module() -> Module {
-    let one = Semver::parse("1.0.0").expect("a version");
     Module {
-        manifest: Manifest {
-            name: "net".into(),
-            version: one,
-            core: Range::parse("*").expect("a range"),
-            depends_on: [(
-                "logic".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            feature: "net".into(),
-            license: "Apache-2.0".into(),
-            implements: KIND.into(),
-            implementation: Implementation::reference("net", one),
-        },
+        manifest: Manifest::first("net", &["logic"], &[]),
         register,
     }
 }
 
 /// A document's net item, by its ID.
 pub fn item(form: &Value) -> Option<(&str, &Value)> {
-    form.get("items")?
-        .as_object()?
-        .iter()
-        .find(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
+    item_of(form, KIND)
+}
+
+pub(crate) fn item_of<'a>(form: &'a Value, kind: &str) -> Option<(&'a str, &'a Value)> {
+    entries_in(form.get("items"))
+        .find(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(kind))
         .map(|(id, i)| (id.as_str(), i))
 }
 
@@ -528,10 +466,7 @@ impl Config {
             hash_every: whole("hash_every", 60, [1, 100_000]),
             timeout: (timeout.max(0.05) * FLICKS as f64).round() as i64,
             controls: controls(form),
-            draw_after: p["draw_after"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            draw_after: elements_in(p.get("draw_after"))
                 .filter_map(|c| Some(c.as_str()?.to_string()))
                 .collect(),
             courtesy: crate::prompt::reads_me(form),
@@ -594,11 +529,7 @@ fn named(form: &Value, field: &str) -> Option<(String, String)> {
 /// keeps (#276), which each player's step-0 entry is held to.
 fn controls(form: &Value) -> Value {
     let mut c = form.get("controls").cloned().unwrap_or(json!({}));
-    let items = form
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(form.get("items"));
     if let Some(arrays) = items
         .filter_map(|(_, i)| i.pointer("/params/profile/arrays"))
         .next()

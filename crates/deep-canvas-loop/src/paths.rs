@@ -5,7 +5,8 @@
 //! magnification against `raster_max`, and the circle of confusion at each kept item's centre
 //! against `focus_coc_max`. A span no bound settles is an estimate, never a pass.
 
-use deep_canvas::camera::{Offsets, Spec};
+use deep_canvas::camera::{dot, length, sub, unit, Offsets, Spec};
+use deep_canvas::document::entries_in;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::interval::Iv;
 use deep_canvas::ops::{acos, deg, powi, sqrt};
@@ -90,6 +91,27 @@ impl Reading {
         json!({"shot": self.shot, "t": self.t, "measure": self.measure, "item": self.item,
                "value": self.value})
     }
+
+    fn of(
+        shot: &Option<String>,
+        t: i64,
+        measure: &'static str,
+        item: &str,
+        value: f64,
+        limit: f64,
+    ) -> Reading {
+        Reading {
+            shot: shot.clone(),
+            t,
+            measure,
+            item: item.into(),
+            value,
+            limit,
+            fails: value > limit,
+            key: None,
+            at: None,
+        }
+    }
 }
 
 /// What the measures found over a document: their worst readings, and the spans only sampled.
@@ -106,6 +128,12 @@ struct Pose {
     eye: V3,
     target: V3,
     width: f64,
+}
+
+impl Pose {
+    fn of(eye: V3, target: V3, width: f64) -> Pose {
+        Pose { eye, target, width }
+    }
 }
 
 /// Where one component of the eye comes from: a program slot, or a fixed value.
@@ -198,23 +226,14 @@ impl<'a> Rig<'a> {
         let state = self.state(t);
         if let (Some(plan), Some(cam)) = (self.program.shots.as_deref(), self.planned) {
             let keyed = |c: usize| plan.keyed_pose(c, &self.program, &state);
-            let p = plan
-                .shown(
-                    cam,
-                    t,
-                    &At {
-                        reduced: false,
-                        planted: Planted::None,
-                        indexed: None,
-                        keyed: &keyed,
-                    },
-                )
-                .pose;
-            return Some(Pose {
-                eye: p.position,
-                target: p.target,
-                width: p.view_width,
-            });
+            let at = At {
+                reduced: false,
+                planted: Planted::None,
+                indexed: None,
+                keyed: &keyed,
+            };
+            let p = plan.shown(cam, t, &at).pose;
+            return Some(Pose::of(p.position, p.target, p.view_width));
         }
         // No shot: the camera's own params as its channels and drivers write them.
         let mut params = self
@@ -243,11 +262,7 @@ impl<'a> Rig<'a> {
         .ok()?;
         let rig = spec.rig(&path).ok()?;
         let p = spec.pose(&rig, &Offsets::default());
-        Some(Pose {
-            eye: p.position,
-            target: p.target,
-            width: p.view_width,
-        })
+        Some(Pose::of(p.position, p.target, p.view_width))
     }
 
     /// Whether the camera's pose over `[a, b]` comes from its own params (no shot, or a keyed
@@ -426,22 +441,11 @@ impl<'a> Rig<'a> {
     fn keys(&self) -> Vec<(String, String, i64, bool)> {
         let prefix = format!("items/{}/params/", self.cam);
         let mut out = Vec::new();
-        for (cid, c) in self
-            .doc
-            .get("channels")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (cid, c) in entries_in(self.doc.get("channels")) {
             if !c["target"].as_str().is_some_and(|t| t.starts_with(&prefix)) {
                 continue;
             }
-            for (kid, k) in c
-                .get("keys")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (kid, k) in entries_in(c.get("keys")) {
                 let Some(t) = k.get("t").and_then(flicks) else {
                     continue;
                 };
@@ -511,8 +515,7 @@ fn owner(id: &str) -> String {
 }
 
 fn dist(a: V3, b: V3) -> f64 {
-    let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+    length(sub(a, b))
 }
 
 /// `doc` with control `id` at `value`, written where it binds as a session draws it (Control:
@@ -696,13 +699,13 @@ impl Clearance<'_> {
         };
         let centre: V3 = std::array::from_fn(|k| (bx[k].lo + bx[k].hi) / 2.0);
         let half = sqrt((0..3).map(|k| powi(bx[k].width() / 2.0, 2)).sum::<f64>());
+        let nearest = |idx: &Occluders<'_>| {
+            idx.nearest(centre, f64::INFINITY)
+                .map_or(f64::INFINITY, |(_, d)| d)
+        };
         // The solids where they stand at the span's start, and how far any of them can move.
         let near_reach = match self.still {
-            Some(idx) => Some((
-                idx.nearest(centre, f64::INFINITY)
-                    .map_or(f64::INFINITY, |(_, d)| d),
-                0.0,
-            )),
+            Some(idx) => Some((nearest(idx), 0.0)),
             None => {
                 let doc = at_control(self.doc, self.control.zip(vs.map(|(x, y)| (x + y) / 2.0)));
                 scene::evaluate(&doc, self.input, a.max(0), crate::framing::KIND)
@@ -717,11 +720,7 @@ impl Clearance<'_> {
                             .map(|x| x.id.clone())
                             .collect();
                         let reach = rig.others_reach(a, b, idx.extent(), &ids)?;
-                        Some((
-                            idx.nearest(centre, f64::INFINITY)
-                                .map_or(f64::INFINITY, |(_, d)| d),
-                            reach,
-                        ))
+                        Some((nearest(&idx), reach))
                     })
             }
         };
@@ -989,19 +988,11 @@ fn corners(
 
 /// The angle in degrees between two poses' aims.
 fn angle(a: Pose, b: Pose) -> f64 {
-    let unit = |p: Pose| -> V3 {
-        let d: V3 = std::array::from_fn(|k| p.target[k] - p.eye[k]);
-        let l = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        if l > 0.0 {
-            d.map(|x| x / l)
-        } else {
-            [0.0, 0.0, 1.0]
-        }
+    let aim = |p: Pose| match sub(p.target, p.eye) {
+        d if length(d) > 0.0 => unit(d),
+        _ => [0.0, 0.0, 1.0],
     };
-    let (u, v) = (unit(a), unit(b));
-    deg(acos(
-        (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]).clamp(-1.0, 1.0),
-    ))
+    deg(acos(dot(aim(a), aim(b)).clamp(-1.0, 1.0)))
 }
 
 /// A PNG's width and height in px, from its header.
@@ -1037,11 +1028,7 @@ fn raster(
         return;
     };
     let export = o.width.unwrap_or(fw);
-    let pictures: Vec<(String, [f64; 4], f64)> = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let pictures: Vec<(String, [f64; 4], f64)> = entries_in(doc.get("items"))
         .filter(|(_, i)| matches!(i["kind"].as_str(), Some("image@1" | "video@1")))
         .filter_map(|(id, i)| {
             let b: Vec<f64> = i
@@ -1063,6 +1050,9 @@ fn raster(
     if pictures.is_empty() {
         return;
     }
+    let read = |shot: &Option<String>, t: i64, id: &str, value: f64| {
+        Reading::of(shot, t, "raster_max", id, value, o.raster_max)
+    };
     for (shot, start, end) in shots {
         let ts = samples(*start, *end, o.rate, keys);
         for (id, b, per_u) in &pictures {
@@ -1082,17 +1072,7 @@ fn raster(
                 }
                 let value = export / p.width / per_u;
                 if worst.as_ref().is_none_or(|w| value > w.value + 1e-12) {
-                    worst = Some(Reading {
-                        shot: shot.clone(),
-                        t,
-                        measure: "raster_max",
-                        item: id.clone(),
-                        value,
-                        limit: o.raster_max,
-                        fails: value > o.raster_max,
-                        key: None,
-                        at: None,
-                    });
+                    worst = Some(read(shot, t, id, value));
                 }
             }
             found.readings.extend(worst);
@@ -1132,17 +1112,7 @@ fn raster(
                     };
                     match settle(w[0], w[1], 0, o.raster_max, &most, &at) {
                         Settled::Within => {}
-                        Settled::Past(t, value) => found.readings.push(Reading {
-                            shot: shot.clone(),
-                            t,
-                            measure: "raster_max",
-                            item: id.clone(),
-                            value,
-                            limit: o.raster_max,
-                            fails: true,
-                            key: None,
-                            at: None,
-                        }),
+                        Settled::Past(t, value) => found.readings.push(read(shot, t, id, value)),
                         Settled::Estimate => found.estimates.push(
                             json!({"measure": "raster_max", "shot": shot, "span": [w[0], w[1]]}),
                         ),
@@ -1188,23 +1158,12 @@ fn focus(
         let centres = keep
             .iter()
             .map(|id| {
-                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-                for solid in s
-                    .layers
-                    .iter()
-                    .flat_map(|l| &l.solids)
+                let solids = s.layers.iter().flat_map(|l| &l.solids);
+                let drawn: Vec<[V3; 3]> = solids
                     .filter(|x| !x.cast_only && is_of(&x.id, id))
-                {
-                    for p in deep_canvas_scene3d::shore::triangles(solid)
-                        .iter()
-                        .flatten()
-                    {
-                        for j in 0..3 {
-                            lo[j] = lo[j].min(p[j]);
-                            hi[j] = hi[j].max(p[j]);
-                        }
-                    }
-                }
+                    .flat_map(deep_canvas_scene3d::shore::triangles)
+                    .collect();
+                let [lo, hi] = deep_canvas::geometry_shape::bounds(drawn.iter().flatten());
                 lo[0]
                     .is_finite()
                     .then(|| std::array::from_fn(|j| (lo[j] + hi[j]) / 2.0))
@@ -1219,8 +1178,8 @@ fn focus(
         }
         let c = centres[k]?;
         let p = rig.pose(t)?;
-        let f: V3 = std::array::from_fn(|j| p.target[j] - p.eye[j]);
-        let l = sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+        let f = sub(p.target, p.eye);
+        let l = length(f);
         let d = (0..3).map(|j| (c[j] - p.eye[j]) * f[j] / l).sum::<f64>();
         (d > 0.0).then(|| kk * (d - s).abs() / d)
     };
@@ -1245,17 +1204,15 @@ fn focus(
         let mut worst: Vec<Option<Reading>> = vec![None; keep.len()];
         let note = |worst: &mut Vec<Option<Reading>>, k: usize, t: i64, value: f64| {
             if worst[k].as_ref().is_none_or(|w| value > w.value + 1e-12) {
-                worst[k] = Some(Reading {
-                    shot: shot.clone(),
+                let limit = o.focus_coc_max;
+                worst[k] = Some(Reading::of(
+                    shot,
                     t,
-                    measure: "focus_coc_max",
-                    item: keep[k].clone(),
+                    "focus_coc_max",
+                    &keep[k],
                     value,
-                    limit: o.focus_coc_max,
-                    fails: value > o.focus_coc_max,
-                    key: None,
-                    at: None,
-                });
+                    limit,
+                ));
             }
         };
         for &t in &read_at {

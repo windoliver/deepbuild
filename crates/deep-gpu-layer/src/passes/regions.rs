@@ -104,11 +104,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
             .map(|(k, v)| (k as u32 + 2, wgpu::BindingResource::TextureView(v))),
     );
     d.groups = vec![group];
-    let tex = gpu::draw(device, d)?;
-    Ok(Ran {
-        gpu: Out::from_bytes(SIZE, 4, &gpu::read_texture(device, &tex, 4)),
-        cpu: Out::from_unit(SIZE, 4, &cpu()),
-    })
+    gpu::ran(device, d, Out::from_unit(SIZE, 4, &cpu()))
 }
 
 fn cpu() -> Vec<f64> {

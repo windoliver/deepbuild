@@ -5,6 +5,7 @@ use serde_json::{json, Map, Value};
 
 use deep_canvas_motion::asset_plays::AssetPlay;
 
+use crate::geom::column_major;
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
 use crate::scene::Assets;
 
@@ -58,10 +59,7 @@ pub mod tracks;
 pub struct Around<'a, 'd> {
     pub doc: &'d Map<String, Value>,
     pub items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
-    pub memo: Option<&'a std::cell::RefCell<crate::contributed::Memo>>,
-    pub clock_ms: Option<crate::shore::ClockMs<'a>>,
-    pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
-    pub bake: Option<&'a deep_canvas::columns::baked::Arrays>,
+    pub host: crate::contributed::Fills<'a>,
 }
 
 impl<'a, 'd> Around<'a, 'd> {
@@ -70,15 +68,7 @@ impl<'a, 'd> Around<'a, 'd> {
         items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
         host: crate::contributed::Fills<'a>,
     ) -> Self {
-        let (memo, clock_ms, logic, bake) = (host.memo, host.clock_ms, host.logic, host.bake);
-        Around {
-            doc,
-            items,
-            memo,
-            clock_ms,
-            logic,
-            bake,
-        }
+        Around { doc, items, host }
     }
 }
 
@@ -175,13 +165,11 @@ fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
 }
 
 pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
-    let expanded = (doc.as_object())
-        .and_then(|m| {
-            deep_canvas_motion::blend2::expanded_with(m, weighting())
-                .ok()
-                .flatten()
-        })
-        .map(Value::Object);
+    let layered = deep_canvas_motion::doc::layers_expanded(doc.as_object()?);
+    let layered = layered.ok().flatten().map(Value::Object);
+    let doc = layered.as_ref().unwrap_or(doc);
+    let mixed = deep_canvas_motion::blend2::expanded_with(doc.as_object()?, weighting());
+    let expanded = mixed.ok().flatten().map(Value::Object);
     let doc = expanded.as_ref().unwrap_or(doc);
     let map = doc.as_object()?;
     let clips = map.get("clips")?.as_object()?;
@@ -201,7 +189,7 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
         })
         .collect();
     if unread.is_empty() && rates.is_empty() {
-        return expanded.clone();
+        return expanded.or(layered);
     }
     let mut out = doc.clone();
     for (id, span) in unread {
@@ -253,7 +241,7 @@ pub fn posed(
     model: &M34,
     (program, t): (&Program, i64),
 ) -> Result<Option<Posed>, String> {
-    let (assets, clock_ms) = (around.doc.get("assets"), around.clock_ms);
+    let (assets, clock_ms) = (around.doc.get("assets"), around.host.clock_ms);
     let skeleton = mapped_skeleton(read, sha, bone_map_of(assets, sha))?;
     bone_channels::resolved(program, item, &skeleton)?;
     sources_agree(read, program, item, (sha, assets, &skeleton))?;
@@ -287,8 +275,8 @@ pub fn posed(
     };
     let host = (
         around.doc,
-        around.bake.or(around.logic),
-        around.logic.is_some(),
+        around.host.bake.or(around.host.logic),
+        around.host.logic.is_some(),
     );
     let posing = (item, params);
     let applied = match crate::gltf::planted("clip_after_pose") {
@@ -343,7 +331,7 @@ pub fn posed(
         worlds,
         palettes,
         weights: match crate::gltf::planted("morph_weights_kept_between_frames") {
-            true => faces::kept(around.memo, item, stack.weights),
+            true => faces::kept(around.host.memo, item, stack.weights),
             false => stack.weights,
         }
         .into_iter()
@@ -443,9 +431,8 @@ pub fn plays_of(
             continue;
         };
         let span = clips[clip].seconds;
-        let placed = placed::placed(around.doc, &p.placement)?;
-        let only = placed.only.as_deref();
-        let mask = masks::compiled(skeleton, only, &placed.except, placed.with_descendants)
+        let placed = placed::placed(around.doc, &p.placement, item)?;
+        let mask = masks::compiled(skeleton, &placed)
             .map_err(|bone| format!("ref_unresolved: {bone}"))?
             .map(
                 |bits| match crate::gltf::planted("mask_bits_by_joint_index") {
@@ -528,13 +515,6 @@ fn phased(skeleton: &Skeleton, play: &mut Play, phase: f64, keep: bool) {
     );
     let laps = phase.div_euclid(1.0);
     play.lap = Some((root, [(b[0] - a[0]) * laps, 0.0, (b[2] - a[2]) * laps]));
-}
-
-fn column_major(m: &M34) -> Value {
-    json!([
-        m[0][0], m[1][0], m[2][0], 0.0, m[0][1], m[1][1], m[2][1], 0.0, m[0][2], m[1][2], m[2][2],
-        0.0, m[0][3], m[1][3], m[2][3], 1.0
-    ])
 }
 
 impl Posed {

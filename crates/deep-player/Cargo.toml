@@ -38,7 +38,6 @@ deep-scene3d-render = { path = "../deep-scene3d-render", optional = true }
 deep-effects-render = { path = "../deep-effects-render", optional = true }
 deep-text = { path = "../deep-text" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-sha2 = "0.10"
 
 # Issue #1490: the player's fixed module sets, each a feature naming the canvas modules it carries
 # and linking only those; scripts/player-wasm.mjs builds every set and the export takes the

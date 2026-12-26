@@ -3,8 +3,9 @@ use serde_json::{json, Value};
 
 use std::rc::Rc;
 
-use crate::grid_bot::{missing, Iface};
-use crate::piece::{h64, Piece};
+use crate::bad;
+use crate::grid_bot::{me, plays, Iface, Seat};
+use crate::piece::h64;
 use crate::world::{Record, World};
 
 const G: f64 = 9.81;
@@ -469,7 +470,7 @@ impl Graph {
 }
 
 pub fn jump_graph(call: &Value, plants: Plants) -> Value {
-    let bad = |what: &str| json!({"ok": false, "code": "bad_input", "what": format!("jump_graph: {what}")});
+    let bad = |what: &str| crate::bad(format!("jump_graph: {what}"));
     let Some(side) = call.pointer("/play/side") else {
         return bad("play declares no side form");
     };
@@ -546,41 +547,24 @@ impl std::fmt::Debug for Kept {
 
 impl Jumper {
     pub fn of(
-        bot: &Value,
-        iface: Option<&Iface>,
-        play: Option<&Value>,
-        piece: &Piece,
-        seed: u64,
+        (bot, iface, play, piece, seed): Seat<'_>,
         plants: Plants,
     ) -> Result<Option<Jumper>, Value> {
         let Some(params) = bot.get("jumper") else {
             return Ok(None);
         };
-        let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
-        let (Some(iface), Some(side)) = (iface, play.and_then(|p| p.get("side"))) else {
-            return Err(refuse(
-                "the jumper bot plays the side form of a play interface, and the play gives none"
-                    .into(),
-            ));
+        let (iface, side) = plays("jumper", "side", iface, play)?;
+        iface.must_list("jumper")?;
+        let (Some(moves), Some(jumps)) = (iface.action("move"), iface.action("jump")) else {
+            return Err(bad("the jumper bot writes the side form's move and jump actions, and the interface declares them not both"));
         };
-        if !iface.lists() {
-            return Err(missing("legal", "the jumper bot acts only through listed rows, and the interface declares no legal list".into()));
-        }
-        let named = |name: &str| iface.actions.iter().position(|a| a.name == name);
-        let (Some(moves), Some(jumps)) = (named("move"), named("jump")) else {
-            return Err(refuse("the jumper bot writes the side form's move and jump actions, and the interface declares them not both".into()));
-        };
-        let to = params
-            .get("to")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let to = deep_canvas::document::elements_in(params.get("to"))
             .map(|r| {
                 let name = r.as_str().unwrap_or_default();
                 let n = |k: &str| side.pointer(&format!("/regions/{name}/{k}")).and_then(Value::as_f64);
                 match (n("x0"), n("y0"), n("x1"), n("y1")) {
                     (Some(x0), Some(y0), Some(x1), Some(y1)) => Ok(Box2 { x0, y0, x1, y1 }),
-                    _ => Err(refuse(format!("the jumper bot goes to the region {name}, which the side form doesn't declare"))),
+                    _ => Err(bad(format!("the jumper bot goes to the region {name}, which the side form doesn't declare"))),
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -590,8 +574,8 @@ impl Jumper {
             .and_then(Value::as_i64)
             .unwrap_or(0);
         if every < 1 || jitter < 0 {
-            return Err(refuse(
-                "a jumper bot's every is 1 or more steps, and its jitter 0 or more".into(),
+            return Err(bad(
+                "a jumper bot's every is 1 or more steps, and its jitter 0 or more",
             ));
         }
         let near = params.get("near").and_then(Value::as_f64).unwrap_or(8.0);
@@ -601,19 +585,19 @@ impl Jumper {
             .and_then(Value::as_u64)
             .unwrap_or(400);
         if near < 0.0 || wait < 0.0 || budget > u64::from(u32::MAX) {
-            return Err(refuse(
-                "a jumper bot's near and wait are 0 or more, and its budget's copies a u32".into(),
+            return Err(bad(
+                "a jumper bot's near and wait are 0 or more, and its budget's copies a u32",
             ));
         }
         let item = iface
             .publisher("units.pos")
-            .ok_or_else(|| refuse("the side form names no units.pos".into()))?;
+            .ok_or_else(|| bad("the side form names no units.pos"))?;
         let level = side
             .get("level")
             .and_then(Value::as_str)
             .and_then(|sha| piece.items[item].assets.iter().find(|(s, _)| s == sha))
             .and_then(|(_, bytes)| Level::parse(bytes))
-            .ok_or_else(|| refuse("the side form's level isn't side.level@1 bytes".into()))?;
+            .ok_or_else(|| bad("the side form's level isn't side.level@1 bytes"))?;
         let rate = 705_600_000.0 / piece.items[item].step as f64;
         Ok(Some(Jumper {
             graph: Rc::new(Graph::of(level, Form::of(side, rate), plants)),
@@ -621,13 +605,10 @@ impl Jumper {
             every,
             jitter: jitter as u64,
             seed,
-            me: side
-                .pointer("/units/self")
-                .and_then(Value::as_u64)
-                .unwrap_or(0) as usize,
+            me: me(side),
             moves,
             jumps,
-            climbs: named("climb").unwrap_or(moves),
+            climbs: iface.action("climb").unwrap_or(moves),
             next: 0,
             route: Vec::new(),
             prev: None,
@@ -694,7 +675,7 @@ impl Jumper {
             return true;
         }
         let link = self.graph.links[l];
-        let boxes = iface.named(world, "hazards.boxes").unwrap_or_default();
+        let boxes = iface.array(world, "hazards.boxes").unwrap_or_default();
         let spans = [link.from, link.to].map(|s| self.graph.level.tops[s]);
         boxes.iter().any(|b| {
             let n = |i: usize| b.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN);
@@ -826,12 +807,9 @@ impl Jumper {
         let vx = self.prev.map_or(0.0, |p| (x - p) * rate);
         self.prev = Some(x);
         self.work += 1;
-        let alive = iface
-            .unit(world, "units.alive", self.me)
-            .is_none_or(|v| v.as_f64().or(v.as_bool().map(f64::from)) != Some(0.0));
         let rows = iface.listed(world);
         let listed = |a: usize| rows.iter().any(|r| r[0] as usize == a);
-        if k % self.every != 0 || !alive || !listed(self.moves) {
+        if k % self.every != 0 || !iface.alive(world, self.me) || !listed(self.moves) {
             return Vec::new();
         }
         let inside = |r: &Box2| x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;

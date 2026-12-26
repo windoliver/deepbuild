@@ -7,6 +7,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::camera::leading_three;
+use deep_canvas::document::elements_in;
 use deep_canvas_media::delay::{DelaySpec, PitchSpec};
 use deep_canvas_media::dynamics::{CompressorSpec, LimiterSpec, Makeup};
 use deep_canvas_media::emitter::{Cone, Distance, Model};
@@ -25,6 +27,7 @@ use sha2::{Digest, Sha256};
 pub(crate) type Decoded = (i64, usize, Vec<f32>, Option<(i64, i64)>);
 
 use crate::evidence;
+use crate::export::hex;
 use crate::hub::{Hub, Planted, Scenario};
 use crate::refused;
 use crate::spawn;
@@ -95,9 +98,7 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<MixCall> {
                     Some((s.get("from")?.as_i64()?, s.get("to")?.as_i64()?, write))
                 })
                 .collect::<Option<_>>()?,
-            track: c
-                .get("track")
-                .map_or(Some(Vec::new()), |t| t.as_array().cloned())?,
+            track: crate::listed(c.get("track"), |t| Some(t.clone()))?,
         },
         "media_bake" => MixCall::Bake(c.get("bake").filter(|b| b.is_object())?.clone()),
         "media_gen" => MixCall::Gen {
@@ -115,17 +116,12 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<MixCall> {
         "soak" => MixCall::Soak {
             media: c.get("media").filter(|d| d.is_object())?.clone(),
             seconds: c.get("seconds")?.as_u64().filter(|s| *s > 0)?,
-            presses: c.get("presses").map_or(Some(Vec::new()), |p| {
-                p.as_array()?
-                    .iter()
-                    .map(|x| {
-                        Some((
-                            x.get("at")?.as_i64()?,
-                            x.get("control")?.as_str()?.to_string(),
-                            x.get("value").cloned().unwrap_or(json!(true)),
-                        ))
-                    })
-                    .collect()
+            presses: crate::listed(c.get("presses"), |x| {
+                Some((
+                    x.get("at")?.as_i64()?,
+                    x.get("control")?.as_str()?.to_string(),
+                    x.get("value").cloned().unwrap_or(json!(true)),
+                ))
             })?,
         },
         _ => return None,
@@ -138,8 +134,8 @@ pub fn sample_at(t: i64, rate: i64) -> i64 {
         + i64::from((t as i128 * rate as i128).rem_euclid(FLICKS as i128) != 0)
 }
 
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+pub(crate) fn pcm_bytes(pcm: &[f32]) -> Vec<u8> {
+    pcm.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
 /// Interleaved stereo f32 as an IEEE float WAV at `rate`.
@@ -241,15 +237,6 @@ fn at_keys(k: &[(i64, f64, bool)], t: i64) -> f64 {
     }
 }
 
-fn vec3(v: Option<&Value>) -> Option<[f64; 3]> {
-    let a = v?.as_array()?;
-    Some([
-        a.first()?.as_f64()?,
-        a.get(1)?.as_f64()?,
-        a.get(2)?.as_f64()?,
-    ])
-}
-
 /// The decode worker's job that decodes an asset's sound, every channel, into `out`.
 pub(crate) fn decode_job(path: &std::path::Path, out: &std::path::Path) -> Value {
     json!({"op": "decode", "path": path, "out": out, "video_frames": 0})
@@ -299,6 +286,10 @@ pub(crate) fn decoded_from(
     result
 }
 
+pub(crate) fn bad(what: String) -> Value {
+    json!({"code": "bad_media", "what": what})
+}
+
 impl Hub<'_> {
     /// An asset from the evidence store, decoded in the decode worker, for the mix: interleaved
     /// f32 frames of its first two channels' worth.
@@ -330,17 +321,13 @@ impl Hub<'_> {
         if sha.len() < 3 || evidence::read(&self.scenario.evidence, sha).is_none() {
             return Err(json!({"code": "unknown_asset", "asset": sha}));
         }
-        let path = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
-        self.decoded_at(&path, sha)
-    }
-
-    fn decoded_at(&mut self, path: &std::path::Path, sha: &str) -> Result<Decoded, Value> {
+        let path = evidence::file_of(&self.scenario.evidence, sha);
         let out = std::env::temp_dir().join(format!(
             "deep-mix-{}-{}",
             std::process::id(),
             &sha[..sha.len().min(16)]
         ));
-        let (reply, _) = self.media_job(DECODE_WORKER, decode_job(path, &out));
+        let (reply, _) = self.media_job(DECODE_WORKER, decode_job(&path, &out));
         decoded_from(&reply, &out, sha)
     }
 
@@ -375,7 +362,6 @@ impl Hub<'_> {
         } else {
             d
         };
-        let bad = |what: String| json!({"code": "bad_media", "what": what});
         let rate = d
             .pointer("/transport/sample_rate")
             .and_then(Value::as_i64)
@@ -422,12 +408,7 @@ impl Hub<'_> {
                 ),
             };
             let mut processors = Vec::new();
-            for p in b
-                .get("processors")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for p in elements_in(b.get("processors")) {
                 let pid = p
                     .as_str()
                     .ok_or_else(|| bad(format!("bus {id}: a processor ID")))?;
@@ -438,13 +419,7 @@ impl Hub<'_> {
             }
             // #1818: sends, each tapped pre or post (post by default).
             let mut sends = Vec::new();
-            for (j, sv) in b
-                .get("sends")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
+            for (j, sv) in elements_in(b.get("sends")).enumerate() {
                 let to = sv
                     .get("to")
                     .and_then(Value::as_str)
@@ -802,19 +777,17 @@ impl Hub<'_> {
                     out.push(seg);
                     at = last;
                 }
-                let processors: Map<String, Value> = player
-                    .reports()
-                    .into_iter()
-                    .map(|r| {
-                        (r.id.clone(), json!({"kind": r.kind, "tail": r.tail, "latency": r.latency,
-                            "ring": {"budget": r.budget, "bytes": r.bytes, "peak_bytes": r.peak, "spacing": r.spacing,
-                                     "checkpoints": r.checkpoints.iter().map(|(t, b)| json!({"t": t, "bytes": b})).collect::<Vec<_>>()}}))
-                    })
-                    .collect();
                 let ring = |r: &deep_canvas_media::mix::Report| {
                     json!({"budget": r.budget, "bytes": r.bytes, "peak_bytes": r.peak, "spacing": r.spacing,
                     "checkpoints": r.checkpoints.iter().map(|(t, b)| json!({"t": t, "bytes": b})).collect::<Vec<_>>()})
                 };
+                let processors: Map<String, Value> = player
+                    .reports()
+                    .into_iter()
+                    .map(|r| {
+                        (r.id.clone(), json!({"kind": r.kind, "tail": r.tail, "latency": r.latency, "ring": ring(&r)}))
+                    })
+                    .collect();
                 let synths: Map<String, Value> = player
                     .synth_reports()
                     .into_iter()
@@ -855,11 +828,7 @@ impl Hub<'_> {
                     return json!({"code": "not_handed", "handed_to": live.handed_frames()});
                 }
                 let pcm = live.handed[2 * first as usize..2 * last as usize].to_vec();
-                let sha = hex(Sha256::digest(
-                    pcm.iter()
-                        .flat_map(|x| x.to_le_bytes())
-                        .collect::<Vec<u8>>(),
-                ));
+                let sha = evidence::sha256_hex(&pcm_bytes(&pcm));
                 let Ok(w) = evidence::put(&self.scenario.evidence, &float_wav(&pcm, 2, rate))
                 else {
                     return refused("store_failed");
@@ -904,6 +873,14 @@ impl Hub<'_> {
             }
         }
     }
+}
+
+pub(crate) fn pcm_of(player: &mut Player, frames: usize) -> Vec<f32> {
+    let mut pcm = vec![0f32; 2 * frames];
+    for chunk in pcm.chunks_mut(2 * 4096) {
+        player.read(chunk);
+    }
+    pcm
 }
 
 /// Reads `frames` from `player`, each sample `step` higher: the SHA-256 of the interleaved f32le
@@ -1102,11 +1079,11 @@ pub(crate) type Path = [Vec<(i64, f64, bool)>; 3];
 pub(crate) fn path_of(position: Option<&Value>) -> Option<Path> {
     let position = position?;
     let axis = |k: usize| -> Option<Vec<(i64, f64, bool)>> {
-        match vec3(Some(position)) {
+        match leading_three(position) {
             Some(fixed) => Some(vec![(0, fixed[k], false)]),
             None => keys(position)?
                 .into_iter()
-                .map(|(t, v, linear)| Some((t, vec3(Some(v))?[k], linear)))
+                .map(|(t, v, linear)| Some((t, leading_three(v)?[k], linear)))
                 .collect::<Option<Vec<_>>>()
                 .filter(|keys| !keys.is_empty()),
         }
@@ -1120,8 +1097,14 @@ pub(crate) fn along(path: &Path, t: i64) -> [f64; 3] {
 
 /// The listener (the camera) and its right, forward × up.
 pub(crate) fn listener(d: &Value) -> ([f64; 3], [f64; 3]) {
-    let cam = vec3(d.pointer("/scene/camera/position")).unwrap_or([0.0; 3]);
-    let fwd = vec3(d.pointer("/scene/camera/forward")).unwrap_or([0.0, 0.0, -1.0]);
+    let cam = d
+        .pointer("/scene/camera/position")
+        .and_then(leading_three)
+        .unwrap_or([0.0; 3]);
+    let fwd = d
+        .pointer("/scene/camera/forward")
+        .and_then(leading_three)
+        .unwrap_or([0.0, 0.0, -1.0]);
     let r = [-fwd[2], 0.0, fwd[0]];
     let rl = deep_canvas::ops::sqrt(r[0] * r[0] + r[2] * r[2]);
     (

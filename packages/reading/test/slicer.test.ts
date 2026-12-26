@@ -16,7 +16,9 @@ import { transcriptReaders } from '@deepbuild/adapters';
 const YOU: Connection = { writer: 'app', actor: 'you', scope: 'you' };
 const dirs: string[] = [];
 const records: RecordStore[] = [];
+const slicers: Slicer[] = [];
 afterEach(async () => {
+  for (const s of slicers.splice(0)) s.close();
   for (const r of records.splice(0)) await r.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
@@ -43,6 +45,11 @@ async function root(sessions: string[][], id = (i: number) => `m${i}`, role = 'u
   await record.sync();
   return { dir, record, handles };
 }
+async function slicing(dir: string): Promise<Slicer> {
+  const slicer = await openSlicer(dir);
+  slicers.push(slicer);
+  return slicer;
+}
 
 test('find returns the message, decision, evidence and wiki handles holding the words, ignoring case, a line of context each', async () => {
   const { dir, record, handles } = await root([['The api starts on port 3000', 'nothing here'], ['the web build uses PORT 5173']]);
@@ -52,72 +59,56 @@ test('find returns the message, decision, evidence and wiki handles holding the 
   await record.append({ writer: 'core', actor: 'you', scope: 'you' }, { v: 1, id: decision, kind: 'decision.created', ts: t, data: { key: 'a'.repeat(64), scope: 'all', answer: 'keep the dev port at 3000', ask: `ask:${ulid(t)}` } });
   const note = await record.keep(YOU, { bytes: new TextEncoder().encode('Ops note: the staging PORT is 8080.'), kind: 'note', source: 'ops.md' });
   await record.sync();
-  const slicer = await openSlicer(dir);
-  try {
-    const found = await slicer.find('port');
-    expect(found.hits.map((h) => h.handle).sort()).toEqual([`${handles[0]}#m0`, `${handles[1]}#m0`, `decision:${decision}`, note, 'wiki:repos/api#port'].sort());
-    expect(found.hits.find((h) => h.handle === note)?.context).toBe('Ops note: the staging PORT is 8080.');
-    expect(found.hits.find((h) => h.handle === `${handles[1]}#m0`)?.context).toBe('the web build uses PORT 5173');
-    expect(found.next).toBeUndefined();
-    // What a hit names reads back: a wiki claim by its handle.
-    expect((await slicer.read('wiki:repos/api#port')).text).toBe('api listens on port 3000');
-    // Within a job, only the sessions it was given.
-    expect((await slicer.find('port', undefined, [handles[1]!])).hits.map((h) => h.handle)).toEqual([`${handles[1]}#m0`]);
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  const found = await slicer.find('port');
+  expect(found.hits.map((h) => h.handle).sort()).toEqual([`${handles[0]}#m0`, `${handles[1]}#m0`, `decision:${decision}`, note, 'wiki:repos/api#port'].sort());
+  expect(found.hits.find((h) => h.handle === note)?.context).toBe('Ops note: the staging PORT is 8080.');
+  expect(found.hits.find((h) => h.handle === `${handles[1]}#m0`)?.context).toBe('the web build uses PORT 5173');
+  expect(found.next).toBeUndefined();
+  // What a hit names reads back: a wiki claim by its handle.
+  expect((await slicer.read('wiki:repos/api#port')).text).toBe('api listens on port 3000');
+  // Within a job, only the sessions it was given.
+  expect((await slicer.find('port', undefined, [handles[1]!])).hits.map((h) => h.handle)).toEqual([`${handles[1]}#m0`]);
 });
 
 test("a session's slices, joined, are its messages joined by line breaks, even cut exactly at a message's end", async () => {
   const messages = ['a'.repeat(CAP), 'NEXT', `${'b'.repeat(CAP - 5)}`, 'c'.repeat(CAP + 3), 'END'];
   const { dir, handles } = await root([messages]);
-  const slicer = await openSlicer(dir);
-  try {
-    let joined = '';
-    let slice = await slicer.read(handles[0]!);
-    for (let n = 0; ; n++) {
-      expect(slice.text.length).toBeLessThanOrEqual(CAP);
-      joined += slice.text;
-      if (slice.next === undefined) break;
-      expect(n).toBeLessThan(20);
-      slice = await slicer.read(handles[0]!, slice.next);
-    }
-    expect(joined).toBe(messages.join('\n'));
-  } finally {
-    slicer.close();
+  const slicer = await slicing(dir);
+  let joined = '';
+  let slice = await slicer.read(handles[0]!);
+  for (let n = 0; ; n++) {
+    expect(slice.text.length).toBeLessThanOrEqual(CAP);
+    joined += slice.text;
+    if (slice.next === undefined) break;
+    expect(n).toBeLessThan(20);
+    slice = await slicer.read(handles[0]!, slice.next);
   }
+  expect(joined).toBe(messages.join('\n'));
 });
 
 test('a slice of many tiny messages stays within the cap with its message list, and covers only what it holds', async () => {
   const { dir, handles } = await root([Array.from({ length: 5000 }, () => 'x')]);
-  const slicer = await openSlicer(dir);
-  try {
-    let slice = await slicer.read(handles[0]!);
-    let seen = 0;
-    for (let n = 0; ; n++) {
-      expect(slice.text.length + JSON.stringify(slice.messages).length).toBeLessThanOrEqual(CAP);
-      // Each slice ends at a message's end: it covers the messages it lists, no more.
-      expect(slice.covers).toBe(`messages ${seen + 1} to ${seen + slice.messages!.length} of 5000`);
-      seen += slice.messages!.length;
-      if (slice.next === undefined) break;
-      expect(n).toBeLessThan(5000);
-      slice = await slicer.read(handles[0]!, slice.next);
-    }
-    expect(seen).toBe(5000);
-  } finally {
-    slicer.close();
+  const slicer = await slicing(dir);
+  let slice = await slicer.read(handles[0]!);
+  let seen = 0;
+  for (let n = 0; ; n++) {
+    expect(slice.text.length + JSON.stringify(slice.messages).length).toBeLessThanOrEqual(CAP);
+    // Each slice ends at a message's end: it covers the messages it lists, no more.
+    expect(slice.covers).toBe(`messages ${seen + 1} to ${seen + slice.messages!.length} of 5000`);
+    seen += slice.messages!.length;
+    if (slice.next === undefined) break;
+    expect(n).toBeLessThan(5000);
+    slice = await slicer.read(handles[0]!, slice.next);
   }
+  expect(seen).toBe(5000);
 });
 
 test("a find hit's context holds the match even where lowercasing changes the text's length", async () => {
   const { dir } = await root([[`${'İ'.repeat(300)} NEEDLE here`]]);
-  const slicer = await openSlicer(dir);
-  try {
-    const found = await slicer.find('needle');
-    expect(found.hits[0]!.context).toContain('NEEDLE');
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  const found = await slicer.find('needle');
+  expect(found.hits[0]!.context).toContain('NEEDLE');
 });
 
 /** Every slice of a handle, following its cursors, each reply as JSON within the cap. */
@@ -135,66 +126,46 @@ test('a reply is within the cap as the JSON a tool returns, however its text esc
   const control = '\u0001'.repeat(3 * CAP);
   const mixed = `"quoted"\\ ${'\u001b[31mred\u001b[0m\n'.repeat(1500)}`;
   const { dir, handles } = await root([[control, mixed]]);
-  const slicer = await openSlicer(dir);
-  try {
-    expect((await walk(slicer, handles[0]!)).map((s) => s.text).join('')).toBe(`${control}\n${mixed}`);
-    expect((await walk(slicer, `${handles[0]}#m0`)).map((s) => s.text).join('')).toBe(control);
-    expect((await walk(slicer, `${handles[0]}#m1`)).map((s) => s.text).join('')).toBe(mixed);
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  expect((await walk(slicer, handles[0]!)).map((s) => s.text).join('')).toBe(`${control}\n${mixed}`);
+  expect((await walk(slicer, `${handles[0]}#m0`)).map((s) => s.text).join('')).toBe(control);
+  expect((await walk(slicer, `${handles[0]}#m1`)).map((s) => s.text).join('')).toBe(mixed);
 });
 
 test("a find reply is within the cap as JSON, and its continuations hold every hit once", async () => {
   const { dir, handles } = await root([Array.from({ length: 3000 }, () => 'a')]);
-  const slicer = await openSlicer(dir);
-  try {
-    const seen: string[] = [];
-    let found = await slicer.find('a', undefined, handles);
-    for (let n = 0; ; n++) {
-      expect(JSON.stringify(found).length).toBeLessThanOrEqual(CAP);
-      seen.push(...found.hits.map((h) => h.handle));
-      if (found.next === undefined) break;
-      expect(n).toBeLessThan(3000);
-      found = await slicer.find('a', found.next, handles);
-    }
-    expect(new Set(seen).size).toBe(3000);
-  } finally {
-    slicer.close();
+  const slicer = await slicing(dir);
+  const seen: string[] = [];
+  let found = await slicer.find('a', undefined, handles);
+  for (let n = 0; ; n++) {
+    expect(JSON.stringify(found).length).toBeLessThanOrEqual(CAP);
+    seen.push(...found.hits.map((h) => h.handle));
+    if (found.next === undefined) break;
+    expect(n).toBeLessThan(3000);
+    found = await slicer.find('a', found.next, handles);
   }
+  expect(new Set(seen).size).toBe(3000);
 });
 
 test('a cursor never issued is refused: inside a surrogate pair, or past the hits', async () => {
   const { dir, handles } = await root([['😀abc']]);
-  const slicer = await openSlicer(dir);
-  try {
-    await expect(slicer.read(`${handles[0]}#m0`, 'c1')).rejects.toThrow(NotFound);
-    await expect(slicer.read(handles[0]!, 'm0.1')).rejects.toThrow(NotFound);
-    await expect(slicer.find('a', 'h99')).rejects.toThrow(NotFound);
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  await expect(slicer.read(`${handles[0]}#m0`, 'c1')).rejects.toThrow(NotFound);
+  await expect(slicer.read(handles[0]!, 'm0.1')).rejects.toThrow(NotFound);
+  await expect(slicer.find('a', 'h99')).rejects.toThrow(NotFound);
 });
 
 test("a message whose handle alone passes the cap is refused, never a slice that loops or overflows", async () => {
   const { dir, handles } = await root([['x'.repeat(5 * CAP)]], () => 'A'.repeat(CAP + 100));
-  const slicer = await openSlicer(dir);
-  try {
-    await expect(slicer.read(handles[0]!)).rejects.toThrow(NotFound);
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  await expect(slicer.read(handles[0]!)).rejects.toThrow(NotFound);
 });
 
 test("a find hit's context holds the match where the whole text and its characters lowercase differently", async () => {
   const { dir } = await root([[`${'x'.repeat(500)} ΟΔΟΣ end`]]);
-  const slicer = await openSlicer(dir);
-  try {
-    expect((await slicer.find('οδος')).hits[0]?.context).toContain('ΟΔΟΣ');
-    expect((await slicer.find('ΟΔΟΣ')).hits[0]?.context).toContain('ΟΔΟΣ');
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  expect((await slicer.find('οδος')).hits[0]?.context).toContain('ΟΔΟΣ');
+  expect((await slicer.find('ΟΔΟΣ')).hits[0]?.context).toContain('ΟΔΟΣ');
 });
 
 test("a cut reply's continuation line keeps the root it read and quotes the query for the shell", async () => {
@@ -209,9 +180,7 @@ test("a cut reply's continuation line keeps the root it read and quotes the quer
     spy.mockRestore();
   }
   const last = (s: string) => s.trimEnd().split('\n').pop()!;
-  const slicer = await openSlicer(dir);
-  const next = (await slicer.read(handles[0]!)).next;
-  slicer.close();
+  const next = (await (await slicing(dir)).read(handles[0]!)).next;
   expect(last(out[0]!)).toBe(`deep read ${handles[0]} --slice ${next} --root ${dir}`);
   expect(last(out[1]!)).toMatch(new RegExp(`^deep find 'it'\\\\''s a needle' --slice h\\d+ --root ${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
   // A word the shell would read as a comment is quoted.
@@ -227,12 +196,8 @@ test("a cut reply's continuation line keeps the root it read and quotes the quer
 
 test("one message with an outsize role never blocks reading the session", async () => {
   const { dir, handles } = await root([['first', 'second']], undefined, 'r'.repeat(CAP + 1000));
-  const slicer = await openSlicer(dir);
-  try {
-    expect((await walk(slicer, handles[0]!)).map((s) => s.text).join('')).toBe('first\nsecond');
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  expect((await walk(slicer, handles[0]!)).map((s) => s.text).join('')).toBe('first\nsecond');
 });
 
 test("a query starting with '-' is found after --", async () => {
@@ -249,25 +214,17 @@ test("a query starting with '-' is found after --", async () => {
 
 test('a message with an empty role gives a slice its contract holds', async () => {
   const { dir, handles } = await root([['hello']], undefined, '');
-  const slicer = await openSlicer(dir);
-  try {
-    const slice = await slicer.read(handles[0]!);
-    expect(validate('reading.slice@1', slice).ok).toBe(true);
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  const slice = await slicer.read(handles[0]!);
+  expect(validate('reading.slice@1', slice).ok).toBe(true);
 });
 
 test('a query as long as the cap still gets a reply within the cap', async () => {
   const { dir } = await root([['x'.repeat(9000)]]);
-  const slicer = await openSlicer(dir);
-  try {
-    const found = await slicer.find('x'.repeat(CAP));
-    expect(found.hits.length).toBe(1);
-    expect(found.hits[0]!.handle.length + found.hits[0]!.context.length + 1).toBeLessThanOrEqual(CAP);
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  const found = await slicer.find('x'.repeat(CAP));
+  expect(found.hits.length).toBe(1);
+  expect(found.hits[0]!.handle.length + found.hits[0]!.context.length + 1).toBeLessThanOrEqual(CAP);
 });
 
 test('reading and finding write nothing under the root, even where the evidence journal is due for compaction', async () => {
@@ -300,46 +257,34 @@ function snapshot(dir: string): Record<string, string> {
 test('a find past the cap is cut, says where to continue, and its continuations hold every hit once', async () => {
   const lines = Array.from({ length: 400 }, (_, i) => `line ${i}: the needle is here, ${'x'.repeat(60)}`);
   const { dir } = await root([lines]);
-  const slicer = await openSlicer(dir);
-  try {
-    const seen: string[] = [];
-    let found = await slicer.find('NEEDLE');
-    for (let n = 0; ; n++) {
-      expect(found.hits.reduce((sum, h) => sum + h.handle.length + h.context.length + 1, 0)).toBeLessThanOrEqual(CAP);
-      seen.push(...found.hits.map((h) => h.handle));
-      if (found.next === undefined) break;
-      expect(n).toBeLessThan(400);
-      found = await slicer.find('NEEDLE', found.next);
-    }
-    expect(seen.length).toBe(400);
-    expect(new Set(seen).size).toBe(400);
-  } finally {
-    slicer.close();
+  const slicer = await slicing(dir);
+  const seen: string[] = [];
+  let found = await slicer.find('NEEDLE');
+  for (let n = 0; ; n++) {
+    expect(found.hits.reduce((sum, h) => sum + h.handle.length + h.context.length + 1, 0)).toBeLessThanOrEqual(CAP);
+    seen.push(...found.hits.map((h) => h.handle));
+    if (found.next === undefined) break;
+    expect(n).toBeLessThan(400);
+    found = await slicer.find('NEEDLE', found.next);
   }
+  expect(seen.length).toBe(400);
+  expect(new Set(seen).size).toBe(400);
 });
 
 test("a find hit's context never starts or ends inside a surrogate pair", async () => {
   const { dir } = await root([['a' + '😀'.repeat(60) + ' port ' + '😀'.repeat(60)]]);
-  const slicer = await openSlicer(dir);
-  try {
-    const [hit] = (await slicer.find('port')).hits;
-    expect(hit!.context).toContain('port');
-    // No lone surrogate at either end, or anywhere.
-    expect(hit!.context).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  const [hit] = (await slicer.find('port')).hits;
+  expect(hit!.context).toContain('port');
+  // No lone surrogate at either end, or anywhere.
+  expect(hit!.context).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
 });
 
 test('a slice that continues inside a message says where in it it starts', async () => {
   const { dir, handles } = await root([['y'.repeat(20_000)]]);
-  const slicer = await openSlicer(dir);
-  try {
-    const first = await slicer.read(handles[0]!);
-    const offset = Number(/^m0\.(\d+)$/.exec(first.next!)![1]);
-    const second = await slicer.read(handles[0]!, first.next);
-    expect(second.covers).toMatch(new RegExp(`^messages 1 to 1 of 1, from character ${offset + 1} of message 1, up to character \\d+ of message 1$`));
-  } finally {
-    slicer.close();
-  }
+  const slicer = await slicing(dir);
+  const first = await slicer.read(handles[0]!);
+  const offset = Number(/^m0\.(\d+)$/.exec(first.next!)![1]);
+  const second = await slicer.read(handles[0]!, first.next);
+  expect(second.covers).toMatch(new RegExp(`^messages 1 to 1 of 1, from character ${offset + 1} of message 1, up to character \\d+ of message 1$`));
 });

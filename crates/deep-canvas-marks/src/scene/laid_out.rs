@@ -7,6 +7,12 @@ pub(crate) fn laid_out<'a>(
     laid_out_by(doc, items, None)
 }
 
+pub(crate) fn followed(item: &Value) -> Option<&str> {
+    let trail = item.pointer("/params/trail/of").and_then(Value::as_str);
+    let follows = item["kind"] == "path@1" && !crate::relations::holds_relation(item);
+    trail.filter(|_| follows)?.split('#').next()
+}
+
 pub(super) fn laid_out_by<'a>(
     doc: &Map<String, Value>,
     items: &'a Map<String, Value>,
@@ -24,10 +30,7 @@ pub(super) fn laid_out_by<'a>(
         return Ok(Cow::Borrowed(items));
     }
     let bound = doc.get("bound_values");
-    let refused = |r: crate::layout::Refusal| Refused {
-        code: r.code,
-        path: format!("items/{}", r.item),
-    };
+    let refused = |r: crate::layout::Refusal| Refused::new(r.code, format!("items/{}", r.item));
     let fresh;
     let boxes = match layout {
         Some((kept, dirty)) => LAYOUT_SHAPER
@@ -43,10 +46,7 @@ pub(super) fn laid_out_by<'a>(
     let mut out = items.clone();
     let mut moved: BTreeMap<String, [f64; 2]> = BTreeMap::new();
     for (id, &[x, y, w, h]) in boxes {
-        let parent = items
-            .get(id)
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str);
+        let parent = parent_of(items, id);
         let Some(item) = out.get_mut(id).and_then(Value::as_object_mut) else {
             continue;
         };
@@ -64,17 +64,16 @@ pub(super) fn laid_out_by<'a>(
             params["box"] = json!([0.0, 0.0, w, h]);
         }
     }
-    let parent_of = |id: &str| items.get(id)?.get("parent")?.as_str();
     for (id, item) in out.iter_mut() {
         if moved.contains_key(id) {
             continue;
         }
-        let mut up = parent_of(id);
+        let mut up = followed(item).or_else(|| parent_of(items, id));
         let by = loop {
             match up {
                 None => break None,
                 Some(p) if moved.contains_key(p) => break moved.get(p).copied(),
-                Some(p) => up = parent_of(p),
+                Some(p) => up = parent_of(items, p),
             }
         };
         let (Some([dx, dy]), Some(item)) = (by, item.as_object_mut()) else {

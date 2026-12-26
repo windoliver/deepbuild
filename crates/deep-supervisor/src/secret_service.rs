@@ -625,11 +625,7 @@ impl Bus {
                 Value::Variant(Box::new(Value::Str(String::new()))),
             ],
         )?;
-        Ok(reply
-            .get(1)
-            .ok_or_else(|| malformed("session"))?
-            .text()?
-            .to_string())
+        text_at(&reply, 1, "session")
     }
 
     fn search(&mut self, attributes: &[(&str, &str)]) -> io::Result<(Vec<String>, Vec<String>)> {
@@ -661,6 +657,11 @@ impl Bus {
         }
         Ok(unlocked)
     }
+}
+
+fn text_at(reply: &[Value], at: usize, what: &str) -> io::Result<String> {
+    let value = reply.get(at).ok_or_else(|| malformed(what))?;
+    Ok(value.text()?.to_string())
 }
 
 fn attribute_map(attributes: &[(&str, &str)]) -> Value {
@@ -705,11 +706,7 @@ pub fn set(attributes: &[(&str, &str)], label: &str, value: &[u8]) -> io::Result
         "ReadAlias",
         &[Value::Str("default".into())],
     )?;
-    let collection = reply
-        .first()
-        .ok_or_else(|| malformed("collection"))?
-        .text()?
-        .to_string();
+    let collection = text_at(&reply, 0, "collection")?;
     if collection == NO_PROMPT {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -752,11 +749,7 @@ pub fn set(attributes: &[(&str, &str)], label: &str, value: &[u8]) -> io::Result
         "CreateItem",
         &[properties, secret, Value::Bool(true)],
     )?;
-    let prompt = reply
-        .get(1)
-        .ok_or_else(|| malformed("prompt"))?
-        .text()?
-        .to_string();
+    let prompt = text_at(&reply, 1, "prompt")?;
     bus.prompted(&prompt)?;
     Ok(())
 }
@@ -766,11 +759,7 @@ pub fn delete(attributes: &[(&str, &str)]) -> io::Result<()> {
     let (unlocked, _) = bus.search(attributes)?;
     for item in unlocked {
         let reply = bus.call(SECRETS, &item, ITEM, "Delete", &[])?;
-        let prompt = reply
-            .first()
-            .ok_or_else(|| malformed("prompt"))?
-            .text()?
-            .to_string();
+        let prompt = text_at(&reply, 0, "prompt")?;
         bus.prompted(&prompt)?;
     }
     Ok(())

@@ -52,24 +52,9 @@ impl Program {
                     land(local, 0, Some(phase));
                     continue;
                 }
-                let mut overlaps = false;
-                for start in placement.overlapping(motion, timeline, b.delay) {
-                    land(
-                        placement.local_in_run(motion, timeline, start).local,
-                        start,
-                        None,
-                    );
-                    overlaps = true;
-                }
-                if overlaps {
-                    continue;
-                }
-                if let Some(l) = placement.local_after(motion, timeline, b.delay) {
-                    let start = placement
-                        .run_start(timeline, b.delay)
-                        .unwrap_or(placement.start + b.delay);
-                    land(l.local, start, None);
-                }
+                placement.each_run(motion, timeline, b.delay, |local, start| {
+                    land(local, start, None);
+                });
             }
         }
         out

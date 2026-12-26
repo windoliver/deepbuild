@@ -4,12 +4,17 @@
 //! each closed part with the genus its params give it; `shade: flat` gives every triangle its own
 //! three vertices and normal (Builder: shading).
 
+use deep_canvas::camera::three;
+use deep_canvas::grammar::Seeded;
 use deep_canvas::ops::{atan2, cos, rad, sin, sqrt, tan};
 use deep_canvas::schedule::{HashVersion, Hasher};
 use serde_json::{json, Value};
 
 use crate::curve::{self, Sampled};
-use crate::geom::{add, area2, cross, dot, length, scale, sub, triangulate, unit, Mesh, V2, V3};
+use crate::geom::{
+    add, area2, cross, dot, face_sums, length, scale, sub, triangulate, unit, Mesh, V2, V3,
+};
+use crate::params::{bad, count, flag, num, pair, positive, text};
 
 /// The builder kinds, as documents name them.
 pub const KINDS: [&str; 13] = [
@@ -98,59 +103,8 @@ impl Plants {
 /// Why a builder can't build: the path of the param at fault, under the item.
 pub type Fault = String;
 
-fn bad(name: &str) -> Fault {
-    format!("params/{name}")
-}
-
-fn num(p: &Value, name: &str, default: f64) -> Result<f64, Fault> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite())
-            .ok_or_else(|| bad(name)),
-    }
-}
-
-fn positive(p: &Value, name: &str, default: f64) -> Result<f64, Fault> {
-    let x = num(p, name, default)?;
-    (x > 0.0).then_some(x).ok_or_else(|| bad(name))
-}
-
-fn count(p: &Value, name: &str, default: u64, min: u64, max: u64) -> Result<u64, Fault> {
-    let n = match p.get(name) {
-        None => default,
-        Some(v) => v.as_u64().ok_or_else(|| bad(name))?,
-    };
-    (min..=max)
-        .contains(&n)
-        .then_some(n)
-        .ok_or_else(|| bad(name))
-}
-
-fn text<'a>(p: &'a Value, name: &str, default: &'a str, of: &[&str]) -> Result<&'a str, Fault> {
-    let t = match p.get(name) {
-        None => default,
-        Some(v) => v.as_str().ok_or_else(|| bad(name))?,
-    };
-    of.contains(&t).then_some(t).ok_or_else(|| bad(name))
-}
-
-fn flag(p: &Value, name: &str, default: bool) -> Result<bool, Fault> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v.as_bool().ok_or_else(|| bad(name)),
-    }
-}
-
 fn v2s(v: &Value) -> Option<Vec<V2>> {
-    v.as_array()?
-        .iter()
-        .map(|q| {
-            let a = q.as_array().filter(|a| a.len() == 2)?;
-            Some([a[0].as_f64()?, a[1].as_f64()?])
-        })
-        .collect()
+    v.as_array()?.iter().map(pair).collect()
 }
 
 /// A polygon param: at least three points with a non-zero area.
@@ -209,7 +163,7 @@ fn shade_flat(p: &Value) -> Result<bool, Fault> {
 }
 
 /// A point on a vertex's ring: the normal `n` it should face, from `a`, `b`, `c`.
-fn tri_facing(m: &mut Mesh, a: u32, b: u32, c: u32, n: V3, face: u32) {
+pub(crate) fn tri_facing(m: &mut Mesh, a: u32, b: u32, c: u32, n: V3, face: u32) {
     let [pa, pb, pc] = [a, b, c].map(|i| m.positions[i as usize]);
     if dot(cross(sub(pb, pa), sub(pc, pa)), n) < 0.0 {
         m.tri(a, c, b, face);
@@ -248,6 +202,19 @@ pub struct Ctx<'a> {
     pub planted: Option<&'a str>,
     /// The host's worker threads and their count, which an implicit surface meshes on (#224).
     pub pool: Option<(&'a dyn deep_canvas::schedule::Pool, usize)>,
+}
+
+impl<'a> Ctx<'a> {
+    pub fn bare(doc: &'a Value, id: &'a str) -> Ctx<'a> {
+        Ctx {
+            doc,
+            id,
+            plants: Plants::default(),
+            outlines: &[],
+            planted: None,
+            pool: None,
+        }
+    }
 }
 
 /// Builds `kind` from `params`, smooth or flat as `shade` says.
@@ -305,15 +272,7 @@ fn hull_points(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<V3>, Fault> {
     let pts: Vec<V3> = match (p.get("points"), p.get("of").and_then(Value::as_str)) {
         (Some(list), None) => list
             .as_array()
-            .and_then(|a| {
-                a.iter()
-                    .map(|q| {
-                        let q = q.as_array().filter(|q| q.len() == 3)?;
-                        let v = [q[0].as_f64()?, q[1].as_f64()?, q[2].as_f64()?];
-                        v.iter().all(|x| x.is_finite()).then_some(v)
-                    })
-                    .collect::<Option<Vec<V3>>>()
-            })
+            .and_then(|a| a.iter().map(three).collect::<Option<Vec<V3>>>())
             .ok_or_else(|| bad("points"))?,
         (None, Some(of)) => {
             let (id, part) = match of.split_once('#') {
@@ -1013,16 +972,7 @@ fn extrude_sourced(p: &Value, ctx: &Ctx<'_>) -> Result<Mesh, Fault> {
     let mut m = Mesh::default();
     for shell in shells_of(p, ctx)? {
         let name = shell.of.split(' ').next().unwrap_or("solid").to_string();
-        let (levels, z, up, twist) = shaped(depth, shell.outer, shell.holes, p)?;
-        let (z0, z1) = (z[0], z[z.len() - 1]);
-        let mut one = layered(&levels, |q, l| {
-            let a = twist * (z[l] - z0) / (z1 - z0);
-            let (c, s) = (cos(a), sin(a));
-            add(
-                [q[0] * c - q[1] * s, q[0] * s + q[1] * c, 0.0],
-                scale(up, z[l]),
-            )
-        });
+        let mut one = raised(shaped(depth, shell.outer, shell.holes, p)?);
         let (tris, genus) = one.closed.remove("solid").unwrap_or_default();
         let base = m.triangles() as u32;
         m.append(&one, "");
@@ -1075,17 +1025,20 @@ fn extrude_levels(p: &Value) -> Result<Extrusion, Fault> {
     Ok((levels, heights, [0.0, 0.0, 1.0], rad(num(p, "twist", 0.0)?)))
 }
 
-fn extrude(p: &Value) -> Result<Mesh, Fault> {
-    let (levels, z, up, twist) = extrude_shape(p)?;
+fn raised((levels, z, up, twist): Extrusion) -> Mesh {
     let (z0, z1) = (z[0], z[z.len() - 1]);
-    Ok(layered(&levels, |q, l| {
+    layered(&levels, |q, l| {
         let a = twist * (z[l] - z0) / (z1 - z0);
         let (c, s) = (cos(a), sin(a));
         add(
             [q[0] * c - q[1] * s, q[0] * s + q[1] * c, 0.0],
             scale(up, z[l]),
         )
-    }))
+    })
+}
+
+fn extrude(p: &Value) -> Result<Mesh, Fault> {
+    extrude_shape(p).map(raised)
 }
 
 /// A lathe's outline `[[r, y, smooth]]`.
@@ -1799,15 +1752,10 @@ fn plate_grid(p: &Value) -> Result<(u64, u64, [f64; 2]), Fault> {
     }
     let size = p
         .get("size")
-        .and_then(v2s_one)
+        .and_then(pair)
         .filter(|s| s[0] > 0.0 && s[1] > 0.0)
         .ok_or_else(|| bad("size"))?;
     Ok((nx, ny, size))
-}
-
-fn v2s_one(v: &Value) -> Option<V2> {
-    let a = v.as_array().filter(|a| a.len() == 2)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?])
 }
 
 fn plate(p: &Value) -> Result<Mesh, Fault> {
@@ -1890,27 +1838,13 @@ pub(crate) fn height_at(field: &Value, x: f64, z: f64) -> Option<f64> {
 }
 
 /// SplitMix64's finaliser.
-pub(crate) fn mix64(mut z: u64) -> u64 {
-    z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
+pub(crate) fn mix64(z: u64) -> u64 {
+    Seeded::new(z).next_u64()
 }
 
 /// Each vertex's normal from the faces about it, facing `up`'s side.
 fn smooth_normals(m: &mut Mesh, up: V3) {
-    let mut acc = vec![[0.0; 3]; m.positions.len()];
-    for t in 0..m.triangles() {
-        let [a, b, c] = [0, 1, 2].map(|j| m.indices[3 * t + j] as usize);
-        let n = cross(
-            sub(m.positions[b], m.positions[a]),
-            sub(m.positions[c], m.positions[a]),
-        );
-        for v in [a, b, c] {
-            acc[v] = add(acc[v], n);
-        }
-    }
-    m.normals = acc
+    m.normals = face_sums(&m.positions, &m.indices)
         .into_iter()
         .map(|n| {
             if dot(n, up) < 0.0 {
@@ -2018,10 +1952,7 @@ pub fn scatter(m: &Mesh, tris: &[u32], n: usize, id: &str) -> Vec<V3> {
     }
     let mut h = Hasher::of(HashVersion::V1, "scene3d.scatter");
     h.text(id);
-    let key = h.finish().0;
-    let mut state = u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ]);
+    let mut state = crate::geom::first_word(h.finish().0);
     let mut next = || {
         state = mix64(state);
         (state >> 11) as f64 / (1u64 << 53) as f64

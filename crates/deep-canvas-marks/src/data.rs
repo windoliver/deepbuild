@@ -21,7 +21,7 @@ mod legend;
 mod number_runs;
 mod series_rows;
 
-use dash::dashed;
+use dash::{dash_of, dashed};
 use encode::{base_of, encoded, prop_number, set_role, Encoded, Props};
 use number_runs::number_runs;
 use series_rows::{series_box, series_len, series_numbers, series_window};
@@ -29,6 +29,7 @@ use series_rows::{series_box, series_len, series_numbers, series_window};
 use serde_json::{json, Map, Value};
 
 use deep_canvas::color::Oklab;
+use deep_canvas::document::{dtype_numbers, dtype_width};
 use deep_canvas::ops;
 
 use crate::path;
@@ -126,29 +127,13 @@ pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refus
     else {
         return refuse("bad_column", format!("{path}/data"));
     };
-    // A bool is a byte, 0 or 1; a role an index into the set's roles, one byte.
-    let width = match dtype {
-        "f64" | "i64" => 8,
-        "f32" | "i32" | "u32" => 4,
-        "u16" => 2,
-        "u8" | "bool" | "role" => 1,
-        _ => return refuse("bad_column", format!("{path}/dtype")),
+    let Some(width) = dtype_width(dtype) else {
+        return refuse("bad_column", format!("{path}/dtype"));
     };
     if bytes.len() != n * width {
         return refuse("bad_column", format!("{path}/data"));
     }
-    let values: Vec<f64> = bytes
-        .chunks_exact(width)
-        .map(|b| match dtype {
-            "f64" => f64::from_le_bytes(b.try_into().unwrap_or([0; 8])),
-            "i64" => i64::from_le_bytes(b.try_into().unwrap_or([0; 8])) as f64,
-            "f32" => f64::from(f32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "i32" => f64::from(i32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "u32" => f64::from(u32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "u16" => f64::from(u16::from_le_bytes(b.try_into().unwrap_or([0; 2]))),
-            _ => f64::from(b[0]),
-        })
-        .collect();
+    let values = dtype_numbers(&bytes, dtype, width);
     // #3236: a NaN is a missing value (Scale and encode), whose row doesn't draw; not an infinity.
     if values.iter().any(|v| v.is_infinite()) {
         return refuse("out_of_range", format!("{path}/data"));
@@ -394,10 +379,7 @@ impl Scale {
                     .iter()
                     .map(|v| v.as_str().map(str::to_string))
                     .collect::<Option<Vec<_>>>()
-                    .ok_or(Refused {
-                        code: "bad_scale",
-                        path: format!("{path}/{k}"),
-                    }),
+                    .ok_or(Refused::new("bad_scale", format!("{path}/{k}"))),
                 _ => refuse("bad_scale", format!("{path}/{k}")),
             }
         };
@@ -732,10 +714,10 @@ pub(crate) fn scale_named(
 }
 
 pub(super) fn role(palette: &Palette, name: &str, path: &str) -> Result<[u8; 3], Refused> {
-    palette.get(name).copied().ok_or(Refused {
-        code: "role_unresolved",
-        path: format!("{path}: {name}"),
-    })
+    palette
+        .get(name)
+        .copied()
+        .ok_or(Refused::new("role_unresolved", format!("{path}: {name}")))
 }
 
 /// A rule from `a` to `b` in `color`: a rect where it runs along an axis, else a stroked path.
@@ -760,18 +742,7 @@ fn rule(item: String, a: [f64; 2], b: [f64; 2], width: f64, color: [u8; 3]) -> M
             fill: Fill::Solid(color),
         };
     }
-    let d = format!("M {} {} L {} {}", a[0], a[1], b[0], b[1]);
-    Mark::Path {
-        item,
-        geometry: Geometry {
-            verbs: path::parse(&d).unwrap_or_default(),
-            stroke: Some(width),
-            fill: false,
-        },
-        d,
-        offset: [0.0, 0.0],
-        color,
-    }
+    crate::ticks::line(item, a, b, width, color)
 }
 
 /// `#head`'s place in document u, `None` before the first row.
@@ -1015,10 +986,7 @@ pub fn base_rows(
         Some(k) => Some(
             decoded
                 .get(k)
-                .ok_or(Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/key"),
-                })
+                .ok_or(Refused::new("ref_unresolved", format!("{path}/key")))
                 .map(|c| (k, c))?,
         ),
     };
@@ -1193,14 +1161,9 @@ pub fn mapped_set(
         return geo::regions(of, (&rows, bound), (palette, pos), how, &color_of);
     }
     let lines = geo::lines(mark, p, &props, how, &path)?;
-    let dash = paint
-        .and_then(|pt| pt.get("stroke"))
-        .and_then(|s| s.get("dash"))
-        .and_then(Value::as_array)
-        .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-        .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
-    let stroke_width = paint
-        .and_then(|pt| pt.get("stroke"))
+    let stroke = paint.and_then(|pt| pt.get("stroke"));
+    let dash = dash_of(stroke.and_then(|s| s.get("dash")));
+    let stroke_width = stroke
         .and_then(|s| s.get("width"))
         .and_then(Value::as_f64)
         .unwrap_or(1.0);
@@ -1313,7 +1276,7 @@ pub fn mapped_set(
                 let Some(asset) = column_text("asset", i) else {
                     return refuse("bad_doc", format!("{path}/columns/asset"));
                 };
-                if asset.len() != 64 || !asset.bytes().all(|b| b.is_ascii_hexdigit()) {
+                if !deep_canvas::refs::is_sha256(&asset) {
                     return refuse("bad_asset", format!("{path}/columns/asset"));
                 }
                 if column_text("alt", i).is_none_or(|a| a.is_empty()) {
@@ -1435,10 +1398,8 @@ pub fn decimated(id: &str, item: &Value, how: Decimate) -> Result<Decimated, Ref
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
     let n = series_len(p, &path)?;
-    let t = series_numbers(p, "t", n, &path)?.ok_or(Refused {
-        code: "bad_column",
-        path: format!("{path}/t"),
-    })?;
+    let t =
+        series_numbers(p, "t", n, &path)?.ok_or(Refused::new("bad_column", format!("{path}/t")))?;
     if let Some(i) = t.windows(2).position(|w| w[1] <= w[0]) {
         return refuse("out_of_range", format!("{path}/t/{}", i + 1));
     }
@@ -1566,10 +1527,8 @@ pub fn series(
         }]);
     }
     let n = series_len(p, &path)?;
-    let t = series_numbers(p, "t", n, &path)?.ok_or(Refused {
-        code: "bad_column",
-        path: format!("{path}/t"),
-    })?;
+    let t =
+        series_numbers(p, "t", n, &path)?.ok_or(Refused::new("bad_column", format!("{path}/t")))?;
     if let Some(i) = t.windows(2).position(|w| w[1] <= w[0]) {
         return refuse("out_of_range", format!("{path}/t/{}", i + 1));
     }

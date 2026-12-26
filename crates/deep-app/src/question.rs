@@ -357,13 +357,6 @@ impl Controller {
         ) != (state, holding, counted, left, default)
     }
 
-    /// The asks whose pictures the card judges (#3234): its own, then each batched row's.
-    pub fn judged_asks(&self) -> Vec<String> {
-        std::iter::once(self.model.ask.clone())
-            .chain(self.model.calls.iter().map(|call| call.ask.clone()))
-            .collect()
-    }
-
     /// Every picture the card's taste calls judge (#3234): its own ask's, then each batched row's, each once.
     pub fn listed(&self) -> Vec<crate::pictures::Listed> {
         let mut listed = self.model.pictures.clone();

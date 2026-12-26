@@ -10,18 +10,12 @@ impl Run {
         let built = self
             .subject(call)?
             .and_then(|(world, _)| self.build(&world));
-        let (w, mut b) = match built {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
+        let (w, mut b) = or_answer!(built);
         let Some(threads) = super::threads(call) else {
             return Some(json!({"ok": false, "code": "bad_input"}));
         };
         b.threads = threads;
-        let track = match self.track(&w, call) {
-            Ok(t) => t,
-            Err(e) => return Some(e),
-        };
+        let track = or_answer!(self.track(&w, call));
         let (mut ms, mut solver_ms) = (Vec::new(), Vec::new());
         let mut top = Vec::new();
         let motors = motor::Motors::of(&w, self.falls);

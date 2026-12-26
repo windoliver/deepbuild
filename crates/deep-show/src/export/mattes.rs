@@ -64,11 +64,7 @@ pub(super) struct Wrong {
 }
 
 fn refused(code: &str, what: Value, why: String) -> Value {
-    let mut out = json!({"code": code, "why": why});
-    if let (Some(o), Some(w)) = (out.as_object_mut(), what.as_object()) {
-        o.extend(w.clone());
-    }
-    out
+    crate::with(json!({"code": code, "why": why}), what)
 }
 
 pub(super) fn read(doc: &Value, given: Option<&Value>) -> Result<Vec<Matte>, Value> {

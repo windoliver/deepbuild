@@ -36,10 +36,7 @@ const WINDOW_FIELDS: &str = "    seed: vec4<u32>,
 pub(super) fn inputs_struct(c: &Checked, name: &str) -> String {
     let mut m = format!("struct {name} {{\n    unused: vec4<f32>,\n");
     for (n, i) in &c.op.inputs {
-        if !matches!(i.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
-            && !matches!(i.from, From::Time | From::Seed)
-            && !i.bind_read()
-        {
+        if i.in_uniform() {
             let _ = writeln!(m, "    {n}: {},", slot(&i.ty));
         }
     }

@@ -5,15 +5,16 @@
 //! retires `dash` and moves `segments`' default from 32 to 64; and `test.wordy`, whose kind's
 //! one-liner is too long for the sheet. None is in a shipped build.
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::kinds::{Entry, Migration, Param, ParamType, Rename, Version};
 use deep_canvas::ops;
 use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::registry::{Module, Registrar};
-use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
+use deep_canvas::schedule::core_ops::{Datum, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
-use super::{box_param, json_param, kind, manifest, number, of_kind};
+use super::{box_param, json_param, kind, manifest, number, of_kind, test_module};
 
 fn register_preview(r: &mut Registrar) {
     r.kind(
@@ -61,10 +62,7 @@ pub fn preview_removed_bare() -> Module {
 
 /// `test.preview` 1.0.0: `test.preview.blob@1 {box}`, drawn as a rect, a preview tracked by #412.
 pub fn preview() -> Module {
-    Module {
-        manifest: manifest("test.preview", &[]),
-        register: register_preview,
-    }
+    test_module("test.preview", &[], register_preview)
 }
 
 /// The registry of cue kinds `test.cue` declares.
@@ -181,29 +179,17 @@ fn cue_kinds() -> RegistryDef {
 /// cues in order from 0 s, each starting where the one before ends.
 fn moves_on(doc: &Value, id: &str, entry: &Value) -> Vec<Move> {
     let mut out = Vec::new();
-    let lists = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let lists = entries_in(doc.get("items"));
     for (_, list) in lists.filter(|(_, i)| of_kind(i, "test.cue.list@1")) {
         let mut start = 0.0;
-        let cues = list
-            .pointer("/params/cues")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten();
+        let cues = elements_in(list.pointer("/params/cues"));
         for cue in cues {
             let span = cue.get("span").and_then(Value::as_f64);
             let Some(m) = expand(entry, start, span) else {
                 continue;
             };
             start += m.span;
-            let targets = cue
-                .get("targets")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten();
+            let targets = elements_in(cue.get("targets"));
             if targets.filter_map(Value::as_str).any(|t| t == id) {
                 out.push(m);
             }
@@ -228,11 +214,7 @@ fn scale<const SPAN_MS: u32>(v: &mut View<'_>) -> Result<(), OpError> {
     let s = m.at(t);
     v.write(
         "test.cue.scale",
-        Val::typed(Edits(vec![Edit {
-            add: false,
-            path: vec!["scale".into()],
-            value: Datum::Nums(vec![s, s, s]),
-        }])),
+        Val::typed(Edits::set(&["scale"], Datum::Nums(vec![s, s, s]))),
     )
 }
 
@@ -268,18 +250,12 @@ fn register_cue<const SPAN_MS: u32>(r: &mut Registrar) {
 /// `test.cue` 1.0.0: the registry `test.cue.kind@1` with `pop_in` at a default span of 0.5 s, and
 /// the cue list `test.cue.list@1` that plays it.
 pub fn cue() -> Module {
-    Module {
-        manifest: manifest("test.cue", &[]),
-        register: register_cue::<500>,
-    }
+    test_module("test.cue", &[], register_cue::<500>)
 }
 
 /// `test.cue` with `pop_in`'s default span at 0.8 s and nothing else changed.
 pub fn cue_span() -> Module {
-    Module {
-        manifest: manifest("test.cue", &[]),
-        register: register_cue::<800>,
-    }
+    test_module("test.cue", &[], register_cue::<800>)
 }
 
 fn with_default(mut p: Param, default: Value) -> Param {
@@ -298,15 +274,9 @@ fn width(name: &'static str) -> Param {
 /// `segments`: how many segments the ring is drawn with.
 fn segments(default: u32) -> Param {
     Param {
-        name: "segments",
-        ty: ParamType::F32,
-        unit: "",
-        default: json!(default),
         min: Some(3.0),
         max: Some(4096.0),
-        minor: 0,
-        module: "",
-        operator: "",
+        ..Param::new("segments", ParamType::F32, "", json!(default))
     }
 }
 
@@ -373,19 +343,13 @@ fn register_ring_b(r: &mut Registrar) {
 
 /// `test.ring` 1.0.0 at fixture digest A: `ring@1 {center, r, thick = 1, dash = [], segments = 32}`.
 pub fn ring_a() -> Module {
-    Module {
-        manifest: manifest("test.ring", &[]),
-        register: register_ring_a,
-    }
+    test_module("test.ring", &[], register_ring_a)
 }
 
 /// `test.ring` 1.0.0 at fixture digest B: `ring@2 {center, r, stroke_width = 1, segments = 64}`,
 /// migrating from ring@1 by renaming `thick` to `stroke_width` and retiring `dash`.
 pub fn ring_b() -> Module {
-    Module {
-        manifest: manifest("test.ring", &[]),
-        register: register_ring_b,
-    }
+    test_module("test.ring", &[], register_ring_b)
 }
 
 fn register_wordy(r: &mut Registrar) {
@@ -397,8 +361,5 @@ fn register_wordy(r: &mut Registrar) {
 
 /// `test.wordy`: `test.wordy.long@1`, whose one-line description is 33,000 bytes.
 pub fn wordy() -> Module {
-    Module {
-        manifest: manifest("test.wordy", &[]),
-        register: register_wordy,
-    }
+    test_module("test.wordy", &[], register_wordy)
 }

@@ -30,6 +30,8 @@ const tables = (text: string) => {
 };
 const SESSION = '019f0000-0000-7000-8000-000000000001';
 
+const server = { command: '/n', args: ['/c', 'mcp'] };
+
 describe('config.toml as TOML reads it', () => {
   it('reads dotted keys into the table they name', () => {
     expect(tables('features.hooks = false\n').get('features')?.get('hooks')).toBe('false');
@@ -64,29 +66,28 @@ describe('config.toml as TOML reads it', () => {
     expect(tomlTables('a = [1,\n')).toMatchObject({ refused: expect.stringMatching(/line 1/) });
   });
   it('adds no second server however the first is spelled', () => {
-    for (const text of ['[mcp_servers."deep"]\ncommand = "x"\n', 'mcp_servers.deep.command = "x"\n', '[mcp_servers]\ndeep = { command = "x" }\n', 'notify = ["a # b"]\n[mcp_servers.deep]\ncommand = "x"\n']) expect(withServer(text, '/n', '/c')).toBe(text);
-    expect(withServer('[mcp_servers.other]\ncommand = "x"\n', '/n', '/c')).toContain('[mcp_servers.deep]');
+    for (const text of ['[mcp_servers."deep"]\ncommand = "x"\n', 'mcp_servers.deep.command = "x"\n', '[mcp_servers]\ndeep = { command = "x" }\n', 'notify = ["a # b"]\n[mcp_servers.deep]\ncommand = "x"\n']) expect(withServer(text, server)).toBe(text);
+    expect(withServer('[mcp_servers.other]\ncommand = "x"\n', server)).toContain('[mcp_servers.deep]');
   });
   it('swaps the program an earlier setup wrote for deep-hook, keeping what you added, and leaves one you changed', () => {
-    const was = { command: '/n', args: ['/c', 'mcp'] };
     const hook = { command: '/h/deep-hook', args: ['mcp'] };
     const text = 'model = "m"\n\n[mcp_servers.deep]\ncommand = "/n"\nargs = ["/c","mcp"]\ntool_timeout_sec = 90\n\n[projects."/w"]\ntrust_level = "trusted"\n';
-    expect(withServer(text, hook, undefined, was)).toBe('model = "m"\n\n[mcp_servers.deep]\ncommand = "/h/deep-hook"\nargs = ["mcp"]\ntool_timeout_sec = 90\n\n[projects."/w"]\ntrust_level = "trusted"\n');
+    expect(withServer(text, hook, server)).toBe('model = "m"\n\n[mcp_servers.deep]\ncommand = "/h/deep-hook"\nargs = ["mcp"]\ntool_timeout_sec = 90\n\n[projects."/w"]\ntrust_level = "trusted"\n');
     const yours = text.replace('command = "/n"', 'command = "/mine"');
-    expect(withServer(yours, hook, undefined, was)).toBe(yours);
+    expect(withServer(yours, hook, server)).toBe(yours);
   });
 });
 
 describe('taking our server out', () => {
   const ours = '[mcp_servers.deep]\ncommand = "/n"\nargs = ["/c","mcp"]\n';
   it('takes what you added to its table, and no other table', () => {
-    expect(withoutServer(`a = 1\n\n${ours}tool_timeout_sec = 900\n[mcp_servers.deep.env]\nX = "1"\n\n[other]\nb = 2\n`, '/n', '/c')).toBe('a = 1\n\n[other]\nb = 2\n');
-    expect(withoutServer(`[other]\nb = 2\n\n${ours}`, '/n', '/c')).toBe('[other]\nb = 2\n\n');
+    expect(withoutServer(`a = 1\n\n${ours}tool_timeout_sec = 900\n[mcp_servers.deep.env]\nX = "1"\n\n[other]\nb = 2\n`, server)).toBe('a = 1\n\n[other]\nb = 2\n');
+    expect(withoutServer(`[other]\nb = 2\n\n${ours}`, server)).toBe('[other]\nb = 2\n\n');
   });
   it('leaves a server that isn\'t the one setup recorded', () => {
     const yours = '[mcp_servers.deep]\ncommand = "/yours"\nargs = ["/c","mcp"]\n[other]\nb = 2\n';
-    expect(withoutServer(yours, '/n', '/c')).toBe(yours);
-    expect(withoutServer('[mcp_servers.deep_two]\ncommand = "/n"\nargs = ["/c","mcp"]\n', '/n', '/c')).toContain('deep_two');
+    expect(withoutServer(yours, server)).toBe(yours);
+    expect(withoutServer('[mcp_servers.deep_two]\ncommand = "/n"\nargs = ["/c","mcp"]\n', server)).toContain('deep_two');
   });
 });
 
@@ -202,54 +203,51 @@ const ran = (gate: GateRunner, run: string, outcome: 'passed' | 'failed'): 'pass
   return outcome;
 };
 
+async function slowGate(given: Pick<ConstructorParameters<typeof GateRunner>[0], 'start' | 'slots'>, outcome: 'passed' | 'failed') {
+  const repo = temp();
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo });
+  git('init', '-q');
+  writeFileSync(join(repo, 'f'), '1\n');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  const checkouts = await checkoutsBeside(repo);
+  const gate: GateRunner = new GateRunner({
+    raw: async () => [], now: Date.now, append: async () => undefined, core: undefined as never, budget_ms: 0, hold_ms: 1000,
+    ended: async (run): Promise<string> => ran(gate, run, outcome), ...given,
+    checkouts: () => checkouts, invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined,
+  });
+  const check = (name: string) => ({ check: name, approved: name, command: `sh '${name}'`, covers: [], depth: 'unit' as const, on_base: 'fails' as const, asserts: [], expected_ms: 60_000 });
+  return {
+    gate,
+    stop: (claim: string, ...names: string[]) => gate.stop({ session: 's', claim, task: 'task:1', cwd: repo, base: 'b', requirements: [], checks: names.map(check), stopAt: Date.now() }),
+    standing: async () => {
+      // The base runs a fix check takes are made with real git: wait, bounded, until no slow check is still to end.
+      for (let i = 0; i < 200 && gate.slowStanding('claim:a').pending; i++) await new Promise((done) => setTimeout(done, 50));
+      return gate.slowStanding('claim:a');
+    },
+  };
+}
+
 describe('a slow check that can\'t start', () => {
   it('is BLOCKED, never pending, and the next one still runs', async () => {
-    const repo = temp();
-    const git = (...a: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo });
-    git('init', '-q');
-    writeFileSync(join(repo, 'f'), '1\n');
-    git('add', '.');
-    git('commit', '-qm', 'base');
-    const checkouts = await checkoutsBeside(repo);
-    const gate: GateRunner = new GateRunner({
-      raw: async () => [], now: Date.now, append: async () => undefined, core: undefined as never,
-      start: async (r) => { if (r.check === 'x') throw Error('no start'); return `run:${r.check}`; }, ended: async (run): Promise<string> => ran(gate, run, 'passed'), slots: () => ({ free: 1 }), budget_ms: 0, hold_ms: 1000,
-      checkouts: () => checkouts, invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined,
-    });
-    const check = (name: string) => ({ check: name, approved: name, command: `sh '${name}'`, covers: [], depth: 'unit' as const, on_base: 'fails' as const, asserts: [], expected_ms: 60_000 });
-    await gate.stop({ session: 's', claim: 'claim:a', task: 'task:1', cwd: repo, base: 'b', requirements: [], checks: [check('x'), check('y')], stopAt: Date.now() });
+    const { gate, stop, standing } = await slowGate({ start: async (r) => { if (r.check === 'x') throw Error('no start'); return `run:${r.check}`; }, slots: () => ({ free: 1 }) }, 'passed');
+    await stop('claim:a', 'x', 'y');
     await gate.turnEnded('claim:a');
-    // The base runs a fix check takes are made with real git: wait, bounded, until no slow check is still to end.
-    for (let i = 0; i < 200 && gate.slowStanding('claim:a').pending; i++) await new Promise((done) => setTimeout(done, 50));
-    expect(gate.slowStanding('claim:a')).toEqual({ pending: false, failed: ['x BLOCKED'] });
+    expect(await standing()).toEqual({ pending: false, failed: ['x BLOCKED'] });
   });
 });
 
 describe('a stale slow check', () => {
   it('neither keeps its claim pending nor hides its sibling\'s FAIL', async () => {
-    const repo = temp();
-    const git = (...a: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo });
-    git('init', '-q');
-    writeFileSync(join(repo, 'f'), '1\n');
-    git('add', '.');
-    git('commit', '-qm', 'base');
-    const checkouts = await checkoutsBeside(repo);
     let free = 0;
-    const gate: GateRunner = new GateRunner({
-      raw: async () => [], now: Date.now, append: async () => undefined, core: undefined as never,
-      start: async (r) => `run:${r.check}`, ended: async (run): Promise<string> => ran(gate, run, 'failed'), slots: () => ({ free }), budget_ms: 0, hold_ms: 1000,
-      checkouts: () => checkouts, invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined,
-    });
-    const check = (name: string) => ({ check: name, approved: name, command: `sh '${name}'`, covers: [], depth: 'unit' as const, on_base: 'fails' as const, asserts: [], expected_ms: 60_000 });
-    await gate.stop({ session: 's', claim: 'claim:a', task: 'task:1', cwd: repo, base: 'b', requirements: [], checks: [check('x'), check('y')], stopAt: Date.now() });
+    const { gate, stop, standing } = await slowGate({ start: async (r) => `run:${r.check}`, slots: () => ({ free }) }, 'failed');
+    await stop('claim:a', 'x', 'y');
     await gate.turnEnded('claim:a');
-    await gate.stop({ session: 's', claim: 'claim:b', task: 'task:1', cwd: repo, base: 'b', requirements: [], checks: [check('x')], stopAt: Date.now() });
+    await stop('claim:b', 'x');
     free = 1;
     // The newer claim's x stays out of the queue, so only y of the older claim runs.
     await gate.turnEnded('claim:a');
-    // The base runs a fix check takes are made with real git: wait, bounded, until no slow check is still to end.
-    for (let i = 0; i < 200 && gate.slowStanding('claim:a').pending; i++) await new Promise((done) => setTimeout(done, 50));
-    expect(gate.slowStanding('claim:a')).toEqual({ pending: false, failed: ['y FAIL'] });
+    expect(await standing()).toEqual({ pending: false, failed: ['y FAIL'] });
   });
 });
 
@@ -264,7 +262,7 @@ describe('how long deep mcp waits for the hub', () => {
 
 describe('DeepBuild\'s MCP server in Codex', () => {
   it('needs no approval: a prompt for its own deep_* tools would ask you what no one needs you for', () => {
-    const tables = tomlTables(withServer('', '/node', '/cli.js'));
+    const tables = tomlTables(withServer('', { command: '/node', args: ['/cli.js', 'mcp'] }));
     if ('refused' in tables) throw Error(tables.refused);
     expect(tables.tables.get('mcp_servers.deep')?.get('default_tools_approval_mode')).toBe('"approve"');
   });

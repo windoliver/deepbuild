@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::play::Rng;
+use deep_canvas::grammar::Seeded;
 
 const SHARES: f64 = 1_000_000.0;
 
@@ -97,8 +97,9 @@ impl<T> Link<T> {
 }
 
 fn lost(seed: u64, chance: f64, key: u64, tries: u64) -> bool {
-    let mut draw = Rng(seed ^ Rng(key ^ Rng(tries).next()).next());
-    ((draw.next() % SHARES as u64) as f64 / SHARES) < chance
+    let tried = Seeded::new(tries).next_u64();
+    let mut draw = Seeded::new(seed ^ Seeded::new(key ^ tried).next_u64());
+    (draw.below(SHARES as u64) as f64 / SHARES) < chance
 }
 
 #[cfg(test)]

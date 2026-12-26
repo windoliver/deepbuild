@@ -161,11 +161,11 @@ impl<'w> ser::Serializer for &mut Writer<'w> {
 }
 
 macro_rules! element {
-    ($trait:ident, $method:ident) => {
+    ($trait:ident, $method:ident $(, $key:ty)?) => {
         impl<'w> ser::$trait for &mut Writer<'w> {
             type Ok = ();
             type Error = Error;
-            fn $method<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), Error> {
+            fn $method<T: Serialize + ?Sized>(&mut self, $(_: $key,)? v: &T) -> Result<(), Error> {
                 v.serialize(&mut **self)
             }
             fn end(self) -> Result<(), Error> {
@@ -179,6 +179,8 @@ element!(SerializeSeq, serialize_element);
 element!(SerializeTuple, serialize_element);
 element!(SerializeTupleStruct, serialize_field);
 element!(SerializeTupleVariant, serialize_field);
+element!(SerializeStruct, serialize_field, &'static str);
+element!(SerializeStructVariant, serialize_field, &'static str);
 
 impl<'w> ser::SerializeMap for &mut Writer<'w> {
     type Ok = ();
@@ -187,36 +189,6 @@ impl<'w> ser::SerializeMap for &mut Writer<'w> {
         k.serialize(&mut **self)
     }
     fn serialize_value<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), Error> {
-        v.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Error> {
-        Ok(())
-    }
-}
-
-impl<'w> ser::SerializeStruct for &mut Writer<'w> {
-    type Ok = ();
-    type Error = Error;
-    fn serialize_field<T: Serialize + ?Sized>(
-        &mut self,
-        _: &'static str,
-        v: &T,
-    ) -> Result<(), Error> {
-        v.serialize(&mut **self)
-    }
-    fn end(self) -> Result<(), Error> {
-        Ok(())
-    }
-}
-
-impl<'w> ser::SerializeStructVariant for &mut Writer<'w> {
-    type Ok = ();
-    type Error = Error;
-    fn serialize_field<T: Serialize + ?Sized>(
-        &mut self,
-        _: &'static str,
-        v: &T,
-    ) -> Result<(), Error> {
         v.serialize(&mut **self)
     }
     fn end(self) -> Result<(), Error> {

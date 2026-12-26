@@ -17,12 +17,11 @@
 //! or by point.
 
 use std::cell::RefCell;
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use deep_canvas::ops::{acos, cos, pow, rad, sin};
 
-use crate::geom::{add, cross, dot, length, scale, sub, unit, V2, V3};
+use crate::geom::{add, cross, dot, length, order3, scale, sub, unit, V2, V3};
 use crate::poly::{counted, Halves, Poly};
 
 mod cut;
@@ -149,13 +148,6 @@ impl NewFaces {
             .map_or(self.points.len(), |e| *e as usize);
         &self.points[self.start[k] as usize..end]
     }
-}
-
-/// Points in (x, y, z) order.
-fn order3(a: &V3, b: &V3) -> Ordering {
-    a[0].total_cmp(&b[0])
-        .then(a[1].total_cmp(&b[1]))
-        .then(a[2].total_cmp(&b[2]))
 }
 
 /// The mean of `pts`, summed in (x, y, z) order so it never depends on theirs (equal points are

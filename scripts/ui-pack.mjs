@@ -1,25 +1,18 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { assembled, json, REPO, sha256 } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/ui-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACK = 'packs/ui-1.0.0';
 const TWINS = 'tests/acceptance/1471/twins';
 
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const json = (v) => Buffer.from(`${JSON.stringify(v, null, 2)}\n`);
 function write(path, bytes) {
   mkdirSync(dirname(join(REPO, path)), { recursive: true });
   writeFileSync(join(REPO, path), bytes);
 }
 
 const PLACES = ['W', 'E', 'S', 'N', 'NE', 'SE', 'SW', 'NW'];
-const BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 const RADIUS = 100;
 const DEAD = 12;
 const CODE_AT = 8192;
@@ -132,18 +125,6 @@ function wat() {
 `;
 }
 
-function assemble(name, text) {
-  const dir = mkdtempSync(join(tmpdir(), 'ui-pack-'));
-  try {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 const STEP = 705_600_000 / 60;
 const pointControl = { kind: 'point', class: 'document', label: 'Wheel', role: 'application' };
 const choiceControl = { kind: 'choice', class: 'document', label: 'Wheel option', role: 'radiogroup', options: PLACES };
@@ -213,7 +194,7 @@ function model(entries, steps) {
 }
 
 function build() {
-  const brain = assemble('radial_brain', wat());
+  const brain = assembled(assembler, 'radial_brain', wat());
   const brainSha = sha256(brain);
   const fixtures = FIXTURES.map(([name, entries, steps, expect]) => {
     const played = model(entries, steps);

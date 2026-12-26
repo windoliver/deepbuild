@@ -11,7 +11,7 @@ use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 
 use crate::look::Look3;
-use crate::scene::{Items, Layer3, Refused};
+use crate::scene::{bad, Items, Layer3, Refused};
 
 /// #290's wrong programs, each reachable only through a proof surface's `planted`: a hidden view
 /// that draws every live row of an instancer, whether or not its `seen` column holds this copy's
@@ -61,10 +61,7 @@ pub fn view(look: &Look3, id: &str, item: &Value) -> Result<Option<HiddenView>, 
     let Some(given) = item.get("hidden_view") else {
         return Ok(None);
     };
-    let refuse = |code, field: &str| Refused {
-        code,
-        path: format!("items/{id}/hidden_view{field}"),
-    };
+    let refuse = |code, field: &str| bad(code, format!("items/{id}/hidden_view{field}"));
     let fields = given
         .as_object()
         .ok_or_else(|| refuse("out_of_range", ""))?;

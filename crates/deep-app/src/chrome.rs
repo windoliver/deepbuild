@@ -90,6 +90,10 @@ pub fn set_increased(on: bool, cx: &mut App) {
     if INCREASED.swap(on, Ordering::Relaxed) == on {
         return;
     }
+    draw_again(cx);
+}
+
+fn draw_again(cx: &mut App) {
     if cx.has_global::<Theme>() {
         let dark = matches!(Theme::global(cx).appearance, ThemeAppearance::Dark);
         theme(dark, cx);
@@ -279,12 +283,7 @@ pub fn set_scale(percent: u16, cx: &mut App) -> bool {
     if !steps().contains(&percent) || SCALE.swap(percent, Ordering::Relaxed) == percent {
         return false;
     }
-    if cx.has_global::<Theme>() {
-        let dark = matches!(Theme::global(cx).appearance, ThemeAppearance::Dark);
-        theme(dark, cx);
-        crate::hosted::refresh(cx);
-    }
-    cx.refresh_windows();
+    draw_again(cx);
     true
 }
 
@@ -479,10 +478,9 @@ pub fn appearance(dark: bool) -> WindowAppearance {
 
 /// Whether the window draws in dark: macOS's appearance for it, unless the replica set one.
 pub fn is_dark(window: &Window) -> bool {
-    FORCED.with(Cell::get).unwrap_or(matches!(
-        window.appearance(),
-        WindowAppearance::Dark | WindowAppearance::VibrantDark
-    ))
+    FORCED
+        .with(Cell::get)
+        .unwrap_or(window.appearance() == WindowAppearance::Dark)
 }
 
 /// The chrome in the window's appearance.

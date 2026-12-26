@@ -2,54 +2,26 @@
 // that turn's green stop, and a session that ends while its journey is held starts it. Through the real hub and
 // deep-hook, on #965's acceptance world (tests/acceptance/965/helpers.ts).
 import { readFileSync } from 'node:fs';
-import net from 'node:net';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import {
-  allEvents, begin, cleanup, failureOf, heldOf, journeysOn, judgedAt, landing, runStarted, shownHeld, stopHub,
-  J, WAKE_LINE, type Ev, type Hub, type Line,
+  allEvents, cleanup, failureOf, heldOf, journeysOn, judgedAt, landing, runStarted, shownHeld, stopHub,
+  J, WAKE_LINE, type Ev,
 } from '../../../tests/acceptance/965/helpers.ts';
+import { begin } from './approved-loop.js';
+import { client } from './hub.js';
 
 afterEach(cleanup, 60_000);
 
-/** One request on an `app` connection with the control token, as the app sends it. */
-function asApp(hub: Hub, method: string, params: Line): Promise<Line> {
-  const token = readFileSync(join(hub.root, 'app', 'hub.token'), 'utf8').trim();
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(hub.socket);
-    let buffer = '';
-    let step = 0;
-    sock.setEncoding('utf8');
-    sock.on('error', reject);
-    sock.on('data', (chunk: string) => {
-      buffer += chunk;
-      let i: number;
-      while ((i = buffer.indexOf('\n')) >= 0) {
-        const line = JSON.parse(buffer.slice(0, i)) as Line;
-        buffer = buffer.slice(i + 1);
-        if (step === 0) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token })}\n`);
-        else if (step === 1) sock.write(`${JSON.stringify({ v: 1, id: 1, method, params })}\n`);
-        else if (line.id === 1) {
-          sock.destroy();
-          if (line.error) reject(Error(`${method} refused: ${JSON.stringify(line.error)}`));
-          else resolve(line.result as Line);
-        }
-        step = Math.min(step + 1, 2);
-      }
-    });
-  });
-}
-
 /** AC1's /loop session, with the app's words in its second turn: that turn's stop starts the journey, and the third holds again. */
 async function loop(plant?: string): Promise<void> {
-  const r = await begin({ plant });
-  const { hub, s, clock } = r;
+  const { hub, s, clock } = await begin(plant);
   try {
     const snaps: Record<string, string | undefined> = {};
     for (let k = 1; k <= 3; k++) {
       await s.scheduled('/loop keep the cart total right');
       await s.editCart(k);
-      if (k === 2) await asApp(hub, 'session.note', { session: s.id, text: 'Keep the rounding in one place.', request: `r${Date.now()}` });
+      if (k === 2) await (await client(hub.socket, readFileSync(join(hub.root, 'app', 'hub.token'), 'utf8').trim(), 'app'))('session.note', { session: s.id, text: 'Keep the rounding in one place.', request: `r${Date.now()}` });
       await s.wakeup(60);
       const seen = await s.stop(`Pass ${k}: the cart rounds each line.`);
       const { stop } = await judgedAt(hub, s, k, seen);

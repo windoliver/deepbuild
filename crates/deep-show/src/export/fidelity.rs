@@ -181,6 +181,44 @@ fn tags_issues(codec: &str, v: &Value, srgb: bool) -> Vec<Value> {
 }
 
 impl Hub<'_> {
+    pub(super) fn probed(
+        &mut self,
+        ask: Value,
+        path: &Path,
+        opaque: bool,
+        frame: &[u8],
+        form: &str,
+    ) -> Result<(Value, Vec<u8>), Value> {
+        let stale = self.media.encoder_stale.clone();
+        let mut part = Part::open(
+            self.encode_tool()?,
+            ask,
+            path.to_path_buf(),
+            0,
+            1,
+            opaque,
+            stale,
+            None,
+        )?;
+        part.push(self.encode_tool()?, 0, frame, true)?;
+        part.finish(self.encode_tool()?)?;
+        let mut worker = self.fresh_decoder(&Caps::default())?;
+        let head = stream(&mut worker, path, form, None)?;
+        let mut buf = Vec::new();
+        next_frame(&mut worker, &mut buf).map_err(|e| {
+            failed(
+                "export.color",
+                vec![issue(
+                    "export.color",
+                    None,
+                    format!("the probe doesn't decode: {e}"),
+                )],
+            )
+        })?;
+        let _ = worker.hear();
+        Ok((head, buf))
+    }
+
     /// export.color's probe: one frame of 75% bars and a grey ramp (with an alpha ramp for
     /// ProRes 4444), encoded with the delivery's settings and decoded through its own tags in a
     /// decode worker, within ±2 code values; its tags and largest error.
@@ -203,36 +241,10 @@ impl Hub<'_> {
             "keyframe_interval": job.keyframe_interval}),
             job,
         );
-        let stale = self.media.encoder_stale.clone();
-        let mut part = Part::open(
-            self.encode_tool()?,
-            ask,
-            path.clone(),
-            0,
-            1,
-            !alpha,
-            stale,
-            None,
-        )?;
         // The probe's planes by the conversion's own formula, as a 4:2:0 delivery's frames are.
         let planes = (!alpha).then(|| deep_gpu::frame_checks::nv12(&bgra, px[0], px[1]));
         let frame = planes.as_deref().unwrap_or(&bgra);
-        part.push(self.encode_tool()?, 0, frame, true)?;
-        part.finish(self.encode_tool()?)?;
-        let mut worker = self.fresh_decoder(&Caps::default())?;
-        let head = stream(&mut worker, &path, "bgra", None)?;
-        let mut buf = Vec::new();
-        next_frame(&mut worker, &mut buf).map_err(|e| {
-            failed(
-                "export.color",
-                vec![issue(
-                    "export.color",
-                    None,
-                    format!("the probe doesn't decode: {e}"),
-                )],
-            )
-        })?;
-        let _ = worker.hear();
+        let (head, buf) = self.probed(ask, &path, !alpha, frame, "bgra")?;
         let max = if buf.len() == bgra.len() {
             patch_error(&bgra, &buf, px, if alpha { 4 } else { 3 })
         } else {
@@ -517,9 +529,7 @@ impl Hub<'_> {
             &gpu.queue,
             px,
         );
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(d.doc);
-        session.load(&mut sched, d.doc);
+        let (mut sched, mut session) = self.loaded(d.doc);
         let floor = rules::quality_floor(&d.job.quality).unwrap_or(40.0);
         let lost = |_| json!({"outcome": "stopped", "code": "device_lost", "what": "the GPU device was lost reading the delivery"});
         let (mut drawn, mut scores, mut first_bad, mut closer) = (0i64, Vec::new(), None, None);
@@ -624,7 +634,7 @@ impl Hub<'_> {
         let worst: Vec<Value> = sorted
             .iter()
             .take(sorted.len().div_ceil(100))
-            .map(|(k, p, s)| json!({"frame": k, "psnr_y": finite(*p), "ssim": s}))
+            .map(|(k, p, s)| json!({"frame": k, "psnr_y": p, "ssim": s}))
             .collect();
         if let Some(k) = first_bad {
             let mut i = issue(
@@ -653,9 +663,9 @@ impl Hub<'_> {
         }
         let min_p = scores.iter().map(|s| s.1).fold(f64::INFINITY, f64::min);
         let min_s = scores.iter().map(|s| s.2).fold(1.0, f64::min);
-        let alpha = alpha.map_or(Value::Null, |(p, s)| json!({"psnr": finite(p), "ssim": s}));
+        let alpha = alpha.map_or(Value::Null, |(p, s)| json!({"psnr": p, "ssim": s}));
         Ok(
-            json!({"frames": n, "floor": {"psnr_y": floor}, "psnr_y": finite(min_p), "ssim": min_s, "alpha": alpha, "worst_1pct": worst,
+            json!({"frames": n, "floor": {"psnr_y": floor}, "psnr_y": min_p, "ssim": min_s, "alpha": alpha, "worst_1pct": worst,
             "decode_seconds": decode_seconds, "redrawn": redrawn.frames}),
         )
     }
@@ -773,9 +783,7 @@ impl Hub<'_> {
         j: i64,
         (first, second): (Option<&[u8; 32]>, &[u8]),
     ) -> Option<(&'static str, Option<Vec<u8>>)> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(d.doc);
-        session.load(&mut sched, d.doc);
+        let (mut sched, mut session) = self.loaded(d.doc);
         let t = (d.frames.start + j) * d.frame;
         let drawn = self.export_frame(&mut sched, &mut session, d.doc, t, d.job.size, !d.job.alpha);
         let (mut third, _) = drawn.ok()?;
@@ -958,13 +966,4 @@ fn differing(a: &[u8], b: &[u8], size: [u16; 2]) -> Value {
     }
     let [x, y] = [0, 1].map(|n| from[n].min(to[n]));
     json!({"pixels": pixels, "box": [x, y, to[0] - x, to[1] - y]})
-}
-
-/// A PSNR as JSON: infinite (identical) as null.
-fn finite(x: f64) -> Value {
-    if x.is_finite() {
-        json!(x)
-    } else {
-        Value::Null
-    }
 }

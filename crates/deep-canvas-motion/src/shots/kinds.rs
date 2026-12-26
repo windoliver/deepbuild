@@ -5,8 +5,8 @@
 use deep_canvas::ops::sqrt;
 use serde_json::{Map, Value};
 
-use super::{bad, num, refused, Kind, Transition};
-use crate::doc::{Ctx, Refused};
+use super::{bad, num, Kind, Transition};
+use crate::doc::{refuse, Ctx, Refused};
 
 /// A dip: the sides fade to a look role and out of it, holding it whole for `hold` at the middle.
 #[derive(Clone, Debug, PartialEq)]
@@ -260,7 +260,7 @@ pub(super) fn kind_of(
         "iris" => Kind::Iris(iris_of(fields_obj, &format!("{path}/iris"))?),
         "operator" => Kind::Operator(operator_of(fields_obj, &format!("{path}/operator"))?),
         "match_morph" | "text_diff" => Kind::Other(name.to_string()),
-        _ => return refused("transition_kind", format!("{path}/kind"), Value::Null),
+        _ => return refuse("transition_kind", format!("{path}/kind")),
     })
 }
 

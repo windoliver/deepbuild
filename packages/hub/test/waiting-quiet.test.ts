@@ -2,25 +2,26 @@
 // quiet period, and one closed with no hook, as Esc does, goes quiet once its transcript shows the tool's result.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { client, hookLine, reply, session, withHub } from './hub.js';
+import { client, hookLine, reply, rows, session, withHub } from './hub.js';
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function started(root: string, home: string, id: string) {
+  const { work, transcript, payload } = session(home, id);
+  const hook = (event: string, extra: Record<string, unknown> = {}) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: process.pid }));
+  const call = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());
+  const state = () => rows<{ state: string }>(root, "SELECT json_extract(data, '$.state') AS state FROM events WHERE kind = 'session.state' AND session_id = ? ORDER BY log_pos DESC LIMIT 1", id)[0]?.state;
+  const within = async (want: string) => { for (let i = 0; i < 40 && state() !== want; i++) await sleep(250); return state(); };
+  await hook('SessionStart', { source: 'startup' });
+  return { work, transcript, hook, call, state, within };
+}
 
 it('a prompt still showing needs you past the quiet period; one denied with no hook goes quiet', async () => {
   const id = '7c4d5e60-1111-4222-8333-44445555c992';
   await withHub(async (root, home) => {
-    const { work, transcript, payload } = session(home, id);
-    const hook = (event: string, extra: Record<string, unknown> = {}) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: process.pid }));
-    const call = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());
-    const state = () => {
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try { return (db.prepare("SELECT json_extract(data, '$.state') AS state FROM events WHERE kind = 'session.state' AND session_id = ? ORDER BY log_pos DESC LIMIT 1").get(id) as { state: string } | undefined)?.state; } finally { db.close(); }
-    };
-    const within = async (want: string) => { for (let i = 0; i < 40 && state() !== want; i++) await sleep(250); return state(); };
-    await hook('SessionStart', { source: 'startup' });
+    const { work, transcript, hook, call, state, within } = await started(root, home, id);
     await hook('UserPromptSubmit', { prompt: 'write it', prompt_id: 'p1' });
     await hook('PreToolUse', { prompt_id: 'p1', tool_name: 'Write', tool_input: { file_path: join(work, 'a.md'), content: 'one' }, tool_use_id: 'toolu_1' });
     await hook('PermissionRequest', { prompt_id: 'p1', tool_name: 'Write', tool_input: { file_path: join(work, 'a.md'), content: 'one' } });
@@ -39,15 +40,7 @@ it('a prompt still showing needs you past the quiet period; one denied with no h
 it('a parallel call\'s result landing while a prompt shows leaves the prompt needing you', async () => {
   const id = '7c4d5e60-1111-4222-8333-44445555f992';
   await withHub(async (root, home) => {
-    const { work, transcript, payload } = session(home, id);
-    const hook = (event: string, extra: Record<string, unknown> = {}) => reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: process.pid }));
-    const call = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());
-    const state = () => {
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try { return (db.prepare("SELECT json_extract(data, '$.state') AS state FROM events WHERE kind = 'session.state' AND session_id = ? ORDER BY log_pos DESC LIMIT 1").get(id) as { state: string } | undefined)?.state; } finally { db.close(); }
-    };
-    const within = async (want: string) => { for (let i = 0; i < 40 && state() !== want; i++) await sleep(250); return state(); };
-    await hook('SessionStart', { source: 'startup' });
+    const { work, transcript, hook, call, state, within } = await started(root, home, id);
     await hook('UserPromptSubmit', { prompt: 'read and write', prompt_id: 'p1' });
     // A Read runs alongside the Write whose permission prompt shows.
     await hook('PreToolUse', { prompt_id: 'p1', tool_name: 'Read', tool_input: { file_path: join(work, 'b.md') }, tool_use_id: 'toolu_0' });

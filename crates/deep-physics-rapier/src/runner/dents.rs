@@ -5,26 +5,7 @@ use deep_canvas_physics::backend::{JointState, PanelState, State};
 use deep_canvas_physics::doc::World;
 use serde_json::{json, Map, Value};
 
-use super::{Run, Track};
-use crate::Twin;
-
-pub const PLANTED: [&str; 4] = [
-    "dent_world_down",
-    "dent_uncapped",
-    "repair_off_track",
-    "latch_disables_joint",
-];
-
-pub fn planted(name: &str, run: &mut Run) -> bool {
-    run.twin = match name {
-        "dent_world_down" => Twin::DentWorldDown,
-        "dent_uncapped" => Twin::DentUncapped,
-        "repair_off_track" => Twin::RepairOffTrack,
-        "latch_disables_joint" => Twin::LatchDisablesJoint,
-        _ => return false,
-    };
-    true
-}
+use super::Track;
 
 type Offsets = Arc<[[f32; 3]]>;
 

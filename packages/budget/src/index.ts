@@ -160,6 +160,7 @@ const fits = (b: Budget, run: string, cost: number): boolean =>
   roomFor(b, run) >= cost && (b.runs === undefined || runsUsed(b) - (b.held.has(run) ? 1 : 0) < b.runs);
 /** A budget's size as a raise names it: its runs, when it counts them, and its cap. */
 const size = (runs: number | undefined, cap: number): string => `${runs === undefined ? '' : `${runs} runs and `}${dollars(cap)}`;
+const raises = (short: Budget[], cost: number): string => short.map((b) => `${b.scope.ref} from ${size(b.runs, b.cap)} to ${size(b.runs === undefined ? undefined : b.runs + 1, b.cap + cost)}`).join(' and ');
 const sameInputs = (check: string, inputs: string): string => `${check}\u0000${inputs}`;
 // Your yes to run failed inputs again is for that ask's issue and resource, not another's.
 const sameAsked = (check: string, inputs: string, issue: string, resource?: string | null): string => `${sameInputs(check, inputs)}\u0000${issue}\u0000${resource ?? ''}`;
@@ -281,9 +282,8 @@ class BudgetLedger implements Ledger {
       const short = covering.filter((b) => !fits(b, run.run, cost));
       if (short.length > 0) {
         // One ask raises every budget without room, each by the run and its price, so each yes holds room for its own run.
-        const raises = short.map((b) => `${b.scope.ref} from ${size(b.runs, b.cap)} to ${size(b.runs === undefined ? undefined : b.runs + 1, b.cap + cost)}`).join(' and ');
         const ask = await this.wait(connection, { run, usd: cost, because: 'raise', budgets: short.map((b) => b.id) },
-          `Raise the budget for ${raises}, to start ${run.check} (${run.run})?`, 'Raise it', 'Keep it as it is', 'budget.raise');
+          `Raise the budget for ${raises(short, cost)}, to start ${run.check} (${run.run})?`, 'Raise it', 'Keep it as it is', 'budget.raise');
         return { run: run.run, status: 'BLOCKED', cause: 'budget', owner: 'you', budget: short[0]!.id, ask };
       }
       return this.reserve(connection, run, covering.map((b) => b.id), cost, null, now);
@@ -381,9 +381,8 @@ class BudgetLedger implements Ledger {
       const covering = this.covering(run, now);
       const short = covering.filter((b) => !fits(b, run.run, cost));
       if (short.length > 0) {
-        const raises = short.map((b) => `${b.scope.ref} from ${size(b.runs, b.cap)} to ${size(b.runs === undefined ? undefined : b.runs + 1, b.cap + cost)}`).join(' and ');
         const ask = await this.wait(connection, { run, usd: cost, because: 'raise', budgets: short.map((b) => b.id) },
-          `${run.check} costs ${dollars(cost)}, more than is left, counting what's reserved and not yet charged. Raise the budget for ${raises}?`,
+          `${run.check} costs ${dollars(cost)}, more than is left, counting what's reserved and not yet charged. Raise the budget for ${raises(short, cost)}?`,
           'Raise it', 'Keep it as it is', 'budget.raise', { ...step, cost: usd(cost) });
         return { run: run.run, status: 'BLOCKED', cause: 'budget', owner: 'you', budget: short[0]!.id, ask };
       }

@@ -21,13 +21,7 @@ const QUIET: i64 = FLICKS;
 
 /// What a presented frame's view hides.
 pub(crate) fn hidden_of(frame: &Value) -> Vec<String> {
-    frame["hidden"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect()
+    crate::strings_in(frame.get("hidden"))
 }
 
 impl Hub<'_> {
@@ -58,7 +52,7 @@ impl Hub<'_> {
                 .entry(rev)
                 .or_insert_with(|| {
                     // #504: the revision played, so a readout shows what the input track moved.
-                    let d = self.played(&doc, &self.revision(&doc, rev)?);
+                    let d = (self.played(&doc, &self.revision(&doc, rev)?)).into_owned();
                     let p = d.as_object().and_then(|m| Program::compile(m).ok());
                     Some((d, p))
                 })

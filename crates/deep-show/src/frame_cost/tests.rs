@@ -141,6 +141,29 @@ fn a_frame_shows_the_tracks_toggle_and_leaves_out_an_entry_of_no_control() {
     assert_eq!(after["visible"], false, "from the entry on: {after}");
 }
 
+#[test]
+fn a_frame_shows_an_arranged_item_where_its_arrangement_puts_it() {
+    let root = std::env::temp_dir().join(format!("deep-6311-arranged-{}", std::process::id()));
+    let mut doc = falling();
+    doc.as_object_mut().expect("a document").remove("worlds");
+    let slab = |id: &str, order: &str, size: [f64; 3], pos: [f64; 3]| {
+        json!({"id": id, "name": id, "order": order, "kind": "mark.box@1",
+            "params": {"size": size, "paint": {"fill": {"role": "ink"}}}, "at": {"pos": pos}})
+    };
+    doc["items"]["table"] = slab("table", "a2", [1.2, 0.75, 0.8], [-0.6, 0.375, 0.0]);
+    doc["items"]["lamp"] = slab("lamp", "a3", [0.2, 0.45, 0.2], [1.0, 0.225, 0.0]);
+    doc["items"]["set"] = json!({"id": "set", "name": "set", "order": "a4", "kind": "arrange@1",
+        "params": {"items": ["table", "lamp"], "relations": [{"a": "lamp", "rel": "on", "b": "table"}]}});
+    let lamp = on_a_hub(&root, Vec::new(), |hub| {
+        let play = hub.cost_play(&doc, &[], 0, STEP).expect("the scene plays");
+        let (frame, _) = hub.frame_of(&play, 0).expect("the frame is posed");
+        frame["items"]["lamp"]["at"]["pos"].clone()
+    });
+    std::fs::remove_dir_all(&root).ok();
+    let height = lamp[1].as_f64().expect("a height");
+    assert!((height - 0.975).abs() < 1e-3, "on the table: {lamp}");
+}
+
 fn following(path: &str) -> Value {
     json!({"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
         "backend": {"name": "rapier3d", "version": "=0.36.1"},

@@ -46,10 +46,6 @@ pub(crate) fn span(
     };
     match (start, p.get("span")) {
         (Start::At(s), None) => Ok(Some(time_of(Some(end), ctx, &format!("{path}/end"))? - s)),
-        _ => Err(Refused {
-            code: "bad_doc",
-            path: format!("{path}/end"),
-            detail: None,
-        }),
+        _ => Err(Refused::new("bad_doc", format!("{path}/end"))),
     }
 }

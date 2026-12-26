@@ -4,6 +4,15 @@ use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::json;
 
+fn framed(doc: &serde_json::Value, look: &Look3, size: [u32; 2]) -> Frames {
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(doc, look, &mut labels).unwrap();
+    frames
+        .at(0, size, &Default::default(), &mut labels)
+        .unwrap();
+    frames
+}
+
 /// Records by shape, in each batch.
 fn records(r: &Renderer) -> Vec<(String, Shape, Vec<u8>)> {
     let mut out = Vec::new();
@@ -197,11 +206,7 @@ fn glass_blend_and_per_pixel_parts_draw_with_no_validation_error() {
         "layers": {"main": {"writer": "w", "title": "Main", "order": "a0"}},
         "items": items,
     });
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [96, 64], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [96, 64]);
     let mut renderer = Renderer::new(&device, Planted::default());
     draw_offscreen(&device, &mut renderer, frames.scene(), &look, None);
     assert!(
@@ -261,11 +266,7 @@ fn an_instancer_its_shadows_hidden_view_and_core_targets_draw_within_webgpus_fou
         ],
         json!({}),
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let mut renderer = Renderer::new(&device, Planted::default());
     renderer.core.want = targets::Want {
         velocity: false,
@@ -727,11 +728,7 @@ fn an_operator_past_the_devices_sampled_textures_is_refused_by_count_and_one_wit
     let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
     let refusals = |images: usize| {
         let doc = image_operator_scene(images);
-        let mut labels = Labels::new();
-        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-        frames
-            .at(0, [128, 96], &Default::default(), &mut labels)
-            .unwrap();
+        let frames = framed(&doc, &look, [128, 96]);
         let solid = frames
             .scene()
             .layers
@@ -776,14 +773,7 @@ fn an_operator_past_the_devices_sampled_textures_is_refused_by_count_and_one_wit
 
 fn built(kind: &str, params: serde_json::Value) -> deep_canvas_scene3d::geom::Mesh {
     let doc = json!({"items": {}});
-    let ctx = deep_canvas_scene3d::builders::Ctx {
-        id: "it",
-        doc: &doc,
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = deep_canvas_scene3d::builders::Ctx::bare(&doc, "it");
     deep_canvas_scene3d::builders::build(kind, &params, &ctx).expect("the mesh builds")
 }
 
@@ -923,11 +913,7 @@ fn a_capped_view_compiles_fog_only_when_needed_and_seeks_back_to_clear_air() {
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let scene = frames.scene();
     let mut mist = scene.clone();
     mist.sky.as_mut().unwrap().fog_density = 0.2;
@@ -961,11 +947,7 @@ fn an_outlined_mesh_follows_the_eye_the_solid_and_its_shape_on_seek() {
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let mut view = frames.scene().clone();
     let mut renderer = Renderer::new(&device, Planted::default());
     let mut outputs = Vec::new();
@@ -1038,11 +1020,7 @@ fn a_capped_view_switches_shadow_filters_and_seeks_back_without_compiling_again(
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let scene = frames.scene();
     let mut renderer = Renderer::new(&device, Planted::default());
     let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
@@ -1092,11 +1070,7 @@ fn a_capped_cutaway_leaves_the_solids_it_does_not_reach_as_they_draw_without_it(
         ],
         channels,
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let mut capped = frames.scene().clone();
     for s in &mut capped.layers[0].solids {
         match s.id.as_str() {
@@ -1203,11 +1177,7 @@ fn a_capped_cutaway_leaves_the_depth_at_each_pixels_centre_to_a_solid_it_does_no
         ],
         json!({}),
     );
-    let mut labels = Labels::new();
-    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
-    frames
-        .at(0, [128, 96], &Default::default(), &mut labels)
-        .unwrap();
+    let frames = framed(&doc, &look, [128, 96]);
     let depths = |reached: bool| -> Vec<f32> {
         let mut scene = frames.scene().clone();
         for s in &mut scene.layers[0].solids {

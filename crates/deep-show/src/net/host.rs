@@ -49,24 +49,16 @@ pub fn parse_host_clients(c: &Map<String, Value>) -> Option<HostClientsCall> {
                         None | Some(Value::Null) => None,
                         Some(t) => Some(t.as_str()?.to_string()),
                     },
-                    plays: match s.get("plays") {
-                        None => Vec::new(),
-                        Some(p) => p
-                            .as_array()?
-                            .iter()
-                            .map(|e| {
-                                Some((
-                                    e.get("step")?.as_i64()?,
-                                    e.get("control")?.as_str()?.to_string(),
-                                    e.get("value")?.clone(),
-                                ))
-                            })
-                            .collect::<Option<_>>()?,
-                    },
-                    join_step: match s.get("join_step") {
-                        None => None,
-                        Some(k) => Some(k.as_i64().filter(|k| *k >= 0)?),
-                    },
+                    plays: crate::listed(s.get("plays"), |e| {
+                        Some((
+                            e.get("step")?.as_i64()?,
+                            e.get("control")?.as_str()?.to_string(),
+                            e.get("value")?.clone(),
+                        ))
+                    })?,
+                    join_step: crate::optional(s.get("join_step"), |k| {
+                        k.as_i64().filter(|k| *k >= 0)
+                    })?,
                 })
             })
             .collect::<Option<_>>()?,

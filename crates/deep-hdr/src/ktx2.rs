@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use crate::{bc6h, over_cap, refused, store, Image, Kind, Limits};
+use crate::{bc6h, fits, refused, Image, Kind, Limits};
 
 pub const MAGIC: [u8; 12] = [
     0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -35,8 +35,8 @@ fn level_size(size: [u32; 2], level: usize) -> [u64; 2] {
 
 fn level_bytes(format: u32, [w, h]: [u64; 2]) -> u64 {
     match format {
-        RGBA16F => w * h * 8,
-        _ => w.div_ceil(4) * h.div_ceil(4) * 16,
+        RGBA16F => (w * h).saturating_mul(8),
+        _ => (w.div_ceil(4) * h.div_ceil(4)).saturating_mul(16),
     }
 }
 
@@ -128,13 +128,7 @@ fn halves(format: u32, size: [u64; 2], data: &[u8]) -> Vec<[u16; 4]> {
 
 pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
     let head = header(bytes)?;
-    if let Some(r) = over_cap(
-        head.size,
-        store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(head.size, limits)?;
     let (offset, length) = head.levels[0];
     let rgb = halves(
         head.format,
@@ -207,4 +201,24 @@ pub fn transcode(bytes: &[u8], bc: bool, limits: &Limits) -> Result<Transcoded, 
         mips: head.levels.len(),
         data,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_header_that_claims_a_level_past_64_bits_of_bytes_is_refused() {
+        for (format, side) in [(RGBA16F, 1 << 31), (BC6H_UFLOAT, u32::MAX)] {
+            let mut file = vec![0u8; 104];
+            file[..12].copy_from_slice(&MAGIC);
+            for (at, field) in [(12, format), (20, side), (24, side), (36, 1)] {
+                file[at..at + 4].copy_from_slice(&u32::to_le_bytes(field));
+            }
+            let Err(answer) = crate::transcode_environment(&file, true, &Limits::default()) else {
+                panic!("{side} by {side} pixels of format {format} pass the cap as 0 bytes");
+            };
+            assert_eq!(answer["refused"]["code"], "unreadable", "{answer}");
+        }
+    }
 }

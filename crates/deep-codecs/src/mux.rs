@@ -1,3 +1,4 @@
+use crate::mov::{dref, mdhd, mvhd, tkhd};
 use crate::Coded;
 
 pub(crate) fn mp4_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
@@ -43,68 +44,15 @@ pub(crate) fn mux(
         .map(|i| pts.get(i + 1).map_or(step, |p| p - pts[i]) as u32)
         .collect();
     let total: u64 = durations.iter().map(|d| *d as u64).sum();
-    let matrix: Vec<u8> = [0x10000u32, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000]
-        .iter()
-        .flat_map(|v| be32(*v))
-        .collect();
-    let mvhd = full_box(
-        b"mvhd",
-        0,
-        &[
-            &be32(0)[..],
-            &be32(0),
-            &be32(timescale),
-            &be32(total as u32),
-            &be32(0x10000),
-            &[1, 0],
-            &[0; 10],
-            &matrix,
-            &[0; 24],
-            &be32(2),
-        ]
-        .concat(),
-    );
-    let tkhd = full_box(
-        b"tkhd",
-        3,
-        &[
-            &be32(0)[..],
-            &be32(0),
-            &be32(1),
-            &be32(0),
-            &be32(total as u32),
-            &[0; 8],
-            &[0; 4],
-            &[0; 4],
-            &matrix,
-            &be32((w as u32) << 16),
-            &be32((h as u32) << 16),
-        ]
-        .concat(),
-    );
-    let mdhd = full_box(
-        b"mdhd",
-        0,
-        &[
-            &be32(0)[..],
-            &be32(0),
-            &be32(timescale),
-            &be32(total as u32),
-            &[0x55, 0xc4, 0, 0],
-        ]
-        .concat(),
-    );
+    let mvhd = mvhd(timescale, total as u32, 2);
+    let tkhd = tkhd(1, total as u32, 0, [w as u32, h as u32]);
+    let mdhd = mdhd(timescale, total as u32);
     let hdlr = full_box(
         b"hdlr",
         0,
         &[&be32(0)[..], b"vide", &[0; 12], b"VideoHandler\0"].concat(),
     );
     let vmhd = full_box(b"vmhd", 1, &[0; 8]);
-    let dref = full_box(
-        b"dref",
-        0,
-        &[&be32(1)[..], &full_box(b"url ", 1, &[])].concat(),
-    );
     let mut entry = vec![0u8; 6];
     entry.extend_from_slice(&[0, 1]);
     entry.extend_from_slice(&[0; 16]);
@@ -158,7 +106,7 @@ pub(crate) fn mux(
     );
     let stco = full_box(b"stco", 0, &[&be32(1)[..], &be32(data_at)].concat());
     let stbl = mp4_box(b"stbl", &[stsd, stts, stss, stsz, stsc, stco].concat());
-    let minf = mp4_box(b"minf", &[vmhd, mp4_box(b"dinf", &dref), stbl].concat());
+    let minf = mp4_box(b"minf", &[vmhd, mp4_box(b"dinf", &dref()), stbl].concat());
     let mdia = mp4_box(b"mdia", &[mdhd, hdlr, minf].concat());
     let trak = mp4_box(b"trak", &[tkhd, mdia].concat());
     out.extend(mp4_box(b"moov", &[mvhd, trak].concat()));

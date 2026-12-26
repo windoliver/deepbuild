@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use crate::camera::{cross, dot, length as len, sub};
 use crate::ops::sqrt;
 
 mod relative;
@@ -178,23 +179,7 @@ const NEAR: f64 = 0.01;
 /// degrees, is on it: what f64 arithmetic on a placed transform leaves.
 const ON_GRID: f64 = 1e-6;
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn len(a: V3) -> f64 {
-    sqrt(dot(a, a))
-}
-fn lerp(a: V3, b: V3, t: f64) -> V3 {
+pub(crate) fn lerp(a: V3, b: V3, t: f64) -> V3 {
     [
         a[0] + (b[0] - a[0]) * t,
         a[1] + (b[1] - a[1]) * t,
@@ -308,7 +293,7 @@ fn seg_box(a: V3, b: V3, c: V3, axes: &[V3; 3], half: V3) -> f64 {
     least_along(|t| box_sdf(lerp(a, b, t), c, axes, half))
 }
 
-fn least_along(f: impl Fn(f64) -> f64) -> f64 {
+pub(crate) fn least_along(f: impl Fn(f64) -> f64) -> f64 {
     let (mut lo, mut hi) = (0.0f64, 1.0f64);
     for _ in 0..80 {
         let m1 = lo + (hi - lo) * 0.381_966_011_250_105;

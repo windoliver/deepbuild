@@ -8,7 +8,7 @@
 //! other}, missing: string = ""}`.
 
 use deep_canvas::columns::{array_of, element_at, element_path, element_steps};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use serde_json::{json, Map, Value};
 
 use crate::plural::{Operands, Table};
@@ -115,13 +115,7 @@ pub fn table<'a>(
 
 /// The locales the document's copy tables are in, in byte order.
 pub fn locales(doc: &Map<String, Value>) -> Vec<&str> {
-    let copy = doc
-        .get("data")
-        .and_then(|d| d.get("copy"))
-        .and_then(Value::as_object);
-    let mut out: Vec<&str> = copy
-        .into_iter()
-        .flatten()
+    let mut out: Vec<&str> = entries_in(doc.get("data").and_then(|d| d.get("copy")))
         .map(|(l, _)| l.as_str())
         .collect();
     out.sort_unstable();
@@ -418,11 +412,7 @@ pub fn slot(s: &str) -> Option<Value> {
 pub fn fit_issues(doc: &Map<String, Value>, ty: &crate::scene::Type, issues: &mut Vec<Issue>) {
     // One shaper for the check, made only when a text holds a lookup.
     let mut shaper: Option<deep_text::Shaper> = None;
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     for (id, item) in items.filter(|(_, i)| i["kind"] == "text@1") {
         let params = item
             .get("params")
@@ -474,13 +464,7 @@ fn fit_one(
             p.remove("box");
             p.remove("max_lines");
         }
-        let shown = crate::scene::Shown {
-            bound: "copy".into(),
-            text: String::new(),
-            stale: false,
-            age: None,
-            changes_at: None,
-        };
+        let shown = crate::scene::Shown::new("copy", String::new());
         crate::scene::text_spec_in(id, &p, Some(&shown), ty).ok()
     };
     let mut specs = [spec_of(true), spec_of(false)];
@@ -678,13 +662,7 @@ fn copy(v: &mut deep_canvas::schedule::View<'_>) -> Result<(), deep_canvas::sche
             planted: crate::entries::planted(planted),
         };
         // An entry shows as text does, never as a bound number: it ellipsizes when it overflows.
-        let shown = crate::scene::Shown {
-            bound: "copy".into(),
-            text: frame.text(&e).unwrap_or_default(),
-            stale: false,
-            age: None,
-            changes_at: None,
-        };
+        let shown = crate::scene::Shown::new("copy", frame.text(&e).unwrap_or_default());
         return v.write("text.copy", Val::typed(Some(shown)));
     }
     let frame = Frame {
@@ -707,29 +685,21 @@ impl Frame<'_> {
         id: &str,
         item: &Value,
     ) -> Result<Option<crate::scene::Shown>, crate::scene::Refused> {
-        let shown = |text: String| crate::scene::Shown {
-            bound: "copy".into(),
-            text,
-            stale: false,
-            age: None,
-            changes_at: None,
-        };
+        let shown = |text: String| crate::scene::Shown::new("copy", text);
         if let Some(t) = item
             .pointer("/params/text")
             .filter(|t| t.get("copy").is_some())
         {
-            let l = lookup(t).map_err(|f| crate::scene::Refused {
-                code: "bad_doc",
-                path: format!("items/{id}/params/text/{f}"),
+            let l = lookup(t).map_err(|f| {
+                crate::scene::Refused::new("bad_doc", format!("items/{id}/params/text/{f}"))
             })?;
             return Ok(Some(shown(self.show(&l).0)));
         }
         let Some(template) = item.pointer("/params/template").and_then(Value::as_str) else {
             return Ok(None);
         };
-        let parts = deep_canvas::template::parts(template).map_err(|_| crate::scene::Refused {
-            code: "ref_unresolved",
-            path: format!("items/{id}/params/template"),
+        let parts = deep_canvas::template::parts(template).map_err(|_| {
+            crate::scene::Refused::new("ref_unresolved", format!("items/{id}/params/template"))
         })?;
         let mut filled = String::new();
         for part in parts {
@@ -769,11 +739,7 @@ impl Frame<'_> {
 /// none).
 pub fn raised_at(doc: &Map<String, Value>, t: Option<i64>, locale: &str) -> Vec<Issue> {
     let mut out = Vec::new();
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     for (id, item) in items.filter(|(_, i)| i["kind"] == "text@1") {
         for (field, v) in lookups_of(item) {
             let Ok(l) = lookup(&v) else { continue };
@@ -821,10 +787,7 @@ pub fn is_copy_column(c: &Value) -> bool {
 
 /// The set's copy columns, by name.
 fn copy_columns(set: &Value) -> Vec<(&str, &Value)> {
-    let columns = set.pointer("/params/columns").and_then(Value::as_object);
-    columns
-        .into_iter()
-        .flatten()
+    entries_in(set.pointer("/params/columns"))
         .filter(|(_, c)| is_copy_column(c))
         .map(|(n, c)| (n.as_str(), c))
         .collect()
@@ -948,11 +911,7 @@ pub fn apply(
 pub fn column_missing(doc: &Map<String, Value>, t: Option<i64>, locale: &str) -> Vec<Issue> {
     let plurals = Table::default();
     let mut out = Vec::new();
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     for (id, set) in items.filter(|(_, i)| has_copy_column(&Value::Null, "", i)) {
         for (name, c) in copy_columns(set) {
             let Ok(l) = column(c) else { continue };

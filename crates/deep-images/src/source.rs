@@ -8,6 +8,7 @@ use std::io::{BufReader, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+pub(crate) use deep_canvas::canon::hex;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, RgbaImage};
 use sha2::{Digest, Sha256};
@@ -58,7 +59,7 @@ impl std::fmt::Debug for Held {
     }
 }
 
-fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -87,10 +88,6 @@ pub fn hash_of(name: &str) -> Option<[u8; 32]> {
     Some(std::array::from_fn(|i| {
         digit(b[2 * i]) << 4 | digit(b[2 * i + 1])
     }))
-}
-
-pub(crate) fn hex(hash: &[u8; 32]) -> String {
-    hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl Store {
@@ -269,21 +266,17 @@ pub(crate) fn fits(size: [u32; 2]) -> bool {
     size[0] <= SIDE && size[1] <= SIDE && u64::from(size[0]) * u64::from(size[1]) * 4 <= DECODE_CAP
 }
 
-/// #1488: whether `o` turns the picture a quarter, so its shown size is its stored size swapped.
-fn quarter_turn(o: Orientation) -> bool {
-    use Orientation::*;
-    matches!(o, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH)
-}
-
 /// #1488: a decoder's size as shown, its EXIF orientation applied (none with `ignores`, the
 /// wrong program that draws a phone photo sideways).
 fn shown_size(decoder: &mut impl ImageDecoder, ignores: bool) -> [u32; 2] {
     let (w, h) = decoder.dimensions();
-    let turned = !ignores && decoder.orientation().is_ok_and(quarter_turn);
-    if turned {
-        [h, w]
-    } else {
-        [w, h]
+    orientation(decoder, ignores).shown([w, h])
+}
+
+fn orientation(decoder: &mut impl ImageDecoder, ignores: bool) -> Orientation {
+    match ignores {
+        true => Orientation::NoTransforms,
+        false => decoder.orientation().unwrap_or(Orientation::NoTransforms),
     }
 }
 
@@ -375,10 +368,7 @@ pub(crate) fn decode(bytes: &[u8], ignores_orientation: bool) -> Result<RgbaImag
     let mut decoder = reader.into_decoder().map_err(over)?;
     // What it decodes to is held to the cap, as `ImageReader::decode` holds it.
     limits.reserve(decoder.total_bytes()).map_err(over)?;
-    let orientation = match ignores_orientation {
-        true => Orientation::NoTransforms,
-        false => decoder.orientation().unwrap_or(Orientation::NoTransforms),
-    };
+    let orientation = orientation(&mut decoder, ignores_orientation);
     let mut decoded = DynamicImage::from_decoder(decoder).map_err(over)?;
     decoded.apply_orientation(orientation);
     Ok(decoded.into_rgba8())

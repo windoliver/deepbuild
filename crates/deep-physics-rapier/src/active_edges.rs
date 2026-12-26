@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use deep_canvas::camera::{cross, dot, length, sub};
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::ops;
 use deep_canvas_physics::backend::ShapeRef;
@@ -76,21 +77,10 @@ impl Edge {
 }
 
 fn normal(t: &[Vector; 3]) -> Option<[f64; 3]> {
-    let d = |p: Vector| [p.x as f64, p.y as f64, p.z as f64];
-    let (a, b, c) = (d(t[0]), d(t[1]), d(t[2]));
-    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
-    let len = ops::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    let [a, b, c] = t.map(|p| [p.x, p.y, p.z].map(f64::from));
+    let n = cross(sub(b, a), sub(c, a));
+    let len = length(n);
     (len > 0.0).then(|| n.map(|x| x / len))
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn ends(p: Vector, q: Vector) -> (Vector, Vector) {

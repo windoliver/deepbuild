@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::lengths::{moved, shown_at, MAPPERS, SLOTS};
 use deep_canvas::template::{self, Part};
 use deep_canvas_motion::lengths::{self as rule, Mapping, Outcome};
@@ -113,10 +114,7 @@ impl Hub<'_> {
     /// Each exaggerated mapping's disclosure over the transport: on every frame its item is on
     /// screen, the overlay reads; the first frame it doesn't raises one issue.
     fn disclosures(&self, form: &Value, exaggerated: &[&Mapping], out: &mut Lengths) {
-        let (p, q) = form
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
+        let (p, q) = crate::time::rate_of(form);
         let Ok(frame) = deep_canvas::time::frame_length(p, q) else {
             return;
         };
@@ -212,12 +210,7 @@ fn shown(doc: &Value) -> Vec<Value> {
         listed(doc, overlay, &|_| field.clone(), &mut out);
     }
     for section in MAPPERS {
-        for (id, entry) in doc
-            .get(section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, entry) in entries_in(doc.get(section)) {
             let Some((_, overlay)) = deep_canvas::lengths::exaggerate(entry) else {
                 continue;
             };

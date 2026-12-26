@@ -199,7 +199,7 @@ impl<S: Stepper> Copy<S> {
 mod tests {
     use super::*;
     use crate::card::Card;
-    use crate::copy::tests::{cfg, Word};
+    use crate::copy::tests::{cfg, seats, track, Word};
     use crate::kind::Config;
     use crate::play::{play, Ask, Deliver, Fate, Faults, Join, Next, Play, Played, Start, Wrong};
 
@@ -266,28 +266,6 @@ mod tests {
             }),
             ..Ask::default()
         }
-    }
-
-    fn seats(c: &Copy<Word>) -> Vec<(i64, i64, String)> {
-        let r = c.report();
-        let list = r["seats"].as_array().unwrap().iter();
-        list.map(|s| {
-            (
-                s["step"].as_i64().unwrap(),
-                s["player"].as_i64().unwrap(),
-                s["state"].as_str().unwrap().to_string(),
-            )
-        })
-        .collect()
-    }
-
-    /// A copy's record track, each entry's writer aside: a copy's own entries are its `you`.
-    fn track(c: &Copy<Word>) -> Vec<Value> {
-        let mut t = c.record()["track"].as_array().unwrap().clone();
-        for e in &mut t {
-            e.as_object_mut().unwrap().remove("writer");
-        }
-        t
     }
 
     #[test]

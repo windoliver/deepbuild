@@ -8,7 +8,6 @@
 // #1100: it runs the rows of the one list of steps (setup-steps.ts) the app's first-launch screen names before the click,
 // and records each step it took as a `setup.step` event.
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import net from 'node:net';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -24,6 +23,7 @@ import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDead
 import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, holdsServer, recordedHome, recordedServer, recordEntries, setTakenOut, takenOut, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call, withPrompt } from './client.js';
 import { installShipped } from './installer.js';
+import { listening } from './listen-at.js';
 import { takeLock } from './lock.js';
 import { deepHook, dropTestSettings, endpoint, hubControl, installedPrograms, installedRoot, rootOf, type Root } from './paths.js';
 import { activePlant as plant } from './plant.js';
@@ -48,13 +48,7 @@ const skillDir = (): string => join(dirname(claudeSettings()), 'skills', 'deepbu
 const finishedFile = (root: string) => join(root, 'setup-finished.json');
 const stoppedFile = (root: string) => join(root, 'setup-stopped.json');
 const unfinished = (root: string) => !existsSync(finishedFile(root)) && (existsSync(stoppedFile(root)) || plant() === 'first-command-sets-up-over-hooks' || !existsSync(installedRecord(root)));
-const hubListens = (socket: string): Promise<boolean> => new Promise((done) => {
-  const sock = net.connect(socket);
-  const timer = setTimeout(() => { sock.destroy(); done(true); }, 1000);
-  sock.once('connect', () => { clearTimeout(timer); sock.destroy(); done(true); });
-  sock.once('error', () => { clearTimeout(timer); done(false); });
-});
-const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && (process.platform === 'win32' || existsSync(rootOf(root).socket)) && (await hubListens(endpoint(rootOf(root).socket)));
+const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && (process.platform === 'win32' || existsSync(rootOf(root).socket)) && (await listening(endpoint(rootOf(root).socket)));
 
 
 /** `deep setup [--undo]`. `cli` is the deep command's script. */
@@ -313,7 +307,7 @@ function installCodex(root: string, record: ReturnType<typeof setupRecord>, buil
   const [hooksFile, configFile] = [codexHooks(), codexConfig()];
   const [hooksText, configText] = [read(hooksFile), read(configFile)];
   const server = { command: hook, args: ['mcp'] };
-  const [hooks, config] = [withEntries(hooksText, hook), withServer(configText, server, undefined, recordedServer(root))];
+  const [hooks, config] = [withEntries(hooksText, hook), withServer(configText, server, recordedServer(root))];
   recordEntries(root, hook, config === configText ? recordedServer(root) ?? server : server);
   for (const [file, before, after] of [[hooksFile, hooksText, hooks], [configFile, configText, config]] as const) {
     if (after === before) continue;
@@ -677,22 +671,18 @@ function editedCodex(file: string, without: (text: string) => string, what: stri
 
 /** deep doctor's item for each timing relation our entries keep, with both values: broken is a failed item. */
 export function relationItems(): { item: string; agent: string; code: DoctorItem['code']; level: 'ok' | 'fail'; evidence: string; fix: string }[] {
-  const codex = codexRelations(installedRoot()).map((r) => ({
-    item: `timing.codex_${r.name.replaceAll(' ', '_')}`,
-    agent: 'codex',
+  const items = (agent: string, prefix: string, found: readonly { name: string; holds: boolean; text: string }[], fix: string) => found.map((r) => ({
+    item: `${prefix}${r.name.replaceAll(' ', '_')}`,
+    agent,
     code: r.holds ? 'healthy' as const : 'timing_relation_broken' as const,
     level: r.holds ? 'ok' as const : 'fail' as const,
     evidence: r.text,
-    fix: r.holds ? 'Nothing to do.' : `Put the value back as the reading says; setup never changes it, since Codex asks for trust again when an entry's timeout changes.`,
+    fix: r.holds ? 'Nothing to do.' : fix,
   }));
-  return [...codex, ...relations(installedRoot()).map((r) => ({
-    item: `timing.${r.name.replaceAll(' ', '_')}`,
-    agent: 'claude-code',
-    code: r.holds ? 'healthy' as const : 'timing_relation_broken' as const,
-    level: r.holds ? 'ok' as const : 'fail' as const,
-    evidence: r.text,
-    fix: r.holds ? 'Nothing to do.' : `Run deep setup, which writes the entry's timeout again, or raise it in ${claudeSettings()}.`,
-  }))];
+  return [
+    ...items('codex', 'timing.codex_', codexRelations(installedRoot()), "Put the value back as the reading says; setup never changes it, since Codex asks for trust again when an entry's timeout changes."),
+    ...items('claude-code', 'timing.', relations(installedRoot()), `Run deep setup, which writes the entry's timeout again, or raise it in ${claudeSettings()}.`),
+  ];
 }
 
 /**

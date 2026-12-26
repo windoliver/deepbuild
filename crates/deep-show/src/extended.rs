@@ -4,17 +4,20 @@
 //! and the class budget's own estimate, measured again on the patched document.
 
 use deep_canvas::document::check_packed;
-use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate_with, Labels};
+use deep_canvas::stored::is_name;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
 
 pub const BUDGET: &str = "document.budget";
 
-/// Whether `s` is an asset's SHA-256: 64 lowercase hex digits.
-fn is_sha(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+pub(crate) fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
+    match v {
+        Value::String(s) => out.push(s),
+        Value::Object(m) => m.values().for_each(|x| texts(x, out)),
+        Value::Array(a) => a.iter().for_each(|x| texts(x, out)),
+        _ => {}
+    }
 }
 
 /// Every hash a document names, with the item that names it ("" for the envelope) and its path:
@@ -24,7 +27,7 @@ fn is_sha(s: &str) -> bool {
 pub(crate) fn hashes(doc: &Value, all: bool) -> Vec<(String, String, String)> {
     fn walk(v: &Value, id: &str, path: String, out: &mut Vec<(String, String, String)>) {
         match v {
-            Value::String(s) if is_sha(s) => out.push((id.to_string(), path, s.clone())),
+            Value::String(s) if is_name(s) => out.push((id.to_string(), path, s.clone())),
             Value::Object(m) => {
                 for (k, x) in m {
                     if k == "accepts" && path.ends_with("/params/carry_in") {
@@ -45,14 +48,6 @@ pub(crate) fn hashes(doc: &Value, all: bool) -> Vec<(String, String, String)> {
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         walk(&item["params"], id, format!("items/{id}/params"), &mut out);
     }
-    fn texts<'v>(v: &'v Value, out: &mut Vec<&'v str>) {
-        match v {
-            Value::String(s) => out.push(s),
-            Value::Object(m) => m.values().for_each(|x| texts(x, out)),
-            Value::Array(a) => a.iter().for_each(|x| texts(x, out)),
-            _ => {}
-        }
-    }
     let mut named: Vec<&str> = Vec::new();
     texts(&doc["items"], &mut named);
     texts(&doc["look"], &mut named);
@@ -67,7 +62,7 @@ pub(crate) fn hashes(doc: &Value, all: bool) -> Vec<(String, String, String)> {
         if !all && !used(name) {
             continue;
         }
-        if let Some(sha) = a["sha256"].as_str().filter(|s| is_sha(s)) {
+        if let Some(sha) = a["sha256"].as_str().filter(|s| is_name(s)) {
             out.push((
                 String::new(),
                 format!("assets/{name}/sha256"),
@@ -212,10 +207,7 @@ impl Hub<'_> {
                 item["params"]["paint"] = json!({"fill": {"role": "ink"}});
             }
         }
-        let look = Look3::from_roles(self.look.light.clone());
-        let evidence = self.scenario.evidence.clone();
-        let read = move |sha: &str| crate::evidence::read(&evidence, sha);
-        let scene = evaluate_with(&evaluated, 0, &look, &mut Labels::new(), &read).ok()?;
+        let scene = self.lens_scene(&evaluated, 0)?;
         let keep: Vec<&str> = doc
             .get("camera")
             .and_then(Value::as_str)

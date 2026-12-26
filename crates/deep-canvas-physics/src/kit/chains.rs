@@ -8,7 +8,7 @@
 use serde_json::{json, Map, Value};
 
 use super::fixtures::{dynamic, fixture, material, world, G};
-use super::{dist, path, reading, Fixture, Measure, Reading, Tolerance, Trace};
+use super::{at_step, dist, path, Fixture, Measure, Reading, Tolerance, Trace};
 use crate::backend::rotate;
 use crate::doc::{End, World};
 use deep_canvas::ops;
@@ -109,10 +109,7 @@ fn opened(w: &World, t: &Trace) -> Option<(String, String)> {
 
 /// A chain's reading `value` at `step`, broken where a joint of its world opens.
 fn chained(w: &World, t: &Trace, body: &str, value: Option<(usize, f64)>) -> Reading {
-    let mut r = reading(
-        value.map(|v| v.1),
-        json!({"body": body, "step": value.map(|v| v.0)}),
-    );
+    let mut r = at_step(value, "body", body);
     if let Some((joint, what)) = opened(w, t) {
         r.extra.insert("joint".into(), json!(joint));
         r.broke = Some(what);

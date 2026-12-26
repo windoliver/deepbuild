@@ -29,7 +29,7 @@ export interface MachineSpec extends CheckSpec {
   listening?: Listener[];
   disk?: { path: string; free_bytes: number };
 }
-export interface RelaySpec extends CheckSpec {
+interface RelaySpec extends CheckSpec {
   kind: 'relay'; runner: 'ssh';
   host: string;
   name: string;

@@ -9,10 +9,10 @@ import { basename, join } from 'node:path';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import type { Connection, Message, RecordStore } from '@deepbuild/record';
 import { ulid } from '@deepbuild/record/ids';
-import { startOf } from './wire.js';
-import { call, notAnswered, withPrompt, type Reply } from './client.js';
+import { thisProcess } from './wire.js';
+import { call, resultOrExit, withPrompt } from './client.js';
 import { write } from './write.js';
-import { hubControl, repoOf } from './paths.js';
+import { repoOf } from './paths.js';
 import { dropEntries, writeRejected } from './guards.js';
 
 type LessonKind = 'guard' | 'shared-rule' | 'removal';
@@ -232,30 +232,21 @@ export async function memoryCommand(args: readonly string[], setUp: () => Promis
   }
   const stopped = await setUp();
   if (stopped) return stopped;
-  let reply: Reply;
-  try {
-    const { path: socket, token } = hubControl();
-    const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
-    reply = overruling
-      ? await withPrompt(() => write(socket, token, 'decision.overrule', { decision: args[1] }, peer))
-      : acting
-      ? await withPrompt(() => call(socket, token, 'memory.act', { verb: args[0], lesson: args[1] }, peer))
-      : await call(socket, token, 'memory.list', {});
-  } catch (error) {
-    return notAnswered(error);
-  }
-  if ('error' in reply) {
-    process.stderr.write(`${reply.error.remediation}\n`);
-    return reply.error.code === 'not_found' ? 1 : 3;
-  }
+  const result = await resultOrExit(async (socket, token) => {
+    const peer = await thisProcess();
+    return overruling ? withPrompt(() => write(socket, token, 'decision.overrule', { decision: args[1] }, peer))
+      : acting ? withPrompt(() => call(socket, token, 'memory.act', { verb: args[0], lesson: args[1] }, peer))
+      : call(socket, token, 'memory.list', {});
+  }, (code) => code === 'not_found' ? 1 : 3);
+  if (typeof result === 'number') return result;
   if (acting) {
-    if (reply.result.status === 'pending') { process.stdout.write(`Configuration eval ${String(reply.result.job)} for ${args[1]!} is ${String(reply.result.state)}; the rule is unchanged until it adopts.\n`); return 0; }
-    if (reply.result.status === 'refused') { process.stderr.write(`REFUSED: ${String(reply.result.reason)}\n`); return 1; }
-    process.stdout.write(overruling ? `Overruled ${args[1]!}.\n` : `${args[0] === 'keep' ? 'Kept' : 'Removed'} ${args[1]!}: ${String(reply.result.decision)}\n`);
+    if (result.status === 'pending') { process.stdout.write(`Configuration eval ${String(result.job)} for ${args[1]!} is ${String(result.state)}; the rule is unchanged until it adopts.\n`); return 0; }
+    if (result.status === 'refused') { process.stderr.write(`REFUSED: ${String(result.reason)}\n`); return 1; }
+    process.stdout.write(overruling ? `Overruled ${args[1]!}.\n` : `${args[0] === 'keep' ? 'Kept' : 'Removed'} ${args[1]!}: ${String(result.decision)}\n`);
     return 0;
   }
-  const lessons = reply.result.lessons as Lesson[];
-  const rejected = reply.result.rejected as Rejected[];
+  const lessons = result.lessons as Lesson[];
+  const rejected = result.rejected as Rejected[];
   if (args[0] === '--json') { process.stdout.write(`${JSON.stringify({ lessons, rejected }, null, 2)}\n`); return 0; }
   if (!lessons.length) process.stdout.write('No lessons to keep or remove.\n');
   for (const l of lessons) process.stdout.write(`${l.rank}. [${l.kind}] ${l.text} (${l.sources.length} source${l.sources.length === 1 ? '' : 's'})  (deep memory keep ${l.id}, or remove ${l.id})\n`);

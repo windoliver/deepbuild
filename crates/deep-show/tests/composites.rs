@@ -3,40 +3,25 @@
 //! `packs/composites-1.0.0` installs, the castle in `packs/examples/castle.json` presents with no
 //! error and nothing skipped, and every item it expands to builds, each solid one closed.
 //! Drives `deep-show run` as the acceptance tests do.
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
 const DOC: &str = "01JB420C0000000000000000001";
 
-fn repo() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
 fn run(calls: Vec<Value>) -> Vec<Value> {
-    let evidence =
-        std::env::temp_dir().join(format!("deep-show-composites-{}", std::process::id()));
+    let evidence = common::temp("composites");
     let scenario = json!({
         "evidence": evidence,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": {"p1": {"rect": [0, 0, 1280, 800]}},
         "docs": {DOC: {"panel": "p1"}},
-        "packs": [{"id": "deepbuild/composites", "dir": repo().join("packs/composites-1.0.0")}],
+        "packs": common::packs("composites"),
         "calls": calls,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
+    let answer = common::run(&scenario);
     let _ = std::fs::remove_dir_all(&evidence);
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
     assert_eq!(answer["ok"], json!(true), "{answer}");
     answer["replies"].as_array().expect("replies").clone()
 }
@@ -44,7 +29,7 @@ fn run(calls: Vec<Value>) -> Vec<Value> {
 #[test]
 fn the_castle_presents_from_the_composites_pack_and_every_part_builds() {
     let castle: Value = serde_json::from_slice(
-        &std::fs::read(repo().join("packs/examples/castle.json")).expect("the castle"),
+        &std::fs::read(common::repo().join("packs/examples/castle.json")).expect("the castle"),
     )
     .expect("JSON");
     let replies = run(vec![

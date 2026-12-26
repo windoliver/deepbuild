@@ -1,1 +1,0 @@
-{ "alone": true, "why": "shared: the GPU; scene-export.test.ts builds deep-show and deep-gpu with cargo, runs the export's print pass on the machine's GPU and draws fourteen 1080p frames each side", "slow": ["scene-export.test.ts"] }

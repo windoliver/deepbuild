@@ -9,11 +9,11 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::camera::Vec3;
-use deep_canvas::ops;
+use deep_canvas::camera::{cross, dot, length, sub, Vec3};
 use serde_json::Value;
 
-use crate::scene::{Layer3, Refused, Scene, Shape};
+use crate::geom::column;
+use crate::scene::{apply, bad, ranged, Layer3, Refused, Scene, Shape};
 
 /// A view's mirror: the material that carries it, the parts it shades, and its plane.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,16 +45,8 @@ impl Mirror {
     }
 }
 
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 /// The blur in frame px a roughness of 1 adds, so a rough mirror reads frosted.
 const PX_PER_ROUGHNESS: f64 = 20.0;
-
-fn refused(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
 
 /// The view's mirror, from the materials its solids name: the first such material in item order
 /// is the view's (at most one per view), and any other draws its fallback, the material without
@@ -68,17 +60,7 @@ pub fn find<'a>(
     let mut found: Option<(String, &'a Value)> = None;
     let mut parts = BTreeSet::new();
     for s in solids() {
-        let owner = s.id.split_once('#').map_or(s.id.as_str(), |(o, _)| o);
-        let Some(name) = get(owner)
-            .and_then(|i| i.get("material"))
-            .and_then(Value::as_str)
-        else {
-            continue;
-        };
-        let Some(spec) = get(name)
-            .and_then(|m| m.pointer("/params/mirror"))
-            .filter(|m| m.is_object())
-        else {
+        let Some((name, spec)) = crate::water::material_with(s, "mirror", &get) else {
             continue;
         };
         match &found {
@@ -92,26 +74,18 @@ pub fn find<'a>(
         return Ok(None);
     };
     let path = |k: &str| format!("items/{material}/params/mirror/{k}");
-    let num = |k: &str, default: f64, range: [f64; 2]| -> Result<f64, Refused> {
-        match spec.get(k) {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-                .ok_or_else(|| refused("out_of_range", path(k))),
-        }
-    };
+    let num =
+        |k: &str, default: f64, range: [f64; 2]| ranged(spec.get(k), default, range, || path(k));
     let strength = num("strength", 1.0, [0.0, 1.0])?;
     let blur = num("blur", 0.0, [0.0, 64.0])?;
     let plane = spec
         .get("plane")
         .and_then(Value::as_str)
-        .ok_or_else(|| refused("bad_input", path("plane")))?;
+        .ok_or_else(|| bad("bad_input", path("plane")))?;
     let part = solids()
         .find(|s| s.id == plane)
-        .ok_or_else(|| refused("ref_unresolved", path("plane")))?;
-    let (normal, offset) =
-        plane_of(part, eye).ok_or_else(|| refused("out_of_range", path("plane")))?;
+        .ok_or_else(|| bad("ref_unresolved", path("plane")))?;
+    let (normal, offset) = plane_of(part, eye).ok_or_else(|| bad("out_of_range", path("plane")))?;
     let roughness = get(&material)
         .and_then(|m| m.pointer("/params/roughness"))
         .and_then(Value::as_f64)
@@ -159,9 +133,8 @@ fn plane_of(part: &crate::scene::Solid, eye: Vec3) -> Option<(Vec3, f64)> {
         }
         _ => ([-0.5; 3], [0.5; 3]),
     };
-    let axis = |k: usize| [m[0][k], m[1][k], m[2][k]];
     let mut sides: Vec<(f64, usize)> = (0..3)
-        .map(|k| (ops::sqrt(dot(axis(k), axis(k))) * (hi[k] - lo[k]), k))
+        .map(|k| (length(column(m, k)) * (hi[k] - lo[k]), k))
         .collect();
     sides.sort_by(|a, b| a.0.total_cmp(&b.0));
     let (thin, k) = sides[0];
@@ -169,26 +142,14 @@ fn plane_of(part: &crate::scene::Solid, eye: Vec3) -> Option<(Vec3, f64)> {
         return None;
     }
     // The normal is the inverse transpose's column: the cross of the other two axes.
-    let [a, b] = [axis((k + 1) % 3), axis((k + 2) % 3)];
-    let n = [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ];
-    let len = ops::sqrt(dot(n, n));
+    let n = cross(column(m, (k + 1) % 3), column(m, (k + 2) % 3));
+    let len = length(n);
     if len <= 0.0 {
         return None;
     }
     let mut n = n.map(|v| v / len);
-    let mid = |c: [f64; 3]| -> Vec3 {
-        std::array::from_fn(|r| m[r][0] * c[0] + m[r][1] * c[1] + m[r][2] * c[2] + m[r][3])
-    };
-    let centre = mid(std::array::from_fn(|c| (lo[c] + hi[c]) / 2.0));
-    if dot(
-        n,
-        [eye[0] - centre[0], eye[1] - centre[1], eye[2] - centre[2]],
-    ) < 0.0
-    {
+    let centre = apply(m, std::array::from_fn(|c| (lo[c] + hi[c]) / 2.0));
+    if dot(n, sub(eye, centre)) < 0.0 {
         n = n.map(|v| -v);
     }
     Some((n, dot(n, centre) + thin / 2.0))

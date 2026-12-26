@@ -65,11 +65,7 @@ export async function runProbe(probe: string, input: object, ctx: CheckContext, 
       late = true;
       try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* already gone */ }
     }, Math.max(1, ctx.deadline));
-    const crashed = (why: string): CheckResult => ({
-      outcome: 'failed', testsRun: 0, evidence: [], read: [], mask: null,
-      failures: [{ test: `${at.kind}: run`, file: at.file, line: 1, stack: err || null, assertion: false, message: `the ${at.kind} check stopped before its assertion: ${why}` }],
-    });
-    child.on('error', (e) => { clearTimeout(timer); resolve(crashed(e.message)); });
+    child.on('error', (e) => { clearTimeout(timer); resolve(crashed(at, err, e.message)); });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       if (late) return resolve({ outcome: 'overran', testsRun: 0, failures: [], evidence: [], read: [], mask: null });
@@ -81,15 +77,15 @@ export async function runProbe(probe: string, input: object, ctx: CheckContext, 
   });
 }
 
+const crashed = (at: { kind: string; file: string }, err: string, why: string): CheckResult => ({
+  outcome: 'failed', testsRun: 0, evidence: [], read: [], mask: null,
+  failures: [{ test: `${at.kind}: run`, file: at.file, line: 1, stack: err || null, assertion: false, message: `the ${at.kind} check stopped before its assertion: ${why}` }],
+});
 function report(out: string, err: string, code: number | null, signal: NodeJS.Signals | null, at: { kind: string; file: string }): CheckResult {
-  const crashed = (why: string): CheckResult => ({
-    outcome: 'failed', testsRun: 0, evidence: [], read: [], mask: null,
-    failures: [{ test: `${at.kind}: run`, file: at.file, line: 1, stack: err || null, assertion: false, message: `the ${at.kind} check stopped before its assertion: ${why}` }],
-  });
   const line = out.trim().split('\n').at(-1);
-  if (code !== 0 || !line) return crashed(err.trim().split('\n').find((l) => /Error|error:/.test(l))?.trim() || err.trim() || `exited ${code ?? signal}`);
+  if (code !== 0 || !line) return crashed(at, err, err.trim().split('\n').find((l) => /Error|error:/.test(l))?.trim() || err.trim() || `exited ${code ?? signal}`);
   let parsed: unknown;
   try { parsed = { ...JSON.parse(line), evidence: [], mask: null }; }
-  catch { return crashed('the probe returned invalid JSON'); }
-  return isCheckResult(parsed) ? parsed : crashed('the probe returned an invalid check result');
+  catch { return crashed(at, err, 'the probe returned invalid JSON'); }
+  return isCheckResult(parsed) ? parsed : crashed(at, err, 'the probe returned an invalid check result');
 }

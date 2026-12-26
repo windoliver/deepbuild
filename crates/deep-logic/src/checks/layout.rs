@@ -116,11 +116,7 @@ pub fn layout(
     adapter: &str,
 ) -> Value {
     let asset = |sha: &str| stored(sha).filter(|b| hash(b) == sha);
-    let saves: Vec<String> = line
-        .get("saves")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let saves: Vec<String> = deep_canvas::document::elements_in(line.get("saves"))
         .filter_map(|s| s.as_str().map(str::to_string))
         .collect();
     let steps = line

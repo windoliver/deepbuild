@@ -1,27 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { client } from './hub.js';
-
-const MAIN = new URL('../../cli/dist/main.js', import.meta.url).pathname;
-let dir: string;
-let hub: ChildProcess | undefined;
-afterEach(async () => {
-  if (hub && hub.exitCode === null) { hub.kill('SIGTERM'); await new Promise((done) => hub!.once('exit', done)); }
-  rmSync(dir, { recursive: true, force: true });
-});
+import { expect, it } from 'vitest';
+import { folders, ownHub } from './own-hub.js';
 
 it('a run as you started over the socket reads nothing of the app token', async () => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-hub-unread-')));
-  const [home, root, cwd] = ['home', 'root', 'cwd'].map((p) => join(dir, p)) as [string, string, string];
-  for (const p of [home, root, cwd]) mkdirSync(p);
-  hub = spawn(process.execPath, [MAIN, 'hub', 'run', '--root', root], { stdio: ['ignore', 'pipe', 'inherit'], env: { PATH: '/usr/bin:/bin', HOME: home } });
-  const ready = await new Promise<{ socket: string }>((done) => hub!.stdout!.once('data', (d) => done(JSON.parse(String(d).split('\n')[0]!))));
+  const [home, root, cwd] = folders('unread', 'home', 'root', 'cwd') as [string, string, string];
+  const { call } = await ownHub(root, home);
   const token = readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim();
   expect(token.length, 'the hub wrote the app token at its launch').toBeGreaterThan(20);
-  const call = await client(ready.socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
   const seen = join(cwd, 'seen');
   await call('run.start', { check: 'peek', claim: 'claim:01K74G1Z3X5V7T9R1P3N5M7K9H', commit: 'a'.repeat(40), cwd, argv: ['/bin/sh', '-c', `cat '${join(root, 'app', 'hub.token')}' > '${seen}' 2>&1; true`], grant: { run_as_you: true } });
   const finished = async () => ((await call('events.read', { after: 0, limit: 1000 })).events as { kind: string }[]).some((e) => e.kind === 'run.finished');

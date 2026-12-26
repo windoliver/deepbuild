@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use deep_canvas::document::{Issue, Pack, PackId};
+use deep_canvas::document::{entries_in, Issue, Pack, PackId};
 use deep_canvas::registry::lists::{entry_digest, KitResult, SealedEntry};
 use deep_canvas::registry::Sealed;
 use deep_canvas_sandbox::check::Refusal;
@@ -427,16 +427,7 @@ impl Host {
                     format!("`{name}`'s max_bytes {max} is past a pack layout's {PACK_MAX_BYTES}"),
                 ));
             }
-            let twins: Vec<String> = layout
-                .get("twins")
-                .and_then(Value::as_array)
-                .map(|t| {
-                    t.iter()
-                        .filter_map(Value::as_str)
-                        .map(String::from)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let twins = crate::strings_in(layout.get("twins"));
             if twins.is_empty() {
                 issues.push(refuse(
                     json!({"layout": name}),
@@ -886,10 +877,7 @@ impl Host {
     /// does, once per asset hash and validator hash. A refusal is an error at the asset's place,
     /// naming the item, the asset, the layout and the offset, the field or the trap.
     fn layouts_named(&mut self, sealed: &Sealed, doc: &Value) -> Vec<Issue> {
-        let named: BTreeMap<&str, &str> = doc["assets"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let named: BTreeMap<&str, &str> = entries_in(doc.get("assets"))
             .filter_map(|(_, a)| Some((a.get("sha256")?.as_str()?, a.get("layout")?.as_str()?)))
             .collect();
         let mut issues = Vec::new();
@@ -950,13 +938,7 @@ impl Host {
     pub fn provide(&mut self, sealed: &Sealed, doc_id: &str, doc: &Value) -> Vec<Issue> {
         let mut issues = Vec::new();
         let mut provided = Vec::new();
-        let pinned: Vec<String> = doc["packs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(String::from)
-            .collect();
+        let pinned = crate::strings_in(doc.get("packs"));
         let doc_seed = deep_canvas::document::seed(doc) as i64;
         let items = doc["items"].as_object().cloned().unwrap_or_default();
         for (id, item) in &items {
@@ -1119,13 +1101,7 @@ impl Host {
         seed: i64,
         mesh_in: &[String],
     ) -> String {
-        let version = |name: &str| {
-            sealed
-                .modules
-                .iter()
-                .find(|m| m.name == name)
-                .map(|m| m.version.to_string())
-        };
+        let version = |name: &str| sealed.module(name).map(|m| m.version.to_string());
         let mut params = Map::new();
         for (name, p) in spec["params"].as_object().into_iter().flatten() {
             let v = given.get(name).or_else(|| p.get("default"));
@@ -1217,13 +1193,7 @@ impl Host {
     /// made or took names it by its hash instead, so a frame, a query and the web player's bundle
     /// read the output as data and run no provider (#192).
     pub fn fill(&self, sealed: &Sealed, form: &mut Value) {
-        let pinned: Vec<String> = form["packs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(String::from)
-            .collect();
+        let pinned = crate::strings_in(form.get("packs"));
         let doc_seed = deep_canvas::document::seed(form) as i64;
         // The pinned packs' libraries, each provider's library form as `<pack>.<name>@<version>`.
         let libraries: Vec<Value> = pinned
@@ -1288,6 +1258,10 @@ impl Host {
                 }
             }
         }
+    }
+
+    pub(crate) fn made(&self) -> usize {
+        self.outputs.len()
     }
 
     /// The manifest and the entry of `<pack>.<provider>` in a pack `pinned` names that this

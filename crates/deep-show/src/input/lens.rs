@@ -115,9 +115,7 @@ impl Hub<'_> {
             pointer: None,
             focus,
         };
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),
-        )
+        Some(self.taken(panel, serial, Vec::new()))
     }
 
     pub(crate) fn lens_entered(&mut self, panel: &str, doc: &Value, event: &Event, g: &Gesture) {

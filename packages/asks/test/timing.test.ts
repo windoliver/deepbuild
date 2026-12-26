@@ -218,15 +218,19 @@ describe('the fold', () => {
     expect((await about(approval, 'ask.defaulted')).map((e) => (e.data as Obj).decision)).toEqual(['deny']);
   });
 
-  it('an ask that joins an exception already shown, from a turn that has not read your message, waits there for the agent\'s next step', async () => {
+  const hook: Connection = { writer: 'hook', ...you, session: 'S1' };
+  async function heldPastTheShownException(over: Obj = {}): Promise<{ exception: string; held: string }> {
     await start('S1');
     for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
     // The 16:00 batch shows the exception.
     await at(T0 + 4 * HOUR);
     const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    const hook = { writer: 'hook', ...you, session: 'S1' };
     await record.append(hook, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer'));
+    return { exception, held: await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer', over)) };
+  }
+
+  it('an ask that joins an exception already shown, from a turn that has not read your message, waits there for the agent\'s next step', async () => {
+    const { exception, held } = await heldPastTheShownException();
     expect((await asks.card(exception)).folded).not.toContain(held);
     expect((await events('ask.batched')).flatMap((e) => ((e.data as Obj).asks as Obj[]).map((a) => a.ask))).not.toContain(held);
     await asks.answer(card, exception, { option: 'together' });
@@ -242,24 +246,13 @@ describe('the fold', () => {
     ['with no batches to wait for', {}, {}],
   ])('an ask held for your message that joins an exception already shown still shows there when %s', async (_, batch, over) => {
     settings(batch);
-    await start('S1');
-    for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
-    await at(T0 + 4 * HOUR);
-    const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    await record.append({ writer: 'hook', ...you, session: 'S1' }, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer', over));
+    const { exception, held } = await heldPastTheShownException(over);
     expect((await asks.card(exception)).folded).toContain(held);
     expect((await events('ask.batched')).flatMap((e) => ((e.data as Obj).asks as Obj[]).map((a) => a.ask))).toContain(held);
   });
 
   it('an ask held for your message when you leave the exception to its defaults gets its own card, not a default unseen', async () => {
-    await start('S1');
-    for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
-    await at(T0 + 4 * HOUR);
-    const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    const hook = { writer: 'hook', ...you, session: 'S1' };
-    await record.append(hook, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer'));
+    const { exception, held } = await heldPastTheShownException();
     await asks.answer(card, exception, { option: 'defaults' });
     await record.append(hook, { v: 1, id: id(now), kind: 'tool.before', ts: now, data: { kind: 'read', paths: ['src/a.ts'], command: null } });
     await asks.tick();
@@ -269,12 +262,7 @@ describe('the fold', () => {
   });
 
   it('a provisional ask held for your message that joins an exception shows there at once when its session is held on it', async () => {
-    await start('S1');
-    for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
-    await at(T0 + 4 * HOUR);
-    const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    await record.append({ writer: 'hook', ...you, session: 'S1' }, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer', { provisional: true }));
+    const { exception, held } = await heldPastTheShownException({ provisional: true });
     expect((await asks.card(exception)).folded).not.toContain(held);
     expect(await asks.holds('S1', { leaves_machine: true })).toEqual([held]);
     expect((await asks.card(exception)).folded).toContain(held);

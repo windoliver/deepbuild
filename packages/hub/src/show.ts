@@ -6,7 +6,7 @@ import { readFileSync, watch } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { call, notAnswered } from './client.js';
 import { hubControl } from './paths.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 const USAGE = 'Usage: deep show --doc <doc ID> --document <file> [--removes id,id] [--t <time>] [--size WxH] [--include issues,audit,timing,pixels] [--check] [--snap] [--claim <claim>] [--watch] [--json]';
 const VALUED = new Set(['--doc', '--document', '--removes', '--t', '--size', '--include', '--claim']);
@@ -43,7 +43,7 @@ export async function showCommand(args: readonly string[]): Promise<number> {
   };
   const json = flags.has('--json');
   const watching = flags.has('--watch');
-  const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
+  const peer = await thisProcess();
   const show = async (gone?: AbortSignal): Promise<number> => {
     let document: unknown;
     try {

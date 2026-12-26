@@ -2,10 +2,12 @@
 //! scene's background gradient, fog, stars and moon, and the environment that lights and
 //! reflects, as one document's first sky reads at t.
 
+use deep_canvas::camera::leading_three;
 use serde_json::Value;
 
 use crate::look::Look3;
-use crate::scene::{num, Refused};
+use crate::params::{given, is_sha};
+use crate::scene::{bad, num, refused, Refused};
 
 type Vec3 = [f64; 3];
 
@@ -203,13 +205,7 @@ fn srgb_decode(c: f64) -> f64 {
 /// A color: linear RGB numbers, `#rrggbb` (sRGB), or a look role.
 fn color(v: &Value, look: &Look3) -> Option<Vec3> {
     match v {
-        Value::Array(a) if a.len() == 3 || a.len() == 4 => {
-            let mut out = [0.0; 3];
-            for (o, x) in out.iter_mut().zip(a) {
-                *o = num(Some(x)).filter(|x| *x >= 0.0)?;
-            }
-            Some(out)
-        }
+        Value::Array(a) if a.len() <= 4 => leading_three(v).filter(|c| c.iter().all(|x| *x >= 0.0)),
         Value::String(s) => {
             let rgb = if let Some(h) = s.strip_prefix('#') {
                 if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -226,10 +222,6 @@ fn color(v: &Value, look: &Look3) -> Option<Vec3> {
     }
 }
 
-fn is_sha(s: &str) -> bool {
-    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
-}
-
 /// The sky `id` with `params`, read through `assets` for its HDRs; `exposure` is the look's
 /// scale, which the sky's own `exposure` (EV100) replaces when set, so the background shows its
 /// colors under it.
@@ -241,10 +233,7 @@ pub fn parse(
     planted: Option<&str>,
 ) -> Result<Sky, Refused> {
     let path = format!("items/{id}/params");
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("{path}/{k}"));
     let col = |k: &str, default: Vec3| -> Result<Vec3, Refused> {
         match params.get(k) {
             None => Ok(default),
@@ -338,10 +327,7 @@ pub fn parse(
             // Never a URL: an HDR comes by its hash from the document's assets; with them, one
             // that isn't there is missing, never a black environment (#1729).
             Some(s) if is_sha(s) => match (assets, assets.and_then(|a| a(s))) {
-                (Some(_), None) => Err(Refused {
-                    code: "asset_missing",
-                    path: format!("{path}/{k}"),
-                }),
+                (Some(_), None) => refused("asset_missing", format!("{path}/{k}")),
                 (_, bytes) => Ok(Source::Asset(s.to_string(), bytes.map(std::sync::Arc::new))),
             },
             _ => Err(bad(k)),
@@ -384,9 +370,8 @@ pub fn parse(
                     Some((to, by))
                 }
             };
-            let sun_from = match e.get("sun_from") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(s)) if s == "none" => None,
+            let sun_from = match given(e.get("sun_from")) {
+                None => None,
                 Some(v) => {
                     let threshold = match v.get("threshold") {
                         None => 10.0,
@@ -441,9 +426,8 @@ pub fn parse(
     if !(0.0..=1.0).contains(&background_blur) {
         return Err(bad("background_blur"));
     }
-    let background_ground = match params.get("background_ground") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s == "none" => None,
+    let background_ground = match given(params.get("background_ground")) {
+        None => None,
         Some(g) => {
             let h = num(g.get("height")).ok_or_else(|| bad("background_ground/height"))?;
             let r = num(g.get("radius"))
@@ -505,10 +489,7 @@ pub fn parse(
     // a host with the document's assets decodes (#503): without them it's refused naming the
     // field, never drawn as an empty sky.
     if matches!(sky.background, Background::Video { .. }) && assets.is_none() {
-        return Err(Refused {
-            code: "unsupported",
-            path: format!("{path}/background"),
-        });
+        return refused("unsupported", format!("{path}/background"));
     }
     Ok(sky)
 }

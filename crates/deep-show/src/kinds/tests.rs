@@ -6,10 +6,7 @@ use super::*;
 /// takes.
 #[test]
 fn every_structured_field_prints_forms_that_take_its_own_values() {
-    let full = crate::BuildSet::Full;
-    let sealed = crate::assemble(full, crate::modules(full))
-        .seal()
-        .expect("the shipped set seals");
+    let sealed = crate::tests::shipped();
     let mut bad = Vec::new();
     let mut held = |name: String, declared: &str, values: &[&Value]| match deep_canvas::form::parse(
         declared,
@@ -68,10 +65,7 @@ fn every_structured_field_prints_forms_that_take_its_own_values() {
 /// module's tool entries; the defaults are the issue's.
 #[test]
 fn lists_the_character_body_from_the_physics_module() {
-    let full = crate::BuildSet::Full;
-    let sealed = crate::assemble(full, crate::modules(full))
-        .seal()
-        .expect("the shipped set seals");
+    let sealed = crate::tests::shipped();
     let header = listing(&sealed, None, json!({"registries": []}), &[]).header;
     let mut physics = header["modules"].as_array().into_iter().flatten();
     let physics = physics

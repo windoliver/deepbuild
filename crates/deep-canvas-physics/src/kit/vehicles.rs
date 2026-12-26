@@ -7,8 +7,8 @@
 use serde_json::{json, Value};
 
 use super::fixtures::{fixture, material, world, G, HZ};
-use super::{Fixture, Measure, Tolerance};
-use crate::backend::{rotate, BodyState, State, VehicleState};
+use super::{body_of, dist, Fixture, Measure, Tolerance};
+use crate::backend::{rotate, State, VehicleState};
 use deep_canvas::ops;
 
 mod balance;
@@ -387,14 +387,6 @@ pub fn all() -> Vec<Fixture> {
     .collect()
 }
 
-fn body<'a>(s: &'a State, id: &str) -> Option<&'a BodyState> {
-    s.bodies.iter().find(|b| b.id == id)
-}
-
-fn size(v: [f64; 3]) -> f64 {
-    ops::sqrt(v.iter().map(|x| x * x).sum())
-}
-
 /// Each wheel's compression (rest less its suspension's length) after step `step`: the one
 /// farthest from `answer`, naming it.
 pub fn sag_of(
@@ -421,19 +413,19 @@ pub fn sag_of(
 /// velocity stops pointing the way it moved on the step after (the step an entry stamped `step`
 /// applies on).
 pub fn stop_of(states: &[State], id: &str, step: usize) -> Option<f64> {
-    let start = body(states.get(step)?, id)?.pos;
-    let dir = body(states.get(step + 1)?, id)?.linear;
+    let start = body_of(states.get(step)?, id)?.pos;
+    let dir = body_of(states.get(step + 1)?, id)?.linear;
     let k = (step + 2..states.len()).find(|&k| {
-        body(&states[k], id)
+        body_of(&states[k], id)
             .is_some_and(|b| (0..3).map(|i| b.linear[i] * dir[i]).sum::<f64>() <= 1e-6)
     })?;
-    let at = body(&states[k], id)?.pos;
-    Some(size([0, 1, 2].map(|i| at[i] - start[i])))
+    let at = body_of(&states[k], id)?.pos;
+    Some(dist(at, start))
 }
 
 /// Body `id`'s speed after step `step`, m/s.
 pub fn speed_of(states: &[State], id: &str, step: usize) -> Option<f64> {
-    Some(size(body(states.get(step)?, id)?.linear))
+    Some(dist(body_of(states.get(step)?, id)?.linear, [0.0; 3]))
 }
 
 /// The radius of the circle `point` on body `id` traces on the ground from step `step`, fitted
@@ -443,7 +435,7 @@ pub fn circle_of(states: &[State], id: &str, point: [f64; 3], step: usize) -> Op
     let mut turned = 0.0;
     let mut last: Option<f64> = None;
     for s in states.iter().skip(step) {
-        let b = body(s, id)?;
+        let b = body_of(s, id)?;
         let p = rotate(b.rot, point);
         let heading = rotate(b.rot, [0.0, 0.0, 1.0]);
         let yaw = ops::atan2(heading[0], heading[2]);

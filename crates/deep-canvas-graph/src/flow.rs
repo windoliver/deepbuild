@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::document::elements_in;
 use serde_json::{Map, Value};
 
 use crate::view::placed;
@@ -51,7 +52,7 @@ fn amount(row: &Value) -> Option<f64> {
 }
 
 fn values(rows: Option<&Value>) -> BTreeMap<String, Option<f64>> {
-    let rows = rows.and_then(Value::as_array).into_iter().flatten();
+    let rows = elements_in(rows);
     rows.filter_map(|r| Some((r.get("id")?.as_str()?.to_string(), amount(r))))
         .collect()
 }

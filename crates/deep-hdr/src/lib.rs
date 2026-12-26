@@ -157,15 +157,17 @@ pub fn sniff(bytes: &[u8]) -> Option<Kind> {
     None
 }
 
-pub fn over_cap(size: [u32; 2], bytes_per_texel: f64, limits: &Limits) -> Option<Value> {
-    let bytes = (u64::from(size[0]) * u64::from(size[1])) as f64 * bytes_per_texel;
-    (bytes > limits.cap as f64).then(|| {
-        refused(
+fn fits(size: [u32; 2], limits: &Limits) -> Result<(), Value> {
+    let texels = u64::from(size[0]) * u64::from(size[1]);
+    let bytes = texels as f64 * store::bytes_per_texel(&limits.planted) as f64;
+    if bytes > limits.cap as f64 {
+        return Err(refused(
             "over_cap",
             json!({"cap": "max_decoded_bytes", "limit": limits.cap, "bytes": bytes.round() as u64,
                 "size": size}),
-        )
-    })
+        ));
+    }
+    Ok(())
 }
 
 pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
@@ -187,13 +189,7 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
         }
     }
     finite(&image)?;
-    if let Some(r) = over_cap(
-        image.size,
-        store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(image.size, limits)?;
     Ok(image)
 }
 

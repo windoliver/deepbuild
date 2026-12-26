@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas::registry::Sealed;
 use deep_canvas::show::{stamp, Writer, WriterKind};
-use deep_canvas_marks::look::{self, Look};
+use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::{Fill, Mark, Record, Rgb};
 use deep_canvas_marks::select;
 use deep_canvas_motion::eval::{items_where, Validity};
@@ -69,12 +69,6 @@ fn refused(what: String) -> Value {
     json!({"ok": false, "code": "not_drawn", "what": what})
 }
 
-pub fn clean_look() -> Look {
-    let def = look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
 fn lowered(sealed: &Sealed, doc: &Value) -> Value {
     let mut doc = doc.clone();
     let items = doc.get_mut("items").and_then(Value::as_object_mut);
@@ -126,6 +120,16 @@ pub fn veiled(rgba: &mut [u8], ground: Rgb, veil: f64) {
     }
 }
 
+pub fn around(b: [f64; 4], text: &select::TextBox) -> [f64; 4] {
+    let r = text.rect;
+    let (x0, y0) = (b[0].min(r[0]), b[1].min(r[1]));
+    let (x1, y1) = (
+        (b[0] + b[2]).max(r[0] + r[2]),
+        (b[1] + b[3]).max(r[1] + r[3]),
+    );
+    [x0, y0, x1 - x0, y1 - y0]
+}
+
 fn pixels(size: [f64; 2]) -> [u16; 2] {
     size.map(|v| v.round().max(1.0) as u16)
 }
@@ -161,35 +165,6 @@ impl<'s, S: Source> Painter<'s, S> {
         let s = (size[0] / dw).min(size[1] / dh);
         let offset = [(size[0] - dw * s) / 2.0, (size[1] - dh * s) / 2.0];
         Ok((drawn, s, offset))
-    }
-
-    pub fn boxes(
-        &mut self,
-        doc: &Value,
-        size: [f64; 2],
-    ) -> Result<BTreeMap<String, [f64; 4]>, Value> {
-        let (drawn, s, o) = self.drawn(doc, size)?;
-        let texts = select::texts(&drawn.frame, &mut deep_text::Shaper::new());
-        let px = |b: [f64; 4]| [o[0] + b[0] * s, o[1] + b[1] * s, b[2] * s, b[3] * s];
-        Ok(drawn
-            .boxes()
-            .into_iter()
-            .map(|(id, b)| {
-                let b = match texts.iter().find(|t| t.item == id) {
-                    Some(t) => {
-                        let r = t.rect;
-                        let (x0, y0) = (b[0].min(r[0]), b[1].min(r[1]));
-                        let (x1, y1) = (
-                            (b[0] + b[2]).max(r[0] + r[2]),
-                            (b[1] + b[3]).max(r[1] + r[3]),
-                        );
-                        [x0, y0, x1 - x0, y1 - y0]
-                    }
-                    None => b,
-                };
-                (id, px(b))
-            })
-            .collect())
     }
 
     fn page(&mut self, doc: &Value, size: [f64; 2], filled: bool) -> Option<(Vec<u8>, Rgb)> {
@@ -233,18 +208,35 @@ impl<'s, S: Source> Painter<'s, S> {
         }
         Some(Picture { rgba, size: px })
     }
+}
 
-    pub fn texts(
-        &mut self,
-        doc: &Value,
-        size: [f64; 2],
-    ) -> Result<BTreeMap<String, String>, Value> {
+impl<S: Source> Screens for Painter<'_, S> {
+    fn boxes(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, [f64; 4]>, Value> {
+        let (drawn, s, o) = self.drawn(doc, size)?;
+        let texts = select::texts(&drawn.frame, &mut deep_text::Shaper::new());
+        let px = |b: [f64; 4]| [o[0] + b[0] * s, o[1] + b[1] * s, b[2] * s, b[3] * s];
+        Ok(drawn
+            .boxes()
+            .into_iter()
+            .map(|(id, b)| {
+                let text = texts.iter().find(|t| t.item == id);
+                let b = text.map_or(b, |t| around(b, t));
+                (id, px(b))
+            })
+            .collect())
+    }
+
+    fn frame(&mut self, _: &[Value], _: &Value, _: [f64; 2], _: f64) -> Option<String> {
+        None
+    }
+
+    fn texts(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, String>, Value> {
         let (drawn, _, _) = self.drawn(doc, size)?;
         let texts = select::texts(&drawn.frame, &mut deep_text::Shaper::new());
         Ok(texts.into_iter().map(|t| (t.item, t.source)).collect())
     }
 
-    pub fn colors(
+    fn colors(
         &mut self,
         doc: &Value,
         size: [f64; 2],
@@ -271,28 +263,6 @@ impl<'s, S: Source> Painter<'s, S> {
             out.entry(id).or_insert(color);
         }
         Ok((drawn.frame.ground, out))
-    }
-}
-
-impl<S: Source> Screens for Painter<'_, S> {
-    fn boxes(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, [f64; 4]>, Value> {
-        Painter::boxes(self, doc, size)
-    }
-
-    fn frame(&mut self, _: &[Value], _: &Value, _: [f64; 2], _: f64) -> Option<String> {
-        None
-    }
-
-    fn texts(&mut self, doc: &Value, size: [f64; 2]) -> Result<BTreeMap<String, String>, Value> {
-        Painter::texts(self, doc, size)
-    }
-
-    fn colors(
-        &mut self,
-        doc: &Value,
-        size: [f64; 2],
-    ) -> Result<(Rgb, BTreeMap<String, Rgb>), Value> {
-        Painter::colors(self, doc, size)
     }
 
     fn recording(&mut self, _: &[String]) -> Option<String> {

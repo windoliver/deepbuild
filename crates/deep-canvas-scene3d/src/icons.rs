@@ -6,10 +6,11 @@ use serde_json::{json, Map, Value};
 
 use crate::arrays::{self, Reader};
 use crate::bars::Bar;
+use crate::geom::{box_corners, box_of};
 use crate::image::ImagePick;
 use crate::lod::Mask;
 use crate::look::Look3;
-use crate::scene::{Affine3, Camera, Facing, Image, Layer3, Refused, Scene, Solid};
+use crate::scene::{apply, bad, Affine3, Camera, Facing, Image, Layer3, Refused, Scene, Solid};
 
 pub const BAND_BY_DISTANCE: &str = "band_by_camera_distance";
 
@@ -94,10 +95,7 @@ fn read_band(item: &Value, id: &str) -> Result<Option<Band>, Refused> {
         return Ok(None);
     };
     let path = format!("items/{id}/lod/bands/{i}");
-    let bad = |p: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}{p}"),
-    };
+    let bad = |p: &str| bad("out_of_range", format!("{path}{p}"));
     let positive = |v: &Value, p: &str, or: f64| match v {
         Value::Null => Ok(or),
         v => v
@@ -168,28 +166,12 @@ impl Columns {
     }
 
     pub(crate) fn unit(&self, slot: u32, id: String, at: &Affine3, solids: &[Solid]) -> Unit {
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
-        for s in solids.iter().filter(|s| !s.cast_only) {
-            let corners = match &s.mesh {
-                Some(m) => {
-                    let [a, b] = m.bounds();
-                    let corner =
-                        |c: usize| [0, 1, 2].map(|k| if c & (1 << k) == 0 { a[k] } else { b[k] });
-                    (0..8)
-                        .map(|c| crate::scene::apply(&s.model, corner(c)))
-                        .collect()
-                }
-                None => crate::scene::corners8(&s.model).to_vec(),
-            };
-            for p in corners {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-            }
-        }
-        let pos = crate::scene::apply(at, [0.0; 3]);
+        let drawn = solids.iter().filter(|s| !s.cast_only);
+        let [lo, hi] = box_of(drawn.flat_map(|s| match &s.mesh {
+            Some(m) => box_corners(m.bounds()).map(|p| apply(&s.model, p)),
+            None => crate::scene::corners8(&s.model),
+        }));
+        let pos = apply(at, [0.0; 3]);
         let (extent, top) = match lo[0].is_finite() {
             true => (
                 (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max),

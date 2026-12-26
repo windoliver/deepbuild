@@ -138,28 +138,22 @@ impl Keeper {
     }
 }
 
-fn apply(state: &mut State, arrays: &Value) {
-    let bools = |n: &str, to: &mut Vec<bool>| {
-        if let Some(a) = arrays[n].as_array().filter(|a| a.len() == to.len()) {
-            *to = a.iter().map(|v| v.as_bool() == Some(true)).collect();
-        }
-    };
-    bools("unlocked", &mut state.unlocked);
-    bools("done", &mut state.done);
-    bools("toggle", &mut state.toggle);
-    let nums = |n: &str, to: &mut Vec<f64>| {
-        if let Some(a) = arrays[n].as_array().filter(|a| a.len() == to.len()) {
-            *to = a.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect();
-        }
-    };
-    nums("volume", &mut state.volume);
-    nums("custom", &mut state.custom);
-    if let Some(a) = arrays["bindings"]
-        .as_array()
-        .filter(|a| a.len() == state.bindings.len())
-    {
-        state.bindings = a.iter().map(|v| v.as_i64().unwrap_or(-1) as i32).collect();
+fn fill<T>(to: &mut Vec<T>, from: &Value, read: impl Fn(&Value) -> T) {
+    if let Some(a) = from.as_array().filter(|a| a.len() == to.len()) {
+        *to = a.iter().map(read).collect();
     }
+}
+
+fn apply(state: &mut State, arrays: &Value) {
+    let on = |v: &Value| v.as_bool() == Some(true);
+    fill(&mut state.unlocked, &arrays["unlocked"], on);
+    fill(&mut state.done, &arrays["done"], on);
+    fill(&mut state.toggle, &arrays["toggle"], on);
+    let number = |v: &Value| v.as_f64().unwrap_or(0.0);
+    fill(&mut state.volume, &arrays["volume"], number);
+    fill(&mut state.custom, &arrays["custom"], number);
+    let place = |v: &Value| v.as_i64().unwrap_or(-1) as i32;
+    fill(&mut state.bindings, &arrays["bindings"], place);
     if let Some(t) = arrays["text_size"][0].as_i64() {
         state.text_size = t as i32;
     }

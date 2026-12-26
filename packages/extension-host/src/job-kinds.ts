@@ -4,7 +4,7 @@
 // as a process of their own, never the package's `deep`.
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
-import { registry, sha256Hex, type JsonValue, type Schema } from '@deepbuild/contracts';
+import { isRecord as isPlain, registry, sha256Hex, type JsonValue, type Schema } from '@deepbuild/contracts';
 import { packageDigest } from './digest.js';
 
 type FixtureFile = string | { base64: string };
@@ -30,9 +30,9 @@ export interface JobKind {
   expand?: boolean;
   data?: Record<string, string | KindData | ServedData>;
 }
-export interface KindData { path: string; sha256: string; value: JsonValue }
-export interface ServedData { kind: string; name: string }
-export type Keep = Record<string, Record<string, string[]>>;
+interface KindData { path: string; sha256: string; value: JsonValue }
+interface ServedData { kind: string; name: string }
+type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
 export interface Weight { name: string; sha256: string }
 /**
@@ -52,7 +52,7 @@ export interface JobTool {
   decodes?: boolean;
   honours?: string[];
 }
-export interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
+interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
 /**
  * What an install holds of the job API: the kinds it registered, and its tools, each with the build it qualified as,
  * none for a tool off the machine, whose files aren't here, and the host it runs on.
@@ -114,7 +114,6 @@ export function counterOf(line: string): JobCounter | undefined {
 }
 
 const TOOL = /^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/;
-const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const fixtureFile = (x: unknown): x is FixtureFile => typeof x === 'string' || (isPlain(x) && typeof x.base64 === 'string');
 const fixtureFiles = (v: unknown): v is Record<string, FixtureFile | FixtureFile[]> => isPlain(v) && Object.values(v).every((x) => fixtureFile(x) || (Array.isArray(x) && x.every(fixtureFile)));
 const KEY_PARTS = ['tool', 'params', 'inputs'];

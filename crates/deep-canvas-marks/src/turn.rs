@@ -29,15 +29,7 @@ pub fn turned_box(bounds: [f64; 4], deg: f64) -> [f64; 4] {
     let [a, b, c, d, e, f] = turn_of(bounds, deg);
     let corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]
         .map(|[px, py]| [a * px + c * py + e, b * px + d * py + f]);
-    let (lo, hi) = corners.iter().fold(
-        ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
-        |(lo, hi), p| {
-            (
-                [lo[0].min(p[0]), lo[1].min(p[1])],
-                [hi[0].max(p[0]), hi[1].max(p[1])],
-            )
-        },
-    );
+    let [lo, hi] = deep_canvas::geometry_shape::bounds(&corners);
     [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]]
 }
 

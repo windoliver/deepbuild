@@ -132,13 +132,7 @@ fn first_differing(a: &Trace, b: &Trace, from: i64) -> Option<i64> {
 /// The module's steppers and its fixtures with carried state: every document fixture of a module
 /// that declares checkpoints.
 fn subjects(hub: &Hub<'_>, ctx: &Ctx<'_>) -> Vec<(Stepper, Entry)> {
-    let Some(m) = hub
-        .startup
-        .sealed
-        .modules
-        .iter()
-        .find(|m| m.name == ctx.module)
-    else {
+    let Some(m) = hub.startup.sealed.module(ctx.module) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -186,8 +180,7 @@ pub fn carried_state(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                     "carried_state",
                     json!({"step": step, "checkpoint": c, "fixture": f.name}),
                 );
-                case.fail(Verdict::Fail, fl.clone());
-                run.failures.push(fl);
+                case.fail_in(&mut run.failures, Verdict::Fail, fl);
             }
             // The twin: the checkpoint played on from one step later, a step short, must not
             // match.
@@ -203,20 +196,7 @@ pub fn carried_state(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                 &mut twin,
             );
             let twin_failed = first_differing(&want, &twin, c + 1).is_some();
-            case.set(
-                "twin",
-                json!({"verdict": if twin_failed { "FAIL" } else { "PASS" }}),
-            );
-            if !twin_failed {
-                let fl = failure(
-                    "twin_passed",
-                    module,
-                    "carried_state",
-                    json!({"case": case.name()}),
-                );
-                case.fail(Verdict::Invalid, fl.clone());
-                run.failures.push(fl);
-            }
+            case.twin(twin_failed, module, "carried_state", &mut run.failures);
             run.cases.push(case);
         }
     }
@@ -308,8 +288,7 @@ pub fn late_entry(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                             detail["joint"] = j;
                         }
                         let fl = failure("late_entry", module, "late_entry", detail);
-                        case.fail(Verdict::Fail, fl.clone());
-                        run.failures.push(fl);
+                        case.fail_in(&mut run.failures, Verdict::Fail, fl);
                     }
                     run.cases.push(case);
                 }

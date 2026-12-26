@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprint } from '../scripts/benchmark.mjs';
+import { plainLook } from '../scripts/shots.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 function run(binary, scenario) {
@@ -62,17 +63,7 @@ try {
   const [installed] = run('deep-show', { evidence: join(out, 'evidence'), packs: [], calls: [{ call: 'install_pack', id: 'deepbuild/bulk', dir: packDir }] });
   const steps = written.canonical?.steps ?? [];
   const byHand = { ...pass('shade', {}), steps: Object.fromEntries(steps.map((s, k) => [`s${k}`, { op: s.op, args: JSON.parse(JSON.stringify(s.args).replace(/"@(\d+)/g, '"s$1')) }])), outputs: { color: String(written.canonical?.outputs?.color ?? '').replace('@', 's'), blend: 'replace' } };
-  const look = {
-    id: 'look-operator-subset', format: 1, basis: 'physical', license: 'Apache-2.0', description: 'The operator-subset budget\'s look.',
-    palette: { night: '#101114', graphite: '#1b1d22', slate: '#8b8f97', stone: '#d9dde3' }, roles: { ground: 'night', ink: 'graphite', muted: 'slate', stone: 'stone' },
-    themes: { light: {}, dark: {} },
-    fonts: { body: { family: 'Inter', file: 'InterVariable.ttf', license: 'OFL-1.1', embed: true, single_line: false },
-      mono: { family: 'JetBrains Mono', file: 'JetBrainsMono-Regular.ttf', license: 'OFL-1.1', embed: true, single_line: false } },
-    tone_map: 'none', exposure: -Math.log2(1.2), finish: [], deband: 'none', bloom: 'none', ground_3d: { kind: 'none' },
-    status: { pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#a44700', inconclusive: '#666600', running: '#0063b8', needs_you: '#8a5900', stale: '#326c6f', idle: '#636464' },
-    status_treatment: { core_min_px: 4, glyph: { pass: '✓', fail: '✗', invalid: '⊘', blocked: '■', inconclusive: '?', running: '↻', needs_you: '!', stale: '◇', idle: '○' } },
-    min_distance: 0.1, attention_treatment: { line: 'dashed', role: 'ink', glyph: '⚠' }, legend: 'auto',
-  };
+  const look = plainLook('look-operator-subset', 'The operator-subset budget\'s look.');
   const figure = (name, op) => {
     const params = { ...op };
     delete params.id;

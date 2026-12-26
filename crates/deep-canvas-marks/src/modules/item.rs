@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
+
 use deep_canvas::schedule::core_ops::{Fields, Transform};
-use serde_json::Value;
+use deep_canvas::schedule::{OpError, Val, View};
+use serde_json::{Map, Value};
 
 pub fn item_json(fields: &Fields, world: Option<&Transform>) -> Value {
     let mut item = fields.to_json();
@@ -70,4 +73,19 @@ fn overlay(base: &mut Value, edit: &Value) {
         }
         (slot, v) => *slot = v.clone(),
     }
+}
+
+pub(crate) fn of_items<T: Clone>(
+    v: &mut View<'_>,
+    name: &str,
+    items: &Map<String, Value>,
+    read: impl Fn(&Val) -> Option<T>,
+) -> Result<BTreeMap<String, T>, OpError> {
+    let written = v.every(name)?.into_iter();
+    let written = written.filter_map(|(id, val)| Some((id.to_string(), read(&val)?)));
+    let mut out: BTreeMap<String, T> = written.collect();
+    let copied = |id: &String| Some((id.clone(), out.get(id.split_once('#')?.0)?.clone()));
+    let copies: Vec<(String, T)> = items.keys().filter_map(copied).collect();
+    out.extend(copies);
+    Ok(out)
 }

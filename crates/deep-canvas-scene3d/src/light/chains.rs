@@ -17,7 +17,7 @@ impl Chain {
     /// `mode` where they name none; `None` where its alpha isn't drawn. A mask tests the image's
     /// alpha times the material's own, so the image's cutoff is the material's over that alpha.
     pub(super) fn of(sha: &str, p: &Value, mode: AlphaMode) -> Option<Chain> {
-        let own = p["alpha_mode"].as_str().and_then(AlphaMode::read);
+        let own = p["alpha_mode"].as_str().and_then(AlphaMode::named);
         let cutoff = match own.unwrap_or(mode) {
             AlphaMode::Mask => {
                 let own = num(p["base_color"].get(3)).unwrap_or(1.0);

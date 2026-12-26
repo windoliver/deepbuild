@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use deep_shell::ui::{snapshots::snapshots, ElementId, Pixels, Role, Window};
+use deep_shell::ui::{snapshots::snapshots, Bounds, ElementId, Pixels, Role, Window};
 use serde_json::{json, Value};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -288,6 +288,11 @@ pub fn snake_case(variant: &str) -> String {
     out
 }
 
+pub(crate) fn device_bounds(bounds: Bounds<Pixels>, scale: f32) -> [i64; 4] {
+    let (at, size) = (bounds.origin, bounds.size);
+    [at.x, at.y, size.width, size.height].map(|v| (f32::from(v) * scale).round() as i64)
+}
+
 pub fn role_name(role: Role) -> String {
     snake_case(&format!("{role:?}"))
 }
@@ -302,12 +307,10 @@ pub fn role_name(role: Role) -> String {
 pub fn from_observed(window: &Window) -> Snapshot {
     let scale = window.scale_factor();
     let viewport = window.viewport_size();
-    let device = |value: Pixels| (f32::from(value) * scale).round() as i64;
     let observed: Vec<(Vec<ElementId>, Node)> = snapshots(window)
         .into_iter()
         .filter_map(|element| {
             let role = element.role()?;
-            let bounds = element.bounds();
             Some((
                 element.path().to_vec(),
                 Node {
@@ -316,12 +319,7 @@ pub fn from_observed(window: &Window) -> Snapshot {
                     value: element.value().map(|value| json!(value)),
                     id: author_id(element.path()),
                     ax_index: element.row_index(),
-                    bounds: [
-                        device(bounds.origin.x),
-                        device(bounds.origin.y),
-                        device(bounds.size.width),
-                        device(bounds.size.height),
-                    ],
+                    bounds: device_bounds(element.bounds(), scale),
                     children: Vec::new(),
                 },
             ))
@@ -352,7 +350,7 @@ pub fn from_observed(window: &Window) -> Snapshot {
         value: None,
         id: None,
         ax_index: None,
-        bounds: [0, 0, device(viewport.width), device(viewport.height)],
+        bounds: device_bounds(window.bounds(), scale),
         children: Vec::new(),
     };
     root.children = children_of(None, &observed, &children);

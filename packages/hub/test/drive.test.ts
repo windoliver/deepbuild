@@ -34,6 +34,7 @@ it('a session that ends takes its replicas and their leases with it', async () =
   const b = Stand.start(home, wt.path, 'codex', uuidOf('end-b'));
   await b.establish(hub);
   await t26.initialize(b);
+  await b.stamp(hub, 'deep_drive', launch);
   const next = await t26.callTool(b, 'deep_drive', launch, 180_000);
   expect((next.value as { ok?: boolean })?.ok, `the next session gets a lease: ${JSON.stringify(next.value).slice(0, 300)}`).toBe(true);
 }, 600_000);

@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use deep_canvas::canon::{hex, sha256_hex};
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
 use crate::piece::{refusal, Item, Read, Shape};
 use crate::planted::Planted;
@@ -521,11 +521,7 @@ pub fn asset_value(v: &Value) -> Option<Vec<u8>> {
     let mut out = request.to_le_bytes().to_vec();
     out.extend(state.to_le_bytes());
     match o.get("sha256") {
-        Some(Value::String(h)) if h.len() == 64 => {
-            for i in (0..64).step_by(2) {
-                out.push(u8::from_str_radix(&h[i..i + 2], 16).ok()?);
-            }
-        }
+        Some(Value::String(h)) if h.len() == 64 => out.extend(crate::pages::unhex_bytes(h)?),
         None | Some(Value::Null) if state != 0 => out.extend([0; 32]),
         _ => return None,
     }
@@ -534,10 +530,6 @@ pub fn asset_value(v: &Value) -> Option<Vec<u8>> {
 
 pub fn fits_asset(b: &[u8]) -> bool {
     b.len() == ASSET_BYTES as usize && u32::from_le_bytes([b[4], b[5], b[6], b[7]]) < 3
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 fn answer(entries: &[Entry], template: &str, request: u64, t: i64) -> Option<String> {
@@ -589,7 +581,7 @@ impl Pictures {
             .collect();
         let bytes =
             serde_json::to_vec(&json!({"arrays": written, "images": drawn})).unwrap_or_default();
-        (Value::Object(images), hex(&Sha256::digest(bytes)))
+        (Value::Object(images), sha256_hex(&bytes))
     }
 
     pub fn draw(&self, items: &[Item], steps: &mut Value, entries: &[Entry]) {
@@ -698,12 +690,7 @@ pub fn stand_in(
         );
     }
     let mut answers = Vec::new();
-    for a in live
-        .get("answers")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for a in deep_canvas::document::elements_in(live.get("answers")) {
         let field = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
         let (Some(template), Some(prompt), Some(sha)) =
             (field("template"), field("prompt"), field("sha256"))
@@ -763,8 +750,10 @@ impl StandIn {
             };
             let state = if sha.is_some() { "ready" } else { "refused" };
             let value = json!({"request": request, "state": state, "sha256": sha});
-            let entry = Entry::parse(&json!({"reading": source, "value": value, "as_of": 0, "t": 0, "writer": "plugin"}))
-                .ok_or_else(|| json!({"ok": false, "code": "bad_input", "what": format!("the stand-in's answer to request {request}")}))?;
+            let entry = Entry::parse(
+                &json!({"reading": source, "value": value, "as_of": 0, "t": 0, "writer": "plugin"}),
+            )
+            .ok_or_else(|| crate::bad(format!("the stand-in's answer to request {request}")))?;
             world.append(entry)?;
             log.push(
                 json!({"step": step, "request": request, "template": template, "prompt": prompt,

@@ -22,8 +22,8 @@ const CONFIRM_MS = 600_000;
 /** How long `deep hub start` waits, once the hub answers, for its core to start: a busy machine's start takes seconds (#2801). */
 const CORE_WAIT_MS = 120_000;
 /**
- * How long `deep hub status` waits for the health of a hub that said hello: its readings start children (`ps`, the secret
- * store's) that a busy machine can hold past the 2 s a missing hub gets (#2801).
+ * How long `deep hub status` and `deep hub stop` wait for each answer of a hub that said hello: it starts children (`ps`,
+ * the secret store's) that a busy machine can hold past the 2 s a missing hub gets (#2801).
  */
 const STATUS_REPLY_MS = 25_000;
 /** How often `deep hub start` reads how far a record's replay is (#3544). */
@@ -123,20 +123,26 @@ async function waitForHub(path: string, deadline: number, again?: () => void): P
 
 /** A closed control connection alone isn't proof: another connection must no longer get a hello. */
 async function waitForStop(path: string, connection: Connection): Promise<void> {
-  const deadline = Date.now() + WAIT_MS;
-  const timeout = () => Error(`no answer within ${WAIT_MS} ms`);
+  const asked = Date.now();
+  let limit = WAIT_MS;
+  const left = () => Math.max(0, asked + limit - Date.now());
+  const timeout = () => Error(`no answer within ${limit} ms`);
   try {
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
           connection.closed,
-          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(timeout()), Math.max(0, deadline - Date.now())); }),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(timeout()), left()); }),
         ]);
+      } catch (error) {
+        if (limit !== WAIT_MS || await answers(path)) throw error;
+        limit = STATUS_REPLY_MS;
+        continue;
       } finally {
         clearTimeout(timer);
       }
-      const remaining = deadline - Date.now();
+      const remaining = left();
       if (remaining <= 0) throw timeout();
       try {
         // A still-answering peer is watched to closure. Silence is not proof that it stopped.
@@ -196,7 +202,7 @@ export async function stopAsPeer(path: string, token: string, params: Obj, peer:
   }
   try {
     c.send({ hello: 'cli', token, peer });
-    const hello = await c.next();
+    const hello = await c.next(STATUS_REPLY_MS);
     if (hello.error) return `the hub refused the CLI's credential: ${JSON.stringify(hello.error)}`;
     c.send({ id: 'hub.stop', method: 'hub.stop', params });
     // The OS prompt is yours to answer: the reply waits for it.
@@ -213,14 +219,14 @@ export async function stopAsPeer(path: string, token: string, params: Obj, peer:
 }
 
 /**
- * One control call on the hub at `path`, as the CLI, presenting `token`: the hub's hello within `timeoutMs`, and the
- * call's reply within `replyMs`; with `peer`, the call names that process as its caller.
+ * One control call on the hub at `path`, as the CLI, presenting `token`: the hub's hello within `timeoutMs`, and each
+ * answer after it within `replyMs`; with `peer`, the call names that process as its caller.
  */
 export async function control(path: string, token: string, method: string, params: Obj = {}, timeoutMs = 2000, replyMs = timeoutMs, peer?: { pid: number; start: string }): Promise<Obj> {
   const c = await connect(path, timeoutMs);
   try {
     c.send({ hello: 'cli', token, ...(peer ? { peer } : {}) });
-    const hello = await c.next();
+    const hello = await c.next(replyMs);
     if (hello.error) throw Error(`the hub refused the CLI's credential: ${JSON.stringify(hello.error)}`);
     c.send({ id: method, method, params });
     const reply = await c.next(replyMs);
@@ -355,10 +361,18 @@ WantedBy=default.target
   };
 }
 
+const run = (command: string, args: string[]) => spawnSync(command, args, { encoding: 'utf8' });
+const same = (a: string, b: string) => { try { return realpathSync(a) === realpathSync(b); } catch { return a === b; } };
+const throwaway = (manager: string) => underTemp(homedir()) && !underTemp(onPath(manager) ?? '');
+function loadedFrom(): string | undefined {
+  const read = process.platform === 'darwin'
+    ? /^\s*path = (.+)$/m.exec(run('launchctl', ['print', `gui/${process.getuid!()}/${LABEL}`]).stdout ?? '')?.[1]
+    : run('systemctl', ['--user', 'show', '--property=FragmentPath', '--value', UNIT]).stdout;
+  return read?.trim() || undefined;
+}
+
 /** Hands the definition to the service manager, or to $DEEP_HUB_LAUNCHER where a test stands in for it. */
 function launch(file: string): string | undefined {
-  const run = (command: string, args: string[]) => spawnSync(command, args, { encoding: 'utf8' });
-  const same = (a: string, b: string) => { try { return realpathSync(a) === realpathSync(b); } catch { return a === b; } };
   const launcher = process.env.DEEP_HUB_LAUNCHER;
   if (launcher) {
     const r = process.platform === 'win32' ? spawnSync(launcher, [file], { stdio: 'ignore', windowsHide: true }) : run(launcher, [file]);
@@ -368,19 +382,19 @@ function launch(file: string): string | undefined {
     // A job outlives the run that loaded it and holds the one label every home shares, so a home under a temp folder
     // (a test's, a throwaway run's) is never loaded into the real launchd (#2203). A launchctl that is itself under a
     // temp folder is a test's stand-in, and loads as before.
-    if (underTemp(homedir()) && !underTemp(onPath('launchctl') ?? '')) return `a temp home gets no login service: ${homedir()} is under a temp folder, and its hub would hold ${LABEL}, the one label every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>`;
+    if (throwaway('launchctl')) return `a temp home gets no login service: ${homedir()} is under a temp folder, and its hub would hold ${LABEL}, the one label every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>`;
     const domain = `gui/${process.getuid!()}`;
     const loaded = run('launchctl', ['bootstrap', domain, file]);
     if (loaded.status === 0) return undefined;
     // Already loaded: start it again, but only the job this home's plist loaded. One label serves every home, so a
     // job loaded from another home's plist (a test's, a second checkout's) is that home's hub, never this one's.
-    const path = /^\s*path = (.+)$/m.exec(run('launchctl', ['print', `${domain}/${LABEL}`]).stdout ?? '')?.[1]?.trim();
+    const path = loadedFrom();
     if (path && !same(path, file)) return `${LABEL} is already loaded from ${path}, another home's hub; unload it with launchctl bootout ${domain}/${LABEL} if it is yours to stop, then start this one again`;
     const kicked = run('launchctl', ['kickstart', `${domain}/${LABEL}`]);
     return kicked.status === 0 ? undefined : `launchctl: ${loaded.stderr.trim()} ${kicked.stderr.trim()}`;
   }
   if (process.platform === 'win32') {
-    if (underTemp(homedir()) && !underTemp(onPath('schtasks') ?? '')) return `a temp home gets no login service: ${homedir()} is under a temp folder, and its hub would hold ${TASK}, the one logon task every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>`;
+    if (throwaway('schtasks')) return `a temp home gets no login service: ${homedir()} is under a temp folder, and its hub would hold ${TASK}, the one logon task every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>`;
     const made = spawnSync('schtasks', ['/Create', '/TN', TASK, '/XML', file, '/F'], { encoding: 'utf8', windowsHide: true });
     if (made.status !== 0) return `schtasks /Create /TN "${TASK}": ${(made.stderr || made.stdout || String(made.error)).trim()}`;
     const started = spawnSync('schtasks', ['/Run', '/TN', TASK], { encoding: 'utf8', windowsHide: true });
@@ -390,7 +404,7 @@ function launch(file: string): string | undefined {
     const reloaded = run('systemctl', ['--user', 'daemon-reload']);
     if (reloaded.status !== 0) return `systemctl --user daemon-reload: ${reloaded.stderr.trim()}`;
     // The same for systemd: one unit name serves every home, and a unit loaded from another home's file is that hub.
-    const path = run('systemctl', ['--user', 'show', '--property=FragmentPath', '--value', UNIT]).stdout?.trim();
+    const path = loadedFrom();
     if (path && !same(path, file)) return `${UNIT} is loaded from ${path}, another home's hub; stop it with systemctl --user disable --now ${UNIT} if it is yours to stop, then start this one again`;
     // The user manager reads units from its own home; a unit written under another one, as a test's home is, is linked in.
     if (!path) {
@@ -556,20 +570,21 @@ function stopFailed(path: string, error: unknown): number {
 export async function stopHub(options: { root: string }): Promise<number> {
   const root = rootOf(options.root);
   try {
-    await control(root.socket, rootToken(root), 'hub.stop');
+    await control(root.socket, rootToken(root), 'hub.stop', {}, 2000, STATUS_REPLY_MS);
   } catch (error) {
     return stopFailed(root.socket, error);
   }
   return 0;
 }
 
-/** Unloads the hub's login service and removes its definition, so no login starts the hub again (`deep setup --undo`). */
+/** Unloads the login service this home loaded and removes its definition, so no login starts the hub again (`deep setup --undo`). */
 export function removeService(): void {
   const { file } = definition([], '');
-  const run = (command: string, args: string[]) => spawnSync(command, args, { encoding: 'utf8' });
-  if (process.platform === 'win32' && !(underTemp(homedir()) && !underTemp(onPath('schtasks') ?? ''))) for (const how of [['/End'], ['/Delete', '/F']]) spawnSync('schtasks', [how[0]!, '/TN', TASK, ...how.slice(1)], { encoding: 'utf8', windowsHide: true });
-  if (process.platform === 'darwin') run('launchctl', ['bootout', `gui/${process.getuid!()}`, file]);
-  if (process.platform === 'linux') run('systemctl', ['--user', 'disable', '--now', UNIT]);
+  if (process.platform === 'win32' && !throwaway('schtasks')) for (const how of [['/End'], ['/Delete', '/F']]) spawnSync('schtasks', [how[0]!, '/TN', TASK, ...how.slice(1)], { encoding: 'utf8', windowsHide: true });
+  const path = process.platform === 'win32' ? undefined : loadedFrom();
+  const ours = !path || same(path, file);
+  if (process.platform === 'darwin' && ours && !throwaway('launchctl')) run('launchctl', ['bootout', `gui/${process.getuid!()}`, file]);
+  if (process.platform === 'linux' && ours) run('systemctl', ['--user', 'disable', '--now', UNIT]);
   rmSync(file, { force: true });
   if (process.platform === 'linux') run('systemctl', ['--user', 'daemon-reload']);
 }

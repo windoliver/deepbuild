@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openAsks } from '@deepbuild/asks';
 import { answers, downStack, environmentOf, keysOf, leaseKinds, newRun, portKind, upStack } from '@deepbuild/env-local';
@@ -18,6 +18,8 @@ import { selectEnvironment } from '../src/environment-select.js';
 import { Stacks } from '../src/stacks.js';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const open: (() => Promise<void>)[] = [];
+afterEach(async () => { for (const close of open.splice(0)) await close(); }, 120_000);
 
 /**
  * A release package whose environment@1 fill is the kit's own reference fill, each up and down written to `log` and
@@ -97,84 +99,75 @@ async function world() {
     for (const pid of existsSync(`${log}.pids`) ? readFileSync(`${log}.pids`, 'utf8').trim().split('\n').map(Number) : []) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
     // A down made to fail fails again at the host's close; its servers were stopped above.
     await stacks.close(); await host.close().catch(() => undefined); await supervisor.close(); await record.close(); rmSync(dir, { recursive: true, force: true }); };
-  return { host, leases, stacks, worktree, tree, calls, failDown: () => writeFileSync(`${log}.fail-down`, ''), envLocalRan: () => existsSync(join(worktree, 'env-local-ran')), close };
+  open.push(close);
+  return { host, leases, stacks, worktree, tree, calls, failDown: () => writeFileSync(`${log}.fail-down`, ''), envLocalRan: () => existsSync(join(worktree, 'env-local-ran')) };
 }
 const AT = { path: '/worktree', remedy: 'deep env up' };
 
 it('a loaded replacement environment@1 provider takes env up and down; disabled, its handle stops once and the next up is refused naming it', async () => {
   const w = await world();
-  try {
-    const up = await w.stacks.up(w.worktree);
-    expect(up, JSON.stringify(up)).toMatchObject({ status: 'ready' });
-    expect(w.calls()).toEqual(['up']);
-    expect(await w.stacks.up(w.worktree), 'a healthy stack of the replacement is reused').toMatchObject({ status: 'ready', run: up.run });
-    expect(w.calls()).toEqual(['up']);
-    expect((await w.stacks.down(w.worktree, AT)).left).toEqual([]);
-    expect(w.calls()).toEqual(['up', 'down']);
+  const up = await w.stacks.up(w.worktree);
+  expect(up, JSON.stringify(up)).toMatchObject({ status: 'ready' });
+  expect(w.calls()).toEqual(['up']);
+  expect(await w.stacks.up(w.worktree), 'a healthy stack of the replacement is reused').toMatchObject({ status: 'ready', run: up.run });
+  expect(w.calls()).toEqual(['up']);
+  expect((await w.stacks.down(w.worktree, AT)).left).toEqual([]);
+  expect(w.calls()).toEqual(['up', 'down']);
 
-    const second = await w.stacks.up(w.worktree);
-    expect(second, JSON.stringify(second)).toMatchObject({ status: 'ready' });
-    await w.host.disable('test/swapped-env');
-    expect(w.calls(), 'disabling stops the running handle').toEqual(['up', 'down', 'up', 'down']);
-    const refused = await w.stacks.up(w.worktree);
-    expect(refused).toMatchObject({ status: 'BLOCKED' });
-    expect(String(refused.cause)).toContain('swapped');
-    expect(String(refused.cause)).toContain('test/swapped-env');
-    expect(w.calls(), 'no second down reaches the provider').toEqual(['up', 'down', 'up', 'down']);
-    expect(w.envLocalRan(), 'env-local never started the stack').toBe(false);
-  } finally { await w.close(); }
+  const second = await w.stacks.up(w.worktree);
+  expect(second, JSON.stringify(second)).toMatchObject({ status: 'ready' });
+  await w.host.disable('test/swapped-env');
+  expect(w.calls(), 'disabling stops the running handle').toEqual(['up', 'down', 'up', 'down']);
+  const refused = await w.stacks.up(w.worktree);
+  expect(refused).toMatchObject({ status: 'BLOCKED' });
+  expect(String(refused.cause)).toContain('swapped');
+  expect(String(refused.cause)).toContain('test/swapped-env');
+  expect(w.calls(), 'no second down reaches the provider').toEqual(['up', 'down', 'up', 'down']);
+  expect(w.envLocalRan(), 'env-local never started the stack').toBe(false);
 }, 120_000);
 
 it('two stacks of the replacement, up at once, lease two ports and stop each on its own', async () => {
   const w = await world();
-  try {
-    const other = w.tree('other');
-    const [a, b] = await Promise.all([w.stacks.up(w.worktree), w.stacks.up(other)]);
-    expect(a, JSON.stringify(a)).toMatchObject({ status: 'ready' });
-    expect(b, JSON.stringify(b)).toMatchObject({ status: 'ready' });
-    expect((a.ports as { web: number }).web).not.toBe((b.ports as { web: number }).web);
-    expect((await w.stacks.down(other, AT)).left).toEqual([]);
-    expect(await w.stacks.up(w.worktree), 'the other stack still answers').toMatchObject({ status: 'ready', run: a.run });
-    expect(w.calls()).toEqual(['up', 'up', 'down']);
-    expect((await w.stacks.down(w.worktree, AT)).left).toEqual([]);
-  } finally { await w.close(); }
+  const other = w.tree('other');
+  const [a, b] = await Promise.all([w.stacks.up(w.worktree), w.stacks.up(other)]);
+  expect(a, JSON.stringify(a)).toMatchObject({ status: 'ready' });
+  expect(b, JSON.stringify(b)).toMatchObject({ status: 'ready' });
+  expect((a.ports as { web: number }).web).not.toBe((b.ports as { web: number }).web);
+  expect((await w.stacks.down(other, AT)).left).toEqual([]);
+  expect(await w.stacks.up(w.worktree), 'the other stack still answers').toMatchObject({ status: 'ready', run: a.run });
+  expect(w.calls()).toEqual(['up', 'up', 'down']);
+  expect((await w.stacks.down(w.worktree, AT)).left).toEqual([]);
 }, 120_000);
 
 it('a stack of a load that is gone is never reused, even while its server still answers', async () => {
   const w = await world();
-  try {
-    expect(await w.stacks.up(w.worktree)).toMatchObject({ status: 'ready' });
-    w.failDown();
-    await w.host.disable('test/swapped-env').catch(() => undefined);
-    expect(w.calls()).toEqual(['up', 'down-failed']);
-    const again = await w.stacks.up(w.worktree);
-    expect(again, JSON.stringify(again)).toMatchObject({ status: 'BLOCKED' });
-    expect(String(again.cause)).toContain('test/swapped-env');
-  } finally { await w.close(); }
+  expect(await w.stacks.up(w.worktree)).toMatchObject({ status: 'ready' });
+  w.failDown();
+  await w.host.disable('test/swapped-env').catch(() => undefined);
+  expect(w.calls()).toEqual(['up', 'down-failed']);
+  const again = await w.stacks.up(w.worktree);
+  expect(again, JSON.stringify(again)).toMatchObject({ status: 'BLOCKED' });
+  expect(String(again.cause)).toContain('test/swapped-env');
 }, 120_000);
 
 it('a failed down keeps its port leased: the next stack gets another', async () => {
   const w = await world();
-  try {
-    const a = await w.stacks.up(w.worktree);
-    expect(a).toMatchObject({ status: 'ready' });
-    w.failDown();
-    await expect(w.stacks.down(w.worktree, AT)).rejects.toThrow();
-    const b = await w.stacks.up(w.tree('other'));
-    expect(b, JSON.stringify(b)).toMatchObject({ status: 'ready' });
-    expect((b.ports as { web: number }).web).not.toBe((a.ports as { web: number }).web);
-    const held = (await w.leases.leases()).map((v) => `${v.lease.resource.kind}:${v.lease.resource.key}`);
-    expect(held, 'the failed stack still holds its port lease').toContain(`port:${(a.ports as { web: number }).web}`);
-  } finally { await w.close(); }
+  const a = await w.stacks.up(w.worktree);
+  expect(a).toMatchObject({ status: 'ready' });
+  w.failDown();
+  await expect(w.stacks.down(w.worktree, AT)).rejects.toThrow();
+  const b = await w.stacks.up(w.tree('other'));
+  expect(b, JSON.stringify(b)).toMatchObject({ status: 'ready' });
+  expect((b.ports as { web: number }).web).not.toBe((a.ports as { web: number }).web);
+  const held = (await w.leases.leases()).map((v) => `${v.lease.resource.kind}:${v.lease.resource.key}`);
+  expect(held, 'the failed stack still holds its port lease').toContain(`port:${(a.ports as { web: number }).web}`);
 }, 120_000);
 
 it('an up the provider never finishes ends BLOCKED once the environment\'s ready.within has passed', async () => {
   const w = await world();
-  try {
-    const stuck = w.tree('stuck', 2);
-    writeFileSync(join(stuck, 'hang'), '');
-    // An up that never ends is caught by this test's own timeout, which turns the hang into a failure.
-    const up = await w.stacks.up(stuck);
-    expect(up, JSON.stringify(up)).toMatchObject({ status: 'BLOCKED' });
-  } finally { await w.close(); }
+  const stuck = w.tree('stuck', 2);
+  writeFileSync(join(stuck, 'hang'), '');
+  // An up that never ends is caught by this test's own timeout, which turns the hang into a failure.
+  const up = await w.stacks.up(stuck);
+  expect(up, JSON.stringify(up)).toMatchObject({ status: 'BLOCKED' });
 }, 120_000);

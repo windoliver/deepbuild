@@ -12,7 +12,7 @@ use super::{absent, maps, Reason, ASSET};
 const ABSENT: &str = "feature_absent";
 
 pub(super) fn session_look(def: &Value) -> Option<Look> {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+    let bundled = look::bundled();
     look::resolve_in(def, &bundled, look::Distance::WhereStatusShows)
         .or_else(|_| look::unguarded(def, &bundled))
         .ok()
@@ -64,8 +64,7 @@ fn in_look(doc: &Value, name: &str, read: Assets<'_>) -> Result<(Dressed, Dirt),
     let json: Value = serde_json::from_slice(&bytes).map_err(|_| "bad_look")?;
     #[cfg(feature = "canvas-fixture")]
     let json = crate::canvas_fixture::drawn_look(json);
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let dressed = dress(doc, json, &bundled, |sha| read(sha))?;
+    let dressed = dress(doc, json, &look::bundled(), |sha| read(sha))?;
     let json = &dressed.json;
     let finish = json["finish"].as_array().into_iter().flatten();
     let operator = finish

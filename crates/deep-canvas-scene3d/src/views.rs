@@ -7,10 +7,12 @@
 use std::collections::BTreeSet;
 
 use deep_canvas::camera::Vec3;
+use deep_canvas::document::entries_in;
+use deep_canvas_motion::assembly::turn;
 
 use serde_json::Value;
 
-use crate::scene::{Affine3, Camera, Refused, Scene};
+use crate::scene::{apply, bad, refused, Affine3, Camera, Refused, Scene};
 
 /// The view overlay's kind: this document from another camera in a rect of the frame.
 pub const KIND: &str = "overlay.view@1";
@@ -87,40 +89,22 @@ pub fn placed(
         .unwrap_or(24.0)
         .max(0.0);
     let mut out = Vec::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         if item.get("kind").and_then(Value::as_str) != Some(KIND) {
             continue;
         }
         let path = format!("items/{id}/params");
         let p = item.get("params").cloned().unwrap_or(Value::Null);
         let Some(camera) = p.get("camera").and_then(Value::as_str) else {
-            return Err(Refused {
-                code: "bad_input",
-                path: format!("{path}/camera"),
-            });
+            return refused("bad_input", format!("{path}/camera"));
         };
         let share = match p.get("size").and_then(Value::as_array).map(Vec::as_slice) {
             None => [0.3, 0.3],
             Some([w, h]) => match (w.as_f64(), h.as_f64()) {
                 (Some(w), Some(h)) if w > 0.0 && w <= 1.0 && h > 0.0 && h <= 1.0 => [w, h],
-                _ => {
-                    return Err(Refused {
-                        code: "out_of_range",
-                        path: format!("{path}/size"),
-                    })
-                }
+                _ => return refused("out_of_range", format!("{path}/size")),
             },
-            _ => {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: format!("{path}/size"),
-                })
-            }
+            _ => return refused("out_of_range", format!("{path}/size")),
         };
         let (fw, fh) = (
             f64::from(size[0]) - 2.0 * safe,
@@ -128,10 +112,7 @@ pub fn placed(
         );
         let w = (share[0] * fw).round().max(1.0);
         let h = (share[1] * fh).round().max(1.0);
-        let out_of_range = |field: &str| Refused {
-            code: "out_of_range",
-            path: format!("{path}/{field}"),
-        };
+        let out_of_range = |field: &str| bad("out_of_range", format!("{path}/{field}"));
         let margin = match p.get("margin") {
             None => safe,
             Some(m) => (m.as_f64().filter(|m| m.is_finite() && *m >= 0.0))
@@ -304,26 +285,20 @@ pub fn framed(doc: &Value) -> Vec<Framed> {
     out
 }
 
-fn owner(id: &str) -> &str {
+pub(crate) fn owner(id: &str) -> &str {
     id.split_once('#').map_or(id, |(o, _)| o)
 }
 
 /// The viewing camera moved rigidly by `by`: its eye and axes carried, its lens, size and
 /// planes kept, so a ray through any frame px is the same ray in the moved place.
 pub fn moved(camera: &Camera, by: &Affine3) -> Camera {
-    let apply = |p: Vec3| -> Vec3 {
-        std::array::from_fn(|r| by[r][0] * p[0] + by[r][1] * p[1] + by[r][2] * p[2] + by[r][3])
-    };
-    let turn = |v: Vec3| -> Vec3 {
-        std::array::from_fn(|r| by[r][0] * v[0] + by[r][1] * v[1] + by[r][2] * v[2])
-    };
     Camera {
-        eye: apply(camera.eye),
-        target: apply(camera.target),
-        right: turn(camera.right),
-        up: turn(camera.up),
-        forward: turn(camera.forward),
-        leaves_out: (camera.leaves_out.clone()).filter(|_| apply(camera.eye) == camera.eye),
+        eye: apply(by, camera.eye),
+        target: apply(by, camera.target),
+        right: turn(by, camera.right),
+        up: turn(by, camera.up),
+        forward: turn(by, camera.forward),
+        leaves_out: (camera.leaves_out.clone()).filter(|_| apply(by, camera.eye) == camera.eye),
         ..camera.clone()
     }
 }

@@ -1,1 +1,0 @@
-{ "alone": true, "why": "shared: the hub's socket and deep-hook, as tests/acceptance/82/, whose helpers it imports: each test starts real hubs with a Claude Code session whose fast-lane checks run at its stops" }

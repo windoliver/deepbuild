@@ -6,17 +6,17 @@ import { join } from 'node:path';
 
 export type CrashPlant = 'nearest-exported-symbol' | 'crash-report-by-name' | 'crash-key-by-address' | 'crash-key-by-signal';
 export interface CrashFrame { image: string; offset: number; symbol: string; file: string | null; line: number | null }
-export interface Crash { signal: string; report: string | null; frames: CrashFrame[]; key: string | null; top: string | null }
-export interface MemoryEnd { peak_mb: number; reason: string }
-export interface Busy { thread: string; frames: string[]; top: string | null }
+interface Crash { signal: string; report: string | null; frames: CrashFrame[]; key: string | null; top: string | null }
+interface MemoryEnd { peak_mb: number; reason: string }
+interface Busy { thread: string; frames: string[]; top: string | null }
 interface Image { name?: string; base?: number; uuid?: string }
 interface Frame { imageIndex?: number; imageOffset?: number; symbol?: string; sourceFile?: string; sourceLine?: number }
 interface Body { pid?: number; procName?: string; procLaunch?: string; exception?: { signal?: string }; faultingThread?: number; threads?: { frames?: Frame[] }[]; usedImages?: Image[] }
 interface Jetsam { memoryStatus?: { pageSize?: number }; processes?: { pid?: number; reason?: string; rpages?: number; lifetimeMax?: number }[] }
 interface Owned extends CrashFrame { own: boolean; address: number }
 
-export const REPORT_WAIT_MS = 10_000;
-export const UNSYMBOLIZED = 'unsymbolized';
+const REPORT_WAIT_MS = 10_000;
+const UNSYMBOLIZED = 'unsymbolized';
 export const REPORTED = new Set(['SIGQUIT', 'SIGILL', 'SIGTRAP', 'SIGABRT', 'SIGEMT', 'SIGFPE', 'SIGBUS', 'SIGSEGV', 'SIGSYS']);
 export const OVER_LIMIT = 'per-process-limit';
 export const SYSTEM_MEMORY = 'system memory';
@@ -153,7 +153,7 @@ const frameName = (f: CrashFrame): string => (f.symbol === UNSYMBOLIZED ? `${f.i
 const keyPart = (f: Owned, plant: string | undefined): string =>
   plant === 'crash-key-by-address' ? `0x${f.address.toString(16)}` : f.symbol === UNSYMBOLIZED ? `${f.image}+0x${f.offset.toString(16)}` : `${f.image} ${f.symbol}`;
 
-export interface CrashOf { pid: number; start: string; since: number; signal: string; checkout: string; program: string; scrub: (text: string) => string; plant?: string | undefined }
+interface CrashOf { pid: number; start: string; since: number; signal: string; checkout: string; program: string; scrub: (text: string) => string; plant?: string | undefined }
 export async function crashOf(o: CrashOf): Promise<Crash> {
   const found = await firstReport(o.since, REPORT_WAIT_MS, (text) => {
     const body = parts(text)?.body as Body | undefined;

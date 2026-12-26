@@ -9,21 +9,13 @@ use super::fixtures::{fixture, material, world};
 use super::{Fixture, Measure, Probe, Tolerance};
 use crate::backend::{Hit, Query, ShapeRef};
 use crate::doc::{Pose, Rot, Shape, World};
+use deep_canvas::camera::{dot, length as len, sub};
 use deep_canvas::ops;
 
 type V = [f64; 3];
 
-fn sub(a: V, b: V) -> V {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V, b: V) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
 fn add_scaled(a: V, d: V, t: f64) -> V {
     [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t]
-}
-fn len(a: V) -> f64 {
-    ops::sqrt(dot(a, a))
 }
 
 /// The least t in [0, max] where the ray `o + t d` (|d| = 1) is within `r` of point `c`.

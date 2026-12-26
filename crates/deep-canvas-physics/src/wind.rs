@@ -5,6 +5,7 @@
 //! boxes, two a face, along its normal by coefficient × its area × the part along that normal of
 //! the wind at its centroid less the body's velocity there, at that centroid.
 
+use deep_canvas::camera::{cross, dot};
 use deep_canvas::ops;
 
 use crate::backend::rotate;
@@ -20,18 +21,6 @@ pub const NOISE: Noise = deep_canvas::expr::noise::noise;
 /// The time of the state after `step` steps of `step_flicks` flicks each, s.
 pub fn seconds(step: u64, step_flicks: i64) -> f64 {
     (step as i64 * step_flicks) as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64
-}
-
-pub(crate) fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-pub(crate) fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 /// One triangle of a body's surface, in the body's frame: its centroid, m, its unit normal and

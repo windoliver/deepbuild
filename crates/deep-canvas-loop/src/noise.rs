@@ -175,15 +175,15 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
                 ),
             };
             let raised = Raised {
-                actual: None,
-                code: CODE,
-                severity: "error",
-                path: source
-                    .as_ref()
-                    .map(|(id, path)| format!("items/{id}/{path}"))
-                    .unwrap_or_else(|| format!("items/{base}")),
-                what,
                 fix_ops,
+                ..Raised::error(
+                    CODE,
+                    source
+                        .as_ref()
+                        .map(|(id, path)| format!("items/{id}/{path}"))
+                        .unwrap_or_else(|| format!("items/{base}")),
+                    what,
+                )
             };
             let actual = json!({"t": a.t, "variance": flat.variance, "max": max, "flat_px": flat.px,
                                 "reseeded": source.map(|(id, path)| format!("items/{id}/{path}"))});

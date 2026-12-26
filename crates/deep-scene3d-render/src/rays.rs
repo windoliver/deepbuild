@@ -335,9 +335,7 @@ fn transmit(s: &Solid) -> [f32; 4] {
 
 fn finite(model: &[[f64; 4]; 3]) -> Option<[[f64; 4]; 3]> {
     let m = model;
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let det = crate::det::det(m);
     let scale = (0..3)
         .map(|r| (0..3).map(|c| m[r][c] * m[r][c]).sum::<f64>())
         .fold(0.0, f64::max);

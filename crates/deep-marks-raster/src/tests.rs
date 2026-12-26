@@ -217,9 +217,7 @@ fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
 
 #[test]
 fn a_note_in_the_clean_look_draws_its_arabic_run_from_the_fallback_face() {
-    let def = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the clean look resolves");
+    let look = deep_canvas_marks::modules::clean();
     let doc = json!({"format": 1, "size": [800, 450],
         "layers": {"main": {"writer": "agent-a", "order": "a0"}},
         "items": {
@@ -261,9 +259,7 @@ fn a_note_in_the_clean_look_draws_its_arabic_run_from_the_fallback_face() {
 
 #[test]
 fn the_arabic_run_draws_differently_once_the_look_leaves_out_its_arabic_face() {
-    let def = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("the clean look resolves");
+    let look = deep_canvas_marks::modules::clean();
     let mut no_arabic = look.clone();
     no_arabic
         .light_type

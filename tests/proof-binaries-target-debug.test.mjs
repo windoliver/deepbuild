@@ -1,22 +1,11 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { placeHubBinaries, selectBinaries } from '../scripts/proof-binaries.mjs';
+import { crateFiles, scratch } from './scratch.mjs';
 
-const CRATES = ['deep-hook', 'deep-show', 'deep-app'];
-function repo(t, files) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-3720-select-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
-  const cargo = `[workspace]\nmembers = [${CRATES.map((name) => `"crates/${name}"`).join(', ')}]\nresolver = "2"\n`;
-  for (const [path, bytes] of Object.entries({ 'Cargo.toml': cargo, ...Object.assign({}, ...CRATES.map(crate)), ...files })) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), bytes);
-  }
-  return dir;
-}
+const repo = (t, files) => realpathSync(scratch(t, 'deep-3720-select-', { ...crateFiles('deep-hook', 'deep-show', 'deep-app'), ...files }));
 const start = "import { spawnSync } from 'node:child_process';\nimport { join } from 'node:path';\nimport test from 'node:test';\n";
 const APP_HELPER = "import { join } from 'node:path';\nexport const APP = process.env.DEEP_APP_BIN || join(process.cwd(), 'target/debug/deep-app');\n";
 
@@ -72,8 +61,7 @@ test('a run in the checkout itself, which keeps its own target/, is asked for no
 });
 
 test('a binary placed for one use of a bay is gone for the next use that needs none', (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-3720-place-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = realpathSync(scratch(t, 'deep-3720-place-'));
   const bin = join(dir, 'bin'), bay = join(dir, 'bay'), placed = (name) => join(bay, 'target', 'debug', name);
   mkdirSync(bin);
   for (const name of ['deep-app', 'deep-hook']) { writeFileSync(join(bin, name), `#!/bin/sh\necho ${name}\n`); chmodSync(join(bin, name), 0o755); }
@@ -88,8 +76,7 @@ test('a binary placed for one use of a bay is gone for the next use that needs n
 });
 
 test("a binary cargo built in the bay keeps its own bytes in target/debug/deps when the lane's copy takes its place", (t) => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-3720-link-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = realpathSync(scratch(t, 'deep-3720-link-'));
   const bin = join(dir, 'bin'), debug = join(dir, 'bay', 'target', 'debug');
   mkdirSync(bin);
   writeFileSync(join(bin, 'deep-app'), 'the lane built this\n');

@@ -4,13 +4,12 @@ use crate::hub::{self, flicks};
 use crate::{frame_cost, optional, query, strings, via};
 
 pub(crate) fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
-    let plugin = match c.get("plugin") {
-        None => None,
-        Some(p) => Some(query::Plugin {
+    let plugin = optional(c.get("plugin"), |p| {
+        Some(query::Plugin {
             id: p.get("id")?.as_str()?.to_string(),
             docs: strings(p.get("docs"))?,
-        }),
-    };
+        })
+    })?;
     let via = match (&plugin, c.get("session")) {
         (Some(_), None) => hub::Via::Mcp(None),
         _ => via("deep_show", c)?,
@@ -24,10 +23,9 @@ pub(crate) fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         Some(Some(w)) if query::What::named(w).is_some() => query::What::named(w)?,
         _ => return None,
     };
-    let named = match c.get("target") {
-        None => None,
-        Some(t) => Some(deep_canvas::refs::Name::of_target(t.as_str()?)),
-    };
+    let named = optional(c.get("target"), |t| {
+        Some(deep_canvas::refs::Name::of_target(t.as_str()?))
+    })?;
     let items = match c.get("items") {
         None => None,
         v => Some(strings(v)?),
@@ -41,18 +39,14 @@ pub(crate) fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
             .map(|t| flicks(t.as_str()?))
             .collect::<Option<_>>()?,
     };
-    let none_of_kind = match c.get("expect") {
-        None => None,
-        Some(e) => Some(e.get("none")?.get("kind")?.as_str()?.to_string()),
-    };
+    let none_of_kind = optional(c.get("expect"), |e| {
+        Some(e.get("none")?.get("kind")?.as_str()?.to_string())
+    })?;
     Some(query::Query {
         via,
         plugin,
         doc: c.get("doc")?.as_str()?.to_string(),
-        rev: match c.get("rev") {
-            None => None,
-            Some(r) => Some(r.as_u64()?),
-        },
+        rev: optional(c.get("rev"), Value::as_u64)?,
         what,
         items,
         paths: strings(c.get("paths"))?,
@@ -63,10 +57,7 @@ pub(crate) fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         },
         cursor: optional(c.get("cursor"), |n| n.as_str()?.parse().ok())?.unwrap_or(0),
         none_of_kind,
-        path: match c.get("path") {
-            None => None,
-            Some(p) => Some(p.as_str()?.to_string()),
-        },
+        path: optional(c.get("path"), |p| Some(p.as_str()?.to_string()))?,
         track: optional(c.get("track"), |t| t.as_array().cloned())?.unwrap_or_default(),
         steps: optional(c.get("steps"), |s| {
             s.as_array()?.iter().map(Value::as_i64).collect()

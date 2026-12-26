@@ -10,6 +10,7 @@ import { controlToken, hubAddress, installedRoot, rootOf } from './paths.js';
 import { sentenceOf } from './plain-states.js';
 import { activePlant } from './plant.js';
 import { elapsed } from './promises.js';
+import { fromRecordFile } from './record-file.js';
 import { rebuilding, replayingOf, type Replaying } from './replay.js';
 import type { Row, Why } from './rows.js';
 import { SECTION } from './sections.js';
@@ -143,15 +144,11 @@ function whyText(w: Why, now = Date.now()): string {
  */
 async function staleBeforeAsk(rows: Row[], ledger: string | undefined): Promise<Row[]> {
   if (!ledger) return rows;
-  const { default: Database } = await import('better-sqlite3');
-  const db = new Database(ledger, { readonly: true, fileMustExist: true });
-  try {
+  return fromRecordFile<Row[]>(ledger, async (db) => {
     const { sessionFacts } = await import('./status.js');
     const stale = new Set((await sessionFacts(async (sql) => db.prepare(sql).all())).filter((f) => f.claim?.stale).map((f) => f.id));
     return rows.map((r) => (r.id.startsWith('session:') && r.word === 'needs you' && stale.has(r.session) ? { ...r, word: 'stale', entry: 'stale' } : r));
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /** The hub's socket and the token that belongs to it; none where no hub wrote one, so its database is still read. */
@@ -184,9 +181,7 @@ export async function databaseRead(socket: string, detail: boolean, why?: string
  * answering, as the newest event the hub appended. Each session's detail, when asked, is deep status's own reading.
  */
 async function fromDatabase(ledger: string, detail: boolean, why?: string): Promise<Read | { refused: string }> {
-  const { default: Database } = await import('better-sqlite3');
-  const db = new Database(ledger, { readonly: true, fileMustExist: true });
-  try {
+  return fromRecordFile<Read | { refused: string }>(ledger, async (db) => {
     const query = async (sql: string) => db.prepare(sql).all();
     const { listRows, listedSessions, whyOf } = await import('./rows.js');
     const rows = (await listRows(query)).map((p) => p.row);
@@ -201,9 +196,7 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
       details = Object.fromEntries((await statusRows(query, Date.now(), listedSessions(rows))).map((r) => [`session:${r.id}`, r]));
     }
     return { log_pos: last?.log_pos ?? 0, rows, ...(details ? { detail: details } : {}), down: last?.ts ?? Date.now() };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /** How long the list is waited for before the hub's health is asked whether its record replays (#3544). */

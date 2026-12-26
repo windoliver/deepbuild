@@ -1,6 +1,4 @@
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -8,39 +6,16 @@ const DOC: &str = "01JB4867H0000000000000000B";
 const SIZE: u32 = 160;
 
 fn shown(document: Value, t: &str, name: &str, pixels: bool) -> (Value, Option<image::RgbImage>) {
-    let root = std::env::temp_dir().join(format!("deep-show-5916-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("the evidence folder");
+    let store = common::Store::new(&format!("5916-{name}"));
     let include = match pixels {
         true => json!(["issues", "pixels"]),
         false => json!(["issues"]),
     };
-    let scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "calls": [{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
-                   "t": t, "size": [SIZE, SIZE], "include": include}],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    let reply = answer["replies"][0].clone();
-    let frame = reply["snapshots"][0]["sha256"].as_str().map(|sha| {
-        let png = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the snapshot");
-        if let Some(dir) = std::env::var_os("DEEP_SHOW_5916_OUT") {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(Path::new(&dir).join(format!("{name}.png")), &png);
-        }
-        image::load_from_memory(&png).expect("a PNG").to_rgb8()
-    });
-    let _ = std::fs::remove_dir_all(&root);
+    let calls = json!([{"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
+                        "t": t, "size": [SIZE, SIZE], "include": include}]);
+    let reply = common::replies(&common::scenario(&store.0, &[DOC], calls)).remove(0);
+    let sha = reply["snapshots"][0]["sha256"].as_str();
+    let frame = sha.map(|sha| common::picture(&store.0, sha).to_rgb8());
     (reply, frame)
 }
 

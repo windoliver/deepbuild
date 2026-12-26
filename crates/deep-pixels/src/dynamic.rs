@@ -178,8 +178,7 @@ pub(crate) fn reorient<T: Copy + Default>(
     o: Orientation,
 ) -> ((u32, u32), Vec<T>) {
     use Orientation::*;
-    let turned = matches!(o, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH);
-    let (ow, oh) = if turned { (h, w) } else { (w, h) };
+    let [ow, oh] = o.shown([w, h]);
     let mut out = vec![T::default(); data.len()];
     for y in 0..h {
         for x in 0..w {
@@ -233,7 +232,7 @@ impl DynamicImage {
         let total = usize::try_from(decoder.total_bytes())
             .ok()
             .filter(|&n| n <= isize::MAX as usize)
-            .ok_or(ImageError::limit(LimitErrorKind::InsufficientMemory))?;
+            .ok_or(ImageError::Limits(LimitErrorKind::InsufficientMemory))?;
         let mismatch = || {
             ImageError::Parameter("The Image's dimensions are either too small or too large".into())
         };

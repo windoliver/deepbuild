@@ -66,7 +66,7 @@ mod macos {
     unsafe impl Send for Picked {}
 
     /// What the picker, the stream and the recording reported, from whichever thread they call.
-    #[derive(Default)]
+    #[derive(Clone, Default)]
     pub struct Reported {
         pub picked: Option<Picked>,
         pub cancelled: bool,

@@ -119,6 +119,10 @@ pub(crate) fn refusal(rule: &str, what: String, extra: Value) -> Value {
     out
 }
 
+pub(crate) fn unknown<'a>(v: &'a Value, known: &[&str]) -> Option<&'a String> {
+    v.as_object()?.keys().find(|k| !known.contains(&k.as_str()))
+}
+
 /// A write's element type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ty {
@@ -298,6 +302,11 @@ pub struct Layout {
 }
 
 impl Layout {
+    pub(crate) fn write(&self, name: &str) -> Option<&Region> {
+        self.entries
+            .iter()
+            .find(|e| e.region == "writes" && e.name == name)
+    }
     pub fn size(&self, region: &str) -> u32 {
         self.entries
             .iter()
@@ -625,12 +634,7 @@ fn saves_of(
     planted: &Planted,
 ) -> Result<Saves, Value> {
     let bad = |what: String| refusal("saves", what, json!({"field": "saves"}));
-    if let Some(k) = v
-        .as_object()
-        .into_iter()
-        .flat_map(Map::keys)
-        .find(|k| !["slots", "request", "ends", "migrate"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(v, &["slots", "request", "ends", "migrate"]) {
         return Err(bad(format!("saves has no field {k}")));
     }
     let slots = v
@@ -765,10 +769,7 @@ impl Item {
     }
     /// The write entry of an array, by name.
     pub fn write(&self, name: &str) -> Option<&Region> {
-        self.layout
-            .entries
-            .iter()
-            .find(|e| e.region == "writes" && e.name == name)
+        self.layout.write(name)
     }
     /// The rewrite that counts each block, for logic.budget.
     pub fn counted(&self, planted: &Planted) -> Result<Rewritten, String> {
@@ -884,6 +885,12 @@ impl Piece {
                 _ => None,
             },
         }
+    }
+
+    pub fn steps_over(&self, span: i64) -> i64 {
+        let steps = self.items.iter();
+        let steps = steps.map(|i| (span + i.step - 1) / i.step.max(1));
+        steps.max().unwrap_or(0)
     }
 }
 

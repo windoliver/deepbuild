@@ -23,6 +23,7 @@ export interface Session extends TranscriptReading {
   /** The thread its ID joins: IDs rotated by `/clear`, `/compact` or a fork are one thread. */
   thread: string;
 }
+export type KnownSession = Pick<Session, 'id' | 'thread' | 'agent' | 'pid' | 'start' | 'ended'>;
 
 export interface LandsOn { checkout: string; main: string; head: string; repo?: string; pr?: number; from?: { repo: string; branch: string } | undefined; untrusted?: 'project' | 'head'; headTrusted?: Promise<boolean> }
 

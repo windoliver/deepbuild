@@ -1,19 +1,11 @@
 // A job runs on when the session that asked for it closes (#1925): the request's connection closing takes that request
 // off the job, as a cancel does (#1923), but stops nothing, so the tool's run goes on and its row stays. An explicit
 // cancel of the last request waiting on the job still stops it.
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { Jobs } from '../src/jobs.js';
-
-const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+import { expect, it } from 'vitest';
+import { jobsOn } from './jobs-host.js';
 
 /** Jobs over a host whose one tool runs until it is stopped, noting the stop it was given and each row shown. */
 function world() {
-  const root = mkdtempSync(join(tmpdir(), 'job-close-'));
-  dirs.push(root);
   const seen: { stop?: AbortSignal; rows: boolean[] } = { rows: [] };
   const tool = { tool: 'encode-a@1.0.0', plugin: 'test', build: 'b', descriptor: { tool: 'encode-a@1.0.0', params: {}, run: { dir: 'tool', entry: 'encode.mjs' }, qualification: null } };
   const host = {
@@ -24,12 +16,7 @@ function world() {
       return new Promise((_, reject) => stop.addEventListener('abort', () => reject(Error('stopped'))));
     },
   };
-  const jobs = new Jobs({
-    root, now: Date.now, triple: 'arm64-darwin', host: () => host as never, keep: async () => '0'.repeat(64), licenseOf: async () => undefined, has: async () => false,
-    read: async () => new Uint8Array(), adopt: async () => {}, send: async () => { throw Error('nothing is sent'); }, raise: async () => 'ask:none',
-    row: (_job, running) => { seen.rows.push(running); },
-    reserve: async () => { throw Error('nothing is reserved'); }, charge: async () => {}, approve: async () => undefined,
-  });
+  const { jobs } = jobsOn(host, { keep: async () => '0'.repeat(64), has: async () => false, row: (_job, running) => { seen.rows.push(running); } });
   return { jobs, seen };
 }
 

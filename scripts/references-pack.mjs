@@ -1,49 +1,23 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { built, json, openPack, REPO, sig } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/references-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'references-1.0.0');
+const { OUT, assets, fixture, put, write } = openPack('references-1.0.0', ['objects', 'fixtures', 'data']);
 const INTERFACES = join(REPO, 'packs', 'interfaces-1.0.0');
 const LIBRARIES = ['physics2d_ref', 'physics2d2_ref', 'fsm_ref', 'mlp_ref'];
-for (const folder of ['objects', 'fixtures', 'data']) rmSync(join(OUT, folder), { recursive: true, force: true });
 for (const file of readdirSync(join(OUT, 'src'))) if (!LIBRARIES.includes(file.replace(/\.wat$/, ''))) rmSync(join(OUT, 'src', file));
 
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function assembled(file, form) {
-  const dir = mkdtempSync(join(tmpdir(), 'references-pack-'));
-  try {
-    const run = spawnSync(assembler, [dir, `--${form}`, file], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${file} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, file.replace(/^.*\//, '').replace(/\.wat$/, '.wasm')));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+const assembled = (file, form) => built(assembler, (dir) => [dir, `--${form}`, file], `${file} doesn't assemble`, file.replace(/^.*\//, '').replace(/\.wat$/, '.wasm'));
 const library = (name) => put(`objects/${name}.wasm`, assembled(join(OUT, 'src', `${name}.wat`), 'library'));
 function program(name, text) {
-  const file = join(OUT, 'src', `${name}.wat`);
-  writeFileSync(file, text.trimStart());
-  return put(`objects/${name}.wasm`, assembled(file, 'program'));
+  write(`src/${name}.wat`, text.trimStart());
+  return put(`objects/${name}.wasm`, assembled(join(OUT, 'src', `${name}.wat`), 'program'));
 }
-const fixture = (name, body) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...body }, null, 2)}\n`));
 const PHYSICS2D_2 = join(REPO, 'packs', 'physics2d-2.0.0');
 const exportsOf = (name) => JSON.parse(readFileSync(join(name === 'physics2d.lib@2' ? PHYSICS2D_2 : INTERFACES, 'pack.json'), 'utf8')).interfaces[name].exports;
-const signature = (e) => `${e.params.length ? `(param ${e.params.join(' ')})` : ''}${e.results.length ? ` (result ${e.results.join(' ')})` : ''}`;
-const imports = (library_, interface_) => exportsOf(interface_).map((e) => `  (import "lib:${library_}" "${e.name}" (func $${e.name.replace('.', '_')} ${signature(e)}))`).join('\n');
+const imports = (library_, interface_) => exportsOf(interface_).map((e) => `  (import "lib:${library_}" "${e.name}" (func $${e.name.replace('.', '_')} ${sig(e)}))`).join('\n');
 const linked = (name, asset) => [{ name: `${name}@1.0.0`, asset }];
 
 const physics = library('physics2d_ref');
@@ -157,5 +131,5 @@ const manifest = {
   },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets`);

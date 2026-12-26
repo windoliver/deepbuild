@@ -186,13 +186,6 @@ impl Dirty {
             .get(item)
             .is_some_and(|&s| self.changed_at[s as usize][class as usize] > last_run)
     }
-
-    /// Whether any class of `item` changed after `last_run`.
-    pub fn any_since(&self, item: &str, last_run: u32) -> bool {
-        self.slots
-            .get(item)
-            .is_some_and(|&s| self.changed_at[s as usize].iter().any(|&e| e > last_run))
-    }
 }
 
 #[cfg(test)]
@@ -312,7 +305,10 @@ mod tests {
         let mut b = a.clone();
         b["b"]["params"] = json!({"box": [1, 1, 1, 1]});
         frames.next(&b, &[], false);
-        assert!(!frames.dirty.any_since("a", ran));
+        use Class::{Geometry, Presence, Reading, Shading, Text, Time, Transform};
+        for class in [Transform, Geometry, Shading, Presence, Text, Reading, Time] {
+            assert!(!frames.dirty.changed_since("a", class, ran));
+        }
         assert!(frames.dirty.changed_since("b", Class::Geometry, ran));
         assert!(!frames.dirty.changed_since("b", Class::Transform, ran));
     }

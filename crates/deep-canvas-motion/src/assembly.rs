@@ -218,11 +218,7 @@ pub(crate) fn placed(a: &Affine3, t: &mut [f64]) {
 }
 
 fn refused<T>(code: &'static str, path: String, why: &str) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path,
-        detail: Some(Box::new(json!({"why": why}))),
-    })
+    Err(Refused::with(code, path, json!({"why": why})))
 }
 
 fn vec3(v: Option<&Value>, default: Vec3, path: &str) -> Result<Vec3, Refused> {

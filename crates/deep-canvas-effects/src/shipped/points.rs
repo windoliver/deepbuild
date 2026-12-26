@@ -185,16 +185,8 @@ mod tests {
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
         .collect();
-        let env = Env {
-            t: 0.0,
-            seed: 0,
-            clip: [0.0; 16],
-            inverse_clip: [0.0; 16],
-            eye: [0.0; 4],
-            inputs: interp::inputs(&checked, &params, &BTreeMap::new()),
-            textures: BTreeMap::new(),
-            normals: [[0.0; 3]; 3],
-        };
+        let inputs = interp::inputs(&checked, &params, &BTreeMap::new());
+        let env = Env::new(0.0, 0, inputs, BTreeMap::new());
         let words = FRAME.iter().map(|p| f64::from(u32::from_le_bytes(*p)));
         let storage = BTreeMap::from([("frame".to_string(), words.collect())]);
         let out = interp::compute(&checked, &env, storage).expect("it runs");

@@ -1,9 +1,8 @@
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
+
+use std::path::Path;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const DOC: &str = "01JB1372S00000000000000001";
 
@@ -11,24 +10,8 @@ fn item(kind: &str, id: &str, order: &str, params: Value) -> Value {
     json!({"id": id, "name": id, "kind": kind, "order": order, "params": params})
 }
 
-fn folder(test: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("deep-show-1372-{test}-{}", std::process::id()));
-    std::fs::create_dir_all(root.join("evidence")).expect("the store");
-    root
-}
-
 fn stored(root: &Path, bytes: &[u8]) -> String {
-    let sha = format!("{:x}", Sha256::digest(bytes));
-    let folder = root.join("evidence").join(&sha[..2]);
-    std::fs::create_dir_all(&folder).expect("the store");
-    std::fs::write(folder.join(&sha[2..]), bytes).expect("stored");
-    sha
-}
-
-fn words(values: &[u32]) -> Vec<u8> {
-    let mut bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-    bytes.resize(bytes.len().next_multiple_of(8), 0);
-    bytes
+    common::put(&root.join("evidence"), bytes)
 }
 
 fn numbers(values: &[f64]) -> Vec<u8> {
@@ -39,53 +22,40 @@ fn two_regions_with_one_slanted_edge_between() -> Vec<u8> {
     let west = [-30., -30., -8., -30., 8., 30., -30., 30., -30., -30.];
     let east = [-8., -30., 30., -30., 30., 30., 8., 30., -8., -30.];
     let mut bytes = b"GEOSHAP1".to_vec();
-    bytes.extend(words(&[1, 2, 10, 2, 2, 2, 2, 2, 1, 3]));
+    bytes.extend(common::words(&[1, 2, 10, 2, 2, 2, 2, 2, 1, 3]));
     bytes.resize(64, 0);
-    bytes.extend(words(&[0, 5, 10]));
+    bytes.extend(common::words(&[0, 5, 10]));
     bytes.extend(numbers(&west));
     bytes.extend(numbers(&east));
     for _ in ["region polygons", "polygon rings", "ring references"] {
-        bytes.extend(words(&[0, 1, 2]));
+        bytes.extend(common::words(&[0, 1, 2]));
     }
     let arcs_from_one = [1, 2];
-    bytes.extend(words(&arcs_from_one));
+    bytes.extend(common::words(&arcs_from_one));
     for _ in ["region keys", "region rows"] {
-        bytes.extend(words(&[0, 1, 2]));
+        bytes.extend(common::words(&[0, 1, 2]));
     }
     bytes.extend(numbers(&[1., 2., 1., 2.]));
     let values = bytes.len() as u32 + 16;
-    bytes.extend(words(&[2, 1, 0, values]));
+    bytes.extend(common::words(&[2, 1, 0, values]));
     bytes.extend(numbers(&[1., 2.]));
     bytes.extend(b"wev");
     bytes
 }
 
 fn exported(root: &Path, document: Value, export: Value) -> Value {
-    let scenario = json!({
-        "evidence": root.join("evidence"),
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "calls": [
-            {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "include": ["issues"]},
-            export,
-        ],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let mut answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    let shown = &answer["replies"][0];
+    let calls = json!([
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "include": ["issues"]},
+        export,
+    ]);
+    let evidence = root.join("evidence");
+    let mut replies = common::replies(&common::scenario(&evidence, &[DOC], calls));
+    let shown = &replies[0];
     assert_eq!(
         shown["outcome"], "presented",
         "the document is shown: {shown}"
     );
-    answer["replies"][1].take()
+    replies.remove(1)
 }
 
 fn left_edge(pages: &Path, k: usize) -> Option<f64> {
@@ -97,7 +67,7 @@ fn left_edge(pages: &Path, k: usize) -> Option<f64> {
 
 #[test]
 fn a_series_by_stages_prints_each_stage_as_the_document_stands_then() {
-    let root = folder("stages");
+    let root = common::root("1372-stages");
     let out = root.join("pages");
     let sheet = json!({"size": "a4", "landscape": true, "margin": 10, "dpi": 300});
     let page = json!({"box": [0, 0, 1188, 840], "page": sheet});
@@ -128,7 +98,7 @@ fn a_series_by_stages_prints_each_stage_as_the_document_stands_then() {
 
 #[test]
 fn no_ground_shows_through_where_two_faces_of_a_solid_meet_on_a_printed_page() {
-    let root = folder("seams");
+    let root = common::root("1372-seams");
     let out = root.join("cube.png");
     let mut cube = item("mark.box@1", "cube", "a4", json!({"size": [1, 1, 1]}));
     cube["material"] = json!("red");
@@ -183,7 +153,7 @@ fn no_ground_shows_through_where_two_faces_of_a_solid_meet_on_a_printed_page() {
 
 #[test]
 fn a_map_prints_its_regions_and_no_ground_shows_between_two_neighbours() {
-    let root = folder("regions");
+    let root = common::root("1372-regions");
     let out = root.join("map.png");
     let shapes = stored(&root, &two_regions_with_one_slanted_edge_between());
     let license = json!({"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "Made by the #1372 test."});
@@ -236,7 +206,7 @@ fn a_map_prints_its_regions_and_no_ground_shows_between_two_neighbours() {
 
 #[test]
 fn a_length_a_row_sets_in_mm_is_that_long_on_its_page() {
-    let root = folder("row-lengths");
+    let root = common::root("1372-row-lengths");
     let out = root.join("pages");
     let table = stored(&root, b"name,left\nNear,50mm\nFar,100mm\n");
     let sheet = json!({"size": "a4", "landscape": true, "margin": 10, "dpi": 300});
@@ -265,7 +235,7 @@ fn a_length_a_row_sets_in_mm_is_that_long_on_its_page() {
 
 #[test]
 fn a_picture_on_a_page_covers_its_own_solid_and_not_the_edges_of_others() {
-    let root = folder("own-picture");
+    let root = common::root("1372-own-picture");
     let out = root.join("blocks.svg");
     let unlit = |rgb: [f64; 3]| json!({"base_color": [rgb[0], rgb[1], rgb[2], 1], "unlit": true});
     let solid = |kind: &str, id: &str, order: &str, size: [f64; 3], pos: [f64; 3], of: &str| {

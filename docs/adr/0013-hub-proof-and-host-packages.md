@@ -35,4 +35,4 @@ Status: accepted (#3715). The comments these came from were taken out to bring t
 - **An asset record's `fetched`.** `packages/hub/src/libraries.ts`, `AssetRecord`. The URL the hub fetched the file from and when, in ms: what a table a job read from it traces to (#3570).
 - **A job's `fetched`.** `packages/hub/src/jobs.ts`, `JobDeps`. A file the hub fetched through the Source block, by its hash: the URL and the time it fetched it (#1820), else undefined.
 - **A listed plugin's state.** `packages/hub/src/paseo-reading.ts`, `ListedPlugin`. As `paseo plugin ls --json` lists it: running, failed (with paseo's error) or disabled.
-- **A program that couldn't start.** `packages/hub/src/paseo-reading.ts`, `ran`. Its exit code and output, or null when it couldn't start.
+- **A program that couldn't start.** `packages/hub/src/run-program.ts`, `ran`. Its exit code and output, or null when it couldn't start.

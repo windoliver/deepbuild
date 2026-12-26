@@ -37,7 +37,7 @@ impl Limits {
     pub fn check_dimensions(&self, width: u32, height: u32) -> ImageResult<()> {
         let over = |max: Option<u32>, v: u32| max.is_some_and(|max| v > max);
         if over(self.max_image_width, width) || over(self.max_image_height, height) {
-            return Err(ImageError::limit(LimitErrorKind::DimensionError));
+            return Err(ImageError::Limits(LimitErrorKind::DimensionError));
         }
         Ok(())
     }
@@ -45,30 +45,11 @@ impl Limits {
     pub fn reserve(&mut self, amount: u64) -> ImageResult<()> {
         if let Some(max_alloc) = self.max_alloc.as_mut() {
             if *max_alloc < amount {
-                return Err(ImageError::limit(LimitErrorKind::InsufficientMemory));
+                return Err(ImageError::Limits(LimitErrorKind::InsufficientMemory));
             }
             *max_alloc -= amount;
         }
         Ok(())
-    }
-
-    pub(crate) fn reserve_usize(&mut self, amount: usize) -> ImageResult<()> {
-        match u64::try_from(amount) {
-            Ok(n) => self.reserve(n),
-            Err(_) if self.max_alloc.is_some() => {
-                Err(ImageError::limit(LimitErrorKind::InsufficientMemory))
-            }
-            Err(_) => Ok(()),
-        }
-    }
-
-    pub(crate) fn reserve_buffer(
-        &mut self,
-        width: u32,
-        height: u32,
-        color: ColorType,
-    ) -> ImageResult<()> {
-        self.reserve(u64::from(width) * u64::from(height) * u64::from(color.bytes_per_pixel()))
     }
 }
 
@@ -141,13 +122,6 @@ impl<R: BufRead + Seek> ImageDecoder for AnyDecoder<R> {
         }
     }
 
-    fn orientation(&mut self) -> ImageResult<Orientation> {
-        match self {
-            AnyDecoder::Png(d) => d.orientation(),
-            AnyDecoder::Jpeg(d) => d.orientation(),
-        }
-    }
-
     fn read_image(self, buf: &mut [u8]) -> ImageResult<()> {
         match self {
             AnyDecoder::Png(d) => (*d).read_image(buf),
@@ -190,18 +164,6 @@ impl<R: BufRead + Seek> ImageReader<R> {
             format: Some(Format::BuiltIn(format)),
             limits: Limits::default(),
         }
-    }
-
-    pub fn format(&self) -> Option<ImageFormat> {
-        match &self.format {
-            Some(Format::BuiltIn(f)) => Some(*f),
-            Some(Format::Extension(ext)) => ImageFormat::from_extension(ext),
-            None => None,
-        }
-    }
-
-    pub fn set_format(&mut self, format: ImageFormat) {
-        self.format = Some(Format::BuiltIn(format));
     }
 
     pub fn limits(&mut self, limits: Limits) {

@@ -53,7 +53,7 @@ fn no(g: &mut G) -> String {
 
 /// A vec3 read from `buf` at word `first` of the particle's `stride` words.
 fn read3(g: &mut G, buf: &str, e: &str, stride: u32, first: u32) -> String {
-    let base = g.s("mul@1", json!({"a": e, "b": stride}));
+    let base = slot(g, e, stride);
     let lanes: Vec<String> = (0..3)
         .map(|j| {
             let i = g.s("add@1", json!({"a": base, "b": first + j}));
@@ -67,7 +67,7 @@ fn read3(g: &mut G, buf: &str, e: &str, stride: u32, first: u32) -> String {
 }
 
 fn read1(g: &mut G, buf: &str, e: &str, stride: u32, at: u32) -> String {
-    let base = g.s("mul@1", json!({"a": e, "b": stride}));
+    let base = slot(g, e, stride);
     let i = g.s("add@1", json!({"a": base, "b": at}));
     g.s("read@1", json!({"buf": buf, "i": i}))
 }
@@ -81,6 +81,20 @@ fn slot(g: &mut G, e: &str, stride: u32) -> String {
 fn write1(g: &mut G, buf: &str, slot: &str, at: u32, v: &str) {
     let i = g.s("add@1", json!({"a": slot, "b": at}));
     g.s("write@1", json!({"buf": buf, "i": i, "v": v}));
+}
+
+fn replace_where(b: &mut G, name: &str, t: &str, cond: &str) {
+    b.named_step(name, "select@1", json!({"f": name, "t": t, "cond": cond}));
+}
+
+fn vectors(g: &mut G, of: impl Iterator<Item = [f64; 3]>) -> String {
+    let all: Vec<Value> = of.map(v3j).collect();
+    let ty = format!("array<vec3<f32>, {}>", all.len());
+    g.ty(Value::Array(all), &ty)
+}
+
+fn scalars(g: &mut G, all: &[f64]) -> String {
+    g.ty(json!(all), &format!("array<f32, {}>", all.len()))
 }
 
 fn write3(g: &mut G, buf: &str, slot: &str, first: u32, v: &str) {
@@ -263,11 +277,9 @@ impl Ctx<'_> {
                 .take(n)
                 .collect();
             let times: Vec<f64> = timed.iter().map(|b| b.0).collect();
-            let scalars = format!("array<f32, {n}>");
-            let (lo, hi) = (g.ty(json!(starts), &scalars), g.ty(json!(ends), &scalars));
-            let at = g.ty(json!(times), &scalars);
-            let points = Value::Array(timed.iter().map(|b| v3j(b.2)).collect());
-            let points = g.ty(points, &format!("array<vec3<f32>, {n}>"));
+            let (lo, hi) = (scalars(g, &starts), scalars(g, &ends));
+            let at = scalars(g, &times);
+            let points = vectors(g, timed.iter().map(|b| b.2));
             let mut b = G::named("e");
             let from = b.s("index@1", json!({"a": lo, "i": "e_i"}));
             let to = b.s("index@1", json!({"a": hi, "i": "e_i"}));
@@ -276,16 +288,8 @@ impl Ctx<'_> {
             let mine = b.s("and@1", json!({"a": past, "b": short}));
             let t = b.s("index@1", json!({"a": at, "i": "e_i"}));
             let point = b.s("index@1", json!({"a": points, "i": "e_i"}));
-            b.named_step(
-                "e_time",
-                "select@1",
-                json!({"f": "e_time", "t": t, "cond": mine}),
-            );
-            b.named_step(
-                "e_from",
-                "select@1",
-                json!({"f": "e_from", "t": point, "cond": mine}),
-            );
+            replace_where(&mut b, "e_time", &t, &mine);
+            replace_where(&mut b, "e_from", &point, &mine);
             let rep = g.s(
                 "repeat@1",
                 json!({"count": n, "index": "e_i", "accumulate": {
@@ -353,15 +357,8 @@ impl Ctx<'_> {
         let n = self.boxes.len();
         let from = if self.planted.collide_at_end { q0 } else { p };
         let m = g.sub(q0, from);
-        let ty = format!("array<vec3<f32>, {n}>");
-        let cs = g.ty(
-            Value::Array(self.boxes.iter().map(|b| v3j(b.centre)).collect()),
-            &ty,
-        );
-        let hs = g.ty(
-            Value::Array(self.boxes.iter().map(|b| v3j(b.half)).collect()),
-            &ty,
-        );
+        let cs = vectors(g, self.boxes.iter().map(|b| b.centre));
+        let hs = vectors(g, self.boxes.iter().map(|b| b.half));
         let moving: Vec<(usize, String)> = (self.boxes.iter().enumerate())
             .filter(|(_, b)| b.follow.is_some())
             .map(|(j, _)| {
@@ -403,21 +400,9 @@ impl Ctx<'_> {
         let by = b.s("dot@1", json!({"a": along, "b": [1.0, 1.0, 1.0]}));
         let new = b.s("not@1", json!({"x": acc("found")}));
         let take = b.s("and@1", json!({"a": inside, "b": new}));
-        b.named_step(
-            &acc("set"),
-            "select@1",
-            json!({"f": acc("set"), "t": set, "cond": take}),
-        );
-        b.named_step(
-            &acc("axis"),
-            "select@1",
-            json!({"f": acc("axis"), "t": axis, "cond": take}),
-        );
-        b.named_step(
-            &acc("by"),
-            "select@1",
-            json!({"f": acc("by"), "t": by, "cond": take}),
-        );
+        replace_where(&mut b, &acc("set"), &set, &take);
+        replace_where(&mut b, &acc("axis"), &axis, &take);
+        replace_where(&mut b, &acc("by"), &by, &take);
         b.named_step(
             &acc("found"),
             "or@1",
@@ -467,16 +452,8 @@ impl Ctx<'_> {
         let met = b.s("and@1", json!({"a": met, "b": crosses}));
         let met = b.s("and@1", json!({"a": met, "b": ahead}));
         let met = b.s("and@1", json!({"a": met, "b": sooner}));
-        b.named_step(
-            &acc("when"),
-            "select@1",
-            json!({"f": acc("when"), "t": t0, "cond": met}),
-        );
-        b.named_step(
-            &acc("entry"),
-            "select@1",
-            json!({"f": acc("entry"), "t": entry, "cond": met}),
-        );
+        replace_where(&mut b, &acc("when"), &t0, &met);
+        replace_where(&mut b, &acc("entry"), &entry, &met);
         let mut accumulate = Map::new();
         accumulate.insert(acc("found"), json!(false));
         accumulate.insert(
@@ -616,10 +593,9 @@ impl Ctx<'_> {
     /// The pull of the item's attractors at `p`: each toward its point at its strength.
     fn attract(&self, g: &mut G, p: &str) -> String {
         let n = self.s.attractors.len();
-        let points = Value::Array(self.s.attractors.iter().map(|a| v3j(a.0)).collect());
-        let points = g.ty(points, &format!("array<vec3<f32>, {n}>"));
+        let points = vectors(g, self.s.attractors.iter().map(|a| a.0));
         let pulls: Vec<f64> = self.s.attractors.iter().map(|a| a.1).collect();
-        let pulls = g.ty(json!(pulls), &format!("array<f32, {n}>"));
+        let pulls = scalars(g, &pulls);
         let mut b = G::named("a");
         let at = b.s("index@1", json!({"a": points, "i": "a_i"}));
         let k = b.s("index@1", json!({"a": pulls, "i": "a_i"}));
@@ -646,11 +622,11 @@ impl Ctx<'_> {
         let rates = |path: usize| {
             let row = &table.offsets[path * n..(path + 1) * n];
             let per = last / table.travel * t.strength;
-            let of = |k: usize| v3j(std::array::from_fn(|a| (row[k + 1][a] - row[k][a]) * per));
-            Value::Array((0..n - 1).map(of).collect())
+            let of = |k: usize| std::array::from_fn(|a| (row[k + 1][a] - row[k][a]) * per);
+            (0..n - 1).map(of).collect::<Vec<[f64; 3]>>()
         };
-        let ty = format!("array<vec3<f32>, {}>", n - 1);
-        let (r0, r1) = (g.ty(rates(0), &ty), g.ty(rates(1), &ty));
+        let (r0, r1) = (rates(0), rates(1));
+        let (r0, r1) = (vectors(g, r0.into_iter()), vectors(g, r1.into_iter()));
         let at = g.s("mul@1", json!({"a": w.age, "b": last / table.travel}));
         let within = g.s("lt@1", json!({"a": at, "b": last}));
         let seg = g.s("clamp@1", json!({"x": at, "lo": 0.0, "hi": last - 1.0}));
@@ -672,11 +648,9 @@ impl Ctx<'_> {
 
     /// The item's planes as two arrays: each unit normal, and its offset along it.
     fn plane_arrays(&self, g: &mut G) -> (String, String) {
-        let n = self.s.planes.len();
-        let normals = Value::Array(self.s.planes.iter().map(|p| v3j(p.normal)).collect());
-        let normals = g.ty(normals, &format!("array<vec3<f32>, {n}>"));
+        let normals = vectors(g, self.s.planes.iter().map(|p| p.normal));
         let offsets: Vec<f64> = self.s.planes.iter().map(|p| p.offset).collect();
-        (normals, g.ty(json!(offsets), &format!("array<f32, {n}>")))
+        (normals, scalars(g, &offsets))
     }
 
     /// A place and a velocity against the item's planes: behind a plane, the place is set back
@@ -704,22 +678,10 @@ impl Ctx<'_> {
         let caught = b.s("and@1", json!({"a": behind, "b": faces}));
         let y = b.split(&set, "y");
         let y = b.s("sub@1", json!({"a": y, "b": SKIN}));
-        b.named_step(
-            "p_y",
-            "select@1",
-            json!({"f": "p_y", "t": y, "cond": caught}),
-        );
+        replace_where(&mut b, "p_y", &y, &caught);
         b.named_step("p_up", "or@1", json!({"a": "p_up", "b": caught}));
-        b.named_step(
-            "p_q",
-            "select@1",
-            json!({"f": "p_q", "t": set, "cond": behind}),
-        );
-        b.named_step(
-            "p_v",
-            "select@1",
-            json!({"f": "p_v", "t": left, "cond": turns}),
-        );
+        replace_where(&mut b, "p_q", &set, &behind);
+        replace_where(&mut b, "p_v", &left, &turns);
         let rep = g.s(
             "repeat@1",
             json!({"count": self.s.planes.len(), "index": "p_i", "accumulate": {
@@ -823,9 +785,8 @@ impl Ctx<'_> {
         if !s.deaths.is_empty() {
             let n = s.deaths.len();
             let times: Vec<f64> = s.deaths.iter().map(|d| d.t).collect();
-            let times = g.ty(json!(times), &format!("array<f32, {n}>"));
-            let points = Value::Array(s.deaths.iter().map(|d| v3j(d.point)).collect());
-            let points = g.ty(points, &format!("array<vec3<f32>, {n}>"));
+            let times = scalars(g, &times);
+            let points = vectors(g, s.deaths.iter().map(|d| d.point));
             let mut b = G::named("d");
             let t = b.s("index@1", json!({"a": times, "i": "d_i"}));
             let at = b.s("index@1", json!({"a": points, "i": "d_i"}));
@@ -1005,7 +966,7 @@ impl Ctx<'_> {
                         .max(0.0)
                 })
                 .collect();
-            let ls = g.ty(json!(tops), &format!("array<f32, {count}>"));
+            let ls = scalars(&mut g, &tops);
             let mut b = G::named("b");
             let c = b.s("index@1", json!({"a": cs, "i": "b_i"}));
             let h = b.s("index@1", json!({"a": hs, "i": "b_i"}));

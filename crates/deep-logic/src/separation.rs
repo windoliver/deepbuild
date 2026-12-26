@@ -8,6 +8,8 @@
 
 use serde_json::{json, Value};
 
+use crate::piece::unknown;
+
 /// The most movers a table holds, by-pair rows, and fixes a route (a state keeps 8 slots a mover).
 pub const MOVERS: usize = 64;
 const ROWS: usize = 64;
@@ -56,11 +58,7 @@ pub struct Table {
 }
 
 fn refusal(what: String, extra: Value) -> Value {
-    let mut out = json!({"rule": "separation", "what": what});
-    if let (Some(o), Value::Object(e)) = (out.as_object_mut(), extra) {
-        o.extend(e);
-    }
-    out
+    crate::piece::refusal("separation", what, extra)
 }
 
 fn number(v: Option<&Value>) -> Option<f64> {
@@ -69,11 +67,6 @@ fn number(v: Option<&Value>) -> Option<f64> {
 
 fn positive(v: Option<&Value>) -> Option<f64> {
     number(v).filter(|x| *x > 0.0)
-}
-
-/// The first key of `v` that isn't one of `known`.
-fn unknown<'a>(v: &'a Value, known: &[&str]) -> Option<&'a String> {
-    v.as_object()?.keys().find(|k| !known.contains(&k.as_str()))
 }
 
 fn mover_of(v: &Value, i: usize) -> Result<Mover, Value> {
@@ -96,12 +89,7 @@ fn mover_of(v: &Value, i: usize) -> Result<Mover, Value> {
         .ok_or_else(|| bad("has a class key".into()))?;
     let start = number(v.get("start")).ok_or_else(|| bad("gives start in seconds".into()))?;
     let mut route: Vec<Fix> = Vec::new();
-    for f in v
-        .get("route")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for f in deep_canvas::document::elements_in(v.get("route")) {
         let name = f.get("fix").and_then(Value::as_str);
         let at = f.get("at").and_then(Value::as_array).and_then(|a| {
             let p: Vec<f64> = a.iter().filter_map(|x| number(Some(x))).collect();
@@ -125,12 +113,7 @@ fn mover_of(v: &Value, i: usize) -> Result<Mover, Value> {
         route.iter().position(|x| x.name == n)
     };
     let mut given = vec![None; route.len()];
-    for s in v
-        .get("speed")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for s in deep_canvas::document::elements_in(v.get("speed")) {
         match (slot(s.get("from_fix"), &route), positive(s.get("speed"))) {
             (Some(j), Some(x)) => given[j] = Some(x),
             _ => {
@@ -147,12 +130,7 @@ fn mover_of(v: &Value, i: usize) -> Result<Mover, Value> {
         v_now = given[j].unwrap_or(v_now);
         f.speed = v_now;
     }
-    for b in v
-        .get("band")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for b in deep_canvas::document::elements_in(v.get("band")) {
         let (min, max) = (positive(b.get("min")), positive(b.get("max")));
         match (slot(b.get("fix"), &route), min, max) {
             (Some(j), Some(min), Some(max)) if min <= max => route[j].band = Some([min, max]),

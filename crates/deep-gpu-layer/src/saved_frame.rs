@@ -55,9 +55,7 @@ pub fn save(app: &App, out: &str, call: &Value) -> Value {
         let saved = read_draws(&text, atlas_bytes.len())?;
         reply(app, out, &saved, &atlas_bytes)
     };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run())
 }
 
 pub fn replay(app: &App, out: &str, call: &Value) -> Value {
@@ -78,9 +76,7 @@ pub fn replay(app: &App, out: &str, call: &Value) -> Value {
         let saved = read_draws(&text, atlas_bytes.len())?;
         reply(app, out, &saved, &atlas_bytes)
     };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run())
 }
 
 fn reply(app: &App, out: &str, saved: &Saved, atlas_bytes: &[u8]) -> Result<Value, Value> {

@@ -68,7 +68,7 @@ pub(crate) fn of(
     out
 }
 
-fn look(doc: &Value, root: &Path) -> Option<Value> {
+pub(crate) fn look(doc: &Value, root: &Path) -> Option<Value> {
     let id = doc.pointer("/look/asset")?.as_str()?.split('@').next()?;
     let sha = doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()?;
     serde_json::from_slice(&crate::evidence::read(root, sha)?).ok()

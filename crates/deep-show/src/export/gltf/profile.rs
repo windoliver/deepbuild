@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use super::physics::{self, Physics, Rule};
@@ -36,11 +37,7 @@ impl Engine {
     }
 
     pub fn refuses(&self) -> Vec<String> {
-        self.row
-            .pointer("/geometry/refuses")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        elements_in(self.row.pointer("/geometry/refuses"))
             .filter_map(Value::as_str)
             .map(str::to_string)
             .collect()
@@ -69,16 +66,16 @@ pub(super) fn engine(sealed: &deep_canvas::registry::Sealed, name: &str) -> Opti
     })
 }
 
-fn floats(g: &Gltf, accessor: usize) -> Vec<f64> {
+fn words<T>(g: &Gltf, accessor: usize, read: impl Fn([u8; 4]) -> T) -> Vec<T> {
     let Some(view) = g.views.iter().find(|v| v.accessor == accessor) else {
         return Vec::new();
     };
-    view.bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|b| f64::from(f32::from_le_bytes(*b)))
-        .collect()
+    let words = view.bytes.as_chunks::<4>().0;
+    words.iter().map(|b| read(*b)).collect()
+}
+
+fn floats(g: &Gltf, accessor: usize) -> Vec<f64> {
+    words(g, accessor, |b| f64::from(f32::from_le_bytes(b)))
 }
 
 fn flatten_instances(g: &mut Gltf) -> Vec<String> {
@@ -179,10 +176,7 @@ fn unlist(json: &mut Map<String, Value>, ext: &str) {
 }
 
 pub(super) fn extensions(json: &Map<String, Value>) -> Vec<String> {
-    json.get("extensionsUsed")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(json.get("extensionsUsed"))
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect()
@@ -273,15 +267,7 @@ pub(super) fn apply(base: &Gltf, engine: &Engine, asks: &Asks) -> Applied {
 }
 
 fn indices_of(g: &Gltf, accessor: usize) -> Vec<u32> {
-    let Some(view) = g.views.iter().find(|v| v.accessor == accessor) else {
-        return Vec::new();
-    };
-    view.bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|b| u32::from_le_bytes(*b))
-        .collect()
+    words(g, accessor, u32::from_le_bytes)
 }
 
 fn simplified(positions: &[f64], indices: &[u32], triangles: usize) -> Vec<u32> {
@@ -338,11 +324,7 @@ pub(super) fn push_indices(g: &mut Gltf, indices: Vec<u32>, mesh: usize) -> usiz
 }
 
 pub(super) fn band_ratios(doc: &Value, item: &str) -> Vec<f64> {
-    let mut bands: Vec<(f64, f64)> = doc
-        .pointer(&format!("/items/{item}/lod/bands"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let mut bands: Vec<(f64, f64)> = elements_in(doc.pointer(&format!("/items/{item}/lod/bands")))
         .filter(|b| b["show"] == "proxy")
         .filter_map(|b| {
             Some((

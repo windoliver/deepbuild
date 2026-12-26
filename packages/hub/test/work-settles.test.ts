@@ -103,7 +103,7 @@ const request = async (_api: string, path: string): Promise<Response> => {
     whileRead?.();
     return listed;
   }
-  if (path.endsWith('/blocked_by')) return Response.json([]);
+  if (path.split('?')[0]!.endsWith('/blocked_by')) return Response.json([]);
   const issue = /\/issues\/(\d+)$/.exec(path)?.[1];
   return Response.json(issue ? { number: Number(issue), title: 'Save the totals', body: '', state: shut.has(Number(issue)) ? 'closed' : 'open' } : { login: 'maya' });
 };

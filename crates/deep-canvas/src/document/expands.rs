@@ -12,11 +12,12 @@ use serde_json::{json, Map, Value};
 
 use super::packs::{Derived, Expansion, Packs, Resolved};
 use super::{kind_text, member, Issue};
+use crate::document::entries_in;
 use crate::registry::{Registrar, Sealed};
 use crate::schedule::{canonical, Hasher};
 
 /// The sections an expansion may write besides items: `strips` for a media kind's (#1518).
-pub const SECTIONS: [&str; 4] = ["channels", "markers", "constraints", "strips"];
+pub const SECTIONS: [&str; 5] = ["channels", "markers", "constraints", "strips", "placements"];
 
 /// What a module's expansion reads.
 pub struct Request<'a> {
@@ -159,7 +160,7 @@ impl Registrar {
 }
 
 /// Whether a sealed module expands items of the kind `text` (`family.name@major`) at check.
-pub(super) fn expanded(sealed: &Sealed, text: &str) -> bool {
+pub fn expanded(sealed: &Sealed, text: &str) -> bool {
     let Some((full, _)) = crate::kinds::parse_kind(text) else {
         return false;
     };
@@ -433,10 +434,8 @@ pub fn merge(doc: &mut Value, expansions: &[Expansion]) {
 
 fn own_drivers(doc: &mut Value) {
     let mut lowered = Map::new();
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, item) in items.into_iter().flatten() {
-        let own = item.get("drivers").and_then(Value::as_object);
-        for (name, driver) in own.into_iter().flatten() {
+    for (id, item) in entries_in(doc.get("items")) {
+        for (name, driver) in entries_in(item.get("drivers")) {
             let mut entry = driver.clone();
             if let Some(target) = driver.get("target").and_then(Value::as_str) {
                 entry["target"] = json!(format!("items/{id}/{target}"));
@@ -511,21 +510,11 @@ pub(super) fn resolve_times(doc: &Value, expansions: &mut [Expansion], issues: &
             ctx.markers.insert(name.to_string(), (t, t + span));
         }
     };
-    for (name, m) in member(doc, "markers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, m) in entries_in(member(doc, "markers")) {
         mark(&mut ctx, name, m);
     }
     for e in expansions.iter() {
-        for (name, m) in e
-            .sections
-            .get("markers")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, m) in entries_in(e.sections.get("markers")) {
             mark(&mut ctx, name, m);
         }
     }
@@ -571,12 +560,7 @@ pub(super) fn resolve_times(doc: &Value, expansions: &mut [Expansion], issues: &
             }
         }
         // Shots in time order: one without an end runs to the next of its camera.
-        let starts: Vec<(String, i64, Value)> = e
-            .sections
-            .get("shots")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let starts: Vec<(String, i64, Value)> = entries_in(e.sections.get("shots"))
             .filter_map(|(id, s)| {
                 let start = member(s, "start")?.as_i64()?;
                 Some((

@@ -6,6 +6,7 @@
 use deep_canvas::ops::{atan, deg, log2, rad, tan};
 use serde_json::{Map, Value};
 
+use crate::params::pair;
 use crate::scene::Refused;
 
 /// Which side of the sensor spans which side of the frame.
@@ -62,10 +63,7 @@ impl Default for Optics {
 }
 
 fn bad(path: String) -> Refused {
-    Refused {
-        code: "out_of_range",
-        path,
-    }
+    crate::scene::bad("out_of_range", path)
 }
 
 /// A positive finite number at `v`, or `default` when it's left out.
@@ -97,13 +95,9 @@ pub fn read(params: &Map<String, Value>, path: &str, fov_given: bool) -> Result<
             .ok_or_else(|| bad(at("lens/focal_length")))?;
         o.focal_length = Some(f);
         if let Some(s) = lens.get("sensor").filter(|v| !v.is_null()) {
-            let pair = s
-                .as_array()
-                .filter(|a| a.len() == 2)
-                .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-                .filter(|p| p.iter().all(|x| x.is_finite() && *x > 0.0))
+            o.sensor = pair(s)
+                .filter(|p| p[0] > 0.0 && p[1] > 0.0)
                 .ok_or_else(|| bad(at("lens/sensor")))?;
-            o.sensor = pair;
         }
         o.fit = match lens.get("fit").and_then(Value::as_str) {
             None | Some("wider") => Fit::Wider,
@@ -112,12 +106,7 @@ pub fn read(params: &Map<String, Value>, path: &str, fov_given: bool) -> Result<
             Some(_) => return Err(bad(at("lens/fit"))),
         };
         if let Some(s) = lens.get("shift").filter(|v| !v.is_null()) {
-            o.shift = s
-                .as_array()
-                .filter(|a| a.len() == 2)
-                .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-                .filter(|p| p.iter().all(|x| x.is_finite()))
-                .ok_or_else(|| bad(at("lens/shift")))?;
+            o.shift = pair(s).ok_or_else(|| bad(at("lens/shift")))?;
         }
     }
     if let Some(a) = params.get("aperture").filter(|v| !v.is_null()) {

@@ -5,8 +5,9 @@
 //! draws. A build without it (core, r1) refuses a document that requires it with
 //! `module_missing`, naming `cells`.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{Dependency, Manifest, Module, Raised, Range, Registrar, Semver};
+use deep_canvas::document::STATUS_STATES;
+use deep_canvas::kinds::{Entry, Param};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use deep_canvas::schedule::{OpError, Val, View};
 
 use crate::palette::resolve_in;
@@ -46,11 +47,23 @@ impl deep_canvas::schedule::Canonical for Grid {
 }
 
 /// One row: its text and the color of each run of cells that share one.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
     pub text: String,
     pub runs: Vec<(usize, usize, [u8; 3])>,
     pub fills: Vec<(usize, usize, [u8; 3])>,
+}
+
+impl Row {
+    fn push(&mut self, c: usize, glyph: &str, ink: [u8; 3], fill: Option<[u8; 3]>) {
+        self.text
+            .push_str(if glyph.is_empty() { " " } else { glyph });
+        match self.runs.last_mut() {
+            Some(last) if last.2 == ink && last.1 == c => last.1 = c + 1,
+            _ => self.runs.push((c, c + 1, ink)),
+        }
+        self.fills.extend(fill.map(|b| (c, c + 1, b)));
+    }
 }
 
 impl deep_canvas::schedule::Canonical for Row {
@@ -102,38 +115,10 @@ impl deep_canvas::schedule::Canonical for Cursor {
     }
 }
 
-fn manifest() -> Manifest {
-    Manifest {
-        name: "cells".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [(
-            "text".to_string(),
-            Dependency {
-                range: Range::parse("^1").expect("a range"),
-                optional: false,
-            },
-        )]
-        .into_iter()
-        .collect(),
-        feature: "cells".into(),
-        license: "Apache-2.0".into(),
-        implements: "cells@1".into(),
-        implementation: deep_canvas::registry::Implementation::reference(
-            "cells",
-            deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
-}
-
 /// The cells module.
 pub fn module() -> Module {
     Module {
-        manifest: manifest(),
+        manifest: Manifest::first("cells", &["text"], &[]),
         register,
     }
 }
@@ -161,29 +146,9 @@ const PARAMS: [(&str, &str); 11] = [
 ];
 
 fn kind() -> Entry {
-    Entry {
-        family: "",
-        name: "cells",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: PARAMS
-                .iter()
-                .map(|&(name, form)| Param {
-                    name,
-                    ty: ParamType::Json(form),
-                    unit: "",
-                    default: Value::Null,
-                    min: None,
-                    max: None,
-                    minor: 0,
-                    module: "",
-                    operator: "",
-                })
-                .collect(),
-        }],
-        migrations: Vec::new(),
-    }
+    let fields = PARAMS.iter();
+    let params = fields.map(|&(name, form)| Param::json(name, form, Value::Null));
+    Entry::first("", "cells", params.collect())
 }
 
 fn register(r: &mut Registrar) {
@@ -217,27 +182,8 @@ fn is_grid(_: &Value, _: &str, item: &Value) -> bool {
     item.get("kind").and_then(Value::as_str) == Some("cells@1")
 }
 
-const STATUS_ROLES: [&str; 9] = [
-    "pass",
-    "fail",
-    "invalid",
-    "blocked",
-    "inconclusive",
-    "running",
-    "needs_you",
-    "stale",
-    "idle",
-];
-
 fn issue(id: &str, field: &str, what: String) -> Raised {
-    Raised {
-        actual: None,
-        code: "out_of_range",
-        severity: "error",
-        path: format!("items/{id}/params/{field}"),
-        what,
-        fix_ops: None,
-    }
+    Raised::error("out_of_range", format!("items/{id}/params/{field}"), what)
 }
 
 /// The grid's fields (Cell grid: Fields): its size in u16 cells; a palette of the grid's roles
@@ -257,7 +203,7 @@ fn fields_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
                 .map(|(i, r)| (format!("grid/roles/{i}"), Some(*r)));
             let palette = ["fg", "bg"].map(|k| (format!("palette/{k}"), p["palette"][k].as_str()));
             for (path, role) in roles.chain(palette) {
-                if let Some(role) = role.filter(|r| STATUS_ROLES.contains(r)) {
+                if let Some(role) = role.filter(|r| STATUS_STATES.contains(r)) {
                     out.push(issue(id, &path, format!("the status role {role} is reachable only through a status binding; a cell can never draw it")));
                 }
             }
@@ -299,7 +245,7 @@ fn fields_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
                 .map(|(i, r)| (format!("palette/ansi/{i}"), r.as_str())),
         );
     for (path, role) in roles {
-        if let Some(role) = role.filter(|r| STATUS_ROLES.contains(r)) {
+        if let Some(role) = role.filter(|r| STATUS_STATES.contains(r)) {
             out.push(issue(
                 id,
                 &path,
@@ -439,24 +385,13 @@ fn grid(v: &mut View<'_>) -> Result<(), OpError> {
     let mut out = Vec::with_capacity(rows);
     let mut drawn = Vec::with_capacity(cols * rows);
     for r in 0..rows {
-        let mut row = Row {
-            text: String::new(),
-            runs: Vec::new(),
-            fills: Vec::new(),
-        };
+        let mut row = Row::default();
         for c in 0..cols {
             let cell = cells.get(r * cols + c).map(recording::cell_of);
             let g = cell.as_ref().map(|x| x.g.text()).unwrap_or_default();
-            row.text.push_str(if g.is_empty() { " " } else { &g });
             let f = cell.as_ref().map_or(fg, |x| resolve_in(x.fg, fg, &ansi));
             let b = cell.as_ref().map_or(bg, |x| resolve_in(x.bg, bg, &ansi));
-            match row.runs.last_mut() {
-                Some(last) if last.2 == f && last.1 == c => last.1 = c + 1,
-                _ => row.runs.push((c, c + 1, f)),
-            }
-            if b != bg {
-                row.fills.push((c, c + 1, b));
-            }
+            row.push(c, &g, f, (b != bg).then_some(b));
             drawn.push(Drawn {
                 g,
                 fg: f,
@@ -522,24 +457,13 @@ fn logic_grid(
     let mut rows = Vec::with_capacity(s.rows);
     let mut drawn = Vec::with_capacity(s.cols * s.rows);
     for r in 0..s.rows {
-        let mut row = Row {
-            text: String::new(),
-            runs: Vec::new(),
-            fills: Vec::new(),
-        };
+        let mut row = Row::default();
         for c in 0..s.cols {
             let cell = cells[r * s.cols + c];
             let g = cell.map_or("", |x| s.glyphs[x.glyph]);
-            row.text.push_str(if g.is_empty() { " " } else { g });
             let f = cell.map_or(fg, |x| colors[x.fg]);
             let b = cell.map_or(bg, |x| colors[x.bg]);
-            match row.runs.last_mut() {
-                Some(last) if last.2 == f && last.1 == c => last.1 = c + 1,
-                _ => row.runs.push((c, c + 1, f)),
-            }
-            if b != bg {
-                row.fills.push((c, c + 1, b));
-            }
+            row.push(c, g, f, (b != bg).then_some(b));
             drawn.push(Drawn {
                 g: g.to_string(),
                 fg: f,

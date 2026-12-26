@@ -24,21 +24,20 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas::color::{oklab_to_srgb, srgb_to_oklab, Oklab, Srgb};
-use deep_canvas::document::Issue;
-use deep_canvas::expr::{Expr, Nothing};
+use deep_canvas::document::{entries_in, Issue};
+use deep_canvas::expr::Nothing;
 use deep_canvas::interval::Iv;
 use deep_canvas::schedule::Pool;
-use deep_canvas_marks::function::ramp_at;
+use deep_canvas_marks::function::{ramp_at, Formula};
 use serde_json::{json, Map, Value};
 
-use crate::geom::{add, cross, length, scale, sub, unit, EdgeKind, Mesh, V3};
+use crate::geom::{add, face_sums, length, scale, sub, unit, EdgeKind, Mesh, V3};
 use crate::look::Look3;
+use crate::params::{bad, given, pair, positive};
 use crate::scene::{Affine3, EdgesOf, Line, Refused};
 
 /// The builder cap: the most vertices one `surface` makes.
 pub const CAP: u64 = 262_144;
-/// The most nodes an expression takes once its sums expand.
-const NODES: usize = 512;
 /// The pieces a cell's side is cut into for its bound.
 const COVER: usize = 4;
 /// Points closer than this are one.
@@ -63,18 +62,6 @@ pub enum Planted {
     KeepsFirst,
 }
 
-/// The planted build that keeps its first mesh: [`crate::vars`] binds its vars at t = 0.
-pub const KEEPS_FIRST: &str = "zero_keeps_first_mesh";
-
-/// #224's plants, which scene3d's `PLANTED` lists.
-pub const PLANTS: [&str; 5] = [
-    "grid_lines_from_start",
-    "nets_number_by_thread",
-    "octree_drops_same_sign",
-    "octree_stops_mid_level",
-    KEEPS_FIRST,
-];
-
 impl Planted {
     pub fn named(name: &str) -> Option<Planted> {
         Some(match name {
@@ -88,77 +75,29 @@ impl Planted {
     }
 }
 
+/// The planted build that keeps its first mesh: [`crate::vars`] binds its vars at t = 0.
+pub const KEEPS_FIRST: &str = "zero_keeps_first_mesh";
+
+/// #224's plants, which scene3d's `PLANTED` lists.
+pub const PLANTS: [&str; 5] = [
+    "grid_lines_from_start",
+    "nets_number_by_thread",
+    "octree_drops_same_sign",
+    "octree_stops_mid_level",
+    KEEPS_FIRST,
+];
+
 type Fault = String;
 
-fn bad(path: &str) -> Fault {
-    format!("params/{path}")
-}
-
-/// One expression with its free names and its vars bound to numbers.
-pub(crate) struct F {
-    expr: Expr,
-    slots: Vec<Slot>,
-}
-
-#[derive(Clone, Copy)]
-enum Slot {
-    Free(usize),
-    Fixed(f64),
-}
-
-impl F {
-    pub(crate) fn compile(
-        text: Option<&Value>,
-        free: &[&str],
-        vars: &Map<String, Value>,
-        field: &str,
-    ) -> Result<F, Fault> {
-        let text = text.and_then(Value::as_str).ok_or_else(|| bad(field))?;
-        let expr = Expr::compile(text, &Nothing, NODES).map_err(|_| bad(field))?;
-        let slots = expr
-            .vars
-            .iter()
-            .map(|n| match free.iter().position(|f| f == n) {
-                Some(i) => Ok(Slot::Free(i)),
-                None => vars
-                    .get(n)
-                    .and_then(Value::as_f64)
-                    .map(Slot::Fixed)
-                    .ok_or_else(|| bad(field)),
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(F { expr, slots })
-    }
-
-    pub(crate) fn at(&self, free: &[f64]) -> f64 {
-        let mut few = [0.0; 16];
-        let mut many = Vec::new();
-        let vars: &mut [f64] = if self.slots.len() <= few.len() {
-            &mut few[..self.slots.len()]
-        } else {
-            many.resize(self.slots.len(), 0.0);
-            &mut many
-        };
-        for (x, s) in vars.iter_mut().zip(&self.slots) {
-            *x = match s {
-                Slot::Free(i) => free[*i],
-                Slot::Fixed(v) => *v,
-            };
-        }
-        self.expr.eval_num(vars)
-    }
-
-    pub(crate) fn over(&self, free: &[Iv]) -> Iv {
-        let vars: Vec<Iv> = self
-            .slots
-            .iter()
-            .map(|s| match s {
-                Slot::Free(i) => free[*i],
-                Slot::Fixed(v) => Iv::point(*v),
-            })
-            .collect();
-        self.expr.bound_num(&vars)
-    }
+pub(crate) fn formula(
+    text: Option<&Value>,
+    free: &[&str],
+    vars: &Map<String, Value>,
+    field: &str,
+) -> Result<Formula, Fault> {
+    let text = text.and_then(Value::as_str).ok_or_else(|| bad(field))?;
+    let bound = |name: &str| vars.get(name).and_then(Value::as_f64);
+    Formula::compile(text, free, &bound, &Nothing, "").map_err(|_| bad(field))
 }
 
 /// The item's vars, each a number once the frame has bound it.
@@ -177,23 +116,12 @@ pub(crate) fn vars(p: &Value) -> Result<Map<String, Value>, Fault> {
     }
 }
 
-fn range(p: &Value, name: &str) -> Result<[f64; 2], Fault> {
-    p.get(name)
-        .and_then(Value::as_array)
-        .filter(|a| a.len() == 2)
-        .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-        .filter(|r| r[0].is_finite() && r[1].is_finite() && r[0] < r[1])
-        .ok_or_else(|| bad(name))
+fn rising(v: &Value) -> Option<[f64; 2]> {
+    pair(v).filter(|r| r[0] < r[1])
 }
 
-fn positive(p: &Value, name: &str, default: f64) -> Result<f64, Fault> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite() && *x > 0.0)
-            .ok_or_else(|| bad(name)),
-    }
+fn range(p: &Value, name: &str) -> Result<[f64; 2], Fault> {
+    p.get(name).and_then(rising).ok_or_else(|| bad(name))
 }
 
 /// Whether `p` is an implicit surface.
@@ -323,9 +251,8 @@ fn line_steps(p: &Value) -> Result<[Option<f64>; 2], Fault> {
         return Ok([None, None]);
     };
     let step = |d: &str| -> Result<Option<f64>, Fault> {
-        match g.get(d) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(s)) if s == "none" => Ok(None),
+        match given(g.get(d)) {
+            None => Ok(None),
             Some(v) => v
                 .as_f64()
                 .filter(|x| x.is_finite() && *x > 0.0)
@@ -354,7 +281,7 @@ fn closed_of(p: &Value, d: &str) -> Result<Option<bool>, Fault> {
 
 /// How far x, y and z over the cell may stray from the cell's bilinear patch: over each piece
 /// of a 4 × 4 cover, the bound against the patch's range there; unbounded where a bound is.
-fn deviation(f: &[F; 3], u: [f64; 2], v: [f64; 2], corners: [V3; 4]) -> f64 {
+fn deviation(f: &[Formula; 3], u: [f64; 2], v: [f64; 2], corners: [V3; 4]) -> f64 {
     // corners: (u0, v0), (u1, v0), (u0, v1), (u1, v1)
     let patch = |a: f64, b: f64| -> V3 {
         let lerp = |p: V3, q: V3, t: f64| add(p, scale(sub(q, p), t));
@@ -401,7 +328,13 @@ fn finite(p: V3) -> bool {
 
 /// The grid split until every cell holds within `tol` of its patch, or `max` is reached: each pass
 /// flags the spans of the cells that don't, then halves every flagged span it can.
-fn refine(f: &[F; 3], ku: &mut Knots, kv: &mut Knots, tol: f64, sample: &Sampler<'_>) -> Vec<V3> {
+fn refine(
+    f: &[Formula; 3],
+    ku: &mut Knots,
+    kv: &mut Knots,
+    tol: f64,
+    sample: &Sampler<'_>,
+) -> Vec<V3> {
     let mut pos = sample(&ku.at, &kv.at, None);
     loop {
         let (nu, nv) = (ku.at.len(), kv.at.len());
@@ -494,7 +427,7 @@ type Sampler<'a> = dyn Fn(&[f64], &[f64], Option<(&[f64], &[f64], &[V3])>) -> Ve
 
 /// x, y and z at each knot pair, rows in fixed blocks on the host's threads, joined in order.
 fn sampled(
-    f: &[F; 3],
+    f: &[Formula; 3],
     us: &[f64],
     vs: &[f64],
     old: Option<(&[f64], &[f64], &[V3])>,
@@ -540,9 +473,9 @@ fn parametric(
         .filter(|f| f.is_object())
         .ok_or_else(|| bad("fn"))?;
     let f = [
-        F::compile(fx.get("x"), &["u", "v"], &vars, "fn/x")?,
-        F::compile(fx.get("y"), &["u", "v"], &vars, "fn/y")?,
-        F::compile(fx.get("z"), &["u", "v"], &vars, "fn/z")?,
+        formula(fx.get("x"), &["u", "v"], &vars, "fn/x")?,
+        formula(fx.get("y"), &["u", "v"], &vars, "fn/y")?,
+        formula(fx.get("z"), &["u", "v"], &vars, "fn/z")?,
     ];
     let (ru, rv) = (range(p, "u")?, range(p, "v")?);
     let tol = positive(p, "tolerance", 0.002)?;
@@ -784,18 +717,8 @@ fn parametric(
 
 /// Each vertex's normal from the faces about it, by area.
 fn smooth(m: &mut Mesh) {
-    let mut acc = vec![[0.0; 3]; m.positions.len()];
-    for t in 0..m.triangles() {
-        let [a, b, c] = [0, 1, 2].map(|j| m.indices[3 * t + j] as usize);
-        let n = cross(
-            sub(m.positions[b], m.positions[a]),
-            sub(m.positions[c], m.positions[a]),
-        );
-        for v in [a, b, c] {
-            acc[v] = add(acc[v], n);
-        }
-    }
-    m.normals = acc.into_iter().map(unit).collect();
+    let sums = face_sums(&m.positions, &m.indices);
+    m.normals = sums.into_iter().map(unit).collect();
 }
 
 /// `color: {by, ramp, domain}`: each vertex's value, which the frame maps through the ramp's roles
@@ -828,7 +751,7 @@ fn color(m: &mut Mesh, p: &Value, vars: &Map<String, Value>, free: &[&str]) -> R
             uv.iter().map(|t| r[0] + (r[1] - r[0]) * t[k]).collect()
         }
         text => {
-            let f = F::compile(Some(&json!(text)), free, vars, "color/by")?;
+            let f = formula(Some(&json!(text)), free, vars, "color/by")?;
             (0..m.positions.len())
                 .map(|k| {
                     let q = m.positions[k];
@@ -900,19 +823,12 @@ fn blocks<T: Send>(
 fn implicit(p: &Value, planted: Planted, pool: Option<(&dyn Pool, usize)>) -> Result<Mesh, Fault> {
     counts(p)?;
     let vars = vars(p)?;
-    let g = F::compile(p.get("zero"), &["x", "y", "z"], &vars, "zero")?;
+    let g = formula(p.get("zero"), &["x", "y", "z"], &vars, "zero")?;
     let bx = p
         .get("box")
         .and_then(Value::as_array)
         .filter(|a| a.len() == 3)
-        .and_then(|a| {
-            let r = |v: &Value| -> Option<[f64; 2]> {
-                let a = v.as_array().filter(|a| a.len() == 2)?;
-                Some([a[0].as_f64()?, a[1].as_f64()?])
-                    .filter(|r| r[0].is_finite() && r[1].is_finite() && r[0] < r[1])
-            };
-            Some([r(&a[0])?, r(&a[1])?, r(&a[2])?])
-        })
+        .and_then(|a| Some([rising(&a[0])?, rising(&a[1])?, rising(&a[2])?]))
         .ok_or_else(|| bad("box"))?;
     let tol = positive(p, "tolerance", 0.05)?;
     let cap = max_cells(p)? as usize;
@@ -1123,11 +1039,8 @@ fn implicit(p: &Value, planted: Planted, pool: Option<(&dyn Pool, usize)>) -> Re
 pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
     let lowered = crate::vars::at(doc, t, None).ok().flatten();
     let doc = lowered.as_ref().unwrap_or(doc);
-    let Some(items) = doc.get("items").and_then(Value::as_object) else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
-    for (id, item) in items {
+    for (id, item) in entries_in(doc.get("items")) {
         if item.get("kind").and_then(Value::as_str) != Some("surface@1") {
             continue;
         }

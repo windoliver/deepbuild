@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path';
 import type { PlanInput } from '@deepbuild/asks';
 import { canonicalize, sha256Hex } from '@deepbuild/contracts';
 import { approvalOf, packageDigest, type Approval, type ExtensionHost, type Installed } from '@deepbuild/extension-host';
+import { authorityAsk } from './authority-ask.js';
 import { DAY, type Obj } from './hub-shared.js';
 import { refuse, ulid } from './wire.js';
 
@@ -135,11 +136,7 @@ export class ExtensionStages {
     const { access, replaces, publisher_key } = s.approval;
     const key = sha256Hex(canonicalize({ ...s.approval }));
     const question = `Turn on ${s.id}@${s.version}, which ${s.builtBy} built (${s.digest})? It passed its sandbox conformance; its access is ${access.length ? access.join(', ') : 'none'}, and it replaces ${replaces.length ? replaces.join(', ') : 'nothing'}.${publisher_key ? ` It's signed by ${publisher_key}, the key its updates are held to.` : ''}`;
-    return this.o.raise('extension.activate', {
-      kind: 'authority', may_answer: 'trusted_path', question,
-      options: [{ id: 'approve', label: `Turn on ${s.id}@${s.version}`, decision: 'allow' }, { id: 'decline', label: 'Keep it off', decision: 'deny' }],
-      recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
-    }, { steps: [{ does: `Install and load ${s.id}@${s.version} (${s.digest}), rolling back to the version before if it stops within ${HEALTH_MS} ms`, changes: [`${s.id}@${s.version}`], undo: `Load the version of ${s.id} installed before it, or remove ${s.id}`, public: false, cost: 0 }], diff: key });
+    return this.o.raise('extension.activate', authorityAsk(question, ['approve', `Turn on ${s.id}@${s.version}`], ['decline', 'Keep it off'], this.o.now() + DAY, key), { steps: [{ does: `Install and load ${s.id}@${s.version} (${s.digest}), rolling back to the version before if it stops within ${HEALTH_MS} ms`, changes: [`${s.id}@${s.version}`], undo: `Load the version of ${s.id} installed before it, or remove ${s.id}`, public: false, cost: 0 }], diff: key });
   }
 
   private async answerOf(ask: string): Promise<{ status: string; decision: string | null } | undefined> {

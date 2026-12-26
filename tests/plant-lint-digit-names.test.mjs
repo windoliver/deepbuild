@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { scratch } from './scratch.mjs';
 
 const LINT = fileURLToPath(new URL('../scripts/plant-lint.mjs', import.meta.url));
 
 const lintHubSource = (t, source) => {
-  const root = mkdtempSync(join(tmpdir(), 'deep-plant-lint-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = scratch(t, 'deep-plant-lint-', { [join('packages', 'hub', 'src', 'jobs.ts')]: source });
   mkdirSync(join(root, 'crates', 'deep-app', 'src'), { recursive: true });
-  mkdirSync(join(root, 'packages', 'hub', 'src'), { recursive: true });
-  writeFileSync(join(root, 'packages', 'hub', 'src', 'jobs.ts'), source);
   return spawnSync(process.execPath, [LINT, '--root', root], { encoding: 'utf8' });
 };
 

@@ -14,16 +14,12 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rootOf } from './lint-root.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
 const ts = createRequire(join(here, 'package.json'))('typescript');
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED ask source: --root takes a folder\n  Fix: node scripts/ask-sources-guard.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? here : process.argv[at + 1];
+const root = rootOf('ask source', 'node scripts/ask-sources-guard.mjs [--root <checkout>]');
 const packages = join(root, 'packages');
 const table = join(packages, 'asks', 'sources.json');
 if (!existsSync(table)) {

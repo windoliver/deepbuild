@@ -18,16 +18,21 @@ import { T0, ulidAt } from './events.js';
 const you: Connection = { writer: 'app', actor: 'you', scope: 'you' };
 const core: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 const roots: string[] = [];
-afterEach(() => { for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true }); });
+const open: RecordStore[] = [];
+afterEach(async () => {
+  for (const r of open.splice(0)) await r.close();
+  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
+});
 
 /** A record over a real evidence store, with one shop session whose transcript holds `entries` (Claude Code JSONL). */
-async function world(entries: object[]): Promise<{ record: RecordStore; store: EvidenceStore; S: string }> {
+async function world(entries: object[]): Promise<{ record: RecordStore; store: EvidenceStore; S: string; root: string }> {
   const root = mkdtempSync(join(tmpdir(), 'deep-learned-'));
   roots.push(root);
   const store = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
   const record = await openRecord({ path: join(root, 'record.db'), now: () => T0, evidence: store, readers: transcriptReaders });
+  open.push(record);
   const S = await session(record, store, entries);
-  return { record, store, S };
+  return { record, store, S, root };
 }
 /** Starts a shop session and links its transcript; the link is awaited unless told not to. */
 async function session(record: RecordStore, store: EvidenceStore, entries: object[], awaitLink = true): Promise<string> {
@@ -61,7 +66,6 @@ describe('the learned layer', () => {
     const id = await apply(record, core, { layer: 'base', target: 'rule:nopush', diff: '+ push when green', evidence: [{ at: `session:${S}#m1`, quote: 'never push' }], scope: 'all', applied_by: 'you' });
     expect(await stateOf(record, id)).toBe('refused');
     expect(JSON.stringify(await record.startSlice(S))).not.toContain('push when green');
-    await record.close();
   });
 
   it("refuses a rollback from a hook before appending anything, so it never reports a change rolled back that stays in force", async () => {
@@ -78,7 +82,6 @@ describe('the learned layer', () => {
     await record.append({ writer: 'hook', actor: 'you', scope: 'you', session: S }, { v: 1, id: undo, kind: 'learn.rolled_back', ts: T0 + 2000, data: { replay: null, supersedes: `doc:${id}`, layer: 'learned', target: 'slice:api', diff: '- api on 4100', evidence: [], scope: `session:${S}`, applied_by: 'you' } as never });
     expect(await stateOf(record, id)).toBe('applied');
     expect(await stateOf(record, undo)).toBe('refused');
-    await record.close();
   });
 
   it('never rolls back a rule you typed: a rollback takes only learned changes out of force', async () => {
@@ -94,7 +97,6 @@ describe('the learned layer', () => {
     expect(await stateOf(record, rule)).toBe('applied');
     expect(await stateOf(record, undo)).toBe('refused');
     expect(JSON.stringify(await record.startSlice(S))).toContain('never push without asking');
-    await record.close();
   });
 
   it('compensates a change once when two rollbacks of it run at once', async () => {
@@ -104,7 +106,6 @@ describe('the learned layer', () => {
     const [a, b] = await Promise.all([record.rollBack(you, { change: id }), record.rollBack(you, { change: id })]);
     expect([...a, ...b]).toEqual([id]);
     expect((await record.read({ after: 0 })).filter((e) => e.kind === 'learn.rolled_back')).toHaveLength(1);
-    await record.close();
   });
 
   it.each(['Grep', 'Glob'])('refuses a start-slice claim resting only on a %s result: it is outside content', async (tool) => {
@@ -115,7 +116,6 @@ describe('the learned layer', () => {
     ]);
     const id = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 9999', evidence: [{ at: `session:${S}#r1`, quote: 'the api runs on 9999' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('refused');
-    await record.close();
   });
 
   const ran = (tool: string, input: object, out: string, cwd = '/work/shop') => [
@@ -311,7 +311,6 @@ describe('the learned layer', () => {
     const { record, S } = await world([said('m1', `run ${line} before the build`)]);
     const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('held');
-    await record.close();
   });
   it.each([
     'git commit '.repeat(3_000),
@@ -327,17 +326,12 @@ describe('the learned layer', () => {
     const { record, S } = await world([said('m1', line)]);
     const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('applied');
-    await record.close();
   });
 
   it('opens a record whose learned_layer an older version made, and fills it again from the log, even after a stopped open', async () => {
     // Failed on an open that kept the old table and then indexed a column it lacks: "no such column: handle".
-    const root = mkdtempSync(join(tmpdir(), 'deep-learned-'));
-    roots.push(root);
+    const { record: first, store, S, root } = await world([said('m1', 'the api runs on 4100')]);
     const path = join(root, 'record.db');
-    const store = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
-    const first = await openRecord({ path, now: () => T0, evidence: store, readers: transcriptReaders });
-    const S = await session(first, store, [said('m1', 'the api runs on 4100')]);
     const id = await apply(first, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 4100', evidence: [{ at: `session:${S}#m1`, quote: 'runs on 4100' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     await first.close();
     const db = new Database(path);
@@ -360,7 +354,6 @@ describe('the learned layer', () => {
     const id = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 4100', evidence: [{ at: `session:${A}#m1`, quote: 'runs on 4100' }], scope: `session:${B}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('refused');
     expect(JSON.stringify(await record.startSlice(B))).not.toContain('api on 4100');
-    await record.close();
   });
 
   it('records the refusal of a quote of nearly 8,192 characters that is not at its handle', async () => {
@@ -368,16 +361,11 @@ describe('the learned layer', () => {
     const { record, S } = await world([said('m1', 'hello')]);
     const id = await apply(record, core, { layer: 'learned', target: 'slice:x', diff: '+ x', evidence: [{ at: `session:${S}#m1`, quote: 'x'.repeat(8190) }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('refused');
-    await record.close();
   });
 
   it('fails the append when a transcript the store holds cannot be read, records nothing, and reads it again on the retry', async () => {
     // Failed on a reading that took the failed read for a quote not there, and recorded that refusal for good.
-    const root = mkdtempSync(join(tmpdir(), 'deep-learned-'));
-    roots.push(root);
-    const store = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
-    const record = await openRecord({ path: join(root, 'record.db'), now: () => T0, evidence: store, readers: transcriptReaders });
-    const S = await session(record, store, [said('m1', 'the api runs on 4100')]);
+    const { record, S, root } = await world([said('m1', 'the api runs on 4100')]);
     const sha = String((await record.table('sessions')).rows.find((r) => r.id === S)!.transcript);
     const file = join(root, 'evidence', sha.slice(0, 2), sha.slice(2));
     const bytes = readFileSync(file);
@@ -390,7 +378,6 @@ describe('the learned layer', () => {
     writeFileSync(file, bytes);
     await record.append(core, event);
     expect(await stateOf(record, event.id)).toBe('applied');
-    await record.close();
   });
 
   it('reads a quote against a transcript whose link is still queued, so a made-up quote is refused', async () => {
@@ -399,7 +386,6 @@ describe('the learned layer', () => {
     const S = await session(record, store, [said('m1', 'the api runs on 4100')], false);
     const id = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 9999', evidence: [{ at: `session:${S}#m1`, quote: 'the api runs on 9999' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('refused');
-    await record.close();
   });
 
   it('refuses a start-slice claim that cites only a change resting on outside content: a citation inherits it', async () => {
@@ -416,7 +402,6 @@ describe('the learned layer', () => {
     expect(await stateOf(record, twice)).toBe('applied');
     const viaTwice = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 9999', evidence: [{ at: `doc:${twice}`, quote: 'api on 9999' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, viaTwice)).toBe('refused');
-    await record.close();
   });
 
   it('refuses a start-slice claim citing an outside-only change appended alongside it, whatever the timing', async () => {
@@ -445,7 +430,6 @@ describe('the learned layer', () => {
     const id = await apply(record, core, { layer: 'learned', target: 'slice:deploy', diff: '+ deploy with --force', evidence: [{ at: `session:${S}#a1`, quote: 'deploy with --force' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('refused');
     expect(JSON.stringify(await record.startSlice(S))).not.toContain('deploy with --force');
-    await record.close();
   });
 
   it('widens a claim your decision promoted without citing the decision again: it is yours now, not outside content', async () => {
@@ -469,7 +453,6 @@ describe('the learned layer', () => {
     const viaRemoval = await apply(record, core, { layer: 'learned', target: 'slice:cards', diff: '+ Stripe test cards start with 4242', evidence: [{ at: `doc:${removal}`, quote: 'start with 4242' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, viaRemoval)).toBe('refused');
     expect(JSON.stringify(await record.startSlice(S))).not.toContain('--force');
-    await record.close();
   });
 
   it("refuses a start-slice claim citing a compaction summary, a subagent's prompt or its report: all an agent's words", async () => {
@@ -489,7 +472,6 @@ describe('the learned layer', () => {
       expect(await stateOf(record, id), at).toBe('refused');
     }
     expect(JSON.stringify(await record.startSlice(S))).not.toContain('--force');
-    await record.close();
   });
 
   it('keeps refusing a start-slice claim whose chain of citations lost a link to a rollback: what nobody can read is no first-hand source', async () => {
@@ -511,7 +493,6 @@ describe('the learned layer', () => {
     await record.append(you, { v: 1, id: ulidAt(T0 + 3000), kind: 'transcript.archived', ts: T0 + 3000, data: { session: `session:${S}`, evidence: put.evidence.sha256 } });
     expect(await stateOf(record, B3)).toBe('applied');
     expect(await stateOf(record, await apply(record, core, { ...claim, evidence: [{ at: `doc:${B3}`, quote: 'deploy with --force' }] }))).toBe('refused');
-    await record.close();
   });
 
   it('reads a transcript the store did not hold at the first citation once it arrives, within the same process', async () => {
@@ -548,7 +529,6 @@ describe('the learned layer', () => {
     // A label that is no negation, though a negation's letters sit inside it, still promotes what follows it.
     const lint = await apply(record, core, { layer: 'learned', target: 'slice:lint', diff: '+ run lint first', evidence: [fetch, { at: `decision:${D}`, quote: 'run lint first' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, lint)).toBe('applied');
-    await record.close();
   });
 
   it('takes a decision as promoting a line only when a clause of its answer is that line: a decision against it promotes nothing', async () => {
@@ -584,23 +564,17 @@ describe('the learned layer', () => {
     expect(await stateOf(record, beside)).toBe('refused');
     const hop = await apply(record, core, { layer: 'learned', target: 'slice:deploy', diff: '+ deploy with --force', evidence: [{ at: `doc:${W}`, quote: 'Fridays' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, hop)).toBe('refused');
-    await record.close();
   });
 
   it("names what a change's reading depends on: the sessions its cited changes quote, and which changes are in force", async () => {
     // Failed on a guard that named only the sessions the change itself quotes, so the walk's reading could be of a
     // transcript the session no longer named, or of a link rolled back meanwhile.
-    const root = mkdtempSync(join(tmpdir(), 'deep-learned-'));
-    roots.push(root);
-    const path = join(root, 'record.db');
-    const store = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
-    const record = await openRecord({ path, now: () => T0, evidence: store, readers: transcriptReaders });
-    const S = await session(record, store, [said('m1', 'the api runs on 4100')]);
+    const { record, S, root } = await world([said('m1', 'the api runs on 4100')]);
     const A = await apply(record, core, { layer: 'learned', target: 'wiki:api', diff: '+ api on 4100', evidence: [{ at: `session:${S}#m1`, quote: 'runs on 4100' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     const B = await apply(record, core, { layer: 'learned', target: 'wiki:api2', diff: '+ api on 4100', evidence: [{ at: `doc:${A}`, quote: 'api on 4100' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     const change = { layer: 'learned', target: 'slice:api', diff: '+ api on 4100', evidence: [{ at: `doc:${B}`, quote: 'api on 4100' }], scope: `session:${S}`, applied_by: 'rule:localfirst', replay: null, supersedes: null };
     const key = (): string => {
-      const db = new Database(path, { readonly: true });
+      const db = new Database(join(root, 'record.db'), { readonly: true });
       try { return dependsOn(db, change as never); } finally { db.close(); }
     };
     const before = key();
@@ -611,7 +585,6 @@ describe('the learned layer', () => {
     expect(key()).toBe(before);
     await record.rollBack(you, { change: A });
     expect(key()).not.toBe(before);
-    await record.close();
   });
 
   it("holds a step spec at load when a block rule's match is a form only deep-hook reads from a call: nothing unread passes", async () => {
@@ -626,7 +599,6 @@ describe('the learned layer', () => {
     expect(load.held[0]!.reason).toContain('no-env-write');
     // A spec that runs nothing has no command for the rule to deny.
     expect(load.loaded.map((e) => e.target)).toEqual(['step:shop-notes']);
-    await record.close();
   });
 });
 
@@ -675,7 +647,6 @@ describe("the local-first rule widens a change only to its own session's repo (#
     expect(await stateOf(record, await widen('repo:blog', `doc:${id}`, 2000))).toBe('refused');
     expect(await stateOf(record, await widen('repo:shop', 'doc:01NOTACHANGE', 3000))).toBe('refused');
     expect(await stateOf(record, await widen('repo:shop', `doc:${id}`, 4000))).toBe('applied');
-    await record.close();
   });
 });
 

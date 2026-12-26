@@ -29,7 +29,6 @@ mod calls;
 mod columns;
 mod compare;
 mod compile;
-mod composed;
 mod conformance;
 mod counting;
 mod cuts;
@@ -93,7 +92,7 @@ mod raise_errors;
 mod records;
 mod reference;
 mod refusal;
-pub use refusal::refused;
+pub use refusal::{answered, refused};
 mod regions;
 mod relation;
 mod reseed;
@@ -150,1058 +149,607 @@ use crate::serve::serve;
 use crate::window::{HeadlessAppContext, Win};
 use crate::worker::Worker;
 
-/// The wrong programs, each reachable only through `--planted` (README: Planted programs).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    MaskSkipsFeather,
-    MaskLuminanceAsAlpha,
-    AllocatesEachFrame,
-    /// #466: an operator transition aligned on its progress's half, not its output's coverage.
-    MosaicRevealByProgress,
-    /// #432's wrong warm-ups (tests/acceptance/432/README.md: Planted programs): only the
-    /// feature sets in use at t = 0; only each variant set's default option's fused chain; only
-    /// the pipelines that draw into the view.
-    WarmsInUseAtT0,
-    KeepsUnreadDepth,
-    FusesDefaultOptions,
-    WarmsViewOnly,
-    /// #431's wrong programs (tests/acceptance/431/README.md: Planted programs).
-    VelocityFromPreviousFrame,
-    EmissionThresholdsColor,
-    BuildsUnreadTargets,
-    SampleGradImplicit,
-    NoDivergenceRule,
-    BackdropAfterSeeThrough,
-    PeriodFirstOctave,
-    VoronoiTrigHash,
-    /// #458's wrong programs (tests/acceptance/458/pairs/README.md: Planted programs): an
-    /// `instance@1`'s elements write nothing to the velocity target; the GPU layer composites a
-    /// group whose blend is multiply as screen.
-    InstancedSkipsVelocity,
-    GpuLayerMultiplyAsScreen,
-    VelocityTargetFourF32,
-    VelocityTarget8bit,
-    /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
-    LightSumClamped,
-    ExposureAfterToneMap,
-    ExposedHalfBeforeExposure,
-    OrthoCameraSnapsToGrid,
-    ShadesByLocalTangent,
-    ShadowBrightens,
-    InstancesSkipNormalTarget,
-    LaneAdapterFromConfiguration,
-    LaneReadsDeviceTypeOnly,
-    AbsoluteF32WorldPositions,
-    LightCutAbsoluteIlluminance,
-    /// #2054's: a local light faded by (1 − (d ÷ range)²)², not the design's window.
-    LightWindowSquared,
-    /// #430's wrong programs (tests/acceptance/430/README.md: Planted programs).
-    GroupPassAtLayerEnd,
-    GroupPassReadsEarlier,
-    GroupPassPastGrow,
-    BackdropReadsOtherWriter,
-    BackdropReadsLaterItems,
-    BackdropPastCoverage,
-    BackdropReadsStatus,
-    /// #467 AC5's: a bevel lit from the side opposite its light.
-    BevelLitOpposite,
-    VividLightAsLinearLight,
-    DissolveReadsPlayback,
-    PassLinearIn2d,
-    PassEncodedIn3d,
-    DividesAlpha,
-    DrawsSurfacesAfterScene,
-    SubmitsOnCompletion,
-    ReleasesBeforeCompletion,
-    WaitsOnGpu,
-    /// #177's wrong HDR output: the surface carries the SDR curve; the shoulder replaced by the
-    /// identity clipped at the headroom; the whole curve scaled by it; what draws over the scene
-    /// scaled by it; the headroom read once; an export drawn from the HDR surface; the HDR layer
-    /// above the window's; a view drawing 3D over 2D presenting HDR.
-    ClipsAtOne,
-    ClipsAtHeadroom,
-    MovesToe,
-    StatusOverPaperWhite,
-    ReadsHeadroomOnce,
-    ExportReadsHdrSurface,
-    HdrLayerAboveChrome,
-    CatcherViewGoesHdr,
-    CompilesOnUiThread,
-    ExposesGpuToPanels,
-    /// #537's wrong programs (tests/acceptance/537/README.md: Planted twins).
-    InstancerAddressesBySlot,
-    OverlayKeepsGridOnSeek,
-    LineReadsPreviousStep,
-    PartPoseInWorldSpace,
-    /// #1381's wrong programs (tests/acceptance/1381/README.md: Assumed surfaces 5): a terrain
-    /// plate whose horizon table is never read, and its sky occlusion from its slope alone.
-    TerrainNoHorizonBake,
-    TerrainOcclusionFromSlope,
-    /// #3036's wrong program: a plate that keeps the surface the frame before drew.
-    TracksKeepLastFrame,
-    /// #2215's wrong program (tests/acceptance/2215/README.md: Assumed surfaces 3): the frame's
-    /// receipt lists no part that refracts through the round lobe.
-    RasterListsNothing,
-    /// #378's wrong programs (tests/acceptance/378/README.md: Planted programs).
-    ForwardZ,
-    EncodesTwice,
-    SkipsEncode,
-    EncodesEveryFrame,
-    ReplaysAfterAdd,
-    PairsNewestSlot,
-    /// #2516's, #2704's and #2706's wrong ao programs (tests/acceptance/2516, 2704, 2706).
-    Ao(AoPlant),
-    /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
-    HostUnclipped,
-    SlowGlow,
-    ComparesAnyEnvironment,
-    FailsMissingSnapshot,
-    GoldensOwnFlip,
-    TrailSkipsCascades,
-    ShadowBiasDoubledCascade2,
-    ToneMapChanged,
-    TrailReadbackResamples,
-    ReportsLastEncoded,
-    SkipsOperatorCheck,
-    NoiseFromFrameCounter,
-    NoiseFromClock,
-    PassOffByTwo,
-    BloomWithoutKaris,
-    PassesOneGpu,
-    /// #161's wrong programs (tests/acceptance/161/README.md: Planted programs).
-    FxLevelsGpuOffByTwo,
-    SliceShiftSeededByFrame,
-    InvertOnPremultiplied,
-    InvertWithoutAlphaGuard,
-    TwirlCenterFromFrameOrigin,
-    BlurRadiusInDevicePx,
-    KeyKeepsColorAtAlpha0,
-    /// #508's wrong programs (tests/acceptance/508/README.md: Surfaces this job invents, 10): a
-    /// plume's haze run before the check readbacks are taken, so they read its bent pixels; and
-    /// the film effects taking their time from the wall clock instead of the frame's t.
-    HazeFeedsCheckReadback,
-    EffectReadsWallClock,
-    /// #379's wrong programs (tests/acceptance/379/README.md: Planted programs).
-    SumsPassIntervals,
-    AllocatesPerFrame,
-    CompilesAtSwap,
-    ChargesFirstHolder,
-    KeepsUnreadResults,
-    FormulaCount,
-    StepsOnFirstSlowFrame,
-    SkipsARung,
-    StepsEveryWriter,
-    SharesMeterWithWorker,
-    /// #381's: labels shaped at a fixed em for masks of their own, nothing in the atlas.
-    LabelMask,
-    /// #382's wrong programs (tests/acceptance/382/README.md: Planted programs).
-    GuardEverywhere,
-    GuardHalfDistance,
-    HostKeepsDocumentLook,
-    HostCacheByDocId,
-    HostCheckOnce,
-    GuardToGrey,
-    /// #383's wrong programs (tests/acceptance/383/README.md: Planted programs).
-    LoadsEverything,
-    SlowGpuFrame,
-    /// #465: each ghost at a fixed place, whatever its light.
-    FlareFixedGhosts,
-    /// #465: the flare built as if nothing covered its light.
-    FlareIgnoresOcclusion,
-    /// #2691's wrong programs (tests/acceptance/2691/README.md: Planted programs): the mirror's
-    /// pass at half of half the internal size; a plain mirror's lookup by the pixel's place over
-    /// the frame's full size.
-    MirrorHalvesTwice,
-    MirrorSamplesFullFrame,
-    /// #468: a circle of confusion linear in |d − s|, matched to the physical one at 10 m.
-    CocLinearInDistance,
-    DofReadsSharedBeforeWrite,
-    /// #166: the water's foam carried from frame to frame as simulation state.
-    WaterFoamKeepsState,
-    /// #268: the shore's field measured from each item's centre, not where it meets the water.
-    ShoreFieldFromCentre,
-    /// #268: waves at full amplitude by the shore, ignoring its field.
-    ShoreCalmIgnoresField,
-    /// #968: the flow's noise moved in one phase, jumping back at every wrap.
-    WaterFlowSinglePhase,
-    /// #2760: each touch's ring centred where the rain's hash puts a drop.
-    WaterRingsAtRainHash,
-    /// #2760: a ring started when a drawn frame first passes its occurrence, kept as state.
-    WaterRingsStartOnDrawnFrame,
-    /// #3034: the water's surface from below drawn with an index of 1: no cone.
-    WaterBelowIorOne,
-    /// #3034: under water, a color dimmed by its point's depth below the surface.
-    WaterBelowTintByDepth,
-    /// #3034: the water's surface from below showing what is above it at every angle.
-    WaterBelowSkyAtEveryAngle,
-    WaterPlanarMirror,
-    /// #290's wrong hidden views (tests/acceptance/290/README.md: Planted programs).
-    HiddenViewDrawsWhereVisible,
-    HiddenViewWithoutOwnDepth,
-    HiddenViewWritesIds,
-    HiddenViewAfterStatus,
-    /// #3033's wrong seas (tests/acceptance/3033/README.md: Planted programs): every amplitude
-    /// of the table halved; every row at the longest wave's speed; only its four longest kept.
-    WaterSeaAmplitudesHalved,
-    WaterSeaSpeedOfLongest,
-    WaterSeaDrawsFourLongest,
-    /// #971: the local tone map's base brought back up with a range weight of 1 at every tap.
-    LocalBaseIgnoresEdges,
-    /// #971: the local tone map's pyramid has the look's `levels` at every output size.
-    LocalPyramidFixedLevels,
-    /// #854's wrong program: the renderer compiles its pipelines in the first frame.
-    CompilesOnFirstFrame,
-    /// #777's wrong programs (tests/acceptance/777/README.md: Planted programs).
-    BudgetsEachWindow,
-    StepsMainWindow,
-    TellsFirstStepOnly,
-    /// #140's wrong programs (tests/acceptance/140/gpu/README.md: Planted programs).
-    WithholdsInCode,
-    PicksFirstAdapter,
-    InstallsStalePipelines,
-    ReadsPastBuffer,
-    WritesNan,
-    ReadsPixelsOnly,
-    /// #140's (tests/acceptance/140/view/README.md: Planted programs): the live GPU layer's
-    /// read-back has one pixel one code value off in one channel.
-    ShiftsGpuPixel,
-    /// #386's wrong programs (tests/acceptance/386/README.md: Planted programs).
-    BilinearOnly,
-    UpscaleReadsPreviousFrame,
-    ExportsLiveSurface,
-    SlowUpscale,
-    StatusBeforeUpscale,
-    StatusWithoutDepth,
-    OutlinesBeforeUpscale,
-    /// #1174's wrong program: screen-size labels drawn in the geometry pass, before the upscale.
-    LabelsBeforeUpscale,
-    /// #1173's wrong programs (tests/acceptance/1173/README.md: Planted programs).
-    SingleSampleTargets,
-    ClaimsMsaaOverSingleSample,
-    PuffBlockCopy,
-    ResolveAccumulatesFrames,
-    EnvironmentTextureRace,
-    /// #385's wrong programs (tests/acceptance/385/README.md: Planted programs): the GPU layer's
-    /// solid fills two codes redder; GPUI's glyph quads half a device px right; Vello GPU on
-    /// whatever its spike record says; each sector of a group composited on its own.
-    ShiftsFillTwoCodes,
-    ShiftsGlyphQuads,
-    PathsWithoutEdgeCoverage,
-    TrianglesCoveredApart,
-    IgnoresSpike,
-    SectorsSourceOver,
-    NinePatchStretchesWhole,
-    /// #420's wrong programs (tests/acceptance/420/README.md: Planted programs): particles
-    /// stepped from the last frame; mesh edges read unwelded, or drawn without the depth test;
-    /// a shared result released when a revision drops its last reader.
-    ParticlesIntegrate,
-    /// #419's wrong programs (tests/acceptance/419/README.md: Assumed surfaces 11).
-    VelocityFromTransform,
-    SamplerStepsWorld,
-    VelocityPairsByIndex,
-    SettleResetsEachFrame,
-    SamplerHoldsCamera,
-    ShutterSamplesOutgoingCamera,
-    VelocityOpenOutgoingCamera,
-    ShutterZeroesMotion,
-    /// #173's wrong programs (tests/acceptance/173/README.md: Planted programs): a resolve that
-    /// keeps the grid frame before its window; a determinism check that hashes the live view's
-    /// resolved frames; a window grid at the display's refresh; outlines drawn into the window.
-    KeepsFramePastWindow,
-    DeterminismHashesLiveView,
-    GridAtRefresh,
-    OutlinesInHistory,
-    EdgesUnwelded,
-    EdgesSkipDepth,
-    /// #1640's: crease lines keep the edges below their angle, derive their set every frame, or
-    /// read their dash in the other size space.
-    CreaseBelowAngle,
-    EdgesDeriveEveryFrame,
-    EdgesDashOtherSpace,
-    /// By name: #1782's (tests/acceptance/1782/README.md: Planted programs), a crease line's wrong
-    /// picker and a hidden style's span classifiers, cache, edge IDs and dash; and #853's two.
-    Named(&'static str),
-    ReleasesAtRevision,
-    /// #417's: the look switch's clock stops at the request, before the new look is on screen.
-    StopsAtRequest,
-    /// #462's (tests/acceptance/462/README.md: Planted programs): strokes at the last frame's
-    /// camera; a region edge's sides clipped apart; status in the look; motifs in the document.
-    StrokesFromPreviousFrame,
-    RegionSidesClipIndependently,
-    StatusInLook,
-    MotifsWriteDocument,
-    /// #421's (tests/acceptance/421/README.md: Planted programs): winding without the world
-    /// determinant; ties by a turning submission order; lumens over a cone; status tone mapped.
-    WindingIgnoresDeterminant,
-    TiesBySubmission,
-    TiesRankOnSetChange,
-    SpotCountsCone,
-    StatusBeforeToneMap,
-    /// #418's: the bloom's lens dirt laid over the frame instead of multiplying its light.
-    DirtOverlay,
-    /// #429's wrong programs (tests/acceptance/429/README.md: Planted programs).
-    RenderBackDrawsLiveOnly,
-    TakesDeclaredClass,
-    AttributeStride16,
-    PartialUpdate2Bytes,
-    RecopiesWholeColumn,
-    F32CompareFloorExact,
-    TrustsWriteIndex,
-    DropsSwizzleLast,
-    NoiseWeightHalved,
-    AddsWholeIntervals,
-    JudgesAddedIntervals,
-    SettlesWithFallback,
-    /// #423's wrong programs: the metallic-roughness map decoded from sRGB; a PNG's gAMA applied as
-    /// it decodes; every map sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
-    MrFromSrgb,
-    AppliesImageGamma,
-    AnisotropyOne,
-    NormalMapAsSrgb,
-    ThicknessFromSrgb,
-    /// #422's wrong programs (tests/acceptance/422/README.md: Planted programs): every final
-    /// target black; the puffs not drawn; a cascade kept while the solid count holds; the
-    /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
-    /// environment light alone; metallic premixed into one F0 before shading.
-    DrawsBlack,
-    /// #463's wrong program: `art.halftone_pop` drawn with `art.dot`'s passes.
-    HalftonePopTakesDotPasses,
-    InkFillFlat,
-    RimKeepsFirst,
-    /// #1857's wrong program: a look's check admits a line profile's break of 0, and draws it.
-    ProfileAdmitsZeroBreaks,
-    /// #1561's wrong programs (tests/acceptance/1561/README.md: Planted programs): a live window
-    /// that hands a 2D document's frames no page and none of its look's drawn fields; and a
-    /// frame that reuses the last frame's marks drawn with no page.
-    LivePassesNoPage,
-    ReuseDropsPage,
-    DropsClouds,
-    /// #424's wrong programs.
-    AddWritesDepth,
-    AddWithoutDepthTest,
-    IdsByDrawPosition,
-    GpuCullByCenter,
-    CountReadBack,
-    CompactInReverse,
-    IdsByCompactedRow,
-    RowAsElement,
-    DispatchWithoutGuard,
-    /// #1637's wrong programs (tests/acceptance/1637/README.md: Planted programs).
-    PyramidFromPreviousFrame,
-    OcclusionByCentre,
-    OcclusionInCascades,
-    OcclusionInProbeCaptures,
-    IdsIgnoreMask,
-    CutsColorOnly,
-    SoftNoiseFromFrame,
-    LocalMapStale,
-    /// #2034's twins: slots in arrival order, the fixed caps kept, hysteresis, a filter in the
-    /// tile's texels, a tile's key without its size.
-    TileArrivalOrder,
-    TileKeepsFixedCaps,
-    TileHysteresis,
-    TileFilterInTexels,
-    TileKeyWithoutSize,
-    IesPeakNormalized,
-    CascadeUnsnapped,
-    CascadeFilterInTexels,
-    SunShadowAcne,
-    SunShadowDroppedAtGrazing,
-    CascadeNoPenumbraReach,
-    LocalMapIgnoresT,
-    LocalMapRekeysOnAnyT,
-    CutKeyOmitsPlanes,
-    SinglePixelPick,
-    /// #1976's: a hit's point put back from the depth target.
-    HitFromDepth,
-    CascadeCacheKeepsStale,
-    PrefilterOverFrames,
-    UncompensatedLobe,
-    CompensatesEnvironmentOnly,
-    PremixedMetallic,
-    /// #425's wrong programs (tests/acceptance/425/README.md: Planted programs): a band or the
-    /// light cut held by session hysteresis; a band change faded over wall-clock time; a mesh
-    /// level chosen from the previous frame's view; band masks keyed per band; the blend level
-    /// computed in f32 from the drawn frame; a climb that never steps down; canonical renders at
-    /// the live rung; a frame-health drop climbed again without a view change.
-    BandHysteresis,
-    LightCutHysteresis,
-    /// #506's wrong programs (tests/acceptance/506/README.md: Planted programs): an eye inset
-    /// drawn from the eye through a frustum centred on the window, its picture laid on the face's
-    /// corners; a view overlay that reads the main view's backdrop, mirror or light cut from the
-    /// same frame; an inset's premultiplied render sampled as straight alpha.
-    EyeInsetCentredFrustum,
-    OneBackdropPerFrame,
-    OneMirrorPerFrame,
-    OneLightCutPerFrame,
-    InsetPremultipliedAsStraight,
-    /// #298's wrong programs (tests/acceptance/298/README.md: Planted programs): a clamp of each
-    /// axis on its own, of an unmirrored behind-camera projection, and to the frame instead of the
-    /// safe frame; a driver that reads the frame before's `edge` and `edge_angle`; a leader that
-    /// draws while its overlay is clamped.
-    ClampEachAxis,
-    ClampUnmirroredBehind,
-    ClampToFrame,
-    EdgeFromPreviousFrame,
-    LeaderDrawsWhileClamped,
-    BandFadeByWallClock,
-    LevelByEarlierFrame,
-    BandMasksIndependent,
-    BlendLevelOnGpu,
-    ClimbNeverStepsDown,
-    CanonicalClimbs,
-    ReclimbsWithoutViewChange,
-    /// #2017's wrong programs (tests/acceptance/2017/README.md: Assumed surfaces 8): a terrain
-    /// tile's level by its distance alone, as a 1920 × 1080 view would choose it at every size;
-    /// each tile shaded from its level's own vertex normals.
-    TerrainLodByDistance,
-    TerrainShadesOwnLevelNormals,
-    /// #428's wrong programs (tests/acceptance/428/README.md: Planted programs).
-    DropsDispersion,
-    AbsorptionIgnoresThickness,
-    TransmissionIgnoresRoughness,
-    DispersionSamplesOnce,
-    SpecularColorIgnored,
-    IridescenceIgnoresThickness,
-    DiffuseLambert,
-    OrenNayarUncompensated,
-    RetroreflectionIgnored,
-    FlakesByPixel,
-    // #481: the subsurface spread takes every tap, whatever part it lands on; the spread light is
-    // added to the whole diffuse.
-    SubsurfaceAcrossParts,
-    SubsurfaceAddsToDiffuse,
-    // #486: a lobe output multiplies its field; occlusion scales the direct light and emission
-    // too; core.bump@1 ignores the tangent's handedness; coat_normal bends the base lobes too;
-    // the check admits a lobe the material lacks, which the frame it first runs compiles.
-    LobeOutputScalesField,
-    OcclusionScalesDirect,
-    BumpIgnoresHandedness,
-    CoatNormalBendsBase,
-    MissingLobeTurnedOn,
-    BumpUnbounded,
-    // #485: core.light@1 without its Fresnel term; core.ambient@1 adding 0.01 × n.z; the light
-    // loop handing `light` a shadow of 1, calling it for the lights the policy cut too, handing
-    // `ambient` the world-space normal, and handing both `v` away from the eye.
-    LightDropsFresnel,
-    AmbientAddsNz,
-    LoopShadowOne,
-    LoopCallsCutLights,
-    LoopWorldNormal,
-    LoopViewAway,
-    // #1634 (tests/acceptance/1634/README.md: Planted programs): fill lights under the key
-    // lights' 32; a cluster pass that appends lights as they arrive; a cluster's cap that keeps
-    // the first of the document's order; an automatic range cut at a fixed 0.05 lx.
-    FillTop32,
-    ClusterArrivalOrder,
-    ClusterCapByListOrder,
-    AutoRangeFixedCut,
-    CoverKeepsPlanarUv,
-    TriplanarByShadedNormal,
-    // #483: the structural steps' wrong programs.
-    IterateFeedsFirst,
-    SortTiesDecreasing,
-    CompactByAtomic,
-    IndexWraps,
-    MipsLevel0Only,
-    MipsKeptUnderOldKey,
-    PoolWithoutClear,
-    // #252: stepped carried state's wrong programs.
-    StepsPerFrame,
-    RingKeepsEveryCheckpoint,
-    CarriedClassExact,
-    // #1993: stepped grids' and fields' wrong programs (tests/acceptance/1993/*/README.md).
-    StepReadsLivePointer,
-    RingCheckpointsTexturesOnAlternateSteps,
-    RestoreStartsFromClearValue,
-    CheckSkipsBound,
-    // #464: print and pixel looks' wrong programs (tests/acceptance/464/README.md).
-    VignettePixels,
-    GrainFromT,
-    PartialCoverage,
-    PuffFullOpacity,
-    LightAfterUpscale,
-    FlickerWallTime,
-    PixelFontOutlined,
-    // #1619: the screen's wrong programs (tests/acceptance/1619/README.md: Planted programs).
-    ConvergenceAngleIgnored,
-    TrackingWallTime,
-    /// #1413's wrong programs (tests/acceptance/1413/README.md: Planted programs).
-    KeepsLatestError,
-    ReopensTightLoop,
-    ResizeLeavesRendering,
-    /// #1899's wrong programs (tests/acceptance/1899/README.md: Planted programs).
-    RepeatsLastReading,
-    DropsUnresolvedFrames,
-    LadderActsInBudgetRun,
-    ReaderCountsEveryProcess,
-    JudgeIgnoresGpuOthers,
-    ReaderZeroWhenUnread,
-    JudgesTimeAlone,
-    CountsClearAsWritten,
-    /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
-    TimesEachPassAlone,
-    TakesFirstMeasurementAsLimit,
-    HoldsInput,
-    HeldInputMeterAtEncode,
-    BindGroupPerItem,
-    UploadsEveryTransform,
-    WarmsPerItem,
-    TimesOnlyScene,
-    WaitClockAfterWarmup,
-    /// #1937's wrong chooser (tests/acceptance/1937/README.md: Planted programs).
-    PicksLargestGain,
-    /// #503's wrong programs: a point set's video frame chosen at a time that advances only on a
-    /// played step, so a session opened later or a seek keeps the frame decoded before it; the
-    /// video background's frame prefiltered into the environment, keyed per frame.
-    PointVideoKeepsFrameBeforeSeek,
-    VideoBackgroundPrefiltered,
-    /// #449's wrong programs (tests/acceptance/449/README.md: Planted programs).
-    CountCap65536EveryClass,
-    CountCap1048576EveryClass,
-    BounceFirstTwoPlanes,
-    LandFloorPlaneOnly,
-    DragFirstOrder,
-    DragEuler120,
-    TurbulenceTableZeros,
-    BoundsEmitRegionOnly,
-    HidesAtSpanEnd,
-    SurfaceTrianglesUniform,
-    SurfaceBindPose,
-    InheritPreviousFrame,
-    BoundsBindPose,
-    LandDownMapOnly,
-    LandOneLayer,
-    LandLayersAnyFacing,
-    LandUpFacesAlong,
-    StretchByFrameInterval,
-    StretchNormalsByScale,
-    /// #450's: a whole trail drawn from the frames drawn so far (tests/acceptance/450/README.md).
-    TrailAppendsPerFrame,
-    /// #265's (tests/acceptance/265/README.md: Planted programs): a world-space emitter's anchor
-    /// kept from the frames drawn, a trail through a linear array's stored steps, and a wake
-    /// that keeps the last frame's samples.
-    AnchorKeptFromFrame,
-    TrailReadsStoredSteps,
-    WakeKeepsLastFrame,
-    /// #451's: particles on a vector field's stream move instead in a straight line along the
-    /// field's arrow at their birth point (tests/acceptance/451/README.md: The planted program).
-    ParticlesFollowArrows,
-    /// #226's wrong programs (tests/acceptance/226/README.md: The planted programs).
-    AxesModAppliesTransform,
-    Axes3dOwnTickRule,
-    AxesModMapsEveryFrame,
-    /// #2031's wrong programs (tests/acceptance/2031/README.md: Planted programs).
-    LightLinearFalloff,
-    LightEncodedSum,
-    LightDefaultAmbientZero,
-    LightEveryChild,
-    LightStaleList,
-    /// #2032's wrong programs (tests/acceptance/2032/README.md: Planted programs).
-    ShadowBoundingBoxes,
-    SunFarPointLight,
-    ShadowInsideOutline,
-    ShadowRemovesAmbient,
-    ShadowEdgeAliased,
-    /// #2053's wrong programs (tests/acceptance/2053/README.md: Planted programs).
-    NormalFlippedGreen,
-    NormalDotAlone,
-    NormalUnturned,
-    LightStaleHeight,
-    /// #269's wrong programs (tests/acceptance/269/README.md: Plants): a played frame's grid image
-    /// holds the step before its own; a pixel takes its cell's role before the rebuild.
-    GridKeepsPreviousStep,
-    GridRoleBeforeRebuild,
-    SimplifyKeepsFallingLevel,
-    ProbeCopiesReportedErrors,
-    MergeSharesByPositions,
-    CollectionProxyIgnoresMemberEdit,
-    StatusColorsInDark,
-    PrintsHiddenCoverage,
-    KnockoutPassPerMark,
-    TransformAfterStatusMarks,
-    TransformReadsAmbientOcio,
-    StatusCheckSkipsTransform,
+deep_gpu::named! {
+    /// The wrong programs, each reachable only through `--planted` (README: Planted programs).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        MaskSkipsFeather = "mask_skips_feather",
+        MaskLuminanceAsAlpha = "mask_luminance_as_alpha",
+        AllocatesEachFrame = "allocates_each_frame",
+        /// #466: an operator transition aligned on its progress's half, not its output's coverage.
+        MosaicRevealByProgress = "mosaic_reveal_by_progress",
+        /// #432's wrong warm-ups (tests/acceptance/432/README.md: Planted programs): only the
+        /// feature sets in use at t = 0; only each variant set's default option's fused chain; only
+        /// the pipelines that draw into the view.
+        WarmsInUseAtT0 = "warms_in_use_at_t0",
+        KeepsUnreadDepth = "keeps_unread_depth",
+        FusesDefaultOptions = "fuses_default_options",
+        WarmsViewOnly = "warms_view_only",
+        /// #431's wrong programs (tests/acceptance/431/README.md: Planted programs).
+        VelocityFromPreviousFrame = "velocity_from_previous_frame",
+        EmissionThresholdsColor = "emission_thresholds_color",
+        BuildsUnreadTargets = "builds_unread_targets",
+        SampleGradImplicit = "sample_grad_implicit",
+        NoDivergenceRule = "no_divergence_rule",
+        BackdropAfterSeeThrough = "backdrop_after_see_through",
+        PeriodFirstOctave = "period_first_octave",
+        VoronoiTrigHash = "voronoi_trig_hash",
+        /// #458's wrong programs (tests/acceptance/458/pairs/README.md: Planted programs): an
+        /// `instance@1`'s elements write nothing to the velocity target; the GPU layer composites a
+        /// group whose blend is multiply as screen.
+        InstancedSkipsVelocity = "instanced_skips_velocity",
+        GpuLayerMultiplyAsScreen = "gpu_layer_multiply_as_screen",
+        VelocityTargetFourF32 = "velocity_target_four_f32",
+        VelocityTarget8bit = "velocity_target_8bit",
+        /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
+        LightSumClamped = "light_sum_clamped",
+        ExposureAfterToneMap = "exposure_after_tone_map",
+        ExposedHalfBeforeExposure = "exposed_half_before_exposure",
+        OrthoCameraSnapsToGrid = "ortho_camera_snaps_to_grid",
+        ShadesByLocalTangent = "shades_by_local_tangent",
+        ShadowBrightens = "shadow_brightens",
+        InstancesSkipNormalTarget = "instances_skip_normal_target",
+        LaneAdapterFromConfiguration = "lane_adapter_from_configuration",
+        LaneReadsDeviceTypeOnly = "lane_reads_device_type_only",
+        AbsoluteF32WorldPositions = "absolute_f32_world_positions",
+        LightCutAbsoluteIlluminance = "light_cut_absolute_illuminance",
+        /// #2054's: a local light faded by (1 − (d ÷ range)²)², not the design's window.
+        LightWindowSquared = "light_window_squared",
+        /// #430's wrong programs (tests/acceptance/430/README.md: Planted programs).
+        BackdropReadsOtherWriter = "backdrop_reads_other_writer",
+        BackdropReadsStatus = "backdrop_reads_status",
+        DissolveReadsPlayback = "dissolve_reads_playback",
+        DividesAlpha = "divides_alpha",
+        DrawsSurfacesAfterScene = "draws_surfaces_after_scene",
+        SubmitsOnCompletion = "submits_on_completion",
+        ReleasesBeforeCompletion = "releases_before_completion",
+        WaitsOnGpu = "waits_on_gpu",
+        /// #177's wrong HDR output: the surface carries the SDR curve; the shoulder replaced by the
+        /// identity clipped at the headroom; the whole curve scaled by it; what draws over the scene
+        /// scaled by it; the headroom read once; an export drawn from the HDR surface; the HDR layer
+        /// above the window's; a view drawing 3D over 2D presenting HDR.
+        ClipsAtOne = "clips_at_one",
+        ClipsAtHeadroom = "clips_at_headroom",
+        MovesToe = "moves_toe",
+        StatusOverPaperWhite = "status_over_paper_white",
+        ReadsHeadroomOnce = "reads_headroom_once",
+        ExportReadsHdrSurface = "export_reads_hdr_surface",
+        HdrLayerAboveChrome = "hdr_layer_above_chrome",
+        CatcherViewGoesHdr = "catcher_view_goes_hdr",
+        CompilesOnUiThread = "compiles_on_ui_thread",
+        ExposesGpuToPanels = "exposes_gpu_to_panels",
+        /// #537's wrong programs (tests/acceptance/537/README.md: Planted twins).
+        InstancerAddressesBySlot = "instancer_addresses_by_slot",
+        OverlayKeepsGridOnSeek = "overlay_keeps_grid_on_seek",
+        LineReadsPreviousStep = "line_reads_previous_step",
+        PartPoseInWorldSpace = "part_pose_in_world_space",
+        /// #1381's wrong programs (tests/acceptance/1381/README.md: Assumed surfaces 5): a terrain
+        /// plate whose horizon table is never read, and its sky occlusion from its slope alone.
+        TerrainNoHorizonBake = "terrain_no_horizon_bake",
+        TerrainOcclusionFromSlope = "terrain_occlusion_from_slope",
+        /// #3036's wrong program: a plate that keeps the surface the frame before drew.
+        TracksKeepLastFrame = deep_canvas_scene3d::tracks::KEEPS_LAST_FRAME,
+        /// #2215's wrong program (tests/acceptance/2215/README.md: Assumed surfaces 3): the frame's
+        /// receipt lists no part that refracts through the round lobe.
+        RasterListsNothing = "raster_lists_nothing",
+        /// #378's wrong programs (tests/acceptance/378/README.md: Planted programs).
+        ForwardZ = "forward_z",
+        EncodesTwice = "encodes_twice",
+        SkipsEncode = "skips_encode",
+        EncodesEveryFrame = "encodes_every_frame",
+        ReplaysAfterAdd = "replays_after_add",
+        PairsNewestSlot = "pairs_newest_slot",
+        /// #2516's, #2704's and #2706's wrong ao programs (tests/acceptance/2516, 2704, 2706).
+        Composed(deep_groups_render::Planted),
+        Ao(AoPlant),
+        /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
+        HostUnclipped = "host_unclipped",
+        SlowGlow = "slow_glow",
+        ComparesAnyEnvironment = "compares_any_environment",
+        FailsMissingSnapshot = "fails_missing_snapshot",
+        GoldensOwnFlip = "goldens_own_flip",
+        TrailSkipsCascades = "trail_skips_cascades",
+        ShadowBiasDoubledCascade2 = "shadow_bias_doubled_cascade_2",
+        ToneMapChanged = "tone_map_changed",
+        TrailReadbackResamples = "trail_readback_resamples",
+        ReportsLastEncoded = "reports_last_encoded",
+        SkipsOperatorCheck = "skips_operator_check",
+        NoiseFromFrameCounter = "noise_from_frame_counter",
+        NoiseFromClock = "noise_from_clock",
+        PassOffByTwo = "pass_off_by_two",
+        BloomWithoutKaris = "bloom_without_karis",
+        PassesOneGpu = "passes_one_gpu",
+        /// #161's wrong programs (tests/acceptance/161/README.md: Planted programs).
+        FxLevelsGpuOffByTwo = "fx_levels_gpu_off_by_two",
+        /// #508's wrong programs (tests/acceptance/508/README.md: Surfaces this job invents, 10): a
+        /// plume's haze run before the check readbacks are taken, so they read its bent pixels; and
+        /// the film effects taking their time from the wall clock instead of the frame's t.
+        HazeFeedsCheckReadback = "haze_feeds_check_readback",
+        EffectReadsWallClock = "effect_reads_wall_clock",
+        /// #379's wrong programs (tests/acceptance/379/README.md: Planted programs).
+        SumsPassIntervals = "sums_pass_intervals",
+        AllocatesPerFrame = "allocates_per_frame",
+        CompilesAtSwap = "compiles_at_swap",
+        ChargesFirstHolder = "charges_first_holder",
+        KeepsUnreadResults = "keeps_unread_results",
+        FormulaCount = "formula_count",
+        StepsOnFirstSlowFrame = "steps_on_first_slow_frame",
+        SkipsARung = "skips_a_rung",
+        StepsEveryWriter = "steps_every_writer",
+        SharesMeterWithWorker = "shares_meter_with_worker",
+        /// #381's: labels shaped at a fixed em for masks of their own, nothing in the atlas.
+        LabelMask = "label_mask",
+        /// #382's wrong programs (tests/acceptance/382/README.md: Planted programs).
+        GuardEverywhere = "guard_everywhere",
+        GuardHalfDistance = "guard_half_distance",
+        HostKeepsDocumentLook = "host_keeps_document_look",
+        HostCacheByDocId = "host_cache_by_doc_id",
+        HostCheckOnce = "host_check_once",
+        GuardToGrey = "guard_to_grey",
+        /// #383's wrong programs (tests/acceptance/383/README.md: Planted programs).
+        LoadsEverything = "loads_everything",
+        SlowGpuFrame = "slow_gpu_frame",
+        /// #465: each ghost at a fixed place, whatever its light.
+        FlareFixedGhosts = "flare_fixed_ghosts",
+        /// #465: the flare built as if nothing covered its light.
+        FlareIgnoresOcclusion = "flare_ignores_occlusion",
+        /// #2691's wrong programs (tests/acceptance/2691/README.md: Planted programs): the mirror's
+        /// pass at half of half the internal size; a plain mirror's lookup by the pixel's place over
+        /// the frame's full size.
+        MirrorHalvesTwice = "mirror_halves_twice",
+        MirrorSamplesFullFrame = "mirror_samples_full_frame",
+        /// #468: a circle of confusion linear in |d − s|, matched to the physical one at 10 m.
+        CocLinearInDistance = "coc_linear_in_distance",
+        DofReadsSharedBeforeWrite = "dof_reads_shared_before_write",
+        /// #166: the water's foam carried from frame to frame as simulation state.
+        WaterFoamKeepsState = "water_foam_keeps_state",
+        /// #268: the shore's field measured from each item's centre, not where it meets the water.
+        ShoreFieldFromCentre = "shore_field_from_centre",
+        /// #268: waves at full amplitude by the shore, ignoring its field.
+        ShoreCalmIgnoresField = "shore_calm_ignores_field",
+        /// #968: the flow's noise moved in one phase, jumping back at every wrap.
+        WaterFlowSinglePhase = "water_flow_single_phase",
+        /// #2760: each touch's ring centred where the rain's hash puts a drop.
+        WaterRingsAtRainHash = "water_rings_at_rain_hash",
+        /// #2760: a ring started when a drawn frame first passes its occurrence, kept as state.
+        WaterRingsStartOnDrawnFrame = "water_rings_start_on_drawn_frame",
+        /// #3034: the water's surface from below drawn with an index of 1: no cone.
+        WaterBelowIorOne = "water_below_ior_one",
+        /// #3034: under water, a color dimmed by its point's depth below the surface.
+        WaterBelowTintByDepth = "water_below_tint_by_depth",
+        /// #3034: the water's surface from below showing what is above it at every angle.
+        WaterBelowSkyAtEveryAngle = "water_below_sky_at_every_angle",
+        WaterPlanarMirror = "water_planar_mirror",
+        /// #290's wrong hidden views (tests/acceptance/290/README.md: Planted programs).
+        HiddenViewDrawsWhereVisible = "hidden_view_draws_where_visible",
+        HiddenViewWithoutOwnDepth = "hidden_view_without_own_depth",
+        HiddenViewWritesIds = "hidden_view_writes_ids",
+        HiddenViewAfterStatus = "hidden_view_after_status",
+        /// #3033's wrong seas (tests/acceptance/3033/README.md: Planted programs): every amplitude
+        /// of the table halved; every row at the longest wave's speed; only its four longest kept.
+        WaterSeaAmplitudesHalved = "water_sea_amplitudes_halved",
+        WaterSeaSpeedOfLongest = "water_sea_speed_of_longest",
+        WaterSeaDrawsFourLongest = "water_sea_draws_four_longest",
+        /// #971: the local tone map's base brought back up with a range weight of 1 at every tap.
+        LocalBaseIgnoresEdges = "local_base_ignores_edges",
+        /// #971: the local tone map's pyramid has the look's `levels` at every output size.
+        LocalPyramidFixedLevels = "local_pyramid_fixed_levels",
+        /// #854's wrong program: the renderer compiles its pipelines in the first frame.
+        CompilesOnFirstFrame = "compiles_on_first_frame",
+        /// #777's wrong programs (tests/acceptance/777/README.md: Planted programs).
+        BudgetsEachWindow = "budgets_each_window",
+        StepsMainWindow = "steps_main_window",
+        TellsFirstStepOnly = "tells_first_step_only",
+        /// #140's wrong programs (tests/acceptance/140/gpu/README.md: Planted programs).
+        WithholdsInCode = "withholds_in_code",
+        PicksFirstAdapter = "picks_first_adapter",
+        InstallsStalePipelines = "installs_stale_pipelines",
+        ReadsPastBuffer = "reads_past_buffer",
+        WritesNan = "writes_nan",
+        ReadsPixelsOnly = "reads_pixels_only",
+        /// #140's (tests/acceptance/140/view/README.md: Planted programs): the live GPU layer's
+        /// read-back has one pixel one code value off in one channel.
+        ShiftsGpuPixel = "shifts_gpu_pixel",
+        /// #386's wrong programs (tests/acceptance/386/README.md: Planted programs).
+        BilinearOnly = "bilinear_only",
+        UpscaleReadsPreviousFrame = "upscale_reads_previous_frame",
+        ExportsLiveSurface = "exports_live_surface",
+        SlowUpscale = "slow_upscale",
+        StatusBeforeUpscale = "status_before_upscale",
+        StatusWithoutDepth = "status_without_depth",
+        OutlinesBeforeUpscale = "outlines_before_upscale",
+        /// #1174's wrong program: screen-size labels drawn in the geometry pass, before the upscale.
+        LabelsBeforeUpscale = "labels_before_upscale",
+        /// #1173's wrong programs (tests/acceptance/1173/README.md: Planted programs).
+        SingleSampleTargets = "single_sample_targets",
+        ClaimsMsaaOverSingleSample = "claims_msaa_over_single_sample",
+        PuffBlockCopy = "puff_block_copy",
+        ResolveAccumulatesFrames = "resolve_accumulates_frames",
+        EnvironmentTextureRace = "environment_texture_race",
+        /// #385's wrong programs (tests/acceptance/385/README.md: Planted programs): the GPU layer's
+        /// solid fills two codes redder; GPUI's glyph quads half a device px right; Vello GPU on
+        /// whatever its spike record says; each sector of a group composited on its own.
+        ShiftsFillTwoCodes = "shifts_fill_two_codes",
+        ShiftsGlyphQuads = "shifts_glyph_quads",
+        PathsWithoutEdgeCoverage = "paths_without_edge_coverage",
+        TrianglesCoveredApart = "triangles_covered_apart",
+        IgnoresSpike = "ignores_spike",
+        SectorsSourceOver = "sectors_source_over",
+        NinePatchStretchesWhole = deep_canvas_marks::nine_patch::STRETCHES_WHOLE,
+        /// #420's wrong programs (tests/acceptance/420/README.md: Planted programs): particles
+        /// stepped from the last frame; mesh edges read unwelded, or drawn without the depth test;
+        /// a shared result released when a revision drops its last reader.
+        ParticlesIntegrate = "particles_integrate",
+        /// #419's wrong programs (tests/acceptance/419/README.md: Assumed surfaces 11).
+        VelocityFromTransform = "velocity_from_transform",
+        SamplerStepsWorld = "sampler_steps_world",
+        VelocityPairsByIndex = "velocity_pairs_by_index",
+        SettleResetsEachFrame = "settle_resets_each_frame",
+        SamplerHoldsCamera = "sampler_holds_camera",
+        ShutterSamplesOutgoingCamera = "shutter_samples_outgoing_camera",
+        VelocityOpenOutgoingCamera = "velocity_open_outgoing_camera",
+        ShutterZeroesMotion = "shutter_zeroes_motion",
+        /// #173's wrong programs (tests/acceptance/173/README.md: Planted programs): a resolve that
+        /// keeps the grid frame before its window; a determinism check that hashes the live view's
+        /// resolved frames; a window grid at the display's refresh; outlines drawn into the window.
+        KeepsFramePastWindow = "keeps_frame_past_window",
+        DeterminismHashesLiveView = "determinism_hashes_live_view",
+        GridAtRefresh = "grid_at_refresh",
+        OutlinesInHistory = "outlines_in_history",
+        EdgesUnwelded = "edges_unwelded",
+        EdgesSkipDepth = "edges_skip_depth",
+        /// #1640's: crease lines keep the edges below their angle, derive their set every frame, or
+        /// read their dash in the other size space.
+        CreaseBelowAngle = "crease_below_angle",
+        EdgesDeriveEveryFrame = "edges_derive_every_frame",
+        EdgesDashOtherSpace = "edges_dash_other_space",
+        /// By name: #1782's (tests/acceptance/1782/README.md: Planted programs), a crease line's wrong
+        /// picker and a hidden style's span classifiers, cache, edge IDs and dash; and #853's two.
+        Named(&'static str),
+        ReleasesAtRevision = "releases_at_revision",
+        /// #417's: the look switch's clock stops at the request, before the new look is on screen.
+        StopsAtRequest = "stops_at_request",
+        /// #462's (tests/acceptance/462/README.md: Planted programs): strokes at the last frame's
+        /// camera; a region edge's sides clipped apart; status in the look; motifs in the document.
+        StrokesFromPreviousFrame = "strokes_from_previous_frame",
+        RegionSidesClipIndependently = "region_sides_clip_independently",
+        StatusInLook = "status_in_look",
+        MotifsWriteDocument = "motifs_write_document",
+        /// #421's (tests/acceptance/421/README.md: Planted programs): winding without the world
+        /// determinant; ties by a turning submission order; lumens over a cone; status tone mapped.
+        WindingIgnoresDeterminant = "winding_ignores_determinant",
+        TiesBySubmission = "ties_by_submission",
+        TiesRankOnSetChange = "ties_rank_on_set_change",
+        SpotCountsCone = "spot_counts_cone",
+        StatusBeforeToneMap = "status_before_tone_map",
+        /// #418's: the bloom's lens dirt laid over the frame instead of multiplying its light.
+        DirtOverlay = "dirt_overlay",
+        /// #429's wrong programs (tests/acceptance/429/README.md: Planted programs).
+        RenderBackDrawsLiveOnly = "render_back_draws_live_only",
+        TakesDeclaredClass = "takes_declared_class",
+        AttributeStride16 = "attribute_stride_16",
+        PartialUpdate2Bytes = "partial_update_2_bytes",
+        RecopiesWholeColumn = "recopies_whole_column",
+        F32CompareFloorExact = "f32_compare_floor_exact",
+        TrustsWriteIndex = "trusts_write_index",
+        DropsSwizzleLast = "drops_swizzle_last",
+        NoiseWeightHalved = "noise_weight_halved",
+        AddsWholeIntervals = "adds_whole_intervals",
+        JudgesAddedIntervals = "judges_added_intervals",
+        SettlesWithFallback = "settles_with_fallback",
+        /// #423's wrong programs: the metallic-roughness map decoded from sRGB; a PNG's gAMA applied as
+        /// it decodes; every map sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
+        MrFromSrgb = "mr_from_srgb",
+        AppliesImageGamma = "applies_image_gamma",
+        AnisotropyOne = "anisotropy_one",
+        NormalMapAsSrgb = "normal_map_as_srgb",
+        ThicknessFromSrgb = "thickness_from_srgb",
+        /// #422's wrong programs (tests/acceptance/422/README.md: Planted programs): every final
+        /// target black; the puffs not drawn; a cascade kept while the solid count holds; the
+        /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
+        /// environment light alone; metallic premixed into one F0 before shading.
+        DrawsBlack = "draws_black",
+        /// #463's wrong program: `art.halftone_pop` drawn with `art.dot`'s passes.
+        HalftonePopTakesDotPasses = "halftone_pop_takes_dot_passes",
+        /// #1857's wrong program: a look's check admits a line profile's break of 0, and draws it.
+        ProfileAdmitsZeroBreaks = "profile_admits_zero_breaks",
+        /// #1561's wrong programs (tests/acceptance/1561/README.md: Planted programs): a live window
+        /// that hands a 2D document's frames no page and none of its look's drawn fields; and a
+        /// frame that reuses the last frame's marks drawn with no page.
+        LivePassesNoPage = "live_passes_no_page",
+        ReuseDropsPage = "reuse_drops_page",
+        DropsClouds = "drops_clouds",
+        /// #424's wrong programs.
+        AddWritesDepth = "add_writes_depth",
+        AddWithoutDepthTest = "add_skips_depth_test",
+        IdsByDrawPosition = "ids_by_draw_position",
+        GpuCullByCenter = "gpu_cull_by_center",
+        CountReadBack = "count_read_back",
+        CompactInReverse = "compact_in_reverse",
+        IdsByCompactedRow = "ids_by_compacted_row",
+        RowAsElement = "row_as_element",
+        DispatchWithoutGuard = "dispatch_without_guard",
+        /// #1637's wrong programs (tests/acceptance/1637/README.md: Planted programs).
+        PyramidFromPreviousFrame = "pyramid_from_previous_frame",
+        OcclusionByCentre = "occlusion_by_centre",
+        OcclusionInCascades = "occlusion_in_cascades",
+        OcclusionInProbeCaptures = "occlusion_in_probe_captures",
+        IdsIgnoreMask = "ids_ignore_mask",
+        CutsColorOnly = "cut_color_only",
+        SoftNoiseFromFrame = "soft_noise_from_frame",
+        LocalMapStale = "local_map_stale",
+        /// #2034's twins: slots in arrival order, the fixed caps kept, hysteresis, a filter in the
+        /// tile's texels, a tile's key without its size.
+        TileArrivalOrder = "tile_arrival_order",
+        TileKeepsFixedCaps = "tile_keeps_fixed_caps",
+        TileHysteresis = "tile_hysteresis",
+        TileFilterInTexels = "tile_filter_in_texels",
+        TileKeyWithoutSize = "tile_key_without_size",
+        IesPeakNormalized = "ies_peak_normalized",
+        CascadeUnsnapped = "cascade_unsnapped",
+        CascadeFilterInTexels = "cascade_filter_in_texels",
+        SunShadowAcne = "sun_shadow_acne",
+        SunShadowDroppedAtGrazing = "sun_shadow_dropped_at_grazing",
+        CascadeNoPenumbraReach = "cascade_no_penumbra_reach",
+        LocalMapIgnoresT = "local_map_ignores_t",
+        LocalMapRekeysOnAnyT = "local_map_rekeys_on_any_t",
+        CutKeyOmitsPlanes = "cut_key_omits_planes",
+        SinglePixelPick = "single_pixel_pick",
+        /// #1976's: a hit's point put back from the depth target.
+        HitFromDepth = "hit_from_depth",
+        CascadeCacheKeepsStale = "cascade_cache_keeps_stale",
+        PrefilterOverFrames = "prefilter_over_frames",
+        UncompensatedLobe = "uncompensated_lobe",
+        CompensatesEnvironmentOnly = "compensates_environment_only",
+        PremixedMetallic = "premixed_metallic",
+        /// #425's wrong programs (tests/acceptance/425/README.md: Planted programs): a band or the
+        /// light cut held by session hysteresis; a band change faded over wall-clock time; a mesh
+        /// level chosen from the previous frame's view; band masks keyed per band; the blend level
+        /// computed in f32 from the drawn frame; a climb that never steps down; canonical renders at
+        /// the live rung; a frame-health drop climbed again without a view change.
+        BandHysteresis = "band_hysteresis",
+        LightCutHysteresis = "light_cut_hysteresis",
+        /// #506's wrong programs (tests/acceptance/506/README.md: Planted programs): an eye inset
+        /// drawn from the eye through a frustum centred on the window, its picture laid on the face's
+        /// corners; a view overlay that reads the main view's backdrop, mirror or light cut from the
+        /// same frame; an inset's premultiplied render sampled as straight alpha.
+        EyeInsetCentredFrustum = "eye_inset_centred_frustum",
+        OneBackdropPerFrame = "one_backdrop_per_frame",
+        OneMirrorPerFrame = "one_mirror_per_frame",
+        OneLightCutPerFrame = "one_light_cut_per_frame",
+        InsetPremultipliedAsStraight = "inset_premultiplied_as_straight",
+        /// #298's wrong programs (tests/acceptance/298/README.md: Planted programs): a clamp of each
+        /// axis on its own, of an unmirrored behind-camera projection, and to the frame instead of the
+        /// safe frame; a driver that reads the frame before's `edge` and `edge_angle`; a leader that
+        /// draws while its overlay is clamped.
+        ClampEachAxis = "clamp_each_axis",
+        ClampUnmirroredBehind = "clamp_unmirrored_behind",
+        ClampToFrame = "clamp_to_frame",
+        EdgeFromPreviousFrame = "edge_from_previous_frame",
+        LeaderDrawsWhileClamped = "leader_draws_while_clamped",
+        BandFadeByWallClock = "band_fade_by_wall_clock",
+        LevelByEarlierFrame = "level_by_earlier_frame",
+        BandMasksIndependent = "band_masks_independent",
+        BlendLevelOnGpu = "blend_level_on_gpu",
+        ClimbNeverStepsDown = "climb_never_steps_down",
+        CanonicalClimbs = "canonical_climbs",
+        ReclimbsWithoutViewChange = "reclimbs_without_view_change",
+        /// #2017's wrong programs (tests/acceptance/2017/README.md: Assumed surfaces 8): a terrain
+        /// tile's level by its distance alone, as a 1920 × 1080 view would choose it at every size;
+        /// each tile shaded from its level's own vertex normals.
+        TerrainLodByDistance = "terrain_lod_by_distance",
+        TerrainShadesOwnLevelNormals = "terrain_shades_own_level_normals",
+        /// #428's wrong programs (tests/acceptance/428/README.md: Planted programs).
+        DropsDispersion = "drops_dispersion",
+        AbsorptionIgnoresThickness = "absorption_ignores_thickness",
+        TransmissionIgnoresRoughness = "transmission_ignores_roughness",
+        DispersionSamplesOnce = "dispersion_samples_once",
+        SpecularColorIgnored = "specular_color_ignored",
+        IridescenceIgnoresThickness = "iridescence_ignores_thickness",
+        DiffuseLambert = "diffuse_lambert",
+        OrenNayarUncompensated = "oren_nayar_uncompensated",
+        RetroreflectionIgnored = "retroreflection_ignored",
+        FlakesByPixel = "flakes_by_pixel",
+        // #481: the subsurface spread takes every tap, whatever part it lands on; the spread light is
+        // added to the whole diffuse.
+        SubsurfaceAcrossParts = "subsurface_across_parts",
+        SubsurfaceAddsToDiffuse = "subsurface_adds_to_diffuse",
+        // #486: a lobe output multiplies its field; occlusion scales the direct light and emission
+        // too; core.bump@1 ignores the tangent's handedness; coat_normal bends the base lobes too;
+        // the check admits a lobe the material lacks, which the frame it first runs compiles.
+        LobeOutputScalesField = "lobe_output_scales_field",
+        OcclusionScalesDirect = "occlusion_scales_direct",
+        BumpIgnoresHandedness = "bump_ignores_handedness",
+        CoatNormalBendsBase = "coat_normal_bends_base",
+        MissingLobeTurnedOn = "missing_lobe_turned_on",
+        BumpUnbounded = "bump_unbounded",
+        // #485: core.light@1 without its Fresnel term; core.ambient@1 adding 0.01 × n.z; the light
+        // loop handing `light` a shadow of 1, calling it for the lights the policy cut too, handing
+        // `ambient` the world-space normal, and handing both `v` away from the eye.
+        LightDropsFresnel = "light_drops_fresnel",
+        AmbientAddsNz = "ambient_adds_nz",
+        LoopShadowOne = "loop_shadow_one",
+        LoopCallsCutLights = "loop_calls_cut_lights",
+        LoopWorldNormal = "loop_world_normal",
+        LoopViewAway = "loop_view_away",
+        // #1634 (tests/acceptance/1634/README.md: Planted programs): fill lights under the key
+        // lights' 32; a cluster pass that appends lights as they arrive; a cluster's cap that keeps
+        // the first of the document's order; an automatic range cut at a fixed 0.05 lx.
+        FillTop32 = "fill_top_32",
+        ClusterArrivalOrder = "cluster_arrival_order",
+        ClusterCapByListOrder = "cluster_cap_by_list_order",
+        AutoRangeFixedCut = "auto_range_fixed_cut",
+        CoverKeepsPlanarUv = "cover_keeps_planar_uv",
+        TriplanarByShadedNormal = "triplanar_by_shaded_normal",
+        // #483: the structural steps' wrong programs.
+        IterateFeedsFirst = "iterate_feeds_first",
+        SortTiesDecreasing = "sort_ties_decreasing",
+        CompactByAtomic = "compact_by_atomic",
+        IndexWraps = "index_wraps",
+        MipsLevel0Only = "mips_level0_only",
+        MipsKeptUnderOldKey = "mips_kept_under_old_key",
+        PoolWithoutClear = "pool_without_clear",
+        // #252: stepped carried state's wrong programs.
+        StepsPerFrame = "steps_per_frame",
+        RingKeepsEveryCheckpoint = "ring_keeps_every_checkpoint",
+        CarriedClassExact = "carried_class_exact",
+        // #1993: stepped grids' and fields' wrong programs (tests/acceptance/1993/*/README.md).
+        StepReadsLivePointer = "step_reads_live_pointer",
+        RingCheckpointsTexturesOnAlternateSteps = "ring_checkpoints_textures_on_alternate_steps",
+        RestoreStartsFromClearValue = "restore_starts_from_clear_value",
+        CheckSkipsBound = "check_skips_bound",
+        // #464: print and pixel looks' wrong programs (tests/acceptance/464/README.md).
+        VignettePixels = "vignette_pixels",
+        GrainFromT = "grain_from_t",
+        PartialCoverage = "partial_coverage",
+        PuffFullOpacity = "puff_full_opacity",
+        LightAfterUpscale = "light_after_upscale",
+        FlickerWallTime = "flicker_wall_time",
+        PixelFontOutlined = "pixel_font_outlined",
+        // #1619: the screen's wrong programs (tests/acceptance/1619/README.md: Planted programs).
+        ConvergenceAngleIgnored = "convergence_angle_ignored",
+        TrackingWallTime = "tracking_wall_time",
+        /// #1413's wrong programs (tests/acceptance/1413/README.md: Planted programs).
+        KeepsLatestError = "keeps_latest_error",
+        ReopensTightLoop = "reopens_tight_loop",
+        ResizeLeavesRendering = "resize_leaves_rendering",
+        /// #1899's wrong programs (tests/acceptance/1899/README.md: Planted programs).
+        RepeatsLastReading = "repeats_last_reading",
+        DropsUnresolvedFrames = "drops_unresolved_frames",
+        LadderActsInBudgetRun = "ladder_acts_in_budget_run",
+        ReaderCountsEveryProcess = "reader_counts_every_process",
+        JudgeIgnoresGpuOthers = "judge_ignores_gpu_others",
+        ReaderZeroWhenUnread = "reader_zero_when_unread",
+        JudgesTimeAlone = "judges_time_alone",
+        CountsClearAsWritten = "counts_clear_as_written",
+        /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
+        TimesEachPassAlone = "times_each_pass_alone",
+        TakesFirstMeasurementAsLimit = "takes_first_measurement_as_limit",
+        HoldsInput = "holds_input",
+        HeldInputMeterAtEncode = "held_input_meter_at_encode",
+        BindGroupPerItem = "bind_group_per_item",
+        UploadsEveryTransform = "uploads_every_transform",
+        WarmsPerItem = "warms_per_item",
+        TimesOnlyScene = "times_only_scene",
+        WaitClockAfterWarmup = "wait_clock_after_warmup",
+        /// #1937's wrong chooser (tests/acceptance/1937/README.md: Planted programs).
+        PicksLargestGain = "picks_largest_gain",
+        /// #503's wrong programs: a point set's video frame chosen at a time that advances only on a
+        /// played step, so a session opened later or a seek keeps the frame decoded before it; the
+        /// video background's frame prefiltered into the environment, keyed per frame.
+        PointVideoKeepsFrameBeforeSeek = "point_video_keeps_frame_before_seek",
+        VideoBackgroundPrefiltered = "video_background_prefiltered",
+        /// #449's wrong programs (tests/acceptance/449/README.md: Planted programs).
+        CountCap65536EveryClass = "count_cap_65536_every_class",
+        CountCap1048576EveryClass = "count_cap_1048576_every_class",
+        BounceFirstTwoPlanes = "bounce_first_two_planes",
+        LandFloorPlaneOnly = "land_floor_plane_only",
+        DragFirstOrder = "drag_first_order",
+        DragEuler120 = "drag_euler_120",
+        TurbulenceTableZeros = "turbulence_table_zeros",
+        BoundsEmitRegionOnly = "bounds_emit_region_only",
+        HidesAtSpanEnd = "hides_at_span_end",
+        SurfaceTrianglesUniform = "surface_triangles_uniform",
+        SurfaceBindPose = "surface_bind_pose",
+        InheritPreviousFrame = "inherit_previous_frame",
+        BoundsBindPose = "bounds_bind_pose",
+        LandDownMapOnly = "land_down_map_only",
+        LandOneLayer = "land_one_layer",
+        LandLayersAnyFacing = "land_layers_any_facing",
+        LandUpFacesAlong = "land_up_faces_along",
+        StretchByFrameInterval = "stretch_by_frame_interval",
+        StretchNormalsByScale = "stretch_normals_by_scale",
+        /// #450's: a whole trail drawn from the frames drawn so far (tests/acceptance/450/README.md).
+        TrailAppendsPerFrame = "trail_appends_per_frame",
+        /// #265's (tests/acceptance/265/README.md: Planted programs): a world-space emitter's anchor
+        /// kept from the frames drawn, a trail through a linear array's stored steps, and a wake
+        /// that keeps the last frame's samples.
+        AnchorKeptFromFrame = "anchor_kept_from_frame",
+        TrailReadsStoredSteps = "trail_reads_stored_steps",
+        WakeKeepsLastFrame = "wake_keeps_last_frame",
+        /// #451's: particles on a vector field's stream move instead in a straight line along the
+        /// field's arrow at their birth point (tests/acceptance/451/README.md: The planted program).
+        ParticlesFollowArrows = "particles_follow_arrows",
+        /// #226's wrong programs (tests/acceptance/226/README.md: The planted programs).
+        AxesModAppliesTransform = "axes_mod_applies_transform",
+        Axes3dOwnTickRule = "axes3d_own_tick_rule",
+        AxesModMapsEveryFrame = "axes_mod_maps_every_frame",
+        /// #269's wrong programs (tests/acceptance/269/README.md: Plants): a played frame's grid image
+        /// holds the step before its own; a pixel takes its cell's role before the rebuild.
+        GridKeepsPreviousStep = "grid_keeps_previous_step",
+        GridRoleBeforeRebuild = "grid_role_before_rebuild",
+        SimplifyKeepsFallingLevel = "simplify_keeps_falling_level",
+        ProbeCopiesReportedErrors = "probe_copies_reported_errors",
+        MergeSharesByPositions = "merge_shares_by_positions",
+        CollectionProxyIgnoresMemberEdit = "collection_proxy_ignores_member_edit",
+        StatusColorsInDark = "status_colors_in_dark",
+        PrintsHiddenCoverage = "prints_hidden_coverage",
+        KnockoutPassPerMark = "knockout_pass_per_mark",
+        TransformAfterStatusMarks = "transform_after_status_marks",
+        TransformReadsAmbientOcio = "transform_reads_ambient_ocio",
+        StatusCheckSkipsTransform = "status_check_skips_transform",
+    }
 }
 
 impl Planted {
     fn parse(name: &str) -> Option<Planted> {
-        Some(match name {
-            "warms_in_use_at_t0" => Planted::WarmsInUseAtT0,
-            "keeps_unread_depth" => Planted::KeepsUnreadDepth,
-            "fuses_default_options" => Planted::FusesDefaultOptions,
-            "warms_view_only" => Planted::WarmsViewOnly,
-            "velocity_from_previous_frame" => Planted::VelocityFromPreviousFrame,
-            "emission_thresholds_color" => Planted::EmissionThresholdsColor,
-            "builds_unread_targets" => Planted::BuildsUnreadTargets,
-            "sample_grad_implicit" => Planted::SampleGradImplicit,
-            "no_divergence_rule" => Planted::NoDivergenceRule,
-            "backdrop_after_see_through" => Planted::BackdropAfterSeeThrough,
-            "period_first_octave" => Planted::PeriodFirstOctave,
-            "voronoi_trig_hash" => Planted::VoronoiTrigHash,
-            "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
-            "velocity_target_four_f32" => Planted::VelocityTargetFourF32,
-            "velocity_target_8bit" => Planted::VelocityTarget8bit,
-            "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
-            "prints_hidden_coverage" => Planted::PrintsHiddenCoverage,
-            "knockout_pass_per_mark" => Planted::KnockoutPassPerMark,
-            "transform_after_status_marks" => Planted::TransformAfterStatusMarks,
-            "transform_reads_ambient_ocio" => Planted::TransformReadsAmbientOcio,
-            "status_check_skips_transform" => Planted::StatusCheckSkipsTransform,
-            "mask_skips_feather" => Planted::MaskSkipsFeather,
-            "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
-            "allocates_each_frame" => Planted::AllocatesEachFrame,
-            "light_sum_clamped" => Planted::LightSumClamped,
-            "exposure_after_tone_map" => Planted::ExposureAfterToneMap,
-            "exposed_half_before_exposure" => Planted::ExposedHalfBeforeExposure,
-            "ortho_camera_snaps_to_grid" => Planted::OrthoCameraSnapsToGrid,
-            "shades_by_local_tangent" => Planted::ShadesByLocalTangent,
-            "shadow_brightens" => Planted::ShadowBrightens,
-            "instances_skip_normal_target" => Planted::InstancesSkipNormalTarget,
-            "lane_adapter_from_configuration" => Planted::LaneAdapterFromConfiguration,
-            "lane_reads_device_type_only" => Planted::LaneReadsDeviceTypeOnly,
-            "absolute_f32_world_positions" => Planted::AbsoluteF32WorldPositions,
-            "light_cut_absolute_illuminance" => Planted::LightCutAbsoluteIlluminance,
-            "light_window_squared" => Planted::LightWindowSquared,
-            "group_pass_at_layer_end" => Planted::GroupPassAtLayerEnd,
-            "group_pass_reads_earlier" => Planted::GroupPassReadsEarlier,
-            "group_pass_past_grow" => Planted::GroupPassPastGrow,
-            "backdrop_reads_other_writer" => Planted::BackdropReadsOtherWriter,
-            "backdrop_reads_later_items" => Planted::BackdropReadsLaterItems,
-            "backdrop_past_coverage" => Planted::BackdropPastCoverage,
-            "backdrop_reads_status" => Planted::BackdropReadsStatus,
-            "bevel_lit_opposite" => Planted::BevelLitOpposite,
-            "light_linear_falloff" => Planted::LightLinearFalloff,
-            "light_encoded_sum" => Planted::LightEncodedSum,
-            "light_default_ambient_zero" => Planted::LightDefaultAmbientZero,
-            "light_every_child" => Planted::LightEveryChild,
-            "light_stale_list" => Planted::LightStaleList,
-            "shadow_bounding_boxes" => Planted::ShadowBoundingBoxes,
-            "sun_far_point_light" => Planted::SunFarPointLight,
-            "shadow_inside_outline" => Planted::ShadowInsideOutline,
-            "shadow_removes_ambient" => Planted::ShadowRemovesAmbient,
-            "shadow_edge_aliased" => Planted::ShadowEdgeAliased,
-            "normal_flipped_green" => Planted::NormalFlippedGreen,
-            "normal_dot_alone" => Planted::NormalDotAlone,
-            "normal_unturned" => Planted::NormalUnturned,
-            "light_stale_height" => Planted::LightStaleHeight,
-            "vivid_light_as_linear_light" => Planted::VividLightAsLinearLight,
-            "dissolve_reads_playback" => Planted::DissolveReadsPlayback,
-            "pass_linear_in_2d" => Planted::PassLinearIn2d,
-            "pass_encoded_in_3d" => Planted::PassEncodedIn3d,
-            "divides_alpha" => Planted::DividesAlpha,
-            "draws_surfaces_after_scene" => Planted::DrawsSurfacesAfterScene,
-            "submits_on_completion" => Planted::SubmitsOnCompletion,
-            "releases_before_completion" => Planted::ReleasesBeforeCompletion,
-            "waits_on_gpu" => Planted::WaitsOnGpu,
-            "clips_at_one" => Planted::ClipsAtOne,
-            "clips_at_headroom" => Planted::ClipsAtHeadroom,
-            "moves_toe" => Planted::MovesToe,
-            "status_over_paper_white" => Planted::StatusOverPaperWhite,
-            "reads_headroom_once" => Planted::ReadsHeadroomOnce,
-            "export_reads_hdr_surface" => Planted::ExportReadsHdrSurface,
-            "hdr_layer_above_chrome" => Planted::HdrLayerAboveChrome,
-            "catcher_view_goes_hdr" => Planted::CatcherViewGoesHdr,
-            "compiles_on_ui_thread" => Planted::CompilesOnUiThread,
-            "exposes_gpu_to_panels" => Planted::ExposesGpuToPanels,
-            "forward_z" => Planted::ForwardZ,
-            "encodes_twice" => Planted::EncodesTwice,
-            "skips_encode" => Planted::SkipsEncode,
-            "encodes_every_frame" => Planted::EncodesEveryFrame,
-            "replays_after_add" => Planted::ReplaysAfterAdd,
-            "pairs_newest_slot" => Planted::PairsNewestSlot,
-            "ao_main_loop" => Planted::Ao(AoPlant::Main),
-            "ao_uniform_hemisphere" => Planted::Ao(AoPlant::Uniform),
-            "ao_full_radius" | "ao_points_at_radius" => Planted::Ao(AoPlant::FullRadius),
-            "ao_main_pattern" => Planted::Ao(AoPlant::MainPattern),
-            "ao_no_sample_index" => Planted::Ao(AoPlant::NoSampleIndex),
-            "ao_contact_blur" => Planted::Ao(AoPlant::ContactBlur),
-            "ao_stale_blur" => Planted::Ao(AoPlant::StaleBlur),
-            "ao_contact_skips_blur" => Planted::Ao(AoPlant::ContactSkipsBlur),
-            "contact_counts_receiver" => Planted::Ao(AoPlant::ContactCountsReceiver),
-            "ao_without_normal_offset" => Planted::Ao(AoPlant::WithoutNormalOffset),
-            "ao_counts_behind_silhouette" => Planted::Ao(AoPlant::CountsBehindSilhouette),
-            "host_unclipped" => Planted::HostUnclipped,
-            "slow_glow" => Planted::SlowGlow,
-            "compares_any_environment" => Planted::ComparesAnyEnvironment,
-            "fails_missing_snapshot" => Planted::FailsMissingSnapshot,
-            "goldens_own_flip" => Planted::GoldensOwnFlip,
-            "trail_skips_cascades" => Planted::TrailSkipsCascades,
-            "shadow_bias_doubled_cascade_2" => Planted::ShadowBiasDoubledCascade2,
-            "tone_map_changed" => Planted::ToneMapChanged,
-            "trail_readback_resamples" => Planted::TrailReadbackResamples,
-            "reports_last_encoded" => Planted::ReportsLastEncoded,
-            "skips_operator_check" => Planted::SkipsOperatorCheck,
-            "noise_from_frame_counter" => Planted::NoiseFromFrameCounter,
-            "noise_from_clock" => Planted::NoiseFromClock,
-            "pass_off_by_two" => Planted::PassOffByTwo,
-            "fx_levels_gpu_off_by_two" => Planted::FxLevelsGpuOffByTwo,
-            "slice_shift_seeded_by_frame" => Planted::SliceShiftSeededByFrame,
-            "invert_on_premultiplied" => Planted::InvertOnPremultiplied,
-            "invert_without_alpha_guard" => Planted::InvertWithoutAlphaGuard,
-            "twirl_center_from_frame_origin" => Planted::TwirlCenterFromFrameOrigin,
-            "blur_radius_in_device_px" => Planted::BlurRadiusInDevicePx,
-            "key_keeps_color_at_alpha_0" => Planted::KeyKeepsColorAtAlpha0,
-            "bloom_without_karis" => Planted::BloomWithoutKaris,
-            "passes_one_gpu" => Planted::PassesOneGpu,
-            "haze_feeds_check_readback" => Planted::HazeFeedsCheckReadback,
-            "effect_reads_wall_clock" => Planted::EffectReadsWallClock,
-            "sums_pass_intervals" => Planted::SumsPassIntervals,
-            "allocates_per_frame" => Planted::AllocatesPerFrame,
-            "compiles_at_swap" => Planted::CompilesAtSwap,
-            "charges_first_holder" => Planted::ChargesFirstHolder,
-            "keeps_unread_results" => Planted::KeepsUnreadResults,
-            "formula_count" => Planted::FormulaCount,
-            "steps_on_first_slow_frame" => Planted::StepsOnFirstSlowFrame,
-            "skips_a_rung" => Planted::SkipsARung,
-            "steps_every_writer" => Planted::StepsEveryWriter,
-            "shares_meter_with_worker" => Planted::SharesMeterWithWorker,
-            "label_mask" => Planted::LabelMask,
-            "guard_everywhere" => Planted::GuardEverywhere,
-            "guard_half_distance" => Planted::GuardHalfDistance,
-            "host_keeps_document_look" => Planted::HostKeepsDocumentLook,
-            "host_cache_by_doc_id" => Planted::HostCacheByDocId,
-            "host_check_once" => Planted::HostCheckOnce,
-            "guard_to_grey" => Planted::GuardToGrey,
-            "status_colors_in_dark" => Planted::StatusColorsInDark,
-            "loads_everything" => Planted::LoadsEverything,
-            "slow_gpu_frame" => Planted::SlowGpuFrame,
-            "flare_fixed_ghosts" => Planted::FlareFixedGhosts,
-            "mirror_halves_twice" => Planted::MirrorHalvesTwice,
-            "mirror_samples_full_frame" => Planted::MirrorSamplesFullFrame,
-            "coc_linear_in_distance" => Planted::CocLinearInDistance,
-            "dof_reads_shared_before_write" => Planted::DofReadsSharedBeforeWrite,
-            "flare_ignores_occlusion" => Planted::FlareIgnoresOcclusion,
-            "water_foam_keeps_state" => Planted::WaterFoamKeepsState,
-            "shore_field_from_centre" => Planted::ShoreFieldFromCentre,
-            "shore_calm_ignores_field" => Planted::ShoreCalmIgnoresField,
-            "water_flow_single_phase" => Planted::WaterFlowSinglePhase,
-            "water_rings_at_rain_hash" => Planted::WaterRingsAtRainHash,
-            "water_rings_start_on_drawn_frame" => Planted::WaterRingsStartOnDrawnFrame,
-            "water_below_ior_one" => Planted::WaterBelowIorOne,
-            "water_below_tint_by_depth" => Planted::WaterBelowTintByDepth,
-            "water_below_sky_at_every_angle" => Planted::WaterBelowSkyAtEveryAngle,
-            "water_planar_mirror" => Planted::WaterPlanarMirror,
-            "hidden_view_draws_where_visible" => Planted::HiddenViewDrawsWhereVisible,
-            "hidden_view_without_own_depth" => Planted::HiddenViewWithoutOwnDepth,
-            "hidden_view_writes_ids" => Planted::HiddenViewWritesIds,
-            "hidden_view_after_status" => Planted::HiddenViewAfterStatus,
-            "water_sea_amplitudes_halved" => Planted::WaterSeaAmplitudesHalved,
-            "water_sea_speed_of_longest" => Planted::WaterSeaSpeedOfLongest,
-            "water_sea_draws_four_longest" => Planted::WaterSeaDrawsFourLongest,
-            "local_base_ignores_edges" => Planted::LocalBaseIgnoresEdges,
-            "local_pyramid_fixed_levels" => Planted::LocalPyramidFixedLevels,
-            "compiles_on_first_frame" => Planted::CompilesOnFirstFrame,
-            "budgets_each_window" => Planted::BudgetsEachWindow,
-            "steps_main_window" => Planted::StepsMainWindow,
-            "tells_first_step_only" => Planted::TellsFirstStepOnly,
-            "withholds_in_code" => Planted::WithholdsInCode,
-            "picks_first_adapter" => Planted::PicksFirstAdapter,
-            "installs_stale_pipelines" => Planted::InstallsStalePipelines,
-            "reads_past_buffer" => Planted::ReadsPastBuffer,
-            "writes_nan" => Planted::WritesNan,
-            "reads_pixels_only" => Planted::ReadsPixelsOnly,
-            "shifts_gpu_pixel" => Planted::ShiftsGpuPixel,
-            "bilinear_only" => Planted::BilinearOnly,
-            "upscale_reads_previous_frame" => Planted::UpscaleReadsPreviousFrame,
-            "exports_live_surface" => Planted::ExportsLiveSurface,
-            "slow_upscale" => Planted::SlowUpscale,
-            "status_before_upscale" => Planted::StatusBeforeUpscale,
-            "status_without_depth" => Planted::StatusWithoutDepth,
-            "outlines_before_upscale" => Planted::OutlinesBeforeUpscale,
-            "labels_before_upscale" => Planted::LabelsBeforeUpscale,
-            "single_sample_targets" => Planted::SingleSampleTargets,
-            "claims_msaa_over_single_sample" => Planted::ClaimsMsaaOverSingleSample,
-            "puff_block_copy" => Planted::PuffBlockCopy,
-            "resolve_accumulates_frames" => Planted::ResolveAccumulatesFrames,
-            "environment_texture_race" => Planted::EnvironmentTextureRace,
-            "shifts_fill_two_codes" => Planted::ShiftsFillTwoCodes,
-            "grid_keeps_previous_step" => Planted::GridKeepsPreviousStep,
-            "grid_role_before_rebuild" => Planted::GridRoleBeforeRebuild,
-            "simplify_keeps_falling_level" => Planted::SimplifyKeepsFallingLevel,
-            "probe_copies_reported_errors" => Planted::ProbeCopiesReportedErrors,
-            "merge_shares_by_positions" => Planted::MergeSharesByPositions,
-            "collection_proxy_ignores_member_edit" => Planted::CollectionProxyIgnoresMemberEdit,
-            "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
-            "paths_without_edge_coverage" => Planted::PathsWithoutEdgeCoverage,
-            "triangles_covered_apart" => Planted::TrianglesCoveredApart,
-            "ignores_spike" => Planted::IgnoresSpike,
-            "sectors_source_over" => Planted::SectorsSourceOver,
-            deep_canvas_marks::nine_patch::STRETCHES_WHOLE => Planted::NinePatchStretchesWhole,
-            "particles_integrate" => Planted::ParticlesIntegrate,
-            "count_cap_65536_every_class" => Planted::CountCap65536EveryClass,
-            "count_cap_1048576_every_class" => Planted::CountCap1048576EveryClass,
-            "bounce_first_two_planes" => Planted::BounceFirstTwoPlanes,
-            "land_floor_plane_only" => Planted::LandFloorPlaneOnly,
-            "drag_first_order" => Planted::DragFirstOrder,
-            "drag_euler_120" => Planted::DragEuler120,
-            "turbulence_table_zeros" => Planted::TurbulenceTableZeros,
-            "bounds_emit_region_only" => Planted::BoundsEmitRegionOnly,
-            "hides_at_span_end" => Planted::HidesAtSpanEnd,
-            "surface_triangles_uniform" => Planted::SurfaceTrianglesUniform,
-            "surface_bind_pose" => Planted::SurfaceBindPose,
-            "inherit_previous_frame" => Planted::InheritPreviousFrame,
-            "bounds_bind_pose" => Planted::BoundsBindPose,
-            "land_down_map_only" => Planted::LandDownMapOnly,
-            "land_one_layer" => Planted::LandOneLayer,
-            "land_layers_any_facing" => Planted::LandLayersAnyFacing,
-            "land_up_faces_along" => Planted::LandUpFacesAlong,
-            "stretch_by_frame_interval" => Planted::StretchByFrameInterval,
-            "stretch_normals_by_scale" => Planted::StretchNormalsByScale,
-            "trail_appends_per_frame" => Planted::TrailAppendsPerFrame,
-            "anchor_kept_from_frame" => Planted::AnchorKeptFromFrame,
-            "trail_reads_stored_steps" => Planted::TrailReadsStoredSteps,
-            "wake_keeps_last_frame" => Planted::WakeKeepsLastFrame,
-            "particles_follow_arrows" => Planted::ParticlesFollowArrows,
-            "axes_mod_applies_transform" => Planted::AxesModAppliesTransform,
-            "axes3d_own_tick_rule" => Planted::Axes3dOwnTickRule,
-            "axes_mod_maps_every_frame" => Planted::AxesModMapsEveryFrame,
-            "velocity_from_transform" => Planted::VelocityFromTransform,
-            "sampler_steps_world" => Planted::SamplerStepsWorld,
-            "velocity_pairs_by_index" => Planted::VelocityPairsByIndex,
-            "settle_resets_each_frame" => Planted::SettleResetsEachFrame,
-            "sampler_holds_camera" => Planted::SamplerHoldsCamera,
-            "shutter_samples_outgoing_camera" => Planted::ShutterSamplesOutgoingCamera,
-            "velocity_open_outgoing_camera" => Planted::VelocityOpenOutgoingCamera,
-            "shutter_zeroes_motion" => Planted::ShutterZeroesMotion,
-            "keeps_frame_past_window" => Planted::KeepsFramePastWindow,
-            "determinism_hashes_live_view" => Planted::DeterminismHashesLiveView,
-            "grid_at_refresh" => Planted::GridAtRefresh,
-            "outlines_in_history" => Planted::OutlinesInHistory,
-            "edges_unwelded" => Planted::EdgesUnwelded,
-            "edges_skip_depth" => Planted::EdgesSkipDepth,
-            "crease_below_angle" => Planted::CreaseBelowAngle,
-            "edges_derive_every_frame" => Planted::EdgesDeriveEveryFrame,
-            "edges_dash_other_space" => Planted::EdgesDashOtherSpace,
-            "releases_at_revision" => Planted::ReleasesAtRevision,
-            "stops_at_request" => Planted::StopsAtRequest,
-            "strokes_from_previous_frame" => Planted::StrokesFromPreviousFrame,
-            "region_sides_clip_independently" => Planted::RegionSidesClipIndependently,
-            "mosaic_reveal_by_progress" => Planted::MosaicRevealByProgress,
-            "status_in_look" => Planted::StatusInLook,
-            "motifs_write_document" => Planted::MotifsWriteDocument,
-            "winding_ignores_determinant" => Planted::WindingIgnoresDeterminant,
-            "ties_by_submission" => Planted::TiesBySubmission,
-            "ties_rank_on_set_change" => Planted::TiesRankOnSetChange,
-            "spot_counts_cone" => Planted::SpotCountsCone,
-            "status_before_tone_map" => Planted::StatusBeforeToneMap,
-            "dirt_overlay" => Planted::DirtOverlay,
-            "render_back_draws_live_only" => Planted::RenderBackDrawsLiveOnly,
-            "takes_declared_class" => Planted::TakesDeclaredClass,
-            "attribute_stride_16" => Planted::AttributeStride16,
-            "partial_update_2_bytes" => Planted::PartialUpdate2Bytes,
-            "recopies_whole_column" => Planted::RecopiesWholeColumn,
-            "f32_compare_floor_exact" => Planted::F32CompareFloorExact,
-            "trusts_write_index" => Planted::TrustsWriteIndex,
-            "drops_swizzle_last" => Planted::DropsSwizzleLast,
-            "noise_weight_halved" => Planted::NoiseWeightHalved,
-            "adds_whole_intervals" => Planted::AddsWholeIntervals,
-            "judges_added_intervals" => Planted::JudgesAddedIntervals,
-            "settles_with_fallback" => Planted::SettlesWithFallback,
-            "mr_from_srgb" => Planted::MrFromSrgb,
-            "applies_image_gamma" => Planted::AppliesImageGamma,
-            "anisotropy_one" => Planted::AnisotropyOne,
-            "normal_map_as_srgb" => Planted::NormalMapAsSrgb,
-            "thickness_from_srgb" => Planted::ThicknessFromSrgb,
-            "draws_black" => Planted::DrawsBlack,
-            "halftone_pop_takes_dot_passes" => Planted::HalftonePopTakesDotPasses,
-            "ink_fill_flat" => Planted::InkFillFlat,
-            "rim_keeps_first" => Planted::RimKeepsFirst,
-            "profile_admits_zero_breaks" => Planted::ProfileAdmitsZeroBreaks,
-            "live_passes_no_page" => Planted::LivePassesNoPage,
-            "reuse_drops_page" => Planted::ReuseDropsPage,
-            "drops_clouds" => Planted::DropsClouds,
-            "add_writes_depth" => Planted::AddWritesDepth,
-            "add_skips_depth_test" => Planted::AddWithoutDepthTest,
-            "ids_by_draw_position" => Planted::IdsByDrawPosition,
-            "gpu_cull_by_center" => Planted::GpuCullByCenter,
-            "count_read_back" => Planted::CountReadBack,
-            "compact_in_reverse" => Planted::CompactInReverse,
-            "ids_by_compacted_row" => Planted::IdsByCompactedRow,
-            "row_as_element" => Planted::RowAsElement,
-            "dispatch_without_guard" => Planted::DispatchWithoutGuard,
-            "pyramid_from_previous_frame" => Planted::PyramidFromPreviousFrame,
-            "occlusion_by_centre" => Planted::OcclusionByCentre,
-            "occlusion_in_cascades" => Planted::OcclusionInCascades,
-            "occlusion_in_probe_captures" => Planted::OcclusionInProbeCaptures,
-            "ids_ignore_mask" => Planted::IdsIgnoreMask,
-            "cut_color_only" => Planted::CutsColorOnly,
-            "soft_noise_from_frame" => Planted::SoftNoiseFromFrame,
-            "local_map_stale" => Planted::LocalMapStale,
-            "tile_arrival_order" => Planted::TileArrivalOrder,
-            "tile_keeps_fixed_caps" => Planted::TileKeepsFixedCaps,
-            "tile_hysteresis" => Planted::TileHysteresis,
-            "tile_filter_in_texels" => Planted::TileFilterInTexels,
-            "tile_key_without_size" => Planted::TileKeyWithoutSize,
-            "ies_peak_normalized" => Planted::IesPeakNormalized,
-            "cascade_unsnapped" => Planted::CascadeUnsnapped,
-            "cascade_filter_in_texels" => Planted::CascadeFilterInTexels,
-            "sun_shadow_acne" => Planted::SunShadowAcne,
-            "sun_shadow_dropped_at_grazing" => Planted::SunShadowDroppedAtGrazing,
-            "cascade_no_penumbra_reach" => Planted::CascadeNoPenumbraReach,
-            "local_map_ignores_t" => Planted::LocalMapIgnoresT,
-            "local_map_rekeys_on_any_t" => Planted::LocalMapRekeysOnAnyT,
-            "cut_key_omits_planes" => Planted::CutKeyOmitsPlanes,
-            "single_pixel_pick" => Planted::SinglePixelPick,
-            "hit_from_depth" => Planted::HitFromDepth,
-            "cascade_cache_keeps_stale" => Planted::CascadeCacheKeepsStale,
-            "prefilter_over_frames" => Planted::PrefilterOverFrames,
-            "uncompensated_lobe" => Planted::UncompensatedLobe,
-            "compensates_environment_only" => Planted::CompensatesEnvironmentOnly,
-            "premixed_metallic" => Planted::PremixedMetallic,
-            "band_hysteresis" => Planted::BandHysteresis,
-            "light_cut_hysteresis" => Planted::LightCutHysteresis,
-            "eye_inset_centred_frustum" => Planted::EyeInsetCentredFrustum,
-            "one_backdrop_per_frame" => Planted::OneBackdropPerFrame,
-            "one_mirror_per_frame" => Planted::OneMirrorPerFrame,
-            "one_light_cut_per_frame" => Planted::OneLightCutPerFrame,
-            "inset_premultiplied_as_straight" => Planted::InsetPremultipliedAsStraight,
-            "clamp_each_axis" => Planted::ClampEachAxis,
-            "clamp_unmirrored_behind" => Planted::ClampUnmirroredBehind,
-            "clamp_to_frame" => Planted::ClampToFrame,
-            "edge_from_previous_frame" => Planted::EdgeFromPreviousFrame,
-            "leader_draws_while_clamped" => Planted::LeaderDrawsWhileClamped,
-            "band_fade_by_wall_clock" => Planted::BandFadeByWallClock,
-            "level_by_earlier_frame" => Planted::LevelByEarlierFrame,
-            "band_masks_independent" => Planted::BandMasksIndependent,
-            "blend_level_on_gpu" => Planted::BlendLevelOnGpu,
-            "climb_never_steps_down" => Planted::ClimbNeverStepsDown,
-            "canonical_climbs" => Planted::CanonicalClimbs,
-            "reclimbs_without_view_change" => Planted::ReclimbsWithoutViewChange,
-            "terrain_lod_by_distance" => Planted::TerrainLodByDistance,
-            "terrain_shades_own_level_normals" => Planted::TerrainShadesOwnLevelNormals,
-            "drops_dispersion" => Planted::DropsDispersion,
-            "absorption_ignores_thickness" => Planted::AbsorptionIgnoresThickness,
-            "transmission_ignores_roughness" => Planted::TransmissionIgnoresRoughness,
-            "dispersion_samples_once" => Planted::DispersionSamplesOnce,
-            "specular_color_ignored" => Planted::SpecularColorIgnored,
-            "iridescence_ignores_thickness" => Planted::IridescenceIgnoresThickness,
-            "diffuse_lambert" => Planted::DiffuseLambert,
-            "oren_nayar_uncompensated" => Planted::OrenNayarUncompensated,
-            "retroreflection_ignored" => Planted::RetroreflectionIgnored,
-            "flakes_by_pixel" => Planted::FlakesByPixel,
-            "subsurface_across_parts" => Planted::SubsurfaceAcrossParts,
-            "subsurface_adds_to_diffuse" => Planted::SubsurfaceAddsToDiffuse,
-            "lobe_output_scales_field" => Planted::LobeOutputScalesField,
-            "occlusion_scales_direct" => Planted::OcclusionScalesDirect,
-            "bump_ignores_handedness" => Planted::BumpIgnoresHandedness,
-            "coat_normal_bends_base" => Planted::CoatNormalBendsBase,
-            "missing_lobe_turned_on" => Planted::MissingLobeTurnedOn,
-            "bump_unbounded" => Planted::BumpUnbounded,
-            "light_drops_fresnel" => Planted::LightDropsFresnel,
-            "ambient_adds_nz" => Planted::AmbientAddsNz,
-            "loop_shadow_one" => Planted::LoopShadowOne,
-            "loop_calls_cut_lights" => Planted::LoopCallsCutLights,
-            "loop_world_normal" => Planted::LoopWorldNormal,
-            "loop_view_away" => Planted::LoopViewAway,
-            "fill_top_32" => Planted::FillTop32,
-            "cluster_arrival_order" => Planted::ClusterArrivalOrder,
-            "cluster_cap_by_list_order" => Planted::ClusterCapByListOrder,
-            "auto_range_fixed_cut" => Planted::AutoRangeFixedCut,
-            "cover_keeps_planar_uv" => Planted::CoverKeepsPlanarUv,
-            "triplanar_by_shaded_normal" => Planted::TriplanarByShadedNormal,
-            "iterate_feeds_first" => Planted::IterateFeedsFirst,
-            "sort_ties_decreasing" => Planted::SortTiesDecreasing,
-            "compact_by_atomic" => Planted::CompactByAtomic,
-            "index_wraps" => Planted::IndexWraps,
-            "mips_level0_only" => Planted::MipsLevel0Only,
-            "mips_kept_under_old_key" => Planted::MipsKeptUnderOldKey,
-            "pool_without_clear" => Planted::PoolWithoutClear,
-            "steps_per_frame" => Planted::StepsPerFrame,
-            "ring_keeps_every_checkpoint" => Planted::RingKeepsEveryCheckpoint,
-            "carried_class_exact" => Planted::CarriedClassExact,
-            "step_reads_live_pointer" => Planted::StepReadsLivePointer,
-            "restore_starts_from_clear_value" => Planted::RestoreStartsFromClearValue,
-            "check_skips_bound" => Planted::CheckSkipsBound,
-            "ring_checkpoints_textures_on_alternate_steps" => {
-                Planted::RingCheckpointsTexturesOnAlternateSteps
-            }
-            "vignette_pixels" => Planted::VignettePixels,
-            "grain_from_t" => Planted::GrainFromT,
-            "partial_coverage" => Planted::PartialCoverage,
-            "puff_full_opacity" => Planted::PuffFullOpacity,
-            "light_after_upscale" => Planted::LightAfterUpscale,
-            "flicker_wall_time" => Planted::FlickerWallTime,
-            "pixel_font_outlined" => Planted::PixelFontOutlined,
-            "convergence_angle_ignored" => Planted::ConvergenceAngleIgnored,
-            "tracking_wall_time" => Planted::TrackingWallTime,
-            "keeps_latest_error" => Planted::KeepsLatestError,
-            "reopens_tight_loop" => Planted::ReopensTightLoop,
-            "resize_leaves_rendering" => Planted::ResizeLeavesRendering,
-            "repeats_last_reading" => Planted::RepeatsLastReading,
-            "drops_unresolved_frames" => Planted::DropsUnresolvedFrames,
-            "ladder_acts_in_budget_run" => Planted::LadderActsInBudgetRun,
-            "reader_counts_every_process" => Planted::ReaderCountsEveryProcess,
-            "judge_ignores_gpu_others" => Planted::JudgeIgnoresGpuOthers,
-            "reader_zero_when_unread" => Planted::ReaderZeroWhenUnread,
-            "judges_time_alone" => Planted::JudgesTimeAlone,
-            "counts_clear_as_written" => Planted::CountsClearAsWritten,
-            "times_each_pass_alone" => Planted::TimesEachPassAlone,
-            "takes_first_measurement_as_limit" => Planted::TakesFirstMeasurementAsLimit,
-            "holds_input" => Planted::HoldsInput,
-            "held_input_meter_at_encode" => Planted::HeldInputMeterAtEncode,
-            "bind_group_per_item" => Planted::BindGroupPerItem,
-            "uploads_every_transform" => Planted::UploadsEveryTransform,
-            "warms_per_item" => Planted::WarmsPerItem,
-            "times_only_scene" => Planted::TimesOnlyScene,
-            "wait_clock_after_warmup" => Planted::WaitClockAfterWarmup,
-            "picks_largest_gain" => Planted::PicksLargestGain,
-            "point_video_keeps_frame_before_seek" => Planted::PointVideoKeepsFrameBeforeSeek,
-            "video_background_prefiltered" => Planted::VideoBackgroundPrefiltered,
-            "instancer_addresses_by_slot" => Planted::InstancerAddressesBySlot,
-            "overlay_keeps_grid_on_seek" => Planted::OverlayKeepsGridOnSeek,
-            "line_reads_previous_step" => Planted::LineReadsPreviousStep,
-            "part_pose_in_world_space" => Planted::PartPoseInWorldSpace,
-            "terrain_no_horizon_bake" => Planted::TerrainNoHorizonBake,
-            "terrain_occlusion_from_slope" => Planted::TerrainOcclusionFromSlope,
-            deep_canvas_scene3d::tracks::KEEPS_LAST_FRAME => Planted::TracksKeepLastFrame,
-            "raster_lists_nothing" => Planted::RasterListsNothing,
-            _ => {
-                let named = deep_canvas_scene3d::spans::PLANTED.iter().map(|p| p.0);
-                Planted::Named(
-                    named
-                        .chain(particles::PLANTED)
-                        .chain(paint::PLANTED)
-                        .chain(frames::PLANTED)
-                        .chain(budget::PLANTED)
-                        .chain(liveview::PLANTED)
-                        .chain(view_rectangle::PLANTED)
-                        .chain(flat::PLANTED)
-                        .chain(passes::planted_names())
-                        .chain(deep_canvas_effects::source::PLANTED.iter().copied())
-                        .chain(deep_scene3d_render::cull::PLANTED)
-                        .chain(deep_scene3d_render::air::PLANTED)
-                        .chain(deep_scene3d_render::colored::PLANTED)
-                        .chain([deep_canvas_scene3d::atmosphere::PLANTED])
-                        .chain([deep_canvas_scene3d::shade::SHIFTED])
-                        .chain([deep_canvas_scene3d::inset::LIT_DRAPE])
-                        .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
-                        .chain(deep_scene3d_render::volumes::PLANTED)
-                        .chain(deep_scene3d_render::data_volume::PLANTED)
-                        .chain(deep_scene3d_render::targets::PLANTED)
-                        .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
-                        .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
-                        .chain(deep_canvas_scene3d::cycle::PLANTED)
-                        .chain(deep_canvas_scene3d::light::PLANTED_SUNS)
-                        .chain(deep_canvas_scene3d::icons::PLANTED)
-                        .chain(worker::PLANTED)
-                        .chain(effects::PLANTED)
-                        .chain(deep_canvas_effects::check::FLATTENING_PLANTED)
-                        .chain(deep_canvas_scene3d::bake::PLANTED)
-                        .chain(emission::PLANTED)
-                        .chain(session3::PLANTED)
-                        .chain(deep_canvas_scene3d::gltf::PLANTED)
-                        .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
-                        .chain(envelope::OPENS_PLANTED)
-                        .chain(op_arrays::PLANTED)
-                        .chain(deep_physics_rapier::ragdoll::PLANTED)
-                        .chain(finals::PLANTED)
-                        .chain(planted_doc::PLANTED)
-                        .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
-                        .find(|p| *p == name)?,
-                )
-            }
-        })
+        let composed = || deep_groups_render::Planted::named(name).map(Planted::Composed);
+        let ao = || AoPlant::named(name).map(Planted::Ao);
+        let listed = || {
+            let named = deep_canvas_scene3d::spans::PLANTED.iter().map(|p| p.0);
+            named
+                .chain(particles::PLANTED)
+                .chain(paint::PLANTED)
+                .chain(frames::PLANTED)
+                .chain(budget::PLANTED)
+                .chain(liveview::PLANTED)
+                .chain(view_rectangle::PLANTED)
+                .chain(flat::PLANTED)
+                .chain(passes::planted_names())
+                .chain(deep_canvas_effects::source::PLANTED.iter().copied())
+                .chain(deep_scene3d_render::cull::PLANTED)
+                .chain(deep_scene3d_render::air::PLANTED)
+                .chain(deep_scene3d_render::colored::PLANTED)
+                .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                .chain([deep_canvas_scene3d::shade::SHIFTED])
+                .chain([deep_canvas_scene3d::inset::LIT_DRAPE])
+                .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
+                .chain(deep_scene3d_render::volumes::PLANTED)
+                .chain(deep_scene3d_render::data_volume::PLANTED)
+                .chain(deep_scene3d_render::targets::PLANTED)
+                .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
+                .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
+                .chain(deep_canvas_scene3d::cycle::PLANTED)
+                .chain(deep_canvas_scene3d::light::PLANTED_SUNS)
+                .chain(deep_canvas_scene3d::icons::PLANTED)
+                .chain(worker::PLANTED)
+                .chain(effects::PLANTED)
+                .chain(deep_canvas_effects::check::FLATTENING_PLANTED)
+                .chain(deep_canvas_scene3d::bake::PLANTED)
+                .chain(emission::PLANTED)
+                .chain(session3::PLANTED)
+                .chain(deep_canvas_scene3d::gltf::PLANTED)
+                .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
+                .chain(envelope::OPENS_PLANTED)
+                .chain(op_arrays::PLANTED)
+                .chain(deep_physics_rapier::ragdoll::PLANTED)
+                .chain(finals::PLANTED)
+                .chain(planted_doc::PLANTED)
+                .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
+                .find(|p| *p == name)
+                .map(Planted::Named)
+        };
+        Planted::named(name)
+            .or_else(composed)
+            .or_else(ao)
+            .or_else(listed)
+    }
+
+    pub(crate) fn composed(self) -> Option<deep_groups_render::Planted> {
+        match self {
+            Planted::Composed(planted) => Some(planted),
+            _ => None,
+        }
     }
 }
 

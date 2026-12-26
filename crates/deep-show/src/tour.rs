@@ -16,8 +16,6 @@ use deep_canvas_marks::modules::Drawing as Marks;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Fill, Frame, Layer, Line, Mark};
 use deep_canvas_motion::doc::feel_of;
-use deep_canvas_scene3d::label::Labels;
-use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -119,11 +117,7 @@ impl Hub<'_> {
         }
         let posed = crate::film::posed(form, t);
         let form = posed.as_ref().unwrap_or(form);
-        let look = Look3::from_roles(self.look.light.clone());
-        let evidence = self.scenario.evidence.clone();
-        let read = move |sha: &str| crate::evidence::read(&evidence, sha);
-        let evaluated = deep_canvas_scene3d::scene::evaluate_with;
-        let scene = evaluated(form, t, &look, &mut Labels::new(), &read).ok()?;
+        let scene = self.lens_scene(form, t)?;
         let cards = deep_canvas_scene3d::views::framed(form);
         match cards.iter().find(|f| f.items.contains(item)) {
             // A card's items draw with its frame's corner at the card's place.
@@ -153,11 +147,10 @@ impl Hub<'_> {
             end: None,
         };
         // The look's ease for a change of state, which the glide takes (Look: `time.state`).
-        let rate = form.get("transport");
-        let rate = rate.and_then(deep_canvas::document::frame_rate_of);
+        let rate = crate::time::rate_of(form);
         let look = self.look_def_of(form);
         let feel = look.as_ref().and_then(Value::as_object);
-        let feel = feel.and_then(|l| feel_of(l, rate.unwrap_or((60, 1))).ok());
+        let feel = feel.and_then(|l| feel_of(l, rate).ok());
         let layout = Drawing {
             hub: RefCell::new(self),
             form,
@@ -195,6 +188,7 @@ impl Hub<'_> {
             size: frame,
             camera: None,
             evaluated: None,
+            noise: Default::default(),
         };
         let evidence = &self.scenario.evidence;
         if let Ok(drawn) = self.renderer.prepare_drawing(&painted, evidence) {

@@ -204,25 +204,14 @@ impl Reader {
                 "fly",
             ],
         );
-        let sp = join(&cp, "step");
-        let step = &self.obj(
-            c.get("step").unwrap_or(&Value::Null),
-            &sp,
-            &["height", "width"],
-        );
-        let jp = join(&cp, "jump");
-        let jump = &self.obj(c.get("jump").unwrap_or(&Value::Null), &jp, &["height"]);
-        let pp = join(&cp, "platform");
-        let platform = &self.obj(
-            c.get("platform").unwrap_or(&Value::Null),
-            &pp,
-            &["carry", "on_leave"],
-        );
-        let carry = self.flag(platform, "carry", &pp, true);
+        let (sp, step) = &self.part(c, "step", &cp, &["height", "width"]);
+        let (jp, jump) = &self.part(c, "jump", &cp, &["height"]);
+        let (pp, platform) = &self.part(c, "platform", &cp, &["carry", "on_leave"]);
+        let carry = self.flag(platform, "carry", pp, true);
         let on_leave = match self.word(
             platform,
             "on_leave",
-            &pp,
+            pp,
             "add_velocity",
             &["keep", "add_velocity", "add_upward"],
         ) {
@@ -263,11 +252,11 @@ impl Reader {
         };
         Some(Character {
             slope_limit: self.num(c, "slope_limit", &cp, 45.0, 0.0, 90.0),
-            step_height: self.num(step, "height", &sp, 0.3, 0.0, f64::MAX),
-            step_width: self.num(step, "width", &sp, radius, 0.0, f64::MAX),
+            step_height: self.num(step, "height", sp, 0.3, 0.0, f64::MAX),
+            step_width: self.num(step, "width", sp, radius, 0.0, f64::MAX),
             snap: self.num(c, "snap", &cp, 0.2, 0.0, f64::MAX),
             offset: self.num(c, "offset", &cp, 0.01, f64::MIN_POSITIVE, f64::MAX),
-            jump: self.num(jump, "height", &jp, 1.0, 0.0, f64::MAX),
+            jump: self.num(jump, "height", jp, 1.0, 0.0, f64::MAX),
             radius,
             half_height,
             crouch,
@@ -336,21 +325,16 @@ impl Reader {
     }
 
     fn board(&mut self, c: &Map<String, Value>, cp: &str) -> Board {
-        let bp = join(cp, "board");
-        let b = &self.obj(
-            c.get("board").unwrap_or(&Value::Null),
-            &bp,
-            &["seat", "exits", "reach", "leave_below"],
-        );
+        let (bp, b) = &self.part(c, "board", cp, &["seat", "exits", "reach", "leave_below"]);
         let mut out = Board::default();
         if let Some(v) = b.get("seat") {
             match v.as_str().filter(|s| !s.is_empty()) {
                 Some(s) => out.seat = s.into(),
                 None => self.refuse(
                     "out_of_range",
-                    join(&bp, "seat"),
+                    join(bp, "seat"),
                     v,
-                    format!("{} must be an anchor name", join(&bp, "seat")),
+                    format!("{} must be an anchor name", join(bp, "seat")),
                 ),
             }
         }
@@ -364,17 +348,17 @@ impl Reader {
                 Some(n) => out.exits = n,
                 None => self.refuse(
                     "out_of_range",
-                    join(&bp, "exits"),
+                    join(bp, "exits"),
                     v,
                     format!(
                         "{} must list at most {EXITS} anchor names",
-                        join(&bp, "exits")
+                        join(bp, "exits")
                     ),
                 ),
             }
         }
-        out.reach = self.num(b, "reach", &bp, 1.5, 0.0, f64::MAX);
-        out.leave_below = self.num(b, "leave_below", &bp, 0.5, 0.0, f64::MAX);
+        out.reach = self.num(b, "reach", bp, 1.5, 0.0, f64::MAX);
+        out.leave_below = self.num(b, "leave_below", bp, 0.5, 0.0, f64::MAX);
         out
     }
 }

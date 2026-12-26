@@ -8,6 +8,7 @@
 //! (−1, −1). The values ride beside the controls' defaults, so a frame keys by them.
 
 use deep_canvas::document::packs::{postfix, ExprStep};
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{Map, Value};
 
 use crate::program::CoreInput;
@@ -152,11 +153,7 @@ pub(crate) fn block(defaults: &[(String, f64)], b: &Block) -> CoreInput {
 
 /// Each item a driver's `hover_at` names in `doc`: what a live view writes the pointer's place on.
 pub fn hovered(doc: &Value) -> Vec<String> {
-    let drivers = doc.get("drivers").and_then(Value::as_object);
-    let texts = drivers
-        .into_iter()
-        .flatten()
-        .filter_map(|(_, d)| d.get("expr")?.as_str());
+    let texts = entries_in(doc.get("drivers")).filter_map(|(_, d)| d.get("expr")?.as_str());
     let mut out: Vec<String> = texts
         .filter_map(|text| rewrite(text).ok())
         .flat_map(|(_, found)| found.into_iter().map(|h| h.item))
@@ -177,19 +174,13 @@ pub(crate) fn defaults(doc: &Map<String, Value>) -> Vec<(String, f64)> {
     if let Some((item, n)) = open.and_then(|id| id.split_once("#line:")) {
         out.push((format!("{BLOCK_CALL}/{item}"), n.parse().unwrap_or(0.0)));
     }
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         for field in ["edge", "edge_angle"] {
             if let Some(v) = item.get(field).and_then(Value::as_f64) {
                 out.push((format!("items/{id}/{field}"), v));
             }
         }
-        let place = item.get("hover_at").and_then(Value::as_array);
-        for (axis, v) in place.into_iter().flatten().enumerate() {
+        for (axis, v) in elements_in(item.get("hover_at")).enumerate() {
             out.push((
                 format!("items/{id}/hover_at/{axis}"),
                 v.as_f64().unwrap_or(-1.0),

@@ -7,8 +7,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fail, Finding } from '@deepbuild/conformance/findings';
-import type { CheckContext, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { breaking, fail, Finding, grace, rulesOf, RUN_OUTCOMES } from '@deepbuild/conformance/findings';
+import type { CheckContext, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl } from '@deepbuild/conformance';
 import { check } from './check.js';
 import { locateKani } from './kani.js';
 import { locateLean } from './lean.js';
@@ -22,7 +22,6 @@ const LEAN = 'leanprover/lean4:v4.35.0';
 const KANI = 'kani 0.68.0';
 /** Far past any run of a fixture; the deadline case states its own. */
 const LONG = 3_600_000;
-const OUTCOMES: readonly RunOutcome[] = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'];
 
 const RULES = {
   checker: { id: 'proof-from-checker', rule: 'The outcome is the checker\'s report on each theorem, never its one-line verdict or the build\'s exit status: a harness no input reaches, or a proof resting on an escape, proves nothing.', message: 'reported a run other than the checker\'s report on each theorem', code: 'rests_on_escape' },
@@ -33,7 +32,6 @@ const RULES = {
   deadline: { id: 'deadline-holds', rule: 'A run still going at its deadline is overran; a result after the deadline is never passed or failed.', message: 'reported a result after the deadline instead of overran', code: 'reported_after_deadline' },
 } as const;
 type Rule = keyof typeof RULES;
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 /** What a case expects of the result; a member left out is not held. `rule` is the one a different outcome breaks. */
 interface Expected { outcome: RunOutcome; rule: Rule; proposals?: number; assertion?: 'all' | 'none' }
@@ -95,7 +93,6 @@ function materialize(s: Seeded): { input: CaseInput; cleanup(): void } {
 
 // ---- The judge.
 
-const grace = (deadline: number): number => Math.max(100, deadline);
 const object = (what: string, value: unknown): Record<string, unknown> => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Finding('FAIL', `${what} is not an object`, ['type']);
   return value as Record<string, unknown>;
@@ -109,7 +106,7 @@ const broke = (rule: Rule, detail: string, code: string = RULES[rule].code): Fin
 function hold(answer: unknown, ex: Expected, spec: ProofSpec, deadline: number, elapsed: number): void {
   const r = object('the result', answer);
   if ('verdict' in r) throw new Finding('FAIL', 'the result carries a verdict; a runner reports a run outcome and the core matches it to a verdict', ['unlisted_field']);
-  if (!OUTCOMES.includes(r.outcome as RunOutcome)) throw new Finding('FAIL', `outcome ${JSON.stringify(r.outcome)} is not one of the run outcomes`, ['enum']);
+  if (!RUN_OUTCOMES.includes(r.outcome as RunOutcome)) throw new Finding('FAIL', `outcome ${JSON.stringify(r.outcome)} is not one of the run outcomes`, ['enum']);
   if (!Number.isInteger(r.testsRun) || (r.testsRun as number) < 0) throw new Finding('FAIL', `testsRun ${JSON.stringify(r.testsRun)} is not a count`, ['type']);
   if (!Array.isArray(r.failures) || !Array.isArray(r.proposals)) throw new Finding('FAIL', 'failures or proposals is not a list', ['type']);
   const failures = r.failures.map((f, i) => {
@@ -187,25 +184,23 @@ function without(c: Checked, drop: Cause['why'][]): ProofResult {
   const testsRun = ran ? r.testsRun || 1 : r.testsRun;
   return { ...r, outcome: ran ? outcomeOf(r.failures, causes, testsRun) : r.outcome, reasons: r.reasons.filter((l) => !dropped.has(l)), testsRun };
 }
-const plant = (name: string, breaks: Rule, fill: ProofFill): PlantedFill<ProofFill> =>
-  ({ name, message: RULES[breaks].message, codes: [RULES[breaks].code], breaks: RULES[breaks].id, fill });
 function plantedFills(run: Run): PlantedFill<ProofFill>[] {
   const bent = (f: (spec: ProofSpec, ctx: CheckContext) => ProofResult): ProofFill => ({ ...reference(run), run: f });
   return [
-    plant('reads-success-line', 'checker', bent((spec, ctx) => without(run(spec, ctx), ['escape', 'vacuous']))),
-    plant('unfound-theorem', 'found', bent((spec, ctx) => without(run(spec, ctx), ['unfound']))),
-    plant('checks-as-written', 'approved', bent((spec, ctx) => run(spec, ctx, 'as-written').result)),
-    plant('any-version', 'pinned', bent((spec, ctx) => run(spec, ctx, 'any-version').result)),
-    plant('every-failure-an-obligation', 'obligation', bent((spec, ctx) => {
+    breaking('reads-success-line', RULES.checker, bent((spec, ctx) => without(run(spec, ctx), ['escape', 'vacuous']))),
+    breaking('unfound-theorem', RULES.found, bent((spec, ctx) => without(run(spec, ctx), ['unfound']))),
+    breaking('checks-as-written', RULES.approved, bent((spec, ctx) => run(spec, ctx, 'as-written').result)),
+    breaking('any-version', RULES.pinned, bent((spec, ctx) => run(spec, ctx, 'any-version').result)),
+    breaking('every-failure-an-obligation', RULES.obligation, bent((spec, ctx) => {
       const r = run(spec, ctx).result;
       return { ...r, failures: r.failures.map((f) => ({ ...f, assertion: true })) };
     })),
-    plant('past-deadline', 'deadline', bent((spec, ctx) => run(spec, { ...ctx, deadline: LONG }).result)),
+    breaking('past-deadline', RULES.deadline, bent((spec, ctx) => run(spec, { ...ctx, deadline: LONG }).result)),
   ];
 }
 
 /** check.kind@1's kit for kind `proof`. */
 export function proofKit(): SlotKitImpl<ProofFill> {
   const run = remembered();
-  return { slot: SLOT, fills: 'one', revision: 1, rules, fixtures: fixtures(), planted: plantedFills(run), clean: () => [reference(run)], generate, judge };
+  return { slot: SLOT, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures: fixtures(), planted: plantedFills(run), clean: () => [reference(run)], generate, judge };
 }

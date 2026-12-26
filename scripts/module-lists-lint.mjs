@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { lintRoot } from './lint-root.mjs';
-import { stripRust } from './rust-source.mjs';
+import { rustFiles, stripRust } from './rust-source.mjs';
 
 const CATALOG = 'crates/deep-module-catalog/src/lib.rs';
 
@@ -13,11 +13,6 @@ const constructors = () => {
   const body = source.slice(source.indexOf('pub fn module('));
   return [...body.matchAll(/"([\w.-]+)"\s*=>\s*([\w:]+)\(/g)].map(([, name, callee]) => ({ name, callee }));
 };
-
-const rustFiles = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? rustFiles(path) : name.endsWith('.rs') ? [path] : [];
-});
 
 const closing = (code, open) => {
   let depth = 0;

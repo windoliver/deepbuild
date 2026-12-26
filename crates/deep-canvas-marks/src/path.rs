@@ -16,6 +16,18 @@ pub enum Verb {
     Close,
 }
 
+impl Verb {
+    pub(crate) fn map(self, f: impl Fn([f64; 2]) -> [f64; 2]) -> Verb {
+        match self {
+            Verb::Move(p) => Verb::Move(f(p)),
+            Verb::Line(p) => Verb::Line(f(p)),
+            Verb::Quad(a, b) => Verb::Quad(f(a), f(b)),
+            Verb::Cubic(a, b, c) => Verb::Cubic(f(a), f(b), f(c)),
+            Verb::Close => Verb::Close,
+        }
+    }
+}
+
 /// Reads an SVG path string's M, L, H, V, Q, C, A and Z commands, absolute and relative.
 pub fn parse(d: &str) -> Option<Vec<Verb>> {
     let mut tokens = Tokens {

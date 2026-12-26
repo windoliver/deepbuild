@@ -9,7 +9,7 @@ use deep_canvas::ops::{atan, cos, deg, rad, sin};
 use serde_json::Value;
 
 use crate::lens::{self, Optics};
-use crate::scene::{Camera, Refused};
+use crate::scene::{bad, ranged, Camera, Refused};
 
 /// What `focus` names: a distance in m, or an item (`ID` or `ID#anchor`).
 #[derive(Clone, Debug, PartialEq)]
@@ -79,10 +79,6 @@ pub struct Dof {
     pub band: Option<Band>,
 }
 
-fn bad(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
-
 /// Reads an `effect@1`'s params of `kind: dof`.
 pub fn parse(id: &str, params: &Value) -> Result<Spec, Refused> {
     let at = |k: &str| format!("items/{id}/params/dof/{k}");
@@ -90,15 +86,8 @@ pub fn parse(id: &str, params: &Value) -> Result<Spec, Refused> {
         .get("dof")
         .filter(|d| d.is_object())
         .ok_or_else(|| bad("bad_input", format!("items/{id}/params/dof")))?;
-    let num = |k: &str, default: f64, lo: f64, hi: f64| -> Result<f64, Refused> {
-        match d.get(k) {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= lo && *x <= hi)
-                .ok_or_else(|| bad("out_of_range", at(k))),
-        }
-    };
+    let num =
+        |k: &str, default: f64, lo: f64, hi: f64| ranged(d.get(k), default, [lo, hi], || at(k));
     let fixed = |k: &str, only: &str| -> Result<(), Refused> {
         match d.get(k) {
             None | Some(Value::Null) => Ok(()),

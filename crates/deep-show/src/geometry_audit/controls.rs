@@ -12,7 +12,7 @@ pub(crate) fn with_control(doc: &Value, id: &str, value: f64) -> Value {
         };
         let set = match c.get("kind").and_then(Value::as_str) {
             Some("toggle") => Some(Value::Bool(value != 0.0)),
-            Some("choice") => named(option_names(c.get("options"))),
+            Some("choice") => named(crate::strings_in(c.get("options"))),
             Some("stages") => named(stage_names(c)),
             _ => None,
         };
@@ -37,11 +37,6 @@ pub(super) fn angle_as_control(doc: &Value, spread: &str) -> (Value, String) {
         drivers[&id] = json!({"target": target, "expr": "v", "vars": {"v": format!("controls/{id}/value")}, "fallback": 0});
     }
     (out, id)
-}
-
-pub(super) fn option_names(options: Option<&Value>) -> Vec<String> {
-    let list = options.and_then(Value::as_array).into_iter().flatten();
-    list.filter_map(Value::as_str).map(str::to_string).collect()
 }
 
 pub(super) fn stage_names(control: &serde_json::Map<String, Value>) -> Vec<String> {

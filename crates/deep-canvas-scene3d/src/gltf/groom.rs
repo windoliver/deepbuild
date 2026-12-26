@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
-use deep_canvas::ops;
+use deep_canvas::camera::{cross, length, sub};
 use serde_json::{json, Value};
 
 use super::lines::{lines, triangles};
 use super::{Fault, Imported};
 use crate::geom::V3;
+use crate::scene::apply;
 
 pub const PLANTED: [&str; 1] = ["groom_atlas_by_corners"];
 const STRAND_REACH: f64 = 0.003;
@@ -133,10 +134,6 @@ pub fn audit(
     Ok(Some(json!({"failures": failures, "density": density})))
 }
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
 fn samples() -> Vec<[f64; 2]> {
     let mut out = Vec::new();
     let s = STEPS as f64;
@@ -157,13 +154,7 @@ fn on_triangle([a, b, c]: [V3; 3], [s, r]: [f64; 2]) -> V3 {
 }
 
 fn area([a, b, c]: [V3; 3]) -> f64 {
-    let (e1, e2) = (sub(b, a), sub(c, a));
-    let n = [
-        e1[1] * e2[2] - e1[2] * e2[1],
-        e1[2] * e2[0] - e1[0] * e2[2],
-        e1[0] * e2[1] - e1[1] * e2[0],
-    ];
-    0.5 * ops::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+    0.5 * length(cross(sub(b, a), sub(c, a)))
 }
 
 struct Near {
@@ -240,15 +231,11 @@ fn coverage(
 
 fn card_points(n: &super::Node) -> Vec<V3> {
     let at = samples();
-    let place = |p: V3| {
-        let m = &n.world;
-        [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
-    };
     let mut out = Vec::new();
     for p in &n.primitives {
         let m = &p.mesh;
         for t in 0..m.indices.len() / 3 {
-            let tri = corners(&m.positions, &m.indices, t).map(place);
+            let tri = corners(&m.positions, &m.indices, t).map(|p| apply(&n.world, p));
             out.extend(at.iter().map(|w| on_triangle(tri, *w)));
         }
     }

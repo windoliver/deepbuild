@@ -14,17 +14,16 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use deep_canvas::base64;
-use deep_canvas_physics::check::check;
+use deep_canvas::document::elements_in;
 use deep_canvas_physics::golden;
 use deep_canvas_physics::occurrence::step_flicks;
 use deep_logic::piece::{Piece, Read};
 use deep_logic::saves::{host, open_held, Held};
 use deep_logic::world::{track_of, Entry, Given, Record, World};
-use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
-use super::{derive, refused, Planted, RAPIER3D};
+use super::{checked, derive, refused, runner, Planted};
+use crate::evidence::sha256_hex as sha;
 use crate::hub::Hub;
 use crate::picks::LogicCall;
 
@@ -34,13 +33,6 @@ pub(crate) struct Baked {
     pub id: String,
     pub step: i64,
     pub checkpoints: Vec<Value>,
-}
-
-fn sha(b: &[u8]) -> String {
-    Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
 }
 
 fn bad(what: &str) -> Value {
@@ -616,9 +608,7 @@ fn opened(
     let planted = hub.physics_planted();
     let sourced = hub.sourced(baked.as_ref().unwrap_or(form));
     let scene = &*sourced;
-    let run = Run::new(None)
-        .expect("the unplanted runner")
-        .planting(planted);
+    let run = runner(planted);
     let mut read: Vec<Entry> = Vec::new();
     let mut worlds_out = Map::new();
     let mut checkpoints = Map::new();
@@ -634,9 +624,7 @@ fn opened(
         let Some(wdoc) = scene.pointer(&format!("/worlds/{id}")) else {
             return json!({"ok": false, "code": "save_refused", "save": save.hash, "differs": [{"what": "content", "world": id}]});
         };
-        let w = match deep_physics_rapier::bound::expand(Some(scene), wdoc)
-            .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE))
-        {
+        let w = match checked(scene, wdoc) {
             Ok(w) => w,
             Err(e) => {
                 return refused(
@@ -693,10 +681,7 @@ fn opened(
         deep.insert(id.clone(), json!(deep_at));
         let mut list = vec![json!({"step": k, "deep_hash": deep_at})];
         list.extend(
-            reply["checkpoints"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            elements_in(reply.get("checkpoints"))
                 .filter(|c| c["step"].as_i64().is_some_and(|s| s > k && s <= steps))
                 .map(|c| json!({"step": c["step"], "deep_hash": c["deep_hash"]})),
         );

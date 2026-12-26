@@ -1,8 +1,9 @@
 // A wait on the hub's event stream, for the hub's own tests.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { mcp, type Hub } from './hub.js';
 
 type Obj = Record<string, any>;
 
@@ -31,4 +32,21 @@ export async function first(root: string, kind: string, late = `the hub streamed
     sock.removeAllListeners('close');
     sock.destroy();
   }
+}
+
+export async function readyToAsk(root: string, home: string, hub: Hub): Promise<Record<string, string>> {
+  writeFileSync(join(root, 'config.json'), JSON.stringify({ asks: { deadline: { taste: '3d' }, default: { taste: 'recommended' } } }));
+  writeFileSync(join(home, 'confirm'), 'confirmed\n');
+  const env = { DEEP_HUB_TEST_CONFIRM: join(home, 'confirm') };
+  await hub.restart(env);
+  return env;
+}
+
+export async function roadAsk(root: string, home: string, work: string): Promise<string> {
+  const tools = mcp(home, work, false);
+  await tools.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+  void tools.call('deep_ask', { kind: 'taste', question: 'Which road?', options: [{ id: 'first', label: 'North' }, { id: 'second', label: 'South' }], recommended: 'second' }).catch(() => undefined);
+  const ask = (await first(root, 'ask.created', undefined, (e) => e.data?.question === 'Which road?')).id as string;
+  tools.close();
+  return ask;
 }

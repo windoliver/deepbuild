@@ -5,11 +5,10 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { apiHost, slackThreads } from '../src/reach.js';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, send, withHub } from './hub.js';
+import { hookLine, reply, rows, send, withHub } from './hub.js';
 
 const LINK = 'https://acme.slack.com/archives/C0TEST/p1700000000000100';
 const servers: http.Server[] = [];
@@ -62,10 +61,7 @@ describe('the Slack connector', () => {
 describe('a stop the hub tries', () => {
   const SESSION = '3b9f1c2e-1111-4222-8333-44445555aaaa';
   const OTHER = '3b9f1c2e-1111-4222-8333-44445555bbbb';
-  const stopOwner = (root: string): string | undefined => {
-    const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    try { return (db.prepare("SELECT json_extract(data, '$.owner') AS owner FROM events WHERE kind = 'agent.stop' AND session_id = ?").get(SESSION) as { owner?: string } | undefined)?.owner; } finally { db.close(); }
-  };
+  const stopOwner = (root: string): string | undefined => rows<{ owner?: string }>(root, "SELECT json_extract(data, '$.owner') AS owner FROM events WHERE kind = 'agent.stop' AND session_id = ?", SESSION)[0]?.owner;
   const world = (root: string, home: string, env: Record<string, string>, agent = 'claude-code') => {
     mkdirSync(join(home, '.claude'), { recursive: true });
     writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env }));
@@ -134,10 +130,7 @@ describe('a stop the hub tries', () => {
       writeFileSync(join(root, 'spool', 'spool.jsonl'), sessions.map((s) => line(s, 'StopFailure', { error: 'server_error', prompt_id: 'p1' }, { late: true })).join(''), { mode: 0o600 });
       const at = Date.now();
       await send(sock, line(OTHER, 'SessionStart', { source: 'resume' }));
-      const landed = (): number => {
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try { return (db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = 'agent.stop' AND json_extract(data, '$.owner') = 'you'").get() as { n: number }).n; } finally { db.close(); }
-      };
+      const landed = (): number => rows<{ n: number }>(root, "SELECT COUNT(*) AS n FROM events WHERE kind = 'agent.stop' AND json_extract(data, '$.owner') = 'you'")[0]!.n;
       while (landed() < 3 && Date.now() - at < 10_000) await pause(50);
       expect(landed(), 'every replayed stop was tried').toBe(3);
       expect(Date.now() - at, 'the replay took one try, not three').toBeLessThan(3500);

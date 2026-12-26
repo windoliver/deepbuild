@@ -5,10 +5,7 @@ use super::engine::{ALPHA, BRAVO};
 pub const READERS: [&str; 5] = ["uv_scale", "uv0", "uv", "weight", "curve"];
 
 fn builders(doc: &Value) -> Vec<(&String, &Value)> {
-    let mut out: Vec<(&String, &Value)> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let mut out: Vec<(&String, &Value)> = out_of(doc)
         .filter(|(_, v)| {
             v["kind"]
                 .as_str()

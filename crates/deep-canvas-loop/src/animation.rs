@@ -19,19 +19,24 @@ pub(crate) fn read(input: &Value) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     }
 }
 
-pub(crate) fn item_of(input: &Value, kind: &str) -> Result<String, Value> {
+pub(crate) fn placed(
+    doc: &Value,
+    input: &Value,
+    kind: &str,
+) -> Result<(String, Vec<String>), Value> {
+    let item = item_of(input, kind)?;
+    let ids = placements(doc, input, &item, kind)?;
+    Ok((item, ids))
+}
+
+fn item_of(input: &Value, kind: &str) -> Result<String, Value> {
     match input.get("item").and_then(Value::as_str) {
         Some(id) => Ok(id.to_string()),
         None => Err(blocked("out_of_range", kind, &[], "item")),
     }
 }
 
-pub(crate) fn placements(
-    doc: &Value,
-    input: &Value,
-    item: &str,
-    kind: &str,
-) -> Result<Vec<String>, Value> {
+fn placements(doc: &Value, input: &Value, item: &str, kind: &str) -> Result<Vec<String>, Value> {
     let named = input.get("placement").and_then(Value::as_str);
     let ids: Vec<String> = tracks::placements_of(doc, item)
         .into_iter()
@@ -51,15 +56,8 @@ pub(crate) fn placements(
 
 pub fn loop_report(lowered: &Value, input: &Value) -> Report {
     let mut out = Report::default();
-    let item = match item_of(input, LOOP) {
-        Ok(i) => i,
-        Err(b) => {
-            out.blocked.push(b);
-            return out;
-        }
-    };
-    let ids = match placements(lowered, input, &item, LOOP) {
-        Ok(ids) => ids,
+    let (item, ids) = match placed(lowered, input, LOOP) {
+        Ok(found) => found,
         Err(b) => {
             out.blocked.push(b);
             return out;
@@ -240,11 +238,7 @@ fn markers(facts: &Value, bones: &[String], start: i64, rate: f64) -> Vec<Marker
 fn disagrees(out: &mut Report, item: &str, id: &str, actual: Value, what: String) {
     let raised = Raised {
         actual: Some(actual.clone()),
-        code: AGREE,
-        severity: "error",
-        path: format!("placements/{id}"),
-        what,
-        fix_ops: None,
+        ..Raised::error(AGREE, format!("placements/{id}"), what)
     };
     out.raised.push((item.to_string(), raised, actual));
 }
@@ -258,15 +252,8 @@ fn listed(names: &[String], none: &str) -> String {
 
 pub fn agree_report(lowered: &Value, input: &Value) -> Report {
     let mut out = Report::default();
-    let item = match item_of(input, AGREE) {
-        Ok(i) => i,
-        Err(b) => {
-            out.blocked.push(b);
-            return out;
-        }
-    };
-    let ids = match placements(lowered, input, &item, AGREE) {
-        Ok(ids) => ids,
+    let (item, ids) = match placed(lowered, input, AGREE) {
+        Ok(found) => found,
         Err(b) => {
             out.blocked.push(b);
             return out;

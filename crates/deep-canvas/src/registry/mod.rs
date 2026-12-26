@@ -430,6 +430,19 @@ pub struct Raised {
     pub actual: Option<Value>,
 }
 
+impl Raised {
+    pub fn error(code: &'static str, path: impl Into<String>, what: impl Into<String>) -> Raised {
+        Raised {
+            code,
+            severity: "error",
+            path: path.into(),
+            what: what.into(),
+            fix_ops: None,
+            actual: None,
+        }
+    }
+}
+
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
 /// lowered it)`.
 pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
@@ -1386,7 +1399,7 @@ impl Sealed {
     }
 
     /// The module named `name`, if this build holds it.
-    pub(crate) fn module(&self, name: &str) -> Option<&SealedModule> {
+    pub fn module(&self, name: &str) -> Option<&SealedModule> {
         self.modules.iter().find(|m| m.name == name)
     }
 
@@ -1428,49 +1441,34 @@ impl Sealed {
             .map(|(_, cause)| cause.clone())
     }
 
-    /// The core kind the core draws `kind_text`'s items as, when a sealed module registered it
-    /// with one (`rect@1`), else `None`.
-    pub fn draws_as(&self, kind_text: &str) -> Option<&str> {
+    fn kind_at(&self, kind_text: &str) -> Option<&Kind> {
         let (full, major) = crate::kinds::parse_kind(kind_text)?;
         self.modules
             .iter()
-            .flat_map(|m| m.shapes.kinds.iter())
-            .find(|k| {
-                k.entry.is(&full) && k.entry.version(major).is_some() && !k.draws_as.is_empty()
-            })
-            .map(|k| k.draws_as.as_str())
+            .flat_map(|m| &m.shapes.kinds)
+            .find(|k| k.entry.is(&full) && k.entry.version(major).is_some())
+    }
+
+    /// The core kind the core draws `kind_text`'s items as, when a sealed module registered it
+    /// with one (`rect@1`), else `None`.
+    pub fn draws_as(&self, kind_text: &str) -> Option<&str> {
+        let core = self.kind_at(kind_text)?.draws_as.as_str();
+        (!core.is_empty()).then_some(core)
     }
 
     /// The params of `kind_text` that name something, as its module declared them (#1801).
     pub fn refs_of(&self, kind_text: &str) -> &[crate::refs::Decl] {
-        let Some((full, major)) = crate::kinds::parse_kind(kind_text) else {
-            return &[];
-        };
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.kinds.iter())
-            .find(|k| k.entry.is(&full) && k.entry.version(major).is_some())
-            .map_or(&[], |k| k.refs.as_slice())
+        self.kind_at(kind_text).map_or(&[], |k| k.refs.as_slice())
     }
 
     /// The param of `kind_text` naming an asset the decode worker probes at check (#499).
     pub fn probed_param(&self, kind_text: &str) -> Option<&str> {
-        let (full, major) = crate::kinds::parse_kind(kind_text)?;
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.kinds.iter())
-            .find(|k| k.entry.is(&full) && k.entry.version(major).is_some())
-            .and_then(|k| k.probes.as_deref())
+        self.kind_at(kind_text)?.probes.as_deref()
     }
 
     /// The `rect@1` params a sealed module's kind draws as, when it registered a drawing.
     pub fn draw_of(&self, kind_text: &str) -> Option<DrawFn> {
-        let (full, major) = crate::kinds::parse_kind(kind_text)?;
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.kinds.iter())
-            .find(|k| k.entry.is(&full) && k.entry.version(major).is_some())
-            .and_then(|k| k.draw)
+        self.kind_at(kind_text)?.draw
     }
 
     /// A canvas module's item saved at an earlier major of its kind, migrated to the build's
@@ -1513,31 +1511,16 @@ impl Sealed {
     }
 
     pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.bytes.iter())
-            .filter(|(k, _)| k == full)
-            .map(|(_, c)| *c)
+        (self.modules.iter())
+            .flat_map(|m| rules::of_kind(&m.shapes.bytes, full))
             .collect()
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.
     pub fn costs_for(&self, full: &str) -> Vec<Cost> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.costs.iter())
-            .filter(|(k, _)| k == full)
-            .map(|(_, c)| *c)
+        (self.modules.iter())
+            .flat_map(|m| rules::of_kind(&m.shapes.costs, full))
             .collect()
-    }
-
-    /// The elements function of the kind `family.name`, from the first module that registers one.
-    pub fn elements_for(&self, full: &str) -> Option<Elements> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.elements.iter())
-            .find(|(k, _)| k == full)
-            .map(|(_, e)| *e)
     }
 
     /// Whether any module registered a cost: the budget estimate then sums the whole document.
@@ -1551,7 +1534,7 @@ impl Sealed {
     }
 
     /// [`Sealed::kinds`], lent: what each check and each patch's recheck reads.
-    pub(crate) fn kinds_ref(&self) -> &crate::kinds::Registry {
+    pub fn kinds_ref(&self) -> &crate::kinds::Registry {
         &self.kinds
     }
 

@@ -3,14 +3,13 @@
 use std::{cell::RefCell, rc::Rc};
 
 use deep_app::color;
+use deep_app::shown::{native_view, once_visible};
 use deep_gpu::surface::{allocate, Handoff, Path, Shown};
 use deep_shell::ui::layer_colorspace;
 use deep_shell::ui::*;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSView, NSWindowOcclusionState};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_quartz_core::CAMetalLayer;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
 
 /// A swatch's side in points, and the step between swatches.
@@ -110,7 +109,7 @@ pub fn run(wgpu_untagged: bool, cx: &mut App) {
     };
     open_window(options, cx, move |window, cx| {
         let painted = placed.clone();
-        visible(window, 0, move |window, cx| {
+        once_visible(window, move |window, cx| {
             let _slots = slots;
             check(window, cx, statuses, painted, wgpu_untagged)
         });
@@ -120,34 +119,10 @@ pub fn run(wgpu_untagged: bool, cx: &mut App) {
     cx.activate(true);
 }
 
-/// Runs `then` on the first frame after AppKit reports the window visible, or after 2 s of
-/// frames when it never does.
-fn visible(window: &mut Window, frames: u32, then: impl FnOnce(&mut Window, &mut App) + 'static) {
-    window.on_next_frame(move |window, cx| {
-        let shown = window_view(window)
-            .window()
-            .is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
-        if shown || frames > 240 {
-            then(window, cx);
-        } else {
-            window.refresh();
-            visible(window, frames + 1, then);
-        }
-    });
-}
-
-fn window_view(window: &Window) -> &NSView {
-    let handle = HasWindowHandle::window_handle(window).expect("the window's handle");
-    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-        panic!("an AppKit window");
-    };
-    // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
-    unsafe { handle.ns_view.cast::<NSView>().as_ref() }
-}
-
 /// The window's own CAMetalLayer: the layer GPUI's view hosts.
 fn window_layer(window: &Window) -> Retained<CAMetalLayer> {
-    let layer = window_view(window).layer().expect("the view's layer");
+    let view = native_view(window).expect("an AppKit window");
+    let layer = view.layer().expect("the view's layer");
     layer.downcast::<CAMetalLayer>().expect("a CAMetalLayer")
 }
 

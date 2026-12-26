@@ -1,5 +1,5 @@
 use deep_canvas::columns::baked::Steps;
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::ops;
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
@@ -363,12 +363,9 @@ pub fn apply(
 }
 
 fn posed_items(doc: &Value) -> impl Iterator<Item = (&String, Result<Pose, String>)> {
-    (doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten())
-    .filter(|(_, item)| item["kind"] == "mesh.asset@1")
-    .flat_map(|(id, item)| read(&item["params"]).into_iter().map(move |p| (id, p)))
+    entries_in(doc.get("items"))
+        .filter(|(_, item)| item["kind"] == "mesh.asset@1")
+        .flat_map(|(id, item)| read(&item["params"]).into_iter().map(move |p| (id, p)))
 }
 
 fn excursion(id: &str, pose: &Pose, (row, value, step): (usize, f64, i64)) -> Option<Issue> {

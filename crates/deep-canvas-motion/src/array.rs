@@ -5,6 +5,7 @@
 //! through its step from the value before it, a step late. Folded once at compile, so a frame
 //! reads it without allocating.
 
+use deep_canvas::document::elements_in;
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::interval::Iv;
 use serde_json::Value;
@@ -58,12 +59,7 @@ impl Read {
         let mut steps = Vec::new();
         for s in column.get("steps")?.as_array()? {
             let step = s.get("step")?.as_i64()?;
-            for run in s
-                .get("values")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for run in elements_in(s.get("values")) {
                 let start = run.get(0).and_then(Value::as_u64)? as usize;
                 if let Some(v) = row.checked_sub(start).and_then(|j| run.get(1)?.get(j)) {
                     steps.push((step, v.as_f64()?));

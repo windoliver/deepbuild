@@ -209,9 +209,7 @@ fn at_launch(config_language: Option<&str>, system: &[String]) -> &'static str {
 /// Shows, from launch on, the language `language` in config.json names (the box writes it), else the first of the
 /// system's preferred languages the app has.
 pub fn read_at_launch() {
-    let config = std::fs::read_to_string(crate::hub::root().join("config.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let config = crate::hub::config();
     let said = config
         .as_ref()
         .and_then(|config| config.get("language")?.as_str());

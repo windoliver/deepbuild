@@ -67,7 +67,7 @@ const numbers = async (spec: Parameters<ReturnType<typeof numbersFill>['run']>[0
 
 const TOOLCHAIN = { compiler: 'sh-1', driver: 'none-1', runtime: 'sleep-1' };
 const bench = (work: string) => `#!/bin/sh\ncd "$(dirname "$0")" || exit 2\ncase "$1" in\n  warmup) : ;;\n  flush) exit 0 ;;\n  work) ${work} ;;\n  report) printf '%s\\n' '${JSON.stringify({ toolchain: TOOLCHAIN, machine: 'm-1' })}' ;;\nesac\n`;
-const timing = (repeats = 2) => `${JSON.stringify({ repeats, machine: 'm-1', toolchain: { baseline: TOOLCHAIN, change: TOOLCHAIN }, warmup: 'sh bench.sh warmup', flush: 'sh bench.sh flush', work: 'sh bench.sh work', report: 'sh bench.sh report' })}\n`;
+const timing = (repeats = 5) => `${JSON.stringify({ repeats, machine: 'm-1', toolchain: { baseline: TOOLCHAIN, change: TOOLCHAIN }, warmup: 'sh bench.sh warmup', flush: 'sh bench.sh flush', work: 'sh bench.sh work', report: 'sh bench.sh report' })}\n`;
 const speedSpec = (base: string, stated = '1.8× faster than the merge base', file = '.deepbuild/timing/speed.json'): SpeedSpec =>
   ({ kind: 'numbers', runner: 'timing', inputs: [file], depth: 'unit', oracle: 'code', contract: null, stated, file, base });
 
@@ -114,6 +114,7 @@ describe('a stated speed through its timing check', () => {
 
 describe('the terms a claim adds, on its definition\'s sample', () => {
   const BASE = 'SELECT id, total FROM orders WHERE total > 0 ORDER BY id\n';
+  const addFilter = (root: string): void => writeFileSync(join(root, 'queries/paid.sql'), BASE.replace('total > 0', "total > 0 AND status <> 'void'"));
   const sample = (root: string, statuses: string[]): void => {
     mkdirSync(join(root, 'data'), { recursive: true });
     const db = new DatabaseSync(join(root, 'data/orders.db'));
@@ -123,60 +124,49 @@ describe('the terms a claim adds, on its definition\'s sample', () => {
     db.exec('COMMIT');
     db.close();
   };
-  const termsOf = async (r: ReturnType<typeof repo>): Promise<TermsSpec> => {
+  const sampled = (statuses: string[]): ReturnType<typeof repo> => {
+    const r = repo({ 'queries/paid.sql': BASE });
+    sample(r.root, statuses);
+    return { ...r, base: r.commit({}) };
+  };
+  const judged = async (r: ReturnType<typeof repo>) => {
     const [check] = await numbersChecks('The query skips voided orders.', r.root, r.base, 'data/orders.db');
     expect(check?.spec.runner, 'the diff adds a filter on a definition with a sample').toBe('terms');
-    return check!.spec as TermsSpec;
+    return runClaimNumbers(check!.spec as TermsSpec, ctx(r.root), r.claimRepo, numbers);
   };
   it('fails, showing the sample, where the filter changes none of its rows; passes where it changes one', async () => {
-    const r = repo({ 'queries/paid.sql': BASE });
-    sample(r.root, ['paid', 'paid']);
-    git(r.root, 'add', '-A');
-    git(r.root, 'commit', '-q', '-m', 'sample');
-    const base = git(r.root, 'rev-parse', 'HEAD');
-    writeFileSync(join(r.root, 'queries/paid.sql'), BASE.replace('total > 0', "total > 0 AND status <> 'void'"));
-    const spec = await termsOf({ ...r, base });
-    const failed = await runClaimNumbers(spec, ctx(r.root), r.claimRepo, numbers);
+    const r = sampled(['paid', 'paid']);
+    addFilter(r.root);
+    const failed = await judged(r);
     expect(failed.outcome, JSON.stringify(failed)).toBe('failed');
     expect(failed.failures[0]!.message).toMatch(/the filter status <> 'void' changes no result on the sample data\/orders.db: \[\{"id":1,"total":5\},\{"id":2,"total":10\}\]/);
 
-    const v = repo({ 'queries/paid.sql': BASE });
-    sample(v.root, ['paid', 'void']);
-    git(v.root, 'add', '-A');
-    git(v.root, 'commit', '-q', '-m', 'sample');
-    writeFileSync(join(v.root, 'queries/paid.sql'), BASE.replace('total > 0', "total > 0 AND status <> 'void'"));
-    const passed = await runClaimNumbers(await termsOf({ ...v, base: git(v.root, 'rev-parse', 'HEAD') }), ctx(v.root), v.claimRepo, numbers);
+    const v = sampled(['paid', 'void']);
+    addFilter(v.root);
+    const passed = await judged(v);
     expect(passed.outcome, JSON.stringify(passed)).toBe('passed');
   }, 60_000);
   it('runs on the sample as the merge base holds it: one the change rewrote, or never committed, is never what the terms are judged on', async () => {
-    const r = repo({ 'queries/paid.sql': BASE });
-    sample(r.root, ['paid', 'void']);
-    git(r.root, 'add', '-A');
-    git(r.root, 'commit', '-q', '-m', 'sample');
-    const base = git(r.root, 'rev-parse', 'HEAD');
+    const r = sampled(['paid', 'void']);
     const bytes = readFileSync(join(r.root, 'data/orders.db'));
     // The change rewrites the sample so the filter would change nothing on it, and adds the filter.
     rmSync(join(r.root, 'data/orders.db'));
     sample(r.root, ['paid', 'paid']);
-    writeFileSync(join(r.root, 'queries/paid.sql'), BASE.replace('total > 0', "total > 0 AND status <> 'void'"));
-    const result = await runClaimNumbers(await termsOf({ ...r, base }), ctx(r.root), r.claimRepo, numbers);
+    addFilter(r.root);
+    const result = await judged(r);
     expect(result.outcome, JSON.stringify(result)).toBe('passed');
-    expect(Buffer.compare(execFileSync('git', ['cat-file', 'blob', `${base}:data/orders.db`], { cwd: r.root }), bytes), 'the merge base\'s sample is untouched').toBe(0);
+    expect(Buffer.compare(execFileSync('git', ['cat-file', 'blob', `${r.base}:data/orders.db`], { cwd: r.root }), bytes), 'the merge base\'s sample is untouched').toBe(0);
 
     const missing = repo({ 'queries/paid.sql': BASE });
-    writeFileSync(join(missing.root, 'queries/paid.sql'), BASE.replace('total > 0', "total > 0 AND status <> 'void'"));
-    const blocked = await runClaimNumbers(await termsOf(missing), ctx(missing.root), missing.claimRepo, numbers);
+    addFilter(missing.root);
+    const blocked = await judged(missing);
     expect(blocked.outcome, JSON.stringify(blocked)).toBe('missing');
     expect(blocked.failures[0]!.message).toMatch(/the sample data\/orders.db the definition names isn't a file in the merge base/);
   }, 60_000);
   it('keeps a failure on a large sample within what the record holds of a finding, naming the filter and the sample', async () => {
-    const r = repo({ 'queries/paid.sql': BASE });
-    sample(r.root, Array.from({ length: 2000 }, () => 'paid'));
-    git(r.root, 'add', '-A');
-    git(r.root, 'commit', '-q', '-m', 'sample');
-    const base = git(r.root, 'rev-parse', 'HEAD');
-    writeFileSync(join(r.root, 'queries/paid.sql'), BASE.replace('total > 0', "total > 0 AND status <> 'void'"));
-    const result = await runClaimNumbers(await termsOf({ ...r, base }), ctx(r.root), r.claimRepo, numbers);
+    const r = sampled(Array.from({ length: 2000 }, () => 'paid'));
+    addFilter(r.root);
+    const result = await judged(r);
     expect(result.outcome, JSON.stringify(result).slice(0, 500)).toBe('failed');
     const [f] = result.failures;
     // run.finished@2 holds each finding, `<test> (<file>:<line>): <message>`, in at most 8192 characters.

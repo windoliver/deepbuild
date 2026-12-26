@@ -4,10 +4,9 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { parseLine } from '../src/hookmap.js';
-import { hookLine, recorded, send, session, withHub } from './hub.js';
+import { hookLine, recorded, rows, send, session, withHub } from './hub.js';
 
 /** The hub process's threads, as ps counts them: the main thread, libuv's and V8's, and each worker. */
 const threads = (pid: number): number => execFileSync('ps', ['-M', '-p', String(pid)], { encoding: 'utf8' }).trim().split('\n').length - 1;
@@ -50,9 +49,7 @@ describe('the parser for large lines', () => {
       await send(join(root, 'hub.sock'), hookLine('01K74FKZVK8Q2X5R7M3N9P4TB1', 'PreToolUse', s.payload('PreToolUse', { tool_name: 'Bash', tool_input: { command }, tool_use_id: 'toolu_big' })));
       expect(await recorded(root, id, 'tool.before', 1), 'the large call is recorded').toBe(1);
       expect(threads(pid), 'a thread more once a large line arrives: the large-line parser started then').toBeGreaterThan(before);
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      const data = (db.prepare("SELECT data FROM events WHERE kind = 'tool.before' AND session_id = ?").get(id) as { data: string }).data;
-      db.close();
+      const { data } = rows<{ data: string }>(root, "SELECT data FROM events WHERE kind = 'tool.before' AND session_id = ?", id)[0]!;
       expect(data.includes(secret), 'the held value is scrubbed from the large line').toBe(false);
       expect(data, 'the command is kept, scrubbed').toContain('echo ');
     }, { DEEP_HUB_TEST_HELD: heldFile });

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { rootOf } from './lint-root.mjs';
 import { stripRust } from './rust-source.mjs';
 
 const TWO_CRATES = ['crates/deep-effects-render', 'crates/deep-gpu-layer'];
@@ -9,12 +9,7 @@ const FIXTURES = 'crates/deep-gpu-layer/src/passes/';
 const ENTRY_POINT = /@(?:vertex|fragment|compute)(?:\s+@workgroup_size\([^)]*\))?\s+fn\s/;
 const FIX = `Fix: give the pass a row in ${TABLE} with its analytic fixture (expected values written by hand) and its planted twin, run by deep-gpu's pass_fixture call; a scene pass names its oracle under "oracles"`;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED pass-fixtures: --root takes a folder\n  Fix: node scripts/pass-fixtures.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const root = rootOf('pass-fixtures', 'node scripts/pass-fixtures.mjs [--root <checkout>]');
 const posix = (path) => relative(root, path).split(sep).join('/');
 
 const walk = (dir, keep) => {

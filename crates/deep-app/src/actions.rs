@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::address::{Address, Place};
 use crate::copy;
+use crate::views::needs_you_order;
 
 /// One row of the table.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -140,11 +141,11 @@ fn with_unshifted_plus(key: &str) -> Vec<String> {
 }
 
 /// The keys from the table and the keymap: each action whose key moved gives up the old one.
-fn bind(cx: &mut App) {
+fn bind(cx: &mut App) -> bool {
     let (text, mine) = read_keymap();
     let was = KEYS.with(|keys| keys.borrow().clone());
     if was.as_ref().is_some_and(|(read, _)| *read == text) {
-        return;
+        return false;
     }
     let mut now = HashMap::new();
     let mut bindings = Vec::new();
@@ -188,6 +189,7 @@ fn bind(cx: &mut App) {
     }
     KEYS.with(|keys| *keys.borrow_mut() = Some((text, now)));
     cx.bind_keys(bindings);
+    true
 }
 
 /// How often the keymap file is read again.
@@ -216,13 +218,7 @@ pub fn init(cx: &mut App) {
     });
     cx.spawn(async move |cx| loop {
         cx.background_executor().timer(KEYMAP_TICK).await;
-        let moved = cx.update(|cx| {
-            let before = KEYS.with(|keys| keys.borrow().as_ref().map(|(text, _)| text.clone()));
-            bind(cx);
-            let after = KEYS.with(|keys| keys.borrow().as_ref().map(|(text, _)| text.clone()));
-            before != after
-        });
-        if moved {
+        if cx.update(bind) {
             cx.update(|cx| {
                 set_menus(cx);
                 cx.refresh_windows();
@@ -357,14 +353,10 @@ pub fn menus() -> Vec<Menu> {
                     use deep_shell::ui::input::{Copy, Cut, Paste, SelectAll};
                     items.extend([
                         MenuItem::separator(),
-                        MenuItem::os_action(copy::text("actions.cut"), Cut, OsAction::Cut),
-                        MenuItem::os_action(copy::text("actions.copy"), Copy, OsAction::Copy),
-                        MenuItem::os_action(copy::text("actions.paste"), Paste, OsAction::Paste),
-                        MenuItem::os_action(
-                            copy::text("actions.select_all"),
-                            SelectAll,
-                            OsAction::SelectAll,
-                        ),
+                        MenuItem::action(copy::text("actions.cut"), Cut),
+                        MenuItem::action(copy::text("actions.copy"), Copy),
+                        MenuItem::action(copy::text("actions.paste"), Paste),
+                        MenuItem::action(copy::text("actions.select_all"), SelectAll),
                     ]);
                 }
                 "View" => {
@@ -532,11 +524,6 @@ pub fn hub_write(method: &'static str, params: Value, what: String, cx: &mut App
         }
     })
     .detach();
-}
-
-/// The asks in the order Needs you draws them: open ones oldest first, then those put off till later.
-pub fn needs_you_order() -> Vec<String> {
-    crate::views::needs_you_order()
 }
 
 /// Runs the table's action `name` on what is selected in `window`.

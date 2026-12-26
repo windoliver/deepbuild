@@ -43,6 +43,26 @@ pub struct Env<'a> {
     pub normals: [[f64; 3]; 3],
 }
 
+impl<'a> Env<'a> {
+    pub fn new(
+        t: f64,
+        seed: u32,
+        inputs: BTreeMap<String, Val>,
+        textures: BTreeMap<String, &'a Image>,
+    ) -> Env<'a> {
+        Env {
+            t,
+            seed,
+            clip: [0.0; 16],
+            inverse_clip: [0.0; 16],
+            eye: [0.0; 4],
+            inputs,
+            textures,
+            normals: [[0.0; 3]; 3],
+        }
+    }
+}
+
 /// The fixed hash, as [`crate::emit::HASH`] writes it.
 pub fn hash1(x: u32) -> u32 {
     let s = x.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
@@ -707,7 +727,7 @@ impl<'a> Prog<'a> {
                 let lanes: Vec<f64> = pick
                     .chars()
                     .map(|c| {
-                        let i = "xyzw".find(c).or_else(|| "rgba".find(c)).unwrap_or(0);
+                        let i = crate::graph::pick_lane(c).unwrap_or(0);
                         if i < x.n {
                             x.v[i]
                         } else {

@@ -10,11 +10,11 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { filmic, gpuMedian, look465, ordered } from './stages.mjs';
 
 const SIZE = [1920, 1080];
 const POND = [12, 8];
 const HEIGHT = Math.sqrt((2 * POND[0] * POND[1] * SIZE[0]) / SIZE[1]) / 2 / Math.tan(Math.PI / 6);
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 // One kind, `touch {point: vec3, n: i32}`, 64 rows a step: the count at 8192, then rows of a, b, the point and n (36
 // bytes), on an 8 × 8 grid 1.5 m by 1 m apart.
@@ -63,18 +63,14 @@ function pond(program, rings) {
     pond: { kind: 'plate@1', params: { grid: [128, 128], size: POND }, at: { pos: [0, 0, 0] }, material: 'pond-water' },
     shower: { kind: 'logic@1', params: { program, step_rate: 60, reads: [], emits: { touch: { fields: { point: 'vec3', n: 'i32' }, max_per_step: 64 } } } },
   };
-  let order = 0;
-  for (const [id, item] of Object.entries(items)) Object.assign(item, { id, name: id, order: `a${String(order++).padStart(3, '0')}`, layer: 'main' });
   return { format: 1, id: `pond-${rings ? 'rings' : 'bare'}`, profile: 'scene', title: 'Rings', size: SIZE, camera: 'cam', seed: 2760,
     transport: { span: '12s', frame_rate: [60, 1] }, requires: { modules: { scene3d: '^1', logic: '^1' } }, budget: { class: 'showpiece' },
-    layers: { main: { writer: 'agent:bench', title: 'main', order: 'a0' } }, items };
+    layers: { main: { writer: 'agent:bench', title: 'main', order: 'a0' } }, items: ordered(items) };
 }
 
 export function waterRings({ root, release, once, runs }) {
   const fingerprint = release('deep-gpu-layer', 'deep-gpu');
-  const look2d = JSON.parse(readFileSync(join(root, 'tests', 'acceptance', '465', 'fixtures', 'look.json'), 'utf8'));
-  const look = { ...look2d, id: 'filmic-2760', basis: 'physical', palette: { ...look2d.palette, night: '#101114', graphite: '#1b1d22', slate: '#8b8f97', white: '#ffffff' },
-    roles: { ...look2d.roles, ground: 'night', ink: 'graphite', muted: 'slate' }, tone_map: 'filmic', exposure: 0, finish: [], deband: 'none', bloom: 'none', ao: 'none', ground_3d: { kind: 'none' } };
+  const look = filmic(look465(root), 'filmic-2760');
   const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
   try {
     const program = assemble(root, dir);
@@ -87,7 +83,7 @@ export function waterRings({ root, release, once, runs }) {
     const measured = runs(() => {
       const answer = once('deep-gpu', ['run'], { out: dir, calls });
       if (answer.ok !== true || answer.replies.some((r) => r.code)) throw Error(`deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
-      const [ringed, bare] = answer.replies.map((r) => median(r.frames.map((f) => f.gpu_ms)));
+      const [ringed, bare] = answer.replies.map(gpuMedian);
       return { rings_pond_gpu_ms: Math.max(0, ringed - bare), bare_gpu_ms: bare };
     });
     console.log(JSON.stringify({ task: 'canvas-water-rings', fingerprint, runs: measured }));

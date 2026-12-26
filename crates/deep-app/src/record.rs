@@ -539,11 +539,7 @@ impl RecordReader {
             }
         }
         if let Err(error) = self.fold() {
-            if let HubError::Refused(_) = error {
-                return Err(error);
-            }
-            self.client = None;
-            return Ok(());
+            return self.lost(error);
         }
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -551,20 +547,20 @@ impl RecordReader {
             let line = match client.next(left) {
                 Ok(Some(line)) => line,
                 Ok(None) => return Ok(()),
-                Err(HubError::Refused(error)) => return Err(HubError::Refused(error)),
-                Err(_) => {
-                    self.client = None;
-                    return Ok(());
-                }
+                Err(error) => return self.lost(error),
             };
             if let Err(error) = self.handle(line) {
-                if let HubError::Refused(_) = error {
-                    return Err(error);
-                }
-                self.client = None;
-                return Ok(());
+                return self.lost(error);
             }
         }
+    }
+
+    fn lost(&mut self, error: HubError) -> Result<(), HubError> {
+        if let HubError::Refused(_) = error {
+            return Err(error);
+        }
+        self.client = None;
+        Ok(())
     }
 
     /// Connects, redoing the reads when the hub's start ID isn't the view's, and subscribes after the view's

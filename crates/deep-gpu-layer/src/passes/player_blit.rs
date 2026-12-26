@@ -37,38 +37,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
         (0, wgpu::BindingResource::TextureView(&view)),
         (1, wgpu::BindingResource::Sampler(&pick)),
     ]];
-    let tex = gpu::draw(device, d)?;
-    Ok(Ran {
-        gpu: Out::from_bytes(SIZE, 4, &gpu::read_texture(device, &tex, 4)),
-        cpu: Out::from_unit(SIZE, 4, &cpu()),
-    })
-}
-
-fn texel(x: i64, y: i64) -> [f64; 4] {
-    let [w, h] = SIZE.map(i64::from);
-    let t = TEXELS[(y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize];
-    t.map(|c| f64::from(c) / 255.0)
-}
-
-fn bilinear(u: f64, v: f64) -> [f64; 4] {
-    let fx = u * f64::from(SIZE[0]) - 0.5;
-    let fy = v * f64::from(SIZE[1]) - 0.5;
-    let (x0, y0) = (fx.floor(), fy.floor());
-    let (tx, ty) = (fx - x0, fy - y0);
-    let (x0, y0) = (x0 as i64, y0 as i64);
-    let mut out = [0.0; 4];
-    for (dx, dy, wt) in [
-        (0, 0, (1.0 - tx) * (1.0 - ty)),
-        (1, 0, tx * (1.0 - ty)),
-        (0, 1, (1.0 - tx) * ty),
-        (1, 1, tx * ty),
-    ] {
-        let t = texel(x0 + dx, y0 + dy);
-        for c in 0..4 {
-            out[c] += wt * t[c];
-        }
-    }
-    out
+    gpu::ran(device, d, Out::from_unit(SIZE, 4, &cpu()))
 }
 
 fn cpu() -> Vec<f64> {
@@ -77,7 +46,7 @@ fn cpu() -> Vec<f64> {
         for x in 0..SIZE[0] {
             let u = (f64::from(x) + 0.5) / f64::from(SIZE[0]);
             let v = (f64::from(y) + 0.5) / f64::from(SIZE[1]);
-            px.extend(bilinear(u, v));
+            px.extend(gpu::bilinear(&TEXELS, SIZE, u, v));
         }
     }
     px

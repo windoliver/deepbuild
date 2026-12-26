@@ -1328,7 +1328,6 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "serde_json",
- "sha2",
  "wasm-encoder",
  "wasmparser",
 ]
@@ -1697,7 +1696,6 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
  "deep-canvas-motion",
- "deep-text",
  "serde_json",
 ]
 
@@ -1944,7 +1942,6 @@ dependencies = [
  "deep-text",
  "js-sys",
  "serde_json",
- "sha2",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -2006,6 +2003,7 @@ dependencies = [
  "deep-canvas-scene3d",
  "deep-fonts",
  "deep-gpu",
+ "deep-images",
  "deep-logic",
  "deep-marks-raster",
  "deep-marks-vello",

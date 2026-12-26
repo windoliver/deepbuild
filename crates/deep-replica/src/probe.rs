@@ -56,6 +56,47 @@ pub fn open_covered(
     .0
 }
 
+pub fn click(
+    cx: &mut HeadlessAppContext,
+    handle: AnyWindowHandle,
+    [x, y, width, height]: [i64; 4],
+    scale: f32,
+) {
+    let position = point(
+        px((x + width / 2) as f32 / scale),
+        px((y + height / 2) as f32 / scale),
+    );
+    let modifiers = Modifiers::default();
+    for event in [
+        MouseMoveEvent {
+            position,
+            pressed_button: None,
+            modifiers,
+        }
+        .into(),
+        MouseDownEvent {
+            button: MouseButton::Left,
+            position,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        }
+        .into(),
+        MouseUpEvent {
+            button: MouseButton::Left,
+            position,
+            modifiers,
+            click_count: 1,
+        }
+        .into(),
+    ] {
+        cx.update_window(handle, |_, window, cx| {
+            window.dispatch_event(event, cx);
+        })
+        .expect("the window takes the click");
+    }
+}
+
 fn device(bounds: Bounds<Pixels>, scale: f32) -> [i64; 4] {
     let at = |value: Pixels| (f32::from(value) * scale).round() as i64;
     let (x0, y0) = (at(bounds.origin.x), at(bounds.origin.y));

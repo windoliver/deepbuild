@@ -4,17 +4,15 @@
 // the time the logic module took updating a mirror of a 1,000,000-element f64 array whose writer changed 1% in 64 runs;
 // and an item with neither shows how many steps did such work at all. Programs are WebAssembly text, assembled by #544's
 // assembler.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { assemble, store } from './game-state.mjs';
 
 const DOC = (n) => `01JB213B${String(n).padStart(18, '0')}`;
 const SESSION = { s1: { thread: 'thread-213', name: 'bench', process: { pid: 4213, start: 1000 } } };
 const PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 4213, ppid: 1, start: 1000 }];
 const LICENSE = { id: 'CC0-1.0', terms: 'Public domain dedication.', shareable: true, credit: 'The #213 budgets fixture.' };
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
 
 const RAYS = 256;
@@ -66,22 +64,6 @@ const PROGRAMS = {
     (func (export "step") (param $k i64) (i32.store (i32.const 1024) (i32.wrap_i64 (local.get $k)))))`,
 };
 
-function assemble(root, dir) {
-  const wat = join(root, 'tests', 'acceptance', '544', 'wat');
-  const target = join(root, 'target', 'bench-213-wat');
-  const built = spawnSync('cargo', ['build', '--locked', '--release', '--manifest-path', join(wat, 'Cargo.toml')], { cwd: wat, env: { ...process.env, CARGO_TARGET_DIR: target }, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (built.status !== 0) throw Error(`#544's assembler didn't build (exit ${built.status})`);
-  const files = Object.entries(PROGRAMS).map(([name, text]) => { const f = join(dir, `${name}.wat`); writeFileSync(f, text); return f; });
-  const run = spawnSync(join(target, 'release', 'acceptance-544-wat'), [dir, ...files], { encoding: 'utf8' });
-  if (run.status !== 0) throw Error(`the assembler refused a program: ${run.stderr}`);
-  return Object.fromEntries(Object.keys(PROGRAMS).map((name) => { const bytes = readFileSync(join(dir, `${name}.wasm`)); return [name, { bytes, sha: sha256(bytes) }]; }));
-}
-function store(evidence, bytes) {
-  const h = sha256(bytes);
-  mkdirSync(join(evidence, h.slice(0, 2)), { recursive: true });
-  writeFileSync(join(evidence, h.slice(0, 2), h.slice(2)), bytes);
-  return h;
-}
 
 /** The level: 296 pillars at seeded places within 20 m of the origin, at least 1.5 m from it, and 4 closing walls. */
 function level() {
@@ -157,7 +139,7 @@ export function betweenSteps({ root, release, once, runs }) {
   release('deep-logic', 'deep-logic');
   const dir = mkdtempSync(join(tmpdir(), 'deep-between-steps-bench-'));
   try {
-    const programs = assemble(root, dir);
+    const programs = assemble(root, dir, PROGRAMS, 'bench-213-wat');
     const measured = runs(() => measure(dir, programs, once));
     console.log(JSON.stringify({ task: 'logic-between-steps', fingerprint, runs: measured }));
   } finally {

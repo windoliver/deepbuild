@@ -9,7 +9,7 @@ use deep_text::Shaped;
 use super::app::{App, ClipboardItem, Context, Entity, EventEmitter};
 use super::div::{div, InteractiveElement, StatefulInteractiveElement};
 use super::element::{
-    Component, Element, ElementId, FluentBuilder, GlobalElementId, InspectorElementId, IntoElement,
+    Component, Element, FluentBuilder, GlobalElementId, InspectorElementId, IntoElement,
     ParentElement, RenderOnce, SharedString,
 };
 use super::events::{KeyDownEvent, MouseButton};
@@ -481,10 +481,6 @@ struct Field<const MULTI_LINE: bool> {
 impl<const MULTI_LINE: bool> Element for Field<MULTI_LINE> {
     type RequestLayoutState = ();
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,

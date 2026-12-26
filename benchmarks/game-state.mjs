@@ -36,15 +36,15 @@ const PROGRAMS = {
   fogger: `(module ${head(5)} (func (export "step") (param $k i64) (local $i i32) ${loop(65536, `(i32.store ${at(W, 2)} (i32.rem_u (i32.add (i32.add (i32.rem_u (local.get $i) (i32.const 256)) (i32.div_u (local.get $i) (i32.const 256))) (i32.wrap_i64 (local.get $k))) (i32.const 3)))`)}))`,
 };
 
-function assemble(root, dir) {
+export function assemble(root, dir, programs, folder) {
   const wat = join(root, 'tests', 'acceptance', '544', 'wat');
-  const target = join(root, 'target', 'bench-538-wat');
+  const target = join(root, 'target', folder);
   const built = spawnSync('cargo', ['build', '--locked', '--release', '--manifest-path', join(wat, 'Cargo.toml')], { cwd: wat, env: { ...process.env, CARGO_TARGET_DIR: target }, stdio: ['ignore', 'ignore', 'inherit'] });
   if (built.status !== 0) throw Error(`#544's assembler didn't build (exit ${built.status})`);
-  const files = Object.entries(PROGRAMS).map(([name, text]) => { const f = join(dir, `${name}.wat`); writeFileSync(f, text); return f; });
+  const files = Object.entries(programs).map(([name, text]) => { const f = join(dir, `${name}.wat`); writeFileSync(f, text); return f; });
   const run = spawnSync(join(target, 'release', 'acceptance-544-wat'), [dir, ...files], { encoding: 'utf8' });
   if (run.status !== 0) throw Error(`the assembler refused a program: ${run.stderr}`);
-  return Object.fromEntries(Object.keys(PROGRAMS).map((name) => { const bytes = readFileSync(join(dir, `${name}.wasm`)); return [name, { bytes, sha: sha256(bytes), path: join(dir, `${name}.wasm`) }]; }));
+  return Object.fromEntries(Object.keys(programs).map((name) => { const bytes = readFileSync(join(dir, `${name}.wasm`)); return [name, { bytes, sha: sha256(bytes), path: join(dir, `${name}.wasm`) }]; }));
 }
 export function store(evidence, bytes) {
   const h = sha256(bytes);
@@ -159,7 +159,7 @@ export function gameState({ root, release, once, runs }) {
     roles: { ...look2d.roles, ground: 'night', fog: 'fogcloud', dim: 'dusk' }, tone_map: 'none', finish: [], deband: 'none', bloom: 'none', ao: 'none', ground_3d: { kind: 'none' } };
   const dir = mkdtempSync(join(tmpdir(), 'deep-game-state-bench-'));
   try {
-    const programs = assemble(root, dir);
+    const programs = assemble(root, dir, PROGRAMS, 'bench-538-wat');
     const measured = runs(() => measure(dir, programs, once, look));
     console.log(JSON.stringify({ task: 'canvas-game-state', fingerprint, runs: measured }));
   } finally {

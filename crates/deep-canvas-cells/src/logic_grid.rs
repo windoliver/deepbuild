@@ -7,7 +7,7 @@
 //! never wraps into the lists.
 
 use deep_canvas::columns::{begun_at, excursions_by, mapped, source, Read};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Value};
 
@@ -163,13 +163,9 @@ fn path(id: &str, f: &str) -> String {
 }
 
 fn grids(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    form.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| {
-            i["kind"] == "cells@1" && i.pointer("/params/grid").is_some_and(|g| !g.is_null())
-        })
+    entries_in(form.get("items")).filter(|(_, i)| {
+        i["kind"] == "cells@1" && i.pointer("/params/grid").is_some_and(|g| !g.is_null())
+    })
 }
 
 /// The baked array `s` reads, or the refusal: through the core's view (`module_missing` naming

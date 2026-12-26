@@ -363,7 +363,7 @@ pub enum Treatment {
 }
 
 impl Treatment {
-    pub fn read(name: &str) -> Option<Treatment> {
+    pub fn named(name: &str) -> Option<Treatment> {
         Some(match name {
             "none" => Treatment::None,
             "mono" => Treatment::Mono,

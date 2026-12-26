@@ -122,60 +122,18 @@ impl World {
             let size = item.layout.size("writes") as usize;
             let linear = item.writes.iter().any(|w| w.linear);
             lives.push(Live {
-                runner,
-                names,
                 failed,
-                next: 0,
-                ran: 0,
-                last: -1,
                 arrays: vec![0; size],
                 prev: if linear { vec![0; size] } else { Vec::new() },
-                cursor: BTreeMap::new(),
-                pending: BTreeMap::new(),
                 mirrors: vec![Some(Vec::new()); item.mirrors.len()],
-                late: false,
-                filled: None,
-                mirror_ns: 0,
-                read_ns: 0,
-                pages_ns: 0,
-                asked: None,
-                dirty: BTreeSet::new(),
-                table: Vec::new(),
-                untabled: BTreeSet::new(),
-                kdirty: BTreeSet::new(),
-                rdirty: BTreeSet::new(),
-                stored: Vec::new(),
-                checked: None,
-                spacing: item.every,
-                rerun: false,
-                spare: None,
-                forked: None,
-                previewed: None,
-                preview: preview_region(item),
                 paged,
-                stepping: Default::default(),
-                standing: Vec::new(),
+                ..Live::of(runner, names, item)
             });
         }
-        let published = lives.iter().map(|l| l.arrays.clone()).collect();
-        Ok(World {
-            // #860: a rewind restores from the ring, so a piece with rewind keeps one.
-            store: store || piece.rewind.is_some(),
-            piece,
-            track,
-            lives,
-            published,
-            planted,
-            saves_dir: None,
-            held: None,
-            saves_ns: 0,
-            saved: Vec::new(),
-            seen: 0,
-            adapter: String::new(),
-            cache: None,
-            branches: Branches::default(),
-            draw: Default::default(),
-        })
+        // #860: a rewind restores from the ring, so a piece with rewind keeps one.
+        let mut world = World::of(piece, track, lives, planted, 0);
+        world.store |= store;
+        Ok(world)
     }
 
     pub fn failed(&self) -> Vec<String> {
@@ -770,16 +728,7 @@ impl World {
                             .iter()
                             .find(|(n, _)| crate::piece::setting_read(n) == e.name)
                         {
-                            fallback = Entry {
-                                t: 0,
-                                seq: 0,
-                                control: e.name.clone(),
-                                value: Given::Number(*d),
-                                writer: String::new(),
-                                player: 1,
-                                as_of: None,
-                                arrived: 0,
-                            };
+                            fallback = Entry::by("", 0, e.name.clone(), *d);
                             list.push((&fallback, Given::Number(*d)));
                         }
                     }
@@ -1307,6 +1256,34 @@ impl World {
         let at = list.partition_point(|x| (x.t, x.player, x.seq) <= (e.t, e.player, e.seq));
         list.insert(at, e.clone());
         Ok(e)
+    }
+
+    pub fn fresh(
+        piece: &Rc<Piece>,
+        entries: &[Entry],
+        store: bool,
+        planted: Planted,
+        rec: &mut Record,
+    ) -> Result<World, Failed> {
+        World::new(piece.clone(), track_of(entries), store, planted, rec, None)
+    }
+
+    pub fn ran(
+        piece: &Rc<Piece>,
+        entries: &[Entry],
+        steps: i64,
+        store: bool,
+        planted: Planted,
+    ) -> Result<(World, Record), Failed> {
+        let mut rec = Record::default();
+        let mut world = World::fresh(piece, entries, store, planted, &mut rec)?;
+        world.run(steps, &mut rec, &mut |_, _| {});
+        Ok((world, rec))
+    }
+
+    pub(crate) fn push(&mut self, mut e: Entry) -> Result<Entry, Failed> {
+        e.seq = self.track.get(&e.control).map_or(0, Vec::len) as u32;
+        self.append(e)
     }
 
     /// Item `i`'s array `name` as its last step left it, element by element.

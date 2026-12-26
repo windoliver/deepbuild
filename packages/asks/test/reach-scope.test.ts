@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks } from '../src/index.js';
-import { id as ulid } from './ids.js';
+import { id as ulid, signedApproval } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 9, 20, 12, 0, 0);
@@ -120,12 +120,7 @@ describe('a signed approval its run needs', () => {
     const commit = shop.git('rev-parse', 'HEAD');
     const a = await open();
     await start('carol', 'S1', shop.path);
-    const handle = await a.raise({ writer: 'core', actor: 'carol', scope: 'repo:shop', project: 'repo:shop', session: 'S1' }, 'approval.needed', {
-      kind: 'exception', may_answer: 'trusted_path', question: `Approve commit ${commit.slice(0, 12)}'s change to .deepbuild/approvers?`,
-      options: [{ id: 'signed', label: 'I signed and pushed the approval', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
-      recommended: 'signed', deadline: T0 + 48 * HOUR, fallback: 'you', default: 'later', provisional: false, owner: 'you',
-      key: sha(commit), pinned_to: { kind: 'commit', ref: commit },
-    });
+    const handle = await a.raise({ writer: 'core', actor: 'carol', scope: 'repo:shop', project: 'repo:shop', session: 'S1' }, 'approval.needed', signedApproval(commit, "'s change to .deepbuild/approvers", T0 + 48 * HOUR));
     expect(await routed(handle)).toEqual([{ to: 'bob', first: null, next: 'maya', because: 'approvers' }]);
   });
 
@@ -138,12 +133,7 @@ describe('a signed approval its run needs', () => {
     const commit = shop.git('rev-parse', 'HEAD');
     const a = await open();
     await start('carol', 'S1', shop.path);
-    const handle = await a.raise({ writer: 'core', actor: 'carol', scope: 'repo:shop', project: 'repo:shop', session: 'S1' }, 'approval.needed', {
-      kind: 'exception', may_answer: 'trusted_path', question: `Approve commit ${commit.slice(0, 12)}'s change to a tagged test?`,
-      options: [{ id: 'signed', label: 'I signed and pushed the approval', decision: 'none' }, { id: 'later', label: 'Not now', decision: 'none' }],
-      recommended: 'signed', deadline: T0 + 48 * HOUR, fallback: 'you', default: 'later', provisional: false, owner: 'you',
-      key: sha(commit), pinned_to: { kind: 'commit', ref: commit },
-    });
+    const handle = await a.raise({ writer: 'core', actor: 'carol', scope: 'repo:shop', project: 'repo:shop', session: 'S1' }, 'approval.needed', signedApproval(commit, "'s change to a tagged test", T0 + 48 * HOUR));
     expect((await routed(handle)).filter((route) => route.to === 'merge' || route.because === 'approvers')).toEqual([]);
   });
 });

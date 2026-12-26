@@ -12,13 +12,7 @@ use crate::view3d_args::pair;
 use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let theme = status::theme_of(call)?;
     let look = status::themed(&call["look"], &theme);

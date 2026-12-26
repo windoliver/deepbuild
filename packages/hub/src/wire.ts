@@ -89,6 +89,7 @@ export const startOf = (pid: number): Promise<string | undefined> => new Promise
     done(undefined);
   }
 });
+export const thisProcess = async (): Promise<{ pid: number; start: string }> => ({ pid: process.pid, start: (await startOf(process.pid)) ?? '' });
 
 /** Preserve the hook clock's normalization, then use the database-free event-ID entry. */
 export function ulid(ms: number, hex = process.getBuiltinModule('node:crypto').randomBytes(10).toString('hex')): string {

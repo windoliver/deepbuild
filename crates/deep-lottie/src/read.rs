@@ -172,6 +172,40 @@ pub fn bez(v: &Value) -> Option<Bez> {
     })
 }
 
+fn keys<T: Clone>(
+    list: &[Value],
+    value: fn(&Value) -> Option<T>,
+    tangent: fn(&Value) -> Option<Vec<f64>>,
+) -> Option<Vec<Key<T>>> {
+    let mut keys: Vec<Key<T>> = Vec::with_capacity(list.len());
+    for (n, key) in list.iter().enumerate() {
+        let t = num(key.get("t"))?;
+        // Before 5.5 a key held its end value `e`, and the last key no `s`.
+        let s = match key.get("s").and_then(value) {
+            Some(s) => s,
+            None => match n
+                .checked_sub(1)
+                .and_then(|p| list[p].get("e"))
+                .and_then(value)
+            {
+                Some(e) => e,
+                None => keys.last().map(|k| k.s.clone())?,
+            },
+        };
+        keys.push(Key {
+            t,
+            s,
+            hold: key.get("h").and_then(Value::as_f64) == Some(1.0),
+            o: handle(key.get("o")),
+            i: handle(key.get("i")),
+            to: key.get("to").and_then(tangent).unwrap_or_default(),
+            ti: key.get("ti").and_then(tangent).unwrap_or_default(),
+        });
+    }
+    keys.sort_by(|a, b| a.t.total_cmp(&b.t));
+    Some(keys)
+}
+
 impl<'a> Reader<'a> {
     pub fn new(root: &'a Obj) -> Reader<'a> {
         Reader {
@@ -216,34 +250,7 @@ impl<'a> Reader<'a> {
         if !keyed {
             return nums(k).map(Prop::Fixed);
         }
-        let list = k.as_array()?;
-        let mut keys: Vec<Key<Vec<f64>>> = Vec::with_capacity(list.len());
-        for (n, key) in list.iter().enumerate() {
-            let t = num(key.get("t"))?;
-            // Before 5.5 a key held its end value `e`, and the last key no `s`.
-            let s = match key.get("s").and_then(nums) {
-                Some(s) => s,
-                None => match n
-                    .checked_sub(1)
-                    .and_then(|p| list[p].get("e"))
-                    .and_then(nums)
-                {
-                    Some(e) => e,
-                    None => keys.last().map(|k| k.s.clone())?,
-                },
-            };
-            keys.push(Key {
-                t,
-                s,
-                hold: key.get("h").and_then(Value::as_f64) == Some(1.0),
-                o: handle(key.get("o")),
-                i: handle(key.get("i")),
-                to: key.get("to").and_then(nums).unwrap_or_default(),
-                ti: key.get("ti").and_then(nums).unwrap_or_default(),
-            });
-        }
-        keys.sort_by(|a, b| a.t.total_cmp(&b.t));
-        Some(Prop::Keys(keys).settled())
+        Some(Prop::Keys(keys(k.as_array()?, nums, nums)?).settled())
     }
 
     /// A shape property (a path's `ks`, a mask's `pt`).
@@ -256,32 +263,7 @@ impl<'a> Reader<'a> {
         if !keyed {
             return bez(k).map(ShapeProp::Fixed);
         }
-        let list = k.as_array()?;
-        let mut keys: Vec<Key<Bez>> = Vec::with_capacity(list.len());
-        for (n, key) in list.iter().enumerate() {
-            let t = num(key.get("t"))?;
-            let s = match key.get("s").and_then(bez) {
-                Some(s) => s,
-                None => match n
-                    .checked_sub(1)
-                    .and_then(|p| list[p].get("e"))
-                    .and_then(bez)
-                {
-                    Some(e) => e,
-                    None => keys.last().map(|k| k.s.clone())?,
-                },
-            };
-            keys.push(Key {
-                t,
-                s,
-                hold: key.get("h").and_then(Value::as_f64) == Some(1.0),
-                o: handle(key.get("o")),
-                i: handle(key.get("i")),
-                to: Vec::new(),
-                ti: Vec::new(),
-            });
-        }
-        keys.sort_by(|a, b| a.t.total_cmp(&b.t));
+        let mut keys = keys(k.as_array()?, bez, |_| None)?;
         // A key with no vertices draws nothing: it holds its neighbour's shape, the one before
         // it, or the first one after it.
         if let Some(first) = keys.iter().find(|k| !k.s.v.is_empty()).map(|k| k.s.clone()) {

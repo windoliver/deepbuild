@@ -4,8 +4,7 @@
 //! `deep-show screen` as the acceptance tests do; macOS only (GPUI's Metal renderer).
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -36,13 +35,7 @@ fn scene(lamp: Value, arranged: bool) -> Value {
 
 /// The window the document leaves, and the lamp's evaluated position.
 fn screen(name: &str, document: Value) -> (image::RgbaImage, Value) {
-    let dir =
-        std::env::temp_dir().join(format!("deep-show-arranged-{name}-{}", std::process::id()));
-    let out = dir.join("screen.png");
     let scenario = json!({
-        "evidence": dir.join("evidence"),
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "window": [400, 300],
         "panels": {"main": {"rect": [0, 0, 400, 300]}},
         "docs": {DOC: {"panel": "main"}},
@@ -50,26 +43,13 @@ fn screen(name: &str, document: Value) -> (image::RgbaImage, Value) {
             {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document},
             {"call": "deep_query", "session": "sess-alpha", "doc": DOC, "paths": ["items/lamp/at/pos"], "at": ["0s"]},
         ],
-        "out": out,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("screen")
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let answer = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&answer.stdout).expect("one JSON line");
-    assert_eq!(answer["ok"], json!(true), "{answer}");
+    let (picture, answer) = common::window(&format!("arranged-{name}"), scenario);
     assert_eq!(
         answer["replies"][0]["outcome"],
         json!("presented"),
         "{answer}"
     );
-    let picture = image::open(&out).expect("the window's PNG").to_rgba8();
-    let _ = std::fs::remove_dir_all(&dir);
     (
         picture,
         answer["replies"][1]["values"]["items/lamp/at/pos"][0].clone(),

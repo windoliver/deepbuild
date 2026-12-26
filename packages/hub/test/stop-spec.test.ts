@@ -32,3 +32,19 @@ it('a check that fails on main too sends nobody back, and the chat line names it
     expect(said).toMatch(/BLOCKED: price also fails/);
   });
 }, 180_000);
+
+it('a session whose start never reached the record has its stop judged all the same', async () => {
+  await onBranch(RIGHT, async (agent) => {
+    await agent.edits(WRONG);
+    agent.commits();
+    const said = await agent.stops();
+    expect(agent.about(agent.newest()).filter((e) => e.kind === 'verdict.made').map((e) => e.outcome), said).toEqual(['FAIL']);
+  }, 0, false);
+}, 180_000);
+
+it('a claim the agent declares after a question is on the task still open, though the session\'s start never reached the record', async () => {
+  await onBranch(RIGHT, async (agent) => {
+    await agent.prompted('Why does it multiply?');
+    expect(agent.taskOf(await agent.claims())).toMatch(/#0$/);
+  }, 0, false);
+}, 180_000);

@@ -4,13 +4,13 @@
 //! pixels at or above that level.
 //! Everything is a pure function of the scene at t, so seeking equals playing.
 
-use deep_canvas::camera::Vec3;
+use deep_canvas::camera::{dot, Vec3};
 use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::light::LightKind;
 use crate::look::Look3;
-use crate::scene::{Refused, Scene};
+use crate::scene::{bad, ranged, Refused, Scene};
 
 /// The most sources one flare draws, the brightest first.
 pub const MAX_SOURCES: usize = 16;
@@ -49,10 +49,6 @@ pub struct Source {
     pub inside: f64,
 }
 
-fn bad(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
-
 /// Reads an `effect@1`'s params; `None` for another effect kind than flare.
 pub fn parse(id: &str, params: &Value, look: &Look3) -> Result<Flare, Refused> {
     let path = |k: &str| format!("items/{id}/params/{k}");
@@ -67,14 +63,8 @@ pub fn parse(id: &str, params: &Value, look: &Look3) -> Result<Flare, Refused> {
         .filter(|f| f.is_object())
         .ok_or_else(|| bad("bad_input", path("flare")))?;
     let at = |k: &str| format!("items/{id}/params/flare/{k}");
-    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| -> Result<f64, Refused> {
-        match v {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-                .ok_or_else(|| bad("out_of_range", at(k))),
-        }
+    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| {
+        ranged(v, default, range, || at(k))
     };
     let emissive = match f.get("from") {
         None | Some(Value::Null) => None,
@@ -142,10 +132,6 @@ pub fn parse(id: &str, params: &Value, look: &Look3) -> Result<Flare, Refused> {
         intensity,
         tint,
     })
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// The share of a disc of `r` px at `c` inside a `w` × `h` frame, on a 64 × 64 grid over its

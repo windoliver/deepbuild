@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
-use crate::grid_bot::{missing, Action, Iface};
-use crate::piece::Piece;
+use crate::bad;
+use crate::grid_bot::{plays, Action, Iface, Seat};
 use crate::play::{self, gesture};
 use crate::point;
 use crate::track::Given;
@@ -29,10 +29,6 @@ pub struct Playmaker {
     plan: Plan,
 }
 
-fn refuse(what: String) -> Value {
-    json!({"ok": false, "code": "bad_input", "what": what})
-}
-
 fn flat(v: &Value) -> Option<V2> {
     let n: Vec<f64> = v.as_array()?.iter().filter_map(Value::as_f64).collect();
     (n.len() == 3).then(|| [n[0], n[2]])
@@ -42,7 +38,7 @@ fn skill(params: &Value, step: f64) -> Result<Skill, Value> {
     let get = |field: &str, default: f64| match params.get(field) {
         None => Ok(default),
         Some(v) => v.as_f64().filter(|n| *n >= 0.0).ok_or_else(|| {
-            refuse(format!(
+            bad(format!(
                 "the playmaker bot's {field} is a number of 0 or more, not {v}"
             ))
         }),
@@ -58,7 +54,7 @@ fn skill(params: &Value, step: f64) -> Result<Skill, Value> {
 fn posts(form: &Value, defends: i64) -> Result<[V2; 2], Value> {
     let corner = |k: &str| flat(form.pointer(&format!("/goals/{defends}/{k}"))?);
     let (Some(a), Some(b)) = (corner("min"), corner("max")) else {
-        return Err(refuse(format!(
+        return Err(bad(format!(
             "the team form's goals.{defends} is no box of two corners"
         )));
     };
@@ -68,35 +64,21 @@ fn posts(form: &Value, defends: i64) -> Result<[V2; 2], Value> {
 
 impl Playmaker {
     pub fn of(
-        bot: &Value,
-        iface: Option<&Iface>,
-        play: Option<&Value>,
-        piece: &Piece,
-        seed: u64,
+        (bot, iface, play, piece, seed): Seat<'_>,
         plants: Plants,
     ) -> Result<Option<Playmaker>, Value> {
         let Some(params) = bot.get("playmaker") else {
             return Ok(None);
         };
-        let (Some(iface), Some(form)) = (iface, play.and_then(|p| p.get("team"))) else {
-            return Err(refuse(
-                "the playmaker bot plays the team form of a play interface, and the play gives none"
-                    .into(),
-            ));
-        };
-        if !iface.lists() {
-            return Err(missing(
-                "legal",
-                "the playmaker bot acts only through listed rows, and the interface declares no legal list".into(),
-            ));
-        }
+        let (iface, form) = plays("playmaker", "team", iface, play)?;
+        iface.must_list("playmaker")?;
         let action = |field: &str, args: &str| -> Result<usize, Value> {
             let name = form.get(field).and_then(Value::as_str).unwrap_or_default();
-            let found = iface.actions.iter().position(|a| a.name == name);
-            found
+            iface
+                .action(name)
                 .filter(|a| iface.actions[*a].args == args)
                 .ok_or_else(|| {
-                    refuse(format!(
+                    bad(format!(
                         "the team form's {field} {name} is no action whose args is {args}"
                     ))
                 })
@@ -105,10 +87,10 @@ impl Playmaker {
             .get("side")
             .and_then(Value::as_i64)
             .filter(|s| (1..=2).contains(s))
-            .ok_or_else(|| refuse("the playmaker bot's side is 1 or 2".into()))?;
+            .ok_or_else(|| bad("the playmaker bot's side is 1 or 2"))?;
         let item = iface
             .publisher("units.pos")
-            .ok_or_else(|| refuse("the team form names no units.pos".into()))?;
+            .ok_or_else(|| bad("the team form names no units.pos"))?;
         let acts = Acts {
             moves: action("move", "stick")?,
             pass: action("pass", "row")?,

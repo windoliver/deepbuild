@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::elements_in;
 use deep_canvas::expr::Expr;
 use serde_json::{Map, Value};
 
@@ -530,13 +531,7 @@ impl Reader {
             self.refuse("out_of_range", "solve".into(), v, what);
         }
         let mut drivers = Vec::new();
-        for (i, d) in s
-            .get("drivers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (i, d) in elements_in(s.get("drivers")).enumerate() {
             let p = format!("solve/drivers/{i}");
             let d = &self.obj(d, &p, &["joint", "channel"]);
             let (joint, channel) = (self.text(d, "joint", &p), self.text(d, "channel", &p));
@@ -987,20 +982,15 @@ impl Reader {
             Value::Object(t) => {
                 let tp = join(p, "to");
                 let t = &self.obj(&Value::Object(t.clone()), &tp, &["skin"]);
-                let sp = join(&tp, "skin");
-                let k = &self.obj(
-                    t.get("skin").unwrap_or(&Value::Null),
-                    &sp,
-                    &["item", "material"],
-                );
-                let item = self.text(k, "item", &sp).filter(|i| i != "auto");
+                let (sp, k) = &self.part(t, "skin", &tp, &["item", "material"]);
+                let item = self.text(k, "item", sp).filter(|i| i != "auto");
                 let skin = Skin {
                     item,
-                    material: self.text(k, "material", &sp),
+                    material: self.text(k, "material", sp),
                 };
                 if read != Read::ParticlePositions || part.is_some() {
                     let what = "a skin draws a whole soft body's particle_positions".to_string();
-                    self.refuse("out_of_range", sp, to, what);
+                    self.refuse("out_of_range", sp.clone(), to, what);
                     return None;
                 }
                 Some(skin)

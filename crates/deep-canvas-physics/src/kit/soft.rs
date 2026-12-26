@@ -1,8 +1,9 @@
+use deep_canvas::camera::cross;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
 use super::fixtures::{dynamic, fixture, floor, material, world, G};
-use super::{kind_is, path, reading, Fixture, Measure, Reading, Tolerance, Trace};
+use super::{at_step, kind_is, path, reading, Fixture, Measure, Reading, Tolerance, Trace};
 use crate::backend::State;
 use crate::doc::World;
 
@@ -328,12 +329,8 @@ fn enclosed(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> Option<f64> {
     for t in triangles {
         let [a, b, c] = t.map(|i| points.get(i as usize).copied());
         let (a, b, c) = (a?, b?, c?);
-        let cross = [
-            b[1] * c[2] - b[2] * c[1],
-            b[2] * c[0] - b[0] * c[2],
-            b[0] * c[1] - b[1] * c[0],
-        ];
-        sum += (0..3).map(|i| a[i] * cross[i]).sum::<f64>();
+        let n = cross(b, c);
+        sum += (0..3).map(|i| a[i] * n[i]).sum::<f64>();
     }
     Some(sum / 6.0)
 }
@@ -377,10 +374,7 @@ fn swings(p: &[[f64; 3]]) -> Vec<(usize, f64)> {
 pub(super) fn spring_of(t: &Trace, body: &str, (swing, period): (f64, f64)) -> Reading {
     let p = path(t, body);
     let worst = super::farthest(swings(&p).into_iter(), swing);
-    let mut r = reading(
-        worst.map(|w| w.1),
-        json!({"body": body, "step": worst.map(|w| w.0)}),
-    );
+    let mut r = at_step(worst, "body", body);
     let passes = x_passes(&p, t.rate);
     let periods = passes.windows(2).map(|w| (w[1].0, w[1].1 - w[0].1));
     let off = super::farthest(periods, period);

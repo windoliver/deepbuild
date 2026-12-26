@@ -235,12 +235,7 @@ pub fn measure(startup: &Startup) -> Value {
         ) else {
             continue;
         };
-        let record: BTreeMap<String, Value> = f
-            .record
-            .as_ref()
-            .and_then(Value::as_object)
-            .map(|r| r.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-            .unwrap_or_default();
+        let record = crate::kit::instance::readings(f.record.as_ref());
         if let Ok(r) = read_board(startup, &doc, &record, &tokens, true) {
             for (op, x) in r {
                 fixtures.entry(op).or_insert(x);

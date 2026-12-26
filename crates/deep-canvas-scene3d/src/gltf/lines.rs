@@ -1,8 +1,13 @@
 use serde_json::Value;
 
-use super::accessor::{fixed, index_rows};
-use super::{admits_required_extensions, bad, data_uri, import_ids, split, world, Fault};
+use super::accessor::fixed;
+use super::topology::mode;
+use super::{
+    admits_required_extensions, attribute, bad, data_uri, import_ids, list, rows_of, split,
+    triangles_of, world, Fault,
+};
 use crate::geom::V3;
+use crate::scene::apply;
 
 pub struct Part {
     pub node: usize,
@@ -24,13 +29,12 @@ pub struct Triangles {
     pub indices: Vec<u32>,
 }
 
-fn buffers(
+pub(super) fn buffers(
     doc: &Value,
     sha: &str,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Vec<Option<Vec<u8>>>, Fault> {
-    let list = doc.get("buffers").and_then(Value::as_array);
-    list.map_or(&[][..], Vec::as_slice)
+    list(doc, "buffers")
         .iter()
         .map(|b| match b.get("uri").and_then(Value::as_str) {
             Some(uri) if uri.starts_with("data:") => Ok(data_uri(uri)),
@@ -67,14 +71,6 @@ fn primitives<'a>(doc: &'a Value, p: &Part) -> &'a [Value] {
         .map_or(&[][..], Vec::as_slice)
 }
 
-fn mode(prim: &Value) -> u64 {
-    prim.get("mode").and_then(Value::as_u64).unwrap_or(4)
-}
-
-fn placed(m: &[[f64; 4]; 3], p: V3) -> V3 {
-    [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
-}
-
 fn chained(pairs: &[u32]) -> Vec<Vec<u32>> {
     let mut out: Vec<Vec<u32>> = Vec::new();
     for seg in pairs.as_chunks::<2>().0 {
@@ -103,15 +99,9 @@ pub fn lines(
         if !(1..=3).contains(&mode(prim)) {
             continue;
         }
-        let pos = prim
-            .pointer("/attributes/POSITION")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| bad("a line primitive without positions"))?;
-        let positions: Vec<V3> = fixed(&doc, bin, &ext, pos as usize)?;
-        let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
-            Some(i) => index_rows(&doc, bin, &ext, i as usize)?,
-            None => (0..positions.len() as u32).collect(),
-        };
+        let pos =
+            attribute(prim, "POSITION").ok_or_else(|| bad("a line primitive without positions"))?;
+        let (positions, indices) = rows_of(&doc, bin, &ext, prim, pos)?;
         if indices.iter().any(|i| *i as usize >= positions.len()) {
             return Err(bad("a line primitive's index past its positions"));
         }
@@ -126,7 +116,7 @@ pub fn lines(
         for run in runs.into_iter().filter(|r| r.len() >= 2) {
             strands.push(
                 run.iter()
-                    .map(|i| placed(&part.world, positions[*i as usize]))
+                    .map(|i| apply(&part.world, positions[*i as usize]))
                     .collect(),
             );
             sources.push(index);
@@ -160,21 +150,10 @@ pub fn triangles(
     let Some((primitive, prim)) = found else {
         return Err(format!("named part {root} holds no triangles"));
     };
-    let pos = prim
-        .pointer("/attributes/POSITION")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| bad("a primitive without positions"))?;
-    let local: Vec<V3> = fixed(&doc, bin, &ext, pos as usize)?;
-    let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
-        Some(i) => index_rows(&doc, bin, &ext, i as usize)?,
-        None => (0..local.len() as u32).collect(),
-    };
-    if indices.iter().any(|i| *i as usize >= local.len()) {
-        return Err(bad("an index past its positions"));
-    }
+    let (local, indices) = triangles_of(&doc, bin, &ext, prim)?;
     let positions = match part.skinned {
         true => local,
-        false => local.into_iter().map(|p| placed(&part.world, p)).collect(),
+        false => local.into_iter().map(|p| apply(&part.world, p)).collect(),
     };
     Ok(Triangles {
         part,
@@ -194,13 +173,9 @@ pub fn vertex_regions(
     let Some(prim) = primitives(&doc, &t.part).get(t.primitive) else {
         return Ok(Vec::new());
     };
-    let attribute = |k: &str| {
-        prim.pointer(&format!("/attributes/{k}"))
-            .and_then(Value::as_u64)
-    };
     let (Some(j), Some(w), true) = (
-        attribute("JOINTS_0"),
-        attribute("WEIGHTS_0"),
+        attribute(prim, "JOINTS_0"),
+        attribute(prim, "WEIGHTS_0"),
         t.part.skinned,
     ) else {
         return Ok(Vec::new());

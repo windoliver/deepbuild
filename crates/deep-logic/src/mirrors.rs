@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(p, None);
     }
 
-    fn readers_of_one_writer() -> (Value, Vec<u8>, Vec<u8>) {
+    fn readers_of_one_writer() -> std::rc::Rc<crate::piece::Piece> {
         let writer = wat::parse_str(
             r#"(module (memory (export "memory") 1 1)
   (global (export "reads_at") i32 (i32.const 0)) (global (export "writes_at") i32 (i32.const 1024))
@@ -402,7 +402,21 @@ mod tests {
             "after".into(),
             json!({"kind": "logic@1", "params": params(&hash(&reader))}),
         );
-        (json!({"seed": 0, "items": items}), writer, reader)
+        let piece = json!({"seed": 0, "items": items});
+        let found = |sha: &str| {
+            [&writer, &reader]
+                .into_iter()
+                .find(|b| hash(b) == sha)
+                .cloned()
+        };
+        let checked = check_in(
+            &piece,
+            &Planted::default(),
+            &mut History::new(),
+            &found,
+            &[],
+        );
+        std::rc::Rc::new(checked.expect("checked"))
     }
 
     /// A writer at 60 Hz and two readers at 30 Hz, one declared before it and one after, each
@@ -410,33 +424,9 @@ mod tests {
     /// whichever item steps first at a shared time, so each reader counts no mismatch.
     #[test]
     fn a_mirror_equals_a_plain_read_across_rates_and_orders() {
-        let (piece, writer, reader) = readers_of_one_writer();
-        let found = |sha: &str| {
-            [&writer, &reader]
-                .into_iter()
-                .find(|b| hash(b) == sha)
-                .cloned()
-        };
-        let piece = check_in(
-            &piece,
-            &Planted::default(),
-            &mut History::new(),
-            &found,
-            &[],
-        )
-        .expect("checked");
-        let piece = std::rc::Rc::new(piece);
-        let mut rec = crate::world::Record::default();
-        let mut world = crate::world::World::new(
-            piece,
-            crate::world::track_of(&[]),
-            false,
-            Planted::default(),
-            &mut rec,
-            None,
-        )
-        .expect("instantiated");
-        world.run(240, &mut rec, &mut |_, _| {});
+        let piece = readers_of_one_writer();
+        let ran = crate::world::World::ran(&piece, &[], 240, false, Planted::default());
+        let (world, rec) = ran.expect("instantiated");
         for (i, id) in [(0, "before"), (2, "after")] {
             let bad = i32::from_le_bytes(world.write_region(i)[..4].try_into().expect("4 bytes"));
             assert_eq!(
@@ -449,31 +439,14 @@ mod tests {
 
     #[test]
     fn a_world_restored_from_its_carried_state_keeps_its_mirrors_pending_runs() {
-        let (piece, writer, reader) = readers_of_one_writer();
-        let found = |sha: &str| {
-            [&writer, &reader]
-                .into_iter()
-                .find(|b| hash(b) == sha)
-                .cloned()
-        };
-        let piece = std::rc::Rc::new(
-            check_in(
-                &piece,
-                &Planted::default(),
-                &mut History::new(),
-                &found,
-                &[],
-            )
-            .expect("checked"),
-        );
+        let piece = readers_of_one_writer();
         let step = piece.items[1].step;
-        let mut on = crate::world::World::new(
-            piece.clone(),
-            crate::world::track_of(&[]),
+        let mut on = crate::world::World::fresh(
+            &piece,
+            &[],
             false,
             Planted::default(),
             &mut crate::world::Record::default(),
-            None,
         )
         .expect("instantiated");
         on.run_through(41 * step, &mut crate::world::Record::default());

@@ -8,7 +8,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::geometry_audit::{Shape, V3};
+use crate::camera::{cross, dot, length as len, sub};
+use crate::geometry_audit::{least_along as least, lerp, Shape, V3};
 use crate::ops::sqrt;
 
 const ON_EDGE: f64 = 1e-9;
@@ -36,32 +37,9 @@ pub struct Heights {
     high: f64,
 }
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn len(a: V3) -> f64 {
-    sqrt(dot(a, a))
-}
 fn unit(a: V3) -> Option<V3> {
     let l = len(a);
     (l > 1e-300).then(|| [a[0] / l, a[1] / l, a[2] / l])
-}
-fn lerp(a: V3, b: V3, t: f64) -> V3 {
-    [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-    ]
 }
 
 /// The point of triangle `t` closest to `p` (Ericson, Real-Time Collision Detection 5.1.5).
@@ -140,21 +118,6 @@ fn prism_sdf(p: V3, t: &[V3; 3]) -> f64 {
     } else {
         d
     }
-}
-
-/// The least of `f` over [0, 1], where `f` is convex: a golden-section search.
-fn least(f: impl Fn(f64) -> f64) -> f64 {
-    let (mut lo, mut hi) = (0.0f64, 1.0f64);
-    for _ in 0..80 {
-        let m1 = lo + (hi - lo) * 0.381_966_011_250_105;
-        let m2 = hi - (hi - lo) * 0.381_966_011_250_105;
-        if f(m1) <= f(m2) {
-            hi = m2;
-        } else {
-            lo = m1;
-        }
-    }
-    f(0.0).min(f(1.0)).min(f((lo + hi) / 2.0))
 }
 
 /// How far `x` passes into the solid under triangle `t`, down to `floor`: exact for a ball and a
@@ -486,6 +449,7 @@ impl Heights {
 
 /// How far along `d` the ray from `o` meets triangle `t`, either face, from `o` on
 /// (Möller–Trumbore).
+#[inline]
 pub fn meet(o: V3, d: V3, t: &[V3; 3]) -> Option<f64> {
     let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
     let p = cross(d, e2);

@@ -7,22 +7,6 @@
       "approval": "#5530, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-13 to build #5530",
       "redraft": "tests/acceptance/5530-redraft-a/",
       "retired": true
-    },
-    {
-      "id": "tests/acceptance/5530/ac2-exchanged.test.ts › AC2 #5530.67e836f9 the exchanged illuminances move the shadow and the report together › AC2 #5530.67e836f9 sun_a at 400 lx and sun_b at 100 lx, sun_a first: sun_a's shadow is the one drawn, the notice names sun_b alone, and frames 1 and 2 of the unchanged view carry no lights_over_budget notice",
-      "note": "",
-      "reason": "retired by #5530's two blind redrafts: the first draft reads the view3d linear target, which is scene-referred radiance before the look's exposure (tests/acceptance/448-redraft/README.md), through ../448's luxAt at its default LUX_SCALE of 1/1000, so every lux it reads is 1000× its closed form (70685.8 lx for 70.7 lx) on any program. tests/acceptance/5530-redraft-a/ (3 of 3) and tests/acceptance/5530-redraft-b/ (3 of 3) read the target as scene-referred lux, pass on the work and fail at the base 2f4303fcdd on the shadow the first sun in item order binds",
-      "approval": "#5530, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-13 to build #5530",
-      "redraft": "tests/acceptance/5530-redraft-b/",
-      "retired": true
-    },
-    {
-      "id": "tests/acceptance/5530/ac2-exchanged.test.ts › AC2 #5530.67e836f9 the exchanged illuminances move the shadow and the report together › AC2 #5530.67e836f9 with only sun_b asking for a shadow and sun_a first, at sun_a 400 lx and sun_b 100 lx: sun_b's shadow is drawn and no lights_over_budget notice names either sun",
-      "note": "",
-      "reason": "retired by #5530's two blind redrafts: the first draft reads the view3d linear target, which is scene-referred radiance before the look's exposure (tests/acceptance/448-redraft/README.md), through ../448's luxAt at its default LUX_SCALE of 1/1000, so every lux it reads is 1000× its closed form (70685.8 lx for 70.7 lx) on any program. tests/acceptance/5530-redraft-a/ (3 of 3) and tests/acceptance/5530-redraft-b/ (3 of 3) read the target as scene-referred lux, pass on the work and fail at the base 2f4303fcdd on the shadow the first sun in item order binds",
-      "approval": "#5530, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-13 to build #5530",
-      "redraft": "tests/acceptance/5530-redraft-b/",
-      "retired": true
     }
   ]
 }

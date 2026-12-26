@@ -1,10 +1,11 @@
 use crate::interp::hash1;
 use deep_canvas_scene3d::scene::{Other, Scene};
+use deep_canvas_scene3d::{shore, trail};
 use serde_json::Value;
 
 use super::bake::{self, Inputs};
 use super::eval::{self, Baked};
-use super::spec::{self, Motion, Refusal, Space, Spec};
+use super::spec::{self, Motion, Refusal, Shape, Space, Spec};
 use super::{flows, Planted, V3};
 use crate::shipped;
 
@@ -27,6 +28,7 @@ pub fn item_pos(scene: &Scene, id: &str) -> Option<V3> {
         .find(|s| s.id == id)
         .map(|s| [s.model[0][3], s.model[1][3], s.model[2][3]])
         .or_else(|| scene.others.iter().find(|o| o.id == id).map(|o| o.pos))
+        .or_else(|| scene.anchors.get(id).copied())
 }
 
 pub fn resampled(points: &[V3]) -> (Vec<V3>, f64) {
@@ -69,6 +71,11 @@ pub struct Prepared<'a> {
 }
 
 impl Prepared<'_> {
+    pub fn emits(&self) -> f64 {
+        let bursts = self.spec.bursts.iter().map(|b| b.t);
+        bursts.fold(self.spec.span, f64::max)
+    }
+
     pub fn inputs<'b>(
         &'b self,
         doc: &'b Value,
@@ -106,6 +113,13 @@ pub fn cycle(chain: &mut Vec<String>, id: &str) -> Result<(), Refusal> {
     ))
 }
 
+fn along_a_still_curve(doc: &Value, shape: &Shape) -> bool {
+    let (Shape::Along(curve), Some(doc)) = (shape, doc.as_object()) else {
+        return false;
+    };
+    shore::moving_member(doc, [curve.as_str()]).is_none()
+}
+
 pub fn prepare<'a>(doc: &Value, scene: &'a Scene, id: &str) -> Result<Prepared<'a>, Refusal> {
     let o = scene
         .others
@@ -132,7 +146,7 @@ pub fn prepare<'a>(doc: &Value, scene: &'a Scene, id: &str) -> Result<Prepared<'
     let spec = spec::read(doc, id, p)?;
     let world = p["emit"]["anchor"]
         .as_str()
-        .filter(|_| spec.space == Space::World);
+        .filter(|_| spec.space == Space::World && !along_a_still_curve(doc, &spec.shape));
     let flows = match &spec.motion {
         Motion::Along { many: Some(m), .. } => {
             let names: Vec<String> = match &m.collection {
@@ -166,7 +180,8 @@ pub fn prepare<'a>(doc: &Value, scene: &'a Scene, id: &str) -> Result<Prepared<'
     };
     let mut h = deep_canvas::schedule::Hasher::new("particles.flows");
     if world.is_some() {
-        h.bytes(doc.to_string().as_bytes());
+        let own = trail::unposed(doc);
+        h.text(&own.as_ref().unwrap_or(doc).to_string());
     }
     for x in flows.iter().flat_map(|c| c.points.iter().flatten()) {
         h.bytes(&x.to_le_bytes());
@@ -188,11 +203,9 @@ pub fn finish(
     p: &Prepared<'_>,
     anchored: &mut dyn FnMut(&str) -> Result<eval::Anchors, Refusal>,
 ) -> Result<Baked, Refusal> {
-    let mut b = bake::bake(inputs)?;
+    let anchors = p.world.map(anchored).transpose()?;
+    let mut b = bake::bake_with(inputs, anchors)?;
     b.flows = p.flows.clone();
-    if let Some(anchor) = p.world {
-        b.anchors = Some(anchored(anchor)?);
-    }
     Ok(b)
 }
 
@@ -214,7 +227,7 @@ pub fn baked(
         .transpose()?;
     chain.pop();
     let inputs = p.inputs(doc, scene, seed, planted, parent.as_ref());
-    let span = p.spec.span;
+    let span = p.emits();
     finish(&inputs, &p, &mut |anchor| anchors(doc, id, anchor, span))
 }
 
@@ -241,7 +254,7 @@ pub fn anchors(doc: &Value, id: &str, anchor: &str, emits: f64) -> Result<eval::
     doc.as_object()
         .ok_or_else(|| bad(format!("{id}: the document isn't an object")))?;
     let times: Vec<i64> = (0..n as i64).map(|k| k * per).collect();
-    let at = deep_canvas_scene3d::trail::places(doc, anchor, &times).map_err(|r| {
+    let at = trail::places(doc, anchor, &times).map_err(|r| {
         bad(format!(
             "{id}: emit.anchor names {anchor}, which isn't placed ({}: {})",
             r.code, r.path

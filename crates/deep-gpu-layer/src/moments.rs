@@ -21,6 +21,7 @@ use crate::{sea, status, Planted};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Evaluate<'a> {
+    pub(crate) written: &'a Value,
     pub(crate) assets: Assets<'a>,
     pub(crate) outlines: Outlines<'a>,
     pub(crate) planted: Option<Planted>,
@@ -35,7 +36,7 @@ impl Evaluate<'_> {
         labels: &mut Labels,
     ) -> Result<Scene, Value> {
         evaluate_with_meshes(
-            doc,
+            (doc, self.written),
             t,
             look,
             labels,

@@ -6,7 +6,7 @@
 // one `PASS display text` line; exit 1 on a finding. `--root <dir>` checks the two files under another checkout.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { rootOf } from './lint-root.mjs';
 import { stripRust } from './rust-source.mjs';
 
 const STATUS = 'packages/hub/src/status.ts';
@@ -42,12 +42,7 @@ function compared(text) {
   return [...lines].sort((x, y) => x - y);
 }
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED display text: --root takes a folder\n  Fix: node scripts/display-text-guard.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const root = rootOf('display text', 'node scripts/display-text-guard.mjs [--root <checkout>]');
 const read = (path) => {
   try {
     return readFileSync(join(root, path), 'utf8');
