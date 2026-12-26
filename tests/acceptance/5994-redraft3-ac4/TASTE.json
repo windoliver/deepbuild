@@ -3,15 +3,15 @@
   "criterion": "#5994.31f1310f",
   "verdict": "looks_right",
   "who": "the owner, in the session that built #5994",
-  "when": "2026-12-25T08:32:32Z",
+  "when": "2026-12-26T04:40:00Z",
   "maker": {
     "person": "the owner"
   },
   "screenshots": {
-    "redraft3-before.png": "b418c8b036184a45f2fbe6a7bab3a700696897d5bd169add1faed99563b4558b",
-    "redraft3-knock.png": "7ef12625e78b813d1dafe5889443e6883d25e5fc5d2f108f239694a084d68df7",
-    "redraft3-after.png": "d3ff550080e1fae24742b83bb0f4d9708c4a06f9b15eeebf1b90e6cffbc1d0cb",
-    "redraft3-knock.apng": "db7fe5ad48966cf095c2da63ef04bdab532e49c54764bb4e6add4e7dae7d62ec"
+    "redraft3-before.png": "e9695d9cc7fce2a910171f2d722769c5331d8534e845966fb0b98c2c57675a1d",
+    "redraft3-knock.png": "6701e388fbecd73f9118102f4227cf51268fd635a666aaf2628a7d6edca321e5",
+    "redraft3-after.png": "fbb0a5aebb0dc8ad5bcaeee096125f2d359a13bf34a9ca1d755afd878e1acafc",
+    "redraft3-knock.apng": "2c00348a51560ada208559f81e90209e0e7b7a597c998738359e153a60436345"
   },
-  "note": "The owner, asked \"Does the new hit look right to you?\" after being shown the film of this scene beside one with the earlier joints, answered: \"Looks right\"."
+  "note": "The owner first answered \"Looks right\" on 2026-12-25 to the film of this scene beside one with the earlier joints. #6299 then changed how shadows are drawn, and at most 297 of a frame's 691,200 pixels moved. Shown the film they had approved beside this one, with every changed pixel marked in three stills, and asked \"Does the redrawn film still look right to you?\", they answered: \"Still looks right\"."
 }
