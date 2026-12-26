@@ -1,6 +1,6 @@
 # 0174: A silent attempt ends only when its processes rest too
 
-Decisions in `packages/hub/src/silence.ts`, `packages/hub/src/asks-clock.ts`, `packages/hub/src/turn-end.ts`, `packages/hub/src/starts.ts` and `crates/deep-supervisor` (issue #6363).
+Decisions in `packages/hub/src/silence.ts`, `packages/hub/src/asks-clock.ts`, `packages/hub/src/turn-end.ts`, `packages/hub/src/work.ts`, `packages/hub/src/starts.ts` and `crates/deep-supervisor` (issue #6363).
 
 A work run ends an attempt as stalled when, for 30 minutes, it had no hook, nothing new in its transcript, and next to no processor time in its whole process tree.
 
@@ -21,6 +21,7 @@ A work run ends an attempt as stalled when, for 30 minutes, it had no hook, noth
 
 - **On macOS the time awake is the sum of one core's ticks.** Node's monotonic clock goes on while a Mac sleeps, so the hub never saw a sleep there. The ticks of `os.cpus()` stop with the machine, and followed the kernel's awake clock within 0.01 s over 4 minutes under load.
 - **A sleep that began before a span counts for the part inside it.** The span of a silence often starts in the middle of one.
+- **A sleep before the first look is known time.** With under a minute awake since the last word, the first look counts the silence from that word.
 
 ## The stop
 
@@ -28,4 +29,5 @@ A work run ends an attempt as stalled when, for 30 minutes, it had no hook, noth
 
 ## Turns that ended
 
+- **The hub's notice of a spent plan window is no question to you.** It closes by itself at the reset. A work run took it for one and gave the attempt's slot up within seconds, so the attempt never saw its next window. Every other open question gives the slot up as before.
 - **An ended turn that waits is no end of the attempt.** One stopped at a spent plan window waits until the window resets and 10 minutes more. One with a wake-up to come waits until that is a minute overdue, unless it has commits to push.
