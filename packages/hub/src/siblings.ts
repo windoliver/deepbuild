@@ -8,7 +8,7 @@
 // made of facts only (paths, line ranges, issue and pull request numbers, session IDs), never another agent's text,
 // and names its kind of change. A newer notice on the same subject replaces one still waiting, and each goes once,
 // across hub restarts too: `notice.delivered` records it. The map also raises one "keep which?" ask for two sessions
-// on one issue (from their branches), except a lead's own child sessions and races you started. And it holds sessions
+// on one issue (by a branch or an open task's link), except a lead's own child sessions and races you started. And it holds sessions
 // that keep each other going: more than 20 turns of one session started by another's messages in 10 minutes, with no
 // prompt from you, raise one ask (let them go on?) and hold the next such prompt at its submit until you answer. The
 // count is of the prompts' origins as the adapter read them from the payload and transcript, never of any message's
@@ -19,9 +19,11 @@ import { ulid, type EventInput } from '@deepbuild/record';
 import { run } from './children.js';
 import { FOREIGN } from '@deepbuild/adapters';
 import { adapterOf } from './hookmap.js';
-import { KEEP_BOTH, placesItself } from './hub-shared.js';
+import { askKey, KEEP_BOTH, placesItself } from './hub-shared.js';
+import { ISSUE_LINK } from './issue-source.js';
 import type { LeaseView } from '@deepbuild/leases';
 import { PathLeases, realSync } from './path-leases.js';
+import { forgeOf } from './paths.js';
 import { calledIn } from './rows.js';
 import { gitDirs, headOf } from './session-facts.js';
 import type { Plant } from './plant.js';
@@ -51,6 +53,8 @@ const issueOf = (branch: string | null): number | null => {
   const n = branch ? /(?:^|[^0-9A-Za-z])issue-(\d+)(?![0-9])/i.exec(branch)?.[1] : undefined;
   return n ? Number(n) : null;
 };
+const TWICE = 'issue.twice';
+const twiceKey = (common: string, issue: number): string => `${TWICE}:${common}:${issue}`;
 /** Line numbers as ranges: 3-22, 30. */
 const ranges = (lines: number[]): string => {
   const out: string[] = [];
@@ -75,7 +79,8 @@ function edited(lines: number[], hunks: Hunk[]): number[] {
 /** One file a session changed: the state its notices report (a hook's ID; `r:` once read back after a restart) and its lines. */
 interface Changed { version: string; lines: number[] }
 interface Mapped {
-  id: string; agent: string; cwd: string; top: string; common: string; branch: string | null; head: string | null; issue: number | null; files: Map<string, Changed>; ended: boolean;
+  id: string; agent: string; cwd: string; top: string; common: string; branch: string | null; head: string | null; issues: number[]; files: Map<string, Changed>; ended: boolean;
+  links: Map<string, number>; linksRead: boolean;
   /** When its hooks were first and last seen. */
   first: number; seen: number;
   /** The files each of its edits in flight changes, by call, from its PreToolUse, for the lines its PostToolUse reports. */
@@ -83,6 +88,7 @@ interface Mapped {
   /** Its edits whose PostToolUse came before their PreToolUse, by call. */
   ahead: Set<string>;
 }
+export interface OnIssue { issue: number; id: string; agent: string; line: string[] }
 interface Notice { type: Kind; source: string | null; files: string[]; pr: number | null; key: string; version: string; text: string }
 
 export interface SiblingOptions {
@@ -187,6 +193,7 @@ export class Siblings {
       if (!m) continue;
       m.seen = r.last_seen;
       await this.placed(m);
+      await this.onIssues([m]);
       for (const f of (await this.o.raw(`SELECT path FROM session_files WHERE session = ? AND kind IN ('edit', 'write')`, [r.id])) as { path: string }[]) {
         const path = this.inRepo(m, f.path);
         if (path) m.files.set(path, { version: `r:${path}`, lines: [] });
@@ -317,7 +324,7 @@ export class Siblings {
   row(id: string): { repo: string; branch: string | null; issue: number | null; files: { path: string; lines: string }[] } | undefined {
     void this.paths.refresh();
     const m = this.map.get(id);
-    return m && { repo: dirname(m.common), branch: m.branch, issue: m.issue, files: [...m.files].map(([path, f]) => ({ path, lines: ranges(f.lines) })) };
+    return m && { repo: dirname(m.common), branch: m.branch, issue: m.issues[0] ?? null, files: [...m.files].map(([path, f]) => ({ path, lines: ranges(f.lines) })) };
   }
 
   /** What a session's hook shows the map, before its reply is asked for. */
@@ -334,6 +341,8 @@ export class Siblings {
     m.ended = false;
     // Its branch against each other session's, ready before a notice asks.
     if (await this.placed(m)) for (const o of this.others(m)) this.dryMerge(m, o);
+    for (const d of drafts) if (d.kind === 'user.ask') this.link(m, d.data.text, d.data.tasks);
+    await this.onIssues([m]);
     if (meta.event === 'SessionStart') this.started(m);
     await this.sameIssue(m);
     const before = drafts.find((d) => d.kind === 'tool.before');
@@ -387,8 +396,42 @@ export class Siblings {
     if (!head) return false;
     m.head = head.sha;
     m.branch = head.branch;
-    m.issue = issueOf(head.branch);
     return true;
+  }
+  private link(m: Mapped, text: unknown, tasks: unknown): void {
+    if (!Array.isArray(tasks)) return;
+    const [, owner, repo, issue] = ISSUE_LINK.exec(String(text)) ?? [];
+    const linked = issue && `/${forgeOf(m.top)}`.endsWith(`/github.com/${owner}/${repo}`.toLowerCase()) ? issue : undefined;
+    const on = linked ?? (this.o.plant === 'map-reads-issue-from-words' ? /\bissue #?(\d+)/i.exec(String(text))?.[1] : undefined);
+    if (on) for (const task of tasks) m.links.set(String(task), Number(on));
+  }
+  private async onIssues(list: Mapped[]): Promise<void> {
+    for (const m of list.filter((x) => !x.linksRead)) {
+      const rows = (await this.o.raw(`SELECT json_extract(e.data, '$.text') AS text, json_extract(e.data, '$.tasks') AS tasks FROM sessions s JOIN sessions t ON coalesce(t.thread_id, t.id) = coalesce(s.thread_id, s.id)
+        LEFT JOIN events e ON e.session_id = t.id AND e.kind = 'user.ask' WHERE s.id = ?`, [m.id])) as { text: string | null; tasks: string | null }[];
+      for (const r of rows) this.link(m, r.text, JSON.parse(r.tasks ?? '[]'));
+      m.linksRead = rows.length > 0;
+    }
+    const tasks = list.flatMap((m) => [...m.links.keys()]);
+    const closed = new Set(tasks.length ? ((await this.o.raw('SELECT task_ref FROM tasks WHERE closed IS NOT NULL AND task_ref IN (SELECT value FROM json_each(?))', [JSON.stringify(tasks)])) as { task_ref: string }[]).map((r) => r.task_ref) : []);
+    for (const m of list) {
+      const named = issueOf(m.branch);
+      const linked = [...m.links].filter(([task]) => !closed.has(task)).map(([, issue]) => issue);
+      m.issues = [...new Set(named ? [named, ...linked] : linked)];
+    }
+  }
+  async working(folder: string): Promise<OnIssue[]> {
+    const dirs = await gitDirs(realSync(folder)).catch(() => undefined);
+    if (!dirs) return [];
+    const common = realSync(dirs.common);
+    const live = [...this.live(common)].filter((s) => !this.o.over(s.id));
+    await this.onIssues(live);
+    const on = live.flatMap((s) => s.issues.map((issue) => ({ issue, id: s.id, agent: s.agent })));
+    if (!on.length) return [];
+    const keys = new Map(on.map(({ issue }) => [askKey(TWICE, twiceKey(common, issue)), issue]));
+    const both = new Set(((await this.o.raw(`SELECT key FROM asks WHERE status = 'answered' AND answer = ? AND key IN (SELECT value FROM json_each(?))`, [JSON.stringify(KEEP_BOTH), JSON.stringify([...keys.keys()])])) as { key: string }[]).map((r) => keys.get(r.key)));
+    const above = (await this.o.raw(`WITH RECURSIVE up(session, id) AS (SELECT value, value FROM json_each(?) UNION SELECT up.session, s.parent_id FROM up JOIN sessions s ON s.id = up.id WHERE s.parent_id IS NOT NULL) SELECT session, id FROM up`, [JSON.stringify(live.map((s) => s.id))])) as { session: string; id: string }[];
+    return on.filter((s) => !both.has(s.issue)).map((s) => ({ ...s, line: above.flatMap((u) => (u.session === s.id ? u.id : [])) }));
   }
 
   /**
@@ -458,7 +501,7 @@ export class Siblings {
     const real = realSync(cwd);
     const dirs = await gitDirs(real).catch(() => undefined);
     if (!dirs) return undefined;
-    const m: Mapped = { id, agent, cwd: real, top: realSync(dirs.top), common: realSync(dirs.common), branch: null, head: null, issue: null, files: new Map(), ended: false, first: this.o.now(), seen: this.o.now(), editing: new Map(), ahead: new Set() };
+    const m: Mapped = { id, agent, cwd: real, top: realSync(dirs.top), common: realSync(dirs.common), branch: null, head: null, issues: [], files: new Map(), ended: false, links: new Map(), linksRead: false, first: this.o.now(), seen: this.o.now(), editing: new Map(), ahead: new Set() };
     this.map.set(id, m);
     // Its issue is compared once its process's lead has had time to be linked, whether or not it hooks again by then.
     setTimeout(() => this.o.queue(() => this.sameIssue(m)), ISSUE_SETTLE_MS + 100).unref();
@@ -476,8 +519,11 @@ export class Siblings {
   }
   /** The other sessions in the session's repo still in it. */
   private *others(m: Mapped): Generator<Mapped> {
+    for (const s of this.live(m.common)) if (s !== m) yield s;
+  }
+  private *live(common: string): Generator<Mapped> {
     const since = this.o.now() - GONE_MS;
-    for (const s of this.map.values()) if (s !== m && s.common === m.common && !s.ended && s.seen >= since) yield s;
+    for (const s of this.map.values()) if (s.common === common && !s.ended && s.seen >= since) yield s;
   }
 
   // ---- Notices.
@@ -516,10 +562,10 @@ export class Siblings {
   /** At a session's start: each other session in the repo, its issue and the files it changed, one notice per kind. */
   private started(m: Mapped): void {
     for (const s of this.others(m)) {
-      const on = s.issue ? `, on issue #${s.issue}` : '';
+      const on = s.issues.length ? `, on issue ${s.issues.map((n) => `#${n}`).join(' and ')}` : '';
       const kinds = new Map<Kind, string[]>();
       for (const path of s.files.keys()) (kinds.get(kindOf(path)) ?? kinds.set(kindOf(path), []).get(kindOf(path))!).push(path);
-      if (!kinds.size && !s.issue) continue;
+      if (!kinds.size && !s.issues.length) continue;
       if (!kinds.size) kinds.set('behavior', []);
       for (const [type, files] of kinds) {
         const version = files.map((f) => s.files.get(f)!.version).sort().at(-1) ?? 'issue';
@@ -603,14 +649,21 @@ export class Siblings {
    * or you race them; read once both have been seen long enough for a child's lead to be linked.
    */
   private async sameIssue(m: Mapped): Promise<void> {
-    if (!m.issue || m.ended) return;
-    const key = `${m.common}\0${m.issue}`;
+    if (m.ended) return;
+    for (const issue of m.issues) await this.twice(m, issue);
+  }
+  private async twice(m: Mapped, issue: number): Promise<void> {
+    const key = `${m.common}\0${issue}`;
     const settled = this.o.now() - ISSUE_SETTLE_MS;
     // A started session whose agent ended is no peer: the next attempt on its issue goes on in its place.
-    const peers = [...this.others(m)].filter((s) => s.issue === m.issue && s.first <= settled && !this.o.over(s.id));
-    const seen = `${key}\0${[m, ...peers].map((s) => s.id).sort().join('\0')}`;
-    if (this.asked.has(key) || m.first > settled || !peers.length || this.exempt.has(seen)) return;
-    const raced = (await this.o.raw(`SELECT 1 FROM events WHERE kind = 'race.started' AND json_extract(data, '$.issue') = ? LIMIT 1`, [m.issue])).length > 0;
+    const found = [...this.others(m)].filter((s) => s.issues.includes(issue) && s.first <= settled && !this.o.over(s.id));
+    const seen = `${key}\0${[m, ...found].map((s) => s.id).sort().join('\0')}`;
+    if (this.asked.has(key) || m.first > settled || !found.length || this.exempt.has(seen)) return;
+    await this.onIssues(found);
+    const peers = found.filter((s) => s.issues.includes(issue));
+    if (!peers.length) return;
+    if ((await this.o.raw('SELECT 1 FROM asks WHERE key = ? LIMIT 1', [askKey(TWICE, twiceKey(m.common, issue))])).length) return void this.asked.add(key);
+    const raced = (await this.o.raw(`SELECT 1 FROM events WHERE kind = 'race.started' AND json_extract(data, '$.issue') = ? LIMIT 1`, [issue])).length > 0;
     if (raced) return void this.exempt.add(seen);
     const parents = new Map(((await this.o.raw(`SELECT json_extract(data, '$.child') AS child, json_extract(data, '$.parent') AS parent FROM events WHERE kind = 'session.child_started'`)) as { child: string; parent: string }[]).map((r) => [r.child, r.parent]));
     const lead = (id: string): string => { let at = handle(id); for (let up = parents.get(at); up; up = parents.get(at)) at = up; return at; };
@@ -618,12 +671,12 @@ export class Siblings {
     if (!other) return void this.exempt.add(seen);
     this.asked.add(key);
     const pair = await calledIn(this.o.raw, [other, m]);
-    const question = `${pair.join(' and ')} both work on issue #${m.issue} in ${basename(dirname(m.common))}. Keep which?`;
-    await this.o.ask(m.id, m.agent, m.cwd, 'issue.twice', {
+    const question = `${pair.join(' and ')} both work on issue #${issue} in ${basename(dirname(m.common))}. Keep which?`;
+    await this.o.ask(m.id, m.agent, m.cwd, TWICE, {
       kind: 'choice', may_answer: 'verified_channel', question,
       options: [...pair.map((called, i) => ({ id: `keep-${i}`, label: `Keep ${called}`, decision: 'none' })), { id: KEEP_BOTH, label: 'Keep both', decision: 'none' }],
       recommended: KEEP_BOTH, default: KEEP_BOTH, fallback: 'you', provisional: false, owner: 'you',
-      key: `issue.twice:${m.common}:${m.issue}`,
+      key: twiceKey(m.common, issue),
     }).catch(() => this.asked.delete(key));
   }
 }

@@ -1,6 +1,6 @@
 // The first work run (#1332; design: Work runs, Attempt and plan, Landing in turn), with no app. `deep work "<scope>"`
 // turns its words into #1330's bounds and raises the same `start.approve` ask; once you answer it yes, the hub works the
-// set by itself. An issue is ready when it's open, in the set, has no live attempt, no open PR linking it from another
+// set by itself. An issue is ready when it's open, in the set, worked by nobody (docs/adr/0173), with no open PR from another
 // account, its `Runs on:` line names a machine this host can serve, and everything it's blocked by is done: landed with
 // a PASS in the record, landed with only a budget window's requirement open, or on the baseline of issues closed before
 // the gate. A closed issue whose PR hasn't merged isn't done, and a link the forge can't read keeps it waiting, naming
@@ -43,6 +43,7 @@ import { Differences, type DifferencesOptions } from './differences.js';
 import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
+import { HELD, IssueHolders, type HoldersOptions } from './issue-holders.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -133,6 +134,7 @@ interface WorkOptions {
   answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void>;
   score?(claim: string): Promise<{ unit: string; better: 'lower' | 'higher'; reading: number | null; base: number | null } | undefined>;
   deadEnds: DeadEnds;
+  working: HoldersOptions['working'];
   compare: Pick<DifferencesOptions, 'folder' | 'runner' | 'checkouts' | 'keep' | 'fetch' | 'run' | 'ended' | 'output'>;
 }
 
@@ -171,8 +173,10 @@ export class Work {
   private readonly repos = new Map<string, string>();
   private readonly checks: CheckQueue;
   private readonly differences: Differences;
+  private readonly holders: IssueHolders;
   constructor(private readonly o: WorkOptions) {
     this.checks = new CheckQueue(o);
+    this.holders = new IssueHolders({ ...o, repoOf: async (ask, folder) => this.repos.get(ask) ?? o.spaces().idAt(folder) ?? await this.slugOf(folder).catch(() => undefined) });
     this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
   }
 
@@ -859,7 +863,8 @@ export class Work {
     let attempts = await this.attempts(run.ask);
     let read = await readAll(false);
     let { issues, pulls } = read;
-    // An attempt whose turn ended may have just opened its PR: the forge is read again for it, at most every 5 s.
+    const place = { ask: run.ask, folder: approval.repo, repo, set: new Set(read.set) }, readAt = (): number => (space ? Infinity : this.forge.get(repo)?.at ?? 0);
+    await this.holders.look(place);
     const starts = this.o.starts();
     for (const a of [...attempts.values()].flat()) if (starts.live(a.run)) this.over.delete(a.run); else if (!a.ended && !this.over.has(a.run)) this.over.set(a.run, this.o.now());
     const opened = async (): Promise<boolean> => {
@@ -867,12 +872,11 @@ export class Work {
         const session = starts.sessionOfRun(a.run);
         if ((this.forge.get(repo)?.at ?? 0) < (this.over.get(a.run) ?? 0) || (session && (await this.turnEnded(session)) && !(await this.turnEnded(session, this.forge.get(repo)?.seen)))) return true;
       }
-      return false;
+      return this.holders.unread(run.ask, readAt());
     };
     const { at = 0, tried = 0 } = this.forge.get(repo) ?? {};
     if (!space && this.o.now() - tried >= (at === tried ? PR_MS : FORGE_MS) && (await opened())) ({ issues, pulls } = read = await readAll(true));
     let asks = await this.openAsks(attempts);
-    // Each live attempt first: landed, waiting on you, replaced or ended, each with its cause.
     let changed = false;
     for (const [issue, list] of attempts) {
       for (const a of list.filter((x) => !x.ended)) changed = (await (space ? this.settleSpace(run.ask, approval, space, issue, a, asks) : this.settle(run.ask, approval, repo, read.set, issue, a, pulls, asks, on, issues.get(issue)?.title))) || changed;
@@ -897,7 +901,6 @@ export class Work {
     const baseline = space ? new Set<number>() : await this.baseline(approval.repo);
     const login = space ? undefined : await this.login();
     const closedWith = (n: number) => { const its = pulls.filter((p) => p.issue === n).sort((a, b) => b.pr - a.pr), byHand = its.find((p) => p.merged); return { byHand, unmerged: its.find((p) => p.open && p.pr > (byHand?.pr ?? 0)) }; };
-    /** Whether a blocker is done for its dependents, else what they wait for. */
     const done = (n: number): string | undefined => {
       const l = landed.get(n);
       // The planted wrong program keeps dependents waiting for the window, as if only a PASS were done.
@@ -1027,22 +1030,20 @@ export class Work {
       }
       const machine = unserved(i.body);
       if (machine) { row('queued', `a host that can serve ${machine}`, `its Runs on: line names ${machine}, which this host can't serve`); continue; }
+      const going = list.filter((a) => !a.ended), by = this.holders.waits(run.ask, n, readAt());
+      if (by) { row(going.length ? 'working' : 'queued', by, HELD); continue; }
       if (replaced >= BREAKER * (breaker.level + 1)) {
         await this.breaker(run.ask, n, list, breaker.level);
         row('needs you', 'you', `${replaced} attempts were replaced`);
         continue;
       }
-      const going = list.filter((a) => !a.ended);
       if (going.length) row('working', 'a free slot', `${going.map((a) => `attempt ${a.attempt} in ${a.agent}`).join(' and ')} working; its race has room for another`);
       else row(last?.ended?.cause === 'sent back past its rounds' ? 'sent back' : 'queued', 'a free slot', 'ready');
       ready.push(n);
     }
-    // The order: a standing run's earliest milestone first (#1335), then the ready issue that unblocks most in the set,
-    // then the lowest number.
     const unblocks = (n: number): number[] => set.filter((m) => { const b = issues.get(m)?.blockers; return Array.isArray(b) && b.includes(n) && rows.get(m)?.word !== 'PASS'; });
     ready.sort((a, b) => byMilestone(milestones.get(a) ?? null, milestones.get(b) ?? null) || unblocks(b).length - unblocks(a).length || a - b);
     const live = [...attempts.values()].flat().filter((a) => !a.ended && starts.live(a.run)).length;
-    // A standing run's breaker (#1335) stops new starts until you answer its one ask.
     const tripped = rule ? await this.runBreaker(run.ask, repo, read.reverts) : undefined;
     const stopped = run.paused ? "the run's pause" : tripped ?? (this.o.starts().pastEnd(approval) ? `the run's end at ${clockTime(approval.until!)}` : undefined);
     let free = stopped ? 0 : Math.max(0, approval.at_once - live);
@@ -1063,10 +1064,10 @@ export class Work {
         continue;
       }
       if (stopped || free <= 0) { rows.set(n, { ...rows.get(n)!, waits_on: stopped ?? this.unsent(attempts.get(n) ?? [], pulls) ?? 'a free slot' }); continue; }
-      // At its plan share a run starts nothing until the next window, and asks nothing (#1335).
       const list = attempts.get(n) ?? [];
-      const held = starts.planHeld(approval, approval.agents[list.length % approval.agents.length]!);
-      if (held ?? queued) { rows.set(n, { ...rows.get(n)!, waits_on: held ?? queued! }); continue; }
+      const held = starts.planHeld(approval, approval.agents[list.length % approval.agents.length]!) ?? queued;
+      const by = held ? undefined : await this.holders.waitsNow(place, n, readAt());
+      if (held ?? by) { rows.set(n, { ...rows.get(n)!, waits_on: (held ?? by)!, ...(by ? { why: HELD } : {}) }); continue; }
       const blocked = unblocks(n);
       const milestone = milestones.get(n);
       const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number`;
@@ -1076,7 +1077,6 @@ export class Work {
       if (r.started) { rows.set(n, { issue: n, word: 'working', waits_on: null, why: r.why }); free--; }
       else rows.set(n, { ...rows.get(n)!, waits_on: r.why });
     }
-    // Each row whose word or wait changed is recorded.
     for (const r of rows.values()) {
       const b = before.get(r.issue);
       if (b && b.word === r.word && b.waits_on === r.waits_on) continue;
