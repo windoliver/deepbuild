@@ -228,7 +228,7 @@ pub(crate) fn refusals(doc: &Value, id: &str, camera: &Value) -> Vec<Raised> {
 }
 
 pub fn bends(doc: &Value) -> bool {
-    flat_view_px(doc) > 1.0
+    frame_flat_px(doc) > 1.0
 }
 
 pub fn history(doc: &Value, frames: u32) -> u32 {
@@ -239,14 +239,21 @@ pub fn history(doc: &Value, frames: u32) -> u32 {
     }
 }
 
-pub(crate) fn flat_view_px(doc: &Value) -> f64 {
+pub(crate) fn frame_flat_px(doc: &Value) -> f64 {
     let read = || {
         let id = doc.get("camera")?.as_str()?;
+        let size = doc.get("size")?.as_array()?;
+        let size = [size.first()?.as_f64()?, size.get(1)?.as_f64()?];
+        Some(flat_view_px(doc, id, size))
+    };
+    read().unwrap_or(1.0)
+}
+
+pub(crate) fn flat_view_px(doc: &Value, id: &str, size: [f64; 2]) -> f64 {
+    let read = || {
         let params = doc.get("items")?.get(id)?.get("params")?.as_object()?;
         params.get("lens")?.get("mapping")?;
         let optics = crate::lens::read(params, "", false).ok()?;
-        let size = doc.get("size")?.as_array()?;
-        let size = [size.first()?.as_f64()?, size.get(1)?.as_f64()?];
         let fov = with_defaults("camera@1", params).get("fov")?.as_f64()?;
         let fov = optics.fov(size).unwrap_or(fov);
         let focal = optics.mapping.focal_px(fov, size);

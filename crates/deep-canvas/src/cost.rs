@@ -809,12 +809,17 @@ pub(crate) fn estimate_by(
                 let items: f64 = (drawn.iter().filter(kept))
                     .map(|&i| t.ns_per_vertex * f.drawn[i] + t.ns_per_item)
                     .sum();
-                let ns = t.ns_per_pass + t.pixels_ns(view.px) + items;
+                let px = if pass.spread.is_some() {
+                    view.flat_px
+                } else {
+                    view.px
+                };
+                let ns = t.ns_per_pass + t.pixels_ns(px) + items;
                 gpu_ns += ns;
-                bytes += t.bytes_per_px * view.px;
+                bytes += t.bytes_per_px * px;
                 by_item[at] += ns;
                 parts[at].gpu_ns += ns;
-                parts[at].bytes += t.bytes_per_px * view.px;
+                parts[at].bytes += t.bytes_per_px * px;
             }
             out.by_pass.push((pass.name.clone(), charged));
         }

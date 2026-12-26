@@ -202,7 +202,7 @@ fn pass<'r>(r: &'r mut Registrar, name: &str, place: &str) -> &'r mut Registrar 
         .pass_on(crate::passes::on(name))
         .pass_declares(crate::passes::declared(name));
     if crate::passes::ON_THE_FLAT_VIEW.contains(&name) {
-        r.pass_spread(LENS_RESAMPLE_PASS, crate::mapped_lens::flat_view_px);
+        r.pass_spread(LENS_RESAMPLE_PASS, crate::mapped_lens::frame_flat_px);
     }
     r
 }
