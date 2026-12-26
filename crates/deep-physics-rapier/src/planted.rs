@@ -120,8 +120,8 @@ impl Rapier {
                 for (_, h, _) in &self.breakable {
                     if let Some(j) = self.world.impulse_joints.get_mut(*h, false) {
                         // #523: the steps past breaks_at only; the joint's turns stay.
-                        j.data.user_data =
-                            crate::joints::packed(0, crate::joints::turns(j.data.user_data));
+                        let u = j.data.user_data;
+                        j.data.user_data = crate::joints::packed(u, 0, crate::joints::turns(u));
                     }
                 }
             }
