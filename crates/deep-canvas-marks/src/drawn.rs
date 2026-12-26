@@ -173,7 +173,7 @@ pub fn read_look_in(
         .map_err(refused)
 }
 
-fn refused(r: spec::Refused) -> Refused {
+pub(crate) fn refused(r: spec::Refused) -> Refused {
     Refused {
         code: r.code,
         path: r.path,
@@ -237,7 +237,7 @@ pub fn outlines(verbs: &[Verb]) -> Vec<Outline> {
     out
 }
 
-fn polyline(o: &Outline) -> Vec<Verb> {
+pub(crate) fn polyline(o: &Outline) -> Vec<Verb> {
     let mut verbs = Vec::with_capacity(o.points.len() + 1);
     for (i, p) in o.points.iter().enumerate() {
         verbs.push(if i == 0 {
@@ -252,7 +252,7 @@ fn polyline(o: &Outline) -> Vec<Verb> {
     verbs
 }
 
-fn moved(verbs: &[Verb], f: impl Fn([f64; 2]) -> [f64; 2]) -> Vec<Verb> {
+pub(crate) fn moved(verbs: &[Verb], f: impl Fn([f64; 2]) -> [f64; 2]) -> Vec<Verb> {
     verbs
         .iter()
         .map(|v| match *v {
@@ -322,7 +322,7 @@ pub struct Dress<'a> {
     pub flat_ink: bool,
 }
 
-fn role_color(palette: &Palette, name: &str, path: &str) -> Result<Rgb, Refused> {
+pub(crate) fn role_color(palette: &Palette, name: &str, path: &str) -> Result<Rgb, Refused> {
     palette.get(name).copied().ok_or(Refused {
         code: "role_unresolved",
         path: format!("{path}: {name}"),

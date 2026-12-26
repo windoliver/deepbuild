@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac3 and ac8 draw with deep-show, ac6 plays an exported bundle in headless Chrome with WebGPU, ac7 times deep-gpu under the machine's GPU lease, and every file builds deep-show, deep-gpu or deep-drive with cargo", "timed": ["ac7-castle-cost.test.ts"], "slow": ["ac6-web.test.ts"] }
