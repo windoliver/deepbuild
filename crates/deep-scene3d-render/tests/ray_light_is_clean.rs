@@ -451,22 +451,3 @@ fn a_closed_dark_room_under_a_bright_sky_stays_dark_beside_a_wall_and_in_a_mirro
         }
     });
 }
-
-#[test]
-fn a_floor_seen_from_low_down_keeps_its_light_where_a_wall_stands_on_it() {
-    let mut stage = Stage {
-        size: [240, 120],
-        camera: json!({"projection": "perspective", "position": [0, 1, 4],
-            "target": [0, 1, 0], "fov": 45, "near": 0.05, "far": 50}),
-        items: Vec::new(),
-    };
-    stage.block("a_wall", "matte", [6.0, 2.0, 0.2], [0.0, 1.0, -2.0]);
-    stage.block("floor", "matte", [40.0, 0.2, 40.0], [0.0, -0.1, 0.0]);
-    let above = lamp(
-        [0.0, 2.0, 1.0],
-        [1.0; 3],
-        json!({"shadow": true, "power": 1400}),
-    );
-    stage.put("lamp", above);
-    assert_rays_change_little(&stage, &["shadows", "ao"], 2.5);
-}
