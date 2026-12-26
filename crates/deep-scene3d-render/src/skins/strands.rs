@@ -306,10 +306,12 @@ impl Grooms {
             let (Some(st), Some(g)) = (&s.strands, self.grooms.get_mut(&s.shape)) else {
                 continue;
             };
-            let Some(scalp) = meshes.peek(&g.scalp) else {
+            let skinner = skinners.get(&g.scalp);
+            let posed = skinner.map(|k| &k.drawn);
+            let Some(scalp) = posed.or(meshes.peek(&g.scalp).map(|m| &m.vertices)) else {
                 continue;
             };
-            let skinner = skinners.get(&g.scalp).filter(|_| self.planted);
+            let skinner = skinner.filter(|_| self.planted);
             let drawn_for_each = g.drawn.for_each;
             match traced_apart(st, drawn_for_each).filter(|_| self.traces) {
                 Some(for_each) if g.traced.is_none() => {
@@ -332,7 +334,7 @@ impl Grooms {
             for (r, drawn) in
                 std::iter::once((&mut g.drawn, true)).chain(traced.map(|r| (r, false)))
             {
-                let stale = r.bound(d, pipeline, &scalp.vertices, skinner);
+                let stale = r.bound(d, pipeline, scalp, skinner);
                 let p = params(camera, s, st, r, drawn_for_each);
                 if !stale && r.held == Some((p, st.moved)) {
                     continue;
