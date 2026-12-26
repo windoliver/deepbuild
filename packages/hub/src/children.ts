@@ -21,7 +21,7 @@ import type { ChildProcess, SpawnSyncReturns } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { subscribe } from 'node:diagnostics_channel';
 import { Worker } from 'node:worker_threads';
-import { HELPER } from '@deepbuild/supervisor';
+import { HELPER, spentBy } from '@deepbuild/supervisor';
 import { YOUNG } from './settle.ts';
 
 /** What execFile's callback gets, as plain data: its error's code and message, and the output as text. */
@@ -197,6 +197,17 @@ export const parents = async (): Promise<Map<number, number>> => {
   const map = new Map<number, number>();
   if (!r.error) for (const row of r.stdout.split('\n')) { const [pid, ppid] = row.trim().split(/\s+/).map(Number); if (pid && ppid) map.set(pid, ppid); }
   return map;
+};
+export const under = (root: number, up: ReadonlyMap<number, number>): number[] => {
+  const below = new Map<number, number[]>();
+  for (const [pid, parent] of up) below.set(parent, [...(below.get(parent) ?? []), pid]);
+  const tree = [root];
+  for (const pid of tree) tree.push(...(below.get(pid) ?? []));
+  return tree;
+};
+export const spentUnder = async (roots: readonly (number | undefined)[]): Promise<(number | undefined)[]> => {
+  const up = await parents();
+  return Promise.all(roots.map((root) => (root !== undefined && up.has(root) ? spentBy(under(root, up)) : undefined)));
 };
 /** A process and every process above it, nearest first, from one read of the table: who a `deep lease` covers (#3219). */
 export const ancestorsOf = async (peer: { pid: number } | undefined): Promise<number[]> => {

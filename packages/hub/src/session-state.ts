@@ -323,6 +323,7 @@ export class SessionState {
     if (meta.event === 'FileChanged') return undefined;
     const now = Date.now();
     live.last = now;
+    live.word = this.options.services.now();
     const wasWaiting = live.state;
     let state = live.state;
     // A prompt hook opens the turn the next stop is judged on: a person's, with work done in it (#83). A prompt read
@@ -426,11 +427,24 @@ export class SessionState {
     return ((await this.options.services.record.raw(`SELECT 1 FROM asks WHERE session_id = ? AND status IN ('open', 'later') LIMIT 1`, [session]).catch(() => [])) as unknown[]).length > 0;
   }
 
+  wordOf(session: string): number | undefined {
+    return Math.max(this.live.get(session)?.word ?? 0, this.sessions.get(session)?.grewAt ?? 0) || undefined;
+  }
+
+  async waits(session: string): Promise<boolean> {
+    const live = this.live.get(session);
+    return live?.claiming !== undefined || this.checked(live) || (await this.asksYou(session));
+  }
+
+  private checked(live: Live | undefined): boolean {
+    return live?.claim !== undefined && (this.options.judging().kept.get(live.claim)?.laned === false || this.options.services.gate.atWork(live.claim));
+  }
+
   goesOn(session: string, stop: { id: string; ts: number; looping: boolean }): boolean {
     const live = this.live.get(session), route = this.options.delivery().routes.get(session), now = this.options.services.now();
     return (now - stop.ts < BACKGROUND_MS && (live?.claiming !== undefined || route?.sentBack === stop.id || ((stop.looping || live?.looping === true) && !live?.claimedInTurn)))
       || now - (route?.woken ?? 0) < WAKE_GRACE
-      || (live?.claim !== undefined && (this.options.judging().kept.get(live.claim)?.laned === false || this.options.services.gate.atWork(live.claim)));
+      || this.checked(live);
   }
 
   /** Times the session's quiet reading for `due` on the hub's clock, which a stepped test clock brings on (#992). */

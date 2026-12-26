@@ -302,6 +302,33 @@ pub fn group_members(pgid: i32) -> io::Result<Vec<i32>> {
     )
 }
 
+pub fn spent(pids: &[i32]) -> io::Result<u64> {
+    let (numer, denom) = timebase();
+    let mut ticks = 0u128;
+    for &pid in pids {
+        let mut usage: libc::rusage_info_v1 = unsafe { zeroed() };
+        let rc = unsafe {
+            libc::proc_pid_rusage(
+                pid,
+                libc::RUSAGE_INFO_V1,
+                &mut usage as *mut libc::rusage_info_v1 as *mut libc::rusage_info_t,
+            )
+        };
+        if rc != 0 {
+            let err = io::Error::last_os_error();
+            if err.raw_os_error() == Some(libc::ESRCH) {
+                continue;
+            }
+            return Err(err);
+        }
+        ticks += usage.ri_user_time as u128
+            + usage.ri_system_time as u128
+            + usage.ri_child_user_time as u128
+            + usage.ri_child_system_time as u128;
+    }
+    Ok((ticks * numer as u128 / denom as u128) as u64)
+}
+
 pub fn group_cpu(pgid: i32) -> io::Result<String> {
     let pids = with_sysctl_kinfo(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PGRP, pgid],

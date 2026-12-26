@@ -43,6 +43,7 @@ import { Differences, type DifferencesOptions } from './differences.js';
 import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
+import type { Silence } from './silence.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -53,6 +54,7 @@ const FORGE_MS = 30_000;
 /** How soon the forge is read again for an attempt whose turn ended with no PR read yet: it may have just opened one. */
 const PR_MS = 5_000;
 const CONTINUE_MS = 10 * 60_000;
+const OVERDUE_MS = 60_000;
 /** Replaced attempts on one issue at which the run asks you instead of starting another. */
 const BREAKER = 3;
 /** A standing run's breaker (#1335): attempts in a row ending in anything but a landing, or reverted landings in a day. */
@@ -95,7 +97,7 @@ interface Unblock { level: number; handle: string; question: string; closed: boo
 interface Pull { pr: number; issue: number; login: string; open: boolean; merged: number | null; branch: string | null; head: string }
 interface Attempt { attempt: number; run: string; agent: string; model: string | null; worktree: string; branch: string; reason: string; brief: string | null; started: number; began: number; ended: { cause: string; verdict: string | null; model: string | null; score: number | null; claim: string | null; at: number } | null }
 interface Scored { score: number | null; claim: string | null }
-interface Stop { id: string; ts: number; looping: boolean; blocked: boolean; failed: string | undefined }
+interface Stop { id: string; ts: number; looping: boolean; blocked: boolean; failed: string | undefined; due: number }
 interface Race { bound: number; settled: boolean; room: boolean; best: Attempt | undefined; read: Awaited<ReturnType<NonNullable<WorkOptions['score']>>> }
 interface OpenAsk { handle: string; session: string; writer: string; provisional: boolean }
 /** A call on an issue's change (#1345) as it stands: open, or closed with the option it took and how. */
@@ -132,6 +134,7 @@ interface WorkOptions {
   /** A call on a claim's requirement whose oracle is you, and once it closed your answer: the claim's verdict reads them (#1345). */
   answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void>;
   score?(claim: string): Promise<{ unit: string; better: 'lower' | 'higher'; reading: number | null; base: number | null } | undefined>;
+  silence?: Pick<Silence, 'of' | 'forget'>;
   deadEnds: DeadEnds;
   compare: Pick<DifferencesOptions, 'folder' | 'runner' | 'checkouts' | 'keep' | 'fetch' | 'run' | 'ended' | 'output'>;
 }
@@ -162,6 +165,7 @@ export class Work {
   /** Each attempt's worktree as it started: a turn that ends with it unchanged replaced the attempt. */
   private readonly snapshots = new Map<string, string>();
   private readonly over = new Map<string, number>();
+  private readonly silent = new Map<string, string>();
   private readonly sent = new Map<string, { head: string; at: number; failed: string | undefined }>();
   /** Each call's claims and requirements as this hub judged them, by the call's handle: your answer reaches each (#1345). */
   private readonly asked = new Map<string, { claim: string; req: string }[]>();
@@ -775,7 +779,8 @@ export class Work {
       await starts.stop(a.run);
       return this.end(ask, issue, a, 'gave up its slot', 'its task waits on your answer');
     }
-    if (live && (!session || !(await this.turnEnded(session)))) return false;
+    const stop = live && session ? await this.turnEnded(session) : undefined;
+    if (live && !stop) return this.endStuck(ask, approval, issue, a, session);
     const { base } = await starts.treeOf(a.run);
     const head = await git(approval.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${a.branch}`).catch(() => '');
     if (head && head !== base && this.heads.get(a.branch)?.head !== head) {
@@ -798,7 +803,7 @@ export class Work {
       return this.end(ask, issue, a, 'sent back past its rounds', held);
     }
     if (live) {
-      if ((await this.state(a.worktree).catch(() => '')) !== (this.snapshots.get(a.run) ?? `${base}\n`)) return false;
+      if (stop!.blocked || (await this.wakes(session!, stop!)) || (await this.state(a.worktree).catch(() => '')) !== (this.snapshots.get(a.run) ?? `${base}\n`)) return false;
       await starts.stop(a.run);
       return this.end(ask, issue, a, 'stalled', 'its turn ended with nothing changed in its worktree');
     }
@@ -875,6 +880,7 @@ export class Work {
     // Each live attempt first: landed, waiting on you, replaced or ended, each with its cause.
     let changed = false;
     for (const [issue, list] of attempts) {
+      for (const a of list.filter((x) => !x.ended)) this.silent.delete(a.run);
       for (const a of list.filter((x) => !x.ended)) changed = (await (space ? this.settleSpace(run.ask, approval, space, issue, a, asks) : this.settle(run.ask, approval, repo, read.set, issue, a, pulls, asks, on, issues.get(issue)?.title))) || changed;
     }
     if (changed) {
@@ -1314,8 +1320,9 @@ export class Work {
     const held = pr ? this.judged.get(pr.pr)?.held : undefined;
     if (live) {
       const stop = session ? await this.turnEnded(session, this.forge.get(repo)?.seen) : undefined;
-      if (!session || !stop || this.o.goesOn(session, stop)) return false;
-      const handed = await this.push(approval.repo, issue, a, own, stop, title);
+      if (!session || !stop) return this.endStuck(ask, approval, issue, a, session);
+      if (this.o.goesOn(session, stop)) return false;
+      const handed = await this.push(approval.repo, issue, a, own, session, stop, title);
       if (handed && 'changed' in handed) return handed.changed;
       if (handed) { await starts.stop(a.run); return this.end(ask, issue, a, 'stalled', handed.stalled); }
       if (held) { await starts.stop(a.run); return this.end(ask, issue, a, 'sent back past its rounds', held, await scored()); }
@@ -1330,18 +1337,31 @@ export class Work {
     const ended = await starts.endOf(a.run);
     return this.end(ask, issue, a, ended.never ? 'stalled' : 'crashed or interrupted', ended.never ? 'it wrote no first event within 60 s' : 'its session ended before its change landed');
   }
-  private async push(repo: string, issue: number, a: Attempt, own: Pull[], stop: Stop, title: string | undefined): Promise<{ changed: boolean } | { stalled: string } | undefined> {
+  private async endStuck(ask: string, approval: Approval, issue: number, a: Attempt, session: string | undefined): Promise<boolean> {
+    const starts = this.o.starts();
+    const silent = session ? await this.o.silence?.of({ run: a.run, session, name: `attempt ${a.attempt}`, windowSpent: () => starts.planHeld({ ...approval, plan_share: 100 }, a.agent) !== undefined }) : undefined;
+    if (silent && 'waits_on' in silent) this.silent.set(a.run, silent.waits_on);
+    if (!silent || !('stuck' in silent) || this.closed) return false;
+    await starts.stopTree(a.run);
+    return this.end(ask, issue, a, 'stalled', silent.stuck);
+  }
+  private async wakes(session: string, stop: Stop): Promise<boolean> {
+    const [last] = (await this.o.raw(`SELECT kind, json_extract(data, '$.due') AS due FROM events WHERE session_id = ? AND kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked') ORDER BY log_pos DESC LIMIT 1`, [session])) as { kind: string; due: number | null }[];
+    return Math.max(stop.due, last?.kind === 'promise.set' ? Number(last.due) : 0) + OVERDUE_MS > this.o.now();
+  }
+  private async push(repo: string, issue: number, a: Attempt, own: Pull[], session: string, stop: Stop, title: string | undefined): Promise<{ changed: boolean } | { stalled: string } | undefined> {
     const head = await git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${a.branch}`).catch(() => '');
     const holdsHead = (p: Pull): Promise<boolean> => git(repo, 'merge-base', '--is-ancestor', head, p.head).then(() => true, async () => head !== '' && p.merged !== null && !(await git(repo, 'cat-file', '-e', `${p.head}^{commit}`).then(() => true, () => false)) && Number(await git(repo, 'show', '-s', '--format=%ct', head)) * 1000 <= p.merged);
     const held = await Promise.all(own.map((p) => p.head === head || holdsHead(p))), holding = own.filter((_, k) => held[k]), going = own.some((p) => p.open || (p.merged ?? 0) > a.began);
     const mergedBefore = !going && holding.some((p) => p.merged), closed = going ? undefined : (head ? holding : own).find((p) => !p.merged);
     if (!head || (holding.length && !mergedBefore)) { this.sent.delete(a.run); return closed && { stalled: `its pull request #${closed.pr} was closed without merging` }; }
     const { base } = await this.o.starts().treeOf(a.run), commits = mergedBefore ? '' : await git(repo, 'log', '--ignore-missing', '--format=%h %s', head, '--not', base, 'refs/remotes/origin/main', '--');
+    const wip = wipIn(commits);
+    if (stop.blocked || ((!commits || wip.length > 0) && (await this.wakes(session, stop)))) return { changed: false };
     if (!commits && (await this.state(a.worktree).catch(() => '')) === (this.snapshots.get(a.run) ?? `${base}\n`)) return undefined;
-    if (stop.blocked || (stop.failed && this.o.now() - stop.ts < CONTINUE_MS)) return { changed: false };
+    if (stop.failed && this.o.now() - stop.ts < CONTINUE_MS) return { changed: false };
     if (stop.failed) return { stalled: `its turn ended on an error: ${stop.failed}` };
     if (!commits) return { stalled: `its turn ended with nothing committed on ${a.branch}` };
-    const wip = wipIn(commits);
     if (wip.length) return { stalled: `its branch holds the work-in-progress commit${wip.length > 1 ? 's' : ''} ${wip.join(', ')}, and a WIP commit never reaches a delivered branch: squash it into the change or drop it` };
     const sent = this.sent.get(a.run);
     if (sent?.head === head && this.o.now() - sent.at < FORGE_MS) return { changed: false };
@@ -1352,12 +1372,13 @@ export class Work {
   }
   private unsent(list: Attempt[], pulls: Pull[]): string | null {
     const open = pulls.filter((p) => p.open && list.some((a) => !a.ended && a.branch === p.branch));
-    return [...list.map((a) => this.sent.get(a.run)?.failed), ...open.map((p) => this.judged.get(p.pr)?.unread)].find(Boolean) ?? null;
+    return [...list.map((a) => this.sent.get(a.run)?.failed), ...open.map((p) => this.judged.get(p.pr)?.unread), ...list.map((a) => this.silent.get(a.run))].find(Boolean) ?? null;
   }
   private async end(ask: string, issue: number, a: Attempt, cause: string, verdict: string, scored: Scored = { score: null, claim: null }): Promise<boolean> {
     if (this.closed) return false;
     const model = this.o.starts().modelOf(a.run) ?? a.model ?? null;
-    for (const kept of [this.snapshots, this.sent, this.over]) kept.delete(a.run);
+    for (const kept of [this.snapshots, this.sent, this.over, this.silent]) kept.delete(a.run);
+    this.o.silence?.forget(a.run);
     await this.o.appendCore('work.attempt', { ask, step: 'ended', issue, attempt: a.attempt, run: a.run, agent: a.agent, model, worktree: null, branch: null, reason: null, cause, verdict: verdict.slice(0, 2000), brief: null, ...scored }, { subject: ask, v: 3 });
     const tried = this.tried(ask, issue, a);
     if (!KEPT.has(cause)) await this.o.deadEnds.record(tried);
@@ -1376,10 +1397,10 @@ export class Work {
   }
   /** Whether a session's newest turn event, by when it happened, is its stop: its turn ended. */
   private async turnEnded(session: string, seen = Infinity): Promise<Stop | undefined> {
-    const [row] = (await this.o.raw(`SELECT * FROM (SELECT kind, log_pos, id, ts, json_extract(data, '$.outcome') AS outcome, json_extract(data, '$.cause') AS cause, json_extract(data, '$.owner') AS owner, json_extract(data, '$.loop.state') AS loop FROM events WHERE session_id = ? AND kind IN ('user.ask', 'tool.before', 'tool.after', 'agent.stop', 'session.continued')
-      AND (kind <> 'agent.stop' OR json_extract(data, '$.child') IS NULL) ORDER BY log_pos DESC LIMIT 32) ORDER BY ts DESC, log_pos DESC LIMIT 1`, [session])) as { kind: string; log_pos: number; id: string; ts: number; outcome: string | null; cause: string; owner: string | null; loop: string | null }[];
+    const [row] = (await this.o.raw(`SELECT * FROM (SELECT kind, log_pos, id, ts, json_extract(data, '$.outcome') AS outcome, json_extract(data, '$.cause') AS cause, json_extract(data, '$.owner') AS owner, json_extract(data, '$.loop.state') AS loop, json_extract(data, '$.loop.due') AS due, json_extract(data, '$.plan_resets') AS resets FROM events WHERE session_id = ? AND kind IN ('user.ask', 'tool.before', 'tool.after', 'agent.stop', 'session.continued')
+      AND (kind <> 'agent.stop' OR json_extract(data, '$.child') IS NULL) ORDER BY log_pos DESC LIMIT 32) ORDER BY ts DESC, log_pos DESC LIMIT 1`, [session])) as { kind: string; log_pos: number; id: string; ts: number; outcome: string | null; cause: string; owner: string | null; loop: string | null; due: number | null; resets: number | null }[];
     return row?.kind === 'agent.stop' && row.log_pos <= seen
-      ? { id: row.id, ts: row.ts, looping: row.loop === 'looping', blocked: row.owner === 'you' || row.cause === 'plan_window_spent', failed: row.outcome === 'failed' ? row.cause : undefined } : undefined;
+      ? { id: row.id, ts: row.ts, looping: row.loop === 'looping', blocked: row.owner === 'you' || (row.cause === 'plan_window_spent' && this.o.now() < (row.resets ?? Infinity) + CONTINUE_MS), due: (row.loop === 'looping' && row.due) || 0, failed: row.outcome === 'failed' ? row.cause : undefined } : undefined;
   }
   /** A worktree's head and the files it holds uncommitted. */
   private async state(worktree: string): Promise<string> {

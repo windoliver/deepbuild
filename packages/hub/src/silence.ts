@@ -1,0 +1,106 @@
+import { stat } from 'node:fs/promises';
+import { clockTime } from '@deepbuild/contracts';
+import type { Plant } from './plant.js';
+
+const SILENT_MS = 30 * 60_000;
+const QUIET_MS = 10_000;
+const LOOK_MS = 60_000;
+const WORKING_SHARE_OF_A_CORE = 0.05;
+const HEARD_IN_A_TURN = "'user.ask', 'tool.before', 'permission.request', 'session.attention', 'session.continued', 'agent.stop'";
+
+type Raw = (query: string, params?: readonly (string | number | bigint | null)[]) => Promise<unknown[]>;
+interface Asked { run: string; session: string; name: string; windowSpent: () => boolean }
+interface Reading { at: number; awake: number; spent: number }
+interface Watch { of: Asked; word: number; looked: number; bytes: number | undefined; still?: number; last?: Reading; worked: boolean; unread: boolean }
+
+interface SilenceOptions {
+  now(): number;
+  awake(): number;
+  raw: Raw;
+  word(session: string): number | undefined;
+  transcript(session: string): string | undefined;
+  waits(session: string): Promise<boolean>;
+  slept(from: number, to: number): Promise<number>;
+  pidOf(run: string): number | undefined;
+  spent(roots: readonly (number | undefined)[]): Promise<(number | undefined)[]>;
+  plant: Plant | undefined;
+}
+
+export class Silence {
+  private readonly watches = new Map<string, Watch>();
+  private looking = false;
+  constructor(private readonly o: SilenceOptions) {}
+
+  async of(asked: Asked): Promise<{ stuck: string } | { waits_on: string } | undefined> {
+    if (this.o.plant === 'stuck-without-limit') return undefined;
+    if (this.o.plant === 'stuck-reads-in-pass') await this.o.spent([this.o.pidOf(asked.run)]);
+    const now = this.o.now();
+    const heard = this.o.word(asked.session);
+    let w = this.watches.get(asked.run);
+    if (!w || (heard ?? 0) > w.word) this.watches.set(asked.run, w = this.fresh(asked, heard ?? now, w?.bytes));
+    if (now - w.word >= QUIET_MS && now - w.looked >= LOOK_MS) void this.look().catch(() => undefined);
+    if (await this.awakeFor(w.word, now) < SILENT_MS) return undefined;
+    const since = clockTime(w.word);
+    if (this.o.plant !== 'stuck-on-silence-alone') {
+      const still = w.last ? await this.awakeFor(w.still!, w.last.at) : 0;
+      if (w.unread) return { waits_on: `a word from ${asked.name}, silent since ${since}; its processes can't be read, so nothing is stopped` };
+      if (still < SILENT_MS) return w.worked ? { waits_on: `a word from ${asked.name}, silent since ${since} while its processes still compute` } : undefined;
+    }
+    return { stuck: `nothing moved since ${since}: no hook, nothing new in its transcript and next to no processor time for 30 minutes, with ${await this.openCall(asked.session)}` };
+  }
+  forget(run: string): void { this.watches.delete(run); }
+
+  private fresh(of: Asked, word: number, bytes: number | undefined): Watch { return { of, word, bytes, looked: 0, worked: false, unread: false }; }
+  private async awakeFor(from: number, to: number): Promise<number> {
+    return to - from - (to - from < SILENT_MS || this.o.plant === 'stuck-counts-sleep' ? 0 : await this.o.slept(from, to));
+  }
+
+  private async look(): Promise<void> {
+    if (this.looking) return;
+    this.looking = true;
+    try {
+      const quiet = [...this.watches].filter(([, w]) => this.o.now() - w.word >= QUIET_MS);
+      for (const [, w] of quiet) w.looked = this.o.now();
+      const moved = await Promise.all(quiet.map(async ([, w]) => (await this.grew(w)) || w.of.windowSpent() || (await this.o.waits(w.of.session)) || (await this.prompts(w.of.session))));
+      const at = this.o.now();
+      const spent = await this.o.spent(quiet.map(([run]) => this.o.pidOf(run)));
+      const awake = this.o.awake();
+      quiet.forEach(([run, w], i) => {
+        if (this.watches.get(run) !== w) return;
+        if (moved[i]) this.watches.set(run, { ...this.fresh(w.of, at, w.bytes), looked: at });
+        else read(w, spent[i] === undefined ? undefined : { at, awake, spent: spent[i] });
+      });
+    } finally {
+      this.looking = false;
+    }
+  }
+  private async grew(w: Watch): Promise<boolean> {
+    const path = this.o.transcript(w.of.session);
+    const before = w.bytes;
+    w.bytes = path ? await stat(path).then((s) => s.size, () => before) : before;
+    return before !== undefined && w.bytes !== before;
+  }
+
+  private async prompts(session: string): Promise<boolean> {
+    const [last] = (await this.o.raw(`SELECT kind, json_extract(data, '$.state') AS state FROM events WHERE session_id = ? AND kind IN (${HEARD_IN_A_TURN}) AND (kind <> 'session.attention' OR writer = 'hook') ORDER BY log_pos DESC LIMIT 1`, [session])) as { kind: string; state: string | null }[];
+    return (last?.kind === 'permission.request' || last?.state === 'waiting') && (await this.open(session)) !== undefined;
+  }
+  private async openCall(session: string): Promise<string> {
+    const call = await this.open(session);
+    return call ? `its ${call.kind} call open${call.command ? `: ${call.command.slice(0, 500)}` : ''}` : 'no call open';
+  }
+  private async open(session: string): Promise<{ kind: string; command: string | null } | undefined> {
+    const [call] = (await this.o.raw(`SELECT json_extract(b.data, '$.kind') AS kind, json_extract(b.data, '$.command') AS command FROM events b WHERE b.session_id = ?1 AND b.kind = 'tool.before'
+      AND b.log_pos > COALESCE((SELECT MAX(t.log_pos) FROM events t WHERE t.session_id = ?1 AND t.kind IN ('user.ask', 'agent.stop') AND json_extract(t.data, '$.child') IS NULL), 0)
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = ?1 AND e.kind = 'tool.after' AND json_extract(e.data, '$.call') = json_extract(b.data, '$.call')) ORDER BY b.log_pos DESC LIMIT 1`, [session])) as { kind: string; command: string | null }[];
+    return call;
+  }
+}
+
+function read(w: Watch, now: Reading | undefined): void {
+  w.unread = now === undefined;
+  if (!now) return;
+  if (!w.last) w.still = now.at - w.word < LOOK_MS ? w.word : now.at;
+  else if (now.spent - w.last.spent > WORKING_SHARE_OF_A_CORE * (now.awake - w.last.awake)) [w.still, w.worked] = [now.at, true];
+  w.last = now;
+}

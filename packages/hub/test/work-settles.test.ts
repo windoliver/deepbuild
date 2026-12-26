@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { askSources } from '@deepbuild/asks';
 import { openRecord, type RecordStore } from '@deepbuild/record';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SessionState } from '../src/session-state.js';
+import { Silence } from '../src/silence.js';
 import { Starts } from '../src/starts.js';
 import { ulid } from '../src/wire.js';
 import { Work } from '../src/work.js';
@@ -42,6 +43,7 @@ let asked: string[];
 let scores: Record<string, number>;
 let named: string[];
 let prompts: string[];
+let processes: { reads: number; spent: number | undefined; windowSpent: boolean; slept: number };
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -113,6 +115,7 @@ beforeEach(async () => {
   shop = join(dir, 'shop');
   now = Date.now();
   [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined];
+  processes = { reads: 0, spent: 0, windowSpent: false, slept: 0 };
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(dir, 'init', '-q', '-b', 'main', 'shop');
   git(shop, 'remote', 'add', 'origin', join(dir, 'origin.git'));
@@ -123,17 +126,21 @@ beforeEach(async () => {
   await append('work.run', { ask: ASK, step: 'asked', scope: 'work #7 and #8' }, { subject: ASK });
   approval = { ask: ASK, at: now, repo: shop, issues: [7], agents: ['claude-code'], at_once: 2, until: null };
   const attempts = async (): Promise<Attempt[]> => ((await record.raw(`SELECT data FROM events WHERE kind = 'work.attempt' AND json_extract(data, '$.step') = 'started'`)) as { data: string }[]).map((e) => JSON.parse(e.data) as Attempt);
-  sessions = new SessionState({ services: { now: () => now, gate: { atWork: (claim: string) => checking.has(claim) } }, delivery: () => ({ routes: new Map() }), judging: () => ({ kept: new Map() }) } as never);
+  sessions = new SessionState({ services: { now: () => now, record, gate: { atWork: (claim: string) => checking.has(claim) } }, delivery: () => ({ routes: new Map() }), judging: () => ({ kept: new Map() }) } as never);
   work = new Work({
     request, api: 'http://forge.invalid', token: async () => 'a-token', repoOf: () => REPO, plant: undefined,
     raw: (query: string, params?: never[]) => record.raw(query, params), appendCore: (kind: string, data: Obj, o?: Obj) => append(kind, data, o), now: () => now,
     score: async (claim: string) => ({ unit: 'ms', better: 'lower', reading: scores[claim] ?? null, base: null }), sized: async () => new Set(), spaces: () => ({ idAt: () => undefined }), mustRun: async () => undefined, goesOn: (session: string, stop: never) => sessions.goesOn(session, stop), yours: () => named,
+    silence: new Silence({
+      now: () => now, awake: () => now, raw: (query, params) => record.raw(query, params as never[]), plant: undefined, word: (session) => sessions.wordOf(session), transcript: () => undefined,
+      waits: (session) => sessions.waits(session), slept: async () => processes.slept, pidOf: () => 1, spent: async (roots) => { processes.reads++; return roots.map(() => processes.spent); },
+    }),
     deadEnds: { record: async () => undefined, passed: async () => undefined, of: async () => [] },
     asks: () => ({ raise: async (_who: Obj, _source: string, ask: Obj) => { await append('ask.created', ask, { v: 6 }); asked.push(`ask:${(await record.raw(`SELECT id FROM events WHERE kind = 'ask.created' ORDER BY log_pos DESC LIMIT 1`) as { id: string }[])[0]!.id}`); return asked.at(-1); } }),
     landing: () => ({ again: async () => undefined, work: () => (rounds.shift() ?? (async () => NOTHING))(), pushAndOpen: async (_: string, r: { branch: string }) => { pushed.push(r.branch); return refusal; } }),
     starts: () => ({
-      approvalOf: async () => approval, pastEnd: () => false, planHeld: () => undefined, modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`,
-      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt' }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
+      approvalOf: async () => approval, pastEnd: () => false, planHeld: (a: Obj) => (processes.windowSpent && a.plan_share === 100 ? 'the next plan window' : undefined), modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`,
+      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, stopTree: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt' }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
       treeOf: async (run: string) => { const a = (await attempts()).find((x) => x.run === run)!; return { path: a.worktree, branch: a.branch, base }; },
     }),
   } as never);
@@ -880,4 +887,110 @@ it("a race's best change lands once the account it waits for is named", async ()
   await pass();
   await pass();
   expect(await row(7)).toMatchObject({ word: 'PASS' });
+});
+
+const inCall = async (a: Attempt, command: string): Promise<void> => {
+  await append('tool.before', { kind: 'shell', paths: [], command, call: 'toolu_1', late: false, matched: [] }, { v: 3, session: a.session });
+  sessions.live.set(a.session, { word: now } as never);
+};
+const silentFor = async (minutes: number, perMinute = 0): Promise<void> => {
+  for (let i = 0; i < minutes && !stopped.length; i++) {
+    const { reads } = processes;
+    if (processes.spent !== undefined) processes.spent += perMinute;
+    await pass(MIN);
+    if (!stopped.length) await vi.waitFor(() => expect(processes.reads).toBe(reads + 1), { interval: 1 });
+    await new Promise(setImmediate);
+  }
+};
+
+it('an attempt silent for 30 minutes whose processes only draw a spinner ends as stalled, saying since when and which call was open', async () => {
+  const seven = await attempt(7);
+  await inCall(seven, 'curl http://127.0.0.1:9/never');
+  await silentFor(29, 0.015 * MIN);
+  expect(await ends()).toEqual([]);
+  await silentFor(3, 0.015 * MIN);
+  expect(stopped).toEqual([seven.run]);
+  expect(await ends()).toEqual([{ issue: 7, attempt: 1, cause: 'stalled', verdict: expect.stringMatching(/^nothing moved since \d{4}-\d\d-\d\d \d\d:\d\d: .*with its shell call open: curl http:\/\/127\.0\.0\.1:9\/never$/) }]);
+});
+
+it('a silent attempt that computes goes on, its row saying since when, and ends 30 minutes after its processes stop too', async () => {
+  await inCall(await attempt(7), 'npm test > out.txt');
+  await silentFor(120, 0.2 * MIN);
+  expect(stopped).toEqual([]);
+  expect(await row(7)).toMatchObject({ word: 'working', waits_on: expect.stringMatching(/^a word from attempt 1, silent since \d{4}-\d\d-\d\d \d\d:\d\d while its processes still compute$/) });
+  await silentFor(29);
+  expect(stopped).toEqual([]);
+  await silentFor(3);
+  expect(stopped).toHaveLength(1);
+});
+
+it("a silent attempt whose processes can't be read goes on, and its row says why until it is heard again", async () => {
+  const seven = await attempt(7);
+  await inCall(seven, 'sleep 9999');
+  processes.spent = undefined;
+  await silentFor(40);
+  expect(stopped).toEqual([]);
+  expect(await row(7)).toMatchObject({ word: 'working', waits_on: expect.stringContaining("its processes can't be read, so nothing is stopped") });
+  sessions.live.set(seven.session, { word: now } as never);
+  await pass();
+  expect(await row(7)).toMatchObject({ word: 'working', waits_on: null });
+});
+
+it.each([
+  ['your answer to its permission prompt', async (a: Attempt) => { await append('permission.request', { kind: 'shell', tool: 'Bash' }, { session: a.session }); return () => append('tool.after', { kind: 'shell', paths: [], call: 'toolu_1' }, { v: 3, session: a.session }); }],
+  ['your answer to a question it went on from', async (a: Attempt) => {
+    await append('brief.drafted', { ...(JSON.parse(readFileSync(new URL('../../contracts/fixtures/brief.drafted@3/01.json', import.meta.url), 'utf8')) as { data: Obj }).data, ask: ASK }, { v: 3 });
+    await append('ask.created', { ...askSources().find((row) => row.source === 'deep_ask.taste')!.fixture.ask as Obj, provisional: true, deadline: now + 1000 * MIN, key: '9'.repeat(64) }, { v: 6, session: a.session });
+    const [{ id }] = (await record.raw(`SELECT id FROM events WHERE kind = 'ask.created' ORDER BY log_pos DESC LIMIT 1`)) as [{ id: string }];
+    return () => append('ask.cancelled', { answer: 'cancel', plan_hash: null, decision: 'none' }, { subject: `ask:${id}` });
+  }],
+  ['its plan window', async () => { processes.windowSpent = true; return async () => { processes.windowSpent = false; }; }],
+  ["a check of the hub's own", async (a: Attempt) => { sessions.live.set(a.session, { word: now, claim: 'claim:1' } as never); checking.add('claim:1'); return async () => { checking.clear(); }; }],
+])('a silent attempt is not ended while it waits for %s, and has its 30 minutes from there', async (_, wait) => {
+  const seven = await attempt(7);
+  await inCall(seven, 'npm publish');
+  const over = await wait(seven);
+  await silentFor(45);
+  expect(stopped).toEqual([]);
+  await over();
+  await silentFor(29);
+  expect(stopped).toEqual([]);
+  await silentFor(4);
+  expect(stopped).toEqual([seven.run]);
+});
+
+it("time the machine slept is no silence of an attempt's", async () => {
+  await inCall(await attempt(7), 'sleep 9999');
+  await silentFor(5);
+  processes.slept = 8 * 60 * MIN;
+  await pass(8 * 60 * MIN);
+  await silentFor(23);
+  expect(stopped).toEqual([]);
+  await silentFor(4);
+  expect(stopped).toHaveLength(1);
+});
+
+it('an attempt whose turn ended waits for the wake-up it set, and ends once that is overdue with nothing changed', async () => {
+  approval.issues = [7, 8];
+  const both = [await attempt(7), await attempt(8)];
+  for (const a of both) git(a.worktree, 'reset', '-q', '--hard', 'main');
+  await turnEnds(both[0]!);
+  await append('promise.set', { promise: ulid(now), quote: "I'll check back in an hour", due: now + 60 * MIN, times_set: 1, end: now + 24 * 60 * MIN }, { session: both[0]!.session, by: 'core' });
+  await turnEnds(both[1]!, { loop: { state: 'looping', due: now + 60 * MIN } });
+  await pass(31 * MIN);
+  await pass(28 * MIN);
+  expect(stopped).toEqual([]);
+  await pass(3 * MIN);
+  expect(await ends()).toMatchObject([{ issue: 7, cause: 'stalled', verdict: 'its turn ended with nothing changed in its worktree' }, { issue: 8, cause: 'stalled' }]);
+});
+
+it('an attempt stopped by its spent plan window waits for the next one, and ends when nothing goes on after it', async () => {
+  const seven = await attempt(7);
+  git(seven.worktree, 'reset', '-q', '--hard', 'main');
+  await turnEnds(seven, { outcome: 'failed', cause: 'plan_window_spent', owner: 'service', signature: 'sig:0123456789abcdef', plan_resets: now + 60 * MIN });
+  await pass(31 * MIN);
+  await pass(28 * MIN);
+  expect(stopped).toEqual([]);
+  await pass(12 * MIN);
+  expect(await ends()).toMatchObject([{ issue: 7, cause: 'stalled' }]);
 });

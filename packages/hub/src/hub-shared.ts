@@ -532,9 +532,9 @@ async function noteSleep(owner: object, gap: number, beatAt: number | undefined,
   if (ms <= SLEPT) return;
   const list = sleeps.get(owner) ?? [];
   list.push({ from: beatAt ?? at - ms, to: at, ms });
-  sleeps.set(owner, list.slice(-64));
+  sleeps.set(owner, list.slice(-1024));
   await record({ from: beatAt ?? at - ms, to: at, slept_ms: ms });
 }
 
 export const sleptBetween = (owner: object, from: number, to: number): number =>
-  (sleeps.get(owner) ?? []).filter((z) => z.from >= from && z.from < to).reduce((ms, z) => ms + z.ms, 0);
+  (sleeps.get(owner) ?? []).filter((z) => z.to > from && z.from < to).reduce((ms, z) => ms + Math.min(z.ms, z.to - Math.max(z.from, from)), 0);
