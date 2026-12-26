@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the cargo target folder under <tmp>/deep-6220-redraft-ac2; both files build deep-show with cargo, export a piece and play it in headless Chrome with WebGPU, and planted.test.mjs builds a second deep-show in a scratch copy of the checkout", "slow": ["last-step.test.mjs", "planted.test.mjs"] }

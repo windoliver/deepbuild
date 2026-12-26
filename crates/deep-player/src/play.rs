@@ -85,8 +85,9 @@ pub struct Played {
     pub span: i64,
     worlds: BTreeMap<String, Run1>,
     logic: BTreeMap<String, Run1>,
-    /// The time the session last framed, in flicks.
+    /// The time the session last framed, in flicks: at most the transport's last flick.
     t: i64,
+    at: i64,
     /// #1042: the readings the export recorded, by handle, each `{value, as_of}` (Bound value):
     /// what a bound value shows until a public source's value on the track replaces it.
     recorded: BTreeMap<String, Value>,
@@ -209,6 +210,7 @@ impl Played {
             worlds,
             logic,
             t: -1,
+            at: -1,
             recorded: BTreeMap::new(),
             rewritten,
             source: doc.clone(),
@@ -300,14 +302,14 @@ impl Played {
         (t, seq)
     }
 
-    /// The piece made again on its track with `entry`, the shown time kept.
+    /// The piece made again on its track with `entry`, the asked time kept.
     fn again(
         &mut self,
         sealed: &'static Sealed,
         entry: Value,
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<(), String> {
-        let t = self.t();
+        let t = self.at();
         let mut track = self.track.clone();
         track.push(entry);
         track.sort_by_key(|e| (e["t"].as_i64().unwrap_or(0), e["seq"].as_i64().unwrap_or(0)));
@@ -405,9 +407,8 @@ impl Played {
     /// frame reads.
     pub fn set_recorded(&mut self, readings: BTreeMap<String, Value>) {
         self.recorded = readings;
-        let t = std::mem::replace(&mut self.t, -1);
-        if t >= 0 {
-            self.frame(t);
+        if std::mem::replace(&mut self.t, -1) >= 0 {
+            self.frame(self.at);
         }
     }
 
@@ -440,13 +441,15 @@ impl Played {
             self.replay_shown = None;
             self.t = -1;
         }
-        let t = t.clamp(0, self.span);
-        if t != self.t {
-            self.session.set_readings(self.readings_at(t));
+        let asked = t.clamp(0, self.span);
+        let t = asked.min(self.span - 1).max(0);
+        if t != self.t || asked != self.at {
+            self.session.set_readings(self.readings_at(asked));
             let view: [Value; 6] = Default::default();
             self.session
                 .frame_leaving(&mut self.sched, t, &view, &UNREAD);
             self.t = t;
+            self.at = asked;
         }
     }
 
@@ -510,6 +513,7 @@ impl Played {
 
     fn frame_loaded(&mut self, t: i64) {
         self.t = t.max(0);
+        self.at = self.t;
         self.session.set_readings(self.readings_at(self.t));
         let view: [Value; 6] = Default::default();
         self.session
@@ -537,13 +541,17 @@ impl Played {
         self.t.max(0)
     }
 
-    /// The steps run at the shown time.
+    /// The steps run at the time asked for.
     pub fn step_at(&self) -> i64 {
-        self.t() / self.step
+        self.at() / self.step
     }
 
-    /// What the player holds at the shown time: its step, each world's and logic item's step hash
-    /// and checkpoints so far, and its evaluated data by stable ID. Reads only.
+    fn at(&self) -> i64 {
+        self.at.max(0)
+    }
+
+    /// What the player holds at the time asked for: its step, each world's and logic item's step
+    /// hash and checkpoints so far, and its evaluated data by stable ID. Reads only.
     pub fn probe(&self) -> Map<String, Value> {
         let k = self.step_at();
         let mut hashes = Map::new();
@@ -641,20 +649,27 @@ impl Played {
     /// reads it, each path a world output or a driver writes as `eval`'s `paths` reads it, and each
     /// control's `controls/<ID>/value`.
     fn values(&self) -> Map<String, Value> {
-        let t = self.t();
+        let t = self.at();
+        if t == self.t() {
+            return self.values_in(&self.sched, &self.session, t);
+        }
+        let mut sched = Scheduler::new(self.sealed, Options::default());
+        let mut session = self.session.clone();
+        let view: [Value; 6] = Default::default();
+        session.frame_leaving(&mut sched, t, &view, &UNREAD);
+        self.values_in(&sched, &session, t)
+    }
+
+    fn values_in(&self, sched: &Scheduler<'_>, session: &Session, t: i64) -> Map<String, Value> {
         let mut out = Map::new();
         for name in self.arrays() {
-            let v = deep_play::read::array(&self.sched, &self.session, &name, t);
+            let v = deep_play::read::array(sched, session, &name, t);
             out.insert(name, v);
         }
         let paths = self.paths();
-        if let Value::Object(read) = deep_play::read::values(
-            &self.sched,
-            &self.session,
-            &paths,
-            None,
-            &mut Default::default(),
-        ) {
+        if let Value::Object(read) =
+            deep_play::read::values(sched, session, &paths, None, &mut Default::default())
+        {
             out.extend(read);
         }
         for (id, c) in self
@@ -778,7 +793,7 @@ impl Played {
             .unwrap_or(0)
     }
 
-    /// The saves asked for by the steps the shown time has reached since the last call, in step
+    /// The saves asked for by the steps the asked time has reached since the last call, in step
     /// order: each `{at, item, slot, step, ended, deep_hash}`, `at` its place for [`Self::save`].
     pub fn due(&mut self) -> Vec<Value> {
         let k = self.step_at();
@@ -868,7 +883,7 @@ impl Played {
         declares(&self.doc, field)
     }
 
-    /// The records the steps the shown time has reached since the last call wrote, in step
+    /// The records the steps the asked time has reached since the last call wrote, in step
     /// order: each `{at, item, step, hash, layout}`, `at` its place for [`Self::record`]. A record
     /// of step k is written once step k ends.
     pub fn records_due(&mut self) -> Vec<Value> {
@@ -924,7 +939,7 @@ impl Played {
         Ok(json!({"record": name}))
     }
 
-    /// #276: the profile records the steps the shown time has reached since the last call wrote,
+    /// #276: the profile records the steps the asked time has reached since the last call wrote,
     /// in step order: each `{at, item, step, hash}`, `at` its place for [`Self::profile`]. A
     /// record of step k is written once step k ends.
     pub fn profiles_due(&mut self) -> Vec<Value> {
@@ -1246,6 +1261,9 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+#[cfg(all(test, feature = "game2d"))]
+mod world_tests;
+
 // The logic module's sets (#1490: game2d and full) run the logic item this test plays.
 #[cfg(all(test, feature = "game2d"))]
 pub(crate) mod tests {
@@ -1397,59 +1415,6 @@ pub(crate) mod tests {
             Some(Map::from_iter([("a.b".to_string(), column.clone())]))
         });
         assert!(!std::sync::Arc::ptr_eq(&first, &program(&played)));
-    }
-
-    fn probe_a_second_after_a_ball_dropped_from(height: f64) -> Value {
-        let sealed: &'static Sealed =
-            // fixed: a test build's sealed module set for this probe, made once a call
-            Box::leak(Box::new(crate::seal::sealed().expect("the sealed set")));
-        let bytes = include_bytes!("../../deep-show/gallery/physics_01_ferry.wasm").to_vec();
-        let sha = sha256_hex(&bytes);
-        let read = |s: &str| (s == sha).then(|| bytes.clone());
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
-        let doc = json!({"format": 1, "profile": "board", "seed": 1075, "title": "Drop",
-            "description": "A ball that falls onto a slab, and a logic item that reads their contact.",
-            "size": [64, 36], "transport": {"span": "2s", "frame_rate": [60, 1]},
-            "items": {"game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a1", "params": {
-                "program": sha, "reads": ["drop.occurrences"],
-                "writes": {"won": {"type": "i32"}, "lost": {"type": "i32"}}}}},
-            "worlds": {"drop": {"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
-                "backend": {"name": "rapier3d", "version": "=0.36.1"},
-                "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
-                "contact_materials": {"m": {"restitution": 0, "density": 1000}},
-                "shapes": {"ball": {"kind": "sphere", "radius": 0.1},
-                           "slab": {"kind": "box", "half": [5, 0.5, 5]}},
-                "bodies": {"floor": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}],
-                                     "pose": {"pos": [0, -0.5, 0]}},
-                           "ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "m"}],
-                                    "pose": {"pos": [0, height, 0]}}}}}});
-        let mut played = Played::new(sealed, &doc, &[], &read, look).expect("plays");
-        played.frame(FLICKS);
-        Value::Object(played.probe())
-    }
-
-    #[test]
-    fn a_logic_item_steps_on_the_occurrences_of_the_world_it_reads() {
-        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["step_hash"]["game"];
-        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["step_hash"]["game"];
-        assert!(landed.is_string(), "the item has a step hash: {landed}");
-        assert_ne!(
-            landed, falling,
-            "the item that read the ball's landing steps on to another state than the one that read nothing"
-        );
-    }
-
-    #[test]
-    fn a_logic_items_values_read_the_occurrences_of_the_world_it_reads() {
-        let landed = &probe_a_second_after_a_ball_dropped_from(0.6)["values"]["game.won"];
-        let falling = &probe_a_second_after_a_ball_dropped_from(60.0)["values"]["game.won"];
-        assert_eq!(
-            (landed, falling),
-            (&json!(1), &json!(0)),
-            "the item's values read the ball's landing on the slab a second in, and no landing from 60 m"
-        );
     }
 
     #[test]
