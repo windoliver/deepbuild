@@ -95,7 +95,10 @@ fn crowd_under_a_sun_and_a_lamp_behind_red_glass() -> Value {
 fn a_live_frame_times_its_culling_its_shadow_maps_and_its_occlusion() {
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
-    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let look = Look3::read(
+        &json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}, "ao": {"radius": 0.5}}),
+    )
+    .unwrap();
     let doc = crowd_under_a_sun_and_a_lamp_behind_red_glass();
     let mut labels = Labels::new();
     let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
