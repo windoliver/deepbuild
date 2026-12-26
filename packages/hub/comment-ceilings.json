@@ -195,7 +195,7 @@
   "packages/hub/src/wire.ts": 148,
   "packages/hub/src/words-command.ts": 6,
   "packages/hub/src/work-rule.ts": 39,
-  "packages/hub/src/work.ts": 186,
+  "packages/hub/src/work.ts": 178,
   "packages/hub/src/workspace-actions.ts": 23,
   "packages/hub/src/workspace-command.ts": 6,
   "packages/hub/src/workspaces-port.ts": 3,

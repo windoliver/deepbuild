@@ -42,6 +42,9 @@ let asked: string[];
 let scores: Record<string, number>;
 let named: string[];
 let prompts: string[];
+let awake: boolean[];
+let planFreeAt: number | undefined;
+let bound: string;
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-C', cwd, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -78,9 +81,9 @@ const lands = async (...all: Attempt[]): Promise<Round> => {
   }
   return { ...NOTHING, landed: all.map((a) => ({ ...prOf(a), commit: main })) };
 };
-const pass = async (after = 6 * SECOND): Promise<void> => {
+const pass = async (after = 6 * SECOND): Promise<boolean> => {
   now += after;
-  await (work as unknown as { pass(): Promise<boolean> }).pass();
+  return (work as unknown as { pass(): Promise<boolean> }).pass();
 };
 const ends = async (): Promise<Obj[]> => ((await record.raw(`SELECT data FROM events WHERE kind = 'work.attempt' AND json_extract(data, '$.step') = 'ended' ORDER BY log_pos`)) as { data: string }[])
   .map((e) => JSON.parse(e.data) as Obj).map(({ issue, attempt: n, cause, verdict }) => ({ issue, attempt: n, cause, verdict }));
@@ -112,7 +115,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-work-settles-'));
   shop = join(dir, 'shop');
   now = Date.now();
-  [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined];
+  [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead, awake, planFreeAt, bound] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined, [], undefined, 'version'];
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(dir, 'init', '-q', '-b', 'main', 'shop');
   git(shop, 'remote', 'add', 'origin', join(dir, 'origin.git'));
@@ -127,13 +130,14 @@ beforeEach(async () => {
   work = new Work({
     request, api: 'http://forge.invalid', token: async () => 'a-token', repoOf: () => REPO, plant: undefined,
     raw: (query: string, params?: never[]) => record.raw(query, params), appendCore: (kind: string, data: Obj, o?: Obj) => append(kind, data, o), now: () => now,
+    awake: (_run: string, on: boolean) => { awake.push(on); },
     score: async (claim: string) => ({ unit: 'ms', better: 'lower', reading: scores[claim] ?? null, base: null }), sized: async () => new Set(), spaces: () => ({ idAt: () => undefined }), mustRun: async () => undefined, goesOn: (session: string, stop: never) => sessions.goesOn(session, stop), yours: () => named,
     deadEnds: { record: async () => undefined, passed: async () => undefined, of: async () => [] },
     asks: () => ({ raise: async (_who: Obj, _source: string, ask: Obj) => { await append('ask.created', ask, { v: 6 }); asked.push(`ask:${(await record.raw(`SELECT id FROM events WHERE kind = 'ask.created' ORDER BY log_pos DESC LIMIT 1`) as { id: string }[])[0]!.id}`); return asked.at(-1); } }),
     landing: () => ({ again: async () => undefined, work: () => (rounds.shift() ?? (async () => NOTHING))(), pushAndOpen: async (_: string, r: { branch: string }) => { pushed.push(r.branch); return refusal; } }),
     starts: () => ({
-      approvalOf: async () => approval, pastEnd: () => false, planHeld: () => undefined, modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`,
-      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt' }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
+      approvalOf: async () => approval, pastEnd: () => false, planHeld: () => (planFreeAt === undefined ? undefined : 'the next plan window'), planFreeAt: () => planFreeAt, modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`,
+      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt', bound }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
       treeOf: async (run: string) => { const a = (await attempts()).find((x) => x.run === run)!; return { path: a.worktree, branch: a.branch, base }; },
     }),
   } as never);
@@ -880,4 +884,85 @@ it("a race's best change lands once the account it waits for is named", async ()
   await pass();
   await pass();
   expect(await row(7)).toMatchObject({ word: 'PASS' });
+});
+
+const pauses = (): Promise<void> => append('work.run', { ask: ASK, step: 'paused', scope: 'work #7 and #8' }, { subject: ASK });
+const HOUR = 60 * MIN;
+
+it('a run keeps the Mac awake from one attempt through its end to a refused start it tries again', async () => {
+  const seven = await attempt(7);
+  await pass();
+  stopped.push(seven.run);
+  await pass();
+  await pass(MIN);
+  expect(await ends()).toMatchObject([{ issue: 7, cause: 'crashed or interrupted' }]);
+  expect(prompts.length).toBeGreaterThan(0);
+  expect(awake.length).toBeGreaterThan(0);
+  expect(awake).not.toContain(false);
+});
+
+it("a run whose one attempt waits for your answer lets the Mac sleep", async () => {
+  const seven = await attempt(7);
+  await pass();
+  expect(awake.at(-1)).toBe(true);
+  opens(seven);
+  rounds = [async () => ({ ...NOTHING, held: [untrusted(seven)] })];
+  await pass(31 * SECOND);
+  expect(await row(7)).toMatchObject({ word: 'needs you' });
+  expect(awake.at(-1)).toBe(false);
+});
+
+it('a paused run keeps the Mac awake, and goes on looking, only until its running turn ends', async () => {
+  const seven = await attempt(7);
+  await pauses();
+  expect(await pass()).toBe(true);
+  expect(awake.at(-1)).toBe(true);
+  stopped.push(seven.run);
+  await pass(MIN);
+  expect(await pass(MIN)).toBe(false);
+  expect(prompts).toEqual([]);
+  expect(awake.at(-1)).toBe(false);
+});
+
+it("a start refused because its run is over or paused doesn't keep the Mac awake", async () => {
+  await pass();
+  expect(awake.at(-1)).toBe(true);
+  bound = 'end';
+  await pass();
+  expect(awake.at(-1)).toBe(false);
+});
+
+it.each([[4 * MIN, true], [3 * HOUR, false]])('a start that waits for a plan window %i ms away: awake %s', async (away, on) => {
+  planFreeAt = now + 6 * SECOND + away;
+  await pass();
+  expect(awake.at(-1)).toBe(on);
+});
+
+it.each([[4 * MIN, true], [3 * HOUR, false]])('an attempt stopped by a spent plan window that resets %i ms away: awake %s', async (away, on) => {
+  await turnEnds(await attempt(7), { cause: 'plan_window_spent', plan_resets: now + away });
+  await pass();
+  expect(await ends()).toEqual([]);
+  expect(awake.at(-1)).toBe(on);
+});
+
+it('a run with a start to try keeps the Mac awake for 5 minutes of a forge that fails, and an attempt at work for as long as it works', async () => {
+  await pass();
+  whileRead = () => { throw Error('the network is down'); };
+  await pass(4 * MIN);
+  expect(awake.at(-1)).toBe(true);
+  await pass(2 * MIN);
+  expect(awake.at(-1)).toBe(false);
+  await attempt(7);
+  await pass(HOUR);
+  expect(awake.at(-1)).toBe(true);
+});
+
+it('a landing the run tries again keeps the Mac awake, and a change that was judged and held does not', async () => {
+  const mine = outside('mine');
+  rounds = [() => Promise.reject(Error('the network is down')), async () => ({ ...NOTHING, held: [{ ...prOf(mine), reason: 'FAIL: R1 FAIL' }] })];
+  await pass();
+  expect(awake.at(-1)).toBe(true);
+  await pass(31 * SECOND);
+  expect(await row(7)).toMatchObject({ why: 'FAIL: R1 FAIL' });
+  expect(awake.at(-1)).toBe(false);
 });
