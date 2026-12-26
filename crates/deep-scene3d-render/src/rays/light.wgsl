@@ -229,7 +229,7 @@ struct Leg {
     arrived: Arrived,
 };
 
-const LEG_STEP: u32 = 7919u;
+const LEG_STEP: u32 = 1441015763u;
 
 fn seen_side(normal: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let n = normalize(normal);
@@ -248,7 +248,7 @@ fn light_along(origin: vec3<f32>, dir: vec3<f32>, index: u32, first: Arrived, bo
     var along = dir;
     var came = first;
     var n = 0u;
-    var h = hit_h;
+    var h = hit_h % PROBE_PIXELS;
     var k = index;
     var light = vec3<f32>(0.0);
     var met = MET_SURFACE;
