@@ -189,8 +189,9 @@ pub fn reach(form: &Value, track: &[Value]) -> i64 {
     let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
         .unwrap_or(0)
         .max(0);
-    let given = track.iter().filter(|e| e.get("present").is_none());
-    let last = given.filter_map(|e| e["t"].as_i64()).max().unwrap_or(0);
+    let given = |e: &&Value| e.get("present").is_none() && e.get("read").is_none();
+    let last = track.iter().filter(given).filter_map(|e| e["t"].as_i64());
+    let last = last.max().unwrap_or(0);
     if last > span {
         span + last
     } else {
@@ -567,4 +568,21 @@ pub fn raised_at(form: &Value, t: Option<i64>, locale: &str) -> Vec<Issue> {
     out.extend(deep_canvas_marks::copy::column_missing(map, t, locale));
     out.extend(deep_canvas_marks::entries::raised_at(map, t));
     out
+}
+
+#[cfg(all(test, feature = "logic"))]
+mod tests {
+    use super::reach;
+    use serde_json::json;
+
+    #[test]
+    fn the_bake_reaches_past_the_span_for_an_answer_and_not_for_a_reading() {
+        let form = json!({"transport": {"span": 1_000, "frame_rate": [60, 1]}});
+        let answer = json!({"t": 1_500, "control": "go", "value": 1});
+        let reading = json!({"t": 9_000, "read": "ball", "step": 10, "width": 1, "values": ""});
+        let shown = json!({"t": 9_000, "present": 1});
+        assert_eq!(reach(&form, &[]), 1_000);
+        assert_eq!(reach(&form, std::slice::from_ref(&answer)), 2_500);
+        assert_eq!(reach(&form, &[answer, reading, shown]), 2_500);
+    }
 }
