@@ -35,6 +35,7 @@ mod kept;
 pub mod kit;
 mod lag;
 pub mod lengths;
+pub mod looks;
 pub mod me;
 pub mod modifier;
 pub mod module;

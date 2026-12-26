@@ -2,19 +2,19 @@
   "issue": 482,
   "criterion": "#482.78ff641a",
   "verdict": "looks_right",
-  "who": "The #482 session, making the taste call the owner delegates (AGENTS.md, Delivery); the owner overrules by reopening #482",
-  "when": "2026-12-18T13:10:00Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-25T01:40:23Z",
   "maker": {
     "agent": {
-      "model": "claude-opus-5-5",
-      "session": "the #482 session in worktree github-issue-482-f33b49"
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
     }
   },
   "screenshots": {
-    "head-cards.png": "5cd3cd6cb1cf5e20774880e10bc0fb852da06594ff79f5d4bd7edaa03712d0a6",
-    "head-strands.png": "b691be36dd25376773aa21597f5a185594c4ed20ebc64f6649dc5b8dd1682af5",
-    "head-fallbacks.png": "5742ea4b8a02959c28fff05db7ff5e3854390e61a317c15667b0be29843b8737",
-    "head-turn.apng": "2d3baeb079f13d6c031241b17517229e27a6a57566f4b79db0961b6f26fa83d3"
+    "head-cards.png": "f8f478db0d44aa785541ddb4513a6269c5bd9a316fad6a7c6a173706eb3b3ae9",
+    "head-strands.png": "cdb828eb99a58b6712b1f4fdea350564ec2723e636dd1bf04f52dff95d9f731d",
+    "head-fallbacks.png": "81f51416fe4ee5e11afc042f643bfa9c9a31c2f8f5c703981a1d33e6b4bc5160",
+    "head-turn.apng": "7fcb9d4095933088b2d4d91e9ef43d66e2c699f5ebe77946418025eaab4dcfc1"
   },
-  "note": "Read off the frames. The strands grow from the scalp cap and fan out past the hairline as fine tan fibers, with streaked highlights along them where the sun grazes; none float free of the scalp. The cards form a layered bob in the same tan, with a faint subsurface warmth on the face under the fringe line. With effects off the cards turn to their brown base color with one bright anisotropic band across each layer, and the face is lit by wrap, a little flatter and lighter. In the recording the head turns 90 degrees over frames 0 to 24 and the strands stay on the turning scalp; frame 25, at t = 0.5 s, is the rest pose again, because the fixture's placement has no extend hold and a placement is active on [start, start + span) by design, so that frame shows the clip's end and not the hair."
+  "note": "Called again for PR #6299, which moves the thin shade between the hair and the head. Main still draws the strands and the recording as they were judged on December 18, to within 1 of 255. It had moved both pictures of cards since then, and took a pale veil off the crown of the plain ones. Against main's drawing today the cards differ in 457 pixels by more than 4 of 255 and none by more than 12, the plain cards in 3,283 and none by more than 48, the strands in 161 and none by more than 11, and a frame of the recording in at most 170 and none by more than 14. The cards are closer to the judged picture than main's are: 38 pixels by more than 4. With plain cards the thin dark lines between cards are a little fainter. In six places they take 98.9% of the light that a view zoomed in eight times gives them, where main's take 99.6%. I read all four beside the judged ones and main's, and nothing else differs to the eye. A viewer without captions, though with this project's notes loaded, called the cards and the recording wrong. It named a shadow under the fringe that is split into a grey strip and a pink one, see-through shapes at the crown, white specks among the strands, and a smudge on the cheek that only the recording's first frame has. In the plain cards it named thin dark lines that fade out and a darker wedge along the jaw. The judged pictures and main's have every one of them. What follows is the call of December 18. It stands.\n\nRead off the frames. The strands grow from the scalp cap and fan out past the hairline as fine tan fibers, with streaked highlights along them where the sun grazes; none float free of the scalp. The cards form a layered bob in the same tan, with a faint subsurface warmth on the face under the fringe line. With effects off the cards turn to their brown base color with one bright anisotropic band across each layer, and the face is lit by wrap, a little flatter and lighter. In the recording the head turns 90 degrees over frames 0 to 24 and the strands stay on the turning scalp; frame 25, at t = 0.5 s, is the rest pose again, because the fixture's placement has no extend hold and a placement is active on [start, start + span) by design, so that frame shows the clip's end and not the hair."
 }

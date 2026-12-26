@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -314,8 +315,9 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         // The simplify job's index-only levels over these vertices (#425), coarser after.
         if let Some((extent, levels)) = leveled(&doc, bin, &ext, prim, positions.len())? {
             m.lod_extent = extent;
-            for (k, (idx, error)) in levels.into_iter().enumerate() {
-                let idx = idx.into_iter().map(|r| base + r);
+            for (k, (rows, error)) in levels.into_iter().enumerate() {
+                let rows = crate::folds::laid_flat(&positions, &normals, &indices, rows);
+                let idx = rows.into_iter().map(|r| base + r);
                 match m.lods.get_mut(k) {
                     Some(l) => l.0.extend(idx),
                     None => m.lods.push((idx.collect(), error)),
@@ -804,7 +806,7 @@ pub struct Node {
 
 pub struct Primitive {
     pub index: usize,
-    pub mesh: Mesh,
+    pub mesh: Arc<Mesh>,
     pub material: Option<usize>,
     pub variants: Vec<(usize, Vec<usize>)>,
 }
