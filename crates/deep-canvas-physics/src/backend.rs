@@ -316,7 +316,16 @@ pub struct VehicleState {
     pub steer: f64,
     pub brake: f64,
     pub free_speed: Option<f64>,
+    pub balance: Option<BalanceState>,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BalanceState {
+    pub lean: f64,
+    pub roll_rate: f64,
+}
+
+pub const BALANCE_FIELDS: [&str; 2] = ["lean", "roll_rate"];
 
 /// #251: a vehicle body's own fields in the canonical state, after every body's: the drive, steer
 /// and brake it holds, under the body's ID; then each wheel's, under `<body>#<wheel>`.

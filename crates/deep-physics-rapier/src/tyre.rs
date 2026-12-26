@@ -2,6 +2,7 @@ use deep_canvas_physics::doc;
 
 pub(crate) const LEAST_SPEED: f64 = 0.5;
 const HALVINGS: usize = 60;
+const LEAST_LEFT: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Curve {
@@ -70,6 +71,20 @@ impl Patch {
         }
         let f = self.load * self.peak * self.curve.share(sigma, self.slide);
         (f * kappa / slip, -f * tan / slip)
+    }
+
+    pub(crate) fn angle_for(&self, spin: f64, push: f64) -> f64 {
+        let d = self.along.abs().max(LEAST_SPEED);
+        let used = self.slip(spin).0 / self.ratio;
+        let left = (1.0 - used * used).max(LEAST_LEFT).sqrt();
+        let short = |tan: f64| {
+            let turned = Patch {
+                across: -tan * d,
+                ..*self
+            };
+            turned.push(spin).1 - push.abs()
+        };
+        deep_canvas::ops::atan(halve(short, 0.0, self.angle * left)).copysign(push)
     }
 
     fn most(&self) -> f64 {
@@ -205,6 +220,17 @@ mod tests {
         assert!((at(0.1) - 1.0).abs() < 1e-9);
         assert!((at(0.15) - 0.9).abs() < 1e-9);
         assert!((at(0.5) - 0.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_wheel_turned_for_a_push_gives_it_while_it_brakes() {
+        let spin = 0.97 * 10.0 / 0.3;
+        for push in [-1500.0, -200.0, 200.0, 1500.0] {
+            let angle = patch(10.0, 0.0).angle_for(spin, push);
+            let across = -10.0 * deep_canvas::ops::tan(angle);
+            let given = patch(10.0, across).push(spin).1;
+            assert!((given - push).abs() < 1e-6, "{given} for {push}");
+        }
     }
 
     #[test]

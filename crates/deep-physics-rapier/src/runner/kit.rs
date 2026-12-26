@@ -224,6 +224,7 @@ const HALVED_CAPS: Caps = Caps {
         ("float", 60, "1.18 m below its launch height"),
         ("tyre_four_wheel_lock", 240, "2.14° off its velocity"),
         ("tyre_four_wheel_lock", 480, "2.26° off its velocity"),
+        ("balance_stoppie", 60, "7.0% past its answer"),
     ],
     ..RAPIER3D
 };
