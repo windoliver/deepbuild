@@ -299,7 +299,7 @@ pub(crate) struct FrameUniform {
     /// This target's px per device px, which lines it draws, the depth target's px per px of
     /// this target, and 1 for the planted forward Z (scene3d.wgsl's `px`).
     px: [f32; 4],
-    /// The sky's ambient light from above and below, linear RGB, w 1 with a sky (#418).
+    /// The sky's ambient light from above and below (#418), linear RGB, w 1 with a sky and w 1 with rays on.
     sky_top: [f32; 4],
     sky_low: [f32; 4],
     /// Clip to world (column-major), and the eye with the near plane in w (#429).
@@ -4083,7 +4083,7 @@ impl Renderer {
             deep_gpu::alloc::outside(|| {
                 device
                     .queue
-                    .write_buffer(&self.dfg_buffer, 512 * 16, bytemuck::cast_slice(&table))
+                    .write_buffer(&self.dfg_buffer, 1024 * 16, bytemuck::cast_slice(&table))
             });
             self.sheen_written = true;
         }
@@ -4223,10 +4223,10 @@ impl Renderer {
                 .sky
                 .as_ref()
                 .map_or([0.0; 4], |s| v4(s.ambient[0], 1.0)),
-            sky_low: scene
-                .sky
-                .as_ref()
-                .map_or([0.0; 4], |s| v4(s.ambient[1], 1.0)),
+            sky_low: v4(
+                scene.sky.as_ref().map_or([0.0; 3], |s| s.ambient[1]),
+                f64::from(u8::from(self.rays.on)),
+            ),
             inverse_clip: {
                 let inv = op::invert(&rows);
                 std::array::from_fn(|c| std::array::from_fn(|r| inv[r][c] as f32))

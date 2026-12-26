@@ -16,7 +16,7 @@ pub mod lens;
 /// The emission target's format: linear radiance, half floats.
 pub const EMISSION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-pub const PLANTED: [&str; 15] = [
+pub const PLANTED: [&str; 18] = [
     "normal_hidden_face_through_bias",
     "emission_hidden_face_through_bias",
     "hair_lobe_over_base",
@@ -32,6 +32,9 @@ pub const PLANTED: [&str; 15] = [
     "final_stretches_refraction_only",
     "final_stretches_reflection_only",
     "final_refracts_round",
+    "published_flakes_and_retroreflection",
+    "softbox_from_its_nearest_point",
+    "softbox_lights_the_base_alone",
 ];
 
 pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {
@@ -50,6 +53,12 @@ pub(crate) fn planted_source(source: &str, planted: &crate::Planted) -> String {
             "GLOW_DIMMED_WITHOUT_COAT",
         ),
         (planted.emission_target_undimmed, "TARGET_GLOW_UNDIMMED"),
+        (planted.flakes_as_published, "FLAKES_AS_PUBLISHED"),
+        (
+            planted.lamp_from_its_nearest_point,
+            "LAMP_FROM_ITS_NEAREST_POINT",
+        ),
+        (planted.lamp_on_the_base_alone, "LAMP_ON_THE_BASE_ALONE"),
     ] {
         if on {
             let off = format!("const {name}: bool = false;");

@@ -154,7 +154,6 @@ deep_gpu::paired! { rays_uniform: "rays.wgsl", Rays;
 struct Uniform {
     inv: [[f32; 4]; 4],
     eye: [f32; 4],
-    forward: [f32; 4],
     size: [f32; 4],
     counts: [u32; 4],
     planted: [u32; 4],
@@ -328,7 +327,8 @@ fn transmit(s: &Solid) -> [f32; 4] {
     } else {
         1.0
     };
-    let tau = |c: f64| if t > 0.0 { t * c } else { c };
+    let past_flakes = 1.0 - m.lobes.flake_weight;
+    let tau = |c: f64| past_flakes * if t > 0.0 { t * c } else { c };
     let c = |k: usize| ((1.0 - a) + a * tau(m.base[k])).clamp(0.0, 1.0) as f32;
     [c(0), c(1), c(2), 1.0]
 }
@@ -754,7 +754,8 @@ impl Renderer {
                 }
                 seen.push((*s, op));
                 let lobe = self.lobe_slot(s).unwrap_or(0);
-                (self.rays.lit.records).push(crate::solid_record(s, 0, 0, true, false, lobe));
+                let tie = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
+                (self.rays.lit.records).push(crate::solid_record(s, 0, tie, true, false, lobe));
             }
             let m = &s.model;
             let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));
@@ -994,7 +995,9 @@ impl Renderer {
         let eye = if cam.perspective {
             v4(cam.eye, 1.0)
         } else {
-            v4([-cam.forward[0], -cam.forward[1], -cam.forward[2]], 0.0)
+            let pixel = 1.0 / self.pixels_a_meter(scene);
+            let lift = 2.4e-7 * (cam.far - cam.near) + pixel / 128.0;
+            v4(cam.forward.map(|f| -f * lift / 2e-4), 0.0)
         };
         let (ao_rays, length, strength) = self.rays.ao.unwrap_or((0, 0.0, 0.0));
         let seed = if self.planted.rays.seed_from_frames {
@@ -1002,17 +1005,12 @@ impl Renderer {
         } else {
             0
         };
-        let px = cam.scale * f64::from(size[1]) / f64::from(scene.size[1]);
         let mut u = Uniform {
             inv: {
                 let inv = crate::ao::invert(clip);
                 std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32))
             },
             eye,
-            forward: v4(
-                cam.forward,
-                f64::from(self.ties.deepest()) / (64.0 * px.max(1.0)),
-            ),
             size: [
                 size[0] as f32,
                 size[1] as f32,

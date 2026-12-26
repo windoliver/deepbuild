@@ -18,9 +18,8 @@ const T_SHEEN: u32 = 2112u;
 const T_SHEEN_AVG: u32 = 3136u;
 const T_ALBEDO: u32 = 3168u;
 const T_ALBEDO_AVG: u32 = 7264u;
-const T_MS: u32 = 7328u;
-const T_GLASS: u32 = 15520u;
-const GLASS_TRIES: u32 = 32u;
+const T_GLASS: u32 = 7328u;
+const TRIES: u32 = 32u;
 
 fn table_dfg(mu: f32, rough: f32) -> vec2<f32> {
     let x = clamp(mu, 0.0, 1.0) * 31.0;
@@ -126,46 +125,6 @@ fn table_albedo_avg(rough: f32) -> f32 {
     return clamp(catmull(taps, y - f32(y0)), 0.0, 1.0);
 }
 
-fn ms_row(rough: f32, k: u32) -> f32 {
-    let y = clamp(rough, 0.0, 1.0) * 63.0;
-    let y0 = min(u32(y), 62u);
-    let i = T_MS + y0 * 128u + k;
-    return mix(tables[i], tables[i + 128u], y - f32(y0));
-}
-
-fn ms_pdf(rough: f32, iz: f32) -> f32 {
-    let total = ms_row(rough, 127u);
-    let x = clamp(iz, 0.0, 1.0) * 63.0;
-    let k = min(u32(x), 62u);
-    let g = mix(ms_row(rough, k), ms_row(rough, k + 1u), x - f32(k));
-    return g / (total * 2.0 * PI);
-}
-
-fn ms_sample(rough: f32, u: vec2<f32>) -> vec3<f32> {
-    let wanted = u.y * ms_row(rough, 127u);
-    var lo = 0u;
-    var hi = 62u;
-    loop {
-        if lo >= hi {
-            break;
-        }
-        let mid = (lo + hi) / 2u;
-        if ms_row(rough, 65u + mid) <= wanted {
-            lo = mid + 1u;
-        } else {
-            hi = mid;
-        }
-    }
-    let g0 = ms_row(rough, lo);
-    let g1 = ms_row(rough, lo + 1u);
-    let rest = max(wanted - ms_row(rough, 64u + lo), 0.0) * 63.0;
-    let t = clamp(2.0 * rest / max(g0 + sqrt(max(g0 * g0 + 2.0 * (g1 - g0) * rest, 0.0)), 1e-30), 0.0, 1.0);
-    let z = clamp((f32(lo) + t) / 63.0, 1e-6, 1.0);
-    let s = sqrt(max(1.0 - z * z, 0.0));
-    let phi = 2.0 * PI * u.x;
-    return vec3<f32>(s * cos(phi), s * sin(phi), z);
-}
-
 fn alpha_of(rough: f32) -> f32 {
     return max(rough * rough, 1e-4);
 }
@@ -234,12 +193,6 @@ fn vndf_pdf(wo: vec3<f32>, h: vec3<f32>, a: f32) -> f32 {
     return ggx_g1(wo.z, a) * oh * ggx_d(h, a) / wo.z;
 }
 
-fn schlick(f0: vec3<f32>, f90: f32, c: f32) -> vec3<f32> {
-    let m = clamp(1.0 - c, 0.0, 1.0);
-    let m2 = m * m;
-    return f0 + (vec3<f32>(f90) - f0) * (m2 * m2 * m);
-}
-
 fn fresnel_dielectric(cos_i: f32, eta: f32) -> f32 {
     let c = abs(cos_i);
     let g2 = eta * eta - 1.0 + c * c;
@@ -256,16 +209,6 @@ fn cosine_sample(u: vec2<f32>) -> vec3<f32> {
     let r = sqrt(u.x);
     let phi = 2.0 * PI * u.y;
     return vec3<f32>(r * cos(phi), r * sin(phi), sqrt(max(1.0 - u.x, 0.0)));
-}
-
-fn sheen_d(hz: f32, a: f32) -> f32 {
-    let inv = 1.0 / a;
-    let s2 = max(1.0 - hz * hz, 0.0);
-    return (2.0 + inv) * pow(s2, 0.5 * inv) / (2.0 * PI);
-}
-
-fn smooth_sheen_v(oz: f32, iz: f32) -> f32 {
-    return 1.0 / (4.0 * (iz + oz - iz * oz));
 }
 
 struct Bsdf {
@@ -289,6 +232,7 @@ struct Bsdf {
     film: f32,
     film_ior: f32,
     film_nm: f32,
+    film_over: vec3<f32>,
     sss: f32,
     sss_color: vec3<f32>,
     tint: vec3<f32>,
@@ -297,10 +241,14 @@ struct Bsdf {
     even: f32,
     coat_n: vec3<f32>,
     coat_lost: f32,
+    flake_n: vec3<f32>,
+    flaked: bool,
+    turned: bool,
     sheet: bool,
     layer: f32,
-    ce: f32,
+    under_sheen: f32,
     es_o: vec3<f32>,
+    reflects: vec3<f32>,
     w: array<f32, 8>,
     fiber: bool,
     sigma: vec3<f32>,
@@ -332,19 +280,70 @@ struct Sampled {
     lobe: u32,
 };
 
+fn base_ab(b: Bsdf, w: vec3<f32>) -> vec2<f32> {
+    if brushed(b) {
+        return brush_ab(b, w);
+    }
+    return table_dfg(w.z, b.rough);
+}
+
+fn even_rough(b: Bsdf) -> f32 {
+    return select(b.rough, sqrt(b.even), brushed(b));
+}
+
 fn spec_e(b: Bsdf, w: vec3<f32>) -> vec3<f32> {
-    let ab = table_dfg(w.z, layer_rough(b, w));
+    let ab = base_ab(b, w);
     return b.f0 * ab.x + b.f90 * ab.y;
 }
 
 fn spec_e_avg(b: Bsdf) -> vec3<f32> {
-    let ab = table_dfg_avg(select(b.rough, sqrt(b.even), brushed(b)));
+    let ab = table_dfg_avg(even_rough(b));
     return b.f0 * ab.x + b.f90 * ab.y;
 }
 
-fn coat_e(b: Bsdf, mu: f32) -> f32 {
-    let ab = table_dfg(mu, b.crough);
-    return b.coat * (0.04 * ab.x + ab.y);
+fn coat_share(b: Bsdf, mu: f32) -> f32 {
+    return b.coat * schlick(vec3<f32>(0.04), 1.0, mu).x;
+}
+
+fn coat_keeps(m: Mat, g: Geo, wo: vec3<f32>) -> f32 {
+    if m.spec.w <= 0.0 || m.info.y > 0u || (m.info.x & (M_UNLIT | M_HAIR)) != 0u {
+        return 0.0;
+    }
+    var n = select(-g.ns, g.ns, dot(g.ng, wo) >= 0.0);
+    if USES_COAT_NORMAL && dot(g.coat_n, g.coat_n) > 0.0 {
+        n = g.coat_n;
+    }
+    return m.spec.w * schlick(vec3<f32>(0.04), 1.0, dot(n, wo)).x;
+}
+
+fn sheen_passes(b: Bsdf, mu: f32) -> f32 {
+    return 1.0 - max3(b.sheen) * table_sheen(mu, b.srough);
+}
+
+fn film_fresnel(b: Bsdf, below: vec3<f32>, oh: f32) -> vec3<f32> {
+    return iridescence(b.film_ior, clamp(oh, 0.0, 1.0), b.film_nm, below);
+}
+
+fn film_restored(b: Bsdf, below: vec3<f32>, oh: f32, e: vec2<f32>) -> vec3<f32> {
+    let restored = vec3<f32>(1.0) + film_fresnel(b, below, 1.0) * (1.0 / max(e.x + e.y, 1e-4) - 1.0);
+    return film_fresnel(b, below, oh) * restored;
+}
+
+fn dielectric_fresnel(b: Bsdf, oh: f32, wo: vec3<f32>) -> vec3<f32> {
+    let bare = schlick(b.f0, b.f90, oh);
+    if b.film <= 0.0 {
+        return bare;
+    }
+    return mix(bare, film_restored(b, b.film_over, oh, base_ab(b, wo)), b.film);
+}
+
+fn metal_sent(b: Bsdf, oh: f32, ab: vec2<f32>, sent: f32, single: f32) -> vec3<f32> {
+    let once = schlick(b.base, 1.0, oh) * single;
+    let bare = once * metal_restored(b.base, vec2<f32>(sent - ab.y, ab.y), table_albedo_avg(even_rough(b)));
+    if b.film <= 0.0 {
+        return bare;
+    }
+    return mix(bare, film_restored(b, b.base, oh, ab) * single, b.film);
 }
 
 fn film_reflectance(b: Bsdf, cos_i: f32, eta: f32) -> vec3<f32> {
@@ -371,16 +370,33 @@ fn film_transmittance(b: Bsdf, r: vec3<f32>, cos_i: f32, eta: f32) -> vec3<f32> 
     return t;
 }
 
-fn metal_ms(b: Bsdf, oz: f32, iz: f32) -> vec3<f32> {
+fn metal_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
+    let h = normalize(wo + wi);
+    let oh = max(dot(wo, h), 0.0);
+    let single = ggx_d(h, b.a) * ggx_g2(wo.z, wi.z, b.a) / (4.0 * wo.z);
+    let pdf = single * select(1.0, 4.0 * oh, (b.planted & PLANT_SPEC_JACOBIAN) != 0u);
     if (b.planted & PLANT_NO_MS) != 0u {
-        return vec3<f32>(0.0);
+        return vec4<f32>(schlick(b.base, 1.0, oh) * single, pdf);
     }
-    let e1o = table_albedo(oz, b.rough);
-    let e1i = table_albedo(iz, b.rough);
-    let e1avg = table_albedo_avg(b.rough);
-    let favg = b.base + (vec3<f32>(1.0) - b.base) / 21.0;
-    let fms = favg * favg * e1avg / (vec3<f32>(1.0) - favg * (1.0 - e1avg));
-    return fms * (1.0 - e1o) * (1.0 - e1i) / (PI * max(1.0 - e1avg, 1e-6));
+    let sent = table_albedo(wo.z, b.rough);
+    return vec4<f32>(metal_sent(b, oh, table_dfg(wo.z, b.rough), sent, single), pdf / sent);
+}
+
+fn metal_sample(b: Bsdf, wo: vec3<f32>, first: vec3<f32>) -> vec3<f32> {
+    let seed = mix32(mix32(bitcast<u32>(first.x), bitcast<u32>(first.y)), bitcast<u32>(first.z));
+    let tries = select(TRIES, 1u, (b.planted & PLANT_NO_MS) != 0u);
+    var u = first;
+    for (var k = 0u; k < tries; k++) {
+        if k > 0u {
+            u = unit3_of(seed + 3u * k);
+        }
+        let h = vndf_sample(wo, b.a, u.xy);
+        let wi = reflect_local(wo, h);
+        if wi.z > 0.0 && dot(wo, h) > 0.0 && u.z < ggx_g2(wo.z, wi.z, b.a) / ggx_g1(wo.z, b.a) {
+            return wi;
+        }
+    }
+    return vec3<f32>(0.0);
 }
 
 fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
@@ -396,22 +412,25 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         if b.drough > 0.0 {
             d = eon(b.base, b.drough, oz, iz, dot(wo, wi));
         }
-        let f = d * (vec3<f32>(1.0) - b.es_o) * (vec3<f32>(1.0) - ei) / max(vec3<f32>(1.0) - avg, vec3<f32>(1e-6));
+        var f = d * diffuse_kept(b.es_o, ei, avg);
+        if b.film > 0.0 {
+            f = mix(f, d * film_passes(film_fresnel(b, b.film_over, dot(wo, normalize(wo + wi)))), b.film);
+        }
         return vec4<f32>(f * iz, iz * INV_PI);
     }
     if k == L_SSS {
         if iz >= 0.0 || oz <= 0.0 {
             return vec4<f32>(0.0);
         }
-        return vec4<f32>((vec3<f32>(1.0) - b.es_o) * INV_PI * -iz, -iz * INV_PI);
+        return vec4<f32>((vec3<f32>(1.0) - b.reflects) * INV_PI * -iz, -iz * INV_PI);
     }
     if k == L_SHEEN {
         if iz <= 0.0 || oz <= 0.0 {
             return vec4<f32>(0.0);
         }
         let h = normalize(wo + wi);
-        let a = max(b.srough, 0.07);
-        let f = b.sheen * sheen_d(h.z, a) * smooth_sheen_v(oz, iz);
+        let a = max(b.srough * b.srough, 1e-6);
+        let f = b.sheen * sheen_d(h.z, a) * sheen_v(oz, iz, a);
         return vec4<f32>(f * iz, iz * INV_PI);
     }
     if k == L_GLASS {
@@ -430,25 +449,20 @@ fn lobe_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
     if a <= DELTA_ALPHA || iz <= 0.0 || oz <= 0.0 {
         return vec4<f32>(0.0);
     }
+    if k == L_METAL {
+        return metal_eval(b, wo, wi);
+    }
     let h = normalize(wo + wi);
     let oh = max(dot(wo, h), 0.0);
     let dg = ggx_d(h, a) * ggx_g2(oz, iz, a) / (4.0 * oz * iz);
     var pdf = vndf_pdf(wo, h, a) / (4.0 * max(oh, 1e-7));
-    if (k == L_SPEC || k == L_METAL) && (b.planted & PLANT_SPEC_JACOBIAN) != 0u {
+    if k == L_SPEC && (b.planted & PLANT_SPEC_JACOBIAN) != 0u {
         pdf = vndf_pdf(wo, h, a);
     }
-    if k == L_METAL {
-        let f = schlick(b.base, 1.0, oh) * dg + metal_ms(b, oz, iz);
-        let kept = pdf * ggx_g2(oz, iz, a) / ggx_g1(oz, a);
-        if (b.planted & PLANT_NO_MS) != 0u {
-            return vec4<f32>(f * iz, kept);
-        }
-        return vec4<f32>(f * iz, kept + (1.0 - table_albedo(oz, b.rough)) * ms_pdf(b.rough, iz));
-    }
     if k == L_COAT {
-        return vec4<f32>(vec3<f32>(b.coat * schlick(vec3<f32>(0.04), 1.0, oh).x * dg * iz), pdf);
+        return vec4<f32>(vec3<f32>(coat_share(b, oz) * dg * iz), pdf);
     }
-    return vec4<f32>(schlick(b.f0, b.f90, oh) * dg * iz, pdf);
+    return vec4<f32>(dielectric_fresnel(b, oh, wo) * dg * iz, pdf);
 }
 
 fn reflect_local(wo: vec3<f32>, h: vec3<f32>) -> vec3<f32> {
@@ -520,16 +534,19 @@ fn unit_of(h: u32) -> f32 {
     return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 
+fn unit3_of(n: u32) -> vec3<f32> {
+    return vec3<f32>(unit_of(lowbias32(n)), unit_of(lowbias32(n + 1u)), unit_of(lowbias32(n + 2u)));
+}
+
 fn rough_glass_sample(b: Bsdf, wo: vec3<f32>, first: vec3<f32>) -> Sampled {
     var out: Sampled;
     out.lobe = L_GLASS;
     let a = b.ga;
     let seed = mix32(mix32(bitcast<u32>(first.x), bitcast<u32>(first.y)), bitcast<u32>(first.z));
     var u = first;
-    for (var tries = 0u; tries < GLASS_TRIES; tries++) {
+    for (var tries = 0u; tries < TRIES; tries++) {
         if tries > 0u {
-            let n = seed + 3u * tries;
-            u = vec3<f32>(unit_of(lowbias32(n)), unit_of(lowbias32(n + 1u)), unit_of(lowbias32(n + 2u)));
+            u = unit3_of(seed + 3u * tries);
         }
         let h = vndf_sample(wo, a, u.xy);
         let oh = dot(wo, h);
@@ -566,8 +583,8 @@ struct GlassSplit {
 
 fn glass_split(b: Bsdf, wo: vec3<f32>) -> GlassSplit {
     var out: GlassSplit;
-    let scale = lobe_scale(L_GLASS, b) / b.w[L_GLASS];
     if USES_SHEET && b.sheet {
+        let scale = lobe_scale(L_GLASS, b, wo.z) / b.w[L_GLASS];
         out = sheet_split(b, wo);
         out.reflected *= scale;
         out.refracted *= scale;
@@ -575,9 +592,9 @@ fn glass_split(b: Bsdf, wo: vec3<f32>) -> GlassSplit {
     }
     let r = film_reflectance(b, wo.z, b.eta);
     let t = refract_local(wo, vec3<f32>(0.0, 0.0, 1.0), b.eta);
-    out.reflected = r * scale;
+    out.reflected = r * (lobe_scale(L_GLASS, b, wo.z) / b.w[L_GLASS]);
     out.wi = t.xyz;
-    out.refracted = film_transmittance(b, r, wo.z, b.eta) * (t.w * scale / (b.eta * b.eta));
+    out.refracted = film_transmittance(b, r, wo.z, b.eta) * (t.w * (lobe_scale(L_GLASS, b, t.z) / b.w[L_GLASS]) / (b.eta * b.eta));
     return out;
 }
 
@@ -643,18 +660,7 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
         a = b.ca;
     }
     if k == L_METAL && a > DELTA_ALPHA {
-        let h = vndf_sample(wo, a, u.xy);
-        var wi = reflect_local(wo, h);
-        var keep = 0.0;
-        if wi.z > 0.0 && dot(wo, h) > 0.0 {
-            keep = ggx_g2(wo.z, wi.z, a) / ggx_g1(wo.z, a);
-        }
-        if u.z >= keep {
-            if (b.planted & PLANT_NO_MS) != 0u {
-                return out;
-            }
-            wi = ms_sample(b.rough, vec2<f32>(u4.w, min((u.z - keep) / max(1.0 - keep, 1e-7), 0.99999994)));
-        }
+        let wi = metal_sample(b, wo, u);
         let ev = lobe_eval(k, b, wo, wi);
         out.wi = wi;
         out.pdf = ev.w;
@@ -668,10 +674,13 @@ fn lobe_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u4: vec4<f32>) -> Sa
         out.delta = true;
         if k == L_METAL {
             out.weight = schlick(b.base, 1.0, wo.z);
+            if b.film > 0.0 {
+                out.weight = mix(out.weight, film_fresnel(b, b.base, wo.z), b.film);
+            }
         } else if k == L_COAT {
-            out.weight = vec3<f32>(b.coat * schlick(vec3<f32>(0.04), 1.0, wo.z).x);
+            out.weight = vec3<f32>(coat_share(b, wo.z));
         } else {
-            out.weight = schlick(b.f0, b.f90, wo.z);
+            out.weight = dielectric_fresnel(b, wo.z, wo);
         }
         return out;
     }
@@ -692,6 +701,25 @@ fn facing(k: u32, b: Bsdf, w: vec3<f32>) -> vec3<f32> {
         return to_local(basis(b.coat_n), w);
     }
     return w;
+}
+
+fn laid_eval(k: u32, b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
+    if USES_FLAKES && b.flaked && k == L_METAL {
+        return flake_eval(k, b, wo, wi);
+    }
+    return lobe_eval(k, b, facing(k, b, wo), facing(k, b, turned_back(k, b, wi)));
+}
+
+fn laid_sample(k: u32, b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
+    if USES_FLAKES && b.flaked && k == L_METAL {
+        return flake_sample(k, b, wo, u_lobe, u);
+    }
+    var s = lobe_sample(k, b, facing(k, b, wo), u_lobe, u);
+    if USES_COAT_NORMAL && k == L_COAT {
+        s.wi = basis(b.coat_n) * s.wi;
+    }
+    s.wi = turned_back(k, b, s.wi);
+    return s;
 }
 
 fn coat_lost(b: Bsdf, wo: vec3<f32>, u: vec2<f32>) -> f32 {
@@ -715,8 +743,9 @@ fn lobe_is_delta(k: u32, b: Bsdf) -> bool {
     return false;
 }
 
-fn lobe_scale(k: u32, b: Bsdf) -> f32 {
-    let base = b.layer * (1.0 - b.metallic);
+fn lobe_scale(k: u32, b: Bsdf, iz: f32) -> f32 {
+    let under = b.layer * min(b.under_sheen, sheen_passes(b, abs(iz)));
+    let base = under * (1.0 - b.metallic);
     let opaque = base * (1.0 - b.trans);
     switch k {
         case 0u: {
@@ -726,13 +755,13 @@ fn lobe_scale(k: u32, b: Bsdf) -> f32 {
             return opaque;
         }
         case 2u: {
-            return b.layer * b.metallic;
+            return under * b.metallic;
         }
         case 3u: {
             return 1.0;
         }
         case 4u: {
-            return 1.0 - b.ce;
+            return b.layer;
         }
         case 5u: {
             return base * b.trans;
@@ -755,16 +784,23 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
         return;
     }
     let mu = max(wo.z, 1e-4);
-    let ce = coat_e(*b, max(facing(L_COAT, *b, wo).z, 1e-4));
-    let se = luminance((*b).sheen) * table_sheen(mu, (*b).srough);
-    let over = ce - (*b).coat_lost;
-    (*b).layer = (1.0 - over) * (1.0 - clamp(se, 0.0, 1.0));
-    (*b).ce = over;
+    let coated = coat_share(*b, max(facing(L_COAT, *b, wo).z, 1e-4));
+    let over = coated - (*b).coat_lost;
+    (*b).layer = 1.0 - over;
+    if ((*b).planted & PLANT_COAT_TWICE) != 0u {
+        (*b).layer *= 1.0 - over;
+    }
+    (*b).under_sheen = sheen_passes(*b, mu);
     (*b).es_o = spec_e(*b, vec3<f32>(wo.xy, mu));
+    (*b).reflects = (*b).es_o;
+    if (*b).film > 0.0 {
+        (*b).reflects = min(mix((*b).es_o, film_fresnel(*b, (*b).film_over, mu), (*b).film), vec3<f32>(1.0));
+    }
     if (*b).trans > 0.0 && stretches_glass(*b) {
         (*b).kept = brushed_glass_kept(*b, wo);
     }
-    let base = (*b).layer * (1.0 - (*b).metallic);
+    let under = (*b).layer * (*b).under_sheen;
+    let base = under * (1.0 - (*b).metallic);
     let opaque = base * (1.0 - (*b).trans);
     var w: array<f32, 8>;
     if (*b).fiber {
@@ -772,13 +808,13 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
         (*b).w = w;
         return;
     }
-    w[L_DIFFUSE] = opaque * (1.0 - (*b).sss) * luminance((vec3<f32>(1.0) - (*b).es_o) * (*b).base);
-    w[L_SPEC] = opaque * luminance((*b).es_o);
-    w[L_METAL] = (*b).layer * (*b).metallic * max(luminance((*b).base), 0.02);
-    w[L_COAT] = ce;
-    w[L_SHEEN] = (1.0 - over) * clamp(se, 0.0, 1.0);
+    w[L_DIFFUSE] = opaque * (1.0 - (*b).sss) * luminance((vec3<f32>(1.0) - (*b).reflects) * (*b).base);
+    w[L_SPEC] = opaque * luminance((*b).reflects);
+    w[L_METAL] = under * (*b).metallic * max(luminance((*b).base), 0.02);
+    w[L_COAT] = coated;
+    w[L_SHEEN] = (*b).layer * (1.0 - (*b).under_sheen);
     w[L_GLASS] = base * (*b).trans;
-    w[L_SSS] = opaque * (*b).sss * luminance((vec3<f32>(1.0) - (*b).es_o) * (*b).sss_color);
+    w[L_SSS] = opaque * (*b).sss * luminance((vec3<f32>(1.0) - (*b).reflects) * (*b).sss_color);
     var total = 0.0;
     for (var k = 0u; k < LOBES; k++) {
         total += w[k];
@@ -803,8 +839,8 @@ fn bsdf_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
         if b.w[k] <= 0.0 || k == L_SSS || lobe_is_delta(k, b) || (USES_COAT_NORMAL && k == L_COAT && wi.z <= 0.0) {
             continue;
         }
-        let e = lobe_eval(k, b, facing(k, b, wo), facing(k, b, wi));
-        f += e.xyz * lobe_scale(k, b);
+        let e = laid_eval(k, b, wo, wi);
+        f += e.xyz * lobe_scale(k, b, wi.z);
         pdf += b.w[k] * e.w;
     }
     return vec4<f32>(f, pdf);
@@ -837,15 +873,12 @@ fn bsdf_sample(b: Bsdf, wo: vec3<f32>, u_lobe: f32, u: vec4<f32>) -> Sampled {
     if chosen == LOBES {
         return out;
     }
-    var s = lobe_sample(chosen, b, facing(chosen, b, wo), u_lobe, vec4<f32>(picked.y, u.yzw));
-    if USES_COAT_NORMAL && chosen == L_COAT {
-        s.wi = basis(b.coat_n) * s.wi;
-    }
+    var s = laid_sample(chosen, b, wo, u_lobe, vec4<f32>(picked.y, u.yzw));
     if s.pdf <= 0.0 || (USES_COAT_NORMAL && chosen == L_COAT && s.wi.z <= 0.0) {
         return out;
     }
     if s.delta || chosen == L_FIBER || chosen == L_SSS {
-        s.weight = s.weight * lobe_scale(chosen, b) / b.w[chosen];
+        s.weight = s.weight * lobe_scale(chosen, b, s.wi.z) / b.w[chosen];
         return s;
     }
     let all = bsdf_eval(b, wo, s.wi);
