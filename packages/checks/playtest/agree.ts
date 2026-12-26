@@ -62,7 +62,7 @@ function probesOf(iface: PlayIface, form: Form, expect: Record<string, Expectati
   const probes: Probe[] = [];
   const unexpected: string[] = [];
   for (const [name, action] of Object.entries(iface.actions ?? {})) {
-    if (action.args === 'option' || action.args === 'cell' || action.args === 'row') continue;
+    if (action.args === 'option' || action.args === 'cell' || action.args === 'row' || action.args === 'point') continue;
     const e = expect[name];
     if (!e) { unexpected.push(name); continue; }
     const kind = kindOf(e);
