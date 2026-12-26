@@ -8,5 +8,5 @@ process.on('message', (message) => {
     given = message;
     return;
   }
-  process.send(ask({ call: 'readings', world: patched(given.world, given.paths, message.at), probes: given.probes }));
+  process.send(ask({ call: 'readings', world: patched(given.world, given.paths, message.at), assets: given.assets, probes: given.probes }));
 });
