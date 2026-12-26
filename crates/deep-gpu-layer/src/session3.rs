@@ -755,21 +755,12 @@ pub fn ask_final(app: &mut App, asked: Option<AskedFinal>) {
             }
             lock(&s.shared).setup(s.view.device(), move |r, _| {
                 let p = &mut r.paths;
-                p.traced = None;
-                p.failed = None;
+                (p.traced, p.failed, p.reference) = (None, None, asked.is_none());
                 (p.asked, p.light, p.finish, p.shutter) = match asked {
                     Some((f, light, finish, shutter)) => (Some(f), light, finish, shutter),
                     None => (None, None, None, Vec::new()),
                 };
             });
-        }
-    })
-}
-
-pub fn draw_as_reference(app: &mut App, reference: bool) {
-    app.worker.run(move |state| {
-        if let Some(s) = state.scene3d.as_ref() {
-            lock(&s.shared).setup(s.view.device(), move |r, _| r.paths.reference = reference);
         }
     })
 }
@@ -790,8 +781,7 @@ pub fn take_final(app: &mut App) -> TakenFinal {
             return (None, None, None);
         };
         let p = &mut r.paths;
-        p.asked = None;
-        p.finish = None;
+        (p.asked, p.finish, p.reference) = (None, None, false);
         (p.traced.take(), p.light.take(), p.failed.take())
     })
 }

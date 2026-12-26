@@ -25,15 +25,15 @@
   },
   {
     "name": "lamp-move.apng",
-    "bytes": 4192920,
-    "sha256": "f254923279b207ab778c1bc2cad82daafd2b450b63db00c5f8cc9ab40d80026e",
-    "commit": "8c5c409c5d1ae1f1d75d2172a14dd936fe24bafc"
+    "bytes": 4192917,
+    "sha256": "2def16badbfc697b867f3deb52c1d1312f9ec236d57aae0edc5bb62faf9881ed",
+    "commit": "759903ff905583c9d950a8e51d701ce8217e3664"
   },
   {
     "name": "study-after.png",
-    "bytes": 260431,
-    "sha256": "94a3e95718288739c4122e17933bc2879bd8bd8dbfccfc2b178466900472ae8f",
-    "commit": "8c5c409c5d1ae1f1d75d2172a14dd936fe24bafc"
+    "bytes": 260428,
+    "sha256": "d51298c0ac32a1ffa152abd13a9ce9244f5c277429a864ae22bc83f9ec14d24e",
+    "commit": "759903ff905583c9d950a8e51d701ce8217e3664"
   },
   {
     "name": "study-before.png",

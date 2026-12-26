@@ -10,6 +10,7 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::passes;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
@@ -59,7 +60,7 @@ pub(crate) fn dispatched(
             end_of_pass_write_index: t.end_of_pass_write_index,
         }),
     });
-    pass.set_pipeline(pipeline);
+    pass.uses(pipeline);
     for (i, group) in groups.iter().enumerate() {
         pass.set_bind_group(i as u32, *group, &[]);
     }

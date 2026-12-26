@@ -415,8 +415,11 @@ fn a_closed_dark_room_under_a_bright_sky_stays_dark_beside_a_wall_and_in_a_mirro
         json!({"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1],
             "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]}}),
     );
-    let items = open.items.clone();
-    let mut closed = Stage { items, ..open };
+    let mut closed = Stage {
+        size: open.size,
+        camera: open.camera.clone(),
+        items: open.items.clone(),
+    };
     closed.block("roof", "black", [44.0, 44.0, 1.0], [0.0, 0.0, 22.5]);
     for (k, [x, y]) in [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]]
         .into_iter()

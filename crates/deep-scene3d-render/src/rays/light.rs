@@ -513,7 +513,8 @@ impl Renderer {
         };
         let probing = lit.probing.as_ref()?;
         let view = |t: &wgpu::Texture| t.counted_view(&Default::default());
-        let [seen, kept] = [&lit.screen, &lit.kept_screen].map(|t| t.as_ref().map(view));
+        let [seen, kept, cells] =
+            [&lit.screen, &lit.kept_screen, &lit.scratch].map(|t| t.as_ref().map(view));
         let tiles = |v| Option::map_or(v, shade[4].clone(), wgpu::BindingResource::TextureView);
         let gather = (lit.screen.as_ref().zip(seen.as_ref()))
             .zip(built.screen.as_ref())
@@ -531,21 +532,19 @@ impl Renderer {
                 kept: lit.kept_screen.clone().filter(|_| lit.closes),
             });
         let steps = probes::steps(&self.grids.traced);
-        let trace = (!steps.is_empty())
-            .then_some(())
-            .and(lit.scratch.as_ref())
-            .map(|scratch| {
-                let cells = view(scratch);
-                let cells = [own(&cells, probes::CELLS_AT)];
-                probes::Trace {
-                    pipeline: built.probe.clone(),
-                    groups: (steps.iter())
-                        .map(|p| group(1, &probes::uniform(d, p), tiles(None), &cells))
-                        .collect(),
-                    hits: lit.hit_group.clone(),
-                    scratch: scratch.clone(),
-                    cells: self.grids.cells().clone(),
-                }
+        let trace = (lit.scratch.as_ref().zip(cells.as_ref()))
+            .filter(|_| !steps.is_empty())
+            .map(|(scratch, cells)| probes::Trace {
+                pipeline: built.probe.clone(),
+                groups: (steps.iter())
+                    .map(|p| {
+                        let cells = [own(cells, probes::CELLS_AT)];
+                        group(1, &probes::uniform(d, p), tiles(None), &cells)
+                    })
+                    .collect(),
+                hits: lit.hit_group.clone(),
+                scratch: scratch.clone(),
+                cells: self.grids.cells().clone(),
             });
         Some(Frame {
             pipeline: built.pipeline.clone(),

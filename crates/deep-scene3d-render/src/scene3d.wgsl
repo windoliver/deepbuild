@@ -632,13 +632,12 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     // px of its face's depth slope per rank, past the rasterizer's sub-pixel snapping, so ties
     // draw the same way every frame, whatever the submission order (#421).
     out.mask.x = tie;
-    let rank = tie_rank(tie);
-    if frame.light.w >= 0.0 && rank > 0u {
+    if frame.light.w >= 0.0 && tie_rank(tie) > 0u {
         let cos_t = max(abs(dot(cof, normalize(cross(frame.up.xyz, frame.right.xyz)))), 1.0 / 64.0);
         let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(frame.viewport.z, 1.0);
         // 2⁻²² a rank is two f32 steps of depth: enough to part an exact tie, and small enough
         // that a thin part 0.05 mm in front of another on a 200 m range stays in front (#428).
-        let k = f32(rank) * (2.384e-7 + slope / 64.0);
+        let k = f32(tie_rank(tie)) * (2.384e-7 + slope / 64.0);
         out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
     }
     out.normal = cof;
