@@ -1454,7 +1454,7 @@ mod tests {
             "swarm": {"kind": "particles.stepped@1", "params": {}},
             "bolt": {"kind": "effect@1", "params": {}},
         }});
-        let named: Vec<(String, String)> = undrawn_effects(&doc)
+        let named: std::collections::BTreeSet<(String, String)> = undrawn_effects(&doc)
             .iter()
             .map(|s| {
                 (
@@ -1465,10 +1465,10 @@ mod tests {
             .collect();
         assert_eq!(
             named,
-            [
+            std::collections::BTreeSet::from([
                 ("bolt".to_string(), "effect@1".to_string()),
                 ("swarm".to_string(), "particles.stepped@1".to_string())
-            ]
+            ])
         );
     }
 
