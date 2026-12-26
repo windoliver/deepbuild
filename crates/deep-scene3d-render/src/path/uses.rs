@@ -9,6 +9,8 @@ pub(super) const GLASS_IGNORES_BASE_COLOR: u64 = 0x200_0000;
 pub(super) const WITHOUT_PATTERN: u64 = 1 << 35;
 pub(super) const ROUND_HIGHLIGHT: u64 = 1 << 36;
 pub(super) const WITHOUT_FLAKES_OR_RETROREFLECTION: u64 = 1 << 37;
+const CATCHER: &str = include_str!("../path_catch.wgsl");
+const NO_CATCHER: &str = include_str!("../path_no_catcher.wgsl");
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],
@@ -38,6 +40,7 @@ pub(crate) struct Uses {
     pub(super) flakes: bool,
     pub(super) retro: bool,
     pub(super) media: bool,
+    pub(super) catchers: bool,
     pub(super) shaped_lamps: bool,
 }
 
@@ -116,7 +119,7 @@ impl Uses {
              const USES_RETRO: bool = {};\n\
              const USES_MEDIA: bool = {};\n\
              const USES_SHAPED_LAMPS: bool = {};\n\
-             const PATTERN_MEANS = array<vec3<f32>, {}>({});\n",
+             const PATTERN_MEANS = array<vec3<f32>, {}>({});\n{}",
             self.glass_color,
             self.pattern,
             self.anisotropy,
@@ -132,7 +135,8 @@ impl Uses {
             self.media,
             self.shaped_lamps,
             means.len(),
-            means.join(", ")
+            means.join(", "),
+            if self.catchers { CATCHER } else { NO_CATCHER },
         )
     }
 }

@@ -1198,6 +1198,7 @@ impl Planted {
                         .chain(finals::PLANTED)
                         .chain(planted_doc::PLANTED)
                         .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
+                        .chain(deep_scene3d_render::path::CATCH_PLANTED)
                         .find(|p| *p == name)?,
                 )
             }

@@ -6,9 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::interp::Image;
-use deep_canvas_scene3d::light;
-use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::{light, look::Look3, scene::Scene};
 use deep_effects_render::frame::{self as fx, Effects};
 use deep_gpu::device::Backend;
 use deep_gpu::encode::Pool;
@@ -142,6 +140,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         emission_dimmed_without_coat: named(8),
         emission_target_undimmed: named(9),
         final_emission_outside_coat: named(10),
+        catch: deep_scene3d_render::path::CatchPlanted::of(|n| p == Some(Planted::Named(n))),
         final_ignores_rotation: named(11),
         final_reflects_round: named(12),
         final_refracts_round: named(13) || named(14),
