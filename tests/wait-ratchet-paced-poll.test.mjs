@@ -116,3 +116,8 @@ test('a marked thread::sleep in a Rust loop that reads a clock passes, and outsi
   const outside = `use std::time::{Duration, Instant};\npub fn settle() -> Instant {\n    ${MARK}\n    std::thread::sleep(Duration::from_millis(50));\n    Instant::now()\n}\n`;
   failsAt(waits(t, { 'crates/demo/tests/poll.rs': outside }), 'crates/demo/tests/poll.rs', 4);
 });
+
+test('a marked thread::sleep in a closure a Rust loop header holds is a fixed wait', (t) => {
+  const text = `use std::time::{Duration, Instant};\npub fn held(rows: &[u8], end: Instant) {\n    for row in rows.iter().filter(|_| {\n        ${MARK}\n        std::thread::sleep(Duration::from_millis(50));\n        Instant::now() < end\n    }) {\n        let _ = row;\n    }\n}\n`;
+  failsAt(waits(t, { 'crates/demo/tests/poll.rs': text }), 'crates/demo/tests/poll.rs', 5);
+});
