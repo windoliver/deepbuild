@@ -33,6 +33,7 @@ impl Renderer {
         self.oit = oit::Oit::new(&device.device);
         (self.resolved, self.toned_bind, self.print_source) = (None, None, None);
         self.glass = None;
+        self.in_hand.rest();
         self.op_binds.clear();
         self.outlines.binds = None;
         self.subsurface = None;
@@ -134,21 +135,17 @@ fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
             per_px += (samples * texel(DEPTH)) as f64;
         }
     }
-    let solids = scene
-        .layers
-        .iter()
-        .map(|l| l.solids.len() as u64)
-        .sum::<u64>();
+    let solids = scene.every_solid().count() as u64;
     let records = solids * std::mem::size_of::<SolidRecord>() as u64;
     let map = u64::from(shadow::SIZE).pow(2) * texel(shadow::FORMAT);
     let shadows = if scene.cascaded() {
-        u64::from(shadow::cascade_layers(scene)) * map
+        u64::from(shadow::cascade_layers(scene, &mut Default::default())) * map
     } else if scene.sun.as_ref().is_some_and(|s| s.shadow) {
         map
     } else {
         0
     };
-    let labelled = scene.layers.iter().any(|l| !l.labels.is_empty());
+    let labelled = scene.every_layer().any(|l| !l.labels.is_empty());
     let atlas = u64::from(labelled)
         * (u64::from(PAGE).pow(2) * PAGES as u64 * texel(wgpu::TextureFormat::R8Unorm));
     let mut fixed = records + atlas + shadows + local::bytes(scene);
@@ -180,7 +177,7 @@ fn assets(scene: &Scene) -> (u64, u64) {
     let (mut meshes, mut maps) = (BTreeSet::new(), BTreeSet::new());
     let (mut mesh_bytes, mut map_bytes) = (0, 0);
     let layers = scene.sources.as_deref().into_iter().flatten();
-    for s in scene.layers.iter().chain(layers).flat_map(|l| &l.solids) {
+    for s in scene.every_layer().chain(layers).flat_map(|l| &l.solids) {
         if meshes.insert(s.shape) {
             mesh_bytes += match &s.mesh {
                 Some(m) => (m.positions.len() * FLOATS * 4 + m.indices.len() * 4) as u64,

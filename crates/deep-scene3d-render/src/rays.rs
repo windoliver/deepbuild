@@ -14,11 +14,14 @@ use crate::{op, pipeline, target, texture2d, Renderer};
 pub(crate) mod denoise;
 pub(crate) mod light;
 pub(crate) mod probes;
+pub(crate) mod screen;
 
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
+// wide-target: one channel holds the picked light's index plus half its visibility; a half float steps by 0.5
+// from light 512 on, so the visibility rounds to all or none, and by 1 from light 1,024 on, so it is lost
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-pub const PLANTED: [&str; 18] = [
+pub const PLANTED: [&str; 19] = [
     "candidate_ignores_discard",
     "candidate_applied_twice",
     "keeps_zero_scale_instance",
@@ -37,8 +40,9 @@ pub const PLANTED: [&str; 18] = [
     "probe_trace_key_omits_lights",
     "render_back_runs_edge_filter",
     "render_back_reads_indirect_history",
+    "render_back_reads_previous_probe_radiance",
 ];
-const SHADER: &str = include_str!("rays.wgsl");
+const SHADER: &str = concat!(include_str!("rays.wgsl"), include_str!("tree_node.wgsl"));
 const CASTS: u32 = 1;
 const SEEN: u32 = 0x80;
 const SETS: u32 = 6;
@@ -77,6 +81,7 @@ pub struct Planted {
     pub key_omits_lights: bool,
     pub filters_render_back: bool,
     pub history_in_render_back: bool,
+    pub previous_probes: bool,
 }
 
 impl Planted {
@@ -100,6 +105,7 @@ impl Planted {
             key_omits_lights: name == PLANTED[15],
             filters_render_back: name == PLANTED[16],
             history_in_render_back: name == PLANTED[17],
+            previous_probes: name == PLANTED[18],
         }
     }
 }
@@ -148,6 +154,7 @@ deep_gpu::paired! { rays_uniform: "rays.wgsl", Rays;
 struct Uniform {
     inv: [[f32; 4]; 4],
     eye: [f32; 4],
+    forward: [f32; 4],
     size: [f32; 4],
     counts: [u32; 4],
     planted: [u32; 4],
@@ -205,6 +212,7 @@ static FRAMES_DRAWN: AtomicU32 = AtomicU32::new(0);
 
 pub struct Rays {
     pub on: bool,
+    pub moving: bool,
     pub receipt: Receipt,
     candidates: HashMap<u64, Candidate>,
     discarding: Vec<u64>,
@@ -241,6 +249,7 @@ impl Default for Rays {
     fn default() -> Rays {
         Rays {
             on: false,
+            moving: false,
             receipt: Receipt::default(),
             candidates: HashMap::new(),
             discarding: Vec::new(),
@@ -284,6 +293,13 @@ pub fn input_usage(device: &Device) -> wgpu::BufferUsages {
         wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_SRC
     } else {
         wgpu::BufferUsages::empty()
+    }
+}
+
+pub(crate) fn seen_by_compute(e: wgpu::BindGroupLayoutEntry) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        visibility: e.visibility | wgpu::ShaderStages::COMPUTE,
+        ..e
     }
 }
 
@@ -648,7 +664,7 @@ impl Renderer {
             return;
         }
         let d = &device.device;
-        let solids: Vec<&Solid> = scene.layers.iter().flat_map(|l| &l.solids).collect();
+        let solids: Vec<&Solid> = scene.traced_solids().collect();
         let mut instances = Vec::with_capacity(solids.len());
         let mut packing = BTreeSet::new();
         self.rays.receipt.left_out.clear();
@@ -986,12 +1002,17 @@ impl Renderer {
         } else {
             0
         };
+        let px = cam.scale * f64::from(size[1]) / f64::from(scene.size[1]);
         let mut u = Uniform {
             inv: {
                 let inv = crate::ao::invert(clip);
                 std::array::from_fn(|c| std::array::from_fn(|k| inv[c * 4 + k] as f32))
             },
             eye,
+            forward: v4(
+                cam.forward,
+                f64::from(self.ties.deepest()) / (64.0 * px.max(1.0)),
+            ),
             size: [
                 size[0] as f32,
                 size[1] as f32,

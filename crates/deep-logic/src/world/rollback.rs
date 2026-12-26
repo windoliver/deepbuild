@@ -217,11 +217,12 @@ impl Ring {
         let mut restored: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); w.lives.len()];
         for snap in self.snaps.iter().skip(at).rev() {
             for (i, held) in snap.items.iter().enumerate() {
-                let memory = w.lives[i].runner.memory_mut("memory").expect("a memory");
+                let runner = &mut w.lives[i].runner;
                 let shadow = &mut self.shadows[i];
                 for (p, bytes) in &held.pages {
                     let r = *p as usize * PAGE as usize..(*p as usize + 1) * PAGE as usize;
-                    memory[r.clone()].copy_from_slice(bytes);
+                    let page = runner.span_mut("memory", r.clone()).expect("a memory");
+                    page.copy_from_slice(bytes);
                     shadow[r].copy_from_slice(bytes);
                     restored[i].insert(*p);
                 }
@@ -279,6 +280,7 @@ impl Ring {
                 }
             }
             l.dirty.extend(restored[i].iter().copied());
+            l.untabled.extend(restored[i].iter().copied());
             l.stepping.forget();
             l.kdirty.extend(restored[i].iter().copied());
             rec.drop_from(i, &w.piece.items[i].id, l.next);

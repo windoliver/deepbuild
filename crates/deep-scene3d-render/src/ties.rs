@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_canvas_scene3d::scene::{Layer3, Solid};
 
 /// How far apart two bounds may be and still count as touching, m.
 const TOUCH: f64 = 1e-5;
@@ -59,10 +59,13 @@ impl Ties {
         }
     }
 
-    fn holds_set(&self, scene: &Scene) -> bool {
+    pub(crate) fn deepest(&self) -> u32 {
+        self.ranks.values().copied().max().unwrap_or(0)
+    }
+
+    fn holds_set(&self, layers: &[Layer3]) -> bool {
         let own = || {
-            scene
-                .layers
+            layers
                 .iter()
                 .flat_map(|l| &l.solids)
                 .filter(|s| s.batch == 0)
@@ -73,13 +76,13 @@ impl Ties {
     /// Ranks the scene's solids (those a culled batch draws tie by index order instead, #484)
     /// where they stand at this frame. With `changed`, each solid whose rank changed is added to
     /// it as (layer, index), unless it's there already.
-    pub(crate) fn rank(&mut self, scene: &Scene, changed: Option<&mut Vec<(usize, usize)>>) {
-        if self.on_set_change && self.holds_set(scene) {
+    pub(crate) fn rank(&mut self, layers: &[Layer3], changed: Option<&mut Vec<(usize, usize)>>) {
+        if self.on_set_change && self.holds_set(layers) {
             return;
         }
-        let solid = |&(l, i): &(usize, usize)| &scene.layers[l].solids[i];
+        let solid = |&(l, i): &(usize, usize)| &layers[l].solids[i];
         self.at.clear();
-        for (l, layer) in scene.layers.iter().enumerate() {
+        for (l, layer) in layers.iter().enumerate() {
             let own = layer
                 .solids
                 .iter()

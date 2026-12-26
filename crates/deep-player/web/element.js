@@ -486,6 +486,7 @@ class DeepPlayer extends HTMLElement {
     p.profile = stored ? { hash: stored.hash, step: stored.step, read: this.#profile } : null;
     // The first player's link carries the match in its fragment, which the host serving the piece never sees.
     p.match ??= null;
+    if (p.match) p.match.transport = this.#socket?.transport ?? null;
     if (p.match?.fragment) p.match.link = `${location.href.split('#')[0]}#${p.match.fragment}`;
     if (this.#sound) await this.#listen(p, ask ?? {});
     p.shell = JSON.parse(this.#player.shell_probe?.(ask?.shell?.from, ask?.shell?.to) ?? 'null');
@@ -1288,8 +1289,7 @@ class DeepPlayer extends HTMLElement {
     if (!opened.url) return;
     if (opened.hosted) return (this.#socket = hostJoin({ player: this.#player, url: opened.url, redraw: () => this.#redraw(), lags: (rows) => this.#lags(rows), prompt: () => this.#prompt() }));
     // #277: a piece whose rules play a changed seat asks for relay@2 by the subprotocol.
-    const ws = new WebSocket(opened.url, opened.protocols ?? []);
-    ws.binaryType = 'arraybuffer';
+    const ws = new RelayLine(opened.url, opened.protocols ?? []);
     this.#socket = ws;
     let timer = 0;
     let lagsDue = 0;
@@ -1442,8 +1442,9 @@ class DeepPlayer extends HTMLElement {
 
   #tick(now) {
     if (this.#paused) return;
-    const dt = Math.min((now - this.#last) / 1000, this.#game ? GAME_FRAME_MAX : Infinity);
-    this.#last = now;
+    const at = Math.max(now, this.#last);
+    const dt = Math.min((at - this.#last) / 1000, this.#game ? GAME_FRAME_MAX : Infinity);
+    this.#last = at;
     const heard = this.#heard && this.#sound.ctx.state === 'running' && this.#heard;
     const t = heard ? heard.t + Math.max(0, this.#sound.ctx.currentTime - heard.at) : this.#t + dt;
     this.#t = Math.min(t, this.#duration);

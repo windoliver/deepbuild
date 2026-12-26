@@ -1,14 +1,14 @@
 {
   "id": "deepbuild/train",
   "version": "1.0.0",
-  "digest": "d1:743131ca758ab0991c1b577d347428e69406813b0c2dcee7c1e37033e1dfef71",
+  "digest": "d1:2d5c45beede569e634b54c4d03c1d1634aa2c0fcc18ae5972db83b5a60b5ae9b",
   "jobs": [
     "train"
   ],
   "job_tools": [
     {
       "kind": "train",
-      "tool": "deep-train@1.0.0"
+      "tool": "deep-train@1.1.0"
     }
   ],
   "requires": {

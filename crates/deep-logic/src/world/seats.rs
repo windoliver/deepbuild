@@ -2,7 +2,7 @@
 //! module stamps on the input track, `seat {player, state}` with the writer `net`, read as a
 //! control's entries are: those stamped after the item's last step and at or before this one.
 
-use crate::track::{Given, Track, SEAT};
+use crate::track::{Given, Track, SEAT, SEATS};
 
 /// The read that takes a step's seat entries.
 pub const READ: &str = "net.seats";
@@ -31,4 +31,29 @@ pub(crate) fn fill(track: &Track, (before, t): (i64, i64), len: i64, region: &mu
         n += 1;
     }
     region[..4].copy_from_slice(&n.to_le_bytes());
+}
+
+pub const LOCAL: &str = "local.seats";
+pub const LOCAL_SEATS: usize = 4;
+pub const LOCAL_SIZE: u32 = LOCAL_SEATS as u32;
+
+pub(crate) fn fill_local(track: &Track, t: i64, region: &mut [u8]) {
+    let mut seats = [0; LOCAL_SEATS];
+    let list = track.get(SEAT).map_or(&[][..], Vec::as_slice);
+    for e in list.iter().take_while(|e| e.t <= t) {
+        let Given::Number(state) = e.value else {
+            continue;
+        };
+        let seat = (e.player as usize)
+            .checked_sub(1)
+            .and_then(|n| seats.get_mut(n));
+        if let (Some(seat), Some(named)) = (seat, SEATS.get((state as usize).wrapping_sub(1))) {
+            *seat = match *named {
+                "left" => 0,
+                "absent" => 2,
+                _ => 1,
+            };
+        }
+    }
+    region[..LOCAL_SEATS].copy_from_slice(&seats);
 }

@@ -117,7 +117,9 @@ fn operators_a_ray_can_hit_join_one_valid_module_in_a_final_and_in_a_reflection(
     let text = written(&ops, FEWEST_TEXTURES, reads);
     valid("a final", &path::shader_at_hits(&text, Default::default()));
     let scene = crate::shader(&Planted::default(), true);
-    valid("a reflection", &rays::light::source(&scene, Some(&text)));
+    let reflection = rays::light::source(&scene, Some(&text));
+    valid("a reflection", &reflection);
+    valid("a screen probe", &rays::screen::source(&reflection));
 }
 
 fn glowing(steps: Value, seconds: i64) -> Scene {
@@ -176,8 +178,11 @@ fn what_rays_read_changes_with_a_map_an_operator_its_arrays_and_the_time_only_wh
     let fed = |value: u32| {
         let mut scene = glowing(still(0.1), 0);
         let words = Arc::new(vec![value]);
-        let ranges = Vec::new();
-        (scene.op_arrays).insert("glows/heat".into(), OpArray { words, ranges });
+        let heat = OpArray {
+            words,
+            ..OpArray::default()
+        };
+        (scene.op_arrays).insert("glows/heat".into(), heat);
         read_at_hits(&scene)
     };
     let first = read_at_hits(&glowing(still(0.1), 0));

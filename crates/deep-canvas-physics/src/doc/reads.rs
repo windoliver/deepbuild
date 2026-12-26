@@ -3,7 +3,7 @@
 //! primitives: Body, Joint, Contact material, Physics output); and #2248's: what a series that
 //! takes an output samples of it, a fold of particles, and an `expr` over named reads.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::expr::Expr;
 use serde_json::{Map, Value};
@@ -45,10 +45,14 @@ pub enum Read {
     SlipAngle,
     EngineSpeed,
     Gear,
+    Lift,
+    Drag,
+    Alpha,
+    Dent,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 28] = [
+pub const READS: [(&str, Read, bool); 32] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -77,6 +81,10 @@ pub const READS: [(&str, Read, bool); 28] = [
     ("slip_angle", Read::SlipAngle, false),
     ("engine_speed", Read::EngineSpeed, false),
     ("gear", Read::Gear, false),
+    ("lift", Read::Lift, false),
+    ("drag", Read::Drag, false),
+    ("alpha", Read::Alpha, false),
+    ("dent", Read::Dent, false),
 ];
 
 impl Read {
@@ -112,6 +120,10 @@ impl Read {
 
     pub fn of_engine(self) -> bool {
         matches!(self, Read::EngineSpeed | Read::Gear)
+    }
+
+    pub fn of_wing(self) -> bool {
+        matches!(self, Read::Lift | Read::Drag | Read::Alpha)
     }
 
     pub fn of_change(self) -> bool {
@@ -196,6 +208,7 @@ impl Output {
         self.sampled.is_some()
             || self.reduce.is_some()
             || self.read.of_change()
+            || self.read.of_wing()
             || matches!(
                 self.read,
                 Read::Expr
@@ -208,6 +221,7 @@ impl Output {
                     | Read::ContactFriction
                     | Read::AngularVelocity
                     | Read::JointVelocity
+                    | Read::Dent
             )
             || (self.read == Read::ContactCount && !self.from.contains('#'))
     }
@@ -284,9 +298,12 @@ fn subject(
     id: &str,
     bodies: &BTreeMap<String, Body>,
     joints: &BTreeMap<String, Joint>,
+    wings: &BTreeSet<String>,
 ) -> bool {
     if read.of_joint() {
         joints.contains_key(id)
+    } else if read.of_wing() {
+        wings.contains(id)
     } else if read.of_character() {
         bodies
             .get(id)
@@ -296,6 +313,12 @@ fn subject(
     } else if read.of_engine() {
         let vehicle = bodies.get(id).and_then(|b| b.vehicle.as_ref());
         vehicle.is_some_and(|v| v.engine.is_some())
+    } else if read == Read::Dent {
+        let dents = |(body, item): (&str, &str)| {
+            let dents = bodies.get(body)?.dents.as_ref()?;
+            dents.items.iter().find(|i| *i == item)
+        };
+        id.split_once('#').and_then(dents).is_some()
     } else {
         !read.of_tyre() && bodies.contains_key(id)
     }
@@ -331,6 +354,10 @@ fn subject_name(read: Read) -> &'static str {
         "vehicle body with an engine"
     } else if read.of_tyre() {
         "vehicle body's wheel"
+    } else if read.of_wing() {
+        "wing force"
+    } else if read == Read::Dent {
+        "panel in a body's dents"
     } else {
         "body"
     }
@@ -617,7 +644,7 @@ impl Reader {
                             bodies,
                             soft,
                         ) => {}
-                Some(read) if subject(read, from, bodies, joints) => {
+                Some(read) if subject(read, from, bodies, joints, &self.wings) => {
                     if let Some(what) = speedless_joint(read, from, joints, self.planted) {
                         self.refuse("out_of_range", join(&np, "from"), &r["from"], what);
                     }
@@ -766,7 +793,7 @@ impl Reader {
             return None;
         }
         let found = from.as_str().filter(|id| {
-            subject(read, id, bodies, joints)
+            subject(read, id, bodies, joints, &self.wings)
                 || (wheel(id).is_some()
                     && (read.of_tyre() || matches!(read, Read::Pose | Read::ContactCount)))
         });
@@ -785,7 +812,8 @@ impl Reader {
             self.refuse("out_of_range", join(p, "from"), from, what);
             return None;
         }
-        if read == Read::Pose || id.contains('#') || read.of_engine() {
+        if read == Read::Pose || !matches!(read, Read::Dent) && id.contains('#') || read.of_engine()
+        {
             self.unsampled(o, p, "a pose or a wheel's reading is neither");
         }
         let mut crossings = Vec::new();

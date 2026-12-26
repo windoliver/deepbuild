@@ -320,14 +320,14 @@
       "redraft": "tests/acceptance/1912-redraft-4615/"
     },
     {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.1.0 for unwrap, and xatlas@1.1.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
       "note": "",
       "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
       "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
       "redraft": "tests/acceptance/4595-redraft-4615/"
     },
     {
-      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.0.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.1.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
       "note": "",
       "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
       "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
@@ -1060,6 +1060,46 @@
       "reason": "proposed for retirement by #286's two redrafts of AC6, tests/acceptance/286-redraft-ac6/ and tests/acceptance/286-redraft2-ac6/: this first draft's NaN walker has no operator, and the composed graph it was meant to have is refused with operator.value (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts write the NaN from a first-party operator the check admits.",
       "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/286-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5993/ac1-one-hit.test.ts › AC1 #5993.02cafc78 one hit at 10 m/s dents the bonnet by the rule and changes nothing else › AC1 #5993.02cafc78 the vertex at the hit point moves 0.070 m inward within 1 mm, one 0.175 m from it 0.0175 m and one past 0.35 m not at all; the body's shapes, mass and wheel rays read as they do with no dents, through a second crash",
+      "note": "",
+      "reason": "proposed for retirement by #5993's two redrafts of AC1, tests/acceptance/5993-redraft-ac1/ and tests/acceptance/5993-redraft-ac1b/: this first draft asks the mass output for exactly 1,000 kg, and the merge base reads 999.9999389648438 kg for the same car with no dents, since a mass is held as a 32-bit inverse. Both redrafts ask for the same mass before and after a hit, bit for bit, and 1,000 kg to the gram.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #5993 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/5993-redraft-ac1/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6000/ac6-framing.test.ts › AC6 #6000.3543067c framing checks through the camera that holds a box › AC6 #6000.3543067c a kept crate wholly behind the box reads an occluded share of 0, and the camera 0.25 m from the wall passes a clearance of 0.2 m with the box reaching past it",
+      "note": "",
+      "reason": "proposed for retirement by #6000's redraft of AC6, tests/acceptance/6000-redraft-ac6/: this first draft keeps a crate that reaches past the safe frame's margin, so its second scene fails with or without a held box (tests/acceptance/6000-redraft-ac6/README.md). The redraft keeps both crates inside the frame and first checks that its scenes pass with no box held.",
+      "approval": "none in words: the redraft brief stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #6000 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/6000-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994/ac4-taste.test.ts › AC4 #5994.31f1310f a recording of the knock at 10 m/s and the one taste call on it › AC4 #5994.31f1310f the check run draws a car knocking a person down at 10 m/s from the renderer's own output, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's two blind redrafts of AC4, tests/acceptance/5994-redraft-ac4/ and tests/acceptance/5994-redraft2-ac4/: this first draft's fixed camera cuts the standing person in half and shows no car until after the hit (tests/acceptance/5994-redraft-ac4/DISPUTE.md). Both redrafts hold in numbers that the hit can be seen before they ask for the call.",
+      "approval": "#5994, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994-redraft-ac4/ac4-taste.test.ts › AC4 #5994.31f1310f the recording of the knock and the one taste call on it › AC4 #5994.31f1310f a recording from the renderer's own frames shows a car at 10 m/s knock a person down on a road and what becomes of each, and the recorded call on exactly these pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's third redraft of AC4, tests/acceptance/5994-redraft3-ac4/: this draft maps knees and elbows as cones, which fold every way alike, and the owner called its film wrong (TASTE.json in its folder). The third draft maps them as hinges, holds in numbers how a body may move, and asks for the call again.",
+      "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994-redraft2-ac4/ac4-taste.test.ts › AC4 #5994.31f1310f a car at 10 m/s knocks a person down: three stills, the recording and the one taste call on them › AC4 #5994.31f1310f the check run records the knock from the renderer's own frames, a viewer can see the person stand, the car meet them, and where each ends, and the recorded call on exactly these pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's third redraft of AC4, tests/acceptance/5994-redraft3-ac4/: this draft maps knees and elbows as cones, which fold every way alike, and the owner called its film wrong (TASTE.json in its folder). The third draft maps them as hinges, holds in numbers how a body may move, and asks for the call again.",
+      "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
       "retired": true
     }
   ]

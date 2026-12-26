@@ -29,8 +29,14 @@ pub(crate) fn turns(user_data: u128) -> i32 {
     (user_data >> 32) as u32 as i32
 }
 
-pub(crate) fn packed(past: u32, turns: i32) -> u128 {
-    u128::from(past) | (u128::from(turns as u32) << 32)
+pub(crate) const GIVEN: u128 = 1 << 64;
+
+pub(crate) fn given(user_data: u128) -> bool {
+    user_data & GIVEN != 0
+}
+
+pub(crate) fn packed(user_data: u128, past: u32, turns: i32) -> u128 {
+    (user_data & GIVEN) | u128::from(past) | (u128::from(turns as u32) << 32)
 }
 
 /// What a step's start holds for its faults: each hinge's angle and its turn this step at its
@@ -120,7 +126,7 @@ impl Rapier {
             if crossed != 0 {
                 if let Some(j) = self.world.impulse_joints.get_mut(*h, false) {
                     let u = j.data.user_data;
-                    j.data.user_data = packed(past(u), turns(u) + crossed);
+                    j.data.user_data = packed(u, past(u), turns(u) + crossed);
                 }
             }
         }
@@ -230,7 +236,8 @@ impl Rapier {
     pub(crate) fn drop_turns(&mut self) {
         for (_, h, _) in &self.joints {
             if let Some(j) = self.world.impulse_joints.get_mut(*h, false) {
-                j.data.user_data = packed(past(j.data.user_data), 0);
+                let u = j.data.user_data;
+                j.data.user_data = packed(u, past(u), 0);
             }
         }
     }
@@ -413,6 +420,7 @@ impl Rapier {
                     id: id.clone(),
                     turns: turns(u),
                     past: past(u),
+                    given: given(u),
                     coordinate: self.coordinate(*h, *kind),
                     velocity,
                     force: f64::from(force),

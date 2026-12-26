@@ -8,6 +8,7 @@ A drawn look's data (issue #149; canvas primitives: Look `look@1`: light, paper,
 
 - `src/spec.rs`: a look's fields as read, one reader per row of the design.
 - `src/geometry.rs`: what a path gains from a look: weight by light, a profile's widths, rims and cast shadows, in u on flattened outlines.
+- `src/hand.rs`: a ground's ruling as lines and holes in a frame, and a hand-drawn outline's drift along its length.
 - `src/tooth.rs`: a tooth as a repeating tile, and the grain fills read.
 - `src/medium.rs`: what one fill or line asks of the drawn pass, and its words in the shader's order.
 

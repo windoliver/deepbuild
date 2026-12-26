@@ -92,6 +92,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "roads",
             "behave",
             "story",
+            "team",
             "source",
             "live",
         ]
@@ -500,6 +501,12 @@ pub(super) fn region_map(
             (crate::draws::SIZE, "draws".to_string(), Read::Draws)
         } else if r == crate::world::seats::READ {
             (crate::world::seats::SIZE, "seats".to_string(), Read::Seats)
+        } else if r == crate::world::seats::LOCAL {
+            (
+                crate::world::seats::LOCAL_SIZE,
+                "u8".to_string(),
+                Read::LocalSeats,
+            )
         } else if let Some((size, ty)) = controls.get(r) {
             (*size, ty.to_string(), Read::Control)
         } else if let Some(read) = series_read(r, sources) {
@@ -846,7 +853,9 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
     {
         let read = match name.rsplit('.').next() {
             Some("pos") => Read::Centre,
-            Some("yaw" | "speed") => Read::Number,
+            Some(
+                "yaw" | "speed" | "engine_speed" | "gear" | "dent" | "lift" | "drag" | "alpha",
+            ) => Read::Number,
             _ => Read::World,
         };
         sources.insert(name.to_string(), read);

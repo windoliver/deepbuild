@@ -441,9 +441,9 @@ pub(crate) fn content_doc(
 }
 
 /// A picture's key: the inset's ID and a hash of what it draws.
-pub(crate) fn picture_key(id: &str, doc: &Value) -> String {
+pub(crate) fn picture_key(id: &str, doc: &Value, look: &crate::look::Look3) -> String {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.inset");
-    h.text(&doc.to_string());
+    h.text(&doc.to_string()).key(&look.digest);
     let k = h.finish().0;
     let hex: String = k[..8].iter().map(|b| format!("{b:02x}")).collect();
     format!("inset:{id}:{hex}")
@@ -516,6 +516,18 @@ fn window_of(parent: Solid, id: &str, at: Affine3, size: [f64; 2]) -> Solid {
     window.cast_shadow = false;
     window.op = None;
     window
+}
+
+pub(crate) fn hold<'a>(
+    views: &mut [View],
+    get: impl Fn(&str) -> Option<&'a Value>,
+    held: &[crate::held::Held],
+) {
+    for v in views.iter_mut().filter(|v| v.eye.is_none()) {
+        let by = get(&v.id).and_then(|i| i.pointer("/params/view/camera")?.as_str());
+        let of = held.iter().filter(|h| Some(h.lens.camera.as_str()) == by);
+        v.held = of.map(|h| h.keeping(v.keep.as_ref())).collect();
+    }
 }
 
 pub fn face_picture(
@@ -610,7 +622,7 @@ pub(crate) fn evaluate(
                 );
                 let document =
                     content_doc(id, texels, mapped.as_ref().unwrap_or(content), ctx.data);
-                let key = picture_key(id, &document);
+                let key = picture_key(id, &document, look);
                 out.pictures.push(Picture {
                     id: id.clone(),
                     key: key.clone(),
@@ -713,6 +725,7 @@ pub(crate) fn evaluate(
                             by,
                             plane: (n, dot(n, o)),
                         }),
+                        held: Vec::new(),
                     });
                 } else {
                     let cam = if eye {
@@ -738,6 +751,7 @@ pub(crate) fn evaluate(
                         size: texels,
                         keep,
                         eye: None,
+                        held: Vec::new(),
                     });
                 }
             }

@@ -9,11 +9,14 @@ use std::sync::Arc;
 
 use deep_canvas_marks::scene::{self, Palette, Record, Type};
 use deep_canvas_scene3d::light::Texels;
+use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use serde_json::{Map, Value};
 
 use crate::refusal::Refusal;
 use crate::refused;
+use crate::regions::{Key, Named};
+use crate::view3d_args::Args;
 use crate::window::{OverlayPicture, RenderImage};
 
 /// The one conversion from the raster's premultiplied render to straight alpha (#506): each
@@ -66,12 +69,12 @@ impl Drop for Store {
 
 /// A run's inset pictures.
 pub struct Pictures {
-    kept: BTreeMap<String, Arc<Texels>>,
+    kept: BTreeMap<String, (Arc<Texels>, bool)>,
     /// Each overlay frame's picture by what it draws, kept between frames.
     frames: std::cell::RefCell<BTreeMap<String, Arc<image::RgbaImage>>>,
     store: Option<Store>,
-    palette: Palette,
-    ty: Type,
+    looks: BTreeMap<Key, (Palette, Type)>,
+    look: Key,
     /// #506 criterion 8's planted wrong program: the premultiplied render sampled as straight.
     as_drawn: bool,
 }
@@ -79,17 +82,36 @@ pub struct Pictures {
 impl Pictures {
     pub fn new(
         assets: &BTreeMap<String, PathBuf>,
-        (palette, ty): (Palette, Type),
+        own: (Palette, Type),
         as_drawn: bool,
     ) -> Pictures {
         Pictures {
             kept: BTreeMap::new(),
             frames: Default::default(),
             store: Store::of(assets),
-            palette,
-            ty,
+            looks: BTreeMap::from([(None, own)]),
+            look: None,
             as_drawn,
         }
+    }
+
+    pub(crate) fn in_looks(
+        args: &Args,
+        named: &BTreeMap<String, Named>,
+        as_drawn: bool,
+    ) -> Pictures {
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let drawn_with = |(look, json): (&Look3, &Value)| {
+            let ty = deep_canvas_marks::look::light_type(json, &bundled);
+            (look.roles.clone(), ty.unwrap_or_default())
+        };
+        let own = drawn_with((&args.look, &args.look_json));
+        let mut pictures = Pictures::new(&args.assets, own, as_drawn);
+        for (name, n) in named {
+            let look = drawn_with((&n.look, &n.json));
+            pictures.looks.insert(Some(name.clone()), look);
+        }
+        pictures
     }
 
     fn store(&self) -> Option<&Path> {
@@ -113,6 +135,7 @@ impl Pictures {
         shift: [f64; 2],
     ) -> Result<image::RgbaImage, Value> {
         let empty = Map::new();
+        let (palette, ty) = &self.looks[&self.look];
         let items = doc
             .get("items")
             .and_then(Value::as_object)
@@ -120,7 +143,7 @@ impl Pictures {
         let frame = scene::frame_planted(
             doc,
             items,
-            (&self.palette, &self.ty),
+            (palette, ty),
             &Record::default(),
             1.0,
             scene::Planted::None,
@@ -141,6 +164,7 @@ impl Pictures {
     pub fn frames(
         &self,
         doc: &Value,
+        t: i64,
         overlays: &[deep_canvas_scene3d::scene::Overlay],
     ) -> Result<Vec<(String, [i64; 2], Arc<image::RgbaImage>)>, Value> {
         let mut out = Vec::new();
@@ -178,8 +202,14 @@ impl Pictures {
             part.insert("size".into(), serde_json::json!(canvas));
             if let Some(items) = part.get_mut("items").and_then(Value::as_object_mut) {
                 items.retain(|id, _| f.items.contains(id));
+                if let Some(copied) = doc
+                    .as_object()
+                    .and_then(|doc| deep_canvas_marks::copy::apply(doc, items, t))
+                {
+                    *items = copied;
+                }
             }
-            let key = format!("{}|{phase:?}", Value::Object(part.clone()));
+            let key = format!("{}|{phase:?}|{:?}", Value::Object(part.clone()), self.look);
             let picture = match kept.remove(&key) {
                 Some(p) => p,
                 None => Arc::new(self.draw_at(&part, canvas, phase)?),
@@ -196,11 +226,12 @@ impl Pictures {
     pub fn frames_over(
         &self,
         doc: &Value,
+        t: i64,
         overlays: &[deep_canvas_scene3d::scene::Overlay],
         bgra: &mut [u8],
         size: [u32; 2],
     ) -> Result<(), Value> {
-        for (_, at, picture) in self.frames(doc, overlays)? {
+        for (_, at, picture) in self.frames(doc, t, overlays)? {
             for (x, y, s) in picture.enumerate_pixels() {
                 let (dx, dy) = (at[0] + i64::from(x), at[1] + i64::from(y));
                 let a = u32::from(s[3]);
@@ -252,9 +283,20 @@ impl Pictures {
     }
 
     /// Each picture the scene's insets draw, under its key in the scene's texels.
-    pub fn paint(&mut self, scene: &mut Scene) -> Result<(), Value> {
-        let keys: Vec<String> = scene.pictures.iter().map(|p| p.key.clone()).collect();
-        self.kept.retain(|k, _| keys.contains(k));
+    pub fn paint(&mut self, look: &Key, scene: &mut Scene) -> Result<(), Value> {
+        self.kept.retain(|_, (_, used)| std::mem::take(used));
+        self.look.clone_from(look);
+        self.paint_in(look, scene)
+    }
+
+    pub fn paint_in(&mut self, look: &Key, scene: &mut Scene) -> Result<(), Value> {
+        let of_the_frame = std::mem::replace(&mut self.look, look.clone());
+        let painted = self.paint_more(scene);
+        self.look = of_the_frame;
+        painted
+    }
+
+    fn paint_more(&mut self, scene: &mut Scene) -> Result<(), Value> {
         for p in &scene.pictures {
             if !self.kept.contains_key(&p.key) {
                 let mut doc = p.document.as_object().cloned().unwrap_or_default();
@@ -270,11 +312,11 @@ impl Pictures {
                     mips: 1,
                     data: Arc::new(rgba),
                 };
-                self.kept.insert(p.key.clone(), Arc::new(texels));
+                self.kept.insert(p.key.clone(), (Arc::new(texels), true));
             }
-            scene
-                .texels
-                .insert(p.key.clone(), self.kept[&p.key].clone());
+            let (texels, used) = self.kept.get_mut(&p.key).expect("painted above");
+            *used = true;
+            scene.texels.insert(p.key.clone(), texels.clone());
         }
         Ok(())
     }
@@ -283,10 +325,11 @@ impl Pictures {
 pub fn overlay_pictures(
     pictures: &Pictures,
     composed: &Value,
+    t: i64,
     scene: &Scene,
 ) -> Result<Vec<OverlayPicture>, Refusal> {
     let mut shown = Vec::new();
-    for (_, at, picture) in pictures.frames(composed, &scene.overlays)? {
+    for (_, at, picture) in pictures.frames(composed, t, &scene.overlays)? {
         let (w, h) = picture.dimensions();
         let mut bgra = picture.as_raw().clone();
         crate::insets::straight(&mut bgra);
@@ -358,5 +401,43 @@ mod tests {
             pictures.draw(doc, [64, 64]).expect("the picture draws")
         };
         assert_ne!(drawn("\u{209a}"), drawn("\u{e000}"));
+    }
+
+    #[test]
+    fn an_overlay_frame_shows_the_copy_a_logic_array_picks_at_its_own_time() {
+        let tenth = 705_600_000 / 10;
+        let def = deep_canvas_marks::look::shipped("clean").expect("the clean look ships");
+        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        let look = deep_canvas_marks::look::resolve(&def, &bundled).expect("it resolves");
+        let pictures = Pictures::new(&BTreeMap::new(), (look.light, look.light_type), false);
+        let drawn = |t: i64, text: Value| {
+            let doc = serde_json::json!({"format": 1, "profile": "scene", "size": [320, 180],
+                "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+                "data": {"copy": {"en": {"calls": {"0": "In play", "1": "Goal!"}}}},
+                "arrays": {"match.shown": {"type": "i32", "count": 1, "every": tenth, "linear": false, "steps": [
+                    {"step": 0, "changed": [[0, 1]], "values": [[0, [0]]]},
+                    {"step": 3, "changed": [[0, 1]], "values": [[0, [1]]]}]}},
+                "items": {
+                    "board": {"id": "board", "kind": "frame@1", "layer": "main", "order": "a0", "params": {"box": [0, 0, 120, 30]}},
+                    "call": {"id": "call", "kind": "text@1", "layer": "main", "order": "a1", "parent": "board",
+                        "params": {"text": text, "font": "body", "size": 20, "box": {"w": 120, "h": 30}}},
+                    "over": {"id": "over", "kind": "overlay.frame@1", "layer": "main", "order": "a2",
+                        "params": {"frame": "board", "anchor": "n"}}}});
+            let over = deep_canvas_scene3d::scene::Overlay {
+                id: "over".into(),
+                layer: "main".into(),
+                origin: Some([100.0, 0.0]),
+                shapes: Vec::new(),
+                leader: None,
+                edge: None,
+            };
+            let mut shown = pictures.frames(&doc, t, &[over]).expect("the frame draws");
+            shown.remove(0).2
+        };
+        let picked = || serde_json::json!({"copy": "calls[match.shown]"});
+        let (play, goal) = (drawn(0, picked()), drawn(3 * tenth, picked()));
+        assert_eq!(play, drawn(0, "In play".into()));
+        assert_eq!(goal, drawn(0, "Goal!".into()));
+        assert_ne!(play, goal);
     }
 }

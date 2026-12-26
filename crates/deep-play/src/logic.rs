@@ -5,6 +5,8 @@
 //! too, which a set without logic (#1490) runs as well.
 
 #[cfg(feature = "logic")]
+use std::borrow::Cow;
+#[cfg(feature = "logic")]
 use std::collections::BTreeMap;
 #[cfg(feature = "logic")]
 use std::rc::Rc;
@@ -56,6 +58,9 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
     };
     #[cfg(not(feature = "scene3d"))]
     let shaded = Vec::new();
+    if let Cow::Owned(held) = crate::cast::with_meshes(form, read) {
+        *form = held;
+    }
     let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
         return;
     };
@@ -177,6 +182,22 @@ pub fn column_view(sealed: &Sealed, form: &mut Value, t: i64) -> Vec<Issue> {
     issues
 }
 
+// A play that waits runs on the clock past the transport's span, the answers it takes
+// arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
+#[cfg(feature = "logic")]
+pub fn reach(form: &Value, track: &[Value]) -> i64 {
+    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
+        .unwrap_or(0)
+        .max(0);
+    let given = track.iter().filter(|e| e.get("present").is_none());
+    let last = given.filter_map(|e| e["t"].as_i64()).max().unwrap_or(0);
+    if last > span {
+        span + last
+    } else {
+        span
+    }
+}
+
 /// Each logic item of `piece` (`form`'s, checked) stepped on `track` over the transport's span,
 /// and its rows written to `occurrences.<logic ID>.occurrences`:
 /// `{t, step, kind, a, b}` and its declared fields by name, as Spawn and motion read a row.
@@ -210,13 +231,7 @@ pub fn inline_logic(
     let track_json = entries.iter().map(Entry::to_json);
     let track_json = Value::Array(track_json.chain(reads.iter().copied().cloned()).collect());
     let track_json = track_json.to_string();
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
-    // A play that waits runs on the clock past the transport's span, the answers it takes
-    // arriving there: the bake reaches as far as the last entry's clock past the span (#1040).
-    let last = entries.iter().map(|e| e.t).max().unwrap_or(0);
-    let reach = if last > span { span + last } else { span };
+    let reach = reach(form, track);
     entries.extend(parsed(reads)?);
     let steps = piece
         .items

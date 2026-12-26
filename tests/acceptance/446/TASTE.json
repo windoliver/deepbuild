@@ -2,20 +2,20 @@
   "issue": 446,
   "criterion": "#446.cf21f50f",
   "verdict": "looks_right",
-  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated), retaken for #5256",
-  "when": "2026-12-11T20:11:30Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-24T21:06:18Z",
   "screenshots": {
-    "house-day.png": "a26f2eae77710e7d6a8aeb4ec2a82d6e20a4ad2a767fd8babdb5d7f0dc13ae00",
-    "house-night.png": "612cabb6d16c13aa9a094db374a8878356aee0cd5bd5d26b343815dd8b104c8d",
-    "soft-contact.png": "9c5fe66252a470aafcfda6a11879115af48f0df63733a406977dc5f227404933",
-    "soft-widened.png": "b9ef66a7791895372b8ae019d91a658d88f1d2817c8bc714e693b076d9040caf",
-    "engine-cut.png": "d8c784837b1366d6795646d0e6867fcd53836cd806c79c69ebaea9ed4fded44f"
+    "house-day.png": "2969aeffd7a9d8f7bcb6987a20d26ecc411e5d350f9138bd3bfe618d52af238b",
+    "house-night.png": "9f72cf36ad6594d3cbd21bdd09640daa7db8a96d327d81a79a4fb4100cba2ff3",
+    "soft-contact.png": "54308d948d801270b815c7b9b91871992b3da90668dd8dd934fa442a995672c1",
+    "soft-widened.png": "357e0e526f1bebff04e862f2ce276116d4119c45cf4926d9f4f02fcf817ee905",
+    "engine-cut.png": "6a9c9b817044ac47b1d2528dee1b688ad0cc6359bee62ee15a802eb34c220abb"
   },
-  "note": "Retaken for #5256 on Mac round mac5256b's pictures (Mac18,1, Metal, head 46c88aed2, the landing merge of main cb7f02178). All five differ from the 2026-11-07 call's: house-day because #5256 stops the contact march shadowing the floor it starts from, so the sun's pool on the floor inside the right window now reads fully lit where main drew it near-black; the other four by main's renderer changes since that call, not compared picture by picture with main's. Each picture judged at full size: house-day's walls, roof and the pool read sunlit, the eave shadow keeps the step where the corner wall stands 0.1 m proud, and the wall foot carries a thin contact line; house-night's windows glow and the ground glows past the walls because the fixture's lamps name only furniture as casters; soft-contact's shadow is crisp at contact; soft-widened's 9 deg sun spreads a wide penumbra with the per-pixel grain of the design's rotated 16-tap disk; engine-cut's black L and strip are faces edge-on to the sun under a black sky. Nothing reads wrong.",
+  "note": "Called again for PR #6299, which moves two of the five: soft-contact in 15 pixels by 1 of 255, and soft-widened in 1,633 pixels of its grainy edge, 87 of them by more than 4 of 255. The other three moved through main's own changes since the call of December 11, and main draws them with the same bytes as this branch. Against the pictures of November 7, the last ones kept, they differ only along window frames, the plinth and other edges. An agent that saw no captions and no older picture described soft-widened, both houses and the engine cut. It called the board's shadow clear: attached, sharp at the board, softer farther out, no stripes. What it found odd in the others is in the pictures of November 7 too: small stairs in the edge of the eave's shadow on the wall the sun grazes; the step where the corner wall stands 0.1 m proud, and that wall's shade on the plinth; at night, ground that glows past the walls, because the fixture's lamps name only furniture as casters; in the engine cut a thin yellow line and a black angle, which are faces edge-on to the sun under a black sky. Nothing reads worse than before.",
   "maker": {
     "agent": {
-      "model": "claude-opus-5-5",
-      "session": "d2d782f9-73eb-4a28-9a8d-a6dd8e947ba0"
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
     }
   }
 }

@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use deep_canvas_marks::animated;
+use deep_canvas_marks::drawn::read_look;
+use deep_canvas_marks::hand;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::modules::{self as modules, Run, StatusDrawing};
 use deep_canvas_marks::noise_fill::{self, NoiseFill};
@@ -71,6 +73,7 @@ pub struct Drawn {
     /// #1938: each item's noise fill as evaluated at t, which its rect draws in place of the
     /// fill's first stop.
     noise: BTreeMap<String, Arc<NoiseFill>>,
+    pub page: Option<scene::Layer>,
 }
 
 impl Drawn {
@@ -130,6 +133,7 @@ impl Drawn {
             animated: self.animated.clone(),
             view,
             noise: self.noise.clone(),
+            page: self.page.clone(),
         }
     }
 
@@ -185,6 +189,7 @@ impl Drawn {
             animated: self.animated.clone(),
             view: self.view,
             noise: self.noise.clone(),
+            page: self.page.clone(),
         }
     }
 
@@ -244,6 +249,16 @@ impl Drawn {
     pub fn scale(&self, size: [u16; 2]) -> f64 {
         let [dw, dh] = self.frame.size;
         (f64::from(size[0]) / dw).min(f64::from(size[1]) / dh)
+    }
+
+    pub fn over(&self, under: scene::Layer) -> Drawn {
+        let mut drawn = self.part(self.view, true, true);
+        drawn.frame.layers.insert(0, under);
+        drawn
+    }
+
+    pub fn lay_on_page(&mut self) {
+        self.frame.layers.splice(0..0, self.page.take());
     }
 }
 
@@ -657,14 +672,26 @@ impl Renderer {
         let theme = deep_canvas_marks::look::document_theme(doc);
         let palette = &look.palette(theme);
         let ty = look.type_of(theme);
-        self.prepare_typed(
+        let mut drawn = self.prepare_typed(
             doc,
             t,
             (palette, ty),
             look.status.as_ref(),
             record,
             evidence,
-        )
+        )?;
+        let named = doc.get("look").and_then(|l| l.get("asset")).is_some();
+        let size = drawn.frame.size;
+        let hand = (look.drawing.as_deref().filter(|_| named))
+            .and_then(|def| Some((def, read_look(def, size).ok()??)));
+        if let Some((def, look)) = hand {
+            hand::draw_at(&mut drawn.frame, &look, doc, t);
+            if def["basis"] == "drawing" {
+                drawn.page =
+                    hand::page(&look, palette, None, size).or_else(|r| unfit(r.code, r.path))?;
+            }
+        }
+        Ok(drawn)
     }
 
     pub fn prepare_typed(
@@ -689,6 +716,7 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
+        let items = deep_canvas_marks::copy::apply(doc, &items, t).unwrap_or(items);
         let frame = scene::frame_planted(
             doc,
             &items,
@@ -734,6 +762,7 @@ impl Renderer {
             animated: Arc::default(),
             view: None,
             noise,
+            page: None,
         })
     }
 
@@ -760,6 +789,7 @@ impl Renderer {
                 animated: Arc::default(),
                 view: painted.camera.as_ref().map(affine_of),
                 noise: BTreeMap::new(),
+                page: None,
             });
         };
         let (images, pictures) = decode_all(&drawing.frame, evidence, &self.videos)?;
@@ -774,6 +804,7 @@ impl Renderer {
             animated: drawing.animated.clone(),
             view: painted.camera.as_ref().map(affine_of),
             noise: BTreeMap::new(),
+            page: None,
         })
     }
 
@@ -805,10 +836,9 @@ impl Renderer {
         let at = screen * drawn.view.unwrap_or(Affine::IDENTITY);
         // The scopes each mark draws inside (#373): scissors, soft masks and group opacity.
         let mut scopes = Scopes::new(false);
-        let marks: Vec<&scene::Drawn> = drawn
-            .frame
-            .layers
-            .iter()
+        let page = drawn.page.iter().filter(|_| ground.is_some());
+        let marks: Vec<&scene::Drawn> = page
+            .chain(&drawn.frame.layers)
             .flat_map(|l| l.marks.iter().map(|m| &**m))
             .filter(|d| !d.unseen())
             .collect();

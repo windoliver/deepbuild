@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use super::{temp_of, Job};
 use crate::frames::Painted;
 use crate::hub::Hub;
+use crate::over3d::Class;
 
 mod pdf;
 mod png;
@@ -494,7 +495,8 @@ impl Hub<'_> {
         };
         let caption = self.renderer.caption.take();
         let drawn = if keep.is_none() {
-            self.rgba3d(doc, t, &cut, Some(px)).map(|(rgba, _)| rgba)
+            self.rgba3d(doc, t, &cut, Some(px), Class::Export)
+                .map(|(rgba, _)| rgba)
         } else {
             let sides = crate::film::program_of(shot.sched, shot.session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));
@@ -684,6 +686,19 @@ impl Hub<'_> {
             }],
             pictures: Vec::new(),
         };
+        if let Some(paper) = self.paper_on(shown, frame.size).map_err(unfit)? {
+            let paper = Frame {
+                layers: vec![paper],
+                ..kept(frame, &|_| false)
+            };
+            for ink in plan::plan(&paper, &BTreeMap::new(), &BTreeMap::new(), &mut |_| None) {
+                let mut laid = laid_of(ink, &laying.place);
+                if let Some(Laid::Fill { item, .. } | Laid::Stroke { item, .. }) = &mut laid {
+                    *item = page.to_string();
+                }
+                laying.laid.extend(laid);
+            }
+        }
         self.lay_view(&shot, shown, page, &mut laying)?;
         let noisy: BTreeMap<String, String> = shown["items"]
             .as_object()
