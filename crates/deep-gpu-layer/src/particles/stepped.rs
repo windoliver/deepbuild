@@ -10,7 +10,7 @@ use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::particles::rule;
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_effects::particles::stepped::{self as model, Collider, Plane, Reading};
-use deep_canvas_physics::doc::{read as read_world, BodyKind, Rot, Shape};
+use deep_canvas_physics::doc::{BodyKind, Rot, Shape, World};
 use deep_effects_render::docops::DocOps;
 use deep_gpu::device::Backend;
 use deep_logic::world::{Entry, Given};
@@ -39,13 +39,17 @@ pub(crate) fn planted(p: Option<Planted>) -> model::Planted {
 /// What of world `world` a step of item `id` tests: each static or kinematic body's box shapes
 /// and each static body's plane shapes, unrotated; any other shape of such a body is refused,
 /// naming the body.
-fn solids(doc: &Value, id: &str, world: &str) -> Result<(Vec<Collider>, Vec<Plane>), Refusal> {
+fn solids(
+    worlds: &BTreeMap<String, World>,
+    id: &str,
+    world: &str,
+) -> Result<(Vec<Collider>, Vec<Plane>), Refusal> {
     let refuse = |what: String, actual: Value| {
         let path = format!("items/{id}/params/collide/world");
         Refusal::new("out_of_range", path, format!("{id}: {what}")).with(actual)
     };
-    let Some(Ok(w)) = doc["worlds"].get(world).map(read_world) else {
-        let what = format!("the document holds no world {world} it can read");
+    let Some(w) = worlds.get(world) else {
+        let what = format!("the document holds no world {world}");
         return Err(refuse(what, json!(world)));
     };
     let unturned = |r: &Rot| match r {
@@ -90,14 +94,18 @@ fn solids(doc: &Value, id: &str, world: &str) -> Result<(Vec<Collider>, Vec<Plan
 /// The document the view's operators are built from: `doc` with each stepped particles item
 /// replaced by the operators it lowers to. A field out of its range, a world it can't test and
 /// a logic item that names the buffer refuse the document, as the check refuses any.
-pub(crate) fn operators(doc: &Value, p: Option<Planted>) -> Result<Value, Value> {
+pub(crate) fn operators(
+    doc: &Value,
+    p: Option<Planted>,
+    worlds: &BTreeMap<String, World>,
+) -> Result<Value, Value> {
     let mut out = doc.clone();
     let seed = deep_canvas::document::seed(doc);
     let mut issues = Vec::new();
     for (id, item) in model::items(doc) {
         let lowered = model::read(doc, id, item).and_then(|mut s| {
             let none = Ok((Vec::new(), Vec::new()));
-            let (boxes, planes) = s.world.as_ref().map_or(none, |w| solids(doc, id, w))?;
+            let (boxes, planes) = s.world.as_ref().map_or(none, |w| solids(worlds, id, w))?;
             s.planes.extend(planes);
             let seed = model::seed_of(seed, id);
             match model::fits(id, &s, &boxes) {

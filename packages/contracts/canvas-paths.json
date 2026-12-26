@@ -40,7 +40,8 @@
     "render.review",
     "scene.relations",
     "scene.scale",
-    "sound_lock"
+    "sound_lock",
+    "wheel.roll"
   ],
   "fixtures": [
     "building/house",
@@ -137,6 +138,8 @@
     "loop/loop-stride-stands",
     "loop/loop-stride-turns",
     "loop/loop-stride-within-limits",
+    "loop/loop-wheel-half-rate",
+    "loop/loop-wheel-in-step",
     "loop/shading-degenerate",
     "loop/shading-flipped",
     "loop/shading-inconsistent",
