@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/2757/ac3-bloom.test.ts › AC3 #2757.2c8609a6 the bloom of a point light 45° off the axis › AC3 #2757.2c8609a6 the light blooms into a disk whose two axes agree within 2%",
+      "note": "",
+      "reason": "retired by #2757: the first draft reads the bloom from the `linear` target, which holds the frame before the effects run, on main as here, so with and without bloom it reads the same pixels and finds a disk of 0; tests/acceptance/2757-redraft-ac3-a/ and tests/acceptance/2757-redraft-ac3-b/ read it from `pre_tone`, which the effects write. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (2757-redraft-ac3-a and 2757-redraft-ac3-b, 2026-12-25)",
+      "retired": true,
+      "redraft": "tests/acceptance/2757-redraft-ac3-a/bloom-disk.test.ts"
+    }
+  ]
+}

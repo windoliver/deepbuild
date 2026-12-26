@@ -27,8 +27,45 @@ struct Branch {
 };
 
 @group(0) @binding(17) var<storage, read> nodes: array<Node>;
+@group(0) @binding(19) var ies_tables: texture_2d_array<f32>;
+@group(0) @binding(20) var ies_sampler: sampler;
 
 const LAMP_STACK: u32 = 32u;
+const TAU: f32 = 6.2831853;
+
+struct Light {
+    pos: vec4<f32>,
+    dir: vec4<f32>,
+    cone: vec4<f32>,
+    right: vec4<f32>,
+    up: vec4<f32>,
+};
+
+fn shaped(li: PLight, place: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
+    let picture = li.info.w;
+    let cone = vec4<f32>(li.right.w, li.up.w, 0.0, 0.0);
+    var light = lamp_shape(Light(li.pos, li.dir, cone, li.right, li.up), li.info.z, normalize(p - li.pos.xyz));
+    if picture != 0u {
+        let layer = i32(picture - 1u);
+        let q = place - li.pos.xyz;
+        let st = vec2<f32>(
+            dot(q, li.right.xyz) / dot(li.right.xyz, li.right.xyz),
+            dot(q, li.up.xyz) / dot(li.up.xyz, li.up.xyz),
+        );
+        light *= emission_level(layer, 0.5 - 0.5 * st, 0u, emission_size(layer));
+    }
+    return light;
+}
+
+fn lamp_sample(li: PLight, p: vec3<f32>, u: vec2<f32>) -> LightSample {
+    var s = light_sample(li, p, u);
+    if USES_SHAPED_LAMPS {
+        if s.pdf > 0.0 {
+            s.l *= shaped(li, p + s.wi * s.dist, p);
+        }
+    }
+    return s;
+}
 
 fn lamp_normal(b: Bsdf, frame: mat3x3<f32>) -> vec3<f32> {
     return select(frame[2], vec3<f32>(0.0), b.trans > 0.0 || b.fiber || b.phase);
@@ -108,6 +145,9 @@ fn lamp_hit(row: u32, share: f32, ray: Ray, left: Left, reach: Reach) -> vec3<f3
         return vec3<f32>(0.0);
     }
     var l = lh.l;
+    if USES_SHAPED_LAMPS {
+        l *= shaped(li, ray.o + ray.d * lh.t, ray.o);
+    }
     if USES_MEDIA {
         if fogs_met(reach.depth, reach.scattered) > 0u {
             l *= fog_transmittance(ray.o, ray.d, lh.t, reach.seed + row);

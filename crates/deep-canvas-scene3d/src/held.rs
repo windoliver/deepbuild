@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use deep_canvas::camera::Vec3;
 use deep_canvas::document::Issue;
-use deep_canvas::ops::{rad, tan};
+use deep_canvas::lens::Mapping;
 use deep_canvas::refs;
 use serde_json::{json, Map, Value};
 
@@ -97,10 +97,6 @@ impl Scene {
     }
 }
 
-pub(crate) fn focal_px(size: [f64; 2], fov: f64) -> f64 {
-    (size[0].max(size[1]) / 2.0) / tan(rad(fov) / 2.0)
-}
-
 fn frame(camera: &Camera) -> Affine3 {
     let ([c, s], right, up) = (camera.roll, camera.right, camera.up);
     [0, 1, 2].map(|k| {
@@ -117,7 +113,7 @@ impl Lens {
     pub fn through(&self, camera: &Camera) -> Camera {
         Camera {
             perspective: true,
-            scale: focal_px(camera.size, self.fov),
+            scale: Mapping::Rectilinear.focal_px(self.fov, camera.size),
             near: self.depth[0],
             far: self.depth[1],
             leaves_out: None,
@@ -396,6 +392,12 @@ pub(crate) fn slot(held: &mut Vec<Held>, lens: &Lens) -> usize {
         layer,
     });
     held.len() - 1
+}
+
+pub(crate) fn held_by<'a>(doc: &'a Value, camera: &str) -> Option<&'a str> {
+    let held = |v: &Value| v["held"]["camera"].as_str() == Some(camera);
+    let (_, id, _) = named(doc.as_object()?).find(|(_, _, v)| held(v))?;
+    Some(id)
 }
 
 pub(crate) fn holds(doc: &Value) -> bool {

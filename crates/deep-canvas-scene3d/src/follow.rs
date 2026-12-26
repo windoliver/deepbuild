@@ -96,7 +96,7 @@ pub fn posed(form: &mut Value, pose: &Pose) {
     p.insert("target".into(), json!(pose.target));
     p.insert("roll".into(), json!(pose.roll + turned_roll(pose)));
     if pose.fov > 0.0 {
-        if p.get("lens").is_none_or(Value::is_null) {
+        if !deep_canvas::lens::sets_focal_length(p.get("lens")) {
             p.insert("fov".into(), json!(pose.fov));
         }
     } else {

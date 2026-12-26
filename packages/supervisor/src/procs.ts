@@ -208,6 +208,11 @@ export async function groupCpu(pgid: number): Promise<string | null> {
   }
 }
 
+export async function spentBy(pids: readonly number[]): Promise<number | undefined> {
+  if (WINDOWS) return undefined;
+  return askHelper(`spent ${pids.join(' ')}`).then(([ns]) => Number(ns) / 1e6, () => undefined);
+}
+
 export function startNow(pid: number): string {
   try {
     if (WINDOWS) return execFileSync(HELPER, ['procs', String(pid)], { encoding: 'utf8', windowsHide: true }).trim().split(/\s+/)[3] ?? '';

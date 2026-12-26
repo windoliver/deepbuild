@@ -269,7 +269,7 @@ impl Unlit {
         });
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(UNLIT_PASS),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl([SHADER, deep_canvas::lens::WGSL].concat().into()),
         });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(UNLIT_PASS),
@@ -312,6 +312,7 @@ impl Unlit {
         d: &deep_gpu::counted::Wgpu,
         store: &Store,
         to_world: [f32; 16],
+        lens: [f32; 2],
         internal: [u32; 2],
         size: [u32; 2],
         ids: &wgpu::TextureView,
@@ -323,8 +324,8 @@ impl Unlit {
             scale: [
                 internal[0] as f32 / size[0].max(1) as f32,
                 internal[1] as f32 / size[1].max(1) as f32,
-                0.0,
-                0.0,
+                lens[0],
+                lens[1],
             ],
         };
         let uniform = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {

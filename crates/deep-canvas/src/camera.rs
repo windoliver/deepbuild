@@ -10,6 +10,7 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::lens::Mapping;
 use crate::ops::{asin, atan, atan2, cos, sin, sqrt, tan, PI};
 
 /// A refusal, as `session` and `render` answer one: a closed-list code, the refused field's
@@ -152,6 +153,7 @@ pub struct Spec {
     pub roll: f64,
     pub view_width: Option<f64>,
     pub fov: f64,
+    pub mapping: Mapping,
     pub shift: [f64; 2],
     pub user: User,
     pub fit: Option<Fit>,
@@ -211,6 +213,7 @@ pub struct Pose {
     pub zoom: f64,
     pub roll: f64,
     pub flat: bool,
+    pub mapping: Mapping,
     pub shift: [f64; 2],
     pub up: Option<Vec3>,
 }
@@ -417,6 +420,13 @@ impl Spec {
             ));
         }
         let fov = number(params.get("fov"), &at("fov"))?;
+        let mapping = choice(
+            params.get("lens").and_then(|lens| lens.get("mapping")),
+            &at("lens/mapping"),
+            &Mapping::NAMES,
+            "rectilinear",
+        )?;
+        let mapping = Mapping::named(mapping).unwrap_or_default();
         let shift = vector(params.get("shift").unwrap_or(&Value::Null), &at("shift"))?;
         // Framing (Camera `camera@1`: framing) sets the distance or view width and the target
         // from the kept items' bounds, so a position, a view width or an orbit distance
@@ -693,6 +703,7 @@ impl Spec {
             roll,
             view_width,
             fov,
+            mapping,
             shift,
             user,
             fit,
@@ -975,6 +986,7 @@ impl Spec {
                 zoom: offsets.zoom,
                 roll: self.roll,
                 flat: true,
+                mapping: Mapping::Rectilinear,
                 shift: self.shift,
                 up: None,
             };
@@ -1008,7 +1020,8 @@ impl Spec {
                 }
                 let target = sub(position, scale(direction, rig.distance));
                 let fov = if self.perspective() {
-                    deg(2.0 * atan(tan(rad(self.fov) / 2.0) / offsets.zoom))
+                    let radius = self.mapping.radius(rad(self.fov) / 2.0);
+                    deg(2.0 * self.mapping.angle(radius / offsets.zoom))
                 } else {
                     0.0
                 };
@@ -1038,6 +1051,7 @@ impl Spec {
             zoom: offsets.zoom,
             roll: self.roll,
             flat: false,
+            mapping: self.mapping,
             shift: self.shift,
             up,
         }
@@ -1134,11 +1148,10 @@ pub struct Projector {
 
 impl Projector {
     pub fn new(pose: &Pose, frame: [f64; 2], panel: [f64; 2]) -> Projector {
-        let wider = frame[0].max(frame[1]);
         let perspective = !pose.flat && pose.fov > 0.0;
         // The field of view spans the wider side of the frame; the view width spans its width.
         let scale = if perspective {
-            (wider / 2.0) / tan(rad(pose.fov) / 2.0)
+            pose.mapping.focal_px(pose.fov, frame)
         } else {
             frame[0] / pose.view_width
         };
@@ -1214,7 +1227,8 @@ impl Projector {
                 return None;
             }
             let s = self.scale / zc;
-            (xc * s, -yc * s, zc, s)
+            let [x, y] = self.pose.mapping.bent([xc * s, -yc * s], self.scale);
+            (x, y, zc, s)
         } else {
             let depth = if self.pose.flat { 1.0 } else { zc };
             (xc * self.scale, -yc * self.scale, depth, self.scale)
@@ -1241,6 +1255,12 @@ impl Projector {
         )
     }
 
+    fn unroll_flat(&self, x: f64, y: f64) -> (f64, f64) {
+        let (ux, uy) = self.unroll(x, y);
+        let [fx, fy] = self.pose.mapping.flat([ux, uy], self.scale);
+        (fx, fy)
+    }
+
     /// The depth at which a pixel's line of sight meets the plane through `point` with
     /// `normal`, both in the view's frame: the plane's depth under that pixel, what a shape
     /// on it is drawn and picked by. A flat document's depth is 1 everywhere; a plane seen
@@ -1249,7 +1269,7 @@ impl Projector {
         if self.pose.flat {
             return 1.0;
         }
-        let (ux, uy) = self.unroll(x, y);
+        let (ux, uy) = self.unroll_flat(x, y);
         let (sx, sy) = (ux / self.scale, -uy / self.scale);
         if self.perspective {
             // The line from the eye through the pixel: t · (sx, sy, 1), at depth t.
@@ -1278,7 +1298,7 @@ impl Projector {
 
     /// The point of the plane through the target, facing the eye, under a pixel of a 3D view.
     pub fn unproject_at_target(&self, x: f64, y: f64) -> Vec3 {
-        let (ux, uy) = self.unroll(x, y);
+        let (ux, uy) = self.unroll_flat(x, y);
         // Perspective: px per m at the target's depth is focal ÷ distance.
         let per_m = if self.perspective {
             self.scale / self.pose.distance

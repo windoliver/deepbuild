@@ -181,6 +181,7 @@ impl Hub<'_> {
                 size: frame,
                 ground: colors[1],
                 layers: vec![layer(&pointer, frame, colors)],
+                grouped: Vec::new(),
             },
             runs: Default::default(),
             animated: Default::default(),

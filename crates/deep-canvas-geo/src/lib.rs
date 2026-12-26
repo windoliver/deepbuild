@@ -1,3 +1,4 @@
+pub mod cells;
 pub mod chain;
 pub mod furniture;
 pub mod grid;
