@@ -1,8 +1,8 @@
 use serde_json::{Map, Value};
 
 use super::{
-    drawn_fields, fonts, light_roles, role_map, theme, type_of, Look, Refusal, DATA_DISTANCE,
-    DIFF_MARKS,
+    drawing_of, drawn_fields, fonts, light_roles, role_map, theme, type_of, Look, Refusal,
+    DATA_DISTANCE, DIFF_MARKS,
 };
 use crate::code::CLASSES;
 use crate::scene::{Palette, Type};
@@ -49,6 +49,7 @@ pub fn unguarded(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {
         light_fonts,
         dark_fonts,
         data_distance: DATA_DISTANCE,
+        drawing: drawing_of(def),
         ..Look::default()
     })
 }

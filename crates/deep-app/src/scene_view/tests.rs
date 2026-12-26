@@ -871,6 +871,58 @@ fn a_fill_the_look_does_not_name_is_refused_at_the_items_fill() {
 }
 
 #[test]
+fn a_2d_stroke_over_a_3d_scene_is_drawn_by_the_looks_hand_and_boils() {
+    let notebook = include_bytes!("../../../deep-canvas-marks/looks/notebook_pencil.json");
+    let notebook: Value = serde_json::from_slice(notebook).expect("the shipped look parses");
+    let mut exact = notebook.clone();
+    exact["lines"]["line"]["kind"] = json!("exact");
+    let time = exact["time"].as_object_mut().expect("the look's time");
+    time.remove("boil").expect("the shipped look boils");
+    let sha = "c".repeat(64);
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "layer": "main", "order": "a0", "params": params});
+    let doc = json!({"size": [320, 180], "camera": "cam", "seed": 2439,
+    "look": {"asset": "notebook_pencil@1"},
+    "assets": {"notebook_pencil": {"sha256": sha, "license": "Apache-2.0"}},
+    "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+    "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+    "items": {
+        "cam": item("cam", "camera@1", json!({"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40})),
+        "rule": item("rule", "path@1", json!({"d": "M 20 90 L 300 90", "paint": {"stroke": {"role": "ink", "width": 6}}})),
+    }});
+    let drawn = |look: &Value, eighths: i64| {
+        let held = super::load(doc.clone(), None, &|s| {
+            (s == sha).then(|| look.to_string().into_bytes())
+        });
+        let held = held.unwrap_or_else(|why| panic!("{why:?}"));
+        let t = eighths * 705_600_000 / 8;
+        let image = super::Painter::default().items(&held, t, [320, 180], &std::env::temp_dir());
+        let image = image.unwrap_or_else(|why| panic!("{why:?}"));
+        image
+            .expect("a picture of the stroke")
+            .as_bytes(0)
+            .expect("its pixels")
+            .to_vec()
+    };
+    let first = drawn(&notebook, 0);
+    assert!(
+        first != drawn(&exact, 0),
+        "the pencil stroke is drawn exact"
+    );
+    assert!(
+        first != drawn(&notebook, 1),
+        "the next drawing is the first again"
+    );
+    assert!(
+        first == drawn(&notebook, 3),
+        "a cycle of three doesn't repeat"
+    );
+    assert!(
+        drawn(&exact, 0) == drawn(&exact, 1),
+        "an exact stroke moves"
+    );
+}
+
+#[test]
 fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() {
     use image::ImageEncoder;
     let dir = std::env::temp_dir().join(format!("deep-5328-app-{}", std::process::id()));
