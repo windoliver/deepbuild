@@ -51,6 +51,8 @@ mod draws;
 pub mod env;
 mod env_frame;
 pub mod exposure;
+mod extent;
+pub(crate) use extent::extent;
 pub mod fill;
 pub mod flare;
 mod forward_draw;
@@ -760,14 +762,6 @@ fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-pub(crate) fn extent([width, height]: [u32; 2]) -> wgpu::Extent3d {
-    wgpu::Extent3d {
-        width,
-        height,
-        depth_or_array_layers: 1,
-    }
 }
 
 /// A 2D texture of `size`: one layer, one mip, one sample.
