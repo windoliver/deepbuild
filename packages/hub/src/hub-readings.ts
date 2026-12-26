@@ -1,5 +1,5 @@
 import type { HubEvents, HubRuntime } from './hub-capabilities.js';
-import type { StopJudgingPort, TranscriptsPort } from './hub-ports.js';
+import type { SessionStatePort, StopJudgingPort, TranscriptsPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { chmod, copyFile, mkdir, realpath } from 'node:fs/promises';
@@ -28,6 +28,8 @@ import { parsePrUrl } from './pr-links.js';
 
 
 import { LogReads } from './log-reads.js';
+import { Ready } from './ready.js';
+import { Forge } from './forge.js';
 import type { Libraries } from './libraries.js';
 import type { HubCanvas } from './hub-canvas.js';
 
@@ -35,6 +37,8 @@ import { copySynced, synced, type Durable } from './vfs.js';
 import { refuse, Refused, refusal, ulid, type CoreOptions } from './wire.js';
 
 import { DAY, ghToken, SECRETS_TTL, type Obj, isObj, misjudged } from "./hub-shared.js";
+
+const READING_MS = 60_000;
 
 interface HubReadingsOptions {
  settings: CoreOptions & { forge: string };
@@ -58,10 +62,18 @@ kernel: Pick<HubRuntime, "blocked" | "jobs">;
 
 judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "stateOf">;
 transcripts: () => Pick<TranscriptsPort, "backfill">;
+state: () => Pick<SessionStatePort, "live">;
 }
 
 export class HubReadings {
  constructor(private readonly options: HubReadingsOptions) {}
+  private readonly ready = new Ready({
+    forge: async () => new Forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), READING_MS),
+    live: () => this.options.state().live, plant: () => this.options.settings.plant, now: () => this.options.services.now(),
+    appendCore: (kind, data) => this.options.events.appendCore(kind, data as Obj),
+  });
+  whatsNext(session: string, cwd: string): Promise<string | undefined> { return this.ready.whatsNext(session, cwd); }
+  warmNext(cwd: string): void { this.ready.warm(cwd); }
 
   /** What the app last said of macOS and its notifications (#994). */
   notifications: string | null = null;
