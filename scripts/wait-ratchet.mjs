@@ -40,7 +40,7 @@ const NOW = String.raw`(?:(?:Date|performance)\s*\.\s*now\s*\(\s*\)|Instant\s*::
 const COMPARES = String.raw`(?<![=<>-])[<>](?![<>])=?`;
 const BOUNDED = new RegExp(String.raw`${NOW}\s*(?:-\s*[\w$.]+\s*)?\)?\s*${COMPARES}|${COMPARES}\s*\(?\s*[\w$.]*?${NOW}`);
 const CHECKED = new RegExp(String.raw`\bif\b[^{};]*?(?:${BOUNDED.source})`);
-const PLAIN = /^\s*(?:(?:else\s+)?if\b(?!.*(?:\b(?:while|for|loop|do|function|fn)\b|=>|\|[^|]*\|))|else\s*$|try\s*$|catch\b|finally\s*$)/s;
+const PLAIN = /^\s*(?:(?:else\s+)?if\b(?!.*(?:\b(?:while|for|loop|do|function|fn)\b|=>))|else\s*$|try\s*$|catch\b|finally\s*$)/s;
 const STATED = /^\s*(?:await\s+)?(?:[\w$]+\s*(?:::|\.)\s*)*$/;
 const PAUSE = /\b(?:function|fn)\s+sleep\s*[(<]|\bsleep\s*(?::[^=]*)?=\s*(?:async\s+)?(?:function\b[^{]*|(?:\([^()]*\)|[\w$]+)\s*(?::[^=]*)?=>\s*)$/;
 const ARROW = /^\s*(?:export\s+)?(?:const|let|var)\s+sleep\s*(?::[^=]*)?=\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*(?::[^=]*)?=>\s*\(?\s*(?:void\s+)?$/;

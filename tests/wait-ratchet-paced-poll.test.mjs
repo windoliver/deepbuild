@@ -146,6 +146,11 @@ test('a marked sleep is a fixed wait where the clock is compared by an inner loo
   const result = waits(t, { [FILE]: inner, 'tests/acceptance/999/logged.ts': logged, 'tests/acceptance/999/arrow.ts': arrow, 'tests/acceptance/999/nested.ts': nested });
   failsAt(result, FILE, 9);
   failsAt(result, 'tests/acceptance/999/nested.ts', 9);
+  const header = loop([MARK, 'sleep(5);'], '[1].some((at) => { return Date.now() > at; })');
+  const tried = loop(['try {', 'const late = () => {', "if (Date.now() > end) throw new Error('late');", '};', '} finally {', 'seen();', '}', MARK, 'sleep(5);']);
+  const held = waits(t, { [FILE]: header, 'tests/acceptance/999/tried.ts': tried });
+  failsAt(held, FILE, 6);
+  failsAt(held, 'tests/acceptance/999/tried.ts', 13);
   failsAt(result, 'tests/acceptance/999/logged.ts', 7);
   failsAt(result, 'tests/acceptance/999/arrow.ts', 7);
 });
@@ -154,7 +159,8 @@ test('marked sleeps pass after a throw that quotes a value, past a bracketed dif
   const quoted = loop(['if (Date.now() > end) throw new Error(`no ${String(end)} yet`);', MARK, 'sleep(5);'], '!seen()');
   const bracketed = loop(['if ((Date.now() - end) > 500) {', 'break;', '} else {', 'try {', MARK, 'sleep(5);', '} finally {', 'seen();', '}', '}']);
   const retried = loop(['try {', 'seen();', '} catch (error) {', 'if (end <= Date.now()) throw error;', MARK, 'sleep(5);', '}']);
-  passes(waits(t, { [FILE]: quoted, 'tests/acceptance/999/bracketed.ts': bracketed, 'tests/acceptance/999/retried.ts': retried }));
+  const either = loop(['if (!seen() || end > 0) {', MARK, 'sleep(5);', '}'], BOUND);
+  passes(waits(t, { [FILE]: quoted, 'tests/acceptance/999/bracketed.ts': bracketed, 'tests/acceptance/999/retried.ts': retried, 'tests/acceptance/999/either.ts': either }));
 });
 
 test('the marked Atomics.wait passes in an arrow with braces and a function bound to sleep, once for each marker', (t) => {
