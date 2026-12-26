@@ -1,14 +1,12 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { gitEnv } from '@deepbuild/gate';
 import type { Forge, Raw, Task } from './forge.js';
 import { issueOf } from './siblings.js';
 import { ulid } from './wire.js';
 import { byMilestone } from './work-rule.js';
 
-interface Ordered { ready: Task[]; waiting: string[]; open: Task[] }
+interface Ordered { ready: Task[]; waiting: string[]; open: Task[]; held: Map<number, string> }
 interface ReadyOptions {
   forge(): Promise<Pick<Forge, 'ready'>>;
   live(): Iterable<[string, { cwd: string }]>;
@@ -20,22 +18,36 @@ interface ReadyOptions {
 const REFRESH_MS = 5 * 60_000;
 const SHOWN = 3;
 
-function branchOf(cwd: string): string | null {
+function gitDirOf(cwd: string): string | undefined {
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    let git: string | undefined;
     try {
       const dot = join(dir, '.git');
-      git = statSync(dot).isDirectory() ? dot : resolve(dir, readFileSync(dot, 'utf8').replace(/^gitdir:\s*/, '').trim());
-    } catch { git = undefined; }
-    if (git) {
-      try { return /^ref: refs\/heads\/(.+)$/m.exec(readFileSync(join(git, 'HEAD'), 'utf8'))?.[1]?.trim() ?? null; } catch { return null; }
-    }
-    if (dirname(dir) === dir) return null;
+      return statSync(dot).isDirectory() ? dot : resolve(dir, readFileSync(dot, 'utf8').replace(/^gitdir:\s*/, '').trim());
+    } catch { if (dirname(dir) === dir) return undefined; }
   }
+}
+
+const readOr = (path: string): string => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
+
+function branchOf(cwd: string): string | null {
+  const git = gitDirOf(cwd);
+  return git ? /^ref: refs\/heads\/(.+)$/m.exec(readOr(join(git, 'HEAD')))?.[1]?.trim() ?? null : null;
+}
+
+function originOf(cwd: string): string | undefined {
+  const git = gitDirOf(cwd);
+  if (!git) return undefined;
+  const common = readOr(join(git, 'commondir')).trim();
+  const config = readOr(join(common ? resolve(git, common) : git, 'config'));
+  const url = /^\s*\[remote "origin"\][^[]*?^\s*url\s*=\s*(\S+)/m.exec(config)?.[1];
+  return url ? /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(url)?.[1] : undefined;
 }
 
 function order(raw: Raw, worked: ReadonlyMap<number, string>, plant?: string): Ordered {
   const linked = new Map(raw.linked);
+  const held = new Map<number, string>();
+  for (const [n, id] of worked) held.set(n, `session ${id.slice(0, 8)} works it`);
+  for (const [n, pr] of linked) held.set(n, `pull request #${pr} links it`);
   const ready: Task[] = [];
   const waiting: string[] = [];
   for (const t of raw.open) {
@@ -46,13 +58,13 @@ function order(raw: Raw, worked: ReadonlyMap<number, string>, plant?: string): O
   }
   const unblocks = (n: number): number => raw.open.filter((t) => Array.isArray(t.blockers) && t.blockers.includes(n)).length;
   ready.sort((a, b) => (plant === 'reading-orders-by-number' ? 0 : byMilestone(a.milestone, b.milestone) || unblocks(b.number) - unblocks(a.number)) || a.number - b.number);
-  return { ready, waiting, open: raw.open };
+  return { ready, waiting, open: raw.open, held };
 }
 
 function nextText(r: Ordered, repo: string): string {
   const first = r.ready[0];
   const left = first?.milestone ? r.open.filter((t) => t.milestone?.number === first.milestone!.number).length : undefined;
-  const line = (t: Task, i: number): string => `${i ? 'then' : 'next'}: #${t.number} ${t.title} ${t.url} · ${t.milestone ? t.milestone.title : 'no milestone'}${i === 0 && left !== undefined ? `, ${left} left` : ''}`;
+  const line = (t: Task, i: number): string => `${i ? 'then' : 'next'}: #${t.number} ${t.title} ${t.url} · ${t.milestone ? t.milestone.title : 'no milestone'}${i === 0 && left !== undefined ? `, ${left} left` : ''}${r.held.has(t.number) ? ` · ${r.held.get(t.number)}` : ''}`;
   const waiting = r.waiting.slice(0, SHOWN).map((w) => `waiting: ${w}`);
   if (r.waiting.length > SHOWN) waiting.push(`waiting: ${r.waiting.length - SHOWN} more whose links can't be read`);
   return [...(first ? r.ready.slice(0, SHOWN).map(line) : [`next: nothing in ${repo} is ready to start`]), ...waiting].join('\n');
@@ -60,17 +72,14 @@ function nextText(r: Ordered, repo: string): string {
 
 export class Ready {
   private readonly held = new Map<string, { at: number; raw: Raw | undefined }>();
-  private readonly origins = new Map<string, Promise<string | undefined>>();
+  private readonly origins = new Map<string, string | undefined>();
+  private forged: Promise<Pick<Forge, 'ready'>> | undefined;
   private planted = false;
   constructor(private readonly o: ReadyOptions) {}
 
-  private repoOf(cwd: string): Promise<string | undefined> {
-    let got = this.origins.get(cwd);
-    if (!got) {
-      got = new Promise((done) => execFile('git', ['-C', cwd, 'remote', 'get-url', 'origin'], { timeout: 2000, env: gitEnv() }, (error, out) => done(error ? undefined : /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(out.trim())?.[1])));
-      this.origins.set(cwd, got);
-    }
-    return got;
+  private repoOf(cwd: string): string | undefined {
+    if (!this.origins.has(cwd)) this.origins.set(cwd, originOf(cwd));
+    return this.origins.get(cwd);
   }
 
   private reading(repo: string): Raw | undefined {
@@ -78,20 +87,20 @@ export class Ready {
     if (h && this.o.now() - h.at < REFRESH_MS) return h.raw;
     const next = { at: this.o.now(), raw: h?.raw };
     this.held.set(repo, next);
-    void this.o.forge().then((f) => f.ready(repo)).then((raw) => { if (raw) next.raw = raw; }, () => undefined);
+    setImmediate(() => void (this.forged ??= this.o.forge()).then((f) => f.ready(repo)).then((raw) => { if (raw) next.raw = raw; }, () => undefined));
     return next.raw;
   }
 
   async whatsNext(session: string, cwd: string): Promise<string | undefined> {
-    const repo = await this.repoOf(cwd);
+    const repo = this.repoOf(cwd);
     const raw = repo ? this.reading(repo) : undefined;
     if (!repo || !raw) return undefined;
     const own = issueOf(branchOf(cwd));
     if (own !== null && raw.open.some((t) => t.number === own) && this.o.plant() !== 'reading-answers-at-work') return undefined;
     const worked = new Map<number, string>();
     for (const [id, live] of this.o.live()) {
-      const n = id === session ? null : issueOf(branchOf(live.cwd));
-      if (n !== null && (await this.repoOf(live.cwd)) === repo) worked.set(n, id);
+      const n = id === session || !live.cwd ? null : issueOf(branchOf(live.cwd));
+      if (n !== null && live.cwd && this.repoOf(live.cwd) === repo) worked.set(n, id);
     }
     const r = order(raw, worked, this.o.plant());
     if (this.o.plant() === 'reading-starts-first' && r.ready[0] && !this.planted) {
