@@ -39,7 +39,12 @@ export class RunAwake {
     return false;
   }
 
-  passed(ask: string, { busy, read }: Pass): void {
+  async during(ask: string, pass: (seen: Pass) => Promise<void>): Promise<void> {
+    const seen: Pass = { busy: false, read: false };
+    try { await pass(seen); } finally { this.passed(ask, seen); }
+  }
+
+  private passed(ask: string, { busy, read }: Pass): void {
     if (this.o.plant === 'awake-while-a-run-exists') return this.keep(ask, true);
     const now = this.o.now();
     if (busy) this.busyAt.set(ask, now);

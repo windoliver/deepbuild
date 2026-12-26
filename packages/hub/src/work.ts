@@ -1,6 +1,6 @@
 // The first work run (#1332; design: Work runs, Attempt and plan, Landing in turn), with no app. `deep work "<scope>"`
 // turns its words into #1330's bounds and raises the same `start.approve` ask; once you answer it yes, the hub works the
-// set by itself. An issue is ready when it's open, in the set, has no live attempt, no open PR linking it from another
+// set by itself. An issue is ready when it's open, in the set, worked by nobody (docs/adr/0175), with no open PR from another
 // account, its `Runs on:` line names a machine this host can serve, and everything it's blocked by is done: landed with
 // a PASS in the record, landed with only a budget window's requirement open, or on the baseline of issues closed before
 // the gate. A closed issue whose PR hasn't merged isn't done, and a link the forge can't read keeps it waiting, naming
@@ -45,6 +45,7 @@ import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './referen
 import { letters } from './hub-shared.js';
 import { RunAwake, type Pass } from './run-awake.js';
 import { turnEnded, type Stop } from './turn-ended.js';
+import { HELD, IssueHolders, type HoldersOptions } from './issue-holders.js';
 
 type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
@@ -136,6 +137,7 @@ interface WorkOptions {
   answered(claim: string, req: string, ask: string, answer?: 'PASS' | 'FAIL' | 'unanswered'): Promise<void>;
   score?(claim: string): Promise<{ unit: string; better: 'lower' | 'higher'; reading: number | null; base: number | null } | undefined>;
   deadEnds: DeadEnds;
+  working: HoldersOptions['working'];
   compare: Pick<DifferencesOptions, 'folder' | 'runner' | 'checkouts' | 'keep' | 'fetch' | 'run' | 'ended' | 'output'>;
 }
 
@@ -175,9 +177,11 @@ export class Work {
   private readonly checks: CheckQueue;
   private readonly differences: Differences;
   private readonly awake: RunAwake;
+  private readonly holders: IssueHolders;
   constructor(private readonly o: WorkOptions) {
     this.checks = new CheckQueue(o);
     this.awake = new RunAwake(o);
+    this.holders = new IssueHolders({ ...o, repoOf: async (ask, folder) => this.repos.get(ask) ?? o.spaces().idAt(folder) ?? await this.slugOf(folder).catch(() => undefined) });
     this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
   }
 
@@ -836,11 +840,7 @@ export class Work {
   private pass(): Promise<boolean> {
     this.passing ??= (async () => {
       const runs = await this.runs();
-      for (const r of runs) {
-        const seen: Pass = { busy: false, read: false };
-        await this.passRun(r, seen).catch((error: unknown) => process.stderr.write(`deep hub: work run ${r.ask}: ${error instanceof Error ? error.message : String(error)}\n`));
-        this.awake.passed(r.ask, seen);
-      }
+      for (const r of runs) await this.awake.during(r.ask, (seen) => this.passRun(r, seen)).catch((error: unknown) => process.stderr.write(`deep hub: work run ${r.ask}: ${error instanceof Error ? error.message : String(error)}\n`));
       // Briefs (#1342): one a restart left half done carries on, and a held step that is due asks.
       const briefs = await this.o.due?.().catch((error: unknown) => process.stderr.write(`deep hub: briefs: ${error instanceof Error ? error.message : String(error)}\n`));
       return runs.some((r) => !r.paused) || briefs === true || this.awake.holds;
@@ -869,6 +869,8 @@ export class Work {
     seen.busy = await attempting();
     let read = await readAll(false);
     let { issues, pulls } = read;
+    const place = { ask: run.ask, folder: approval.repo, repo, set: new Set(read.set) }, readAt = (): number => (space ? Infinity : this.forge.get(repo)?.at ?? 0);
+    await this.holders.look(place);
     const starts = this.o.starts();
     for (const a of [...attempts.values()].flat()) if (starts.live(a.run)) this.over.delete(a.run); else if (!a.ended && !this.over.has(a.run)) this.over.set(a.run, this.o.now());
     const opened = async (): Promise<boolean> => {
@@ -876,7 +878,7 @@ export class Work {
         const session = starts.sessionOfRun(a.run);
         if ((this.forge.get(repo)?.at ?? 0) < (this.over.get(a.run) ?? 0) || (session && (await turnEnded(this.o.raw, session)) && !(await turnEnded(this.o.raw, session, this.forge.get(repo)?.seen)))) return true;
       }
-      return false;
+      return this.holders.unread(run.ask, readAt());
     };
     const { at = 0, tried = 0 } = this.forge.get(repo) ?? {};
     if (!space && this.o.now() - tried >= (at === tried ? PR_MS : FORGE_MS) && (await opened())) ({ issues, pulls } = read = await readAll(true));
@@ -906,7 +908,6 @@ export class Work {
     const baseline = space ? new Set<number>() : await this.baseline(approval.repo);
     const login = space ? undefined : await this.login();
     const closedWith = (n: number) => { const its = pulls.filter((p) => p.issue === n).sort((a, b) => b.pr - a.pr), byHand = its.find((p) => p.merged); return { byHand, unmerged: its.find((p) => p.open && p.pr > (byHand?.pr ?? 0)) }; };
-    /** Whether a blocker is done for its dependents, else what they wait for. */
     const done = (n: number): string | undefined => {
       const l = landed.get(n);
       // The planted wrong program keeps dependents waiting for the window, as if only a PASS were done.
@@ -1036,18 +1037,17 @@ export class Work {
       }
       const machine = unserved(i.body);
       if (machine) { row('queued', `a host that can serve ${machine}`, `its Runs on: line names ${machine}, which this host can't serve`); continue; }
+      const going = list.filter((a) => !a.ended), by = this.holders.waits(run.ask, n, readAt());
+      if (by) { row(going.length ? 'working' : 'queued', by, HELD); continue; }
       if (replaced >= BREAKER * (breaker.level + 1)) {
         await this.breaker(run.ask, n, list, breaker.level);
         row('needs you', 'you', `${replaced} attempts were replaced`);
         continue;
       }
-      const going = list.filter((a) => !a.ended);
       if (going.length) row('working', 'a free slot', `${going.map((a) => `attempt ${a.attempt} in ${a.agent}`).join(' and ')} working; its race has room for another`);
       else row(last?.ended?.cause === 'sent back past its rounds' ? 'sent back' : 'queued', 'a free slot', 'ready');
       ready.push(n);
     }
-    // The order: a standing run's earliest milestone first (#1335), then the ready issue that unblocks most in the set,
-    // then the lowest number.
     const unblocks = (n: number): number[] => set.filter((m) => { const b = issues.get(m)?.blockers; return Array.isArray(b) && b.includes(n) && rows.get(m)?.word !== 'PASS'; });
     ready.sort((a, b) => byMilestone(milestones.get(a) ?? null, milestones.get(b) ?? null) || unblocks(b).length - unblocks(a).length || a - b);
     const live = [...attempts.values()].flat().filter((a) => !a.ended && starts.live(a.run)).length;
@@ -1072,9 +1072,9 @@ export class Work {
       }
       if (stopped || free <= 0) { rows.set(n, { ...rows.get(n)!, waits_on: stopped ?? this.unsent(attempts.get(n) ?? [], pulls) ?? 'a free slot' }); continue; }
       const list = attempts.get(n) ?? [];
-      const next = approval.agents[list.length % approval.agents.length]!;
-      const held = starts.planHeld(approval, next);
-      if (held ?? queued) { rows.set(n, { ...rows.get(n)!, waits_on: held ?? queued! }); seen.busy ||= held === undefined || this.awake.soon(starts.planFreeAt(approval, next)); continue; }
+      const next = approval.agents[list.length % approval.agents.length]!, plan = starts.planHeld(approval, next), held = plan ?? queued;
+      const by = held ? undefined : await this.holders.waitsNow(place, n, readAt());
+      if (held ?? by) { rows.set(n, { ...rows.get(n)!, waits_on: (held ?? by)!, ...(by ? { why: HELD } : {}) }); seen.busy ||= held !== undefined && (plan === undefined || this.awake.soon(starts.planFreeAt(approval, next))); continue; }
       const blocked = unblocks(n);
       const milestone = milestones.get(n);
       const order = `${rule ? (milestone ? `its milestone ${milestone.title} is the earliest ready; ` : 'it is in no milestone, so after those in one; ') : ''}${blocked.length ? `it unblocks ${blocked.map((m) => `#${m}`).join(', ')}` : 'it unblocks none in the set'}, then the lowest number`;
