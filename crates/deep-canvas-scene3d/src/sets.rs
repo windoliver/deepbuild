@@ -388,8 +388,27 @@ fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Ray
         };
     }
     if let Some(g) = p.get("gi").filter(|g| g.is_object()) {
+        let mut probes = crate::light::ScreenProbes::default();
+        if let Some(v) = g.get("tile_px") {
+            probes.tile_px = match v.as_u64() {
+                Some(n @ (8 | 16)) => n as u32,
+                _ => return Err(bad("gi/tile_px")),
+            };
+        }
+        if let Some(v) = g.get("rays_per_probe") {
+            probes.rays_per_probe = v
+                .as_u64()
+                .filter(|n| (1..=255).contains(n))
+                .ok_or(bad("gi/rays_per_probe"))? as u32;
+        }
+        out.screen_probes = match g.get("mode").map(Value::as_str) {
+            None | Some(Some("screen_probes")) => Some(probes),
+            Some(Some("world_probes")) => None,
+            _ => return Err(bad("gi/mode")),
+        };
         out.bounces = match g.get("bounces") {
-            None => out.bounces,
+            None if out.screen_probes.is_some() => 2,
+            None => 1,
             Some(v) => match v.as_u64() {
                 Some(n @ (1 | 2)) => n as u8,
                 _ => return Err(bad("gi/bounces")),
@@ -598,6 +617,34 @@ mod tests {
         )
         .expect("its sets");
         l
+    }
+
+    #[test]
+    fn bounce_light_takes_screen_probes_unless_a_piece_asks_for_the_grid_alone() {
+        let gi = |gi: Value| rays(&Map::new(), Some(&json!({"gi": gi})));
+        let probes = |tile_px, rays_per_probe| {
+            Some(crate::light::ScreenProbes {
+                tile_px,
+                rays_per_probe,
+            })
+        };
+        let read = |g: Value| gi(g).map(|r| (r.screen_probes, r.bounces)).expect("read");
+        assert_eq!(read(json!({})), (probes(16, 16), 2));
+        assert_eq!(
+            read(json!({"tile_px": 8, "rays_per_probe": 255, "bounces": 1})),
+            (probes(8, 255), 1)
+        );
+        assert_eq!(read(json!({"mode": "world_probes"})), (None, 1));
+        for (key, value) in [
+            ("mode", json!("probes")),
+            ("mode", json!(1)),
+            ("tile_px", json!(12)),
+            ("rays_per_probe", json!(0)),
+            ("rays_per_probe", json!(256)),
+        ] {
+            let refused = gi(json!({key: value})).unwrap_err();
+            assert_eq!(refused.path, format!("light_policy/gi/{key}"));
+        }
     }
 
     #[test]

@@ -1,0 +1,17 @@
+{
+  "issue": 5994,
+  "criterion": "#5994.31f1310f",
+  "verdict": "looks_right",
+  "who": "the owner, in the session that built #5994",
+  "when": "2026-12-26T04:40:00Z",
+  "maker": {
+    "person": "the owner"
+  },
+  "screenshots": {
+    "redraft3-before.png": "e9695d9cc7fce2a910171f2d722769c5331d8534e845966fb0b98c2c57675a1d",
+    "redraft3-knock.png": "6701e388fbecd73f9118102f4227cf51268fd635a666aaf2628a7d6edca321e5",
+    "redraft3-after.png": "fbb0a5aebb0dc8ad5bcaeee096125f2d359a13bf34a9ca1d755afd878e1acafc",
+    "redraft3-knock.apng": "2c00348a51560ada208559f81e90209e0e7b7a597c998738359e153a60436345"
+  },
+  "note": "The owner first answered \"Looks right\" on 2026-12-25 to the film of this scene beside one with the earlier joints. #6299 then changed how shadows are drawn, and at most 297 of a frame's 691,200 pixels moved. Shown the film they had approved beside this one, with every changed pixel marked in three stills, and asked \"Does the redrawn film still look right to you?\", they answered: \"Still looks right\"."
+}

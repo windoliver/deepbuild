@@ -127,7 +127,7 @@ fn solid_normal(in: MeshOut) -> vec4<f32> {
 @fragment
 fn ao_normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
     let n = solid_normal(in);
-    return vec4<f32>(n.xyz * f32(1u + tie_rank(in.mask.x)), select(1.0, in.surface.y, (in.flags & MATERIAL) != 0u));
+    return vec4<f32>(n.xyz, select(1.0, in.surface.y, (in.flags & MATERIAL) != 0u));
 }
 
 @fragment

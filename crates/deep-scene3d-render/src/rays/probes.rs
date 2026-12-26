@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 
 pub const PASS: &str = "scene3d.probe_trace";
 pub(crate) const PROBING_AT: u32 = 22;
-pub(crate) const CELLS_AT: u32 = 25;
+pub(crate) const CELLS_AT: u32 = 27;
 // wide-target: the pass is copied back over the grids' texture and passes their visibility distances through, up to
 // bake.rs's OPEN, 1e4 m, where a half float steps by 8 m
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;

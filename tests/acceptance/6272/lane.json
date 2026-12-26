@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac04-ac05-deep-physics.test.ts builds deep-physics with cargo --features env-plants into target/acceptance-927-redraft-5297/ (the helper of #927's redraft) and copies it out; ac02-ac03-cpu-time.test.ts reads CPU time against 2 s and 10 s", "timed": ["ac02-ac03-cpu-time.test.ts"], "slow": ["ac04-ac05-deep-physics.test.ts"] }

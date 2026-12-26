@@ -5,6 +5,8 @@
 //! too, which a set without logic (#1490) runs as well.
 
 #[cfg(feature = "logic")]
+use std::borrow::Cow;
+#[cfg(feature = "logic")]
 use std::collections::BTreeMap;
 #[cfg(feature = "logic")]
 use std::rc::Rc;
@@ -56,6 +58,9 @@ pub fn inline_programs(form: &mut Value, read: &dyn Fn(&str) -> Option<Vec<u8>>)
     };
     #[cfg(not(feature = "scene3d"))]
     let shaded = Vec::new();
+    if let Cow::Owned(held) = crate::cast::with_meshes(form, read) {
+        *form = held;
+    }
     let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) else {
         return;
     };

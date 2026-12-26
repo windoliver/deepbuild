@@ -31,5 +31,6 @@ pub(super) const MODULE_CHECK_KINDS: &[(&str, &str)] = &[
     ("anim.agree", "loop"),
     ("animation.loop", "loop"),
     ("animation.limits", "loop"),
+    ("wheel.roll", "loop"),
     ("render.review", "loop"),
 ];
