@@ -7,8 +7,7 @@ use deep_gpu::device::Device;
 use crate::lobe_table::{hair_entry, LobeEntry};
 
 const PASS: &str = "scene3d hair table";
-const A_LAYER: usize = 2;
-const ROWS: usize = HEIGHT / A_LAYER;
+const LAYERS: usize = 256;
 const GROUP: usize = 8;
 
 pub(crate) const SHADER: &str = concat!(
@@ -16,8 +15,8 @@ pub(crate) const SHADER: &str = concat!(
     include_str!("hair_table.wgsl")
 );
 
-pub(crate) fn layers(hairs: &[LobeEntry]) -> usize {
-    hairs.len().div_ceil(A_LAYER)
+pub(crate) fn layers(first: usize, hairs: &[LobeEntry]) -> usize {
+    (first + hairs.len()).min(LAYERS)
 }
 
 pub(crate) fn laid<'a>(solids: impl Iterator<Item = &'a Solid>, first: usize) -> Vec<LobeEntry> {
@@ -25,9 +24,7 @@ pub(crate) fn laid<'a>(solids: impl Iterator<Item = &'a Solid>, first: usize) ->
     for hair in solids.filter_map(|s| s.material.as_ref()?.lobes.hair) {
         let mut fiber = hair_entry(&hair);
         if laid_among(&hairs, &fiber).is_none() {
-            let k = hairs.len();
-            fiber.v[4][0] = (first + k / A_LAYER) as f32;
-            fiber.v[4][1] = (k % A_LAYER * ROWS) as f32;
+            fiber.v[4][0] = (first + hairs.len()).min(LAYERS - 1) as f32;
             hairs.push(fiber);
         }
     }
@@ -106,7 +103,7 @@ impl Tables {
             });
             pass.uses(pipeline);
             pass.set_bind_group(0, &bind, &[]);
-            pass.dispatch_workgroups((WIDTH / GROUP) as u32, (ROWS / 2 / GROUP) as u32, 1);
+            pass.dispatch_workgroups((WIDTH / GROUP) as u32, (HEIGHT / 2 / GROUP) as u32, 1);
         }
         device.queue.submit([encoder.finish()]);
         self.held = hairs.to_vec();

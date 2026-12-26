@@ -18,8 +18,7 @@ fn hair_np(x: f32, s: f32) -> f32 {
 @compute @workgroup_size(8, 8)
 fn hair_table(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(table);
-    let angles = size.y / 4u;
-    let row = u32(fiber.v[4].y) + id.y;
+    let angles = size.y / 2u;
     let phi = PI * f32(id.x) / f32(size.x - 1u);
     let sin_o = cos(0.5 * PI * f32(id.y) / f32(angles - 1u));
     let s = fiber.v[1].w;
@@ -34,6 +33,6 @@ fn hair_table(@builtin(global_invocation_id) id: vec3<u32>) {
         through += w * vec4<f32>(p.through * hair_np(phi - (2.0 * p.gamma_t - 2.0 * g + PI), s), r);
         inside += w * vec4<f32>(p.inside * hair_np(phi - (4.0 * p.gamma_t - 2.0 * g + 2.0 * PI), s), 0.0);
     }
-    textureStore(table, vec2<u32>(id.x, row), through);
-    textureStore(table, vec2<u32>(id.x, row + angles), inside);
+    textureStore(table, id.xy, through);
+    textureStore(table, id.xy + vec2<u32>(0u, angles), inside);
 }

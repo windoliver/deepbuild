@@ -3,7 +3,7 @@ use deep_canvas_scene3d::{light, scene::Solid};
 
 pub(crate) const LOBE_ENTRIES: usize = 512;
 
-deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry;
+deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry; "hair_table.wgsl", Fiber;
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub(crate) struct LobeEntry {

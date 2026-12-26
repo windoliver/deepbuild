@@ -56,12 +56,13 @@ struct HairAround {
 };
 
 fn hair_around(k: u32, sin_o: f32, phi: f32) -> HairAround {
-    let at = hair_entry(k, 4u);
+    let layer = i32(hair_entry(k, 4u).x);
     let size = vec2<f32>(textureDimensions(ies_tables));
-    let angles = 0.25 * size.y;
-    let px = vec2<f32>(phi / PI * (size.x - 1.0), at.y + acos(abs(sin_o)) / (0.5 * PI) * (angles - 1.0)) + 0.5;
-    let through = textureSampleLevel(ies_tables, ies_sampler, px / size, i32(at.x), 0.0);
-    let inside = textureSampleLevel(ies_tables, ies_sampler, px / size + vec2<f32>(0.0, 0.25), i32(at.x), 0.0);
+    let angles = 0.5 * size.y;
+    let around = vec2<f32>(phi / PI * (size.x - 1.0), acos(abs(sin_o)) / (0.5 * PI) * (angles - 1.0));
+    let at = (around + 0.5) / size;
+    let through = textureSampleLevel(ies_tables, ies_sampler, at, layer, 0.0);
+    let inside = textureSampleLevel(ies_tables, ies_sampler, at + vec2<f32>(0.0, 0.5), layer, 0.0);
     return HairAround(through.a, through.rgb, inside.rgb);
 }
 

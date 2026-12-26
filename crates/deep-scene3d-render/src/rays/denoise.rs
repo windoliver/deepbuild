@@ -17,7 +17,7 @@ const TEXEL_STRIDE: u64 = 256;
 
 struct Kit {
     layout: wgpu::BindGroupLayout,
-    filter: wgpu::RenderPipeline,
+    filters: [wgpu::RenderPipeline; 2],
     sum: wgpu::RenderPipeline,
     held: wgpu::RenderPipeline,
     store: wgpu::RenderPipeline,
@@ -75,11 +75,13 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
         alpha: add,
     };
     Kit {
-        filter: make(
-            FILTER_PASS,
-            "filter_fs",
-            &[target(FORMAT, None), target(FORMAT, None)],
-        ),
+        filters: ["across_fs", "down_fs"].map(|fs| {
+            make(
+                FILTER_PASS,
+                fs,
+                &[target(FORMAT, None), target(FORMAT, None)],
+            )
+        }),
         sum: make(SUM_PASS, "sum_fs", &[target(SUM, Some(added))]),
         held: make(HISTORY_PASS, "held_fs", &[target(FORMAT, None)]),
         store: make(HISTORY_PASS, "store_fs", &[target(FORMAT, None)]),
@@ -159,14 +161,14 @@ impl Pass {
 
 #[derive(Clone, Default)]
 pub(crate) struct Jobs {
-    filter: Option<Pass>,
+    filters: Option<[Pass; 2]>,
     history: Option<Pass>,
     sum: Option<Pass>,
 }
 
 impl Jobs {
     pub(crate) fn record(&self, clock: &mut dyn crate::Clock, encoder: &mut wgpu::CommandEncoder) {
-        if let Some(p) = &self.filter {
+        for p in self.filters.iter().flatten() {
             clock.timed(FILTER_PASS, encoder, &mut |e, t| {
                 p.record(e, FILTER_PASS, t)
             });
@@ -221,9 +223,14 @@ impl Renderer {
         let den = &mut self.rays.lit.denoise;
         if den.kit.is_none() && (filtering || keeps.is_some() || gi) {
             den.kit = Some(kit(d));
-            self.compiled += 4;
-            self.names
-                .extend([FILTER_PASS, SUM_PASS, HISTORY_PASS, HISTORY_PASS]);
+            self.compiled += 5;
+            self.names.extend([
+                FILTER_PASS,
+                FILTER_PASS,
+                SUM_PASS,
+                HISTORY_PASS,
+                HISTORY_PASS,
+            ]);
         }
         let labels = [
             "scene3d rays filtered reflections",
@@ -314,11 +321,9 @@ impl Renderer {
         let [own_a, own_b] = &den.scratch;
         let scratch = a.or(own_a.as_ref()).zip(b.or(own_b.as_ref()));
         let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
-        let filter = (lit.filtering)
-            .then_some(scratch)
-            .flatten()
-            .map(|(a, b)| Pass {
-                pipeline: kit.filter.clone(),
+        let filters = (lit.filtering).then_some(scratch).flatten().map(|(a, b)| {
+            kit.filters.each_ref().map(|pipeline| Pass {
+                pipeline: pipeline.clone(),
                 group: group(indirect),
                 outputs: [a, b].map(|t| t.counted_view(&Default::default())).to_vec(),
                 load: clear,
@@ -326,7 +331,8 @@ impl Renderer {
                     (a.clone(), reflect.texture().clone()),
                     (b.clone(), indirect.texture().clone()),
                 ],
-            });
+            })
+        });
         let history = match (lit.keeps, lit.window) {
             (Some(Keeps::Window), Some((layer, ..))) => den.layers.as_ref().map(|layers| Pass {
                 pipeline: kit.store.clone(),
@@ -363,7 +369,7 @@ impl Renderer {
                 copies: Vec::new(),
             });
         Jobs {
-            filter,
+            filters,
             history,
             sum,
         }

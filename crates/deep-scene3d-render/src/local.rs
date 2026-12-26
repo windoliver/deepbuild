@@ -777,7 +777,7 @@ impl Tables {
         tables: &[Arc<Distribution>],
         hairs: &[crate::lobe_table::LobeEntry],
     ) -> bool {
-        let layers = (tables.len() + crate::hair::layers(hairs)) as u32;
+        let layers = crate::hair::layers(tables.len(), hairs) as u32;
         if layers == 0 {
             return false;
         }
