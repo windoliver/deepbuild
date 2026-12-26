@@ -1,0 +1,25 @@
+# NOT RUN on the base 9c28e3f4ad (origin/main, 2026-12-25). This file is no base failure: no test here has yet been seen
+# to fail at its own assertion, and none has been typechecked (`node --check` reads each file's syntax, no more).
+#
+#   DEEP_LEASE_WAIT=10 scripts/lease sh -c 'npm ci && npm run build --workspaces && cargo build --locked -q -p deep-hook -p deep-show -p deep-evidence -p deep-js-list'
+#   INCONCLUSIVE no grant: no build grant came within 10 min
+#   exit 3
+#
+# The checkout had no node_modules, no packages/cli/dist and no target/, so without that build every test would stop at
+# BLOCKED in its setup, and no test grant was asked for. The 1-minute load was 168 to 290.
+#
+# What each test should fail on at the base, by reading its code (starts.ts asks the supervisor for no hold, and only
+# runs.ts, speed.ts and stop-judging.ts say `awake: true`), each before any planted hub is started:
+#
+# AC1 turn.test.ts     attempt 1 on #100 (run:…) was in the middle of its 60 s turn and the hub's child held no
+#                      PreventUserIdleSystemSleep at N of N pmset reads
+# AC2 gap.test.ts      the hub's child holds PreventUserIdleSystemSleep while attempt 1 on #100 (run:…) is in the middle
+#                      of its turn: no pmset read over a minute showed one of the hub's
+# AC3 idle.test.ts     the same, for the run that will wait for your answer: the base holds nothing at any time, so it
+#                      would meet "nothing is held 30 s later" without this
+# AC4 restart.test.ts  attempt 1 on #100 (run:…) is still in the middle of its turn after the restart, and the new hub
+#                      has no child that held PreventUserIdleSystemSleep for 40 s in 5 minutes
+# AC5 shared.test.ts   the hub's child holds PreventUserIdleSystemSleep while attempt 1 on #100 and attempt 1 on #101, of
+#                      two runs, are in the middle of their turns: no pmset read over a minute showed one of the hub's
+#
+# Still owed: build as the README says, typecheck, run once on the base and record each test's assertion here.
