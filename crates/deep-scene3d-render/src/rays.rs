@@ -753,7 +753,8 @@ impl Renderer {
                 }
                 seen.push((*s, op));
                 let lobe = self.lobe_slot(s).unwrap_or(0);
-                (self.rays.lit.records).push(crate::solid_record(s, 0, 0, true, false, lobe));
+                let rank = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
+                (self.rays.lit.records).push(crate::solid_record(s, 0, rank, true, false, lobe));
             }
             let m = &s.model;
             let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));

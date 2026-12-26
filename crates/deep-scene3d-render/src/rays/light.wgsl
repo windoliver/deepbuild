@@ -68,28 +68,53 @@ fn hit_mesh(index: u32, prim: u32, bary: vec2<f32>) -> MeshOut {
     return mesh_out(p, vec4<f32>(n, tint), materials[index], uv, tangent);
 }
 
+fn passes(c: RayIntersection, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> bool {
+    let row = hits[c.instance_custom_data];
+    let at = origin + dir * c.t;
+    return ((row.flags & RAY_CUT) != 0u && ray_cut_hides(at)) || hit_hidden(row, c, at, dir, arrived);
+}
+
+fn first_drawn(met: RayIntersection, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> RayIntersection {
+    var first = met;
+    var rank = tie_rank(materials[met.instance_custom_data].tie);
+    if rank == 0u {
+        return first;
+    }
+    let apart = 1e-5 * (1.0 + met.t);
+    var rq: ray_query;
+    rayQueryInitialize(&rq, scene_as, RayDesc(0u, AO_MASK, max(met.t - apart, 0.0), met.t + apart, origin, dir));
+    while rayQueryProceed(&rq) {
+        let c = rayQueryGetCandidateIntersection(&rq);
+        let other = tie_rank(materials[c.instance_custom_data].tie);
+        let colored = (hits[c.instance_custom_data].flags & RAY_COLORED) != 0u;
+        if other < rank && !colored && !passes(c, origin, dir, arrived) {
+            first = c;
+            rank = other;
+        }
+    }
+    return first;
+}
+
 fn closest(origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, AO_MASK, 0.0, 1e9, origin, dir));
     var tinted = false;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
-        let row = hits[c.instance_custom_data];
-        let at = origin + dir * c.t;
-        if (row.flags & RAY_CUT) != 0u && ray_cut_hides(at) {
+        if passes(c, origin, dir, arrived) {
             continue;
         }
-        if hit_hidden(row, c, at, dir, arrived) {
-            continue;
-        }
-        if (row.flags & RAY_COLORED) != 0u {
+        if (hits[c.instance_custom_data].flags & RAY_COLORED) != 0u {
             tinted = true;
             continue;
         }
         rayQueryConfirmIntersection(&rq);
     }
-    let h = rayQueryGetCommittedIntersection(&rq);
+    var h = rayQueryGetCommittedIntersection(&rq);
     let hit = h.kind != RAY_QUERY_INTERSECTION_NONE;
+    if hit {
+        h = first_drawn(h, origin, dir, arrived);
+    }
     var carried = vec3<f32>(1.0);
     if tinted {
         carried = trace(origin, dir, select(1e9, h.t, hit), 0x80u).transmit;
