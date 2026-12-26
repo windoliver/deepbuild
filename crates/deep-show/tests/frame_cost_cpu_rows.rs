@@ -346,3 +346,47 @@ fn a_read_of_the_held_tracks_hash_measures_it_and_another_hash_is_blocked_naming
         "the refusal names the held track: {why}"
     );
 }
+
+#[test]
+fn a_frames_mean_covers_its_rows_and_is_what_a_rows_share_is_of() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-mean-{}", std::process::id()));
+    let mut rests = game(&root, true);
+    rests["items"]["busy"]["params"]["step_rate"] = json!(30);
+    let all = replies(&root, &[rests], vec![frame_cost(None)]);
+    std::fs::remove_dir_all(&root).ok();
+    let reply = &all[1];
+    assert_eq!(reply["status"], "MEASURED", "{reply}");
+    let rows = reply["rows"].as_array().expect("rows");
+    let of = |r: &Value, k: &str| r[k].as_f64().unwrap_or_else(|| panic!("{k} in {r}"));
+    let mean = of(&reply["frame"]["cpu_ms"], "mean");
+    let timed: Vec<&Value> = rows.iter().filter(|r| r["cpu_ms"].is_f64()).collect();
+    let sum: f64 = timed.iter().map(|r| of(r, "cpu_ms")).sum();
+    assert!(
+        sum <= mean + 0.0005 * (timed.len() + 1) as f64,
+        "rows of {sum} ms in a frame of {mean} ms"
+    );
+    let busy = row(rows, "logic", "busy");
+    let (ms, share) = (of(busy, "cpu_ms"), of(busy, "share"));
+    assert!(
+        (share * mean - ms).abs() <= 0.0005 * (2.0 + mean),
+        "a share of {share} of {mean} ms is the row's {ms} ms"
+    );
+}
+
+#[test]
+fn a_window_that_runs_past_the_last_flick_is_blocked() {
+    let root =
+        std::env::temp_dir().join(format!("deep-show-frame-cost-last-{}", std::process::id()));
+    let mut still = game(&root, false);
+    let items = still["items"].as_object_mut().expect("items");
+    items.remove("tick");
+    let mut read = frame_cost(None);
+    read["of"] = json!({"t": "13071672387s"});
+    read["window"] = json!(120);
+    let all = replies(&root, &[still], vec![read]);
+    std::fs::remove_dir_all(&root).ok();
+    assert_eq!(all[1]["status"], "BLOCKED", "{}", all[1]);
+    let why = all[1]["why"].as_str().expect("why");
+    assert!(why.contains("past the last flick"), "{why}");
+}

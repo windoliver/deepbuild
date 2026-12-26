@@ -35,7 +35,7 @@ pub fn request(c: &Map<String, Value>) -> Option<Value> {
     };
     let window = match c.get("window") {
         None => WINDOW,
-        Some(w) => w.as_u64().filter(|&w| w > 0)?,
+        Some(w) => w.as_u64().filter(|&w| w > 0 && spans(w))?,
     };
     let against = match c.get("against") {
         None => Value::Null,
@@ -46,6 +46,10 @@ pub fn request(c: &Map<String, Value>) -> Option<Value> {
         Some(t) => t.as_bool()?,
     };
     Some(json!({"of": of, "at": at, "window": window, "against": against, "trace": trace}))
+}
+
+fn spans(window: u64) -> bool {
+    i64::try_from(window).is_ok_and(|w| w.checked_mul(STEP).is_some())
 }
 
 const ITEMS_PER_PASS: usize = 3;
@@ -154,6 +158,12 @@ impl Hub<'_> {
         }
         let step = if read["at"] == "step" { STEP } else { 1 };
         let window = read["window"].as_u64().unwrap_or(WINDOW);
+        let frames = i64::try_from(window - 1).ok();
+        let last = frames.and_then(|n| t.checked_add(n.checked_mul(step)?));
+        if last.is_none() {
+            let why = "the window runs past the last flick".to_string();
+            return said(&mut out, "BLOCKED", why);
+        }
         let planted = self.scenario.module_planted.clone();
         let lease = GpuLease::take(
             Mode::Exclusive,
@@ -192,8 +202,7 @@ impl Hub<'_> {
         let e = self.pass_estimate(doc);
         out["status"] = json!("MEASURED");
         out["estimates"] = json!(ESTIMATES);
-        out["frame"] =
-            json!({"cpu_ms": percentiles(&window.cpu), "gpu_ms": percentiles(&window.gpu)});
+        out["frame"] = json!({"cpu_ms": frame_ms(&window.cpu), "gpu_ms": frame_ms(&window.gpu)});
         out["rows"] = json!(rows(&window, &e, by_estimate));
         if let Some(after) = &after {
             out["against"] = json!(compared(&window, after));
@@ -568,6 +577,12 @@ fn compared(before: &Window, after: &Window) -> Vec<Value> {
     rows.into_iter().map(|(_, r)| r).collect()
 }
 
+fn frame_ms(v: &[f64]) -> Value {
+    let mut ms = percentiles(v);
+    ms["mean"] = json!(round(mean(v)));
+    ms
+}
+
 fn percentiles(v: &[f64]) -> Value {
     json!({"p50": round(quantile(v, 0.5)), "p95": round(quantile(v, 0.95))})
 }
@@ -886,6 +901,35 @@ mod tests {
         paged(&mut out, 0);
         assert_eq!(out["rows"].as_array().unwrap().len(), 3);
         assert!(out.get("next").is_none(), "{out}");
+    }
+
+    #[test]
+    fn a_frames_mean_is_what_the_rows_of_an_item_that_rests_add_up_to() {
+        let row = |kind, id: &str, ms: [f64; 4]| ((kind, id.to_string()), ms.to_vec());
+        let rests = Window {
+            cpu_rows: BTreeMap::from([
+                row("logic", "tick", [1.0, 1.0, 0.0, 0.0]),
+                row("module", "scene3d", [0.2; 4]),
+            ]),
+            cpu: vec![1.2, 1.2, 0.2, 0.2],
+            ..Window::default()
+        };
+        let rows = cpu_rows(&rests, &Estimate::default());
+        let sum: f64 = rows.iter().map(|(ms, ..)| ms).sum();
+        let frame = frame_ms(&rests.cpu);
+        assert!((sum - 0.7).abs() < 1e-9, "{sum}");
+        assert_eq!(frame, json!({"p50": 1.2, "p95": 1.2, "mean": 0.7}));
+    }
+
+    #[test]
+    fn a_window_no_clock_can_reach_is_no_request() {
+        let asked = |window: u64| {
+            let c = json!({"of": {"t": "0s"}, "at": "step", "window": window});
+            request(c.as_object().expect("a call"))
+        };
+        assert_eq!(asked(120).expect("two seconds")["window"], 120);
+        assert_eq!(asked(1 << 63), None, "past a signed count of frames");
+        assert_eq!(asked(1 << 50), None, "past the last flick");
     }
 
     #[test]
