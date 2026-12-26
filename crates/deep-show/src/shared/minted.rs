@@ -84,7 +84,10 @@ impl Beside {
 /// The items of `doc` that hide: those an error of `issues` names, which the revision wasn't
 /// refused for, and what hangs from them (Writer layer).
 pub(crate) fn hidden(doc: &Value, issues: &[Issue]) -> Vec<String> {
-    let errors = issues.iter().filter(|i| i.severity == "error");
+    let held_by_another = |i: &Issue| {
+        i.code == "not_your_layer" && i.ids.iter().any(|id| i.path == format!("items/{id}"))
+    };
+    let errors = (issues.iter()).filter(|i| i.severity == "error" && !held_by_another(i));
     let mut out: BTreeSet<String> = errors.flat_map(|i| i.ids.iter().cloned()).collect();
     let mut named = 0;
     while named < out.len() {

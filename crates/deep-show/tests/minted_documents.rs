@@ -60,6 +60,10 @@ impl Side {
         let newest = asked["messages"].as_array().and_then(|kept| kept.last());
         newest.expect("the ask is kept")["attachment"].clone()
     }
+    fn evaluated(&mut self) -> Value {
+        let read = json!({"call": "eval", "doc": DOC, "t": 0, "pixels": true});
+        self.call(read).0["snapshots"][0]["sha256"].take()
+    }
     fn view(&mut self) -> Value {
         self.call(json!({"call": "view", "panel": "main"})).0["snapshot"]["sha256"].take()
     }
@@ -188,6 +192,21 @@ fn moved_by(mover: Value) -> Value {
 /// `id`'s box's left edge as `read` gives it.
 fn left(read: &Value, id: &str) -> Value {
     read["document"]["items"][id]["params"]["box"][0].clone()
+}
+
+#[test]
+fn a_page_shown_again_by_another_writer_still_draws_the_first_writers_items() {
+    let evidence = Store::new("1721-shown-again");
+    let mut side = open(&evidence, json!([]));
+    let mut seen_by = |session: &str, rev: u64| {
+        let (reply, presented) = side.show(session, json!({"one": rect("one", 0)}));
+        assert_eq!(reply["outcome"], json!("presented"), "{reply}");
+        let panel = picture_of(&presented, "one");
+        [panel, side.drawn_back(rev), side.evaluated()]
+    };
+    let first = seen_by("alpha", 1);
+    assert!(first.iter().all(Value::is_string), "{first:?}");
+    assert_eq!(seen_by("beta", 2), first);
 }
 
 #[test]
