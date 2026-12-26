@@ -245,6 +245,26 @@
       }
     ]
   },
+  "life@1.0.0": {
+    "life.lib@1": [
+      {
+        "planted": "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+        "fails": "e180ab148c422cd0ca3a50146d112ee1914a444b1428ef6aa1b7a05b7d8bc998"
+      },
+      {
+        "planted": "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+        "fails": "3986fd97cba85d467dfb1c2cf66076b0560e2211b236bc6bfdb03bed38660208"
+      },
+      {
+        "planted": "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+        "fails": "5927724fd13c902f29e84fb0a3c4dd066e8da658c937ede43c4ded5c7660e890"
+      },
+      {
+        "planted": "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95",
+        "fails": "2ac151b7fe9b6e5e4cc72208fcc8311d0e2eab83569d92af4ccb888003c566ca"
+      }
+    ]
+  },
   "racelib@1.0.0": {
     "race.lib@1": [
       {

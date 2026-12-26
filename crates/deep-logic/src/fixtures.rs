@@ -375,20 +375,27 @@ impl Logic {
         let mut interfaces = Vec::new();
         for iface in pack.interfaces.values() {
             let judged = self
-                .judge_interface(&piece_v, iface, pack.agent)
+                .judge_interface(&piece_v, iface, &pack)
                 .map_err(refused)?;
             let mut entry = json!({"name": iface.name, "label": iface.label, "digest": iface.digest, "judged": judged});
             // #1255: its kind kit, each planted twin raising the rule it names.
             if !iface.twins.is_empty() {
-                entry["kit"] = self.kit(&piece_v, iface, pack.agent).map_err(refused)?;
+                entry["kit"] = self.kit(&piece_v, iface, &pack).map_err(refused)?;
             }
             interfaces.push(entry);
         }
         let mut libraries = Vec::new();
+        let reach: Vec<Pack> = std::iter::once(pack.clone())
+            .chain(crate::first_party::parsed().iter().map(|p| {
+                let mut p = p.clone();
+                p.libs.retain(|label, _| !pack.libs.contains_key(label));
+                p
+            }))
+            .collect();
         for (label, e) in &pack.libs {
             let lib = links::resolve(
                 &[(label.clone(), e.asset.clone())],
-                std::slice::from_ref(&pack),
+                &reach,
                 &|sha| stored(&piece_v, sha),
                 &self.planted,
             )

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-logic with cargo into target/ and #416's assembler, then judges the ledge level's life.reach through deep-logic", "timed": [], "slow": ["reach.test.ts"] }

@@ -1,0 +1,71 @@
+{
+  "name": "order",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "ebd3bc966da8e5ae16206ddcd7c04a9aedf586cb984e93d8003040c084232b3d",
+      "writes": {
+        "need": {
+          "type": "f64",
+          "count": 8
+        },
+        "choice": {
+          "type": "i32",
+          "count": 8
+        },
+        "stamp": {
+          "type": "i32",
+          "count": 8
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "138a711b35ac17dad7ce8a9d12b3a8d50771203050178a9f7fcfc10d738c911a",
+        "1cba2c4459d9f1c5cb6252f231ddf6d7c3f6f69b34fc2da7e52f0b863621ede9",
+        "a35141566d2afa55faf88ae1a724f2418e3467e47cbae8b83bf28ab60a769069"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 2,
+  "expect": {
+    "arrays": {
+      "0": {
+        "stamp": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "1": {
+        "stamp": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "stamp": "unit"
+    }
+  },
+  "answer": "Eight units visited in ID order: each unit's stamp is the count of units visited before it, so step 0 stamps 0 to 7 and step 1 stamps 8 to 15 in unit order; any other visiting order stamps them otherwise."
+}

@@ -13,6 +13,7 @@
 use deep_canvas::streams::{self, MAX_POINTS, MAX_STREAMS, MAX_TEXT, MAX_VARS};
 use serde_json::{json, Value};
 
+mod life_table;
 mod shapes2;
 mod story_graph;
 mod team_rules;
@@ -182,6 +183,7 @@ pub fn first_party() -> Vec<Layout> {
             fixtures: || vec![bt_tree_bytes(&bt_tree_fixture())],
             field: bt_tree_field,
         },
+        life_table::layout(),
         story_graph::layout(),
         team_rules::layout(),
         Layout {

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds deep-logic with cargo into target/ and #416's assembler, then judges life.reach on the ledge and ramp levels through deep-logic", "timed": [], "slow": ["ac5-reach.test.ts"] }

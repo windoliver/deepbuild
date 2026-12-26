@@ -34,6 +34,7 @@ pub mod jumper;
 pub mod keyframes;
 pub mod lane;
 pub mod lanes;
+mod life;
 pub mod lines;
 pub mod links;
 pub mod live;
