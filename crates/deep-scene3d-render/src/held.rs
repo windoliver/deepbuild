@@ -107,13 +107,7 @@ pub(crate) fn reads_samples(scene: &Scene, recorded: PassSet) -> bool {
         || scene.mirror.is_some() && recorded.has(PassSet::MIRROR)
 }
 
-pub fn live(
-    scene: &Scene,
-    recorded: PassSet,
-    scale: f64,
-    rays: bool,
-    history: bool,
-) -> Held {
+pub fn live(scene: &Scene, recorded: PassSet, scale: f64, rays: bool, history: bool) -> Held {
     let mut held = held(scene, &Planted::default(), recorded);
     let below = scale < 1.0 && !recorded.has(PassSet::READ_BACK);
     if below && scene.held.is_empty() && !reads_samples(scene, recorded) {
@@ -224,7 +218,7 @@ fn view(scene: &Scene, planted: &Planted, recorded: PassSet) -> Held {
     let labelled = scene.every_layer().any(|l| !l.labels.is_empty());
     let atlas = u64::from(labelled)
         * (u64::from(PAGE).pow(2)
-            * atlas::pages(scene) as u64
+            * atlas::pages(scene, recorded) as u64
             * texel(wgpu::TextureFormat::R8Unorm));
     let mut fixed = records + atlas + shadows + local::bytes(scene);
     let again = |s: &Scene| u64::from(planted.estimate_maps_per_view) * assets(s).1;

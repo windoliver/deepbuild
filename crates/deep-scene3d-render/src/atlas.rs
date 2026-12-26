@@ -3,12 +3,15 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
-use crate::{bind_group, write_texture, Renderer};
+use crate::{bind_group, write_texture, PassSet, Renderer};
 
 const FEWEST_PAGES: usize = 2;
 
-pub(crate) fn pages(scene: &Scene) -> usize {
-    scene.pages.len().clamp(FEWEST_PAGES, PAGES)
+pub(crate) fn pages(scene: &Scene, recorded: PassSet) -> usize {
+    match recorded.has(PassSet::READ_BACK) {
+        true => PAGES,
+        false => scene.pages.len().clamp(FEWEST_PAGES, PAGES),
+    }
 }
 
 pub(crate) struct AtlasTexture {
@@ -65,7 +68,7 @@ impl Renderer {
             self.atlas = None;
             return;
         }
-        let pages = pages(scene);
+        let pages = pages(scene, self.recorded);
         if (self.atlas.as_ref()).is_some_and(|a| a.generations.len() < pages) {
             self.atlas = None;
             self.forget_encodings();

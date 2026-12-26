@@ -131,9 +131,7 @@ fn haired(mut scene: Scene, every: usize, points: usize, width: f64) -> Scene {
         .expect("the sheet hair grows on")
         .clone();
     let mesh = sheet.mesh.as_ref().expect("a plate's mesh");
-    let triangles: Vec<[u32; 3]> = (mesh.indices.chunks_exact(3))
-        .map(|t| [t[0], t[1], t[2]])
-        .collect();
+    let triangles = mesh.indices.as_chunks::<3>().0;
     let all: Vec<([u32; 3], [f64; 3])> = (0..STRANDS)
         .map(|k| {
             let [u, v] = [0.754_877_666, 0.569_840_291].map(|step: f64| (step * k as f64).fract());
@@ -364,7 +362,8 @@ fn the_check_estimates_what_a_view_below_full_size_holds_for_hair_skin_haze_and_
             let floor = floor_seen(LARGE, "auto", "gi", VIEW_WIDTH, beside.clone());
             let scene = haired(floor, 1, 16, width);
             let held = held_after_a_frame_by(device, &scene, || of_a_view_below_full_size(device));
-            let estimate = deep_scene3d_render::held::live(&scene, PassSet::DRAWN, 0.5, true, false);
+            let estimate =
+                deep_scene3d_render::held::live(&scene, PassSet::DRAWN, 0.5, true, false);
             let px = f64::from(LARGE[0]) * f64::from(LARGE[1]);
             let estimated = estimate.per_px * px + estimate.fixed as f64;
             assert!(
@@ -397,6 +396,7 @@ fn a_view_whose_labels_fill_more_glyph_pages_draws_them_as_a_new_view_does() {
             short.pages.len()
         );
         let mut view = Renderer::new(device, Planted::default());
+        view.recorded = PassSet::DRAWN;
         drawn_by(device, &mut view, &short);
         assert!(
             drawn_by(device, &mut view, &long) == drawn(device, &long),

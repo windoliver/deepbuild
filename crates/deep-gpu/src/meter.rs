@@ -753,11 +753,11 @@ mod tests {
         assert!(refused.slots > cap);
         let heavy = Shape {
             below_full: Below {
-                per_px: 160.0,
+                per_px: 180.0,
                 fixed: cap,
             },
             at_the_floor: Below {
-                per_px: 160.0,
+                per_px: 180.0,
                 fixed: 0,
             },
             ..view([3472, 2266])

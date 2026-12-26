@@ -161,6 +161,8 @@ struct Built {
 
 static FRAMES_DRAWN: AtomicU32 = AtomicU32::new(0);
 
+type BuiltFor = (Vec<u64>, bool, wgpu::TextureFormat);
+
 pub struct Rays {
     pub on: bool,
     pub moving: bool,
@@ -169,7 +171,7 @@ pub struct Rays {
     candidates: HashMap<u64, Candidate>,
     discarding: Vec<u64>,
     pub(crate) tinted: bool,
-    built: Option<((Vec<u64>, bool, wgpu::TextureFormat), Built)>,
+    built: Option<(BuiltFor, Built)>,
     blas: BTreeMap<
         Shape,
         (
