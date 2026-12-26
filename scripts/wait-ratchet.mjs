@@ -155,8 +155,7 @@ const uncommented = (text, strip) => {
 };
 const siblings = (path) => listing.filter((other) => other !== path && other.startsWith(ABSENCE.folder) && SCRIPT.test(other) && !TWIN.test(other) && existsSync(join(root, other)));
 
-/** Whether the pause at each offset of `code` only paces a bounded poll: a `sleep(…)` in the braces of a loop that reads a clock, or an `Atomics.wait` in the statement that defines `sleep`. */
-function pacing(code) {
+function pacesABoundedPoll(code) {
   const loops = [];
   const pauses = [];
   const open = [];
@@ -214,7 +213,7 @@ function findings(path, text) {
   let paces;
   let starts;
   const paced = (index, column, atomics) => {
-    paces ??= pacing(joined);
+    paces ??= pacesABoundedPoll(joined);
     if (!starts) {
       starts = [0];
       for (const line of code) starts.push(starts.at(-1) + line.length + 1);
