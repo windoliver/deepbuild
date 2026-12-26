@@ -194,3 +194,24 @@ fn a_catcher_in_a_fog_is_counted_as_the_live_frame_counts_it() {
         assert!(gap.abs() < 0.15, "{name}: {gap:.3} EV off live, {row}");
     }
 }
+
+#[test]
+fn a_final_that_stops_early_waits_until_the_caught_shadow_is_clean() {
+    let ball = film("shadow_and_ao", false, true);
+    let stop = json!({"noise": 0.01, "min": 16, "every": 16});
+    let stopping = json!({"samples": 4096, "denoise": "none", "stop": stop});
+    let films = [(ball.clone(), raw(4096)), (ball, stopping)];
+    let (answer, pictures) = answered("stop", &films);
+    let took = &answer["replies"][1]["receipt"]["final"]["samples"];
+    let median = took["median"].as_f64().expect("the samples its tiles took");
+    assert!(median < 4096.0, "no tile stopped early: {took}");
+    let mut off = Vec::new();
+    for (whole, stopped) in pictures[0].iter().zip(&pictures[1]) {
+        if whole[..3] == [0.0; 3] && (0.05..0.95).contains(&whole[3]) {
+            off.push(stopped[3] - whole[3]);
+        }
+    }
+    assert!(off.len() > 100, "only {} half-shaded pixels", off.len());
+    let grain = (off.iter().map(|d| d * d).sum::<f32>() / off.len() as f32).sqrt();
+    assert!(grain < 0.02, "the caught shadow is {grain} off, {took}");
+}

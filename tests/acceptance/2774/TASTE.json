@@ -3,12 +3,12 @@
   "criterion": "#2774.ba8cc04f",
   "verdict": "looks_right",
   "who": "Claude, delegated by the owner (AGENTS.md, Delivery)",
-  "when": "2026-12-25T04:37:09.924Z",
-  "note": "The traced shadow stands on both pages as a real one would: a shadow for each of the two suns, clean edges, dark where the ball meets the page, and the ruled lines showing through. It is wholly black where both suns are blocked, since the scene has no sky. The key sun's shadow has the same shape and gray in real time. Real time draws no shadow for the second sun, on an ordinary ground of main too, so that difference is not this change's. An agent told nothing about the work named the same two lights, found no gap, halo or stray line, and called the traced picture the more photographic; it found the black overlap harsh.",
+  "when": "2026-12-26T00:04:30.707Z",
+  "note": "The traced shadow stands on both pages as a real one would: a shadow for each of the two suns, clean edges, dark where the ball meets the page, and the ruled lines showing through. It is wholly black where both suns are blocked, since the scene has no sky. The key sun's shadow has the same shape and gray in real time. Real time draws no shadow for the second sun, on an ordinary ground of main too, so that difference is not this change's. An agent told nothing about the work named the same two lights, found no gap, halo or stray line, and called the traced picture the more photographic; it found the black overlap harsh. Judged again after main's #6299 changed how a final picks its lights: the real-time pictures keep their bytes, and the two traced ones differ from those first judged only in single pixels, the visible ones on the shadows' edges, by 19 of 255 levels at most.",
   "screenshots": {
-    "white-page-traced.png": "ee178c60ec39ce84decce9e1e8934387edf16f9abb45bfe37b86529e8401c4e1",
+    "white-page-traced.png": "eec138533e4a11b5cc07654b35aea674669408736e642a98c70ed9a564d611b3",
     "white-page-real-time.png": "dfde722d786afba80a9843d7d2d0302683c965bcba077affb938a2a865bbb1ea",
-    "ruled-page-traced.png": "cb85692637187b891c853aab89129ac38c1d5c5dfafef888806129c4c363c36d",
+    "ruled-page-traced.png": "fdb095abdb3b7350a863b19fe9f6661f6850d28d5f1aa73b30e5c64441828e40",
     "ruled-page-real-time.png": "552f34189429a51004858fa54d6977b0b00018f8fbf888d1da6424599deb911a"
   }
 }

@@ -1,5 +1,5 @@
-@group(0) @binding(17) var catchers_as: acceleration_structure;
-@group(0) @binding(18) var<storage, read_write> caught: array<vec4<f32>>;
+@group(0) @binding(19) var catchers_as: acceleration_structure;
+@group(0) @binding(20) var<storage, read_write> caught: array<vec4<f32>>;
 
 const CATCH_LIGHT: u32 = 3u;
 const CATCH_PICK: u32 = 4u;
@@ -65,12 +65,16 @@ fn lights_on(at: Receiver, n: vec3<f32>, receivers: u32, u: vec2<f32>, pick: f32
         return vec2<f32>(0.0);
     }
     let share = 1.0 - params.pick.x;
-    let li = lights[pick_light(params.pick.x + pick * share)];
+    let chosen = pick_lamp(at.p, n, params.pick.x + pick * share);
+    if chosen.pdf <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    let li = lights[chosen.row];
     let s = light_sample(li, at.p, u);
     if !receives(li, receivers) || s.pdf <= 0.0 {
         return vec2<f32>(0.0);
     }
-    let light = s.l * max(dot(n, s.wi), 0.0) * share / (s.pdf * li.pick.x);
+    let light = s.l * max(dot(n, s.wi), 0.0) * share / (s.pdf * chosen.pdf);
     return reaching(at, s.wi, light, s.dist, li.info.y);
 }
 
@@ -88,12 +92,12 @@ fn sky_on(at: Receiver, n: vec3<f32>, around: vec2<f32>, toward: vec2<f32>) -> v
     return sum;
 }
 
-fn catch_shadow(px: vec2<u32>, pseed: u32, sample: u32, pixel: u32, seen: PathOut) {
+fn catch_shadow(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, pixel: u32, seen: PathOut) {
     let ray = camera_ray(px, group_pair(pseed, sample, 0u), group_pair(pseed, sample, 1u));
     let first = first_arrival(ray);
     let catcher = catcher_hit(ray, first);
     let h = catcher.hit;
-    if !h.found || intersect(ray.o, ray.d, h.t, 0u, sample, first).found {
+    if !h.found || intersect(ray.o, ray.d, h.t, 0u, global_sample, first).found {
         return;
     }
     let seed = mix32(pseed, sample);
@@ -106,7 +110,7 @@ fn catch_shadow(px: vec2<u32>, pseed: u32, sample: u32, pixel: u32, seen: PathOu
     let g = geometry(h, ray);
     let side = select(-1.0, 1.0, dot(g.ng, ray.d) < 0.0);
     let n = g.ns * side;
-    let at = Receiver(g.p, g.ng * side, sample, mix32(seed, 0x6361u), at_surface(first, h.t));
+    let at = Receiver(g.p, g.ng * side, global_sample, mix32(seed, 0x6361u), at_surface(first, h.t));
     let row = insts[h.inst];
     let pick = group_pair(pseed, sample, CATCH_PICK).x;
     var light = lights_on(at, n, row.receivers, group_pair(pseed, sample, CATCH_LIGHT), pick);
@@ -116,6 +120,14 @@ fn catch_shadow(px: vec2<u32>, pseed: u32, sample: u32, pixel: u32, seen: PathOu
     let split = select(vec3<f32>(0.0), seen.split.xyz * 3.0, seen.split.w < 2.5);
     caught[pixel * 2u] += vec4<f32>(catcher.strength * (light.x - light.y), light.x, 1.0, 0.0);
     caught[pixel * 2u + 1u] += vec4<f32>(seen.l + split, seen.hit);
+}
+
+fn over_white(slot: u32, light: f32, samples: f32) -> f32 {
+    let shadow = caught[slot * 2u];
+    let behind = caught[slot * 2u + 1u];
+    let share = select(0.0, shadow.x / shadow.y, shadow.y > 0.0);
+    let dimmed = light - share * luminance(behind.rgb) / samples;
+    return max(dimmed + (1.0 - share) * (shadow.z - behind.w) / samples, 0.0);
 }
 
 fn catcher_item(ray: Ray, nearest: Hit, item: u32) -> u32 {

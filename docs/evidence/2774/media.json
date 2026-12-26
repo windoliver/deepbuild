@@ -19,9 +19,9 @@
   },
   {
     "name": "ruled-page-traced.png",
-    "bytes": 11074,
-    "sha256": "cb85692637187b891c853aab89129ac38c1d5c5dfafef888806129c4c363c36d",
-    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
+    "bytes": 10953,
+    "sha256": "fdb095abdb3b7350a863b19fe9f6661f6850d28d5f1aa73b30e5c64441828e40",
+    "commit": "d5e62ab632c7e1b97ca7a86cd8e66fffa29cf5ef"
   },
   {
     "name": "web-player-main-and-change.png",
@@ -37,8 +37,8 @@
   },
   {
     "name": "white-page-traced.png",
-    "bytes": 11008,
-    "sha256": "ee178c60ec39ce84decce9e1e8934387edf16f9abb45bfe37b86529e8401c4e1",
-    "commit": "d2fb2709748c29c6ae793110a714f0dec7d6e8f8"
+    "bytes": 10896,
+    "sha256": "eec138533e4a11b5cc07654b35aea674669408736e642a98c70ed9a564d611b3",
+    "commit": "d5e62ab632c7e1b97ca7a86cd8e66fffa29cf5ef"
   }
 ]

@@ -3,7 +3,7 @@ use deep_gpu::counted::Wgpu;
 use super::PASS;
 use crate::buffer_entry;
 
-pub(super) const OWN_BUFFERS: usize = 14;
+pub(super) const OWN_BUFFERS: usize = 16;
 
 pub(super) fn group_layout(d: &Wgpu, catchers: bool) -> wgpu::BindGroupLayout {
     let stage = wgpu::ShaderStages::COMPUTE;
@@ -50,8 +50,10 @@ pub(super) fn group_layout(d: &Wgpu, catchers: bool) -> wgpu::BindGroupLayout {
         buffer(13, uniform),
         buffer(14, write),
         buffer(15, read),
+        buffer(16, write),
+        buffer(17, read),
         wgpu::BindGroupLayoutEntry {
-            binding: 16,
+            binding: 18,
             visibility: stage,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: false },
@@ -62,7 +64,7 @@ pub(super) fn group_layout(d: &Wgpu, catchers: bool) -> wgpu::BindGroupLayout {
         },
     ];
     if catchers {
-        entries.extend([structure(17), buffer(18, write)]);
+        entries.extend([structure(19), buffer(20, write)]);
     }
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(PASS),

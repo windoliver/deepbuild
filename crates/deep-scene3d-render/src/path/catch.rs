@@ -2,11 +2,9 @@ use std::f32::consts::FRAC_1_PI;
 
 use deep_canvas::color::srgb_encode;
 use deep_canvas_scene3d::scene::Solid;
-use deep_gpu::device::Device;
 
 use super::placed::Placed;
-use super::tiles::Cell;
-use super::{read_back, Inst, Mat, Traced, I_LEFT_OUT};
+use super::{Inst, Mat, Traced, I_LEFT_OUT};
 
 pub(super) const BYTES: u64 = 32;
 
@@ -100,42 +98,25 @@ impl Caught {
         }
     }
 
-    fn keep(&mut self, at: usize, n: f32, [light, behind]: [[f32; 4]; 2]) {
+    pub(super) fn keep(
+        &mut self,
+        at: usize,
+        samples: f32,
+        [light, behind]: [[f32; 4]; 2],
+        color: &mut [f32; 4],
+    ) {
         let [removed, open, seen, _] = light;
         let share = if open > 0.0 { removed / open } else { 0.0 };
         self.share[at] = match self.planted {
             Planted::OnDisplayValues => 1.0 - srgb_encode(f64::from(1.0 - share)) as f32,
             _ => share,
         };
-        self.seen[at] = seen / n;
-        self.behind[at] = behind.map(|v| v / n);
-    }
-
-    pub(super) fn read(
-        &mut self,
-        device: &Device,
-        from: &wgpu::Buffer,
-        cell: Cell,
-        tile: [u32; 2],
-        width: u32,
-        (samples, color): (u32, &mut [[f32; 4]]),
-    ) -> Result<(), String> {
-        let held = u64::from(tile[0]) * u64::from(cell.size[1]);
-        let shadows: Vec<[[f32; 4]; 2]> = read_back(device, from, 0, held * BYTES);
-        if shadows.len() as u64 != held {
-            return Err("the traced shadow could not be read back from the GPU".into());
+        self.seen[at] = seen / samples;
+        self.behind[at] = behind.map(|v| v / samples);
+        if self.planted == Planted::DrawsLitGround {
+            let lit = (open - removed) * FRAC_1_PI / samples;
+            color[..3].iter_mut().for_each(|c| *c += lit);
         }
-        for (y, row) in shadows.chunks(tile[0] as usize).enumerate() {
-            let first = (cell.at[1] as usize + y) * width as usize + cell.at[0] as usize;
-            for (x, shadow) in row[..cell.size[0] as usize].iter().enumerate() {
-                self.keep(first + x, samples as f32, *shadow);
-                if self.planted == Planted::DrawsLitGround {
-                    let lit = (shadow[0][1] - shadow[0][0]) * FRAC_1_PI / samples as f32;
-                    color[first + x][..3].iter_mut().for_each(|c| *c += lit);
-                }
-            }
-        }
-        Ok(())
     }
 
     pub fn share_behind_items(&self, size: [u32; 2]) -> Vec<f32> {

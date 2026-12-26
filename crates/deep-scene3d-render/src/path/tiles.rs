@@ -1,3 +1,4 @@
+use bytemuck::Pod;
 use deep_gpu::device::Device;
 
 use super::{read_back, split_light, Failure, Traced};
@@ -42,10 +43,46 @@ pub(crate) struct Accumulators<'a> {
     pub ids: &'a wgpu::Buffer,
     pub caught: Option<&'a wgpu::Buffer>,
     pub tile: [u32; 2],
+    pub halves: u64,
     pub splits: bool,
 }
 
+fn read<T: Pod>(
+    device: &Device,
+    buffer: &wgpu::Buffer,
+    first: u64,
+    count: u64,
+) -> Result<Vec<T>, String> {
+    let bytes = std::mem::size_of::<T>() as u64;
+    let values: Vec<T> = read_back(device, buffer, first * bytes, count * bytes);
+    match values.len() as u64 == count {
+        true => Ok(values),
+        false => Err("the traced light could not be read back from the GPU".into()),
+    }
+}
+
 impl Accumulators<'_> {
+    fn summed<const N: usize>(
+        &self,
+        device: &Device,
+        buffer: &wgpu::Buffer,
+        first: u64,
+        count: u64,
+    ) -> Result<Vec<[[f32; 4]; N]>, String>
+    where
+        [[f32; 4]; N]: Pod,
+    {
+        let mut sum: Vec<[[f32; 4]; N]> = read(device, buffer, first, count)?;
+        for half in 1..self.halves {
+            let from = first + half * area(self.tile);
+            let other: Vec<[[f32; 4]; N]> = read(device, buffer, from, count)?;
+            let into = sum.iter_mut().flatten().flatten();
+            into.zip(other.iter().flatten().flatten())
+                .for_each(|(a, b)| *a += b);
+        }
+        Ok(sum)
+    }
+
     pub fn read_aov(
         &self,
         device: &Device,
@@ -77,24 +114,18 @@ impl Accumulators<'_> {
     ) -> Result<(), String> {
         let stride = u64::from(self.tile[0]);
         let held = stride * u64::from(cell.size[1]);
-        let light: Vec<[f32; 4]> = read_back(device, self.light, 0, held * 16);
-        let ids: Vec<u32> = read_back(device, self.ids, 0, held * 4);
+        let light: Vec<[[f32; 4]; 1]> = self.summed(device, self.light, 0, held)?;
+        let ids: Vec<u32> = read(device, self.ids, 0, held)?;
         let rows = (READ_PIXELS / stride).max(1) as u32;
+        let splits_from = area(self.tile) * self.halves * 2;
         for first in (0..cell.size[1]).step_by(rows as usize) {
             let from = u64::from(first) * stride;
             let count = u64::from(rows.min(cell.size[1] - first)) * stride;
-            let seen: Vec<[[f32; 4]; 2]> = read_back(device, self.aux, from * 32, count * 32);
+            let seen: Vec<[[f32; 4]; 2]> = self.summed(device, self.aux, from, count)?;
             let split: Vec<[[f32; 4]; 2]> = match self.splits {
-                true => {
-                    let base = area(self.tile) * 64;
-                    read_back(device, self.aux, base + from * 32, count * 32)
-                }
+                true => self.summed(device, self.aux, splits_from + from, count)?,
                 false => vec![Default::default(); seen.len()],
             };
-            let whole = light.len() as u64 == held && ids.len() as u64 == held;
-            if !whole || seen.len() as u64 != count || split.len() as u64 != count {
-                return Err("the traced light could not be read back from the GPU".into());
-            }
             for k in 0..count as usize {
                 let (x, y) = (
                     (k as u64 % stride) as u32,
@@ -103,19 +134,20 @@ impl Accumulators<'_> {
                 if x < cell.size[0] {
                     let at = from as usize + k;
                     let pixel = [cell.at[0] + x, cell.at[1] + y];
-                    traced.keep(pixel, light[at], seen[k], split[k], ids[at]);
+                    traced.keep(pixel, light[at][0], seen[k], split[k], ids[at]);
                 }
             }
         }
         if let (Some(from), Some(caught)) = (self.caught, traced.caught.as_mut()) {
-            caught.read(
-                device,
-                from,
-                cell,
-                self.tile,
-                traced.size[0],
-                (traced.samples, &mut traced.color),
-            )?;
+            let shadows: Vec<[[f32; 4]; 2]> = self.summed(device, from, 0, held)?;
+            let width = traced.size[0] as usize;
+            for (k, (shadow, [light])) in shadows.into_iter().zip(&light).enumerate() {
+                let (x, y) = (k % stride as usize, k / stride as usize);
+                if x < cell.size[0] as usize {
+                    let at = (cell.at[1] as usize + y) * width + cell.at[0] as usize + x;
+                    caught.keep(at, light[3].max(1.0), shadow, &mut traced.color[at]);
+                }
+            }
         }
         Ok(())
     }
@@ -151,7 +183,7 @@ impl Traced {
         id: u32,
     ) {
         let at = y as usize * self.size[0] as usize + x as usize;
-        let n = self.samples as f32;
+        let n = light[3].max(1.0);
         let hit = albedo[3] / n;
         let l = split_light(light, split, counts);
         self.color[at] = [l[0] / n, l[1] / n, l[2] / n, hit];

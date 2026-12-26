@@ -88,7 +88,10 @@ impl Hub<'_> {
         else {
             return;
         };
-        let role = |name: &str, or: Rgb| self.look.light.get(name).copied().unwrap_or(or);
+        let shown = self.panel_document(panel).map(|(doc, _)| doc);
+        let own = shown.and_then(|doc| self.look_of(&doc));
+        let light = &own.as_ref().unwrap_or(&self.look).light;
+        let role = |name: &str, or: Rgb| light.get(name).copied().unwrap_or(or);
         let (accent, ink, ground) = (
             role("accent", [64, 96, 224]),
             role("ink", [24, 24, 24]),

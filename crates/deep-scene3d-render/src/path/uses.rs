@@ -4,9 +4,9 @@ use deep_canvas_scene3d::scene::Solid;
 use super::Mat;
 use crate::op_writes;
 
-pub(super) const GLASS_IGNORES_BASE_COLOR: u32 = 0x200_0000;
-pub(super) const WITHOUT_PATTERN: u32 = 0x400_0000;
-pub(super) const ROUND_HIGHLIGHT: u32 = 0x40_0000;
+pub(super) const GLASS_IGNORES_BASE_COLOR: u64 = 0x200_0000;
+pub(super) const WITHOUT_PATTERN: u64 = 0x400_0000;
+pub(super) const ROUND_HIGHLIGHT: u64 = 0x40_0000;
 const CATCHER: &str = include_str!("../path_catch.wgsl");
 const NO_CATCHER: &str = include_str!("../path_no_catcher.wgsl");
 
@@ -47,7 +47,7 @@ pub(super) fn transmits(s: &Solid, m: &Mat) -> bool {
 }
 
 impl Uses {
-    pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u32) -> Self {
+    pub(super) fn of<'a>(parts: impl Iterator<Item = (&'a Solid, &'a Mat)>, planted: u64) -> Self {
         let mut uses = Self::default();
         for (s, m) in parts {
             let pattern = m.info[2] & 0xffff != 0;
