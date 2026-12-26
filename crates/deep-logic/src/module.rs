@@ -76,7 +76,7 @@ const SHELL_PARAMS: [(&str, &str); 7] = [
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 40] = [
+const PARAMS: [(&str, &str); 41] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
