@@ -180,6 +180,7 @@ impl Run {
             written.push((o.a, o.b));
             parts.push(Some(o.depth));
         }
+        b.limp = scene.as_ref().and_then(|s| s.ragdolls.clone());
         let mut work = work::Work::new(&w, &b.joints());
         let mut through = Through::new(&w, max_depth, self.through);
         let mut state = b.read();

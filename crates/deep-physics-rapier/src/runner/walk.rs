@@ -60,6 +60,9 @@ pub(super) fn with_character(
                                     "sliding": c.sliding, "crouched": c.crouched, "touching": touching,
                                     "stands_on": c.stands_on, "carried": c.carried,
                                     "seated": c.seated});
+        if let Some(k) = c.knocked {
+            state["character"]["knocked"] = json!(k);
+        }
     }
     state
 }

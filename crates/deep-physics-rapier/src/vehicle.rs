@@ -209,7 +209,7 @@ fn controller(
             max_suspension_force: f32::MAX,
         };
         // Its axle along −X, so the heading the controller rolls along, the ground's normal
-        // crossed with the axle, is +Z; a wheel rolling forward spins about −X.
+        // crossed with the axle, is +Z.
         ctl.add_wheel(
             v3(w.at),
             -Vector::Y,
@@ -831,9 +831,9 @@ impl Vehicles {
             let chassis = world.bodies[c.chassis].position();
             for (spec, state) in c.spec.wheels.values().zip(v.wheels) {
                 let hub = *chassis * (v3(spec.at) - Vector::Y * state.length as f32);
-                // Turned by its steer about the chassis's up, then by its spin about its axle (−X),
+                // Turned by its steer about the chassis's up, then by its spin about its axle (X),
                 // on pinned math so every machine draws it alike.
-                let [x, y, z, w4] = turn(state.steer, -state.spin);
+                let [x, y, z, w4] = turn(state.steer, state.spin);
                 let q =
                     chassis.rotation * Rotation::from_xyzw(x as f32, y as f32, z as f32, w4 as f32);
                 let f = |x: f32| f64::from(x);

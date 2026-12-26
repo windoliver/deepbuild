@@ -982,8 +982,8 @@ impl Render for CanvasPanel {
             self.scale = Some(window.scale_factor());
         }
         cx.defer_in(window, |this, _, cx| this.read_camera(cx));
-        let (chrome, on_page) = (crate::chrome::of(window), crate::chrome::chrome(false));
-        let sheet = chrome.dark.then_some(on_page.ground);
+        let (of_window, chrome) = (crate::chrome::of(window), crate::chrome::chrome(false));
+        let sheet = of_window.dark.then_some(chrome.ground);
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
         let mut views = Vec::new();
@@ -1025,8 +1025,8 @@ impl Render for CanvasPanel {
                 .filter_map(|(_, why, ..)| why.as_ref().map(|w| w.shown.clone())),
         );
         let names: Vec<Label> = names.map(Label::new).collect();
-        let (muted, ground) = (on_page.ink_secondary, on_page.ground);
-        let hover = on_page.hover;
+        let (muted, ground) = (chrome.ink_secondary, chrome.ground);
+        let hover = chrome.hover;
         let s = crate::chrome::sizes();
         // #1498: the session's page, its items where they are drawn and its text selection's outline.
         let page = self.page().map(|p| {
@@ -1037,7 +1037,7 @@ impl Render for CanvasPanel {
             )
         });
         let own = self.session.as_ref().map_or(&[][..], |_| &self.outline);
-        let (outline, focus, area) = (own.to_vec(), chrome.focus, self.area.clone());
+        let (outline, focus, area) = (own.to_vec(), of_window.focus, self.area.clone());
         let markers = self.target().map(|p| {
             let camera = (self.views_of(p)).find_map(|v| v.view.borrow().camera());
             let given = &self.viewer.markers;
@@ -1168,13 +1168,7 @@ impl Render for CanvasPanel {
                             quad(at, px(0.), none, s.hairline, focus, solid)
                         };
                         if let Some((rect, markers)) = &markers {
-                            crate::axes::paint(
-                                markers,
-                                *rect,
-                                bounds(*rect, area),
-                                on_page,
-                                window,
-                            );
+                            crate::axes::paint(markers, *rect, bounds(*rect, area), chrome, window);
                             let panel = bounds(*rect, area);
                             let at = in_panel(*rect, panel);
                             window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {

@@ -10,8 +10,8 @@
 //! now are. Two stop at each other, each keeping its own offset, and neither moves the other.
 
 use deep_canvas_physics::backend::{
-    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, LIFTED_FIELDS, PLATFORM_FIELDS,
-    SEATED_FIELDS,
+    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, KNOCKED_FIELDS, LIFTED_FIELDS,
+    PLATFORM_FIELDS, SEATED_FIELDS,
 };
 use deep_canvas_physics::doc::{BodyKind, Character, OnLeave, World};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
@@ -23,6 +23,7 @@ use rapier3d::parry::query::{
 };
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use crate::{pose, v3, Rapier, Twin};
@@ -33,6 +34,9 @@ use crate::{pose, v3, Rapier, Twin};
 /// distance, reads a normal f32 can't hold).
 const DRIFT: f32 = 2.0e-3;
 const CLEAR: f32 = 1.0e-3;
+const STILL: f32 = 1.0e-5;
+
+type Meets<'a> = dyn Fn(ColliderHandle, &Collider) -> bool + 'a;
 
 /// The tag that starts the character bodies' state a checkpoint carries after the soft bodies'.
 const TAG: &[u8] = b"deep.characters@1";
@@ -60,6 +64,7 @@ fn bodiless(c: &Collider, at: Pose) -> Collider {
 pub(crate) struct Walker {
     pub(crate) body: RigidBodyHandle,
     pub(crate) collider: ColliderHandle,
+    pub(crate) built: Pose,
     pub(crate) conf: Character,
     gravity_scale: f32,
     /// Its capsule's pose on its body, standing.
@@ -80,6 +85,18 @@ pub(crate) struct Walker {
 
 impl Walker {
     pub(crate) fn sit(&mut self, body: &str) -> Vec<Raw> {
+        let ended = self.rest();
+        self.state.seated = Some(body.into());
+        ended
+    }
+
+    pub(crate) fn fall(&mut self, step: u64) -> Vec<Raw> {
+        let ended = self.rest();
+        self.state.knocked = Some(step);
+        ended
+    }
+
+    fn rest(&mut self) -> Vec<Raw> {
         let me = ShapeRef {
             body: self.state.id.clone(),
             index: 0,
@@ -88,7 +105,6 @@ impl Walker {
             .into_iter()
             .map(|t| row("contact_end", &me, &t, Payload::None))
             .collect();
-        self.state.seated = Some(body.into());
         self.state.wants = [0.0; 3];
         self.state.grounded = false;
         self.state.sliding = false;
@@ -165,6 +181,7 @@ impl Rapier {
             let walker = Walker {
                 body: h,
                 collider: c,
+                built: *self.world.bodies[h].position(),
                 conf,
                 gravity_scale: b.gravity_scale as f32,
                 tall: pose(&b.shapes[0].offset),
@@ -235,6 +252,12 @@ impl Rapier {
         let twin = self.twin;
         let wk = &mut self.walkers[i];
         match kind {
+            "activate" => return false,
+            "deactivate" => {
+                self.walked.extend(wk.rest());
+                return false;
+            }
+            _ if wk.state.knocked.is_some() && !self.world.bodies[wk.body].is_enabled() => {}
             "move" if wk.state.seated.is_none() || twin == Twin::SeatedMoves => {
                 let v = v3(vec_of(d, "velocity").unwrap_or_default());
                 wk.state.wants = f3(v - up * v.dot(up));
@@ -326,14 +349,24 @@ impl Rapier {
             .map_or(&self.world.colliders, |s| &s.colliders)
     }
 
+    fn there(&self, c: &Collider) -> bool {
+        let body = c.parent().and_then(|b| self.world.bodies.get(b));
+        c.is_enabled() && body.is_none_or(|b| b.is_enabled())
+    }
+
+    fn loose(&self, c: &Collider) -> bool {
+        let body = c.parent().and_then(|b| self.world.bodies.get(b));
+        body.is_some_and(|b| b.is_dynamic())
+    }
+
     /// The query pipeline walker `i` moves through: everything but its own capsule and sensors.
-    pub(crate) fn walls(&self, i: usize) -> QueryPipeline<'_> {
+    fn walls<'a>(&'a self, i: usize, meets: &'a Meets<'a>) -> QueryPipeline<'a> {
         let wk = &self.walkers[i];
-        let filter = QueryFilter::default()
+        let mut filter = QueryFilter::default()
             .exclude_rigid_body(wk.body)
             .exclude_collider(wk.collider)
-            .exclude_sensors()
-            .predicate(&|_, c| c.is_enabled());
+            .exclude_sensors();
+        filter.predicate = Some(meets);
         match &self.stage {
             Some(s) => s.broad_phase.as_query_pipeline(
                 self.world.narrow_phase.query_dispatcher(),
@@ -351,6 +384,9 @@ impl Rapier {
     fn capsule_at(&self, i: usize, at: Pose) -> Collider {
         let wk = &self.walkers[i];
         let mut capsule = bodiless(&self.world.colliders[wk.collider], at);
+        if !self.world.bodies[wk.body].is_enabled() {
+            capsule.set_enabled(false);
+        }
         if self.twin == Twin::StandingGivesWay && wk.state.wants == [0.0; 3] {
             capsule.set_sensor(true);
         }
@@ -408,7 +444,8 @@ impl Rapier {
             max_time_of_impact: max,
             compute_impact_geometry_on_penetration: true,
         };
-        let (_, hit) = self.walls(i).cast_shape(at, dir, shape, opts)?;
+        let meets = |_: ColliderHandle, c: &Collider| self.there(c);
+        let (_, hit) = self.walls(i, &meets).cast_shape(at, dir, shape, opts)?;
         Some((hit.time_of_impact, hit.normal1))
     }
 
@@ -422,9 +459,18 @@ impl Rapier {
         by: Vector,
         dt: f32,
     ) -> (Vector, Vec<(ColliderHandle, Vector)>) {
-        let ctrl = self.controller(&self.walkers[i].conf);
+        let conf = &self.walkers[i].conf;
+        let ctrl = self.controller(conf);
+        let (still, floor) = (by.length() <= STILL, OnceCell::new());
+        let stands_on = |h: ColliderHandle| {
+            let read = || self.floor(i, shape, at, conf.ground_distance() as f32);
+            floor.get_or_init(read).contains(&h)
+        };
+        let meets = |h: ColliderHandle, c: &Collider| {
+            self.there(c) && !(still && self.loose(c) && !stands_on(h))
+        };
         let mut met = Vec::new();
-        let out = ctrl.move_shape(dt, &self.walls(i), shape, at, by, |k| {
+        let out = ctrl.move_shape(dt, &self.walls(i, &meets), shape, at, by, |k| {
             met.push((k.handle, k.hit.normal1))
         });
         (out.translation, met)
@@ -488,6 +534,13 @@ impl Rapier {
         out
     }
 
+    fn floor(&self, i: usize, shape: &dyn Shape, at: &Pose, reach: f32) -> Vec<ColliderHandle> {
+        let walkable = self.walkers[i].conf.walkable() as f32 - 1.0e-6;
+        let under = self.under(i, shape, at, reach).into_iter();
+        let level = under.filter(|(_, _, _, n)| n.dot(self.up) >= walkable);
+        level.map(|(h, ..)| h).collect()
+    }
+
     fn each_manifold(
         &self,
         i: usize,
@@ -496,7 +549,8 @@ impl Rapier {
         reach: f32,
         mut see: impl FnMut(ColliderHandle, &Collider, &[parry_query::ContactManifold<(), ()>]),
     ) {
-        let q = self.walls(i);
+        let meets = |_: ColliderHandle, c: &Collider| self.there(c);
+        let q = self.walls(i, &meets);
         let aabb = shape.compute_aabb(at).loosened(reach);
         let mut manifolds: Vec<parry_query::ContactManifold<(), ()>> = Vec::new();
         for (h, c) in q.intersect_aabb_conservative(aabb) {
@@ -668,7 +722,8 @@ impl Rapier {
     ) -> Vec<(ColliderHandle, Vector)> {
         let wk = &self.walkers[i];
         let near = wk.conf.offset as f32 + 1.0e-3;
-        let q = self.walls(i);
+        let meets = |_: ColliderHandle, c: &Collider| self.there(c);
+        let q = self.walls(i, &meets);
         let aabb = shape.compute_aabb(at).loosened(near);
         let walkable = wk.conf.walkable() as f32;
         let mut walls = Vec::new();
@@ -1009,12 +1064,21 @@ impl Rapier {
                     values: vec![place(b) as f32],
                     names: &SEATED_FIELDS,
                 });
+                let knocked = s.knocked.map(|k| Canonical {
+                    id: format!("{}#knocked", s.id),
+                    values: vec![k as f32],
+                    names: &KNOCKED_FIELDS,
+                });
                 let lifted = (s.lift != 0.0).then(|| Canonical {
                     id: format!("{}#lift", s.id),
                     values: vec![s.lift],
                     names: &LIFTED_FIELDS,
                 });
-                let held = platform.into_iter().chain(seated).chain(lifted);
+                let held = platform
+                    .into_iter()
+                    .chain(seated)
+                    .chain(knocked)
+                    .chain(lifted);
                 std::iter::once(own).chain(held)
             })
             .collect()
@@ -1055,6 +1119,9 @@ impl Rapier {
                 if let (Some(on), false) = (&s.seated, self.twin == Twin::CheckpointWithoutSeated) {
                     v["seated"] = json!(on);
                 }
+                if let (Some(k), false) = (s.knocked, self.twin == Twin::CheckpointWithoutKnock) {
+                    v["knocked"] = json!(k);
+                }
                 if s.lift != 0.0 {
                     v["lift"] = json!(s.lift.to_bits());
                 }
@@ -1092,6 +1159,7 @@ impl Rapier {
             s.lift = bits(&v["lift"]);
             s.stands_on = v["stands_on"].as_str().map(String::from);
             s.seated = v["seated"].as_str().map(String::from);
+            s.knocked = v["knocked"].as_u64();
             s.carried = [0.0; 3];
             for (k, x) in v["carried"]
                 .as_array()

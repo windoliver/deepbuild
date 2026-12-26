@@ -170,6 +170,7 @@ pub const PLATFORM_FIELDS: [&str; 4] = ["stands_on", "carried.x", "carried.y", "
 
 pub const SEATED_FIELDS: [&str; 1] = ["seated"];
 
+pub const KNOCKED_FIELDS: [&str; 1] = ["knocked"];
 pub const LIFTED_FIELDS: [&str; 1] = ["lift"];
 
 /// #182: one character body's own state as a step left it (Body `body@1`: character: State).
@@ -188,6 +189,7 @@ pub struct CharacterState {
     pub stands_on: Option<String>,
     pub carried: [f32; 3],
     pub seated: Option<String>,
+    pub knocked: Option<u64>,
     pub lift: f32,
 }
 

@@ -643,6 +643,7 @@ impl Rapier {
         let rest = self.soft.restore(rest);
         let rest = self.breaks.restore(rest, &mut self.uses);
         let rest = self.characters_of(rest);
+        self.unknock();
         let rest = self.strengths_of(rest);
         let rest = self.thrusts_of(rest);
         self.grabs = Rapier::grabs_of(rest);
