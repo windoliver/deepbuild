@@ -38,6 +38,7 @@ let refusal: string | undefined;
 let pushed: string[];
 let stopped: string[];
 let checking: Set<string>;
+let nameless: boolean;
 let reads: string[];
 let asked: string[];
 let scores: Record<string, number>;
@@ -106,6 +107,7 @@ const request = async (_api: string, path: string): Promise<Response> => {
     return listed;
   }
   if (path.endsWith('/blocked_by')) return Response.json([]);
+  if (path === '/user' && nameless) return Response.json({ message: 'Resource not accessible by integration' }, { status: 403 });
   const issue = /\/issues\/(\d+)$/.exec(path)?.[1];
   return Response.json(issue ? { number: Number(issue), title: 'Save the totals', body: '', state: shut.has(Number(issue)) ? 'closed' : 'open' } : { login: 'maya' });
 };
@@ -116,6 +118,7 @@ beforeEach(async () => {
   now = Date.now();
   [pulls, rounds, pushed, stopped, reads, asked, scores, refusal, checking, named, shut, prompts, refused, whileRead] = [[], [], [], [], [], [], {}, undefined, new Set(), [], new Set(), [], undefined, undefined];
   processes = { reads: 0, spent: 0, windowSpent: false, slept: 0 };
+  nameless = false;
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(dir, 'init', '-q', '-b', 'main', 'shop');
   git(shop, 'remote', 'add', 'origin', join(dir, 'origin.git'));
@@ -887,6 +890,16 @@ it("a race's best change lands once the account it waits for is named", async ()
   await pass();
   await pass();
   expect(await row(7)).toMatchObject({ word: 'PASS' });
+});
+
+it("a forge that won't say whose token it holds is asked again after 30 s, not on every pass", async () => {
+  nameless = true;
+  await attempt(7);
+  const askedWho = (): number => reads.filter((path) => path === '/user').length;
+  for (let k = 0; k < 4; k++) await pass();
+  expect(askedWho()).toBe(1);
+  await pass(31 * SECOND);
+  expect(askedWho()).toBe(2);
 });
 
 const inCall = async (a: Attempt, command: string): Promise<void> => {

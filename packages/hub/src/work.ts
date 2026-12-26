@@ -168,7 +168,7 @@ export class Work {
   private readonly asked = new Map<string, { claim: string; req: string }[]>();
   /** The answers handed to claims, and the reverts and closes made for calls, each once: with why one couldn't be. */
   private readonly done = new Map<string, string | null>();
-  private you: string | undefined;
+  private you: { login?: string; at: number } = { at: -Infinity };
   private readonly repos = new Map<string, string>();
   private readonly checks: CheckQueue;
   private readonly differences: Differences;
@@ -515,8 +515,8 @@ export class Work {
   }
   /** The login your token goes by: a PR of yours from before the run is its issue's attempt. */
   private async login(): Promise<string | undefined> {
-    if (this.you === undefined) { const r = await this.get('/user'); if (r.status === 200 && isObj(r.body)) this.you = String(r.body.login); }
-    return this.you;
+    if (this.you.login === undefined && this.o.now() - this.you.at >= FORGE_MS) { const r = await this.get('/user'); this.you = r.status === 200 && isObj(r.body) ? { login: String(r.body.login), at: this.o.now() } : { at: r.status < 500 ? this.o.now() : -Infinity }; }
+    return this.you.login;
   }
   private async slugOf(checkout: string): Promise<string> {
     const origin = await git(checkout, 'remote', 'get-url', 'origin');
