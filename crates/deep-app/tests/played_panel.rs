@@ -127,7 +127,7 @@ fn a_panel_playing_a_moving_camera_shows_the_markers_untouched_and_follows_a_res
         cx.update_window(id, |window, _| window.refresh());
         cx.draw_window(id).expect("a frame");
         markers = painted_plus_markers(cx, id);
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::yield_now();
     }
     let _ = std::fs::remove_dir_all(&evidence);
     assert!(
