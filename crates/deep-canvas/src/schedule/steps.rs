@@ -172,7 +172,7 @@ fn checkpoint_bytes(values: &BTreeMap<String, Val>, failed: &BTreeMap<usize, OpE
         .map(|v| match v {
             Val::None => 0,
             Val::Json(j) => json_bytes(j),
-            Val::Typed(_) => v.bytes().len() as u64,
+            Val::Typed(v) => v.canonical_len() as u64,
         })
         .sum();
     let failed: u64 = failed.values().map(|e| e.path.len() as u64 + 1).sum();

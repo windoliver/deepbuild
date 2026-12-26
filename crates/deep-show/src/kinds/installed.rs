@@ -69,5 +69,13 @@ pub(super) const INSTALLED: &[(&str, &str)] = &[
         "shot-spread.wat",
         include_str!("../../gallery/shot-spread.wat"),
     ),
+    (
+        "team_01_match.json",
+        include_str!("../../gallery/team_01_match.json"),
+    ),
+    (
+        "team_01_match.rs",
+        include_str!("../../gallery/team_01_match.rs"),
+    ),
     ("figure.json", include_str!("../../gallery/figure.json")),
 ];
