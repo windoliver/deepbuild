@@ -122,14 +122,14 @@ mod tests {
     #[test]
     fn each_mapping_lands_an_angle_at_its_own_radius_and_reads_it_back() {
         for (mapping, fov, at_30) in [
-            (Mapping::Rectilinear, 96.0, 499.0),
-            (Mapping::Stereographic, 96.0, 577.8),
+            (Mapping::Rectilinear, 96.0, 499.05),
+            (Mapping::Stereographic, 96.0, 577.75),
             (Mapping::Equidistant, 96.0, 600.0),
         ] {
             let focal = mapping.focal_px(fov, FRAME);
             let flat = [tan(rad(30.0)) * focal, 0.0];
             let [x, _] = mapping.bent(flat, focal);
-            assert!((x - at_30).abs() < 0.05, "{mapping:?} lands 30° at {x}");
+            assert!((x - at_30).abs() < 0.01, "{mapping:?} lands 30° at {x}");
             let [back, _] = mapping.flat([x, 0.0], focal);
             assert!((back - flat[0]).abs() < 1e-9, "{mapping:?} reads {back}");
         }
@@ -139,7 +139,7 @@ mod tests {
     fn a_flat_view_covers_the_frame_and_keeps_its_parity() {
         let mapping = Mapping::Stereographic;
         let focal = mapping.focal_px(96.0, FRAME);
-        assert_eq!(mapping.flat_size(FRAME, focal), [2600.0, 1462.0]);
+        assert_eq!(mapping.flat_size(FRAME, focal), [2598.0, 1462.0]);
         assert_eq!(Mapping::Rectilinear.flat_size(FRAME, focal), FRAME);
     }
 
