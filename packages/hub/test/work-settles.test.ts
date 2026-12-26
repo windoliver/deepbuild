@@ -133,14 +133,14 @@ beforeEach(async () => {
     score: async (claim: string) => ({ unit: 'ms', better: 'lower', reading: scores[claim] ?? null, base: null }), sized: async () => new Set(), spaces: () => ({ idAt: () => undefined }), mustRun: async () => undefined, goesOn: (session: string, stop: never) => sessions.goesOn(session, stop), yours: () => named,
     silence: new Silence({
       now: () => now, awake: () => now, raw: (query, params) => record.raw(query, params as never[]), plant: undefined, word: (session) => sessions.wordOf(session), transcript: () => undefined,
-      waits: (session) => sessions.waits(session), slept: async () => processes.slept, pidOf: () => 1, spent: async (roots) => { processes.reads++; return roots.map(() => processes.spent); },
+      waits: (session) => sessions.waits(session), slept: async () => processes.slept, pidOf: () => 1, spent: async (roots) => { processes.reads++; return roots.map(() => processes.spent); }, stop: async (run) => { stopped.push(run); },
     }),
     deadEnds: { record: async () => undefined, passed: async () => undefined, of: async () => [] },
     asks: () => ({ raise: async (_who: Obj, _source: string, ask: Obj) => { await append('ask.created', ask, { v: 6 }); asked.push(`ask:${(await record.raw(`SELECT id FROM events WHERE kind = 'ask.created' ORDER BY log_pos DESC LIMIT 1`) as { id: string }[])[0]!.id}`); return asked.at(-1); } }),
     landing: () => ({ again: async () => undefined, work: () => (rounds.shift() ?? (async () => NOTHING))(), pushAndOpen: async (_: string, r: { branch: string }) => { pushed.push(r.branch); return refusal; } }),
     starts: () => ({
       approvalOf: async () => approval, pastEnd: () => false, planHeld: (a: Obj) => (processes.windowSpent && a.plan_share === 100 ? 'the next plan window' : undefined), modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`,
-      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, stopTree: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt' }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
+      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, runStart: async (r: { prompt: string }) => { prompts.push(r.prompt); return { status: 'refused', reason: 'this test starts no other attempt' }; }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
       treeOf: async (run: string) => { const a = (await attempts()).find((x) => x.run === run)!; return { path: a.worktree, branch: a.branch, base }; },
     }),
   } as never);
@@ -893,42 +893,52 @@ const inCall = async (a: Attempt, command: string): Promise<void> => {
   await append('tool.before', { kind: 'shell', paths: [], command, call: 'toolu_1', late: false, matched: [] }, { v: 3, session: a.session });
   sessions.live.set(a.session, { word: now } as never);
 };
-const silentFor = async (minutes: number, perMinute = 0): Promise<void> => {
-  for (let i = 0; i < minutes && !stopped.length; i++) {
+const silentFor = async (spans: number[], share = 0): Promise<void> => {
+  for (const span of spans) {
     const { reads } = processes;
-    if (processes.spent !== undefined) processes.spent += perMinute;
-    await pass(MIN);
-    if (!stopped.length) await vi.waitFor(() => expect(processes.reads).toBe(reads + 1), { interval: 1 });
+    if (processes.spent !== undefined) processes.spent += share * span * MIN;
+    await pass(span * MIN);
+    if (stopped.length) return;
+    await vi.waitFor(() => expect(processes.reads).toBe(reads + 1), { interval: 1 });
     await new Promise(setImmediate);
   }
 };
+const FIRST = 1 / 3, UNDER_30 = [5, 5, 5, 5, 5, 4], PAST_30 = [1, 1, 1];
 
 it('an attempt silent for 30 minutes whose processes only draw a spinner ends as stalled, saying since when and which call was open', async () => {
   const seven = await attempt(7);
   await inCall(seven, 'curl http://127.0.0.1:9/never');
-  await silentFor(29, 0.015 * MIN);
+  await silentFor([FIRST, ...UNDER_30], 0.015);
   expect(await ends()).toEqual([]);
-  await silentFor(3, 0.015 * MIN);
+  await silentFor(PAST_30, 0.015);
   expect(stopped).toEqual([seven.run]);
   expect(await ends()).toEqual([{ issue: 7, attempt: 1, cause: 'stalled', verdict: expect.stringMatching(/^nothing moved since \d{4}-\d\d-\d\d \d\d:\d\d: .*with its shell call open: curl http:\/\/127\.0\.0\.1:9\/never$/) }]);
 });
 
 it('a silent attempt that computes goes on, its row saying since when, and ends 30 minutes after its processes stop too', async () => {
   await inCall(await attempt(7), 'npm test > out.txt');
-  await silentFor(120, 0.2 * MIN);
+  await silentFor([FIRST, 30, 30, 30, 30], 0.2);
   expect(stopped).toEqual([]);
-  expect(await row(7)).toMatchObject({ word: 'working', waits_on: expect.stringMatching(/^a word from attempt 1, silent since \d{4}-\d\d-\d\d \d\d:\d\d while its processes still compute$/) });
-  await silentFor(29);
+  expect(await row(7)).toMatchObject({ word: 'working', waits_on: expect.stringMatching(/^a word from attempt 1, silent since \d{4}-\d\d-\d\d \d\d:\d\d, though its processes went on working$/) });
+  await silentFor(UNDER_30);
   expect(stopped).toEqual([]);
-  await silentFor(3);
+  await silentFor(PAST_30);
   expect(stopped).toHaveLength(1);
+});
+
+it('a silent attempt that begins to compute in its last minute goes on', async () => {
+  await inCall(await attempt(7), 'sleep 1740 && npm test > out.txt');
+  await silentFor([FIRST, ...UNDER_30]);
+  await silentFor([1], 0.5);
+  await silentFor(PAST_30);
+  expect(stopped).toEqual([]);
 });
 
 it("a silent attempt whose processes can't be read goes on, and its row says why until it is heard again", async () => {
   const seven = await attempt(7);
   await inCall(seven, 'sleep 9999');
   processes.spent = undefined;
-  await silentFor(40);
+  await silentFor([FIRST, 10, 10, 10, 10]);
   expect(stopped).toEqual([]);
   expect(await row(7)).toMatchObject({ word: 'working', waits_on: expect.stringContaining("its processes can't be read, so nothing is stopped") });
   sessions.live.set(seven.session, { word: now } as never);
@@ -950,23 +960,22 @@ it.each([
   const seven = await attempt(7);
   await inCall(seven, 'npm publish');
   const over = await wait(seven);
-  await silentFor(45);
+  await silentFor([FIRST, 15, 15, 15]);
   expect(stopped).toEqual([]);
   await over();
-  await silentFor(29);
+  await silentFor(UNDER_30);
   expect(stopped).toEqual([]);
-  await silentFor(4);
+  await silentFor(PAST_30);
   expect(stopped).toEqual([seven.run]);
 });
 
 it("time the machine slept is no silence of an attempt's", async () => {
   await inCall(await attempt(7), 'sleep 9999');
-  await silentFor(5);
+  await silentFor([FIRST, 5]);
   processes.slept = 8 * 60 * MIN;
-  await pass(8 * 60 * MIN);
-  await silentFor(23);
+  await silentFor([8 * 60, 5, 5, 5, 5, 4]);
   expect(stopped).toEqual([]);
-  await silentFor(4);
+  await silentFor(PAST_30);
   expect(stopped).toHaveLength(1);
 });
 

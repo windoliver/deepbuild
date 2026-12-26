@@ -1,6 +1,6 @@
 # 0174: A silent attempt ends only when its processes rest too
 
-Decisions in `packages/hub/src/silence.ts`, `packages/hub/src/awake-clock.ts`, `packages/hub/src/work.ts`, `packages/hub/src/starts.ts` and `crates/deep-supervisor` (issue #6363).
+Decisions in `packages/hub/src/silence.ts`, `packages/hub/src/asks-clock.ts`, `packages/hub/src/turn-end.ts`, `packages/hub/src/starts.ts` and `crates/deep-supervisor` (issue #6363).
 
 A work run ends an attempt as stalled when, for 30 minutes, it had no hook, nothing new in its transcript, and next to no processor time in its whole process tree.
 
