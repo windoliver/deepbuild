@@ -49,7 +49,7 @@ fn lens_resample_fs(@builtin(position) pos: vec4<f32>) -> Mapped {
     let straight = straight_at(pos.xy);
     let at = wide_at(straight);
     let out = straight / max(length(straight), 1e-9);
-    let apart = out * TAP_LEAN * (lens_stretch(straight, map.mapping) - 1.0);
+    let apart = out * TAP_LEAN * (lens_stretch(straight, map.mapping).x - 1.0);
     let color = 0.5 * (between_texels(at - apart) + between_texels(at + apart));
     let texel = nearest(at);
     return Mapped(color, textureLoad(wide_ids, texel, 0).r, textureLoad(wide_depth, texel, 0));
