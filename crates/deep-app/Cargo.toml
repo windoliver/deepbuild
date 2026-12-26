@@ -173,6 +173,7 @@ deep-effects-render = { path = "../deep-effects-render" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-play = { path = "../deep-play", default-features = false, features = ["scene3d"] }
+deep-canvas-input = { path = "../deep-canvas-input" }
 deep-marks-raster = { path = "../deep-marks-raster" }
 deep-codecs = { path = "../deep-codecs" }
 
