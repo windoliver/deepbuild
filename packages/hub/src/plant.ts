@@ -427,7 +427,7 @@ export type Plant =
   | 'beside-reads-on-ruler-lines'
   | 'awake-for-checks-alone' | 'awake-while-a-run-exists'
   | 'program-status-claims' | 'program-status-verdicts' | 'program-status-passes' | 'status-done-claims' | 'status-done-passes'
-  | 'reading-orders-by-number' | 'reading-offers-worked' | 'reading-unreadable-link-closed' | 'reading-starts-first' | 'reading-starts-first-ready' | 'next-starts-first-ready' | 'reading-answers-at-work';
+  | 'reading-orders-by-number' | 'reading-offers-worked' | 'reading-unreadable-link-closed' | 'receipt-lowest-in-epic' | 'reading-starts-first' | 'reading-starts-first-ready' | 'next-starts-first-ready' | 'reading-answers-at-work';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -616,7 +616,7 @@ const PLANTS: readonly string[] = [
   'beside-reads-on-ruler-lines',
   'program-status-claims', 'program-status-verdicts', 'program-status-passes', 'status-done-claims', 'status-done-passes',
   'awake-for-checks-alone', 'awake-while-a-run-exists',
-  'reading-orders-by-number', 'reading-offers-worked', 'reading-unreadable-link-closed', 'reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready', 'reading-answers-at-work',
+  'reading-orders-by-number', 'reading-offers-worked', 'reading-unreadable-link-closed', 'receipt-lowest-in-epic', 'reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready', 'reading-answers-at-work',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

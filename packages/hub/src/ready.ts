@@ -92,6 +92,12 @@ export class Ready {
     return next.raw;
   }
 
+  async first(repo: string): Promise<{ number: number; url: string } | null> {
+    const raw = this.reading(repo) ?? await (this.forged ??= this.o.forge()).then((f) => f.ready(repo)).catch(() => undefined);
+    const t = raw ? order(raw, new Map(), this.o.plant()).ready[0] : undefined;
+    return t ? { number: t.number, url: t.url } : null;
+  }
+
   warm(cwd: string): void {
     const repo = this.repoOf(cwd);
     if (repo) this.reading(repo);
