@@ -47,6 +47,30 @@
       "approval": "#5365, whose scope charges vector float instructions by class against the metering record (ADR 0100) and so contradicts this test's fuel budget, sized for ADR 0094's 2 units a float lane instruction; the merge of the PR that adds this entry approves it",
       "redraft": "tests/acceptance/214-redraft-5773/ac9-taste.test.ts",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/214-redraft-5773/ac8-gray-scott.test.ts › a 128 × 256 Gray-Scott on a torus, its 32,768 colors written by logic each step › #214.6c64caae each played frame uploads exactly the chunks that its step's changed colors cover, of the 8 chunks of 4,096 colors",
+      "note": "",
+      "reason": "retired by #5771: its Gray-Scott declares budget.fuel 6,000,000, sized for one fuel unit a load; since #5771 (ADR 0113) a scalar load charges 5 and v128.load 6, so the program traps on fuel in init (Spark run i5771s) and writes no colors, and the test fails on what follows from that (on the reference Mac, run mac5771g: 595 frames upload no chunk where their step changed colors), not on what it tests; it passes 2 of 2 on main c523dd2b65 in the same run; tests/acceptance/214-redraft-5771/ac8-gray-scott.test.ts runs the same program text at budget.fuel 10,000,000, where its busiest step takes 7,173,655, passes 2 of 2 on main and on the merge and fails its twin changed-colors-rebuild-every-later-chunk; it was drafted at the work and not blind",
+      "approval": "the owner, typed in the #5771 session on 2026-12-25: 'you do it as well', in answer to #214's open decisions put to them there (this replacement, written at the work and not blind; a third draft of the criterion; the Gray-Scott case at 10,000,000; who judges the new pictures; the removal of the old tests), after '同意' to the Mac runs; its ground is that #5771 charges loads more than one fuel unit (ADR 0113) and so contradicts this test's fuel budgets, sized for one",
+      "redraft": "tests/acceptance/214-redraft-5771/ac8-gray-scott.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/214-redraft-5773/ac8-gray-scott.test.ts › a 128 × 256 Gray-Scott on a torus, its 32,768 colors written by logic each step › #214.6c64caae a frame reached by seeking forward or back draws the pixel hash it draws played straight",
+      "note": "",
+      "reason": "retired by #5771: its Gray-Scott declares budget.fuel 6,000,000, sized for one fuel unit a load; since #5771 (ADR 0113) a scalar load charges 5 and v128.load 6, so the program traps on fuel in init (Spark run i5771s) and writes no colors, and the test fails on what follows from that (on the reference Mac, run mac5771g: the six sought frames draw one picture), not on what it tests; it passes 2 of 2 on main c523dd2b65 in the same run; tests/acceptance/214-redraft-5771/ac8-gray-scott.test.ts runs the same program text at budget.fuel 10,000,000, where its busiest step takes 7,173,655, passes 2 of 2 on main and on the merge and fails its twin changed-colors-rebuild-every-later-chunk; it was drafted at the work and not blind",
+      "approval": "the owner, typed in the #5771 session on 2026-12-25: 'you do it as well', in answer to #214's open decisions put to them there (this replacement, written at the work and not blind; a third draft of the criterion; the Gray-Scott case at 10,000,000; who judges the new pictures; the removal of the old tests), after '同意' to the Mac runs; its ground is that #5771 charges loads more than one fuel unit (ADR 0113) and so contradicts this test's fuel budgets, sized for one",
+      "redraft": "tests/acceptance/214-redraft-5771/ac8-gray-scott.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/214-redraft-5773/ac9-taste.test.ts › the dug terrain, the cloth banner and the Gray-Scott surface drawn from logic, and the one taste call on them › #214.1078bb7e the check run draws the tunnel in chunk 2, the 20 × 14 banner, the Gray-Scott torus and the terrain being carved from the renderer's own frames, and the recorded taste call on exactly those pictures says they look right",
+      "note": "",
+      "reason": "retired by #5771: its terrain and its Gray-Scott are sized for one fuel unit a load; since #5771 (ADR 0113) a scalar load charges 5 and v128.load 6, so the terrain traps on fuel at its start, in init, which by count needs 11,553,354 against the 10,000,000 cap, and the Gray-Scott traps at its 6,000,000 (Spark run i5771s), and the test fails at its check that digger traps at no step (reference Mac, run mac5771f), not on what it tests; tests/acceptance/214-redraft-5771/ac9-taste.test.ts draws the same four pictures, by SHA-256, from a terrain that reads 16 cells at a time and the same Gray-Scott at budget.fuel 10,000,000: the old test on main, the new one on main and the new one on the merge drew equal hashes (mac5771f), the new one fails its twin mesh-drops-its-colors, and with its taste call it passes on the merge (mac5771g); it was drafted at the work and not blind. On that Mac the old test read INCONCLUSIVE on main as well, its taste call having been made on another Mac's pictures; that is not #5771's doing and is not this entry's ground",
+      "approval": "the owner, typed in the #5771 session on 2026-12-25: 'you do it as well', in answer to #214's open decisions put to them there (this replacement, written at the work and not blind; a third draft of the criterion; the Gray-Scott case at 10,000,000; who judges the new pictures; the removal of the old tests), after '同意' to the Mac runs; its ground is that #5771 charges loads more than one fuel unit (ADR 0113) and so contradicts this test's fuel budgets, sized for one",
+      "redraft": "tests/acceptance/214-redraft-5771/ac9-taste.test.ts",
+      "retired": true
     }
   ]
 }

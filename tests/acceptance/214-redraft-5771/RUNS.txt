@@ -15,4 +15,11 @@ Not read yet: fuel at #5771's units, either test file, either twin, any picture.
 - This folder's file on the merge, with no TASTE.json: INCONCLUSIVE for the missing taste call only; no trap. Fuel: digger 2,382,937, cloth 7,494,438, reaction 7,173,655 of 10,000,000. The same four hashes.
 - This folder's file on the merge with the twin mesh-drops-its-colors planted: FAILS, "the Gray-Scott pattern's warm colors cover part of the torus's pixels: expected 0 to be greater than 0.15".
 
-TASTE.json was written after that run, on its pictures. Not read yet: this file with TASTE.json, ac8-gray-scott.test.ts, its twin.
+TASTE.json was written after that run, on its pictures.
+
+2026-12-26, run mac5771g on the same Mac, main c523dd2b65, the #5771 branch at 55c81eb492 (this folder with TASTE.json), merge tree ac7b0a319e.
+
+- ac9-taste.test.ts on the merge, with TASTE.json: PASSES 1 of 1, the same four hashes.
+- ac8-gray-scott.test.ts on the merge: 2 of 2 pass. With the twin changed-colors-rebuild-every-later-chunk planted: the chunks test FAILS (594 frames), the seek test passes.
+- ac8-gray-scott.test.ts on main, this folder copied in: 2 of 2 pass.
+- The old ac8 file (214-redraft-5773): 2 of 2 pass on main; on the merge both FAIL, "595 frames upload other chunks than their step's changed colors cover" and "each sought frame draws its own picture when played straight: expected 1 to be 6". Its log names no trap; the trap in init was read on the Spark (run i5771s).
