@@ -1,0 +1,20 @@
+{
+  "issue": 539,
+  "criterion": "#539.95971461",
+  "verdict": "looks_right",
+  "who": "Claude (the implementing session), on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated)",
+  "when": "2026-12-26T09:08:26.000Z",
+  "screenshots": {
+    "grid-pick.png": "935e967c552a23f3a93464a916c5f95a39ce576ca351ed2a09e16e836fb5b9dd",
+    "grid-focus.png": "8b22bffbc6efa91e2cd01efcc5c2a084711b30501df8b0a78289cdb3783cca23",
+    "grid-hover.png": "50bc7980e71e0808c7b5809fe6903090c43dcd847f010adf79f26b5824281fb4",
+    "pick-focus-hover.apng": "1364baa919964a71974c9a58b452c9a7453e014f3725ff75e9e0f4c9bc2dafe1"
+  },
+  "note": "Pick: cell (7, 3) by the numbers at the edge is gold, the one that was clicked. Focus: a one-unit graphite outline, never a fill, stands on (3, 2), and the gold cell stays. Hover: a gray ghost lies on (9, 8) under the pointer, with both others where they were. The board draws from the panel's top left, as the window draws every flat page whose camera stays.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}
