@@ -909,6 +909,7 @@ impl Hub<'_> {
         let Some(s) = self.scopes.get(panel) else {
             return refused("not_presented");
         };
+        let [_, _, wide, high] = s.scope.rect();
         let mut viewed = s.scope.view_document(&played, before.as_ref());
         let hidden = s.scope.hidden(&played);
         if self.scenario.module_planted.as_deref() == Some(VIEW_SKIPS_INSTANCES) {
@@ -919,9 +920,9 @@ impl Hub<'_> {
         // #506: a 3D panel draws its frame, its 2D items and its overlays on top, its materials
         // and lights read as the 3D frame reads them.
         let three = deep_canvas_scene3d::scene::has_3d(&viewed);
-        let mut viewed = match id.filter(|_| !held) {
-            Some(id) if three => self.with_own_outputs(&id, &viewed),
-            Some(id) => self.own_form(&id, &viewed),
+        let mut viewed = match id.as_ref().filter(|_| !held) {
+            Some(id) if three => self.with_own_outputs(id, &viewed),
+            Some(id) => self.own_form(id, &viewed),
             None => viewed,
         };
         let hidden: Vec<&str> = hidden.iter().map(String::as_str).collect();
@@ -946,27 +947,33 @@ impl Hub<'_> {
                 Err(e) => return e,
             }
         }
-        match self.snapshot(Arc::new(viewed), t, None) {
+        let seen = id.as_deref().map(|id| (id, [wide, high]));
+        match self.snapshot(Arc::new(viewed), t, None, seen) {
             Ok(snap) => json!({"snapshot": snap}),
             Err(e) => e,
         }
     }
 
     /// A document drawn by render-back at `t`, at `size` or its own, as a PNG in the evidence
-    /// store: `{sha256, w, h}`.
+    /// store: `{sha256, w, h}`; `seen` names whose panel it is seen in, and how large that is.
     pub(crate) fn snapshot(
         &mut self,
         doc: Arc<Value>,
         t: i64,
         size: Option<[u16; 2]>,
+        seen: Option<(&str, [f64; 2])>,
     ) -> Result<Value, Value> {
         let videos = self.videos_at(&doc, t, true).1;
         let own = self.own_look(&doc, BACK_IN_HELD);
         let look = own.as_ref().map_or(&self.look, |(look, _)| look);
         let ground = look.ground_of(&doc);
-        let drawn = self
-            .flat_drawn(doc, look, t, videos)
-            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
+        let drawn = (self.flat_drawn(Arc::clone(&doc), look, t, videos)).and_then(|mut drawn| {
+            if let Some((id, room)) = seen {
+                self.seen_in_panel(id, (&doc, t), room, &mut drawn)?;
+            }
+            Ok(drawn)
+        });
+        let drawn = drawn.map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         crate::evidence::put(&self.scenario.evidence, &png)

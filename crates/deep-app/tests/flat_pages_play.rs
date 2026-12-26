@@ -551,6 +551,35 @@ fn what_moves_on_a_flat_page_is_drawn_where_it_stands_at_five_moments() {
     }
 }
 
+fn rows_inked_at(drawn: &RenderImage, x: f64) -> Vec<f64> {
+    let (wide, high) = (drawn.size(0).width.0, drawn.size(0).height.0);
+    let k = f64::from(wide) / SIDES[0];
+    let column = (x * k) as usize;
+    let bgra = drawn.as_bytes(0).expect("its pixels").as_chunks::<4>().0;
+    let inked = |y: &usize| bgra[y * wide as usize + column][3] > 127;
+    let inked: Vec<usize> = (0..high as usize).filter(inked).collect();
+    let from = inked.first().map(|y| *y as f64 / k);
+    from.into_iter()
+        .chain(inked.last().map(|y| (y + 1) as f64 / k))
+        .collect()
+}
+
+#[test]
+fn a_page_whose_camera_moves_by_itself_fills_its_panel_around_its_middle() {
+    let cards = vec![card("inside", 20.0, 40.0), card("above", 140.0, -45.0)];
+    let mut roaming = page(cards);
+    roaming["size"] = json!([320, 120]);
+    roaming["camera"] = json!("cam");
+    roaming["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "cam",
+        "layer": "main", "order": "a", "params": {"projection": "orthographic",
+            "target": [160, 60, 0], "view_width": 320,
+            "user": {"pan": {"edge": {"margin": 4, "rate": 0.5}}}}});
+    let mut stage = Stage::open("roams", Some(0), false);
+    let drawn = stage.drawn_at(&roaming, 0);
+    assert_eq!(rows_inked_at(&drawn, 40.0), [100.0, 130.0]);
+    assert_eq!(rows_inked_at(&drawn, 160.0), [15.0, 45.0]);
+}
+
 #[test]
 fn a_trail_on_a_flat_page_lies_between_where_its_dot_was_and_where_it_is() {
     let trail = json!({"id": "trail", "kind": "path@1", "params": {"d": "M 0 0",

@@ -64,6 +64,9 @@ impl Scope {
     pub fn drawn(&self) -> [f64; 4] {
         let r = self.rect();
         let [w, h] = self.fitted([r[2], r[3]]);
+        if self.rig.flat && self.roams {
+            return [r[0] + (r[2] - w) / 2.0, r[1] + (r[3] - h) / 2.0, w, h];
+        }
         [r[0], r[1], w, h]
     }
 

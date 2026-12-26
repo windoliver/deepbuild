@@ -2,13 +2,12 @@ use std::collections::BTreeMap;
 
 use deep_canvas::columns::{mapped, Read};
 use deep_canvas::document::entries_in;
-use deep_canvas::scope::{reset_keys, Event};
+use deep_canvas::scope::{goes, reset_keys, Event};
 use serde_json::{json, Value};
 
 use super::point;
 use crate::hub::Hub;
 
-pub const VERB: &str = "camera.goto";
 const EASE: f64 = 0.4;
 
 #[derive(Default)]
@@ -29,10 +28,7 @@ struct Jump {
 
 fn jumps(form: &Value) -> Vec<Jump> {
     let jump = |control: &Value| {
-        let viewer = control.get("class").and_then(Value::as_str) == Some("viewer");
-        let goto = control
-            .get("goto")
-            .filter(|_| viewer && control["verb"] == VERB)?;
+        let goto = control.get("goto").filter(|_| goes(control))?;
         let map = goto.get("map").filter(|map| !map.is_null());
         Some(Jump {
             to: goto.get("to")?.as_str()?.to_string(),
@@ -345,44 +341,5 @@ impl Hub<'_> {
             true => self.taken(panel, serial, Vec::new()),
             false => self.reset_view(panel, serial),
         })
-    }
-
-    pub(crate) fn camera_into(&self, panel: &str, form: &mut Value) {
-        let Some(scope) = self.scopes.get(panel).map(|scope| &scope.scope) else {
-            return;
-        };
-        let (pose, rect) = (scope.pose(), scope.drawn());
-        let camera = form
-            .get("camera")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let edge = form.pointer(&format!("/items/{camera}/params/user/pan/edge"));
-        let moves = edge.is_some_and(|edge| !edge.is_null()) || !jumps(form).is_empty();
-        if !pose.flat || !moves {
-            return;
-        }
-        let size = [pose.view_width, pose.view_width * rect[3] / rect[2]];
-        let from = [
-            pose.target[0] - size[0] / 2.0,
-            pose.target[1] - size[1] / 2.0,
-        ];
-        form["size"] = json!(size);
-        let items = form.get_mut("items").and_then(Value::as_object_mut);
-        for item in items.into_iter().flat_map(|items| items.values_mut()) {
-            let placed = !matches!(item["kind"].as_str(), Some("camera@1" | "logic@1"));
-            if !placed || item.get("parent").is_some_and(|parent| !parent.is_null()) {
-                continue;
-            }
-            let at = |k: usize| {
-                item.pointer(&format!("/at/pos/{k}"))
-                    .and_then(Value::as_f64)
-            };
-            let shown = json!([
-                at(0).unwrap_or(0.0) - from[0],
-                at(1).unwrap_or(0.0) - from[1],
-                at(2).unwrap_or(0.0)
-            ]);
-            item["at"]["pos"] = shown;
-        }
     }
 }

@@ -460,6 +460,25 @@ fn the_axis_markers_sit_in_the_drawn_frame_when_the_panel_is_another_shape() {
 }
 
 #[test]
+fn a_flat_page_whose_camera_pans_at_the_edge_is_seen_to_the_panel_s_edges_and_pans_there() {
+    let doc = json!({
+        "format": 1, "profile": "board", "size": [400, 300], "camera": "cam",
+        "items": {"cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0",
+            "params": {"projection": "orthographic", "target": [200, 150, 0], "view_width": 400,
+                "user": {"pan": {"edge": {"margin": 8, "rate": 0.5}}}}}},
+    });
+    let panel = [10.0, 20.0, 800.0, 300.0];
+    let mut s = Scope::new(&doc, panel, [1600.0, 900.0], Planted::default())
+        .expect("the page's camera reads");
+    assert_eq!(s.drawn(), [210.0, 20.0, 400.0, 300.0]);
+    assert_eq!(s.region(), Some([-200.0, 0.0, 800.0, 300.0]));
+    for (x, pans) in [(212.0, false), (14.0, true), (608.0, false), (806.0, true)] {
+        s.pointed(&Event::Move([x, 170.0]), 0);
+        assert_eq!(s.gliding(), pans, "with the pointer at {x}");
+    }
+}
+
+#[test]
 fn the_camera_says_when_it_next_moves_on_its_own() {
     let mut doc = scene();
     assert_eq!(scope(&doc).moves_at(), None);

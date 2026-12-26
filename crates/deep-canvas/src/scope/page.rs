@@ -1,8 +1,8 @@
 use serde_json::{json, Map, Value};
 
-use super::Scope;
+use super::{goes, Scope};
 use crate::camera::{Offsets, Pose, Refused, Rig, Spec};
-use crate::document::member;
+use crate::document::{entries_in, member};
 use crate::kinds::with_defaults;
 
 pub fn flat_camera(params: &Map<String, Value>) -> Option<([f64; 2], f64)> {
@@ -41,6 +41,12 @@ pub(super) fn camera_of(doc: &Value, panel: [f64; 4]) -> Result<(Spec, Rig), Ref
     page.insert("target".into(), json!([wide / 2.0, high / 2.0, 0.0]));
     page.insert("view_width".into(), json!(wide));
     read(&page, "size")
+}
+
+pub fn roams(doc: &Value) -> bool {
+    let jumps = || entries_in(member(doc, "controls")).any(|(_, control)| goes(control));
+    camera_of(doc, [0.0; 4])
+        .is_ok_and(|(spec, rig)| rig.flat && (spec.user.pan_edge.is_some() || jumps()))
 }
 
 pub(super) fn size_of(doc: &Value) -> Option<[f64; 2]> {
@@ -107,13 +113,13 @@ impl Scope {
 
     pub fn region(&self) -> Option<[f64; 4]> {
         let (pose, rect, drawn) = (self.pose(), self.rect(), self.drawn());
-        let high = |px: f64| pose.view_width * px / drawn[2];
+        let long = |px: f64| pose.view_width * px / drawn[2];
         pose.flat.then(|| {
             [
-                pose.target[0] - pose.view_width / 2.0,
-                pose.target[1] - high(drawn[3]) / 2.0,
+                pose.target[0] - pose.view_width / 2.0 - long(drawn[0] - rect[0]),
+                pose.target[1] - long(drawn[3]) / 2.0 - long(drawn[1] - rect[1]),
                 pose.view_width * (rect[2] / drawn[2]),
-                high(rect[3]),
+                long(rect[3]),
             ]
         })
     }

@@ -549,7 +549,7 @@ impl Hub<'_> {
             }
         }
         self.begin_render();
-        let mut reply = match self.snapshot(shown, t, size) {
+        let mut reply = match self.snapshot(shown, t, size, None) {
             Ok(snap) => json!({
                 "rev": rev, "t": t, "outcome": "presented", "snapshots": [snap],
                 "backends": crate::seams::backends(true),

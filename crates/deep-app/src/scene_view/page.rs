@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use deep_canvas::document::variants::{picks_at, shown_at, toggles_at};
 use deep_canvas::schedule::{default_view, Scheduler, REDUCED_MOTION};
-use deep_canvas::scope::turned_flat;
+use deep_canvas::scope::{roams, turned_flat};
 use deep_canvas_marks::data::geo;
 use deep_canvas_marks::look::document_theme;
 use deep_canvas_marks::modules::{clean, look_tokens};
@@ -135,6 +135,9 @@ impl Page {
                 let [x, y, _] = pose.target;
                 drawn.turn(shown, [x, y], pose.view_width);
             }
+        }
+        if roams(shown) {
+            drawn.widen(room.map(f64::from));
         }
         let (form, camera) = (object_or_empty(Some(&self.form)), drawn.camera());
         let page = hand::page(&self.look, form, camera.as_ref(), drawn.frame.size);

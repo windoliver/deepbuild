@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 
 use deep_canvas::camera::{Offsets, Pose};
-use deep_canvas::scope::{Event, Scope};
+use deep_canvas::scope::{roams, Event, Scope};
 use serde_json::{json, Map, Value};
 
 use super::follow::moved_to;
 use super::{PanelScope, Seen};
 use crate::hub::{Call, Hub};
 use crate::points::Gesture;
+use crate::snapshot::{Drawn, Unfit};
 
 const LATES: usize = 64;
 
@@ -221,10 +222,32 @@ impl Hub<'_> {
         })
     }
 
-    pub(crate) fn turned_page(&self, doc: &str, shown: &Value, t: i64) -> Option<Pose> {
+    fn turned_page(&self, doc: &str, shown: &Value, t: i64) -> Option<Pose> {
         let scope = &self.scope_of(doc)?.scope;
         scope.steered()?;
         scope.turned_on(shown, moved_to(shown, t).as_ref())
+    }
+
+    pub(crate) fn seen_in_panel(
+        &self,
+        doc: &str,
+        (shown, t): (&Value, i64),
+        room: [f64; 2],
+        drawn: &mut Drawn,
+    ) -> Result<(), Unfit> {
+        let turned = self.turned_page(doc, shown, t);
+        if let Some(pose) = &turned {
+            let [x, y, _] = pose.target;
+            drawn.turn(shown, [x, y], pose.view_width);
+        }
+        let fills = roams(shown);
+        if fills {
+            drawn.widen(room);
+        }
+        if fills || turned.is_some() {
+            drawn.page = self.page_on(shown, drawn.camera().as_ref(), drawn.frame.size)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn last_entry(&self, doc: &str) -> i64 {

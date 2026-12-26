@@ -1,5 +1,6 @@
 mod common;
 
+use common::{around, lies_at};
 use serde_json::{json, Value};
 
 const DOC: &str = "01JC0687T00000000000000004";
@@ -236,7 +237,7 @@ impl Panel {
         up
     }
 
-    fn takes_taps_on_its_card_alone(&mut self, page: Value) {
+    fn takes_taps_on_its_card_alone(&mut self, page: Value) -> [f64; 4] {
         let shown = self.show(DOC, page);
         let drawn = self.drawn(&shown, DOC);
         let [x0, y0, x1, y1] = drawn;
@@ -256,6 +257,14 @@ impl Panel {
                 "drawn at {drawn:?}: a tap at {inside:?} is on the card: {up}"
             );
         }
+        drawn
+    }
+
+    fn view(&mut self) -> image::RgbaImage {
+        let call = json!({"call": {"call": "view", "panel": "main"}});
+        let reply = self.core.line(call)["reply"].take();
+        let sha = reply["snapshot"]["sha256"].as_str();
+        common::picture(&self.store.0, sha.expect("the panel's view")).to_rgba8()
     }
 
     fn drawn(&self, presented: &Value, doc: &str) -> [f64; 4] {
@@ -267,14 +276,7 @@ impl Panel {
 
     fn inked(&self, picture: &str) -> [f64; 4] {
         let picture = common::picture(&self.store.0, picture).to_rgba8();
-        let inked = picture.enumerate_pixels().filter(|(.., p)| p.0[3] > 127);
-        let [mut x0, mut y0, mut x1, mut y1] = [u32::MAX, u32::MAX, 0, 0];
-        for (x, y, _) in inked {
-            (x0, y0) = (x0.min(x), y0.min(y));
-            (x1, y1) = (x1.max(x + 1), y1.max(y + 1));
-        }
-        assert!(x0 < x1, "the picture shows no card");
-        [x0, y0, x1, y1].map(f64::from)
+        around(&picture, |p| p.0[3] > 127)
     }
 }
 
@@ -366,6 +368,91 @@ fn a_tap_reaches_a_card_through_every_camera_a_flat_page_can_name() {
             "order": "a0", "params": camera});
         panel.takes_taps_on_its_card_alone(page);
     }
+}
+
+fn seen_through(mut page: Value, target: [u32; 2], view_width: u32, user: Value) -> Value {
+    let [x, y] = target;
+    page["camera"] = json!("cam");
+    page["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "cam", "order": "a0",
+        "params": {"projection": "orthographic", "target": [x, y, 0], "view_width": view_width,
+            "user": user}});
+    page
+}
+
+#[test]
+fn a_page_whose_camera_moves_by_itself_fills_the_panel_around_its_middle_and_takes_taps_there() {
+    let edges = || json!({"pan": {"edge": {"margin": 4, "rate": 0.5}}});
+    let (wide, tall) = ([960, 540], [600, 800]);
+    let (inside, above) = ([380, 210, 200, 120], [380, -80, 200, 60]);
+    for (k, (size, card, view_width, place)) in [
+        (wide, inside, 960, [316.7, 250.0, 483.3, 350.0]),
+        (wide, above, 960, [316.7, 8.3, 483.3, 58.3]),
+        (wide, inside, 480, [233.3, 200.0, 566.7, 400.0]),
+        (
+            tall,
+            [200, 340, 200, 120],
+            600,
+            [325.0, 255.0, 475.0, 345.0],
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let page = page(size, card, "flip");
+        let page = seen_through(page, size.map(|side| side / 2), view_width, edges());
+        let drawn = Panel::open(&format!("press-roams-{k}")).takes_taps_on_its_card_alone(page);
+        assert!(lies_at(drawn, place), "page {k}: {drawn:?}, not {place:?}");
+    }
+}
+
+fn row_to_fly_to() -> Value {
+    let one = deep_canvas::base64::encode(&1_i32.to_le_bytes());
+    let ids = json!({"dtype": "i32", "len": 1, "data": one});
+    json!({"format": 1, "profile": "figure", "title": "A row", "description": "A row to pick.",
+        "size": [400, 300], "requires": {"modules": {"input": "^1", "data": "^1"}},
+        "controls": {
+            "choose": {"kind": "press", "class": "document", "verb": "pick", "label": "Rows",
+                "role": "listbox", "rows": ["rows"], "focus": {}},
+            "fly": {"kind": "press", "class": "viewer", "verb": "camera.goto", "label": "Fly there",
+                "role": "button", "goto": {"to": "choose", "ease": 0}}},
+        "items": {"rows": {"id": "rows", "kind": "marks@1", "name": "rows", "order": "a1",
+            "params": {"mark": "rect", "n": 1, "key": "id", "columns": {"id": ids},
+                "encode": {"x": 60, "x2": 180, "y": 40, "y2": 80},
+                "paint": {"fill": {"role": "muted"}}}}}})
+}
+
+#[test]
+fn a_row_and_its_focus_outline_stand_where_the_page_s_camera_and_its_goto_put_them() {
+    let mut panel = Panel::open("press-focus");
+    let aside = seen_through(row_to_fly_to(), [120, 100], 400, json!({}));
+    let shown = panel.show(DOC, aside);
+    let [x0, y0, x1, y1] = [140.0, 90.0, 260.0, 130.0];
+    let in_the_panel = [x0, y0, x1, y1].map(|side| side * 2.0);
+    assert!(lies_at(panel.drawn(&shown, DOC), in_the_panel), "{shown}");
+    panel.input(None, json!({"type": "key", "key": "Tab"}));
+    let mut stands_at = |place: [f64; 4], when: &str| {
+        let view = panel.view();
+        let ground = *view.get_pixel(0, 0);
+        let [x, y] = middle(place).map(|side| side as u32);
+        let fill = *view.get_pixel(x, y);
+        assert_ne!(fill, ground, "{when}, the row isn't drawn at {place:?}");
+        for (what, drawn) in [
+            ("the row", around(&view, |p| *p == fill)),
+            ("its outline", around(&view, |p| *p != fill && *p != ground)),
+        ] {
+            assert!(
+                lies_at(drawn, place),
+                "{when}, {what} is drawn at {drawn:?}, not {place:?}"
+            );
+        }
+    };
+    stands_at([x0, y0, x1, y1], "before it is picked");
+    let picked = panel.input(None, json!({"type": "key", "key": "Enter"}));
+    let flown = panel.drawn(&picked["presented"], DOC);
+    assert!(
+        lies_at(flown, [280.0, 260.0, 520.0, 340.0]),
+        "{flown:?}: {picked}"
+    );
 }
 
 fn lamp_under(card: [i32; 4], note: [i32; 4]) -> Value {

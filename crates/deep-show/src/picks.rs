@@ -804,7 +804,6 @@ impl Hub<'_> {
     pub(crate) fn viewer_into(&self, panel: &str, form: &mut Value) {
         // #542: its text fields.
         self.fields_into(panel, form);
-        self.camera_into(panel, form);
         self.devices_into(panel, form);
         // #298: the pointer's place over each item a driver's `hover_at` names.
         self.hover_at_into(panel, form);
@@ -928,18 +927,20 @@ impl Hub<'_> {
         t: i64,
     ) -> Option<crate::snapshot::Drawn> {
         let (form, viewed) = self.window_form(doc, panel, t)?;
-        if !viewed {
-            return self.live_drawn(doc, t);
-        }
         let held = self.sessions.get(doc)?.document().cloned();
-        if let Some(s) = self.sessions.get_mut(doc) {
+        let held = held.filter(|_| viewed);
+        if let (Some(_), Some(s)) = (&held, self.sessions.get_mut(doc)) {
             s.load(&mut self.sched, &form);
         }
         let drawn = self.live_drawn(doc, t);
         if let (Some(held), Some(s)) = (held, self.sessions.get_mut(doc)) {
             s.load(&mut self.sched, &held);
         }
-        drawn
+        let mut drawn = drawn?;
+        let own = (self.scopes.get(panel)).filter(|_| self.placed(panel).is_none());
+        let rect = own.map(|s| s.scope.rect()).or_else(|| self.slot(panel))?;
+        let seen = self.seen_in_panel(doc, (&form, t), [rect[2], rect[3]], &mut drawn);
+        seen.ok().map(|()| drawn)
     }
 
     /// The hub's track of `doc` as a read takes it. The planted `pick_resolves_on_replay`

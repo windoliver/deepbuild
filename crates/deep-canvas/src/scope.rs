@@ -41,9 +41,9 @@ pub mod places;
 mod view;
 pub use axes::{axis_places, Marker, DOT};
 use depth::{face_depth, path_depth};
-pub use glide::{reset_keys, resets};
+pub use glide::{goes, reset_keys, resets};
 use page::{camera_of, size_of};
-pub use page::{flat_camera, turned_flat};
+pub use page::{flat_camera, roams, turned_flat};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 pub use view::Clamp;
 
@@ -401,6 +401,7 @@ pub struct Scope {
     follow: Option<follow::Follow>,
     nav: nav::Nav,
     size: Option<[f64; 2]>,
+    roams: bool,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -534,6 +535,7 @@ impl Scope {
             follow: None,
             nav: Default::default(),
             size: size_of(doc),
+            roams: roams(doc),
         })
     }
 
@@ -542,6 +544,7 @@ impl Scope {
         (self.spec, self.rig) = camera_of(doc, self.panel)?;
         self.profile = profile_of(doc);
         self.size = size_of(doc);
+        self.roams = roams(doc);
         if self.rig.flat != was_flat {
             self.offsets = Offsets::default();
             self.levels.clear();

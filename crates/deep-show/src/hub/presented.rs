@@ -306,7 +306,7 @@ impl Hub<'_> {
                             Some(form) => {
                                 Some((self.marks_over(form, slots, look, renderer)?, false))
                             }
-                            None => self.flat_frame(doc, revision, slots, look),
+                            None => self.flat_frame(doc, revision, slots, look, [rect[2], rect[3]]),
                         })
                         .as_ref()?;
                     let (frame, moves) = (&frame.0, frame.1);
@@ -392,17 +392,14 @@ impl Hub<'_> {
         revision: &Row,
         slots: Option<&Value>,
         look: &Look,
+        room: [f64; 2],
     ) -> Option<(Drawn, bool)> {
         let stopped = self.looked_at(doc).playhead;
         let (shown, at) = self.still(doc, (revision.rev, &*revision.doc), slots, stopped);
         let page = std::sync::Arc::clone(&shown);
         let mut drawn = (self.flat_drawn(shown, look, at, Default::default())).ok()?;
-        if let Some(pose) = self.turned_page(doc, &page, at) {
-            let [x, y, _] = pose.target;
-            drawn.turn(&page, [x, y], pose.view_width);
-            let camera = drawn.camera();
-            drawn.page = (self.page_on(&page, camera.as_ref(), drawn.frame.size)).ok()?;
-        }
+        let seen = self.seen_in_panel(doc, (&page, at), room, &mut drawn);
+        seen.ok()?;
         let opened = self.pictures.opened.borrow();
         let next = (opened.as_ref()).and_then(|(sched, session)| changes_next(sched, session, at));
         Some((drawn, next.is_some()))

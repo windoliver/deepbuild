@@ -178,6 +178,20 @@ pub fn picture(store: &Path, sha: &str) -> image::DynamicImage {
     image::load_from_memory(&kept(store, sha)).expect("a PNG")
 }
 
+pub fn around(picture: &image::RgbaImage, inked: impl Fn(&image::Rgba<u8>) -> bool) -> [f64; 4] {
+    let [mut x0, mut y0, mut x1, mut y1] = [u32::MAX, u32::MAX, 0, 0];
+    for (x, y, _) in picture.enumerate_pixels().filter(|(.., p)| inked(p)) {
+        (x0, y0) = (x0.min(x), y0.min(y));
+        (x1, y1) = (x1.max(x + 1), y1.max(y + 1));
+    }
+    assert!(x0 < x1, "the picture shows no card");
+    [x0, y0, x1, y1].map(f64::from)
+}
+
+pub fn lies_at(drawn: [f64; 4], place: [f64; 4]) -> bool {
+    drawn.iter().zip(place).all(|(a, b)| (a - b).abs() <= 1.0)
+}
+
 pub fn ink(store: &Path, answer: &Value, i: usize) -> usize {
     let reply = &answer["replies"][i];
     assert_eq!(
