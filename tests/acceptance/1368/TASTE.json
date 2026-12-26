@@ -1,0 +1,14 @@
+{
+  "issue": 1368,
+  "criterion": "#1368.209950c7",
+  "verdict": "looks_right",
+  "who": "the owner (GitHub JingW6), in the #1368 session: shown the three pictures in the session and in PR #6208's comment, answered \"The owner accepts all three AC6 contour pictures.\"",
+  "when": "2026-12-22T02:06:47Z",
+  "screenshots": {
+    "bumps-sheet.png": "1da76a7ff37824b433d678bba1456f623c9c6ef4b93384f1e5d0fc7d6e62a371",
+    "cone-sheet.png": "c8cb717b09666db7abb77d7e809bc534462b5fb4eeac93250e1ab9394bac2cb5",
+    "cone-plate.png": "31c5ad43cca9bcccad838d263607e5e5c3f8bc7d31c944e658eddbe2c3a3a706"
+  },
+  "note": "The pictures of the Mac run mac1368a (Mac18,1, head 12a4aee0fc), on refs/evidence/1368 commit 076c3cb476d4b61be5ce255a8311bfa09f69060d. Index lines are not drawn heavier and no contour is labelled: neither is built in #1368 (label.along is #1374).",
+  "maker": {"person":"JingW6"}
+}
