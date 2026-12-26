@@ -90,6 +90,42 @@
     "commit": "d9f749d4540d20402e35d8f08492fe8d22c07f04"
   },
   {
+    "name": "pages-before-after.mp4",
+    "bytes": 1508546,
+    "sha256": "2737f73083e8521d36a8e87625ecbe700b5a84d3da1b2775e873228c5f568b8c",
+    "commit": "985f4fcece0a68ba4e56182c67befe25cbee03cf"
+  },
+  {
+    "name": "pages-dark.png",
+    "bytes": 332908,
+    "sha256": "e14aa0db7f5c2a31d9f74d80d9213a6ad29c46b307616a4073334a44d9f37764",
+    "commit": "985f4fcece0a68ba4e56182c67befe25cbee03cf"
+  },
+  {
+    "name": "pages-jump.png",
+    "bytes": 252422,
+    "sha256": "994d85554d9c7d675c2fdc19be6839c393fb194bc12835937294be3de2448408",
+    "commit": "985f4fcece0a68ba4e56182c67befe25cbee03cf"
+  },
+  {
+    "name": "pages-plays.png",
+    "bytes": 187456,
+    "sha256": "5ae0f7e206918b038cc803ec341c791d6d909a4dd33d91742945e828203785da",
+    "commit": "985f4fcece0a68ba4e56182c67befe25cbee03cf"
+  },
+  {
+    "name": "pages-press.png",
+    "bytes": 231014,
+    "sha256": "d1da684e7e5c3813a4f6c907b4a12d210a523db1a013aaac44f92b2742fd725f",
+    "commit": "985f4fcece0a68ba4e56182c67befe25cbee03cf"
+  },
+  {
+    "name": "pages-two.png",
+    "bytes": 230081,
+    "sha256": "ea9db664d53651d4e94a98a1ede4c8d8655bb1892d1f2a7080b2dbe4a89778dd",
+    "commit": "985f4fcece0a68ba4e56182c67befe25cbee03cf"
+  },
+  {
     "name": "pop-up-book.png",
     "bytes": 286223,
     "sha256": "f795e5593ed5047f30e7fed39670e4224946c46959f84173e0ae65598a29d247",
