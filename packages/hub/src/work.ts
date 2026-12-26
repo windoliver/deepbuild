@@ -42,7 +42,8 @@ import { Differences, type DifferencesOptions } from './differences.js';
 import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
-import { dependsOn, plannedIn, unserved } from './issue-body.js';
+import { dependsOn, plannedOf, unserved } from './issue-body.js';
+import { KeptLately } from './kept-lately.js';
 import { sharedWith, UNREAD, type Cover } from './planned-paths.js';
 import { HELD, IssueHolders, type HoldersOptions } from './issue-holders.js';
 
@@ -171,8 +172,10 @@ export class Work {
   private readonly checks: CheckQueue;
   private readonly differences: Differences;
   private readonly holders: IssueHolders;
+  private readonly lately: KeptLately;
   constructor(private readonly o: WorkOptions) {
     this.checks = new CheckQueue(o);
+    this.lately = new KeptLately(() => o.now(), FORGE_MS);
     this.holders = new IssueHolders({ ...o, repoOf: async (ask, folder) => this.repos.get(ask) ?? o.spaces().idAt(folder) ?? await this.slugOf(folder).catch(() => undefined) });
     this.differences = new Differences({ ...o, ...o.compare, login: () => this.login(), closed: () => this.closed, head: (repo, space) => (space ? git(repo, 'rev-parse', 'refs/heads/main') : o.landing().headOf(repo)) });
   }
@@ -394,7 +397,8 @@ export class Work {
    * The breaker on an issue: how many of its asks you answered to try again, which sets the count it trips at next,
    * and whether the current one was raised and how it stands (open, or answered to leave the issue waiting).
    */
-  private async breakerOf(ask: string, issue: number): Promise<{ level: number; raised: 'open' | 'left' | null; handle: string | null }> {
+  private async breakerOf(ask: string, issue: number, list: readonly Attempt[]): Promise<{ level: number; raised: 'open' | 'left' | null; handle: string | null }> {
+    if (!list.length) return { level: 0, raised: null, handle: null };
     const keys = Array.from({ length: 16 }, (_, level) => this.breakerKey(ask, issue, level));
     const rows = (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.key') AS key, ${ANSWER} AS answer
       FROM events c WHERE c.kind = 'ask.created' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as { handle: string; key: string; answer: string | null }[];
@@ -845,7 +849,7 @@ export class Work {
     if (!approval) return;
     // A workspace's run reads its tasks from the record, and never a forge.
     const space = this.o.spaces().idAt(approval.repo);
-    const repo = space ?? await this.slugOf(approval.repo);
+    const repo = space ?? await this.lately.read(`origin of ${approval.repo}`, () => this.slugOf(approval.repo));
     this.repos.set(run.ask, repo);
     // A standing run (#1335) takes its set from its rule each pass, as the forge holds the issues then.
     const rule = space ? null : approval.rule ?? null;
@@ -895,7 +899,7 @@ export class Work {
       }
     }
     const landed = space ? await this.finishedIn(space) : await this.landed(repo);
-    const baseline = space ? new Set<number>() : await this.baseline(approval.repo);
+    const baseline = space ? new Set<number>() : await this.lately.read(`baseline of ${approval.repo}`, () => this.baseline(approval.repo));
     const login = space ? undefined : await this.login();
     const closedWith = (n: number) => { const its = pulls.filter((p) => p.issue === n).sort((a, b) => b.pr - a.pr), byHand = its.find((p) => p.merged); return { byHand, unmerged: its.find((p) => p.open && p.pr > (byHand?.pr ?? 0)) }; };
     const done = (n: number): string | undefined => {
@@ -926,7 +930,7 @@ export class Work {
       const sessions = this.sessionsOf(list);
       const asked = asks.find((x) => sessions.includes(x.session));
       const replaced = this.replaced(list);
-      const breaker = await this.breakerOf(run.ask, n);
+      const breaker = await this.breakerOf(run.ask, n, list);
       const mine = calls.filter((x) => x.issue === n);
       // A change that landed with calls open (#1345): your Send back reverts it, and once each call closed otherwise its
       // issue closes, saying how. Until then its issue waits on you.
@@ -1036,12 +1040,14 @@ export class Work {
         row('needs you', 'you', `${replaced} attempts were replaced`);
         continue;
       }
-      plans.set(n, plannedIn(i.body));
+      plans.set(n, plannedOf(i));
       if (going.length) row('working', 'a free slot', `${going.map((a) => `attempt ${a.attempt} in ${a.agent}`).join(' and ')} working; its race has room for another`);
       else row(last?.ended?.cause === 'sent back past its rounds' ? 'sent back' : 'queued', 'a free slot', `ready${plans.get(n) ? '' : `; ${UNREAD}`}`);
       ready.push(n);
     }
-    const unblocks = (n: number): number[] => set.filter((m) => { const b = issues.get(m)?.blockers; return Array.isArray(b) && b.includes(n) && rows.get(m)?.word !== 'PASS'; });
+    const waitedOn = new Map<number, number[]>();
+    for (const m of set) { const b = issues.get(m)?.blockers; if (Array.isArray(b) && rows.get(m)?.word !== 'PASS') for (const n of new Set(b)) waitedOn.set(n, [...(waitedOn.get(n) ?? []), m]); }
+    const unblocks = (n: number): number[] => waitedOn.get(n) ?? [];
     ready.sort((a, b) => byMilestone(milestones.get(a) ?? null, milestones.get(b) ?? null) || unblocks(b).length - unblocks(a).length || a - b);
     const live = [...attempts.values()].flat().filter((a) => !a.ended && starts.live(a.run)).length;
     const tripped = rule ? await this.runBreaker(run.ask, repo, read.reverts) : undefined;
@@ -1108,7 +1114,7 @@ export class Work {
 
   private covered(issue: number, of: Issue | undefined, on: Attempt[]): Cover[] {
     const files = this.o.plant === 'planned-lines-only' ? [] : this.sessionsOf(on).flatMap((session) => this.o.changed?.(session) ?? []);
-    return [...(plannedIn(of?.body ?? '') ?? []).map((glob) => ({ issue, glob, changed: false })), ...files.map((glob) => ({ issue, glob, changed: true }))];
+    return [...((of && plannedOf(of)) ?? []).map((glob) => ({ issue, glob, changed: false })), ...files.map((glob) => ({ issue, glob, changed: true }))];
   }
   private async checksHeld(approval: Approval): Promise<string | undefined> {
     if (this.o.plant === 'starts-past-check-queue') return undefined;
@@ -1118,7 +1124,7 @@ export class Work {
   }
 
   private async raceOf(ask: string, approval: Approval, issue: number, list: Attempt[]): Promise<Race> {
-    const bound = approval.attempts! * ((await this.breakerOf(ask, issue)).level + 1);
+    const bound = approval.attempts! * ((await this.breakerOf(ask, issue, list)).level + 1);
     const landed = list.find((a) => a.ended?.cause === 'PASS');
     const passes = list.filter((a) => a.ended?.cause === RACED);
     const claim = [landed, ...passes, ...list].map((a) => a?.ended?.claim).find(Boolean);

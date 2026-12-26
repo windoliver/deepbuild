@@ -34,3 +34,9 @@ export function plannedIn(body: string): string[] | undefined {
     return undefined;
   }
 }
+
+const plans = new WeakMap<{ body: string }, string[] | undefined>();
+export function plannedOf(issue: { body: string }): string[] | undefined {
+  if (!plans.has(issue)) plans.set(issue, plannedIn(issue.body));
+  return plans.get(issue);
+}
