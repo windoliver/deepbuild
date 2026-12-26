@@ -138,6 +138,9 @@ pub mod devices;
 #[cfg(target_os = "macos")]
 pub mod color;
 
+#[cfg(target_os = "macos")]
+pub mod pads;
+
 pub mod brand;
 
 #[cfg(feature = "spike")]
