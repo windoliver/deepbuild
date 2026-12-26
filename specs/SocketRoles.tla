@@ -1,26 +1,35 @@
 ---------------------------- MODULE SocketRoles ----------------------------
-(* The hub socket's roles and run.start (#3914), as packages/hub/src/server.ts *)
-(* and hub-control.ts serve them.                                              *)
-(*                                                                             *)
-(* Two holders of credentials reach the socket: the app, holding app/hub.token *)
-(* and the control token, and a process in an agent's tree, holding the       *)
-(* control token only, since no run and no deep command reads app/hub.token.  *)
-(* Each opens connections and says hello as cli, app or hook with a token it  *)
-(* holds; a served connection calls run.start with any subset of the fields   *)
-(* the gate's own runs use (command, outside, spec, stand_ins). The gate      *)
-(* itself starts runs outside the sandbox only for a check you approved.      *)
-(*                                                                             *)
-(* A spawn is unhooked when it runs outside the sandbox: a command check or an *)
-(* outside run, untraced by deep-hook.                                         *)
-(*                                                                             *)
-(* RefuseInternal is hub-control.ts's run.start refusing command, outside,    *)
-(* spec and stand_ins with denied; AppOwnToken is server.ts's hello taking    *)
-(* app/hub.token for "app". SocketRoles.designed.cfg sets both, as main does; *)
-(* each other .cfg plants one wrong program, and TLC must find its invariant  *)
-(* violated: run-start-outside (the base's run.start, forwarding params) for  *)
-(* NoUnhookedExec, app-control-token (the base's hello) for AppRoleSeparated. *)
-(* Not modelled: the test.run seam, which a hub serves only when started with *)
-(* DEEP_HUB_TEST_RUN=1, and a network person's hello, which serves no app.    *)
+(* The hub socket's roles and run.start (#3914), as                          *)
+(* packages/hub/src/server.ts and hub-control.ts serve them.                 *)
+(*                                                                           *)
+(* Two holders of credentials reach the socket: the app, holding             *)
+(* app/hub.token and the control token, and a process in an agent's tree,    *)
+(* holding the control token only: no run reads app/hub.token (the sandbox's *)
+(* unread rule, paths.ts), and deep-hook's fail-closed rule no-control-      *)
+(* token-read denies an agent's read of ~/.deepbuild/app/* by any tool. Each *)
+(* opens connections and says hello as cli, app or hook with a token it      *)
+(* holds; a served connection calls run.start with any subset of the fields  *)
+(* the gate's own runs use (command, outside, spec, stand_ins). The gate     *)
+(* itself starts runs outside the sandbox only for a check you approved.     *)
+(*                                                                           *)
+(* A spawn is unhooked when it runs outside the sandbox, untraced by deep-   *)
+(* hook: an outside run (checks-command's own_sandbox). A command check      *)
+(* without outside runs in the sandbox.                                      *)
+(*                                                                           *)
+(* RefuseInternal is hub-control.ts's run.start refusing command, outside,   *)
+(* spec and stand_ins with denied; AppOwnToken is server.ts's hello taking   *)
+(* app/hub.token for "app". SocketRoles.designed.cfg sets both, as main does *)
+(* since #4148; each other .cfg plants one wrong program, and TLC must find  *)
+(* its invariant violated: run-start-outside (run.start before #4148,        *)
+(* forwarding its params) for NoUnhookedExec, app-control-token (the hello   *)
+(* before #4148) for AppRoleSeparated.                                       *)
+(*                                                                           *)
+(* Not modelled: the test.run seam, which a hub serves only when started     *)
+(* with DEEP_HUB_TEST_RUN=1, as acceptance helpers do and an installed hub   *)
+(* never does; a run.start naming a host, which runs as you there only on a  *)
+(* host you granted change_as_you on the trusted path (hosts.ts); a network  *)
+(* person's hello, which serves no app; and hook connections' own credential *)
+(* check, since a hook connection calls no method.                           *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS
@@ -32,7 +41,7 @@ Holders == {"app", "agent"}
 Roles == {"cli", "app", "hook"}
 Tokens == {"control", "apptoken", "none"}
 Internal == {"command", "outside", "spec", "stand_ins"}
-Unhooking == {"command", "outside"}
+Unhooking == {"outside"}
 
 Holds(h) == IF h = "app" THEN {"control", "apptoken", "none"} ELSE {"control", "none"}
 
@@ -68,7 +77,7 @@ Open(h, r, t) ==
   /\ UNCHANGED <<spawns, approved>>
 
 \* run.start over the socket with the fields f: refused, or a run, in the
-\* sandbox unless f asks for a command check or an outside run.
+\* sandbox unless f asks for an outside run.
 RunStart(c, f) ==
   /\ c.role \in CallsRunStart
   /\ IF RefuseInternal /\ f \cap Internal # {}
