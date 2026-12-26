@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas/src/lib.rs": [
+    {
+      "find": [
+        "pub mod time;"
+      ],
+      "wrong": [
+        "pub mod time;",
+        "#[allow(dead_code)]",
+        "fn planted_modifier() -> &'static str {",
+        "    \"mod.subdivide@1\"",
+        "}"
+      ]
+    }
+  ]
+}

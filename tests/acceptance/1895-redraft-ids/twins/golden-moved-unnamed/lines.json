@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/golden.rs": [
+    {
+      "find": [
+        "    ordered(a).abs_diff(ordered(b))"
+      ],
+      "wrong": [
+        "    ordered(a).abs_diff(ordered(b)).saturating_add(1)"
+      ]
+    }
+  ]
+}

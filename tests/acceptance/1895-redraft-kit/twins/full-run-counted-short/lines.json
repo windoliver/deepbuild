@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/kit/mod.rs": [
+    {
+      "find": ["    if ran < run.declared || run.declared == 0 {"],
+      "wrong": ["    if ran >= run.declared || run.declared == 0 {"]
+    }
+  ]
+}

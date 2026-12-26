@@ -1,0 +1,16 @@
+{
+  "crates/deep-gpu-layer/src/main.rs": [
+    {
+      "find": [
+        "mod allocations;"
+      ],
+      "wrong": [
+        "mod allocations;",
+        "#[allow(dead_code)]",
+        "fn planted_second_list() -> Vec<deep_canvas::registry::Module> {",
+        "    vec![deep_canvas_marks::modules::text(), deep_canvas_marks::modules::data()]",
+        "}"
+      ]
+    }
+  ]
+}
