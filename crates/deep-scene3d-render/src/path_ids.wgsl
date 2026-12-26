@@ -32,7 +32,7 @@ fn hit_of(c: RayIntersection) -> Hit {
 }
 
 fn tie_push(c: RayIntersection) -> f32 {
-    let rank = insts[c.instance_custom_data].flags >> TIE_SHIFT;
+    let rank = rank_of(c.instance_custom_data);
     if rank == 0u {
         return 1.0;
     }

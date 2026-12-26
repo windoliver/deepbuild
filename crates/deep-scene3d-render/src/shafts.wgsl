@@ -24,12 +24,12 @@ fn shaft_seen(k: u32, p: vec3<f32>) -> f32 {
     if li.pos.w < 0.5 {
         let d = dot(p - lights.view.xyz, lights.forward.xyz);
         for (var i = 0u; i < lights.count.w; i++) {
-            if d <= lights.splits[i] {
+            if cascade_holds(i, d, p) {
                 let t = cascade_tap(i, p);
-                if !inside_map(t) {
+                if !inside_cascade(t) {
                     return 1.0;
                 }
-                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z - SUN_BIAS_STEPS * SHADOW_STEP);
+                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), min(t.z, 1.0) - SUN_BIAS_STEPS * SHADOW_STEP);
             }
         }
         return 1.0;
@@ -103,7 +103,7 @@ fn shaft_ends(px: vec2<f32>, z: f32) -> array<vec3<f32>, 2> {
     }
     var reach = 0.0;
     if lights.count.w > 0u {
-        reach = lights.splits[lights.count.w - 1u];
+        reach = min(lights.splits[lights.count.w - 1u], bitcast<f32>(shaft_opts.z));
     }
     let toward = shaft_point(px, mix(1.0 - frame.px.w, frame.px.w, 0.5)) - o;
     return array<vec3<f32>, 2>(o, o + normalize(toward) * reach);

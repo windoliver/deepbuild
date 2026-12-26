@@ -281,7 +281,7 @@ pub(crate) fn read_at_hits(scene: &Scene) -> u64 {
         }
         if let Some(o) = &s.op {
             let (key, mut words) = (op::key(o), op::words(s));
-            if !*(moves.entry(key)).or_insert_with(|| op::coverage_moves(o, true)) {
+            if !*(moves.entry(key)).or_insert_with(|| op::reads_time(o)) {
                 words[0] = 0;
             }
             (&s.id, key, words).hash(&mut h);

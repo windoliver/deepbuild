@@ -171,7 +171,7 @@ fn table(
     })
 }
 
-pub fn attach(
+pub(crate) fn attach(
     scene: &mut Scene,
     doc: &Value,
     t: i64,

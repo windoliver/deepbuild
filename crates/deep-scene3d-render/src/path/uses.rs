@@ -6,9 +6,9 @@ use crate::lobe_table::{flake_spread, slab_entry};
 use crate::op_writes;
 
 pub(super) const GLASS_IGNORES_BASE_COLOR: u64 = 0x200_0000;
-pub(super) const WITHOUT_PATTERN: u64 = 0x400_0000;
-pub(super) const ROUND_HIGHLIGHT: u64 = 0x40_0000;
-pub(super) const WITHOUT_FLAKES_OR_RETROREFLECTION: u64 = 1 << 34;
+pub(super) const WITHOUT_PATTERN: u64 = 1 << 35;
+pub(super) const ROUND_HIGHLIGHT: u64 = 1 << 36;
+pub(super) const WITHOUT_FLAKES_OR_RETROREFLECTION: u64 = 1 << 37;
 
 pub(super) const PATTERN_MEANS: [[f32; 3]; PATTERNS.len()] = [
     [0.9937, 0.1, 0.25],

@@ -4,6 +4,7 @@ use deep_canvas::gauge::{Gauge, Kept};
 use deep_canvas_effects::light_function::INVALID;
 use deep_canvas_effects::particles::spec::Refusal;
 use deep_canvas_scene3d::ies::Distribution;
+use deep_canvas_scene3d::probe::in_captured;
 use deep_canvas_scene3d::scene::{Assets, Scene};
 use deep_canvas_scene3d::sets::most;
 use serde_json::{json, Value};
@@ -67,9 +68,36 @@ fn coded(reply: Value) -> Refusal {
     Refusal::new(code.unwrap_or("out_of_range"), path, text("what"))
 }
 
+pub fn attach(
+    scene: &mut Scene,
+    doc: &Value,
+    t: i64,
+    assets: Assets<'_>,
+    planted: Option<&str>,
+) -> Result<(), Value> {
+    let shaped = |scene: &mut Scene, t: i64| {
+        emission::attach(scene, doc, assets, planted)?;
+        light_fn::attach(scene, doc, t, assets, planted)
+    };
+    shaped(scene, t)?;
+    in_captured(&mut scene.probes, shaped)
+}
+
+pub fn attach_insets(scene: &mut Scene, doc: &Value, planted: Option<&str>) -> Result<(), Value> {
+    emission::attach_insets(scene, doc, planted)?;
+    let painted = &scene.texels;
+    in_captured(&mut scene.probes, |seen, _| {
+        for picture in &seen.pictures {
+            if let Some(texels) = painted.get(&picture.key) {
+                (seen.texels).insert(picture.key.clone(), texels.clone());
+            }
+        }
+        emission::attach_insets(seen, doc, planted)
+    })
+}
+
 pub fn shape(scene: &mut Scene, doc: &Value, t: i64, assets: Assets<'_>) -> Result<(), Refusal> {
-    emission::attach(scene, doc, assets, None)
-        .and_then(|()| emission::attach_insets(scene, doc, None))
-        .and_then(|()| light_fn::attach(scene, doc, t, assets, None))
+    attach(scene, doc, t, assets, None)
+        .and_then(|()| attach_insets(scene, doc, None))
         .map_err(coded)
 }

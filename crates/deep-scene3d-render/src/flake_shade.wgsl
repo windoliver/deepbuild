@@ -7,7 +7,7 @@ fn past_flakes(k: u32) -> f32 {
 fn flaked(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
     var s = s0;
     let size = lobe(s.k, 5u).w;
-    var at = in.local;
+    var at = in.local.xyz;
     if planted(P_FLAKES_BY_PIXEL) {
         at = vec3<f32>(in.pos.xy / 8.0, 0.5) * size;
     }
@@ -36,5 +36,5 @@ fn flake_mirrored(in: MeshOut, m: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: 
     if dot(r, n) < 0.0 && !FLAKES_AS_PUBLISHED {
         r = reflect(r, n);
     }
-    return probe_radiance(in.world, r, rough, ambient_along(r, m, rough, from_env), in.color);
+    return probe_radiance(in.world, r, rough, ambient_along(r, m, rough, from_env), in.mask.w);
 }

@@ -116,7 +116,7 @@ fn beam_cs(@builtin(global_invocation_id) id: vec3<u32>) {
             through += walk.weight;
         }
     }
-    accum[pixel] += vec4<f32>(back, 0.0);
+    accum[pixel] += vec4<f32>(back, f32(batch.y));
     aux[pixel * 2u] += vec4<f32>(through, 0.0);
     aux[pixel * 2u + 1u].w += f32(batch.y);
 }

@@ -1,5 +1,6 @@
 //! The effects module's render side (issue #380): see the crate manifest.
 
+pub mod blur;
 pub mod chrome;
 pub mod closed;
 pub mod cloud;
@@ -18,6 +19,7 @@ pub mod particles;
 pub mod planted;
 pub mod reference;
 pub mod runner;
+pub mod samples;
 pub mod scene;
 mod slot;
 pub mod strokes;

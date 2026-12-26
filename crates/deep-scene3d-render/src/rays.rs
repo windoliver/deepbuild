@@ -17,6 +17,8 @@ pub(crate) mod probes;
 
 pub const PASS: &str = "scene3d.rays";
 pub const SLOTS: usize = 4;
+// wide-target: one channel holds the picked light's index plus half its visibility; a half float steps by 0.5
+// from light 512 on, so the visibility rounds to all or none, and by 1 from light 1,024 on, so it is lost
 pub const SHADOWS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 pub const PLANTED: [&str; 18] = [
     "candidate_ignores_discard",
@@ -38,7 +40,7 @@ pub const PLANTED: [&str; 18] = [
     "render_back_runs_edge_filter",
     "render_back_reads_indirect_history",
 ];
-const SHADER: &str = include_str!("rays.wgsl");
+const SHADER: &str = concat!(include_str!("rays.wgsl"), include_str!("tree_node.wgsl"));
 const CASTS: u32 = 1;
 const SEEN: u32 = 0x80;
 const SETS: u32 = 6;
@@ -312,7 +314,8 @@ fn transmit(s: &Solid) -> [f32; 4] {
     } else {
         1.0
     };
-    let tau = |c: f64| if t > 0.0 { t * c } else { c };
+    let past_flakes = 1.0 - m.lobes.flake_weight;
+    let tau = |c: f64| past_flakes * if t > 0.0 { t * c } else { c };
     let c = |k: usize| ((1.0 - a) + a * tau(m.base[k])).clamp(0.0, 1.0) as f32;
     [c(0), c(1), c(2), 1.0]
 }
@@ -648,7 +651,7 @@ impl Renderer {
             return;
         }
         let d = &device.device;
-        let solids: Vec<&Solid> = scene.layers.iter().flat_map(|l| &l.solids).collect();
+        let solids: Vec<&Solid> = scene.traced_solids().collect();
         let mut instances = Vec::with_capacity(solids.len());
         let mut packing = BTreeSet::new();
         self.rays.receipt.left_out.clear();
@@ -738,7 +741,8 @@ impl Renderer {
                 }
                 seen.push((*s, op));
                 let lobe = self.lobe_slot(s).unwrap_or(0);
-                (self.rays.lit.records).push(crate::solid_record(s, 0, 0, true, false, lobe));
+                let tie = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
+                (self.rays.lit.records).push(crate::solid_record(s, 0, tie, true, false, lobe));
             }
             let m = &s.model;
             let [inv0, inv1, inv2] = inv.map(|r| r.map(|x| x as f32));

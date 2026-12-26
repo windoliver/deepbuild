@@ -348,7 +348,7 @@ fn layer_mirrored(in: MeshOut, m: vec3<f32>, v: vec3<f32>, rough: f32, on_surfac
     if on_surface && abs(rough - max(in.surface.y, 0.045)) < 1e-3 {
         return traced_along(in, r, rough, rest);
     }
-    return probe_radiance(in.world, r, rough, rest, in.color);
+    return probe_radiance(in.world, r, rough, rest, in.mask.w);
 }
 
 fn under_coat(in: MeshOut, n: vec3<f32>, s: Surface, below: vec3<f32>) -> vec3<f32> {

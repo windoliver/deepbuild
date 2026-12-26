@@ -10,27 +10,34 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas::document::packs::resolve;
+use deep_canvas::schedule::Key;
 use deep_canvas_effects::particles::spec::Refusal;
+use deep_canvas_motion::looks::Timeline;
 use deep_canvas_motion::program::Program;
+use deep_canvas_motion::shots::{posed_in, posed_with};
 use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CAP};
 use deep_canvas_scene3d::reading;
 use deep_canvas_scene3d::scene::Scene;
 use deep_codecs::DECODE_WORKER;
-use deep_effects_render::scene::{staged, Staged};
+use deep_effects_render::lamps;
+use deep_effects_render::samples::Shutter;
+use deep_effects_render::scene::{moment, staged, Evaluate, Staged};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use crate::over3d::in_look;
+use crate::scene3d::look::Dressed;
 use crate::scene3d::Frame3d;
 use crate::snapshot::Unfit;
 
 pub(crate) mod imports;
 
-const SIZES_KEPT: usize = 4;
+const PROGRAMS_KEPT: usize = 4;
 
 #[derive(Default)]
 pub(crate) struct Programs {
-    revision: Option<deep_canvas::schedule::Key>,
-    sized: Vec<([u16; 2], Arc<Program>)>,
+    kept: Vec<(Key, [u16; 2], Arc<Program>)>,
+    pub(crate) looks: Option<(Key, Arc<Timeline>)>,
 }
 
 fn unfit(code: &'static str, path: impl Into<String>) -> Unfit {
@@ -77,58 +84,45 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
     ) -> Result<Frame3d, Unfit> {
-        self.evaluate3d_held(doc, t, size, None)
+        let looks = self.looks3d(doc)?;
+        let own = looks.map(|looks| in_look(doc, looks.shown(t)));
+        self.evaluate3d_held(own.as_ref().unwrap_or(doc), t, size, None)
     }
 
     pub(crate) fn program3d(&self, doc: &Value, size: [u16; 2]) -> Option<Arc<Program>> {
         let revision = deep_canvas_scene3d::scene::revision_key(doc.as_object()?);
-        let mut kept = self.programs.borrow_mut();
-        if kept.revision != Some(revision) {
-            *kept = Programs {
-                revision: Some(revision),
-                sized: Vec::new(),
-            };
-        }
+        let kept = &mut self.programs.borrow_mut().kept;
         let first = self.planted(crate::hub::Planted::KeepsFirstSizeProgram);
-        if let Some((_, program)) = kept.sized.iter().find(|(s, _)| first || *s == size) {
+        let same = |(r, s, _): &&(Key, [u16; 2], _)| *r == revision && (first || *s == size);
+        if let Some((_, _, program)) = kept.iter().find(same) {
             return Some(program.clone());
         }
         let wanted = Some(size.map(u32::from));
         let program = deep_canvas_scene3d::scene::program_any(doc, wanted).ok()?;
-        if kept.sized.len() == SIZES_KEPT {
-            kept.sized.remove(0);
+        if kept.len() == PROGRAMS_KEPT {
+            kept.remove(0);
         }
-        kept.sized.push((size, program.clone()));
+        kept.push((revision, size, program.clone()));
         Some(program)
     }
 
     pub(crate) fn posed3d(
         &self,
         doc: &Value,
-        t: i64,
+        (t, at): (i64, i64),
         size: [u16; 2],
     ) -> (Option<Value>, Option<Arc<Program>>) {
         match self.program3d(doc, size) {
-            Some(held) => (
-                deep_canvas_motion::shots::posed_with(doc, &held, t, t),
-                Some(held),
-            ),
-            None => (crate::film::posed(doc, t), None),
+            Some(held) => (posed_with(doc, &held, t, at), Some(held)),
+            None => (posed_in(doc, t, at), None),
         }
     }
 
-    pub(crate) fn evaluate3d_held(
-        &mut self,
-        doc: &Value,
-        t: i64,
-        size: [u16; 2],
-        held: Option<Arc<Program>>,
-    ) -> Result<Frame3d, Unfit> {
+    fn formed3d(&mut self, doc: &Value, t: i64) -> Result<Option<Value>, Unfit> {
         let kept = self.kept_imports(doc);
         let doc = kept.as_ref().unwrap_or(doc);
-        let evidence = self.scenario.evidence.clone();
         let skips = self.scenario.planted == Some(crate::hub::Planted::SkipsMissingMeshAsset);
-        let skipped = skips.then(|| skip_missing_meshes(doc, &evidence));
+        let skipped = skips.then(|| skip_missing_meshes(doc, &self.scenario.evidence));
         let doc = skipped.as_ref().unwrap_or(doc);
         let expanded = self.expanded3d(doc);
         let doc = expanded.as_ref().unwrap_or(doc);
@@ -137,34 +131,83 @@ impl Hub<'_> {
         if let Some(form) = &mut shaped {
             (self.inline_tables(form)).map_err(|r| unfit(r.code, r.path))?;
         }
-        let doc = shaped.as_ref().unwrap_or(doc);
-        let stood = crate::geometry::popup::lowered(doc, t);
-        let doc = stood.as_ref().unwrap_or(doc);
-        let unchanged = [&kept, &skipped, &expanded, &shaped, &stood];
-        let unchanged = unchanged.iter().all(|form| form.is_none());
-        let held = held.filter(|_| unchanged);
-        let read = move |sha: &str| crate::evidence::read(&evidence, sha);
+        let stood = crate::geometry::popup::lowered(shaped.as_ref().unwrap_or(doc), t);
+        Ok(stood.or(shaped).or(expanded).or(skipped).or(kept))
+    }
+
+    fn evaluating<T>(
+        &mut self,
+        doc: &Value,
+        size: [u16; 2],
+        held: Option<&Program>,
+        run: impl FnOnce(&Dressed, &mut Evaluate<'_>) -> Result<T, Refusal>,
+    ) -> Result<(T, Dressed), Unfit> {
+        let read = self.reader();
         let dressed = self.look3(doc)?;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
-        let mut staged = staged(doc, t, &dressed.json, &mut |d, t| {
-            let held = held.as_deref().filter(|_| std::ptr::eq(d, doc));
+        let ran = run(&dressed, &mut |d, t| {
+            let held = held.filter(|_| std::ptr::eq(d, doc));
             gpu.evaluate(d, t, dressed.look.clone(), size, &read, held)
                 .map_err(|u| Refusal::new(u.code, u.path, ""))
-        })
-        .map_err(|r| unfit(r.code, r.path))?;
+        });
+        Ok((ran.map_err(|r| unfit(r.code, r.path))?, dressed))
+    }
+
+    pub(crate) fn moment3d(
+        &mut self,
+        doc: &Value,
+        (t, at): (i64, i64),
+        size: [u16; 2],
+    ) -> Result<Scene, Unfit> {
+        let (posed, held) = self.posed3d(doc, (t, at), size);
+        let doc = posed.as_ref().unwrap_or(doc);
+        let formed = self.formed3d(doc, at)?;
+        let held = held.as_deref().filter(|_| formed.is_none());
+        let doc = formed.as_ref().unwrap_or(doc);
+        let ((mut scene, look), _) =
+            self.evaluating(doc, size, held, |_, evaluate| moment(doc, at, evaluate))?;
+        scene.texels = self.texels(doc, &scene)?;
+        if let Some(gpu) = self.gpu3() {
+            gpu.painted(&look, &mut scene)?;
+        }
+        self.pictured(doc, at, &mut scene)?;
+        Ok(scene)
+    }
+
+    fn pictured(&mut self, doc: &Value, t: i64, scene: &mut Scene) -> Result<(), Unfit> {
+        self.paint_pictures(doc, scene)?;
+        lamps::shape(scene, doc, t, &self.reader()).map_err(|r| unfit(r.code, r.path))
+    }
+
+    fn reader(&self) -> impl Fn(&str) -> Option<Vec<u8>> {
+        let evidence = self.scenario.evidence.clone();
+        move |sha| crate::evidence::read(&evidence, sha)
+    }
+
+    pub(crate) fn evaluate3d_held(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+        held: Option<&Program>,
+    ) -> Result<Frame3d, Unfit> {
+        let formed = self.formed3d(doc, t)?;
+        let held = held.filter(|_| formed.is_none());
+        let doc = formed.as_ref().unwrap_or(doc);
+        let (mut staged, dressed) = self.evaluating(doc, size, held, |dressed, evaluate| {
+            staged(doc, t, &dressed.json, evaluate)
+        })?;
         staged.scene.texels = self.texels(doc, &staged.scene)?;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
         gpu.paint(doc, t, &staged.look, &mut staged.scene)?;
         let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
-        let lens = open.map(|open| open.staged(doc, &mut staged.scene));
+        let lens = open.map(|open| open.staged(doc, &staged.look, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
-        self.paint_pictures(&mut staged.scene)?;
-        deep_effects_render::lamps::shape(&mut staged.scene, doc, t, &read)
-            .map_err(|r| unfit(r.code, r.path))?;
+        self.pictured(doc, t, &mut staged.scene)?;
         staged.look.lens = lens.map(|lens| reading::painted(lens, &staged.scene));
         if dressed.dirt.is_some() {
             staged.settings.dirt = dressed.dirt;
@@ -176,6 +219,7 @@ impl Hub<'_> {
             staged,
             drawn,
             finish: dressed.finish,
+            shutter: Shutter::default(),
         })
     }
 

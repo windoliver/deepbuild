@@ -1,8 +1,12 @@
 use std::sync::Arc;
 
+use deep_canvas::color::srgb_decode;
 use deep_canvas_scene3d::frames::Frames;
+use deep_canvas_scene3d::ies::{Distribution, HEIGHT, WIDTH};
 use deep_canvas_scene3d::light::Texels;
+use deep_canvas_scene3d::light_fn::LightFunction;
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::probe::in_captured;
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_canvas_scene3d::sky::Background;
 use deep_gpu::device::{Backend, Gpu};
@@ -51,6 +55,31 @@ fn room(density: f64, lamp: f64) -> Scene {
     frames.scene().clone()
 }
 
+fn lit_through([now, captured]: [f32; 2]) -> Scene {
+    let lit = |scene: &mut Scene, through: f32| {
+        scene.distributions = vec![Arc::new(Distribution {
+            sha: format!("lets {through} through"),
+            lumens: 1.0,
+            table: vec![through; WIDTH * HEIGHT],
+            rgb: Vec::new(),
+        })];
+        let lamp = scene.lights.iter_mut().find(|l| l.id == "lamp");
+        lamp.expect("the room's lamp").function = Some(LightFunction {
+            op: "pattern".into(),
+            flux: false,
+            layer: Some(0),
+        });
+    };
+    let mut scene = room(0.2, 4000.0);
+    lit(&mut scene, now);
+    in_captured(&mut scene.probes, |seen, _| {
+        lit(seen, captured);
+        Ok::<_, ()>(())
+    })
+    .expect("each captured scene is lit");
+    scene
+}
+
 fn captures_again([before, after]: [Scene; 2]) {
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
@@ -80,10 +109,37 @@ fn a_probe_captures_again_when_a_lamp_that_reaches_only_the_fog_changes() {
 }
 
 #[test]
+fn a_probe_captures_again_when_the_pattern_of_a_lamp_it_sees_changes() {
+    captures_again([lit_through([1.0; 2]), lit_through([0.1; 2])]);
+}
+
+#[test]
+fn a_frame_that_captures_a_probe_keeps_its_own_lamps_pattern() {
+    let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+    let device = gpu.device();
+    let mut renderer = Renderer::new(&device, Planted::default());
+    let bright = lit_through([1.0, 0.0]);
+    let mut draw = |scene: &Scene| {
+        draw_offscreen(&device, &mut renderer, scene, &look(), None).expect("a frame")
+    };
+    let [capturing, after] = [(); 2].map(|()| draw(&bright));
+    let dark = draw(&lit_through([0.0, 0.0]));
+    let apart = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(
+        apart(&after, &dark) > Some(20),
+        "the lamp's light shows in the fog"
+    );
+    assert!(
+        apart(&capturing, &after) <= Some(1),
+        "the frame that captures the probe is {:?} off the next one",
+        apart(&capturing, &after)
+    );
+}
+
+#[test]
 fn fog_covers_a_video_background_as_it_covers_a_sky_of_the_same_color() {
     const CODE: u8 = 188;
-    let encoded = f64::from(CODE) / 255.0;
-    let light = ((encoded + 0.055) / 1.055).powf(2.4);
+    let light = srgb_decode(f64::from(CODE) / 255.0);
     let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
     let device = gpu.device();
     let draw = |density: f64, video: bool| {

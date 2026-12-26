@@ -120,7 +120,11 @@ fn asked(root: &Path, doc: Value, mut calls: Vec<Value>) -> Vec<Value> {
 fn sides(root: &Path, reply: &Value) -> [f64; 2] {
     let sha = reply["snapshots"][0]["sha256"].as_str();
     let sha = sha.unwrap_or_else(|| panic!("the lamp's frame is drawn: {reply}"));
-    let png = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the stored frame");
+    halves(&root.join(&sha[..2]).join(&sha[2..]))
+}
+
+fn halves(png: &Path) -> [f64; 2] {
+    let png = std::fs::read(png).expect("the stored frame");
     let frame = image::load_from_memory(&png).expect("a PNG").to_luma8();
     let middle = frame.width() / 2;
     let mut sum = [0.0; 2];
@@ -168,6 +172,58 @@ fn a_lamp_shines_through_its_pattern_and_its_picture_in_the_app_s_own_frames() {
         assert!(
             left * 1.2 < *right,
             "{kind} {shape}: the right side is lit, not the left: {left} {right}"
+        );
+    }
+}
+
+#[test]
+fn a_mirror_whose_probe_sees_a_wall_shows_the_pattern_and_the_picture_its_lamp_casts() {
+    let root = store("mirrored");
+    let mirrored = |kind: &str, shape: Value| {
+        let mut wall = lit_wall(kind, shape);
+        let items = wall["items"].as_object_mut().expect("items");
+        items["cam"]["params"] = json!({"projection": "perspective", "position": [0, 0, 1.5],
+            "target": [0, 0, 3], "fov": 40, "near": 0.05, "far": 100});
+        for (id, kind, params, z) in [
+            (
+                "steel",
+                "material@1",
+                json!({"base_color": [1, 1, 1, 1], "metallic": 1, "roughness": 0}),
+                0.0,
+            ),
+            ("mirror", "mark.box@1", json!({"size": [4, 4, 0.02]}), 3.0),
+            (
+                "seen",
+                "light.probe@1",
+                json!({"type": "reflection", "size": [8, 8, 8]}),
+                1.5,
+            ),
+        ] {
+            items.insert(id.into(), json!({"id": id, "name": id, "order": format!("b{id}"), "kind": kind, "params": params}));
+            if z > 0.0 {
+                items[id]["at"] = json!({"pos": [0, 0, z]});
+            }
+        }
+        items["mirror"]["material"] = json!("steel");
+        wall
+    };
+    let shapes = [
+        ("light.spot@1", json!({})),
+        ("light.spot@1", json!({"function": "half"})),
+        ("light.area@1", json!({"emission": "screen"})),
+    ];
+    let walls = shapes.iter().map(|(k, s)| mirrored(k, s.clone()));
+    let replies = shown(&root, walls.collect(), &DRAWN);
+    let [bare, patterned, pictured] = [0, 1, 2].map(|i| sides(&root, &replies[i]));
+    std::fs::remove_dir_all(&root).ok();
+    assert!(
+        bare[0] > 0.0 && (bare[0] / bare[1] - 1.0).abs() < 0.02,
+        "a bare lamp lights both sides of the mirrored wall alike: {bare:?}"
+    );
+    for (name, [left, right]) in [("pattern", patterned), ("picture", pictured)] {
+        assert!(
+            right * 1.2 < left,
+            "the {name} lights the wall's right side, which the mirror shows on the left: {left} {right}"
         );
     }
 }
@@ -264,6 +320,46 @@ fn a_screen_shines_in_the_colors_of_the_look_it_is_drawn_in() {
         night[1] * 1.2 < night[0],
         "white on the right half: {night:?}"
     );
+}
+
+#[test]
+fn a_films_blurred_frame_keeps_the_pattern_and_the_picture_of_a_moving_lamp() {
+    let root = store("blurred");
+    let mut look = deep_canvas_marks::look::shipped("clean").expect("the clean look");
+    look["motion_blur"] = json!({"shutter_angle": 180, "samples": 4, "adaptive": false});
+    let sha = put(&root, look.to_string().as_bytes());
+    let license = json!({"id": "Apache-2.0", "terms": "Apache License, version 2.0.", "shareable": true,
+        "credit": "Made by deep-show's tests."});
+    for (name, shape) in [
+        ("pattern", json!({"function": "half"})),
+        ("picture", json!({"emission": "screen"})),
+    ] {
+        let mut wall = lit_wall("light.area@1", shape);
+        wall["look"] = json!({"asset": "clean@1"});
+        wall["assets"] = json!({"clean": {"sha256": sha, "license": license}});
+        wall["requires"]["modules"]["motion"] = json!("^1");
+        wall["channels"] = json!({"rise": {"target": "items/lamp/at/pos/1", "type": "f32", "keys": {
+            "k0": {"t": "0s", "value": -0.1, "interp": "linear"},
+            "k1": {"t": "2s", "value": 0.1, "interp": "linear"}}}});
+        let film = root.join(name);
+        let still = json!({"call": "export", "out": film, "range": {"still": {"t": "1s"}},
+            "video": {"codec": "png_seq"}});
+        let calls = vec![json!({"document": wall}), still];
+        let replies = asked(&root, json!({"panel": "main"}), calls);
+        assert_eq!(replies[1]["outcome"], "exported", "{replies:?}");
+        let files = std::fs::read_dir(&film)
+            .expect("the film's folder")
+            .flatten();
+        let mut frames = files
+            .map(|f| f.path())
+            .filter(|f| f.extension().is_some_and(|e| e == "png"));
+        let [left, right] = halves(&frames.next().expect("the film's one frame"));
+        assert!(
+            left * 1.2 < right,
+            "the {name} lights the right side, not the left: {left} {right}"
+        );
+    }
+    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]

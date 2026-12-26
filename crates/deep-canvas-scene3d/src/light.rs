@@ -18,7 +18,9 @@ mod chains;
 use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{
+    in_view, shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS,
+};
 mod blackbody;
 mod frustum;
 pub use blackbody::temperature;
@@ -824,8 +826,7 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
     let sub = |k: &str, f: &str| p.get(k).and_then(|o| o.get(f));
     let at = |k: &str, f: &str, d: f64| num(sub(k, f)).unwrap_or(d);
     let color_or = |k: &str, unset: Vec3| match sub(k, "color") {
-        None | Some(Value::Null) => Some(unset),
-        Some(Value::String(s)) if s == "base" => Some(unset),
+        v if v.is_none_or(|v| v.is_null() || *v == "base") => Some(unset),
         v => color3(v),
     };
     let color = |k: &str| color_or(k, base);

@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::draw::{straight_over, Draw, Frame, Maps};
 use crate::play::Played;
+use crate::worn::{look_def, of_shots};
 
 type Read<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
@@ -28,14 +29,6 @@ fn sealed() -> Result<&'static Sealed, String> {
     sealed.as_ref().map_err(Clone::clone)
 }
 
-fn look_def(doc: &Value, read: Read<'_>) -> Result<Value, String> {
-    let name = doc.pointer("/look/asset").and_then(Value::as_str);
-    let id = name.and_then(|n| n.split('@').next()).unwrap_or_default();
-    let sha = doc.pointer(&format!("/assets/{id}/sha256"));
-    let bytes = (sha.and_then(Value::as_str).and_then(read)).ok_or("asset_missing: look/asset")?;
-    serde_json::from_slice(&bytes).map_err(|_| "bad_look: look/asset".into())
-}
-
 fn looks(doc: &Value, read: Read<'_>) -> Result<(Look, Look3), String> {
     let faces: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     let bindings = doc.get("status_bindings").and_then(Value::as_object);
@@ -43,25 +36,36 @@ fn looks(doc: &Value, read: Read<'_>) -> Result<(Look, Look3), String> {
         true => look::Distance::Everywhere,
         false => look::Distance::WhereStatusShows,
     };
-    let def = look_def(doc, read);
+    let unfit = |code: &str| format!("{code}: look/asset");
+    let name = doc.pointer("/look/asset").and_then(Value::as_str);
+    let def = look_def(doc, name.unwrap_or_default(), read);
     let own = (def.as_ref().ok()).and_then(|d| look::resolve_in(d, &faces, distance).ok());
     let flat = own.unwrap_or_else(deep_canvas_marks::modules::clean);
     if !has_3d(doc) || doc.pointer("/look/asset").is_none() {
-        let deep = Look3::from_roles(flat.light.clone());
+        let deep = Look3::from_roles(flat.palette("light").into_owned());
         return Ok((flat, deep));
     }
-    let dressed = deep_canvas_scene3d::dress::dress(doc, def?, &faces, read)
-        .map_err(|code| format!("{code}: look/asset"))?;
+    let dressed = def.and_then(|def| deep_canvas_scene3d::dress::dress(doc, def, &faces, read));
+    let dressed = dressed.map_err(unfit)?;
     Ok((flat, dressed.look))
+}
+
+fn hold_named(value: &Value, read: Read<'_>, store: &deep_images::Store) {
+    match value {
+        Value::String(name) if deep_images::hash_of(name).is_some() => {
+            if let Some(bytes) = read(name) {
+                store.hold(bytes);
+            }
+        }
+        Value::Array(all) => all.iter().for_each(|v| hold_named(v, read, store)),
+        Value::Object(all) => all.values().for_each(|v| hold_named(v, read, store)),
+        _ => {}
+    }
 }
 
 fn pictures(doc: &Value, read: Read<'_>) -> deep_images::Store {
     let store = deep_images::Store::memory();
-    let assets = doc.get("assets").and_then(Value::as_object);
-    let hashes = assets.into_iter().flatten();
-    for bytes in hashes.filter_map(|(_, a)| a["sha256"].as_str().and_then(read)) {
-        store.hold(bytes);
-    }
+    hold_named(doc, read, &store);
     store
 }
 
@@ -99,6 +103,7 @@ pub fn still(
     }
     let mut draw = Draw::new(Arc::new(pictures(doc, read)));
     draw.look = Some(deep);
+    draw.shots = of_shots(doc, read)?;
     let px = size.map(|v| v.clamp(1, 8192) as u16);
     if !has_3d(played.document()) && !deep_play::popup::has_spreads(played.document()) {
         let rgba = (draw.layers(&played, px, Some(played.ground), None))
@@ -125,4 +130,58 @@ pub fn still(
     deep_gpu::surface::swap_red_blue(&mut rgba);
     straight_over(&mut rgba, &over);
     Ok(Still { rgba, on_gpu: true })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_gpu::device::Backend;
+    use serde_json::json;
+
+    #[test]
+    fn a_still_shows_the_light_of_a_lamp_whose_picture_only_the_lamp_names() {
+        let bright_right_half = include_bytes!("../fixtures/clear-right-half-4x4.png");
+        let picture = crate::play::sha256_hex(bright_right_half);
+        let lit_by = |shape: Value| {
+            let mut lamp = json!({"power": 2, "size": [0.6, 0.6]});
+            let fields = lamp.as_object_mut().expect("params");
+            fields.extend(shape.as_object().expect("fields").clone());
+            let mut items = json!({
+                "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 5],
+                    "target": [0, 0, 0], "view_width": 1.1, "near": 0.05, "far": 100}},
+                "night": {"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1],
+                    "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]}},
+                "chalk": {"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1}},
+                "wall": {"kind": "mark.box@1", "params": {"size": [2, 2, 0.02]}, "at": {"pos": [0, 0, -0.01]},
+                    "material": "chalk"},
+                "lamp": {"kind": "light.area@1", "params": lamp, "at": {"pos": [0, 0, 0.4]}}
+            });
+            for (id, item) in items.as_object_mut().expect("items") {
+                item["id"] = json!(id);
+                item["name"] = json!(id);
+                item["order"] = json!(id);
+                item["layer"] = json!("main");
+            }
+            json!({"format": 1, "profile": "scene", "size": [64, 64], "camera": "cam",
+                "transport": {"span": "1s"}, "requires": {"modules": {"scene3d": "^1"}},
+                "layers": {"main": {"order": "a0", "writer": "author", "title": "Main"}}, "items": items})
+        };
+        let read = |sha: &str| (sha == picture).then(|| bright_right_half.to_vec());
+        let halves = |doc: Value| {
+            let still = still(&doc, &[], 0, [64, 64], &read, || Gpu::open(Backend::Gpu));
+            let still = still.unwrap_or_else(|why| panic!("the still is drawn: {why}"));
+            let mut sum = [0.0; 2];
+            for (i, px) in still.rgba.as_chunks::<4>().0.iter().enumerate() {
+                sum[i % 64 / 32] += f64::from(px[1]);
+            }
+            sum
+        };
+        let [left, right] = halves(lit_by(json!({})));
+        assert!((left / right - 1.0).abs() < 0.02, "{left} {right}");
+        let [left, right] = halves(lit_by(json!({"emission": picture})));
+        assert!(
+            right * 1.2 < left,
+            "a picture whose right half shines lights the left of the wall: {left} {right}"
+        );
+    }
 }

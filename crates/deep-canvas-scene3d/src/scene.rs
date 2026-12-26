@@ -105,8 +105,8 @@ pub struct Solid {
     pub caster_sets: u32,
     /// It draws only in the shadow passes: a level the light's projection chose (#425).
     pub cast_only: bool,
-    /// How far a cast-only level is drawn inside its surface, along its normals, in its own m.
-    pub inset: f64,
+    /// How far its level is off the finest, in its own m; a cast-only one is drawn that far inside.
+    pub inset: crate::lod::Inset,
     /// The material operator its material names (#429), which shades it per pixel.
     pub op: Option<SolidOp>,
     /// Whether the scene's cutaway reaches it (#424).
@@ -1546,7 +1546,7 @@ fn evaluate_one(
                         cast_only: false,
                         receiver_sets: 0,
                         caster_sets: 0,
-                        inset: 0.0,
+                        inset: Default::default(),
                         cast_shadow: casts(item, &material),
                         receive_shadow: shadows(item, "receive_shadow"),
                         material: material.map(Arc::new),
@@ -1662,7 +1662,7 @@ fn evaluate_one(
                             cast_only: false,
                             receiver_sets: 0,
                             caster_sets: 0,
-                            inset: 0.0,
+                            inset: Default::default(),
                             cast_shadow: casts(item, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),
@@ -1779,7 +1779,7 @@ fn evaluate_one(
                             cast_only: false,
                             receiver_sets: 0,
                             caster_sets: 0,
-                            inset: 0.0,
+                            inset: Default::default(),
                             cast_shadow: casts(holder, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
                             material: material.map(Arc::new),
@@ -1807,7 +1807,7 @@ fn evaluate_one(
                         }
                         Some(named) => {
                             for (holder, part, h) in
-                                by_material(&items, id, item, named, &mesh, unswayed)?
+                                by_material(&items, id, item, named, &mesh.mesh, unswayed)?
                             {
                                 let Some(s) = solid_of(&holder, part.into(), swayed(h))? else {
                                     continue;
@@ -2395,8 +2395,8 @@ fn evaluate_one(
         look,
         &mut layers,
     )?;
-    let drawn = crate::contributed::pictures(pictured, (&camera, look), &mut layers, &mut held);
-    insets.pictures.extend(drawn);
+    let pictured = crate::contributed::pictures(pictured, (&camera, look), &mut layers, &mut held);
+    insets.pictures.extend(pictured);
 
     // A readout sits in the view's top-left corner, its text the template's (#419), filled from
     // the values that move the parts at t; a figure's card stacks its lines below (#504).

@@ -29,7 +29,7 @@ fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v:
     let f = FILL_LIGHTS + u32(p.row) * FILL_LIGHT_WORDS;
     let li = Light(fill_row(f), fill_row(f + 4u), fill_row(f + 8u), fill_row(f + 12u), fill_row(f + 16u), fill_row(f + 20u));
     let only = light_grid[f + 15u];
-    if only != 0u && (in.color & only) == 0u {
+    if only != 0u && (in.mask.w & only) == 0u {
         return out;
     }
     let lit = select(1.0, p.seen, (in.flags & NO_RECEIVE) == 0u);

@@ -394,6 +394,42 @@ fn a_thin_plate_on_a_floor_shows_whole_whichever_of_them_comes_first() {
 }
 
 #[test]
+fn of_two_parts_on_one_spot_a_final_shows_the_one_that_raster_shows() {
+    let cards = |[first, second]: [&str; 2], turned: f64| {
+        let card = |paint: &str| json!({"kind": "mark.box@1", "params": {"size": [0.8, 0.8, 0.02]}, "at": {"rot": [turned, 0, 0]}, "material": paint});
+        scene(json!({
+            "red": material(json!({"base_color": [1, 0, 0, 1], "unlit": true})),
+            "blue": material(json!({"base_color": [0, 0, 1, 1], "unlit": true})),
+            "first": card(first),
+            "second": card(second),
+        }))
+    };
+    let shots = [["red", "blue"], ["blue", "red"]]
+        .map(|paints| [0.0, 60.0, 80.0].map(|turned| (paints, turned)))
+        .concat();
+    let docs: Vec<Value> = shots.iter().map(|(p, turned)| cards(*p, *turned)).collect();
+    let [raster, traced] = [None, Some(0.99)].map(|traced| {
+        let what = traced.map_or("two cards in raster", |_| "two cards in a final");
+        frames(what, &docs, traced)
+    });
+    let mut wrong = Vec::new();
+    for (([first, _], turned), (raster, traced)) in shots.iter().zip(raster.iter().zip(&traced)) {
+        let [shown, drawn] = [raster, traced].map(|frame| {
+            let pixels = frame.as_chunks::<4>().0.iter();
+            pixels.fold([0.0; 2], |[r, b], p| [r + p[0], b + p[2]])
+        });
+        let own = usize::from(*first == "blue");
+        if shown[own] < 100.0 || shown[1 - own] > 0.0 || drawn[1 - own] > 0.001 * drawn[own] {
+            wrong.push(format!(
+                "a {first} card that comes first, turned {turned}: raster shows red {:.1} and blue {:.1}, its final {:.1} and {:.1}",
+                shown[0], shown[1], drawn[0], drawn[1]
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
 fn a_part_sends_back_as_much_in_raster_as_in_its_final_and_no_more_than_it_can() {
     let grey = json!({"base_color": [0.8, 0.8, 0.8, 1], "metallic": 0});
     let metal = |c: f64| json!({"base_color": [c, c, c, 1], "metallic": 1, "roughness": 1});

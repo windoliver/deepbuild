@@ -20,7 +20,7 @@
     },
     "422/golden/castle-t2": {
       "recorded": "5f156d9632cf4569263fba174efd893696eabb0b6b5b987ffab59883e147da5a",
-      "drawn": "846137d70fad2ed3b09ac7474475fc4f3774cc38043b3e7a20bde9b02ea9ba8e",
+      "drawn": "871dbd862e02544e79ce058f09228f1d066a29e9bb8f8416ef081422b0a3b3be",
       "moved": true
     },
     "422/golden/castle-t3": {
@@ -30,7 +30,7 @@
     },
     "422/taste/castle-orbit.apng": {
       "recorded": "1190faf9e6ba5c8516da0f8cf7730e87008b865579b66bf9f2e328f668c1b2a7",
-      "drawn": "4e8821a788923addb9c195daeb57a700f6ea75103e6d54ad61f329a7b9c78f66",
+      "drawn": "b370b9eee16e67e93afa771d7a6b6e56d6d68ea2bc84d49e805bc62c3d1a5c04",
       "moved": true
     },
     "422/taste/castle-t0.png": {
@@ -45,7 +45,7 @@
     },
     "422/taste/castle-t2.png": {
       "recorded": "2224e30726ced132994e16b7889107d211473423c94bd4adf80bc560c772b90b",
-      "drawn": "846137d70fad2ed3b09ac7474475fc4f3774cc38043b3e7a20bde9b02ea9ba8e",
+      "drawn": "871dbd862e02544e79ce058f09228f1d066a29e9bb8f8416ef081422b0a3b3be",
       "moved": true
     },
     "422/taste/castle-t3.png": {
@@ -70,7 +70,7 @@
     },
     "424/taste/cutaway-section.png": {
       "recorded": "d1d8d79d6b52929c93a00847e579bd7cd067fd1f6b17e7c78550382e15d7d8ed",
-      "drawn": "a59ed2e761fbeada4c2f3d99ac4bf5efd6a92ebc54710930aa69d24907199d11",
+      "drawn": "bf1231b3dccdafb1e28927d4b01a52d6d4859f4ab612ca73ed9fe155d5b75054",
       "moved": true
     },
     "424/taste/cutaway-shells.png": {
@@ -85,7 +85,7 @@
     },
     "425/taste/band-blend.png": {
       "recorded": "b00eccfb00a773eb37d4c101b646ec9394aa470588fd2ea3426ab09de76c8494",
-      "drawn": "3fcc8fb6c7b4da4145aac1c2f65407ff880d511f778f27f5eff712ce906e4be3",
+      "drawn": "4a788a62122d367c38d00e02981ae505ca1d3461e21fa6c15a0a9822880d6741",
       "moved": true
     },
     "425/taste/ladder-climb.png": {
@@ -95,12 +95,12 @@
     },
     "425/taste/mesh-levels.png": {
       "recorded": "685596966d656712f365fa4b88cf978df19a7ec2d6edd30c2ed5b4cce139b6a1",
-      "drawn": "7820be43b70753b8f2110f551f3aedc2f327750be6d887c224c3aa623191fd08",
+      "drawn": "9a343e6556a4f4deda3454a35d96b20592746364d0d910133407a77307d0482d",
       "moved": true
     },
     "425/taste/orbit-zoom.apng": {
       "recorded": "230a111f2a07a4b4e0b99805c8c136b69b609b8e807f068f5dfccb4fceb413fa",
-      "drawn": "bf63e5167e08112edafcdd45ed74d76b2bfd2223aeb37e662e8b3327d611f1cd",
+      "drawn": "7df0d9d5ed75dad0453d559c083a1a61a8c730282425381552969fd4f9bb54a3",
       "moved": true
     }
   }

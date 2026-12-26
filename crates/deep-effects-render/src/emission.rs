@@ -91,7 +91,7 @@ fn attach_from(
     Ok(())
 }
 
-pub fn attach(
+pub(crate) fn attach(
     scene: &mut Scene,
     doc: &Value,
     assets: Assets<'_>,
@@ -100,6 +100,10 @@ pub fn attach(
     attach_from(scene, doc, assets, planted, false)
 }
 
-pub fn attach_insets(scene: &mut Scene, doc: &Value, planted: Option<&str>) -> Result<(), Value> {
+pub(crate) fn attach_insets(
+    scene: &mut Scene,
+    doc: &Value,
+    planted: Option<&str>,
+) -> Result<(), Value> {
     attach_from(scene, doc, &|_| None, planted, true)
 }

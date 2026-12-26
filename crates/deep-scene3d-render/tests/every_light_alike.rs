@@ -854,6 +854,77 @@ fn a_lone_floor_takes_no_traced_shadow_from_itself_however_wide_the_view() {
 }
 
 #[test]
+fn a_floor_under_flaked_glass_is_as_bright_in_a_traced_shadow_as_in_a_mapped_one() {
+    let gpu = tracing_gpu();
+    let device = gpu.device();
+    let under = |weight: f64, rays: &str| {
+        let items = json!({
+            "chalk": of(&json!({"base_color": [0.5, 0.5, 0.5, 1], "roughness": 1, "specular_level": 0}), &json!({})),
+            "glass": of(&json!({"base_color": [1, 1, 1, 1], "transmission": 1, "roughness": 0, "double_sided": true, "shadow": "colored"}),
+                &json!({"flakes": {"weight": weight, "color": [0, 0, 0]}})),
+            "sun": {"kind": "light.sun@1", "params": {"illuminance": PI, "shadow": true}, "at": {"rot": [0, 0, 0]}},
+            "floor": {"kind": "mark.box@1", "params": {"size": [9, 9, 0.1]}, "at": {"pos": [0, 0, -0.05]}, "material": "chalk"},
+            "pane": {"kind": "mark.box@1", "params": {"size": [4, 4, 0.02]}, "at": {"pos": [0, 0, 1]}, "material": "glass"},
+        });
+        let below = viewed_from([0.0, 0.0, 0.5], [0.0; 3], 0.1);
+        let doc = scene([32, 32], 0.1, &[&items, &below]);
+        frame(&device, &with_rays(doc, &["shadows"], rays), None)[(16 * 32 + 16) * 4]
+    };
+    let [mapped, traced] = ["off", "auto"].map(|rays| [0.0, 0.5, 1.0].map(|w| under(w, rays)));
+    assert!(
+        mapped[0] > mapped[1] + 20 && mapped[1] > mapped[2] + 20,
+        "the more flakes, the less light: {mapped:?}"
+    );
+    assert!(
+        mapped.iter().zip(traced).all(|(m, t)| m.abs_diff(t) <= 2),
+        "glass whose flakes cover none, half and all of it leaves the floor at {traced:?} in traced shadows, {mapped:?} in mapped ones"
+    );
+}
+
+#[test]
+fn a_card_that_another_hides_on_its_spot_lights_no_floor_and_shows_in_no_mirror() {
+    let gpu = tracing_gpu();
+    let device = gpu.device();
+    let drawn = |floor: &str, effect: &str, hidden: bool| {
+        let card = |paint: &str| {
+            json!({"kind": "mark.box@1", "params": {"size": [2, 1, 0.02]},
+                "at": {"pos": [0, 0.5, 0], "rot": [20, 0, 0]}, "material": paint})
+        };
+        let mut items = json!({
+            "chalk": of(&json!({"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1, "specular_level": 0}), &json!({})),
+            "polished": of(&json!({"base_color": [1, 1, 1, 1], "metallic": 1, "roughness": 0}), &json!({})),
+            "red": of(&json!({"base_color": [1, 0, 0, 1], "unlit": true}), &json!({})),
+            "blue": of(&json!({"base_color": [0, 0, 1, 1], "unlit": true}), &json!({})),
+            "floor": {"kind": "mark.box@1", "params": {"size": [6, 0.2, 6]}, "at": {"pos": [0, -0.1, 0]}, "material": floor},
+            "front": card("red"),
+        });
+        if hidden {
+            items["later"] = card("blue");
+        }
+        let camera = viewed_from([0.0, 5.0, 8.66], [0.0, 0.0, 1.0], 2.0);
+        let doc = scene([64, 64], 2.0, &[&items, &camera]);
+        frame(&device, &with_rays(doc, &[effect], "auto"), None)
+    };
+    let mut wrong = Vec::new();
+    for (floor, effect) in [("chalk", "gi"), ("polished", "reflections")] {
+        let [alone, hiding] = [false, true].map(|hidden| {
+            let picture = drawn(floor, effect, hidden);
+            let before_the_card = picture[32 * 64 * 4..].as_chunks::<4>().0.iter();
+            before_the_card.fold([0, 0], |[red, blue], p| {
+                [red + u32::from(p[2]), blue + u32::from(p[0])]
+            })
+        });
+        let [red, blue] = [0, 1].map(|c| hiding[c].abs_diff(alone[c]));
+        if alone[0] < 10_000 || (red + blue) * 100 > alone[0] {
+            wrong.push(format!(
+                "a {floor} floor before a red card sends back red and blue {alone:?}, and {hiding:?} once a blue card lies on the red one's spot"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
 fn a_crowd_of_touching_parts_leaves_a_thin_one_its_traced_shadow() {
     let gpu = tracing_gpu();
     let device = gpu.device();
