@@ -1,5 +1,5 @@
-@group(0) @binding(19) var catchers_as: acceleration_structure;
-@group(0) @binding(20) var<storage, read_write> caught: array<vec4<f32>>;
+@group(0) @binding(21) var catchers_as: acceleration_structure;
+@group(0) @binding(22) var<storage, read_write> caught: array<vec4<f32>>;
 
 const CATCH_LIGHT: u32 = 3u;
 const CATCH_PICK: u32 = 4u;
@@ -70,7 +70,7 @@ fn lights_on(at: Receiver, n: vec3<f32>, receivers: u32, u: vec2<f32>, pick: f32
         return vec2<f32>(0.0);
     }
     let li = lights[chosen.row];
-    let s = light_sample(li, at.p, u);
+    let s = lamp_sample(li, at.p, u);
     if !receives(li, receivers) || s.pdf <= 0.0 {
         return vec2<f32>(0.0);
     }

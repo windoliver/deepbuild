@@ -10,9 +10,8 @@ pub const SHEEN_AVG: usize = SHEEN + SIDE * SIDE;
 pub const ALBEDO_SIDE: usize = 64;
 pub const ALBEDO: usize = SHEEN_AVG + SIDE;
 pub const ALBEDO_AVG: usize = ALBEDO + ALBEDO_SIDE * ALBEDO_SIDE;
-pub const MS: usize = ALBEDO_AVG + ALBEDO_SIDE;
 pub const GLASS_IORS: usize = 17;
-pub const GLASS: usize = MS + ALBEDO_SIDE * ALBEDO_SIDE * 2;
+pub const GLASS: usize = ALBEDO_AVG + ALBEDO_SIDE;
 pub const SLAB_SIDE: usize = 64;
 pub const SLABS: usize = GLASS + SIDE * SIDE * GLASS_IORS * 2;
 pub const LEN: usize = SLABS + SLAB_SIDE * SLAB_SIDE * 3;
@@ -88,30 +87,6 @@ fn dfg(mu: f64, rough: f64) -> [f64; 2] {
     }
     let n = (GRID * GRID) as f64;
     [sa / n, sb / n]
-}
-
-fn sheen(mu: f64, rough: f64) -> f64 {
-    let a = rough.max(0.07);
-    let inv = 1.0 / a;
-    let mut sum = 0.0;
-    for y in 0..GRID {
-        for x in 0..GRID {
-            let u = [
-                (x as f64 + 0.5) / GRID as f64,
-                (y as f64 + 0.5) / GRID as f64,
-            ];
-            let r = u[0].sqrt();
-            let phi = 2.0 * PI * u[1];
-            let wi = [r * phi.cos(), r * phi.sin(), (1.0 - u[0]).max(0.0).sqrt()];
-            let wo = [(1.0 - mu * mu).max(0.0).sqrt(), 0.0, mu];
-            let h = norm([wo[0] + wi[0], wo[1] + wi[1], wo[2] + wi[2]]);
-            let s2 = (1.0 - h[2] * h[2]).max(0.0);
-            let d = (2.0 + inv) * s2.powf(0.5 * inv) / (2.0 * PI);
-            let v = 1.0 / (4.0 * (wi[2] + mu - wi[2] * mu));
-            sum += d * v * PI;
-        }
-    }
-    sum / (GRID * GRID) as f64
 }
 
 fn slab_sheen(mu: f64, rough: f64) -> f64 {
@@ -389,7 +364,9 @@ pub fn build() -> Vec<f32> {
     let lit = in_parallel(SIDE, |j| {
         let rough = rough_at(j);
         let rows: Vec<[f64; 2]> = (0..SIDE).map(|i| dfg(mu_at(i), rough)).collect();
-        let sheens: Vec<f64> = (0..SIDE).map(|i| sheen(mu_at(i), rough)).collect();
+        let sheens: Vec<f64> = (0..SIDE)
+            .map(|i| crate::albedo::sheen_albedo(mu_at(i), rough).min(1.0))
+            .collect();
         (rows, sheens)
     });
     for (j, (rows, sheens)) in lit.iter().enumerate() {
@@ -413,15 +390,8 @@ pub fn build() -> Vec<f32> {
             .collect::<Vec<f64>>()
     });
     for (j, row) in albedos.iter().enumerate() {
-        let height = |k: usize| (1.0 - row[k]).max(1e-7) * at(k);
-        let mut cumulative = 0.0;
-        for k in 0..ALBEDO_SIDE {
-            if k > 0 {
-                cumulative += (at(k) - at(k - 1)) * 0.5 * (height(k - 1) + height(k));
-            }
-            t[ALBEDO + j * ALBEDO_SIDE + k] = row[k] as f32;
-            t[MS + j * ALBEDO_SIDE * 2 + k] = height(k) as f32;
-            t[MS + j * ALBEDO_SIDE * 2 + ALBEDO_SIDE + k] = cumulative as f32;
+        for (k, e) in row.iter().enumerate() {
+            t[ALBEDO + j * ALBEDO_SIDE + k] = *e as f32;
         }
         t[ALBEDO_AVG + j] = albedo_average(row) as f32;
     }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-gpu with the test seam through scripts/lease and draws real-time frames and finals on the Metal GPU with ray queries, and lane.test.ts also builds deep-oracle and runs scripts/parity-suite.mjs run truth, which traces 512 x 512 finals at 4,096 samples", "slow": ["lane.test.ts"] }

@@ -19,6 +19,22 @@ pub(super) fn group_layout(d: &Wgpu, catchers: bool) -> wgpu::BindGroupLayout {
         },
         count: None,
     };
+    let texture = |binding, view_dimension| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: stage,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension,
+            multisampled: false,
+        },
+        count: None,
+    };
+    let sampler = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: stage,
+        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        count: None,
+    };
     let mut entries = vec![
         buffer(0, uniform),
         structure(1),
@@ -30,41 +46,20 @@ pub(super) fn group_layout(d: &Wgpu, catchers: bool) -> wgpu::BindGroupLayout {
         buffer(7, read),
         buffer(8, write),
         buffer(9, write),
-        wgpu::BindGroupLayoutEntry {
-            binding: 10,
-            visibility: stage,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::CubeArray,
-                multisampled: false,
-            },
-            count: None,
-        },
-        wgpu::BindGroupLayoutEntry {
-            binding: 11,
-            visibility: stage,
-            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-            count: None,
-        },
+        texture(10, wgpu::TextureViewDimension::CubeArray),
+        sampler(11),
         buffer(12, write),
         buffer(13, uniform),
         buffer(14, write),
         buffer(15, read),
         buffer(16, write),
         buffer(17, read),
-        wgpu::BindGroupLayoutEntry {
-            binding: 18,
-            visibility: stage,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        },
+        texture(18, wgpu::TextureViewDimension::D2),
+        texture(19, wgpu::TextureViewDimension::D2Array),
+        sampler(20),
     ];
     if catchers {
-        entries.extend([structure(19), buffer(20, write)]);
+        entries.extend([structure(21), buffer(22, write)]);
     }
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(PASS),
