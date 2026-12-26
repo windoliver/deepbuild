@@ -24,9 +24,10 @@ use crate::contributed::SharedMesh;
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
+use crate::memo::{Memo, Stored};
 use crate::skinning::{props, Around};
 use crate::sway_shear::{rest_of, shear_of, swaying_shape};
-use crate::{icons::Units, light, look::Look3, memo::Memo, slots::place, trail::frame_interval};
+use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -1220,7 +1221,7 @@ pub(crate) fn evaluate_compiled(
             program,
             at,
             look,
-            &mut Labels::new(),
+            &mut Labels::reading(labels.files().clone()),
             assets,
             alone,
         )
@@ -1313,6 +1314,8 @@ fn evaluate_one(
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
     let kept = labels.memo().clone();
+    let files = labels.files().clone();
+    let stored = assets.map(|read| (read, &*files));
     if crate::trail::samples(doc_items) {
         memo.borrow_mut().of(map, program);
     }
@@ -1568,7 +1571,7 @@ fn evaluate_one(
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
                     let l = edge_line(
-                        doc, &items, id, params, look, seconds, outlines, assets, &kept,
+                        doc, &items, id, params, look, seconds, outlines, stored, &kept,
                     )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
@@ -1583,15 +1586,9 @@ fn evaluate_one(
                 }
                 "mesh.asset@1" if assets.is_none() => {}
                 "mesh.asset@1"
-                    if params.pointer("/node/scene").is_some()
-                        || (item.get("material").is_none()
-                            && asset_has_materials(assets.expect("matched above"), params))
-                        || crate::skinning::skinned_node(
-                            assets.expect("matched above"),
-                            params,
-                        ) =>
+                    if drawn_by_its_file(stored.expect("matched above"), params, item) =>
                 {
-                    let (read, model) = (assets.expect("matched above"), world(&items, id));
+                    let (read, model) = (stored.expect("matched above"), world(&items, id));
                     let near = |o: &str| items.get(o).map(|v| (world(&items, o), v));
                     let lists = (&items, &Around::new(map, &near, outlines));
                     let (mut solids, file_lights, drawn_as, pose) =
@@ -1691,7 +1688,7 @@ fn evaluate_one(
                     || k == "mesh.sequence@1"
                     || k == "fixture.skin@1" =>
                 {
-                    let (mesh, shared) = match (k, assets) {
+                    let (mesh, shared) = match (k, stored) {
                         ("mesh.asset@1", Some(read)) => {
                             let (mesh, key) = asset_mesh(read, id, params, item)?;
                             (mesh.into(), key)
@@ -1700,7 +1697,7 @@ fn evaluate_one(
                         ("fixture.skin@1", _) => {
                             (crate::fixtures::skin(params, &path)?.into(), None)
                         }
-                        ("mesh.sequence@1", Some(read)) => (
+                        ("mesh.sequence@1", Some((read, _))) => (
                             crate::fixtures::sequence(params, t, &path, read)?.into(),
                             None,
                         ),

@@ -31,17 +31,17 @@ fn with_rays(test: impl FnOnce(&Device)) {
 
 struct Stage {
     size: [usize; 2],
-    view_width: f64,
+    camera: Value,
     items: Vec<(String, Value)>,
 }
 
 impl Stage {
     fn with_floor(size: [usize; 2], view_width: f64) -> Stage {
-        let items = Vec::new();
         let mut stage = Stage {
             size,
-            view_width,
-            items,
+            camera: json!({"projection": "orthographic", "position": [0, 0, 20], "target": [0, 0, 0],
+                "view_width": view_width, "near": 0.05, "far": 50}),
+            items: Vec::new(),
         };
         stage.block("floor", "matte", [40.0, 40.0, 0.2], [0.0, 0.0, -0.1]);
         stage
@@ -61,8 +61,7 @@ impl Stage {
 
     fn document(&self, light_policy: &Value) -> Value {
         let mut items = json!({
-            "cam": {"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 20],
-                "target": [0, 0, 0], "view_width": self.view_width, "near": 0.05, "far": 50}},
+            "cam": {"kind": "camera@1", "params": self.camera},
             "matte": {"kind": "material@1", "params": {"base_color": [0.8, 0.8, 0.8, 1], "roughness": 1, "specular_level": 0}},
             "black": {"kind": "material@1", "params": {"base_color": [0, 0, 0, 1], "unlit": true}},
         });
@@ -178,6 +177,50 @@ fn a_few_lamps_light_a_floor_and_leave_it_dark_behind_a_wall_the_same_with_rays_
         stage.put(format!("plain_{k}"), lamp(pos, color, json!({})));
     }
     assert_rays_change_little(&stage, &["shadows", "ao"], 2.5);
+}
+
+#[test]
+fn a_wall_that_touches_a_floor_and_a_ceiling_casts_no_shadow_on_itself_in_a_small_picture() {
+    let mut stage = Stage {
+        size: [480, 270],
+        camera: json!({"projection": "perspective", "position": [2.6, 1.5, 5.2], "target": [1.7, 1.0, 0.8],
+            "fov": 50, "near": 0.05, "far": 50}),
+        items: Vec::new(),
+    };
+    stage.block("block", "matte", [0.7, 0.7, 0.7], [0.75, 0.35, 1.3]);
+    stage.block("ceiling", "matte", [4.2, 0.1, 4.2], [2.0, 3.05, 2.0]);
+    stage.block("floor", "matte", [4.2, 0.1, 4.2], [2.0, -0.05, 2.0]);
+    stage.block("wall_back", "matte", [4.2, 3.0, 0.1], [2.0, 1.5, -0.05]);
+    stage.block("wall_left", "matte", [0.1, 3.0, 4.2], [-0.05, 1.5, 2.0]);
+    let bright = json!({"power": 100, "range": 30, "shadow": true});
+    stage.put("lamp", lamp([1.6, 1.2, 1.9], [1.0; 3], bright));
+    assert_rays_change_little(&stage, &["shadows"], 1.5);
+}
+
+#[test]
+fn light_that_bounces_on_one_side_of_a_thin_wall_does_not_reach_the_floor_on_the_other() {
+    let mut stage = floor_split_by_a_wall();
+    stage.block("across", "matte", [0.2, 8.0, 2.0], [-2.0, 0.0, 1.0]);
+    let night = json!({"top": [0, 0, 0, 1], "low": [0, 0, 0, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0]});
+    stage.put("night", json!({"kind": "sky@1", "params": night}));
+    let bright = json!({"power": 400, "shadow": true});
+    stage.put("lamp", lamp([-1.0, 0.0, 1.0], [1.0; 3], bright));
+    with_rays(|device| {
+        let policy = json!({"rays": "auto", "effects": ["shadows", "gi"]});
+        let picture = stage.drawn(device, policy, json!({"exposure": 2.5}), 4);
+        let brightest = |columns: std::ops::Range<usize>| {
+            (picture[60..180]
+                .iter()
+                .flat_map(|row| &row[columns.clone()]))
+            .map(|pixel| pixel[1])
+            .fold(0.0, f64::max)
+        };
+        let (lit, behind) = (brightest(220..235), brightest(246..262));
+        assert!(
+            lit > 0.3 && behind < 0.01,
+            "the floor reads {lit:.3} on the lamp's side of the wall and {behind:.3} on the other, where no light gets"
+        );
+    });
 }
 
 #[test]

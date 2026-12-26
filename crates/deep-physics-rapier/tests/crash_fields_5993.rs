@@ -1,6 +1,10 @@
+use deep_canvas::canon::sha256_hex;
 use deep_canvas_physics::doc::read;
 use deep_physics_rapier::bound::expand;
+use deep_physics_rapier::source::sourced;
 use serde_json::{json, Value};
+
+const BLOCK: &[u8] = include_bytes!("../../../packages/jobs/game/fixtures/block.glb");
 
 fn scene() -> Value {
     json!({
@@ -76,4 +80,20 @@ fn a_dent_a_repair_or_a_latch_that_could_do_nothing_is_refused_where_it_is_writt
         ["joints/hinge/latch"],
         "a latch on a joint that doesn't turn"
     );
+}
+
+#[test]
+fn a_panel_kept_in_a_stored_file_is_dented_from_the_bytes_the_host_reads() {
+    let sha = sha256_hex(BLOCK);
+    let mut scene = scene();
+    scene["items"]["bonnet"]["kind"] = json!("mesh.asset@1");
+    scene["items"]["bonnet"]["params"] = json!({"sha256": sha, "node": "block"});
+    let panels = |held: &dyn Fn(&str) -> Option<Vec<u8>>| {
+        let scene = sourced(&scene, held);
+        let world = expand(Some(&scene), &scene["worlds"]["lab"]).expect("the world reads");
+        let car = &read(&world).expect("the world is taken").bodies["car"];
+        car.dents.as_ref().expect("the car's dents").panels.len()
+    };
+    let held = |named: &str| (named == sha).then(|| BLOCK.to_vec());
+    assert_eq!((panels(&|_| None), panels(&held)), (0, 1));
 }
