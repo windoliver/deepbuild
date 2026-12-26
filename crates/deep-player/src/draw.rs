@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use deep_canvas_marks::hand;
 #[cfg(feature = "full")]
 use deep_canvas_motion::looks::Worn;
 #[cfg(feature = "full")]
@@ -73,6 +74,7 @@ struct Overlay {
 pub struct Draw {
     renderer: Renderer,
     store: Arc<deep_images::Store>,
+    pub drawn: Option<Arc<hand::Look>>,
     #[cfg(feature = "full")]
     labels: Labels,
     #[cfg(feature = "full")]
@@ -99,6 +101,12 @@ thread_local! {
         const { std::cell::RefCell::new(std::sync::Weak::new()) };
 }
 
+pub fn drawn_of(look: Option<Vec<u8>>, doc: &serde_json::Value) -> Option<Arc<hand::Look>> {
+    let def: serde_json::Value = serde_json::from_slice(&look?).ok()?;
+    let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    deep_canvas_marks::drawn::read_look(&def, size).ok()?
+}
+
 impl Draw {
     pub fn new(store: Arc<deep_images::Store>) -> Draw {
         #[cfg(feature = "full")]
@@ -112,6 +120,7 @@ impl Draw {
         Draw {
             renderer: Renderer::new(),
             store,
+            drawn: None,
             #[cfg(feature = "full")]
             labels: Labels::new(),
             #[cfg(feature = "full")]
@@ -163,6 +172,16 @@ impl Draw {
         deep_canvas_marks::data::geo::load(items, &read).ok()
     }
 
+    fn painted(&self, p: &Played) -> Option<deep_marks_raster::Painted> {
+        let mut painted = p.painted()?;
+        if let (Some(look), Some(d)) = (&self.drawn, painted.drawing.as_mut()) {
+            let boil = hand::boil_of(look, deep_canvas::document::seed(p.document()));
+            let boil = boil.map(|boil| (boil, boil.drawing(p.t(), false)));
+            *d = Arc::new(hand::still(d, look, p.document(), boil));
+        }
+        Some(painted)
+    }
+
     /// The session's 2D writer layers at `px`, over `ground` when given.
     pub(crate) fn layers(
         &mut self,
@@ -172,7 +191,7 @@ impl Draw {
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Option<Vec<u8>> {
         self.shapes(p.document())?;
-        let mut painted = p.painted()?;
+        let mut painted = self.painted(p)?;
         let own = painted.camera.is_some() || p.document().get("camera").is_none();
         if let Some(pose) = viewed.filter(|_| own) {
             let [w, h] = painted.size;
@@ -182,7 +201,14 @@ impl Draw {
                 center: [w / 2.0, h / 2.0],
             });
         }
-        let drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
+        let mut drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
+        if let (Some(look), Some(_)) = (&self.drawn, ground) {
+            let camera = painted.camera.as_ref();
+            let paper = hand::paper(look, &p.look.light, camera, painted.size).ok()?;
+            if let Some(paper) = paper {
+                drawn = drawn.over(hand::unseen(paper, camera));
+            }
+        }
         Some(self.renderer.raster(&drawn, px, ground))
     }
 
@@ -335,7 +361,7 @@ impl Draw {
         size: [u16; 2],
     ) -> Option<Arc<Vec<u8>>> {
         use deep_canvas::schedule::Canonical;
-        let painting = p.painted()?;
+        let painting = self.painted(p)?;
         let framed = deep_canvas_scene3d::views::framed(doc);
         let placed: Vec<_> = framed
             .iter()
