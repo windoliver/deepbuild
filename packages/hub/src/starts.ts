@@ -28,6 +28,7 @@ import type { Reference } from './reference.js';
 
 type Obj = Record<string, unknown>;
 const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
+const branchOf = (issue: number, id: string): string => `deep/issue-${issue}-${id.slice(-6).toLowerCase()}`;
 const DAY = 86_400_000;
 /** How long a started agent has to write its first event before it ends as never started. */
 const FIRST_EVENT_MS = 60_000;
@@ -39,6 +40,7 @@ const REFERENCE_KINDS: Record<Reference['kind'], string> = { program: 'a program
 const WALLS = ['writes', 'credentials', 'network'] as const;
 type Walls = Record<(typeof WALLS)[number], boolean>;
 interface Sandbox { sandboxed: boolean; walls: Walls }
+interface Tree { path: string; branch: string; base: string }
 const NONE: Sandbox = { sandboxed: false, walls: { writes: false, credentials: false, network: false } };
 
 /**
@@ -53,6 +55,7 @@ interface GitFolders { writes: string[]; closed: string[] }
 /** A session's own forge credential while it lives, and the login GitHub records its pushes as. */
 interface Credential { token: string; login: string | null }
 type StartResult = { status: 'started'; run: string; worktree: string; branch: string; agent: string; version: string; mode: string; sandbox: Sandbox } | { status: 'refused'; reason: string; bound: string };
+class NotStarted extends Error {}
 /** Who asks for a start: you in your terminal, by the process the CLI names; the core reads the rest from the connection. */
 interface Caller { role: string; peer?: { pid: number; start: string }; session?: string | null }
 
@@ -362,8 +365,8 @@ export class Starts {
   // ---- The start.
 
   /** A refusal, recorded with its caller and bound. */
-  private async refused(bound: string, reason: string, caller: string, about: { repo?: string | null; issue?: number | null; agent?: string | null }): Promise<StartResult> {
-    await this.o.appendCore('start.refused', { caller, bound, reason: reason.slice(0, 8000), repo: about.repo ?? null, issue: about.issue ?? null, agent: about.agent ?? null }, bound === 'same_try' ? { v: 2 } : {});
+  async refused(bound: string, reason: string, caller: string, about: { repo?: string | null; issue?: number | null; agent?: string | null }, told: readonly string[] = []): Promise<StartResult> {
+    if (!told.includes(reason)) await this.o.appendCore('start.refused', { caller, bound, reason: reason.slice(0, 8000), repo: about.repo ?? null, issue: about.issue ?? null, agent: about.agent ?? null }, bound === 'same_try' ? { v: 2 } : {});
     return { status: 'refused', reason, bound };
   }
 
@@ -391,7 +394,11 @@ export class Starts {
     if (above) {
       return this.refused('caller', `deep start runs inside agent session ${above}'s process tree, so it acts as that session, and no session starts another, whatever it claims. Start it from your own terminal.`, `agent session ${above}`, { issue, agent });
     }
-    return this.launch({ repo: await this.repoOf(params.repo), issue, agent, prompt, ...(asked ? { mode: asked } : {}) }, 'you');
+    const repo = await this.repoOf(params.repo);
+    return this.launch({ repo, issue, agent, prompt, ...(asked ? { mode: asked } : {}) }, 'you').catch((error: unknown) => {
+      if (error instanceof NotStarted) return this.refused('version', error.message, 'you', { repo, issue, agent });
+      throw error;
+    });
   }
 
   /**
@@ -399,21 +406,21 @@ export class Starts {
    * same bounds as `deep start`. A next attempt goes on in its issue's earlier worktree and branch, uncommitted files
    * kept; a first one gets a worktree of its own.
    */
-  runStart(r: { ask: string; repo: string; issue: number; agent: string; prompt: string; worktree?: { path: string; branch: string; base: string } }): Promise<StartResult> {
+  runStart(r: { ask: string; repo: string; issue: number; agent: string; prompt: string; worktree?: Tree; told?: readonly string[] }): Promise<StartResult> {
     return this.launch(r, `the work run ${r.ask}`);
   }
 
-  private async launch(r: { ask?: string; repo: string; issue: number; agent: string; prompt: string; mode?: string; worktree?: { path: string; branch: string; base: string } }, caller: string): Promise<StartResult> {
+  private async launch(r: { ask?: string; repo: string; issue: number; agent: string; prompt: string; mode?: string; worktree?: Tree; told?: readonly string[] }, caller: string): Promise<StartResult> {
     const { repo, issue, agent } = r;
-    const about = { repo, issue, agent };
+    const refuse = (bound: string, reason: string): Promise<StartResult> => this.refused(bound, reason, caller, { repo, issue, agent }, r.told);
     const started = this.launchOf(agent);
-    if (!started) return this.refused('agent', `${agent} can't be started here: name ${Object.keys(AGENTS).join(' or ')}.`, caller, about);
+    if (!started) return refuse('agent', `${agent} can't be started here: name ${Object.keys(AGENTS).join(' or ')}.`);
     const mode = r.mode ?? String(started.asks);
     // The planted wrong program starts with no approval on the record.
     const approvals = this.o.plant === 'starts-without-approval'
       ? [{ ask: 'ask:0', at: 0, repo, issues: [issue], agents: [agent], homes: {}, modes: { [agent]: mode }, at_once: 1000, plan_share: 100, until: null, hosts: [] }]
       : (await this.approvals(repo)).filter((a) => !r.ask || a.ask === r.ask);
-    if (!approvals.length) return this.refused('approval', `No run you approved covers ${repo}, so issue ${issue} doesn't start. Ask for one with deep start approve and answer it yes.`, caller, about);
+    if (!approvals.length) return refuse('approval', `No run you approved covers ${repo}, so issue ${issue} doesn't start. Ask for one with deep start approve and answer it yes.`);
     let approval: Approval | undefined;
     let outside: { bound: string; reason: string } | undefined;
     for (const a of approvals) {
@@ -421,21 +428,23 @@ export class Starts {
       if (!why) { approval = a; break; }
       outside ??= why;
     }
-    if (!approval) return this.refused(outside!.bound, outside!.reason, caller, about);
+    if (!approval) return refuse(outside!.bound, outside!.reason);
     const same = approval.attempts !== undefined && this.o.plant !== 'same-try-allowed' ? await this.sameTry(approval.ask, issue, agent, r.prompt) : undefined;
-    if (same) return this.refused('same_try', same, caller, about);
+    if (same) return refuse('same_try', same);
     // Its slot is taken before anything is waited for, so starts sent at once each count the ones before them; a later
     // refusal or a throw frees it.
     const s: Started = { run: `run:${ulid(this.o.now())}`, ask: approval.ask, agent, sandbox: NONE, ended: false };
     this.started.set(s.run, s);
     try {
-      const result = await this.begin(s, { ...r, mode }, approval, started, caller);
+      const result = await this.begin(s, { ...r, mode }, approval, started, refuse);
       if (result.status === 'refused') this.started.delete(s.run);
       return result;
     } catch (error) {
       s.ended = true;
       this.started.delete(s.run);
-      throw error;
+      if (error instanceof Refused) throw error;
+      const [id, reason] = [letters(s.run), error instanceof Error ? error.message : String(error)];
+      throw new NotStarted(`${agent} didn't start: ${reason.replaceAll(id, '…').replaceAll(branchOf(issue, id), branchOf(issue, '…'))}`);
     }
   }
   private async sameTry(ask: string, issue: number, agent: string, prompt: string): Promise<string | undefined> {
@@ -445,11 +454,11 @@ export class Starts {
     return was && `Attempt ${was.attempt} of #${issue} started in ${agent} on the same model from the same brief: a new attempt of its race must differ in agent, model or brief.`;
   }
   /** A start in the slot `s` holds: its version, worktree, credential and the agent in a terminal the hub hosts. */
-  private async begin(s: Started, r: { repo: string; issue: number; agent: string; prompt: string; mode: string; worktree?: { path: string; branch: string; base: string } }, approval: Approval, started: Obj, caller: string): Promise<StartResult> {
-    const { repo, issue, agent, prompt, mode } = r;
+  private async begin(s: Started, r: { repo: string; issue: number; agent: string; prompt: string; mode: string; worktree?: Tree }, approval: Approval, started: Obj, refused: (bound: string, reason: string) => Promise<StartResult>): Promise<StartResult> {
+    const { repo, issue, agent, mode } = r;
     const { run } = s;
     // A refusal frees the slot before it is recorded.
-    const refuse = (bound: string, reason: string): Promise<StartResult> => { s.ended = true; return this.refused(bound, reason, caller, { repo, issue, agent }); };
+    const refuse = (bound: string, reason: string): Promise<StartResult> => { s.ended = true; return refused(bound, reason); };
     const home = tilde(approval.homes[agent] ?? String(started.defaultHome));
     const used = this.used(agent, started, home);
     if (used !== undefined && used >= approval.plan_share) return refuse('plan_share', `${agent}'s plan window in ${home} is ${used}% used, at the ${approval.plan_share}% plan share ${approval.ask} allows.`);
@@ -459,30 +468,40 @@ export class Starts {
       return refuse('version', `${agent} ${found.version} is not a version its facts cover (${coverage(agent).join(', ')}), so its hooks would be watch-only; it doesn't start.`);
     }
     const tree = r.worktree ?? await this.worktree(repo, issue, run);
+    const sandbox = await this.launchIn(s, r, approval, started, found, home, tree).catch(async (error: unknown) => {
+      this.endCredential(s);
+      if (!r.worktree) await this.discard(repo, run, tree);
+      else if (this.o.plant === 'failed-start-cleans-earlier-tree') await exec('git', ['-C', repo, 'worktree', 'remove', '--force', tree.path]);
+      throw error;
+    });
+    // The session's own credential ends with it: revoked as soon as its agent's process is gone.
+    void this.o.supervisor().wait(run).catch(() => undefined).then(() => this.over(s));
+    if (!r.worktree) await this.recordTree(run, tree);
+    await this.o.appendCore('start.started', { run, ask: approval.ask, repo, issue, agent, version: found.version, home, mode, worktree: tree.path, branch: tree.branch, base: tree.base, sandbox }, { subject: run });
+    s.timer = setTimeout(() => void this.neverStarted(s).catch(() => undefined), FIRST_EVENT_MS);
+    return { status: 'started', run, worktree: tree.path, branch: tree.branch, agent, version: found.version, mode, sandbox };
+  }
+  private async launchIn(s: Started, r: { repo: string; agent: string; prompt: string; mode: string }, approval: Approval, started: Obj, found: { path: string; version: string }, home: string, tree: Tree): Promise<Sandbox> {
+    const { repo, agent, prompt, mode } = r;
+    const { run } = s;
     const { sandbox, entry } = this.o.plant === 'starts-without-sandbox' ? { sandbox: NONE, entry: undefined } : this.sandboxOf(agent, found.version);
     const argv = this.argvOf(started, entry, mode, approval, prompt, tree.path, await this.gitFolders(tree.path));
     const env = this.envOf(started, home);
     const forge = await this.credential(repo, env);
+    if (forge) s.token = forge.token;
     this.trust(started, home, tree.path);
     const dir = join(this.o.root, 'starts', letters(run));
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     // Kept where a restarted hub finds it to revoke, under a folder the session's sandbox can't read.
     if (forge) writeFileSync(join(dir, 'credential'), JSON.stringify(forge), { mode: 0o600 });
-    Object.assign(s, { sandbox, dir, worktree: tree.path }, forge ? { token: forge.token } : {});
+    Object.assign(s, { sandbox, dir, worktree: tree.path });
     const launched = await this.o.supervisor().start({
       run, argv: [HELPER, 'pty', dir, '120', '40', String(TERMINAL_PROTOCOL), this.o.lock, '-', found.path, ...argv],
       cwd: tree.path, env, inherit: false, own_sandbox: true, keep: true, input: Buffer.from(`${ulid(this.o.now())}\n`),
-    }).catch((error: Error) => error);
-    if (launched instanceof Error || launched.status !== 'started') {
-      this.endCredential(s);
-      return refuse('version', `${agent} didn't start: ${launched instanceof Error ? launched.message : `held on ${launched.kind}`}.`);
-    }
+    });
+    if (launched.status !== 'started') throw Error(`held on ${launched.kind}`);
     s.pid = launched.pid;
-    // The session's own credential ends with it: revoked as soon as its agent's process is gone.
-    void this.o.supervisor().wait(run).catch(() => undefined).then(() => this.over(s));
-    await this.o.appendCore('start.started', { run, ask: approval.ask, repo, issue, agent, version: found.version, home, mode, worktree: tree.path, branch: tree.branch, base: tree.base, sandbox }, { subject: run });
-    s.timer = setTimeout(() => void this.neverStarted(s).catch(() => undefined), FIRST_EVENT_MS);
-    return { status: 'started', run, worktree: tree.path, branch: tree.branch, agent, version: found.version, mode, sandbox };
+    return sandbox;
   }
 
   /** The first bound of an approval a start falls outside, or undefined when it fits. */
@@ -697,7 +716,7 @@ export class Starts {
    * A worktree of its own: off the event loop, against the repo's own checkout, from the remote-tracking default
    * branch as last fetched (never fetched here), on a new branch named for the issue.
    */
-  private async worktree(repo: string, issue: number, run: string): Promise<{ path: string; branch: string; base: string }> {
+  private async worktree(repo: string, issue: number, run: string): Promise<Tree> {
     const git = (...args: string[]) => exec('git', ['-C', repo, ...args]).then((o) => o.trim());
     const ref = await defaultRef(repo);
     if (!ref) throw new Refused(refusal('not_found', '/params/repo', `${repo} has no remote-tracking default branch (origin/HEAD, main or master); fetch it first.`, repo));
@@ -705,11 +724,26 @@ export class Starts {
     const id = letters(run);
     const path = join(this.o.root, 'worktrees', basename(repo), id);
     // Named as the session map reads a session's issue: issue-<n>.
-    const branch = `deep/issue-${issue}-${id.slice(-6).toLowerCase()}`;
+    const branch = branchOf(issue, id);
     mkdirSync(join(this.o.root, 'worktrees', basename(repo)), { recursive: true });
-    await git('worktree', 'add', '--quiet', '-b', branch, path, base);
-    await this.o.appendCore('worktree.created', { path, branch, owner: `task:${id}`, base });
+    await git('worktree', 'add', '--quiet', '-b', branch, path, base).catch(async (error: Error) => {
+      await this.discard(repo, run, { path, branch, base });
+      throw error;
+    });
     return { path: real(path), branch, base };
+  }
+  private async recordTree(run: string, { path, branch, base }: Tree): Promise<void> {
+    await this.o.appendCore('worktree.created', { path, branch, owner: `task:${letters(run)}`, base });
+  }
+  private async discard(repo: string, run: string, tree: Tree): Promise<void> {
+    const { path, branch, base } = tree;
+    const git = (cwd: string, ...args: string[]) => exec('git', ['-C', cwd, ...args]).then((o) => o.trim());
+    if (existsSync(path)) {
+      const untouched = await git(path, 'rev-parse', 'HEAD').catch(() => '') === base;
+      const removed = untouched && await git(repo, 'worktree', 'remove', path).then(() => true, () => false);
+      if (!removed) return this.recordTree(run, { ...tree, path: real(path) });
+    }
+    await git(repo, 'update-ref', '-d', `refs/heads/${branch}`, base).catch(() => undefined);
   }
   /**
    * A worktree's git folders (#1666). `writes` is what a commit on its branch writes outside it: its own git folder and

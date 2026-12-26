@@ -1,0 +1,20 @@
+# NOT RUN on the base 8c715348ca: this file is no base failure. The job that wrote the suite had no build in its worktree
+# and was told not to wait for a grant: the one build grant it asked for, to install the packages, didn't come in 10
+# minutes. So the suite isn't typechecked either; each file only parses (`node --check`). The implementer runs both on the
+# base and puts the output here.
+#
+#   node scripts/throttle.mjs test --wait <min> -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6357 --no-file-parallelism
+#
+# From reading work.ts and starts.ts at the base, each test should fail on:
+#
+# AC1 wait.test.ts          "<n> `--version` calls in ten minutes on the hub's clock, more than 7": three calls and three
+#                           start.refused events in every pass, one pass at least for each 30 s step
+# AC2 wait.test.ts          "#100 started <n> s after refusal <k>, before its next try": it starts in the first pass after the
+#                           version is covered again
+# AC3 other-issues.test.ts  "BLOCKED: the hub with the plant DEEP_HUB_PLANT=refused-agent-holds-run did not start". The unplanted
+#                           half passes at the base, as the criterion says ("as they do today")
+# AC4 other-issues.test.ts  "#101 never started: #100's start threw 3 times and took the pass with it"
+# AC5 left-behind.test.ts   "three starts that failed after their worktree was made leave no worktree and no deep/issue-100-*
+#                           branch", listing one of each for every try
+# AC6 budget.test.ts        "a pass over 500 waiting issues ran 502 processes and appended 500 events": claude --version and a
+#                           start.refused for each issue, and git remote get-url and git log once
