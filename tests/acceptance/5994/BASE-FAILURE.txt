@@ -1,0 +1,19 @@
+#5994 at the base 77230de7ec: the suite NOT RUN (INCONCLUSIVE, no grant)
+
+Type check: npx tsc -p tests/acceptance/5994/tsconfig.json -> exit 0
+Lane: node scripts/alone-lint.mjs -> no line names 5994
+The scene builders ran under plain Node with vitest stubbed: every call's JSON and both glbs were written.
+
+Build, asked for at 11:44 and refused at 12:14 on 2026-12-23:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target DEEP_LEASE_WAIT=30 scripts/lease sh -c 'cargo build --locked -p deep-physics-rapier --bin deep-physics && cargo build --locked -p deep-gpu-layer --bin deep-gpu'
+
+INCONCLUSIVE no grant: no build grant came within 30 min
+exit 3
+
+Probe, asked for at 11:50 and refused at 12:10:
+node scripts/throttle.mjs test --wait 20 -- sh <tmp>/turn.sh
+
+INCONCLUSIVE no grant: no test grant came within 20 min
+throttle exit 3
+
+So nothing here was observed on the base. Read from its source, not seen: check answers unknown_field at `knock`, so each test through deep-physics fails there on that field; each planted name is unknown (bad_input, exit 2), so each twin's test fails on the exit code; and ac4 fails on the same field in view3d's world bake. That the scenes are valid but for `knock`, that the car still rolls at 10.00 ± 0.05 m/s after 300 steps, and that it rests within 0.05 m of the capsule at 2 m/s are unproven.
