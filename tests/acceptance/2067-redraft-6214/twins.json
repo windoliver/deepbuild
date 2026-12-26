@@ -1,0 +1,14 @@
+{
+  "#2067.97392e0a": [
+    "remote-mainline-ignored"
+  ],
+  "#2067.47a66ecb": [
+    "branch-taken-as-mainline"
+  ],
+  "#2067.fa764398": [
+    "undefined-release-check-dropped"
+  ],
+  "#2067.51b5aef6": [
+    "merge-commit-not-stable"
+  ]
+}

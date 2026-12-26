@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "    return names.map((name) => {"
+      ],
+      "wrong": [
+        "    return names.filter((name) => checks.has(name)).map((name) => {"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/release.ts": [
+    {
+      "find": [
+        "  return { missing: 'no main line found: no local main or master, or last-fetched origin HEAD, main or master' };"
+      ],
+      "wrong": [
+        "  return { main: (await git(cwd, ['rev-parse', 'HEAD'])).out };"
+      ]
+    }
+  ]
+}
