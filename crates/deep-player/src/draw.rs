@@ -505,7 +505,7 @@ impl Draw {
             let mut own = views::document(doc, &at);
             own["size"] = serde_json::json!(size);
             let mut kept = self.viewed.remove(&at.id).unwrap_or_else(|| Kept {
-                labels: Labels::new(),
+                labels: self.labels.twin(),
                 pictures: Maps::new(),
                 memo: Default::default(),
             });

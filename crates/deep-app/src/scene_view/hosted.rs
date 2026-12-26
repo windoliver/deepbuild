@@ -45,7 +45,12 @@ fn drawn_px(p: &Placed) -> [u16; 2] {
     [p.rect[2], p.rect[3]].map(|side| u16::try_from(side).unwrap_or(u16::MAX))
 }
 
-pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<Reason> {
+pub(super) fn refused(
+    held: &Held,
+    size: [u32; 2],
+    page: &Labels,
+    read: Assets<'_>,
+) -> Option<Reason> {
     let drawn = |p: &Placed| {
         let sub = viewed((&held.doc, held.session.as_ref()), p, read)?;
         let mut stored = maps::Stored(read);
@@ -55,7 +60,7 @@ pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<R
             0,
             drawn_px(p),
             &none,
-            &mut Labels::new(),
+            &mut page.twin(),
             read,
             &mut stored,
         )
@@ -123,6 +128,7 @@ impl Views {
         placed: &[Placed],
         t: i64,
         frame: u64,
+        page: &Labels,
         read: Assets<'_>,
     ) -> Result<Vec<Laid>, Reason> {
         let gone = self
@@ -143,7 +149,7 @@ impl Views {
                     free.insert(Sub {
                         opened,
                         held: None,
-                        labels: Labels::new(),
+                        labels: page.twin(),
                         painter: Painter::default(),
                         maps: maps::Worker::new(self.evidence.clone()),
                     })
@@ -151,7 +157,7 @@ impl Views {
             };
             if sub.held.as_ref().is_none_or(|(rect, _)| *rect != p.rect) {
                 sub.held = Some((p.rect, viewed((&self.doc, self.session.as_ref()), p, read)?));
-                sub.labels = Labels::new();
+                sub.labels = page.twin();
             }
             let Some((_, held)) = sub.held.as_ref() else {
                 continue;

@@ -676,10 +676,12 @@ pub fn undrawn(doc: Value, read: Assets<'_>) -> Option<Reason> {
     let side = |i: usize| held.doc["size"][i].as_f64().unwrap_or(1.0).max(1.0);
     let px = [side(0), side(1)].map(|s| s.min(f64::from(u16::MAX)) as u16);
     let mut stored = maps::Stored(read);
-    let none = Offsets::default();
-    let drawn = evaluated(&held, 0, px, &none, &mut Labels::new(), read, &mut stored);
+    let (none, mut labels) = (Offsets::default(), Labels::new());
+    let drawn = evaluated(&held, 0, px, &none, &mut labels, read, &mut stored);
     let size = px.map(u32::from);
-    drawn.err().or_else(|| hosted::refused(&held, size, read))
+    drawn
+        .err()
+        .or_else(|| hosted::refused(&held, size, &labels, read))
 }
 
 mod dressed;
@@ -837,7 +839,7 @@ fn render(
                     }
                 }
             }
-            let laid = views.draw(&placed, t, frame, &read)?;
+            let laid = views.draw(&placed, t, frame, &labels, &read)?;
             // A frame whose effects move with t is due again as soon as it shows.
             let until = if moves {
                 Some(t + 1)
