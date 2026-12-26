@@ -13,6 +13,7 @@ use std::sync::Arc;
 use deep_canvas::document::hidden;
 use deep_canvas::scope::{region_about, Pointed, Precision};
 use deep_canvas::show::Writer;
+use deep_canvas_marks::scene::drawn_order;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
@@ -95,7 +96,7 @@ impl Hub<'_> {
                 Some(p) => {
                     let mut placed = shown.0.clone();
                     if scope.time().is_none() {
-                        self.placed_where_drawn(panel, &doc, t, &mut placed);
+                        self.placed_where_drawn((panel, &doc), t, None, &mut placed);
                     }
                     scope.point(&placed, p)
                 }
@@ -110,11 +111,10 @@ impl Hub<'_> {
             // A 3D view's 2D items draw over it (Writer layer: overlays), so they take the
             // pointer first, a vector item by its part; a text under the pointer, 2D or a label
             // in depth, is the quote (#1162).
-            let rect = self.placed(panel).map(|p| p.0).or(self.slot(panel));
-            if let (Some(p), Some(rect)) = (pointer, rect) {
+            let [x, y, w, h] = scope.drawn();
+            if let Some(p) = pointer {
                 if deep_canvas_scene3d::scene::has_3d(&shown.0) {
-                    let at = [p[0] - rect[0], p[1] - rect[1]];
-                    let (hit, quote) = self.overlay_at(&shown.0, t, [rect[2], rect[3]], at);
+                    let (hit, quote) = self.overlay_at(&shown.0, t, [w, h], [p[0] - x, p[1] - y]);
                     if let Some(id) = hit {
                         pointed = Pointed {
                             id: Some(id),
@@ -318,11 +318,6 @@ impl Hub<'_> {
             .get("items")
             .and_then(Value::as_object)
             .unwrap_or(&empty);
-        let order = |id: &str| {
-            let item = items.get(id);
-            let order = item.and_then(|i| i.get("order")).and_then(Value::as_str);
-            order.unwrap_or_default().to_string()
-        };
         let text_of = |id: &str| -> Option<String> {
             let item = items.get(id)?;
             let params = item.get("params")?;
@@ -340,7 +335,13 @@ impl Hub<'_> {
         // The form the frame draws: the agent's tables and the vectors inlined (#1162).
         let form = self.opened_form(doc).1;
         let session = self.evaluated(&form, t);
-        let mut hits: Vec<(String, String)> = Vec::new();
+        let placed = (form.as_object()).map(|form| {
+            let placed = evaluated_items(&self.sched, &session, form);
+            (drawn_order(form, &placed), placed)
+        });
+        let (stacked, placed) = placed.unwrap_or_default();
+        let order = |id: &str| stacked.iter().position(|drawn| drawn == id);
+        let mut hits: Vec<(Option<usize>, String)> = Vec::new();
         let mut quote = None;
         if let Some(drawing) = crate::frames::drawing_of(&self.sched, &session) {
             if let Ok(drawn) = self
@@ -362,10 +363,7 @@ impl Hub<'_> {
         let whole = doc.as_object().cloned().unwrap_or_default();
         let (_, imported) =
             deep_canvas_vector::check(&whole, bytes, deep_canvas_vector::svg::Twin::Honest);
-        let drawn = form.as_object();
-        let drawn = drawn.map(|form| evaluated_items(&self.sched, &session, form));
-        let drawn = drawn.unwrap_or_default();
-        let shown = |id: &str| drawn.get(id).is_some_and(|item| !hidden(&drawn, item));
+        let shown = |id: &str| placed.get(id).is_some_and(|item| !hidden(&placed, item));
         for (id, found) in &imported {
             let Some(mut item) = items.get(id).filter(|_| shown(id)).cloned() else {
                 continue;
@@ -416,11 +414,8 @@ impl Hub<'_> {
                     .find_map(|(id, _)| text_of(&id));
             }
         }
-        let top = hits
-            .into_iter()
-            .max_by(|a, b| a.0.cmp(&b.0))
-            .map(|(_, id)| id);
-        (top, quote)
+        let top = hits.into_iter().max_by_key(|(order, _)| *order);
+        (top.map(|(_, id)| id), quote)
     }
 
     /// The writer of a document's revision `rev`.

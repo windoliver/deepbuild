@@ -44,6 +44,7 @@ fn reads(form: &Value, entry: &Value) -> bool {
             .any(|o| Some(o.as_str()) == entry["value"].as_str())
 }
 
+pub(crate) use deep_canvas::document::variants::shown_at as at;
 pub(crate) use deep_play::form::with_track;
 
 fn through<'d>(
@@ -102,20 +103,6 @@ pub(crate) fn hold_visible(doc: &mut Value, items: &[&str], visible: bool) {
             item["visible"] = json!(visible);
         }
     }
-}
-
-/// What a frame at `t` draws of the played form: each variant set's pick and each toggle's value
-/// at `t` applied, the toggle's where it binds, or the form itself when it has neither.
-pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
-    let toggled = variants::toggles_at(form, t);
-    if form.get("variants").is_none() && toggled.is_empty() {
-        return Cow::Borrowed(form);
-    }
-    let mut out = variants::applied(form, &variants::picks_at(form, t));
-    for (id, on) in toggled {
-        variants::bind_toggle(out.to_mut(), &form["controls"][&id], on);
-    }
-    out
 }
 
 /// Loads [`at`]`(form, t)` into `session` when it isn't what the session holds, so a pick
@@ -353,7 +340,7 @@ impl Hub<'_> {
         self.forms.get(doc).filter(|_| current)
     }
 
-    fn checked(&self, doc: &str, rev: u64, document: &Value) -> Arc<Value> {
+    pub(crate) fn checked(&self, doc: &str, rev: u64, document: &Value) -> Arc<Value> {
         match self.held_form(doc, rev) {
             Some(held) => Arc::clone(held),
             None => Arc::new(self.own_form(doc, document)),

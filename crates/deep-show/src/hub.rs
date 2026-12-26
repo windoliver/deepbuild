@@ -759,14 +759,13 @@ pub struct Hub<'a> {
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
     /// #1719: the looks its 3D frames draw in, kept by their hash.
     pub looks3: BTreeMap<String, crate::scene3d::look::Dressed>,
-    /// The GPU pixel hash's pipeline, built on the first canonical render it hashes (#405).
-    pub hash_pass: Option<deep_gpu::pixel_hash::PixelHash>,
+    pub(crate) reduced_motion: bool,
     /// A 3D revision's snapshot drawn for the call being presented, with its size.
     pub pending3d: Option<Result<Raster, Unfit>>,
     /// #1939: that snapshot's light readings, for the document's kept subject.
     pub pending_light: Option<Value>,
     /// Each panel's interaction scope (#383).
-    pub scopes: BTreeMap<String, crate::input::PanelScope>,
+    pub scopes: crate::input::front::Scopes,
     pub serial: u64,
     /// The plug-ins' panels in the trusted ring (#401).
     pub ring: crate::ring::Ring,
@@ -785,7 +784,7 @@ pub struct Hub<'a> {
     /// #456: render.review's model calls and the findings its readings kept.
     pub review: crate::review::State,
     /// #457: what the GPU light reductions cost since last read: ms, bytes read back, runs.
-    pub light_cost: std::sync::Arc<std::sync::Mutex<[f64; 3]>>,
+    pub light_cost: std::sync::Arc<std::sync::Mutex<crate::scene3d::LightCost>>,
     /// The pack store (#306): the versions admitted, and one row per offer.
     pub packs: Packs,
     pub pack_rows: Vec<crate::packs::Row>,
@@ -880,10 +879,10 @@ impl<'a> Hub<'a> {
             panels_shown: BTreeMap::new(),
             gpu3: None,
             looks3: BTreeMap::new(),
-            hash_pass: None,
+            reduced_motion: false,
             pending3d: None,
             pending_light: None,
-            scopes: BTreeMap::new(),
+            scopes: Default::default(),
             serial: 0,
             ring: {
                 let mut ring = crate::ring::Ring::new(
@@ -1452,22 +1451,13 @@ impl<'a> Hub<'a> {
                 event,
                 t,
                 gesture,
-            } => match self.join_or_press(panel, event, gesture) {
-                Some(reply) => reply,
-                None => match self.ring_input(panel, event) {
-                    Some(reply) => reply,
-                    None => self
-                        .live_press(panel, event, *t)
-                        .err()
-                        .unwrap_or_else(|| self.input(panel, event, gesture)),
-                },
-            },
+            } => self.input_call(panel, event, *t, gesture),
             Call::World { doc, world } => self.world_call(doc, world, crate::physics::Series::All),
             Call::PlayBake { doc, world } => {
                 self.world_call(doc, world, crate::physics::Series::Play)
             }
             Call::Net(c) => self.net_call(c),
-            Call::Scope(panel) => self.scope_reply(panel),
+            Call::Scope(panel, doc) => self.scope_reply(panel, doc.as_deref()),
             Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),
             Call::PresentedIndices(panel, from) => self.presented_indices(panel, *from),
             Call::Clip { panel, action } => self.player_action(panel, action),
@@ -2067,8 +2057,7 @@ impl<'a> Hub<'a> {
                         clock_noise(&mut rgba);
                     }
                     let blank = three.then(|| snapshot::blank(&rgba)).flatten();
-                    let png = snapshot::png(rgba, size);
-                    match evidence::put(&self.scenario.evidence, &png) {
+                    match self.put_png(rgba, size) {
                         Ok(sha) => {
                             // A 3D frame's status marks are scene3d's; a 2D one's carry
                             // their text snapshot (The status-color rule).
@@ -2093,18 +2082,22 @@ impl<'a> Hub<'a> {
                                 }
                                 None => shown.put(&mut reply),
                             }
-                            if let Some(b) = blank {
-                                let notices = reply.entry("notices").or_insert(json!([]));
-                                if let Some(list) = notices.as_array_mut() {
-                                    list.push(b.notice(&sha, None));
-                                }
-                            }
                             // #464: a 2D print look adds this machine's GPU snapshot, display
                             // only, beside the Vello CPU one.
-                            let gpu = match drawn.filter(|_| !three) {
+                            let printed = match drawn.filter(|_| !three) {
                                 Some(d) => self.print_snapshot(show, d, size, &instanced),
-                                None => None,
+                                None => Ok(None),
                             };
+                            let unprinted = printed.as_ref().err().map(snapshot::unprinted);
+                            for told in blank
+                                .map(|b| b.notice(&sha, None))
+                                .into_iter()
+                                .chain(unprinted)
+                            {
+                                let notices = reply.entry("notices").or_insert(json!([]));
+                                notices.as_array_mut().expect("notices").push(told);
+                            }
+                            let gpu = printed.ok().flatten();
                             reply.insert(
                                 "snapshots".into(),
                                 json!([entry].into_iter().chain(gpu).collect::<Vec<_>>()),
@@ -2114,6 +2107,9 @@ impl<'a> Hub<'a> {
                             reply.insert("batches".into(), crate::packs::batches(&batches));
                             snapshot_taken = true;
                             reply.insert("outcome".into(), json!("presented"));
+                        }
+                        Err(u) if u.code == snapshot::GPU_FAILED => {
+                            return self.unfit_frame(u, show, reply)
                         }
                         Err(_) => {
                             reply.insert("outcome".into(), json!("not_presented"));

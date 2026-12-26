@@ -1,5 +1,8 @@
 use super::*;
 
+#[cfg(target_os = "macos")]
+mod failed_stills;
+
 pub(crate) fn sealed(build: BuildSet) -> deep_canvas::registry::Sealed {
     let held = modules(build).into_iter();
     let registry = held.fold(Registry::new(build), Registry::with);
@@ -378,9 +381,9 @@ fn a_scrubbed_view_shows_the_revision_current_then_and_compare_names_what_change
     let control =
         |t: i64, c: &str, v: Value| event(t, json!({"type": "control", "control": c, "value": v}));
     // Box c, which only revision 2 holds, sits at page (200, 100) to (240, 140); the default
-    // camera shows the 640 u page across the 800 px panel, so its centre (220, 120) is at
-    // panel px (275, 225).
-    let on_c = [275.0, 225.0];
+    // camera shows the 640 u page across the 800 px panel from its top left, so its centre
+    // (220, 120) is at panel px (275, 150).
+    let on_c = [275.0, 150.0];
     let click = |t: i64| {
         [
             event(t, json!({"type": "down", "pos": on_c})),

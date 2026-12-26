@@ -74,6 +74,13 @@ impl Spring {
         (-self.w0 / (self.zeta + root), -self.w0 * (self.zeta + root))
     }
 
+    pub fn slowest(&self) -> f64 {
+        match self.zeta > 1.0 && !self.critical() {
+            true => -self.roots().0,
+            false => self.decay(),
+        }
+    }
+
     /// The overdamped weights of `e0` and `v0` on each root.
     fn weights(&self, e0: f64, v0: f64) -> (f64, f64, f64, f64) {
         let (r1, r2) = self.roots();

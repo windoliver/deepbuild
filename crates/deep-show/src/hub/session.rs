@@ -7,7 +7,7 @@ use deep_canvas::schedule::{
 };
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::modules::LookValue;
-use deep_canvas_marks::scene::item_areas;
+use deep_canvas_marks::scene::{drawn_order, item_areas};
 use serde_json::{Map, Value};
 use vello_cpu::Pixmap;
 
@@ -17,7 +17,11 @@ use crate::played::{changed, with_columns};
 use crate::query::evaluated_items;
 use crate::snapshot::{Drawn, Renderer, Unfit};
 
-type Areas = BTreeMap<String, [[f64; 2]; 4]>;
+pub(super) struct Pictured {
+    pub(super) items: Map<String, Value>,
+    pub(super) areas: BTreeMap<String, [[f64; 2]; 4]>,
+    pub(super) order: Vec<String>,
+}
 
 impl<'a> Hub<'a> {
     pub(crate) fn loaded(&self, doc: &Value) -> (Scheduler<'a>, DocSession) {
@@ -81,12 +85,7 @@ impl<'a> Hub<'a> {
         })
     }
 
-    pub(super) fn pictured(
-        &self,
-        shown: Arc<Value>,
-        look: &Look,
-        t: i64,
-    ) -> Option<(Map<String, Value>, Areas)> {
+    pub(super) fn pictured(&self, shown: Arc<Value>, look: &Look, t: i64) -> Option<Pictured> {
         self.startup.sealed.module("marks2d")?;
         self.painted_in(shown, look, t).ok()?;
         let opened = self.pictures.opened.borrow();
@@ -95,8 +94,11 @@ impl<'a> Hub<'a> {
         let items = evaluated_items(sched, session, document);
         let (look, _) = session.read(sched, "look.palette", None)?;
         let look = look.as_typed::<LookValue>()?;
-        let areas = item_areas(document, &items, &look.ty).ok()?;
-        Some((items, areas))
+        Some(Pictured {
+            areas: item_areas(document, &items, &look.ty).ok()?,
+            order: drawn_order(document, &items),
+            items,
+        })
     }
 
     pub(crate) fn new_session(&self, doc: &Value) -> DocSession {

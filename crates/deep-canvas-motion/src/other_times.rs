@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 
 use crate::doc::{Ctx, Refused};
 use crate::eval::{evaluated, Counts, Validity};
+use crate::follow::Follow;
 use crate::held::{self, Echo, Turns};
 use crate::kept::Evaluation;
 use crate::program::{Program, State};
@@ -421,6 +422,32 @@ impl Program {
     pub(crate) fn valid_until_at(&self, t: i64) -> Option<i64> {
         let (doc_t, _) = self.position(t);
         self.next_change(t, doc_t, Validity::Full, Default::default())
+    }
+
+    pub fn next_seen(&self, t: i64) -> Option<i64> {
+        let (doc_t, _) = self.position(t);
+        self.next_change(t, doc_t, Validity::Landed, Default::default())
+    }
+
+    pub fn rests_at(&self) -> i64 {
+        let tr = self.motion.transport;
+        let passes = if tr.ping_pong { 2 } else { i64::from(tr.wrap) };
+        let keyed = self.motion.channels.iter();
+        let keyed = keyed.filter_map(|c| c.curve.keys.last()).map(|k| k.t);
+        let end = match tr.span {
+            None => keyed.max(),
+            Some(span) => (passes == 0).then(|| tr.start + span),
+        };
+        let end = end.map(|end| self.path.clock_end(end).unwrap_or_else(|| self.path.last()));
+        let follows = self.channel_follows.iter().flatten();
+        let staggered = self.staggered.iter().map(|s| &s.follow);
+        let landed = follows.chain(staggered).filter_map(Follow::lands);
+        let ramped = self.ramps.iter().map(|r| r.end);
+        let entered = self.options.input.iter().map(|entry| entry.t);
+        let ends = (landed.chain(ramped).chain(entered)).chain(end);
+        let rests = ends.chain(self.inputs.lands()).fold(tr.start, i64::max);
+        let pass = tr.span.map(|span| span * passes).filter(|pass| *pass > 0);
+        rests + pass.map_or(0, |pass| (tr.start - rests).rem_euclid(pass))
     }
 
     pub(crate) fn next_change(

@@ -205,6 +205,13 @@ impl Inputs {
         })
     }
 
+    pub(crate) fn lands(&self) -> Option<i64> {
+        let moves = self.follows.iter().chain(&self.cameras);
+        let moved = moves.flat_map(|m| &m.changes).map(|c| c.t + c.span);
+        let staged = self.staged.iter().flatten().filter(|s| s.t != i64::MIN);
+        moved.chain(staged.map(|s| s.t + s.span)).max()
+    }
+
     /// The earliest time after `t` at which anything the track moves may differ.
     pub fn next_change(&self, t: i64) -> Option<i64> {
         // A stage shot's glide moves its whole pose, whether or not its target moves.

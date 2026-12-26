@@ -629,7 +629,7 @@ impl Hub<'_> {
                             v.points.push((c.clone(), t, pos));
                         }
                         let doc = self.panel_doc(panel).unwrap_or_default();
-                        return self.pick(&doc, &c, value, t, serial);
+                        return self.pick(&doc, &c, value, self.page_time(&doc, t), serial);
                     }
                 }
             }
@@ -774,7 +774,8 @@ impl Hub<'_> {
         };
         if matches!(key, "Enter" | "Return" | " " | "Space") {
             let doc = self.panel_doc(panel).unwrap_or_default();
-            return self.pick(&doc, &control, here.value(), self.now, serial);
+            let at = self.page_time(&doc, self.now);
+            return self.pick(&doc, &control, here.value(), at, serial);
         }
         let (Some(m), Some((doc, _))) = (Move::of(key), self.panel_document(panel)) else {
             return Ok(Vec::new());
@@ -907,7 +908,7 @@ impl Hub<'_> {
 
     #[cfg(target_os = "macos")]
     pub(crate) fn window_form(&mut self, doc: &str, panel: &str, t: i64) -> Option<(Value, bool)> {
-        self.settle_camera(panel, t);
+        self.settle_camera(panel, t, Some(t));
         let mut form = self.played_form(doc)?;
         let before = form.clone();
         self.viewer_into(panel, &mut form);
@@ -1185,8 +1186,7 @@ impl Hub<'_> {
         len: i64,
     ) -> Vec<Value> {
         let key = Value::Array(held.to_vec()).to_string();
-        let panel = self.scenario.docs.get(doc).cloned().unwrap_or_default();
-        let Some(v) = self.scopes.get_mut(&panel).map(|s| &mut s.picks) else {
+        let Some(v) = self.scope_of_mut(doc).map(|s| &mut s.picks) else {
             return Vec::new();
         };
         let Some((_, first)) = v.runs.iter().find(|(k, _)| *k == key) else {

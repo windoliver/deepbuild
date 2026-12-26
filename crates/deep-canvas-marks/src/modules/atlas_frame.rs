@@ -17,13 +17,9 @@ fn atlas_frame(v: &mut View<'_>) -> Result<(), OpError> {
         .get("items")
         .and_then(Value::as_object)
         .unwrap_or(&empty);
-    let shown = crate::atlas::apply(doc, items, t).map_err(refused)?;
-    let tile = shown
-        .as_ref()
-        .and_then(|s| s.get(id))
-        .and_then(|i| i.pointer("/params/columns/tile"))
-        .cloned();
-    let edits = tile
+    let seed = deep_canvas::document::seed(doc);
+    let edits = crate::atlas::tiles_shown(seed, id, items, t)
+        .map_err(refused)?
         .into_iter()
         .map(|tile| Edit {
             add: false,

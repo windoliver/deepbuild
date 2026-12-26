@@ -165,6 +165,18 @@ pub fn picks_at(form: &Value, t: i64) -> BTreeMap<String, String> {
     out
 }
 
+pub fn shown_at(form: &Value, t: i64) -> Cow<'_, Value> {
+    let toggled = toggles_at(form, t);
+    if form.get("variants").is_none() && toggled.is_empty() {
+        return Cow::Borrowed(form);
+    }
+    let mut out = applied(form, &picks_at(form, t));
+    for (id, on) in toggled {
+        bind_toggle(out.to_mut(), &form["controls"][&id], on);
+    }
+    out
+}
+
 pub fn class_of(control: &Value) -> &str {
     let the_viewers_own = control.get("variant").is_some() || control["kind"] == "scroll";
     let unsaid = if the_viewers_own { "view" } else { "document" };

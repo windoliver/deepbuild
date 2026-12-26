@@ -43,7 +43,7 @@ pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<R
         let none = Offsets::default();
         evaluated(
             &sub,
-            0,
+            (0, false),
             drawn_px(p),
             &none,
             &mut Labels::new(),
@@ -112,7 +112,7 @@ impl Views {
     pub(super) fn draw(
         &mut self,
         placed: &[Placed],
-        t: i64,
+        (t, still): (i64, bool),
         frame: u64,
         read: Assets<'_>,
     ) -> Result<Vec<Laid>, Reason> {
@@ -150,7 +150,7 @@ impl Views {
             let none = Offsets::default();
             let (labels, maps) = (&mut sub.labels, &mut sub.maps);
             let (mut staged, over, _, state) =
-                evaluated(held, t, drawn_px(p), &none, labels, read, maps)?;
+                evaluated(held, (t, still), drawn_px(p), &none, labels, read, maps)?;
             let size = [p.rect[2], p.rect[3]];
             let items = (sub.painter).paint(
                 held,

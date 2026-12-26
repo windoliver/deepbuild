@@ -80,6 +80,7 @@ pub fn posed(form: &mut Value, pose: &Pose) {
         return;
     };
     p.remove("orbit");
+    p.remove("fit");
     p.insert("position".into(), json!(pose.position));
     p.insert("target".into(), json!(pose.target));
     p.insert("roll".into(), json!(pose.roll + turned_roll(pose)));

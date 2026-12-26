@@ -44,6 +44,8 @@ pub struct Gesture {
     pub frame: Option<i64>,
     pub camera: Option<String>,
     pub replica: Option<String>,
+    pub doc: Option<String>,
+    pub late: Option<i64>,
 }
 
 type Plate = (String, [f64; 3], Arc<Heights>);
@@ -57,6 +59,8 @@ pub fn gesture_of(call: &Map<String, Value>) -> Option<Gesture> {
         timings: timings.unwrap_or(false),
         synthetic: g.synthetic || call.get("source").and_then(Value::as_str) == Some("synthetic"),
         replica: crate::optional(call.get("replica"), |r| Some(r.as_str()?.to_string()))?,
+        doc: crate::input::front::doc_named(call)?,
+        late: crate::optional(call.get("late"), Value::as_i64)?,
         ..g
     })
 }
@@ -85,6 +89,8 @@ pub fn gesture(v: &Value) -> Gesture {
             .and_then(Value::as_str)
             .map(str::to_string),
         replica: None,
+        doc: None,
+        late: None,
     }
 }
 
@@ -381,7 +387,7 @@ impl Hub<'_> {
             }
         }
         if phase != "move" && !c.targets.is_empty() {
-            if let Some(picked) = self.picked(&scene, &look, c, px, planted) {
+            if let Some(picked) = self.picked(&scene, &look, c, px, planted)? {
                 let item = picked.split('#').next().unwrap_or_default();
                 let set = c.targets.iter().position(|t| t == item).unwrap_or(0);
                 let key = match picked.split_once('#') {
@@ -418,7 +424,7 @@ impl Hub<'_> {
                 let at_apply = planted == Some("box_keys_at_apply");
                 let rev = self.presented_doc(doc).unwrap_or_default();
                 let units_scene = if at_apply {
-                    self.scene_at(panel, doc, stamp(&rev, self.now))?
+                    self.scene_at(panel, doc, stamp(&rev, self.page_time(doc, self.now)))?
                         .map(|s| s.0)
                 } else {
                     Some(scene)
@@ -450,6 +456,7 @@ impl Hub<'_> {
         if self.point_jumps(panel, doc, &c.id, &value) {
             return Ok(Vec::new());
         }
+        let t = self.page_time(doc, t);
         let t = self.presented_doc(doc).map_or(t, |f| stamp(&f, t));
         if self
             .planted_name()
@@ -518,7 +525,7 @@ impl Hub<'_> {
         let r = self
             .scopes
             .get(panel)
-            .map_or([0.0, 0.0, 1.0, 1.0], |s| s.scope.rect());
+            .map_or([0.0, 0.0, 1.0, 1.0], |s| s.scope.drawn());
         let size = scene.camera.size;
         [
             (pos[0] - r[0]) * size[0] / r[2],
@@ -613,13 +620,18 @@ impl Hub<'_> {
         c: &Point,
         px: [f64; 2],
         planted: Option<&str>,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, Value> {
         let margin = if planted == Some("point_pick_one_pixel") {
             0
         } else {
             c.margin
         };
-        let targets = self.gpu3()?.draw_ids(scene, look)?;
+        let targets = self.gpu3().and_then(|g| g.draw_ids(scene, look));
+        self.work_unfailed()
+            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
+        let Some(targets) = targets else {
+            return Ok(None);
+        };
         let ids = pointer::Ids {
             size: targets.size,
             ids: &targets.ids,
@@ -629,12 +641,14 @@ impl Hub<'_> {
             let item = id.split('#').next().unwrap_or_default();
             c.targets.iter().any(|t| t == item)
         };
-        pointer::topmost(scene, &ids, px, margin, &is_target, planted)
+        Ok(pointer::topmost(
+            scene, &ids, px, margin, &is_target, planted,
+        ))
     }
 
     fn page_under(&self, panel: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
         let s = self.scopes.get(panel)?;
-        let (pose, r) = (s.scope.pose(), s.scope.rect());
+        let (pose, r) = (s.scope.pose(), s.scope.drawn());
         let page = Projector::new(&pose, [r[2], r[3]], [r[2], r[3]]);
         Some(page.unproject_flat(pos[0] - r[0], pos[1] - r[1]))
     }

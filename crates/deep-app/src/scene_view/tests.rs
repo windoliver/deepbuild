@@ -15,8 +15,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod operators;
+mod still;
 
 static ONE_PANEL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn scene_of(form: &str, look: Option<&str>) -> super::Played {
+    super::Played {
+        form: form.to_owned(),
+        look: look.map(str::to_owned),
+        ..Default::default()
+    }
+}
 
 fn scene(more: Value) -> Value {
     let mut doc = json!({"requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
@@ -94,7 +103,16 @@ fn a_shot_draws_in_the_look_it_names_from_its_cut_on() {
     let roles = |t: i64| {
         let (mut labels, mut stored) = (super::Labels::new(), super::maps::Stored(&read));
         let none = super::Offsets::default();
-        let drawn = super::evaluated(&held, t, [320, 240], &none, &mut labels, &read, &mut stored);
+        let at = (t, false);
+        let drawn = super::evaluated(
+            &held,
+            at,
+            [320, 240],
+            &none,
+            &mut labels,
+            &read,
+            &mut stored,
+        );
         drawn.unwrap_or_else(|why| panic!("{why:?}")).0.look.roles
     };
     let second = super::FLICKS as i64;
@@ -171,12 +189,13 @@ fn a_frame_draws_through_the_post_stage() {
         let kept = dir.join(&sha[..2]);
         std::fs::create_dir_all(&kept).expect("a folder");
         std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
-        let mut view = super::SceneView::new(dir.clone());
-        view.show(&sha, None);
+        let mut view = super::SceneView::new(dir.clone(), false);
+        view.show(&scene_of(&sha, None));
         let frame = super::Ask::Frame {
             t: 705_600_000,
             room: [160, 120],
             offsets: Default::default(),
+            still: false,
         };
         view.asks.send(frame).expect("the render thread runs");
         let bytes = view.read(1).map(|(bytes, _)| bytes);
@@ -212,8 +231,8 @@ fn lesson(dir: &std::path::Path, more: Value) -> super::SceneView {
     }
     let sha = "b".repeat(64);
     keep(dir, &sha, &doc);
-    let mut view = super::SceneView::new(dir.to_path_buf());
-    view.show(&sha, None);
+    let mut view = super::SceneView::new(dir.to_path_buf(), false);
+    view.show(&scene_of(&sha, None));
     view
 }
 
@@ -236,6 +255,7 @@ fn ask(view: &super::SceneView, t: i64) {
         t,
         room: [160, 120],
         offsets: Default::default(),
+        still: false,
     };
     view.asks.send(frame).expect("the render thread runs");
 }
@@ -261,7 +281,7 @@ fn items_after(view: &super::SceneView, answered: u64) -> Option<Vec<u8>> {
 fn a_session_look_the_store_lacks_is_the_views_reason_and_no_clean_frame() {
     let dir = std::env::temp_dir().join(format!("deep-app-5868-gone-{}", std::process::id()));
     let mut view = lesson(&dir, json!({}));
-    view.show(&"b".repeat(64), Some(&"d".repeat(64)));
+    view.show(&scene_of(&"b".repeat(64), Some(&"d".repeat(64))));
     ask(&view, 0);
     let _ = items_after(&view, 1);
     let reason = view.reason().expect("the view gives its reason");
@@ -281,11 +301,11 @@ fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_l
     let look = "c".repeat(64);
     keep(&dir, &look, &chalk);
     let scene = "b".repeat(64);
-    view.show(&scene, Some(&look));
+    view.show(&scene_of(&scene, Some(&look)));
     ask(&view, 0);
     let again = items_after(&view, 2).unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()));
-    let mut fresh = super::SceneView::new(dir.clone());
-    fresh.show(&scene, Some(&look));
+    let mut fresh = super::SceneView::new(dir.clone(), false);
+    fresh.show(&scene_of(&scene, Some(&look)));
     ask(&fresh, 0);
     let first =
         items_after(&fresh, 1).unwrap_or_else(|| panic!("no 2D items: {:?}", fresh.reason()));
@@ -318,7 +338,7 @@ fn a_scene_shown_again_with_a_new_look_of_its_own_draws_its_2d_items_in_that_loo
     let mut view = titled("clean", "c".repeat(64));
     let clean = items(&view, 1);
     let chalk = items(&titled("chalk", "d".repeat(64)), 1);
-    view.show(&"b".repeat(64), None);
+    view.show(&scene_of(&"b".repeat(64), None));
     let again = items(&view, 2);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(clean != chalk, "the two looks draw the title alike");
@@ -469,6 +489,7 @@ fn a_quiet_view_gives_its_targets_memory_back_and_draws_the_same_frame_again() {
                 t: 0,
                 room,
                 offsets: Default::default(),
+                still: false,
             };
             view.asks.send(ask).expect("the render thread runs");
             let bytes = view.read(frame).map(|(bytes, _)| bytes);
@@ -639,6 +660,7 @@ fn a_turning_page_shows_a_changing_joules_label() {
                 t: i64::from(n) * 11_760_000,
                 room: [859, 1210],
                 offsets,
+                still: false,
             })
             .unwrap();
         let (pixels, size) = view
@@ -794,7 +816,7 @@ fn views_on_one_thread_compile_each_document_once() {
         let mut maps = super::maps::Stored(&|_| None);
         super::evaluated(
             view,
-            0,
+            (0, false),
             [320, 240],
             &none,
             &mut labels,
@@ -950,12 +972,13 @@ fn a_heightmap_plate_layer_reads_its_heightmap_from_the_panels_evidence_store() 
     let _panel = crate::show::CanvasPanel::new(dir.clone());
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut view = super::SceneView::on(dir.clone(), Some(gpu));
-    view.show(&sha, None);
+    view.show(&scene_of(&sha, None));
     let (room, offsets) = ([160, 120], Default::default());
     let frame = super::Ask::Frame {
         t: 0,
         room,
         offsets,
+        still: false,
     };
     view.asks.send(frame).expect("the render thread runs");
     let start = std::time::Instant::now();
@@ -982,7 +1005,7 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
     std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
     let gpu = Gpu::open(Backend::Noop).expect("the noop lane opens a device");
     let mut view = super::SceneView::on(dir.clone(), Some(gpu.clone()));
-    view.show(&sha, None);
+    view.show(&scene_of(&sha, None));
     let room = [0, 1].map(|i| doc["size"][i].as_u64().expect("its size") as u32);
     let counted = || gpu.device().device.counts().read();
     let device = gpu.device();
@@ -1007,7 +1030,12 @@ fn the_3d_layer_reads_each_frame_of_the_every_pass_scene_on_the_noop_lane() {
         let t = (k as u128 * super::FLICKS / 60) as i64;
         let offsets = Default::default();
         view.asks
-            .send(super::Ask::Frame { t, room, offsets })
+            .send(super::Ask::Frame {
+                t,
+                room,
+                offsets,
+                still: false,
+            })
             .expect("the render thread runs");
         let start = std::time::Instant::now();
         while super::lock(&view.told).answered <= k {
@@ -1132,7 +1160,7 @@ fn a_title_and_a_caption_over_a_scene_upload_only_their_own_rows() {
         dir.clone(),
         Some(gpu.clone()),
     )));
-    view.borrow_mut().show(&sha, None);
+    view.borrow_mut().show(&scene_of(&sha, None));
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
     let shown = view.clone();

@@ -32,7 +32,7 @@ impl Hub<'_> {
                 b[1][k] = b[1][k].max(hi[k]);
             }
         }
-        let rect = scope.rect();
+        let rect = scope.drawn();
         let view = Projector::new(&scope.pose(), [rect[2], rect[3]], [rect[2], rect[3]]);
         let inside = |[lo, hi]: &[[f64; 3]; 2]| {
             let centre = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);

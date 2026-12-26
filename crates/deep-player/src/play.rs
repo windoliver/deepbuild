@@ -396,7 +396,8 @@ impl Played {
         let program = self.motion.as_ref()?;
         let mut state = program.state();
         program.evaluate(self.t(), Validity::Full, &mut state);
-        shots::posed_at(shown, self.t(), program, &state).map(|doc| (doc, Some(program)))
+        let at = (self.t(), false);
+        shots::posed_at(shown, at, program, &state).map(|doc| (doc, Some(program)))
     }
 
     /// #1042: the readings the export recorded (`{handle: {value, as_of}}`), which the next

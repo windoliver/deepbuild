@@ -249,7 +249,7 @@ impl Scope {
         let user = self.spec.user;
         let (dx, dy) = (p[0] - at[0], p[1] - at[1]);
         if self.pans() {
-            let rect = self.rect();
+            let rect = self.drawn();
             let view = Projector::new(
                 &self.spec.pose(&self.rig, &from),
                 [rect[2], rect[3]],

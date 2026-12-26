@@ -73,6 +73,7 @@ struct PortRt {
     received: Vec<Received>,
     from: i64,
     sound: bool,
+    plugin: String,
 }
 
 /// A piece playing live in a panel.
@@ -281,17 +282,11 @@ impl Hub<'_> {
                         .ports
                         .ports
                         .iter()
-                        .filter(|(_, r)| r.sound && r.state == State::Open)
+                        .filter(|(_, r)| r.sound && r.state == State::Open && r.plugin == *owner)
                         .map(|(k, _)| k.clone())
                         .collect();
                     for (panel, name) in owned {
-                        let plugin = self
-                            .panel_document(&panel)
-                            .and_then(|(d, _)| decls(&d).remove(&name))
-                            .map(|d| d.plugin);
-                        if plugin.as_deref() == Some(owner.as_str()) {
-                            self.stop_port(&panel, &name, now);
-                        }
+                        self.stop_port(&panel, &name, now);
                     }
                 }
                 json!({"muted": owner})
@@ -381,6 +376,7 @@ impl Hub<'_> {
                 received: Vec::new(),
                 from,
                 sound,
+                plugin: decl.plugin,
             },
         );
         if state == State::Stopped {
@@ -574,7 +570,7 @@ impl Hub<'_> {
             live.advance(play.next_step.min(live.end.unwrap_or(i64::MAX)));
         }
         let decls = self
-            .panel_document(panel)
+            .shown_document(&play.doc)
             .map(|(d, _)| decls(&d))
             .unwrap_or_default();
         let open = |me: &Self, name: &String| {
@@ -678,7 +674,8 @@ impl Hub<'_> {
         let deep_canvas::scope::Event::Control { control, value } = event else {
             return None;
         };
-        self.ports.plays.get(panel)?;
+        let front = self.panel_doc(panel);
+        (self.ports.plays.get(panel)).filter(|play| Some(&play.doc) == front.as_ref())?;
         self.advance_piece(panel);
         let (serial, _) = self.route(panel, event);
         let now = self.now;

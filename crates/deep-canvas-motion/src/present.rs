@@ -489,6 +489,10 @@ impl Path {
             .and_then(|s| s.stage)
     }
 
+    pub(crate) fn last(&self) -> i64 {
+        self.pieces.last().map_or(self.start, |piece| piece.t)
+    }
+
     /// The clock at which the position first reaches `end`, or `None` while a hold stays open.
     pub fn clock_end(&self, end: i64) -> Option<i64> {
         if self.pieces.is_empty() {

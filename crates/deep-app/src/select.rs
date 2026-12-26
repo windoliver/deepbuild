@@ -20,10 +20,30 @@ use deep_shell::ui::{
 };
 use serde_json::{json, Value};
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub panel: Option<String>,
+    pub doc: String,
+}
+
+impl Page {
+    pub(crate) fn panel(&self) -> &str {
+        self.panel.as_deref().unwrap_or(crate::views::SESSION_PAGE)
+    }
+
+    pub(crate) fn aim(&self, call: &mut Value, session: Option<&str>) {
+        call["panel"] = json!(self.panel());
+        call["doc"] = json!(self.doc);
+        if let Some(session) = session {
+            call["session"] = json!(session);
+        }
+    }
+}
+
 /// A surface whose selection the core holds: a session page's documents, or its terminal grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Surface {
-    Page(Option<String>, Option<String>),
+    Page(Option<String>, Page),
     Grid(String),
 }
 
@@ -81,12 +101,7 @@ fn call(on: Option<&Surface>, mut event: Value, hid: bool) -> Option<Value> {
         call["at"] = at;
     }
     match on {
-        Some(Surface::Page(session, panel)) => {
-            call["panel"] = json!(panel.as_deref().unwrap_or(crate::views::SESSION_PAGE));
-            if let Some(session) = session {
-                call["session"] = json!(session);
-            }
-        }
+        Some(Surface::Page(session, page)) => page.aim(&mut call, session.as_deref()),
         Some(Surface::Grid(session)) => {
             call["session"] = json!(session);
             call["tab"] = json!("terminal");

@@ -868,6 +868,27 @@ pub fn frame(t: i64, (p, q): (i128, i128), phase: f64, frames: u64) -> u64 {
     (whole + extra).rem_euclid(i128::from(frames)) as u64
 }
 
+type Turns = (u64, (i128, i128), f64);
+
+fn next_frame(t: i64, (frames, (p, q), phase): Turns) -> Option<i64> {
+    let (n, d) = (i128::from(t) * p, q * i128::from(FLICKS));
+    let shift = phase * frames as f64;
+    let next = (n.rem_euclid(d) as f64 / d as f64 + shift).floor() + 1.0;
+    let at = n.div_euclid(d) * d + ((next - shift) * d as f64).ceil() as i128;
+    let at = (p != 0).then(|| (at + p - 1).div_euclid(p))?;
+    Some(i64::try_from(at).ok()?.max(t + 1))
+}
+
+pub fn next_cell(doc: &Value, t: i64) -> Option<i64> {
+    let doc = doc.as_object()?;
+    let items = doc.get("items")?.as_object()?;
+    let seed = deep_canvas::document::seed(doc);
+    let animated = items.iter().filter(|(_, item)| animates(item));
+    let cells = animated.filter_map(|(id, item)| cells(seed, id, item, items).ok());
+    let turns = cells.flatten().filter_map(|(_, turns)| turns);
+    turns.filter_map(|turns| next_frame(t, turns)).min()
+}
+
 /// A column's value at row `i`.
 fn cell_of(column: &Column, i: usize) -> Option<Value> {
     match column {
@@ -886,6 +907,63 @@ pub fn animates(item: &Value) -> bool {
             .is_some_and(is_atlas)
 }
 
+fn cells(
+    seed: u64,
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+) -> Result<Vec<(f64, Option<Turns>)>, Refused> {
+    let path = format!("items/{id}/params/columns");
+    let rows = crate::data::base_rows(id, item, items, &Default::default())?;
+    let at = |name: &str, i: usize| rows.columns.get(name).and_then(|c| cell_of(c, i));
+    let mut cells = Vec::with_capacity(rows.keys.len());
+    for (i, key) in rows.keys.iter().enumerate() {
+        let tile = at("tile", i).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let frames = match at("frames", i) {
+            None => 1,
+            Some(v) => match v.as_f64() {
+                Some(f) if (1.0..=255.0).contains(&f) && f.fract() == 0.0 => f as u64,
+                _ => return Err(Refused::new("out_of_range", format!("{path}/frames"))),
+            },
+        };
+        if frames == 1 {
+            cells.push((tile, None));
+            continue;
+        }
+        let Some(rate) = at("frame_rate", i).as_ref().and_then(rational) else {
+            return Err(Refused::new("bad_column", format!("{path}/frame_rate")));
+        };
+        let phase = match at("phase", i) {
+            None => 0.0,
+            Some(Value::String(s)) if s == "none" => 0.0,
+            Some(Value::String(s)) if s == "hashed" => {
+                deep_canvas_drawn::geometry::seeded(seed, key, 0)
+            }
+            Some(_) => return Err(Refused::new("bad_column", format!("{path}/phase"))),
+        };
+        cells.push((tile, Some((frames, rate, phase))));
+    }
+    Ok(cells)
+}
+
+pub fn tiles_shown(
+    seed: u64,
+    id: &str,
+    items: &Map<String, Value>,
+    t: i64,
+) -> Result<Option<Value>, Refused> {
+    let Some(item) = items.get(id).filter(|item| animates(item)) else {
+        return Ok(None);
+    };
+    let shown = cells(seed, id, item, items)?
+        .into_iter()
+        .map(|(tile, turns)| {
+            let turned = turns.map_or(0, |(frames, rate, phase)| frame(t, rate, phase, frames));
+            tile + turned as f64
+        });
+    Ok(Some(f64_column(&shown.collect::<Vec<_>>())))
+}
+
 /// `items` at `t` flicks with each terrain recipe replaced by the atlas set it expands into, and
 /// each animated atlas row's `tile` moved on to the cell of the frame it shows, its `frames`,
 /// `frame_rate` and `phase` resolved; `None` when there's nothing to resolve.
@@ -894,10 +972,9 @@ pub fn apply(
     items: &Map<String, Value>,
     t: i64,
 ) -> Result<Option<Map<String, Value>>, Refused> {
-    let animated = animates;
     let terrain =
         |item: &Value| item.get("kind").and_then(Value::as_str) == Some(crate::terrain::KIND);
-    if !items.values().any(|i| animated(i) || terrain(i)) {
+    if !items.values().any(|i| animates(i) || terrain(i)) {
         return Ok(None);
     }
     let seed = deep_canvas::document::seed(doc);
@@ -908,49 +985,16 @@ pub fn apply(
             out.insert(name, set);
             continue;
         }
-        if !animated(item) {
-            out.insert(id.clone(), item.clone());
-            continue;
-        }
-        let path = format!("items/{id}/params/columns");
-        let rows = crate::data::base_rows(id, item, items, &Default::default())?;
-        let at = |name: &str, i: usize| rows.columns.get(name).and_then(|c| cell_of(c, i));
-        let mut shown = Vec::new();
-        for (i, key) in rows.keys.iter().enumerate() {
-            let tile = at("tile", i).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let frames = match at("frames", i) {
-                None => 1,
-                Some(v) => match v.as_f64() {
-                    Some(f) if (1.0..=255.0).contains(&f) && f.fract() == 0.0 => f as u64,
-                    _ => return Err(Refused::new("out_of_range", format!("{path}/frames"))),
-                },
-            };
-            if frames == 1 {
-                shown.push(tile);
-                continue;
-            }
-            let Some(rate) = at("frame_rate", i).as_ref().and_then(rational) else {
-                return Err(Refused::new("bad_column", format!("{path}/frame_rate")));
-            };
-            let phase = match at("phase", i) {
-                None => 0.0,
-                Some(Value::String(s)) if s == "none" => 0.0,
-                Some(Value::String(s)) if s == "hashed" => {
-                    deep_canvas_drawn::geometry::seeded(seed, key, 0)
-                }
-                Some(_) => return Err(Refused::new("bad_column", format!("{path}/phase"))),
-            };
-            shown.push(tile + frame(t, rate, phase, frames) as f64);
-        }
+        let tiles = tiles_shown(seed, id, items, t)?;
         let mut item = item.clone();
         let cols = item
             .pointer_mut("/params/columns")
             .and_then(Value::as_object_mut);
-        if let Some(cols) = cols {
+        if let (Some(cols), Some(tiles)) = (cols, tiles) {
             for name in ["frames", "frame_rate", "phase"] {
                 cols.remove(name);
             }
-            cols.insert("tile".into(), f64_column(&shown));
+            cols.insert("tile".into(), tiles);
         }
         out.insert(id.clone(), item);
     }
@@ -970,6 +1014,26 @@ mod tests {
         // Just before a frame's start it still shows the one before.
         assert_eq!(frame(FLICKS / 12 - 1, rate, 0.0, 8), 0);
         assert_eq!(frame(FLICKS / 12, rate, 0.0, 8), 1);
+    }
+
+    #[test]
+    fn the_next_frame_starts_where_the_row_turns_to_another() {
+        for (frames, rate, phase) in [
+            (8, (12, 1), 0.0),
+            (8, (12, 1), 0.5),
+            (3, (24000, 1001), 0.37),
+            (5, (2, 3), 0.9),
+        ] {
+            let mut t = 0;
+            for _ in 0..40 {
+                let shown = frame(t, rate, phase, frames);
+                let next = next_frame(t, (frames, rate, phase)).expect("it turns on");
+                assert_eq!(frame(next - 2, rate, phase, frames), shown);
+                assert_ne!(frame(next + 1, rate, phase, frames), shown);
+                t = next + 1;
+            }
+        }
+        assert_eq!(next_frame(0, (8, (0, 1), 0.5)), None);
     }
 
     #[test]

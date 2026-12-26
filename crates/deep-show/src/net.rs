@@ -912,6 +912,7 @@ impl Hub<'_> {
                 Err(e) => return e,
             };
             let panel = self.scenario.docs.get(&m.doc).cloned().unwrap_or_default();
+            self.turn_to(&panel, Some(&m.doc));
             let lags = played.copies.iter().find(|c| c.me == me);
             let lags = lags.map(|c| c.last_lags_ms()).unwrap_or_default();
             // That copy joined its match: the panel shows it playing, not the Join prompt.

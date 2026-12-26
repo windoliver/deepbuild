@@ -84,15 +84,15 @@ impl Jump {
 
 impl Hub<'_> {
     pub(super) fn camera_seen(&mut self, panel: &str, at: i64) {
-        if let (Some(seen), Some(scope)) = (self.seen(panel), self.scopes.get_mut(panel)) {
-            scope.seen.push((at, seen));
+        if let Some(doc) = self.panel_doc(panel) {
+            self.scope_seen(&doc, at);
         }
     }
 
-    pub(crate) fn settle_camera(&mut self, panel: &str, at: i64) {
+    pub(crate) fn settle_camera(&mut self, panel: &str, at: i64, frame: Option<i64>) {
         self.follow_until(panel, at);
         self.keys_left(panel, at);
-        self.turned_camera(panel, at);
+        self.turned_camera(panel, frame);
         let gliding = self
             .scopes
             .get(panel)
@@ -188,7 +188,7 @@ impl Hub<'_> {
     pub(crate) fn advance_cameras(&mut self, at: i64) {
         let panels: Vec<String> = self.scopes.keys().cloned().collect();
         for panel in panels {
-            self.settle_camera(&panel, at);
+            self.settle_camera(&panel, at, None);
         }
     }
 
@@ -200,15 +200,15 @@ impl Hub<'_> {
         }
     }
 
-    fn jump(&mut self, panel: &str, point: [f64; 3], ease: f64, fit: Option<[f64; 4]>) {
+    fn jump(&mut self, doc: &str, point: [f64; 3], ease: f64, fit: Option<[f64; 4]>) {
         let (now, cut) = (self.now, self.scenario.keys.reduced_motion);
-        let Some((doc, _)) = self.panel_document(panel) else {
+        let Some((shown, _)) = self.shown_document(doc) else {
             return;
         };
-        if let Some(scope) = self.scopes.get_mut(panel) {
-            scope.scope.goto(&doc, point, fit, ease, now, cut);
+        if let Some(scope) = self.scope_of_mut(doc) {
+            scope.scope.goto(&shown, point, fit, ease, now, cut);
         }
-        self.camera_seen(panel, now);
+        self.scope_seen(doc, now);
     }
 
     fn flat(&self, panel: &str) -> bool {
@@ -244,7 +244,7 @@ impl Hub<'_> {
             .filter_map(|jump| Some((placed.or_else(|| jump.point(value, flat))?, jump.ease)))
             .collect();
         for (point, ease) in to {
-            self.jump(panel, point, ease, None);
+            self.jump(doc, point, ease, None);
         }
         if let Some(scope) = self.scopes.get_mut(panel) {
             scope.camera.held.insert(control.to_string(), value.clone());
@@ -253,10 +253,9 @@ impl Hub<'_> {
     }
 
     pub(crate) fn pick_jumps(&mut self, doc: &str, control: &str, value: &Value) {
-        let (Some(form), Some(panel)) = (self.forms.get(doc), self.scenario.docs.get(doc)) else {
+        let Some(form) = self.forms.get(doc).cloned() else {
             return;
         };
-        let (form, panel) = (form.clone(), panel.clone());
         let named: Vec<(f64, bool)> = (jumps(&form).into_iter())
             .filter(|jump| jump.to == control)
             .map(|jump| (jump.ease, jump.fit))
@@ -276,7 +275,7 @@ impl Hub<'_> {
         };
         for (ease, fit) in named {
             let centre = [x + w / 2.0, y + h / 2.0, 0.0];
-            self.jump(&panel, centre, ease, fit.then_some([x, y, w, h]));
+            self.jump(doc, centre, ease, fit.then_some([x, y, w, h]));
         }
     }
 
@@ -309,7 +308,7 @@ impl Hub<'_> {
             })
             .collect();
         for (point, ease) in to {
-            self.jump(panel, point, ease, None);
+            self.jump(&doc, point, ease, None);
         }
         Some(self.taken(panel, serial, Vec::new()))
     }
@@ -352,7 +351,7 @@ impl Hub<'_> {
         let Some(scope) = self.scopes.get(panel).map(|scope| &scope.scope) else {
             return;
         };
-        let (pose, rect) = (scope.pose(), scope.rect());
+        let (pose, rect) = (scope.pose(), scope.drawn());
         let camera = form
             .get("camera")
             .and_then(Value::as_str)

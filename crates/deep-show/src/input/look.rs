@@ -191,7 +191,7 @@ impl Hub<'_> {
             .get(panel)
             .filter(|_| self.look_locked(panel))?
             .scope
-            .rect();
+            .drawn();
         let centre = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
         match event {
             Event::Down { toggle, alt, .. } => Some(Event::Down {

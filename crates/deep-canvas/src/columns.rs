@@ -557,6 +557,14 @@ pub fn element_read(array: &Value, index: usize, t: i64) -> Option<(Option<f64>,
     Some(((!m.hidden[index]).then_some(value), m.step))
 }
 
+pub fn next_step(array: &Value, t: i64) -> Option<i64> {
+    let every = array["every"].as_i64()?.max(1);
+    let steps = array["steps"].as_array()?.iter();
+    let mut starts = steps.filter_map(|s| s["step"].as_i64()?.checked_mul(every));
+    let next = starts.find(|at| *at > t)?;
+    Some(if array["linear"] == true { t + 1 } else { next })
+}
+
 pub fn write_step(array: &mut Value, t: i64, values: &[Value]) {
     let k = t.div_euclid(array["every"].as_i64().unwrap_or(1).max(1));
     let Some(steps) = array["steps"].as_array_mut() else {

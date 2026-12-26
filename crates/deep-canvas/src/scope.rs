@@ -29,19 +29,21 @@ use crate::area::{held, within, Area};
 use crate::camera::three;
 use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
 use crate::document::{elements_in, entries_in, hidden_by, member};
-use crate::kinds::with_defaults;
 
 mod axes;
 mod depth;
 pub mod follow;
 mod glide;
 mod nav;
+mod page;
 mod picks;
 pub mod places;
 mod view;
 pub use axes::{axis_places, Marker, DOT};
 use depth::{face_depth, path_depth};
 pub use glide::{reset_keys, resets};
+use page::{camera_of, size_of};
+pub use page::{flat_camera, turned_flat};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 pub use view::Clamp;
 
@@ -420,7 +422,8 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
         .flatten()
         .filter_map(|(id, item)| {
             let params = member(item, "params");
-            let bounds = if flat {
+            let area = crate::area::read(params);
+            let bounds = if flat || area.is_some() {
                 let b = params.and_then(|p| member(p, "box"))?;
                 let at = pos(item).unwrap_or([0.0; 3]);
                 match b.as_array() {
@@ -479,7 +482,7 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
                 order: text("order").unwrap_or_default(),
                 drawn: member(item, "drawn").and_then(Value::as_u64),
                 bounds,
-                area: crate::area::read(params.filter(|_| flat)),
+                area,
             })
         })
         .collect();
@@ -491,6 +494,11 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
     out
 }
 
+fn profile_of(doc: &Value) -> String {
+    let profile = member(doc, "profile").and_then(Value::as_str);
+    profile.unwrap_or_default().to_string()
+}
+
 impl Scope {
     /// The scope of a canvas showing `doc` in `panel` (window px) on a display of `display` px:
     /// the document's own camera, or a flat one over its page when it names none.
@@ -500,42 +508,12 @@ impl Scope {
         display: [f64; 2],
         planted: Planted,
     ) -> Result<Scope, Refused> {
-        let camera = member(doc, "camera")
-            .and_then(Value::as_str)
-            .and_then(|id| member(doc, "items")?.get(id))
-            .filter(|c| member(c, "kind").and_then(Value::as_str) == Some("camera@1"));
-        let (params, path) = match camera {
-            Some(c) => (
-                member(c, "params")
-                    .and_then(Value::as_object)
-                    .cloned()
-                    .unwrap_or_default(),
-                "camera/params".to_string(),
-            ),
-            None => {
-                let size = |i: usize| {
-                    member(doc, "size")
-                        .and_then(|s| s.get(i))
-                        .and_then(Value::as_f64)
-                        .unwrap_or(panel[2 + i])
-                };
-                let mut p = Map::new();
-                p.insert("projection".into(), json!("orthographic"));
-                p.insert("target".into(), json!([size(0) / 2.0, size(1) / 2.0, 0.0]));
-                p.insert("view_width".into(), json!(size(0)));
-                (p, "size".to_string())
-            }
-        };
-        let spec = Spec::read(&with_defaults("camera@1", &params), &path)?;
-        let rig = spec.rig(&path)?;
+        let (spec, rig) = camera_of(doc, panel)?;
         Ok(Scope {
             spec,
             rig,
             offsets: Offsets::default(),
-            profile: member(doc, "profile")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
+            profile: profile_of(doc),
             panel,
             display,
             full_screen: false,
@@ -554,11 +532,24 @@ impl Scope {
             glide: Default::default(),
             follow: None,
             nav: Default::default(),
-            size: member(doc, "size")
-                .and_then(Value::as_array)
-                .and_then(|s| Some([s.first()?.as_f64()?, s.get(1)?.as_f64()?]))
-                .filter(|s| s[0] > 0.0 && s[1] > 0.0),
+            size: size_of(doc),
         })
+    }
+
+    pub fn revised(&mut self, doc: &Value) -> Result<(), Refused> {
+        let was_flat = self.rig.flat;
+        (self.spec, self.rig) = camera_of(doc, self.panel)?;
+        self.profile = profile_of(doc);
+        self.size = size_of(doc);
+        if self.rig.flat != was_flat {
+            self.offsets = Offsets::default();
+            self.levels.clear();
+            self.press = None;
+            self.glide = Default::default();
+            self.nav = Default::default();
+            self.unfollow();
+        }
+        Ok(())
     }
 
     /// #1498: the text selection, which the host copies on ⌘C and outlines.
@@ -811,23 +802,13 @@ impl Scope {
         let Some(size) = self.size else {
             return room;
         };
-        let k = (room[0] / size[0]).min(room[1] / size[1]);
-        [size[0] * k, size[1] * k]
+        let scales = [room[0] / size[0], room[1] / size[1]];
+        let k = scales[0].min(scales[1]);
+        [0, 1].map(|i| if scales[i] == k { room[i] } else { size[i] * k })
     }
 
     pub fn pose(&self) -> Pose {
         self.spec.pose(&self.rig, &self.offsets)
-    }
-
-    pub fn shot_camera(&mut self, posed: Option<&Map<String, Value>>) -> Result<(), Refused> {
-        let Some(params) = posed else {
-            return Ok(());
-        };
-        let path = "camera/params";
-        let spec = Spec::read(&with_defaults("camera@1", params), path)?;
-        self.rig = spec.rig(path)?;
-        self.spec = spec;
-        Ok(())
     }
 
     /// The panel moved to `panel` (window px) on a display of `display` px: a view popped out
@@ -858,12 +839,12 @@ impl Scope {
 
     /// u per px across the canvas, for a flat view.
     fn u_per_px(&self, offsets: &Offsets) -> f64 {
-        self.rig.view_width / offsets.zoom / self.rect()[2]
+        self.rig.view_width / offsets.zoom / self.drawn()[2]
     }
 
     /// The page point under `p` with `offsets`, in a flat view.
     fn content(&self, p: [f64; 2], offsets: &Offsets) -> [f64; 2] {
-        let r = self.rect();
+        let r = self.drawn();
         let k = self.u_per_px(offsets);
         let t = self.spec.pose(&self.rig, offsets).target;
         [
@@ -874,7 +855,7 @@ impl Scope {
 
     /// The pan that puts the page point `c` under `p` at `zoom`.
     fn pan_to(&self, c: [f64; 2], p: [f64; 2], zoom: f64) -> [f64; 3] {
-        let r = self.rect();
+        let r = self.drawn();
         let k = self.rig.view_width / zoom / r[2];
         [
             c[0] - (p[0] - (r[0] + r[2] / 2.0)) * k - self.spec.target[0],
@@ -980,16 +961,22 @@ impl Scope {
     /// The topmost of `all` under `p`, inside the canvas: in a flat view the last-stacked box
     /// that holds it, in 3D the box whose face under it is nearest.
     fn target_at<'t>(&self, all: &'t [Target], p: [f64; 2]) -> Option<&'t Target> {
+        let on_page = |c: [f64; 2]| {
+            let mut from_the_top = all.iter().rev();
+            from_the_top
+                .find(|t| matches!(t.bounds, Bounds::Rect(r) if within(r, c) && held(&t.area, c)))
+        };
         if self.rig.flat {
-            let c = self.content(p, &self.offsets);
-            return all
-                .iter()
-                .rev()
-                .find(|t| matches!(t.bounds, Bounds::Rect(r) if within(r, c) && held(&t.area, c)));
+            return on_page(self.content(p, &self.offsets));
         }
-        let r = self.rect();
-        let frame = self.fitted([r[2], r[3]]);
-        let view = Projector::new(&self.pose(), frame, frame);
+        let r = self.drawn();
+        if !within(r, p) {
+            return None;
+        }
+        if let Some(card) = on_page(self.over_scene(p)) {
+            return Some(card);
+        }
+        let view = Projector::new(&self.pose(), [r[2], r[3]], [r[2], r[3]]);
         let at = [p[0] - r[0], p[1] - r[1]];
         let mut best: Option<(f64, &Target)> = None;
         for t in all.iter().rev() {
@@ -1076,7 +1063,7 @@ impl Scope {
     /// 3D the distance at which the box's bounding sphere fits the narrower side. A camera that
     /// pivots about its eye never moves its eye, so it isn't framed.
     fn frame(&mut self, bounds: &Bounds) {
-        let r = self.rect();
+        let r = self.drawn();
         let [lo, hi] = self.spec.user.zoom;
         let rect = match (bounds, bounds.box3()) {
             (Bounds::Rect(rect), _) if self.rig.flat => *rect,
@@ -1410,14 +1397,7 @@ impl Scope {
         });
         let view = &self.view;
         let mut camera = self.pose().to_json();
-        let Offsets {
-            azimuth,
-            elevation,
-            zoom,
-            pan,
-            turn,
-        } = self.offsets;
-        camera["user"] = json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan, "turn": turn});
+        camera["user"] = self.user_json();
         camera["moves_at"] = json!(self.moves_at());
         json!({
             "view": {

@@ -96,7 +96,7 @@
   "crates/deep-app/src/scene_view.rs": 39,
   "crates/deep-app/src/select.rs": 31,
   "crates/deep-app/src/setup.rs": 80,
-  "crates/deep-app/src/show.rs": 86,
+  "crates/deep-app/src/show.rs": 79,
   "crates/deep-app/src/shown.rs": 19,
   "crates/deep-app/src/single.rs": 13,
   "crates/deep-app/src/spike.rs": 11,

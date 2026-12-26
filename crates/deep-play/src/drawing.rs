@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::columns::next_step;
 use deep_canvas::document::entries_in;
 use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{Scheduler, Session, Val};
@@ -13,6 +14,7 @@ use deep_canvas_marks::drawn::{self, View};
 use deep_canvas_marks::modules::{Drawing, LookValue, Run, StatusDrawing};
 use deep_canvas_marks::noise_fill::{self, NoiseFill};
 use deep_canvas_marks::scene::Frame;
+use deep_canvas_marks::{atlas, vector_field};
 use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shots::Plan;
 use serde_json::{json, Map, Value};
@@ -25,6 +27,28 @@ pub type ProgramOf<'a> = &'a dyn Fn(&Scheduler<'_>, &Session) -> Option<Arc<Prog
 pub fn program_of(sched: &Scheduler<'_>, session: &Session) -> Option<Arc<Program>> {
     let v = session.value(sched, "motion.program", None)?;
     v.as_typed::<Arc<Program>>().map(|p| Arc::clone(&*p))
+}
+
+pub fn changes_next(sched: &Scheduler<'_>, session: &Session, t: i64) -> Option<i64> {
+    let holds = |array: &str| !session.values(sched, array).is_empty();
+    let doc = session.document()?;
+    let warped = holds("marks2d.warp").then_some(t + 1);
+    let turned = holds("marks2d.atlas_frame").then(|| atlas::next_cell(doc, t));
+    let flows = holds("data.vector_field").then(|| vector_field::next_flow(doc, t));
+    let moved = program_of(sched, session).and_then(|program| program.next_seen(t));
+    let columns = entries_in(doc.get("items"))
+        .flat_map(|(_, item)| entries_in(item.pointer("/params/columns")));
+    let arrays = entries_in(doc.get("arrays")).chain(columns);
+    let stepped = arrays.filter_map(|(_, array)| next_step(array, t)).min();
+    let entries = doc.get("track").and_then(Value::as_array);
+    let entered = entries
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["t"].as_i64());
+    let entered = entered.filter(|at| *at > t).min();
+    let timed = [warped, turned.flatten(), flows.flatten()];
+    let next = timed.into_iter().chain([moved, stepped, entered]);
+    next.flatten().min()
 }
 
 pub(crate) fn fields_of(sched: &Scheduler<'_>, session: &Session, id: &str) -> Option<Value> {

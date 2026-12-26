@@ -164,6 +164,17 @@ impl Drawn {
         out
     }
 
+    pub fn turn(&mut self, doc: &Value, target: [f64; 2], view_width: f64) {
+        if self.view.is_some() || doc.get("camera").is_none() {
+            let [w, h] = self.frame.size;
+            self.view = Some(affine_of(&deep_canvas_marks::drawn::View {
+                target,
+                k: w / view_width,
+                center: [w / 2.0, h / 2.0],
+            }));
+        }
+    }
+
     /// #464: the same draw list with only the marks whose item `keep` takes: a print look's base
     /// frame without its inks, or one ink's coverage.
     pub fn only(&self, keep: impl Fn(&str) -> bool) -> Drawn {

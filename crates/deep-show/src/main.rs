@@ -359,7 +359,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 gesture: Box::new(points::gesture_of(c)?),
             })
         }
-        "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
+        "scope" => return input::front::scope_call(c),
         "presented" | "camera_paths" => return input::follow::presented_call(name, c),
         "pop_out" => {
             return Some(Call::PopOut {

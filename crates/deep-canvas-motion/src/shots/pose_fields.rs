@@ -1058,7 +1058,7 @@ pub fn camera_at(doc: &Value, t: i64, program: &Program) -> Option<Map<String, V
     }
     let mut state = program.state();
     program.evaluate(t, Validity::Full, &mut state);
-    let posed = posed_at(doc, t, program, &state);
+    let posed = posed_at(doc, (t, false), program, &state);
     let doc = posed.as_ref().unwrap_or(doc);
     let id = doc["camera"].as_str()?;
     let mut items =
@@ -1084,18 +1084,26 @@ pub fn posed(doc: &Value, t: i64) -> Option<Value> {
 pub fn posed_in(doc: &Value, t: i64, at: i64) -> Option<Value> {
     doc.get("shots")?.as_object()?;
     let program = Program::compile(doc.as_object()?).ok()?;
-    posed_with(doc, &program, t, at)
+    posed_with(doc, &program, (t, at), false)
 }
 
-pub fn posed_with(doc: &Value, program: &Program, t: i64, at: i64) -> Option<Value> {
+pub fn posed_with(
+    doc: &Value,
+    program: &Program,
+    (t, at): (i64, i64),
+    reduced: bool,
+) -> Option<Value> {
     doc.get("shots")?.as_object()?;
     let mut state = program.state();
     program.evaluate(at, Validity::Full, &mut state);
-    posed_at(doc, t, program, &state)
+    posed_by(doc, shown_at(doc, (t, reduced), program, &state)?)
 }
 
-pub fn posed_at(doc: &Value, t: i64, program: &Program, state: &State) -> Option<Value> {
-    let (id, pose) = shown_at(doc, t, program, state)?;
+pub fn posed_at(doc: &Value, at: (i64, bool), program: &Program, state: &State) -> Option<Value> {
+    posed_by(doc, shown_at(doc, at, program, state)?)
+}
+
+fn posed_by(doc: &Value, (id, pose): (&str, Pose)) -> Option<Value> {
     let mut out = doc.clone();
     pose_camera(&mut out, id, &pose)?;
     Some(out)
@@ -1109,7 +1117,7 @@ pub fn pose_camera(doc: &mut Value, id: &str, pose: &Pose) -> Option<()> {
         .pointer_mut(&format!("/items/{id}/params"))?
         .as_object_mut()?;
     let own = Value::Object(params.clone());
-    for k in ["orbit", "view_width", "kick"] {
+    for k in ["orbit", "view_width", "fit", "kick"] {
         params.remove(k);
     }
     if !pose.flat {
@@ -1136,7 +1144,15 @@ pub(crate) fn keep_poses(doc: &Map<String, Value>, items: &mut Map<String, Value
         let (Some(own), Some(Value::Object(drawn))) = (own, drawn) else {
             continue;
         };
-        for field in ["position", "target", "orbit", "roll", "fov", "view_width"] {
+        for field in [
+            "position",
+            "target",
+            "orbit",
+            "roll",
+            "fov",
+            "view_width",
+            "fit",
+        ] {
             match own.get(field) {
                 Some(value) => drawn.insert(field.into(), value.clone()),
                 None => drawn.remove(field),
@@ -1158,7 +1174,7 @@ pub fn unposed(doc: &Value) -> Option<Value> {
 
 pub fn shown_at<'p>(
     doc: &Value,
-    t: i64,
+    (t, reduced): (i64, bool),
     program: &'p Program,
     state: &State,
 ) -> Option<(&'p str, Pose)> {
@@ -1177,7 +1193,7 @@ pub fn shown_at<'p>(
             cam,
             (t, t + state.t - clock),
             &At {
-                reduced: false,
+                reduced,
                 planted: Planted::None,
                 indexed: None,
                 keyed: &keyed,

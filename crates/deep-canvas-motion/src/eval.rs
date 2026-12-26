@@ -350,6 +350,7 @@ pub(crate) fn grid(t: i64, (num, den): (u32, u32)) -> i64 {
 pub enum Validity {
     Full,
     Unasked,
+    Landed,
     IgnorePlacements,
     ReadsUnreadSpan,
 }
@@ -387,7 +388,7 @@ pub(crate) fn valid_until(
             return Some(doc_t + 1);
         }
         match follows.get(i).and_then(Option::as_ref) {
-            Some(follow) => follow.next_change(doc_t),
+            Some(follow) => follow.next_seen(doc_t, validity),
             None => c.curve.next_change(doc_t),
         }
     });

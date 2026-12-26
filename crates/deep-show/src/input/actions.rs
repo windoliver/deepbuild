@@ -206,14 +206,9 @@ impl Hub<'_> {
             };
             actions::controls(form).iter().any(read)
         });
-        let Some(panel) = self.scenario.docs.get(doc).cloned() else {
-            return;
-        };
-        let stale = |s: &PanelScope| s.actions.baked != length;
-        if reads && self.scopes.get(&panel).is_some_and(stale) {
-            if let Some(scope) = self.scopes.get_mut(&panel) {
-                scope.actions.baked = length;
-            }
+        let stale = |s: &&mut PanelScope| s.actions.baked != length;
+        if let Some(scope) = self.scope_of_mut(doc).filter(|_| reads).filter(stale) {
+            scope.actions.baked = length;
             self.rebake(doc, now);
         }
     }
@@ -254,14 +249,15 @@ impl Hub<'_> {
         let mut appended = Vec::new();
         let mut read = false;
         for wrote in wrote {
+            let t = self.page_time(doc, wrote.t);
             let form = self.forms.get(doc);
             read |= form.is_some_and(|form| crate::picks::read_by_logic(form, &wrote.control));
             if let (Some(device), Some(scope)) = (&device, self.scopes.get_mut(panel)) {
-                let written = (wrote.t, wrote.control.clone(), device.clone());
+                let written = (t, wrote.control.clone(), device.clone());
                 scope.actions.devices.push(written);
             }
             let entry = Entry {
-                t: wrote.t,
+                t,
                 seq: 0,
                 control: wrote.control,
                 value: wrote.value,
@@ -277,7 +273,7 @@ impl Hub<'_> {
                 .or_default()
                 .append(entry);
         }
-        let now = self.now;
+        let now = self.page_time(doc, self.now);
         match (appended.is_empty(), read) {
             (true, _) => {}
             (false, false) => self.replay(doc, now),
@@ -351,6 +347,10 @@ impl Hub<'_> {
         else {
             return;
         };
+        for scope in self.scopes.behind() {
+            let live = scope.actions.live.as_mut();
+            live.map(|live| live.let_go_elsewhere(code));
+        }
         let others = (self.scopes.iter_mut()).filter(|(panel, _)| Some(panel.as_str()) != reached);
         let mut away = Vec::new();
         for (panel, scope) in others {
@@ -411,8 +411,8 @@ impl Hub<'_> {
     }
 
     fn devices_of(&self, doc: &str) -> &[(i64, String, Device)] {
-        let scope = (self.scenario.docs.get(doc)).and_then(|panel| self.scopes.get(panel));
-        scope.map_or(&[][..], |s| &s.actions.devices[..])
+        self.scope_of(doc)
+            .map_or(&[][..], |s| &s.actions.devices[..])
     }
 
     pub(crate) fn prompted(&self, doc: &str, form: &Value, t: i64) -> Option<Value> {

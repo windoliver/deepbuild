@@ -10,6 +10,7 @@ use std::sync::Arc;
 use deep_canvas::color::{oklab_to_srgb, srgb_to_oklab, Oklab, Srgb};
 use deep_canvas::document::elements_in;
 use deep_canvas::grammar::lower_frame_literals;
+use deep_canvas::scope::flat_camera;
 use deep_canvas_drawn::geometry::{self, seeded, Outline};
 use deep_canvas_drawn::medium::{Dabs, Kind, Lamp, Medium};
 use deep_canvas_drawn::spec::{self, Look, Toward};
@@ -80,16 +81,11 @@ pub fn seen_by(
     if items.values().any(is_3d) {
         return None;
     }
-    let params = object_or_empty(camera.get("params"));
-    if params.get("projection").and_then(Value::as_str) != Some("orthographic") {
-        return None;
-    }
-    let target = params.get("target")?.as_array()?;
+    let (target, view_width) = flat_camera(object_or_empty(camera.get("params")))?;
     let size = doc.get("size")?.as_array()?;
     let (w, h) = (size.first()?.as_f64()?, size.get(1)?.as_f64()?);
-    let view_width = params.get("view_width")?.as_f64().filter(|v| *v > 0.0)?;
     Some(View {
-        target: [target.first()?.as_f64()?, target.get(1)?.as_f64()?],
+        target,
         k: w / view_width,
         center: [w / 2.0, h / 2.0],
     })

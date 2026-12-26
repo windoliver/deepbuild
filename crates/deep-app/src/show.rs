@@ -8,8 +8,7 @@
 //! Issue #1454: the real window's panel follows the hub every 100 ms, as the hub expects of an open app ([`follow`]), and
 //! a session's page shows that session's revisions, fitted to the page.
 //!
-//! Issue #995: after each presented revision the panel keeps only the pictures a shown revision uses. One it painted
-//! is also freed from the GPU's atlas the next time it draws, as deep-show's own viewer frees its replaced picture.
+//! Issue #995: after each presented revision the panel keeps only the pictures a shown revision uses.
 //!
 //! Issue #1485: a picture is decoded in a background task, never on the panel's entity, and a revision waits for its
 //! pictures while the panel shows the one it replaces, so a big picture never stalls the app.
@@ -33,6 +32,8 @@ use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::hub::{HubClient, HubError};
+use crate::scene_view::{Played, SceneView, Session};
+use crate::select::{Page, Surface};
 use deep_canvas::gauge::{Gauge, Place};
 use deep_shell::ui::label::{measure, paint_label, Label};
 
@@ -43,15 +44,15 @@ type Composed = ([f32; 4], Option<Arc<RenderImage>>, Option<String>);
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub layer: String,
+    pub doc: Option<String>,
     pub owner: Value,
     pub band: String,
     pub outline: bool,
     pub name: Option<String>,
     pub items: Vec<String>,
     pub picture: Option<String>,
-    /// #2494: the canonical document of a layer that holds 3D items, by its hash in the evidence store.
-    pub scene: Option<String>,
-    pub look: Option<String>,
+    pub played: Option<Played>,
+    pub seen: Option<Session>,
 }
 
 /// #1498: an item a presented revision draws: its ID, its value and its box in the panel's px.
@@ -96,6 +97,7 @@ impl Presented {
             .map(|l| {
                 Some(Layer {
                     layer: l["layer"].as_str()?.to_string(),
+                    doc: l["doc"].as_str().map(str::to_string),
                     owner: l["owner"].clone(),
                     band: l["band"].as_str()?.to_string(),
                     outline: l["outline"].as_bool().unwrap_or(false),
@@ -109,8 +111,8 @@ impl Presented {
                         })
                         .unwrap_or_default(),
                     picture: l["picture"].as_str().map(str::to_string),
-                    scene: l["scene"].as_str().map(str::to_string),
-                    look: l["look"].as_str().map(str::to_string),
+                    played: Played::of(l),
+                    seen: Session::of(&l["seen"]),
                 })
             })
             .collect::<Option<_>>()?;
@@ -193,22 +195,28 @@ impl Presentations {
     }
 }
 
-/// A picture the panel holds: its hash, its pixels and whether it has painted it (so the GPU holds a copy).
+/// A picture the panel holds: its hash and its pixels.
 struct Picture {
     sha: String,
     image: Arc<RenderImage>,
-    painted: bool,
 }
 
-/// #2494: a 3D layer's GPU-layer view, kept across the layer's revisions: its panel's rect, its layer and the
-/// canonical document it draws, by hash.
-struct View3 {
-    rect: [f32; 4],
+struct PlayedView {
+    doc: String,
     layer: String,
-    scene: String,
-    look: Option<String>,
-    view: Rc<RefCell<crate::scene_view::SceneView>>,
+    played: Played,
+    view: Rc<RefCell<SceneView>>,
     reported: Option<String>,
+}
+
+impl PlayedView {
+    fn draws(&self) -> bool {
+        self.view.borrow().draws_items()
+    }
+
+    fn plays(&self) -> bool {
+        !self.played.flat || self.draws()
+    }
 }
 
 /// #1431: the panel's pictures (`CanvasPanel.pictures`), decoded in the heap: only those a shown or waiting revision
@@ -236,13 +244,10 @@ pub struct CanvasPanel {
     session: Option<String>,
     // cache: entries 256, bytes 1_024_000_000
     pictures: Vec<Picture>,
-    /// Painted pictures no shown revision uses any more, freed from the GPU the next time the panel draws.
-    unused: Vec<Arc<RenderImage>>,
-    /// Revisions whose pictures are being decoded, the newest of each panel, and the pictures in decoding.
+    /// Revisions whose pictures are being decoded, the first and the newest of each panel, and the pictures in decoding.
     waiting: Vec<Presented>,
     decoding: BTreeSet<String>,
-    /// #2494: the view of each shown layer that holds 3D items.
-    views: Vec<View3>,
+    views: Vec<PlayedView>,
     /// #1485's fixture: the pictures the last frame painted, in paint order.
     #[cfg(feature = "canvas-fixture")]
     pub(crate) painted: Vec<String>,
@@ -253,6 +258,7 @@ pub struct CanvasPanel {
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
     outline: Vec<[f32; 4]>,
     pressing: bool,
+    pressed: Option<(Option<String>, String)>,
     viewer: crate::viewer::Viewer,
     focus: Option<FocusHandle>,
     /// #1815: the item ⌘F's match is in, as `outline` gives a selection's boxes.
@@ -294,7 +300,6 @@ impl CanvasPanel {
             shown: Vec::new(),
             session: None,
             pictures: Vec::new(),
-            unused: Vec::new(),
             waiting: Vec::new(),
             decoding: BTreeSet::new(),
             views: Vec::new(),
@@ -305,6 +310,7 @@ impl CanvasPanel {
             area: Rc::new(Cell::new(None)),
             outline: Vec::new(),
             pressing: false,
+            pressed: None,
             viewer: Default::default(),
             focus: None,
             found: None,
@@ -320,13 +326,54 @@ impl CanvasPanel {
             .find(|p| p.session.as_deref() == Some(session))
     }
 
-    fn target(&self) -> Option<(Option<String>, &Presented)> {
-        if let Some(session) = &self.session {
-            return Some((Some(session.clone()), self.page()?));
-        }
-        let in_3d = |p: &&Presented| self.views_of(p).next().is_some();
-        let mut shown = (self.waiting.iter().rev()).chain(self.shown.iter().rev());
-        shown.find(in_3d).map(|p| (None, p))
+    fn takers(&self) -> impl Iterator<Item = &Presented> {
+        let shown = (self.shown.iter().rev()).chain(self.waiting.iter().rev());
+        shown.filter(|p| match &self.session {
+            Some(session) => of(p, session),
+            None => self.views_of(p).next().is_some(),
+        })
+    }
+
+    fn target(&self) -> Option<&Presented> {
+        let pressed = |p: &&Presented| {
+            (self.pressed.as_ref())
+                .is_some_and(|(session, doc)| p.session == *session && p.doc == *doc)
+        };
+        let own = |p: &&Presented| p.session == self.session;
+        (self.takers().find(pressed))
+            .or_else(|| self.takers().find(own))
+            .or_else(|| self.takers().next())
+    }
+
+    fn aimed(&self) -> Option<(Option<String>, Page)> {
+        let p = self.target()?;
+        let (panel, doc) = (p.panel.clone(), p.doc.clone());
+        Some((p.session.clone(), Page { panel, doc }))
+    }
+
+    fn under(&self, at: Point<Pixels>, area: Bounds<Pixels>) -> Option<&Presented> {
+        let over = |p: &&Presented| bounds(p.rect, area).contains(&at);
+        let own = |p: &&Presented| p.session == self.session;
+        (self.takers().filter(over).find(|p| self.inked(p, at, area)))
+            .or_else(|| self.takers().filter(over).find(own))
+            .or_else(|| self.takers().find(over))
+    }
+
+    fn inked(&self, p: &Presented, at: Point<Pixels>, area: Bounds<Pixels>) -> bool {
+        let panel = bounds(p.rect, area);
+        let share = [
+            (at.x - panel.origin.x) / panel.size.width,
+            (at.y - panel.origin.y) / panel.size.height,
+        ];
+        self.layers_of(p).any(|l| {
+            let view = self.view_of(p, l);
+            if view.is_some_and(|v| !v.played.flat) {
+                return true;
+            }
+            let played = view.and_then(|v| v.view.borrow().page());
+            let image = played.or_else(|| self.image(self.pictured(p, l)?));
+            image.is_some_and(|image| opaque(&image, share))
+        })
     }
 
     /// #1498: your pointer on the session's page, to the core in the panel's px: the view it presents again takes the
@@ -341,11 +388,15 @@ impl CanvasPanel {
         let Some(area) = self.area.get() else {
             return;
         };
-        let Some((session, rect, on)) = self.target().map(|(s, p)| (s, p.rect, p.panel.clone()))
-        else {
+        if kind == "down" && !self.viewer.locked() {
+            let under = (self.under(at, area)).map(|p| (p.session.clone(), p.doc.clone()));
+            self.pressed = under.or(self.pressed.take());
+        }
+        let Some((session, on)) = self.aimed() else {
             return;
         };
-        let frame = (self.target_views()).find_map(|v| v.view.borrow().shown_t());
+        let rect = self.target().map_or([0.; 4], |p| p.rect);
+        let frame = (self.clocks()).find_map(|v| v.view.borrow().shown_t());
         let now = self.now();
         let panel = bounds(rect, area);
         let k = f64::from(f32::from(panel.size.width) / rect[2].max(1.));
@@ -389,19 +440,18 @@ impl CanvasPanel {
         }
         let sent = self.send(session, on.clone(), event, cx);
         if let (Some(_), "down", Some(now)) = (sent, kind, now) {
-            self.viewer
-                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE), now);
+            self.viewer.hold(&on, now);
         }
     }
 
     fn send(
         &mut self,
         session: Option<String>,
-        on: Option<String>,
+        on: Page,
         event: Value,
         cx: &mut Context<Self>,
     ) -> Option<Value> {
-        let reply = crate::select::input(&crate::select::Surface::Page(session, on), event)?;
+        let reply = crate::select::input(&Surface::Page(session, on), event)?;
         self.took(&reply);
         if let Some(p) = Presented::from_json(&reply["presented"]) {
             self.present(p, cx);
@@ -413,8 +463,12 @@ impl CanvasPanel {
         Some(reply)
     }
 
+    fn clocks(&self) -> impl Iterator<Item = &PlayedView> {
+        self.target_views().filter(|v| v.plays())
+    }
+
     fn now(&self) -> Option<i64> {
-        (self.target_views().next()).map(|v| v.view.borrow().now())
+        (self.clocks().next()).map(|v| v.view.borrow().now())
     }
 
     fn key(&mut self, key: &Keystroke, phase: &str, cx: &mut Context<Self>) {
@@ -424,13 +478,12 @@ impl CanvasPanel {
         let Some(now) = self.now() else {
             return;
         };
-        let Some((session, on)) = self.target().map(|(s, p)| (s, p.panel.clone())) else {
+        let Some((session, on)) = self.aimed() else {
             return;
         };
         let event = json!({"type": "key", "code": code, "key": name, "phase": phase, "at": now});
         if self.send(session, on.clone(), event, cx).is_some() && self.viewer.locked() {
-            self.viewer
-                .hold(on.as_deref().unwrap_or(crate::views::SESSION_PAGE), now);
+            self.viewer.hold(&on, now);
         }
     }
 
@@ -438,14 +491,13 @@ impl CanvasPanel {
         let Some(now) = self.now() else {
             return;
         };
-        let Some((session, on)) = self.target().map(|(s, p)| (s, p.panel.clone())) else {
+        let Some((session, on)) = self.aimed() else {
             return;
         };
-        let panel = on.as_deref().unwrap_or(crate::views::SESSION_PAGE);
         if !(self.target_views()).all(|v| v.view.borrow().caught_up) {
             return;
         }
-        match self.viewer.next((session.as_deref(), panel), now) {
+        match self.viewer.next((session.as_deref(), &on), now) {
             crate::viewer::Next::Read(call) => {
                 let reply = crate::record::call("canvas.user", call);
                 self.viewer.answered(reply.is_some());
@@ -472,8 +524,10 @@ impl CanvasPanel {
 
     /// The session whose page draws the panel.
     pub fn show_session(&mut self, session: &str) -> &mut Self {
-        self.viewer.again();
-        self.session = Some(session.to_owned());
+        if self.session.as_deref() != Some(session) {
+            self.viewer.again();
+            (self.session, self.pressed) = (Some(session.to_owned()), None);
+        }
         self
     }
 
@@ -493,14 +547,16 @@ impl CanvasPanel {
     /// they are its panel shows it, replacing what it showed before, which stays on the panel until then.
     pub fn present(&mut self, p: Presented, cx: &mut Context<Self>) {
         self.viewer.again();
-        let missing: Vec<String> = (p.layers.iter())
+        let missing: Vec<String> = (self.layers_of(&p))
             .filter_map(|l| l.picture.clone())
             .filter(|sha| !self.pictures.iter().any(|h| &h.sha == sha))
             .collect();
-        self.waiting
-            .retain(|w| w.rect != p.rect || w.session != p.session);
+        let mut first = !missing.is_empty();
+        self.waiting.retain(|w| {
+            !same_place(w, &p) || (w.doc == p.doc && std::mem::replace(&mut first, false))
+        });
         if missing.is_empty() {
-            self.show(p);
+            self.show(vec![p]);
             return;
         }
         // #1485's wrong program, the merge base's: each picture decoded here, on the UI thread.
@@ -510,7 +566,7 @@ impl CanvasPanel {
                 let image = picture(&self.evidence, &sha);
                 self.decoded(sha, image);
             }
-            self.show(p);
+            self.show(vec![p]);
             return;
         }
         self.waiting.push(p);
@@ -543,9 +599,9 @@ impl CanvasPanel {
         self.pictures.len()
     }
 
-    /// A picture's decoding ended: every waiting revision none of whose pictures is still in decoding is shown, a
-    /// picture that didn't decode drawn as none. One no revision uses any more, as a later one took its revision's
-    /// place while it decoded, is let go at once (#1431: the panel holds what it shows).
+    /// A picture's decoding ended: every waiting revision none of whose pictures is still in decoding, nor of an older
+    /// one of its place, is shown, a picture that didn't decode drawn as none. One no revision uses any more, as a
+    /// later one took its revision's place while it decoded, is let go at once (#1431: the panel holds what it shows).
     fn decoded(&mut self, sha: String, image: Option<Arc<RenderImage>>) {
         self.decoding.remove(&sha);
         let used = (self.shown.iter().chain(&self.waiting)).any(|p| {
@@ -555,106 +611,114 @@ impl CanvasPanel {
         });
         if let Some(image) = image.filter(|_| used) {
             PICTURES.add(1, picture_bytes(&image));
-            self.pictures.push(Picture {
-                sha,
-                image,
-                painted: false,
-            });
+            self.pictures.push(Picture { sha, image });
         }
-        let decoding = &self.decoding;
-        let (ready, waiting): (Vec<Presented>, Vec<Presented>) = std::mem::take(&mut self.waiting)
-            .into_iter()
-            .partition(|w| {
-                (w.layers.iter()).all(|l| l.picture.as_ref().is_none_or(|s| !decoding.contains(s)))
-            });
+        let (mut ready, mut waiting) = (Vec::new(), Vec::new());
+        for w in std::mem::take(&mut self.waiting) {
+            let decoded =
+                |l: &Layer| (l.picture.as_ref()).is_none_or(|s| !self.decoding.contains(s));
+            let next = !waiting.iter().any(|older| same_place(older, &w));
+            match next && w.layers.iter().all(decoded) {
+                true => ready.push(w),
+                false => waiting.push(w),
+            }
+        }
         self.waiting = waiting;
-        ready.into_iter().for_each(|p| self.show(p));
+        self.show(ready);
     }
 
-    /// Shows a revision on its panel, replacing what it showed before, and lets go of every picture no shown or
+    /// Shows each revision on its panel, replacing what it showed before, and lets go of every picture no shown or
     /// waiting revision uses.
-    fn show(&mut self, p: Presented) {
-        self.shown
-            .retain(|s| s.rect != p.rect || s.session != p.session);
-        self.shown.push(p);
+    fn show(&mut self, ready: Vec<Presented>) {
+        for p in ready {
+            self.shown.retain(|s| !same_place(s, &p));
+            self.shown.push(p);
+        }
         let (shown, waiting) = (&self.shown, &self.waiting);
         let used = |sha: &str| {
             (shown.iter().chain(waiting))
                 .any(|p| p.layers.iter().any(|l| l.picture.as_deref() == Some(sha)))
         };
-        let unused = &mut self.unused;
         self.pictures.retain(|h| {
             let keep = used(&h.sha);
             if !keep {
                 PICTURES.sub(1, picture_bytes(&h.image));
-                if h.painted {
-                    unused.push(h.image.clone());
-                }
             }
             keep
         });
         self.keep_views();
     }
 
-    /// #2494: each shown layer that holds 3D items has a view on its newest revision's document, and a view no shown
-    /// layer uses is let go, its render thread with it.
     fn keep_views(&mut self) {
-        let mut wanted: Vec<([f32; 4], &Layer, &str)> = Vec::new();
+        let mut wanted: Vec<(&str, &Layer, &Played)> = Vec::new();
         for p in self.shown.iter().rev() {
-            for l in &p.layers {
-                let seen = wanted
-                    .iter()
-                    .any(|(rect, w, _)| *rect == p.rect && w.layer == l.layer);
-                if let (Some(scene), false) = (&l.scene, seen) {
-                    wanted.push((p.rect, l, scene));
+            for l in self.layers_of(p) {
+                let doc = doc_of(p, l);
+                let newer = (wanted.iter()).any(|(d, w, _)| (*d, &w.layer) == (doc, &l.layer));
+                if let (Some(played), false) = (&l.played, newer) {
+                    wanted.push((doc, l, played));
                 }
             }
         }
-        (self.views).retain(|v| {
-            wanted
-                .iter()
-                .any(|(rect, l, _)| *rect == v.rect && l.layer == v.layer)
-        });
-        for (rect, l, scene) in wanted {
-            let held = (self.views.iter()).position(|v| v.rect == rect && v.layer == l.layer);
-            let at = held.unwrap_or_else(|| {
-                let view = crate::scene_view::SceneView::new(self.evidence.clone());
-                self.views.push(View3 {
-                    rect,
-                    layer: l.layer.clone(),
-                    scene: String::new(),
-                    look: None,
-                    view: Rc::new(RefCell::new(view)),
-                    reported: None,
-                });
-                self.views.len() - 1
-            });
-            let view = &mut self.views[at];
-            if view.scene != scene || view.look != l.look {
-                view.scene = scene.to_owned();
-                view.look = l.look.clone();
-                view.reported = None;
-                view.view.borrow_mut().show(scene, l.look.as_deref());
+        let mut held = std::mem::take(&mut self.views);
+        let mut views = Vec::new();
+        for (doc, l, played) in wanted {
+            let same = |v: &PlayedView| {
+                (v.doc.as_str(), &v.layer, v.played.flat) == (doc, &l.layer, played.flat)
+            };
+            let mut view = match held.iter().position(same) {
+                Some(at) => held.swap_remove(at),
+                None => {
+                    let mut view = SceneView::new(self.evidence.clone(), played.flat);
+                    view.steer(l.seen.unwrap_or_default());
+                    PlayedView {
+                        doc: doc.to_owned(),
+                        layer: l.layer.clone(),
+                        played: Played {
+                            flat: played.flat,
+                            ..Played::default()
+                        },
+                        view: Rc::new(RefCell::new(view)),
+                        reported: None,
+                    }
+                }
+            };
+            if view.played != *played {
+                view.view.borrow_mut().show(played);
+                (view.played, view.reported) = (played.clone(), None);
             }
+            views.push(view);
         }
+        self.views = views;
     }
 
-    /// #2494: the view `l` draws through on the panel at `rect`, when it holds 3D items.
-    fn view_of(&self, rect: [f32; 4], l: &Layer) -> Option<&View3> {
-        let held = |v: &&View3| v.rect == rect && v.layer == l.layer;
+    fn layers_of<'a>(&self, p: &'a Presented) -> impl Iterator<Item = &'a Layer> {
+        let whole = self.session.is_none();
+        (p.layers.iter()).filter(move |l| whole || doc_of(p, l) == p.doc)
+    }
+
+    fn view_of(&self, p: &Presented, l: &Layer) -> Option<&PlayedView> {
         #[cfg(feature = "canvas-fixture")]
         if crate::canvas_fixture::paints_nothing_for_the_layer() {
             return None;
         }
-        self.views.iter().find(held).filter(|_| l.scene.is_some())
+        let flat = l.played.as_ref()?.flat;
+        let held =
+            |v: &&PlayedView| v.layer == l.layer && v.doc == doc_of(p, l) && v.played.flat == flat;
+        self.views.iter().find(held)
     }
 
-    fn views_of<'a>(&'a self, p: &'a Presented) -> impl Iterator<Item = &'a View3> {
-        (p.layers.iter()).filter_map(move |l| self.view_of(p.rect, l))
+    fn pictured<'a>(&self, p: &Presented, l: &'a Layer) -> Option<&'a str> {
+        let mut played = (self.views.iter()).filter(|v| v.played.flat && v.doc == doc_of(p, l));
+        l.picture.as_deref().filter(|_| !played.any(|v| v.draws()))
     }
 
-    fn target_views(&self) -> impl Iterator<Item = &View3> {
-        (self.target().into_iter()).flat_map(move |(_, p)| self.views_of(p))
+    fn views_of<'a>(&'a self, p: &'a Presented) -> impl Iterator<Item = &'a PlayedView> {
+        (self.layers_of(p)).filter_map(move |l| self.view_of(p, l))
+    }
+
+    fn target_views(&self) -> impl Iterator<Item = &PlayedView> {
+        (self.target().into_iter()).flat_map(move |p| self.views_of(p))
     }
 
     fn drawn(&self) -> impl Iterator<Item = &Presented> {
@@ -665,8 +729,9 @@ impl CanvasPanel {
     pub fn refused(&self) -> Vec<Value> {
         let refused = (self.shown.iter())
             .flat_map(|p| p.layers.iter().map(move |l| (p, l)))
+            .filter(|(p, l)| doc_of(p, l) == p.doc)
             .filter_map(|(p, l)| {
-                let view = self.view_of(p.rect, l)?;
+                let view = self.view_of(p, l).filter(|v| !v.played.flat)?;
                 let reason = view.view.borrow().reason()?.recorded;
                 (view.reported.as_ref() != Some(&reason)).then(
                     || json!({"doc": p.doc, "rev": p.rev, "layer": l.layer, "reason": reason}),
@@ -683,11 +748,8 @@ impl CanvasPanel {
 
     pub fn recorded(&mut self, refused: &[Value]) {
         for r in refused {
-            let shown = self.shown.iter().find(|p| r["doc"] == p.doc.as_str());
-            let Some(rect) = shown.map(|p| p.rect) else {
-                continue;
-            };
-            let held = |v: &&mut View3| v.rect == rect && r["layer"] == v.layer.as_str();
+            let held =
+                |v: &&mut PlayedView| r["doc"] == v.doc.as_str() && r["layer"] == v.layer.as_str();
             if let Some(view) = self.views.iter_mut().find(held) {
                 view.reported = r["reason"].as_str().map(str::to_owned);
             }
@@ -696,10 +758,10 @@ impl CanvasPanel {
 
     pub(crate) fn took(&mut self, reply: &Value) {
         self.viewer.took(&reply["state"]);
-        let Some(session) = crate::scene_view::Session::of(&reply["state"]) else {
+        let Some(session) = Session::of(&reply["state"]) else {
             return;
         };
-        for view in self.drawn().flat_map(|p| self.views_of(p)) {
+        for view in self.target_views() {
             view.view.borrow_mut().steer(session);
         }
     }
@@ -707,16 +769,17 @@ impl CanvasPanel {
     /// #2494's fixture: the GPU-layer slots the last frame painted, in paint order: each one's layer, the frame it
     /// holds and its view.
     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
-    pub(crate) fn slots(&self) -> Vec<(String, u64, Rc<RefCell<crate::scene_view::SceneView>>)> {
+    pub(crate) fn slots(&self) -> Vec<(String, u64, Rc<RefCell<SceneView>>)> {
         self.drawn()
             .flat_map(|p| self.views_of(p))
+            .filter(|v| !v.played.flat)
             .filter_map(|v| Some((v.layer.clone(), v.view.borrow().latched?, v.view.clone())))
             .collect()
     }
 
     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
     pub(crate) fn finished(&self) -> Vec<(String, u64, std::time::Instant)> {
-        let finished = |v: &View3| {
+        let finished = |v: &PlayedView| {
             let done = v.view.borrow().finished();
             done.into_iter()
                 .map(|(frame, at)| (v.layer.clone(), frame, at))
@@ -736,6 +799,24 @@ impl CanvasPanel {
 /// Whether a session's page shows `p`: its own revisions, and yours.
 fn of(p: &Presented, session: &str) -> bool {
     p.session.as_deref().is_none_or(|drew| drew == session)
+}
+
+fn same_place(a: &Presented, b: &Presented) -> bool {
+    a.rect == b.rect && a.session == b.session
+}
+
+fn doc_of<'a>(p: &'a Presented, l: &'a Layer) -> &'a str {
+    l.doc.as_deref().unwrap_or(&p.doc)
+}
+
+fn opaque(image: &RenderImage, [x, y]: [f32; 2]) -> bool {
+    let size = image.size(0);
+    let [w, h] = [size.width.0, size.height.0].map(|side| usize::try_from(side).unwrap_or(0));
+    let at = |share: f32, side: usize| ((share * side as f32) as usize).min(side.saturating_sub(1));
+    let alpha = (at(y, h) * w + at(x, w)) * 4 + 3;
+    (image.as_bytes(0))
+        .and_then(|bytes| bytes.get(alpha))
+        .is_some_and(|a| *a > 0)
 }
 
 /// Takes what the hub presents every 100 ms, off the main thread, for as long as the app runs. A hub that isn't
@@ -832,53 +913,46 @@ impl Render for CanvasPanel {
         if !keeps {
             self.scale = Some(window.scale_factor());
         }
-        for image in self.unused.drain(..) {
-            let _ = window.drop_image(image);
-        }
         cx.defer_in(window, |this, _, cx| this.read_camera(cx));
         let mut layers: Vec<Composed> = Vec::new();
         // #2494: each composed layer's view, and why it draws nothing when it can't.
         let mut views = Vec::new();
         for p in self.drawn() {
-            for l in &p.layers {
+            for l in self.layers_of(p) {
                 let name = (l.band == "agent" && l.outline)
                     .then(|| l.name.clone())
                     .flatten();
-                layers.push((
-                    p.rect,
-                    l.picture.as_deref().and_then(|s| self.image(s)),
-                    name,
-                ));
-                views.push(
-                    self.view_of(p.rect, l)
-                        .map(|v| (v.view.clone(), v.view.borrow().reason(), v.layer.clone())),
-                );
+                let picture = self.pictured(p, l).and_then(|s| self.image(s));
+                layers.push((p.rect, picture, name));
+                views.push(self.view_of(p, l).map(|v| {
+                    let why = v.view.borrow().reason().filter(|_| !v.played.flat);
+                    let pictured = v.played.flat && !v.draws();
+                    (v.view.clone(), why, v.layer.clone(), pictured)
+                }));
             }
         }
         #[cfg(feature = "canvas-fixture")]
         {
-            self.painted = (self.drawn().flat_map(|p| &p.layers))
-                .filter_map(|l| l.picture.clone())
+            self.painted = (self.drawn())
+                .flat_map(|p| self.layers_of(p).filter_map(|l| self.pictured(p, l)))
                 .filter(|sha| self.image(sha).is_some())
+                .map(str::to_owned)
                 .collect();
         }
         #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
         {
             self.reasons = (self.drawn().flat_map(|p| self.views_of(p)))
+                .filter(|v| !v.played.flat)
                 .filter_map(|v| {
                     let why = v.view.borrow().reason()?;
                     Some((v.layer.clone(), why.recorded))
                 })
                 .collect();
         }
-        // Every picture held is a shown revision's, so this frame paints them all.
-        for held in &mut self.pictures {
-            held.painted = true;
-        }
         let names = layers.iter().filter_map(|(_, _, n)| n.clone());
         let names = names.chain(
             (views.iter().flatten())
-                .filter_map(|(_, why, _)| why.as_ref().map(|w| w.shown.clone())),
+                .filter_map(|(_, why, ..)| why.as_ref().map(|w| w.shown.clone())),
         );
         let names: Vec<Label> = names.map(Label::new).collect();
         let chrome = crate::chrome::of(window);
@@ -893,8 +967,9 @@ impl Render for CanvasPanel {
                 self.session.clone().unwrap_or_default(),
             )
         });
-        let (outline, focus, area) = (self.outline.clone(), chrome.focus, self.area.clone());
-        let markers = self.target().map(|(_, p)| {
+        let own = self.session.as_ref().map_or(&[][..], |_| &self.outline);
+        let (outline, focus, area) = (own.to_vec(), chrome.focus, self.area.clone());
+        let markers = self.target().map(|p| {
             let camera = (self.views_of(p)).find_map(|v| v.view.borrow().camera());
             let given = &self.viewer.markers;
             let seen = camera.map(|camera| crate::axes::seen_by(given, &camera));
@@ -955,8 +1030,11 @@ impl Render for CanvasPanel {
                             let panel = &bounds(*rect, area);
                             window.with_content_mask(Some(ContentMask { bounds: *panel }), |w| {
                                 // #2494: a 3D layer's slot, painted in place, or why its view draws nothing.
-                                if let Some((view, why, _layer)) = &views[i] {
+                                if let Some((view, why, _layer, pictured)) = &views[i] {
                                     view.borrow_mut().paint(*panel, w, cx);
+                                    if *pictured && view.borrow().draws_items() {
+                                        w.request_animation_frame();
+                                    }
                                     #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
                                     crate::canvas_fixture::painted_slot(_layer, &view.borrow());
                                     if let Some(why) = why {
@@ -971,7 +1049,7 @@ impl Render for CanvasPanel {
                                     }
                                 }
                                 let whole = match &views[i] {
-                                    Some((view, why, _)) => {
+                                    Some((view, why, ..)) => {
                                         why.is_none() && !view.borrow().draws_items()
                                     }
                                     None => true,
@@ -1013,8 +1091,19 @@ impl Render for CanvasPanel {
                         }
                         // #1498: each item the session's page draws is a canvas item where it is drawn, and the text
                         // selection is outlined over the pictures.
+                        let ring = |at: Bounds<Pixels>| {
+                            let (none, solid) = (transparent_black(), BorderStyle::Solid);
+                            quad(at, px(0.), none, s.hairline, focus, solid)
+                        };
                         if let Some((rect, markers)) = &markers {
-                            crate::axes::paint(markers, *rect, bounds(*rect, area), chrome, window);
+                            let panel = bounds(*rect, area);
+                            crate::axes::paint(markers, *rect, panel, chrome, window);
+                            let at = in_panel(*rect, panel);
+                            window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {
+                                w.paint_private(|w| {
+                                    outline.iter().for_each(|r| w.paint_quad(ring(at(*r))))
+                                });
+                            });
                         }
                         if let Some((rect, items, session)) = &page {
                             let panel = bounds(*rect, area);
@@ -1037,21 +1126,7 @@ impl Render for CanvasPanel {
                                 crate::find::bring(at(found), window, cx);
                             }
                             window.with_content_mask(Some(ContentMask { bounds: panel }), |w| {
-                                let ring = |r: &[f32; 4]| {
-                                    let solid = BorderStyle::Solid;
-                                    quad(
-                                        at(*r),
-                                        px(0.),
-                                        transparent_black(),
-                                        s.hairline,
-                                        focus,
-                                        solid,
-                                    )
-                                };
-                                w.paint_private(|w| {
-                                    outline.iter().for_each(|r| w.paint_quad(ring(r)))
-                                });
-                                found.iter().for_each(|r| w.paint_quad(ring(r)));
+                                found.iter().for_each(|r| w.paint_quad(ring(at(*r))));
                             });
                         }
                         for node in &mut sourced {

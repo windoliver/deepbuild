@@ -73,7 +73,7 @@ fn filmed_from(doc: &Value, program: &Program, id: &str, t: i64, size: [u32; 2])
     }
     let mut state = program.state();
     program.evaluate(t, eval::Validity::Full, &mut state);
-    let (shown, pose) = shots::shown_at(doc, t, program, &state)?;
+    let (shown, pose) = shots::shown_at(doc, (t, false), program, &state)?;
     if shown != id {
         return None;
     }

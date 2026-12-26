@@ -1,0 +1,239 @@
+use std::collections::BTreeMap;
+use std::ops::{Deref, DerefMut};
+
+use deep_canvas::camera::{Offsets, Pose};
+use deep_canvas::scope::{Event, Scope};
+use serde_json::{json, Map, Value};
+
+use super::follow::moved_to;
+use super::{PanelScope, Seen};
+use crate::hub::{Call, Hub};
+use crate::points::Gesture;
+
+#[derive(Default)]
+pub struct Scopes {
+    front: BTreeMap<String, PanelScope>,
+    behind: BTreeMap<String, PanelScope>,
+    named: BTreeMap<String, String>,
+    late: BTreeMap<String, Vec<(i64, i64)>>,
+}
+
+impl Deref for Scopes {
+    type Target = BTreeMap<String, PanelScope>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.front
+    }
+}
+
+impl DerefMut for Scopes {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.front
+    }
+}
+
+impl Scopes {
+    pub(super) fn behind(&mut self) -> impl Iterator<Item = &mut PanelScope> {
+        self.behind.values_mut()
+    }
+}
+
+pub(crate) fn doc_named(call: &Map<String, Value>) -> Option<Option<String>> {
+    crate::optional(call.get("doc"), |doc| Some(doc.as_str()?.to_string()))
+}
+
+pub(crate) fn scope_call(call: &Map<String, Value>) -> Option<Call> {
+    let panel = call.get("panel")?.as_str()?.to_string();
+    Some(Call::Scope(panel, doc_named(call)?))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Looked {
+    turned: Option<Offsets>,
+    pub(crate) playhead: Option<i64>,
+    gliding: bool,
+}
+
+impl Looked {
+    pub(crate) fn pictures_as(&self, other: &Looked) -> bool {
+        (self.turned, self.playhead) == (other.turned, other.playhead)
+    }
+
+    pub(crate) fn steered(&self) -> bool {
+        *self != Looked::default()
+    }
+}
+
+impl Hub<'_> {
+    pub(crate) fn panel_doc(&self, panel: &str) -> Option<String> {
+        let docs = &self.scenario.docs;
+        let on = |doc: &&String| docs.get(*doc).is_some_and(|on| on == panel);
+        let first = || Some(docs.iter().find(|(_, on)| *on == panel)?.0);
+        let named = self.scopes.named.get(panel).filter(on);
+        named.or_else(first).cloned()
+    }
+
+    pub(crate) fn turn_to(&mut self, panel: &str, doc: Option<&str>) {
+        let on = |doc: &&str| self.scenario.docs.get(*doc).is_some_and(|on| on == panel);
+        if let Some(doc) = doc.filter(on) {
+            (self.scopes.named).insert(panel.to_string(), doc.to_string());
+            self.bring_forward(panel, doc);
+        }
+    }
+
+    pub(super) fn bring_forward(&mut self, panel: &str, doc: &str) {
+        if self.scopes.front.get(panel).is_some_and(|s| s.doc != doc) {
+            self.leave(panel);
+        }
+        let Some(mut scope) = self.scopes.behind.remove(doc) else {
+            return;
+        };
+        if let Some((rect, display)) = self.place_of(panel) {
+            scope.scope.placed(rect, display);
+        }
+        self.scopes.front.insert(panel.to_string(), scope);
+        self.settle_camera(panel, self.now, None);
+    }
+
+    fn leave(&mut self, panel: &str) {
+        let now = self.now;
+        self.release_look(panel, "focus", now, None);
+        self.hands_panel_left(panel, now, "focus");
+        let Some(mut left) = self.scopes.front.remove(panel) else {
+            return;
+        };
+        left.scope.release();
+        left.scope.window_active(false);
+        let doc = left.doc.clone();
+        self.scopes.behind.insert(doc.clone(), left);
+        let shown = self.shown_document(&doc);
+        if let (Some((shown, _)), Some(left)) = (shown, self.scopes.behind.get_mut(&doc)) {
+            left.scope.nav_blur(&shown, now);
+        }
+    }
+
+    pub(crate) fn scope_of(&self, doc: &str) -> Option<&PanelScope> {
+        let front = self.scopes.front.get(self.scenario.docs.get(doc)?);
+        let front = front.filter(|s| s.doc == doc);
+        front.or_else(|| self.scopes.behind.get(doc))
+    }
+
+    pub(crate) fn scope_of_mut(&mut self, doc: &str) -> Option<&mut PanelScope> {
+        let front = self.scopes.front.get_mut(self.scenario.docs.get(doc)?);
+        let front = front.filter(|s| s.doc == doc);
+        front.or_else(|| self.scopes.behind.get_mut(doc))
+    }
+
+    pub(super) fn shown_rev(&self, doc: &str) -> Option<(i64, u64)> {
+        let scrubbed = self.scope_of(doc).and_then(|s| s.scope.time());
+        let t = scrubbed.unwrap_or(self.now);
+        let current = self.currents(doc).into_iter().filter(|(at, _)| *at <= t);
+        current.max_by_key(|(_, rev)| *rev)
+    }
+
+    pub(crate) fn shown_document(&self, doc: &str) -> Option<(Value, Option<Value>)> {
+        let (_, rev) = self.shown_rev(doc)?;
+        let compared = self.scope_of(doc).and_then(|s| s.scope.compare());
+        let before = compared.and_then(|rev| self.revision(doc, rev));
+        Some((self.revision(doc, rev)?, before))
+    }
+
+    pub(super) fn seen_of(&self, doc: &str) -> Option<Seen> {
+        let (shown, _) = self.shown_document(doc)?;
+        let scope: &Scope = &self.scope_of(doc)?.scope;
+        Some(Seen {
+            camera: scope.pose().to_json(),
+            region: scope.region(),
+            time: scope.time(),
+            compare: scope.compare(),
+            hidden: scope.hidden(&shown),
+        })
+    }
+
+    pub(super) fn scope_seen(&mut self, doc: &str, at: i64) {
+        if let (Some(seen), Some(s)) = (self.seen_of(doc), self.scope_of_mut(doc)) {
+            s.seen.push((at, seen));
+        }
+    }
+
+    pub(crate) fn scope_revised(&mut self, doc: &str) -> Result<(), Value> {
+        let Some((at, rev)) = self.shown_rev(doc) else {
+            return Ok(());
+        };
+        let stale = self.scope_of(doc).filter(|s| s.rev != rev);
+        let last = stale.and_then(|s| s.seen.last()).map_or(at, |(at, _)| *at);
+        let shown = stale.and_then(|_| self.revision(doc, rev));
+        if let (Some(shown), Some(s)) = (shown, self.scope_of_mut(doc)) {
+            let revised = s.scope.revised(&shown);
+            revised.map_err(|r| json!({"code": r.code, "path": r.path}))?;
+            s.rev = rev;
+            if let Some(panel) = self.scenario.docs.get(doc).cloned() {
+                self.shot_camera(&panel, doc, None)?;
+            }
+            self.scope_seen(doc, at.max(last));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn looked_at(&self, doc: &str) -> Looked {
+        let scope = self.scope_of(doc).map(|s| &s.scope);
+        let flat = scope.filter(|scope| scope.pose().flat);
+        flat.map_or_else(Looked::default, |scope| Looked {
+            turned: scope.steered(),
+            playhead: scope.playhead(),
+            gliding: scope.gliding(),
+        })
+    }
+
+    pub(crate) fn turned_page(&self, doc: &str, shown: &Value, t: i64) -> Option<Pose> {
+        let scope = &self.scope_of(doc)?.scope;
+        scope.steered()?;
+        scope.turned_on(shown, moved_to(shown, t).as_ref())
+    }
+
+    pub(crate) fn last_entry(&self, doc: &str) -> i64 {
+        let track = self.tracks.get(doc);
+        let last = track.and_then(|track| track.get(track.len().checked_sub(1)?));
+        last.map_or(0, |entry| entry.t)
+    }
+
+    pub(crate) fn page_time(&self, doc: &str, t: i64) -> i64 {
+        let known = self.scopes.late.get(doc).into_iter().flatten();
+        let late = (known.clone().rev().find(|(from, _)| *from <= t))
+            .or_else(|| known.clone().next())
+            .map_or(0, |(_, late)| *late);
+        match late > 0 {
+            true => (t - late).max(self.last_entry(doc)),
+            false => t,
+        }
+    }
+
+    fn note_late(&mut self, doc: String, event: &Event, late: i64) {
+        let now = self.now;
+        let known = self.scopes.late.entry(doc).or_default();
+        if matches!(event, Event::Down { .. }) {
+            known.drain(..known.len().saturating_sub(1));
+        }
+        if known.last().is_none_or(|(_, last)| *last != late) {
+            known.push((now, late));
+        }
+    }
+
+    pub(crate) fn input_call(
+        &mut self,
+        panel: &str,
+        event: &Event,
+        t: Option<i64>,
+        gesture: &Gesture,
+    ) -> Value {
+        self.turn_to(panel, gesture.doc.as_deref());
+        if let (Some(late), Some(doc)) = (gesture.late, self.panel_doc(panel)) {
+            self.note_late(doc, event, late);
+        }
+        let taken = self.join_or_press(panel, event, gesture);
+        taken
+            .or_else(|| self.ring_input(panel, event))
+            .or_else(|| self.live_press(panel, event, t).err())
+            .unwrap_or_else(|| self.input(panel, event, gesture))
+    }
+}

@@ -146,17 +146,12 @@ impl Draw {
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Option<Vec<u8>> {
         self.shapes(p.document())?;
-        let mut painted = p.painted()?;
-        let own = painted.camera.is_some() || p.document().get("camera").is_none();
-        if let Some(pose) = viewed.filter(|_| own) {
-            let [w, h] = painted.size;
-            painted.camera = Some(deep_canvas_marks::drawn::View {
-                target: [pose.target[0], pose.target[1]],
-                k: w / pose.view_width,
-                center: [w / 2.0, h / 2.0],
-            });
+        let painted = p.painted()?;
+        let mut drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
+        if let Some(pose) = viewed {
+            let [x, y, _] = pose.target;
+            drawn.turn(p.document(), [x, y], pose.view_width);
         }
-        let drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
         Some(self.renderer.raster(&drawn, px, ground))
     }
 

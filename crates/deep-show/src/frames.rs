@@ -622,7 +622,13 @@ impl<'a> Hub<'a> {
                     ),
                 }
             }
-            texts.extend(self.disclosed_texts(document.as_deref(), t));
+            match self.disclosed_texts(document.as_deref(), t) {
+                Ok(disclosed) => texts.extend(disclosed),
+                Err(u) => reply["issues"]
+                    .as_array_mut()
+                    .expect("issues")
+                    .push(json!({"code": u.code, "severity": "error", "path": u.path, "ids": []})),
+            }
             reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
@@ -653,9 +659,11 @@ impl<'a> Hub<'a> {
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
             let folded = (document.as_deref()).filter(|doc| crate::geometry::popup::draws_3d(doc));
+            let folded = folded.map(|stood| self.arranged(&e.doc, stood));
+            let scene_t = crate::film::scene_time(program.as_deref(), t, reduced);
             let drawn = match (&folded, &sides, &document) {
                 (Some(stood), _, _) => self
-                    .rgba3d(stood, t, &drawing, e.size, Class::Back)
+                    .rgba3d(stood, (scene_t, reduced), &drawing, e.size, Class::Back)
                     .and_then(|(rgba, size)| Ok((self.put_png(rgba, size)?, None, size))),
                 (_, Some(sides), Some(doc)) => self
                     .film_png(&drawing, e.size, sides, doc)
@@ -745,7 +753,8 @@ impl<'a> Hub<'a> {
     }
 
     /// A PNG of `rgba` in the evidence store, its SHA-256; a store that takes no write is unfit.
-    pub(crate) fn put_png(&self, rgba: Vec<u8>, size: [u16; 2]) -> Result<String, Unfit> {
+    pub(crate) fn put_png(&mut self, rgba: Vec<u8>, size: [u16; 2]) -> Result<String, Unfit> {
+        self.work_unfailed()?;
         evidence::put(&self.scenario.evidence, &snapshot::png(rgba, size)).map_err(|_| Unfit {
             code: "evidence_unwritable",
             path: "snapshots".into(),
@@ -879,7 +888,7 @@ impl<'a> Hub<'a> {
     pub(crate) fn rgba3d(
         &mut self,
         doc: &Value,
-        t: i64,
+        (t, reduced): (i64, bool),
         drawing: &Painted,
         size: Option<[u16; 2]>,
         class: Class,
@@ -887,15 +896,16 @@ impl<'a> Hub<'a> {
         let size = size.unwrap_or_else(|| snapshot::px(drawing.size));
         // #506: with its insets' pictures, its overlay frames at their anchors and its view
         // overlays (over3d.rs).
-        let mut rgba = self
-            .frame3d(doc, t, size, Some(drawing), class)
-            .map_err(|u| match u.code {
-                "unsupported_platform" => Unfit {
-                    code: "gpu_unavailable",
-                    path: "snapshots".into(),
-                },
-                _ => u,
-            })?;
+        self.reduced_motion = reduced;
+        let drawn = self.frame3d(doc, t, size, Some(drawing), class);
+        self.reduced_motion = false;
+        let mut rgba = drawn.map_err(|u| match u.code {
+            "unsupported_platform" => Unfit {
+                code: "gpu_unavailable",
+                path: "snapshots".into(),
+            },
+            _ => u,
+        })?;
         self.caption_over(&mut rgba, size);
         Ok((rgba, size))
     }
@@ -1022,22 +1032,24 @@ impl<'a> Hub<'a> {
                 #[cfg(target_os = "macos")]
                 let drawn = drawing.as_ref().and_then(|d| self.drawn_png(&f.doc, t, d));
                 #[cfg(not(target_os = "macos"))]
-                let drawn: Option<Option<String>> = None;
+                let drawn: Option<Result<String, Unfit>> = None;
                 let hash = match (drawn, &last, &drawing) {
-                    (Some(sha), ..) => sha,
+                    (Some(kept), ..) => Some(kept),
                     (None, Some((a, b, hash)), Some(d))
                         if (*a, *b) == ptrs && d.boxes.is_empty() =>
                     {
-                        Some(hash.clone())
+                        Some(Ok(hash.clone()))
                     }
                     (None, _, Some(d)) => {
                         let doc = self.sessions[&f.doc].document_held().unwrap_or_default();
-                        self.canonical_png(d, &doc, None)
-                            .ok()
-                            .map(|(sha, _, _)| sha)
+                        Some(self.canonical_png(d, &doc, None).map(|(sha, _, _)| sha))
                     }
                     (None, _, None) => None,
                 };
+                if let Some(Err(u)) = hash.as_ref() {
+                    frame["undrawn"] = json!({"code": u.code, "path": u.path});
+                }
+                let hash = hash.and_then(Result::ok);
                 if let Some(hash) = &hash {
                     last = Some((ptrs.0, ptrs.1, hash.clone()));
                 }

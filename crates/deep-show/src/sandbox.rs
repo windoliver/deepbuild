@@ -1260,6 +1260,10 @@ impl Host {
         }
     }
 
+    pub(crate) fn made(&self) -> usize {
+        self.outputs.len()
+    }
+
     /// The manifest and the entry of `<pack>.<provider>` in a pack `pinned` names that this
     /// process admitted.
     fn spec_of(&self, pinned: &[String], gen: &str) -> Option<(Value, Value)> {

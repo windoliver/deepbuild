@@ -4,7 +4,7 @@ use deep_canvas::camera::{three, Pose};
 use deep_canvas::document::hidden;
 use deep_canvas::schedule::Session as DocSession;
 use deep_canvas::scope::follow::{Distance, Settings};
-use deep_canvas::scope::Event;
+use deep_canvas::scope::{pick_targets, Event};
 use deep_canvas_motion::eval::{written_with, Validity};
 use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shots::{camera_at, moves_camera};
@@ -24,6 +24,11 @@ pub(crate) fn presented_call(name: &str, c: &Map<String, Value>) -> Option<Call>
         "camera_paths" => Call::CameraPaths(panel),
         _ => Call::Presented(panel),
     })
+}
+
+pub(super) fn moved_to(form: &Value, t: i64) -> Option<Map<String, Value>> {
+    let map = form.as_object().filter(|_| moves_camera(form))?;
+    camera_at(form, t, &Program::compile(map).ok()?)
 }
 
 pub(crate) fn left_in_view(held: &mut Map<String, Value>, items: &Map<String, Value>) {
@@ -55,19 +60,23 @@ impl Hub<'_> {
         }
     }
 
-    pub(crate) fn shot_camera(&mut self, panel: &str, doc: &str, t: i64) -> Result<(), Value> {
+    pub(crate) fn shot_camera(
+        &mut self,
+        panel: &str,
+        doc: &str,
+        frame: Option<i64>,
+    ) -> Result<(), Value> {
         let form = self.forms.get(doc).filter(|form| moves_camera(form));
         let Some(form) = form.cloned() else {
             return Ok(());
         };
+        let shown = self.camera_time(panel, doc, &form, frame);
         let played = self.played(doc, &form);
-        self.camera_of(panel, &played, t)
+        self.camera_of(panel, &played, shown)
     }
 
     pub(crate) fn camera_of(&mut self, panel: &str, form: &Value, t: i64) -> Result<(), Value> {
-        let moves = form.as_object().filter(|_| moves_camera(form));
-        let program = moves.and_then(|map| Program::compile(map).ok());
-        let params = program.and_then(|program| camera_at(form, t, &program));
+        let params = moved_to(form, t);
         let Some(scope) = self.scopes.get_mut(panel).map(|s| &mut s.scope) else {
             return Ok(());
         };
@@ -75,16 +84,20 @@ impl Hub<'_> {
         read.map_err(|r| json!({"code": r.code, "path": r.path}))
     }
 
-    pub(crate) fn camera_time(&self, panel: &str, at: i64) -> i64 {
+    fn camera_time(&self, panel: &str, doc: &str, form: &Value, frame: Option<i64>) -> i64 {
         let scope = self.scopes.get(panel).map(|s| &s.scope);
         let held = scope.and_then(|scope| scope.time().or(scope.playhead()));
-        held.unwrap_or(at)
+        held.or(frame)
+            .unwrap_or_else(|| match scope.is_some_and(|scope| scope.pose().flat) {
+                true => self.still_time(doc, form),
+                false => self.now,
+            })
     }
 
-    pub(super) fn turned_camera(&mut self, panel: &str, at: i64) {
+    pub(super) fn turned_camera(&mut self, panel: &str, frame: Option<i64>) {
         let turned = self.scopes.get(panel).is_some_and(|s| s.scope.moved());
         if let Some(doc) = self.panel_doc(panel).filter(|_| turned) {
-            let _ = self.shot_camera(panel, &doc, self.camera_time(panel, at));
+            let _ = self.shot_camera(panel, &doc, frame);
         }
     }
 
@@ -94,10 +107,17 @@ impl Hub<'_> {
         scope.filter(|scope| scope.moved()).map(|s| s.pose())
     }
 
-    pub(crate) fn placed_where_drawn(&self, panel: &str, doc: &str, t: i64, into: &mut Value) {
+    pub(crate) fn placed_where_drawn(
+        &self,
+        (panel, doc): (&str, &str),
+        t: i64,
+        frame: Option<i64>,
+        into: &mut Value,
+    ) {
         let Some(rev) = (self.sessions.get(doc)).and_then(DocSession::document_held) else {
             return;
         };
+        let aimed = pick_targets(into, &[]);
         let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
             return;
         };
@@ -105,7 +125,7 @@ impl Hub<'_> {
         let Some(shown) = scene.filter(|shown| has_3d(shown)) else {
             let live = |s: &PanelScope| s.scope.time().is_none();
             if self.scopes.get(panel).is_some_and(live) {
-                self.placed_where_pictured(doc, held);
+                self.placed_where_pictured(doc, frame, held);
             }
             return;
         };
@@ -129,6 +149,7 @@ impl Hub<'_> {
                 held["at"]["pos"] = pos.clone();
             }
         }
+        self.placed_over_scene(shown, t, &aimed, held);
     }
 
     fn following(&self, panel: &str) -> bool {

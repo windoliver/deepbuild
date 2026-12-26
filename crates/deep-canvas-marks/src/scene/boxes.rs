@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use super::{anchored, as_written, four, laid_out, num, object_or_empty, Place, Refused, Type};
+use super::{
+    anchored, as_written, four, laid_out, num, object_or_empty, rank_of, Place, Refused, Type,
+};
 
 pub fn item_boxes(
     doc: &Map<String, Value>,
@@ -65,6 +67,21 @@ pub fn item_areas(
     Ok(areas
         .filter_map(|(id, item)| Some((id.clone(), area(item)?)))
         .collect())
+}
+
+pub fn drawn_order(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<String> {
+    let layer = |item: &Value| {
+        let id = item.get("layer").and_then(Value::as_str);
+        let id = id.unwrap_or_default();
+        let order = |layers: &Value| Some(layers.get(id)?.get("order")?.as_str()?.to_string());
+        let order = doc.get("layers").and_then(order);
+        (order.unwrap_or_default(), id.to_string())
+    };
+    let entries = items.iter();
+    let ranked = entries.map(|(id, item)| (layer(item), rank_of(items, id, item), id));
+    let mut ranked: Vec<_> = ranked.collect();
+    ranked.sort();
+    ranked.into_iter().map(|(.., id)| id.clone()).collect()
 }
 
 fn picture_corners(kind: &str, item: &Value, [x, y, w, h]: [f64; 4]) -> Option<[[f64; 2]; 4]> {

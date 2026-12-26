@@ -1,4 +1,4 @@
-use super::ONE_PANEL;
+use super::{scene_of, ONE_PANEL};
 use crate::scene_view::{lock, Ask, SceneView, Told};
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::{json, Value};
@@ -42,12 +42,13 @@ fn drawn_after(view: &mut SceneView, dir: &std::path::Path, sha: &str, doc: &Val
     let kept = dir.join(&sha[..2]);
     std::fs::create_dir_all(&kept).expect("a folder");
     std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
-    view.show(sha, None);
+    view.show(&scene_of(sha, None));
     let asked = lock(&view.told).answered;
     let frame = Ask::Frame {
         t: 0,
         room: [64, 64],
         offsets: Default::default(),
+        still: false,
     };
     view.asks.send(frame).expect("the render thread runs");
     let start = std::time::Instant::now();
@@ -113,7 +114,7 @@ fn a_pass_listed_before_the_operator_it_reads_draws_what_it_draws_listed_after()
     items.insert("rows".into(), rows);
     assert_eq!(items.keys().collect::<Vec<_>>(), ["cam", "lines", "rows"]);
     let opened = |digit: &str, doc: &Value| {
-        let mut view = SceneView::new(dir.clone());
+        let mut view = SceneView::new(dir.clone(), false);
         let told = drawn_after(&mut view, &dir, &digit.repeat(64), doc);
         assert_eq!(told.reason, None);
         view.read(told.drawn).expect("the frame is kept").0

@@ -323,7 +323,9 @@ pub enum ColorBy {
 }
 
 mod arrows;
+mod next;
 pub use arrows::*;
+pub use next::next_flow;
 
 /// What keys an integration: the field's texts and vars, and the streams' starts and options.
 fn key_of(field: &Field, s: &Streams) -> Vec<u8> {
@@ -1062,6 +1064,19 @@ fn followed(
     method: Method,
     note: &mut dyn FnMut(&'static str),
 ) -> Result<(P3, u64), Refused> {
+    let table = table_of(doc, spec, seconds, path, method, note)?;
+    note("solve");
+    Ok(table.at((seconds - spec.offset) * spec.speed))
+}
+
+fn table_of(
+    doc: &Value,
+    spec: &FollowSpec,
+    seconds: f64,
+    path: &str,
+    method: Method,
+    note: &mut dyn FnMut(&'static str),
+) -> Result<Arc<Follow>, Refused> {
     note(FOLLOW_READS[0]);
     let items = doc.get("items").and_then(Value::as_object);
     let item = items
@@ -1085,9 +1100,7 @@ fn followed(
         .map_or(span_of(doc) * spec.speed.abs(), |s| s.how.time)
         .max(step);
     note(FOLLOW_READS[1]);
-    let table = table_for(&vf.field, spec.from, step, span, method);
-    note("solve");
-    Ok(table.at((seconds - spec.offset) * spec.speed))
+    Ok(table_for(&vf.field, spec.from, step, span, method))
 }
 
 fn follow_op(v: &mut View<'_>) -> Result<(), OpError> {

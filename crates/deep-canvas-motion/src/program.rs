@@ -2022,7 +2022,7 @@ impl Program {
         let staggered = self
             .staggered
             .iter()
-            .filter_map(|s| s.follow.next_change(t))
+            .filter_map(|s| s.follow.next_seen(t, validity))
             .min();
         // #903: a tour's linear key moves its control at every flick of its segment.
         let ramped = self.ramps.iter().filter(|r| r.end > t);
