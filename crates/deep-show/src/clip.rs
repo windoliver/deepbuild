@@ -268,6 +268,10 @@ impl Hub<'_> {
     pub(crate) fn clip_form(&self, mut doc: Value, track: &[Value]) -> Result<Value, Value> {
         doc = crate::played::with_track(&doc, track);
         crate::tour::inline(&mut doc);
+        self.baked_form(doc, track)
+    }
+
+    pub(crate) fn baked_form(&self, mut doc: Value, track: &[Value]) -> Result<Value, Value> {
         let _ = self.inline_tables(&mut doc);
         let _ = self.inline_vectors(&mut doc);
         self.inline_occurrences(&mut doc, track)

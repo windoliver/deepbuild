@@ -701,6 +701,7 @@ mod tests {
                 bodies: w.bodies.keys().map(body).collect(),
                 soft: w.soft.keys().zip(positions).map(soft).collect(),
                 wings: Vec::new(),
+                panels: Vec::new(),
             };
             t.step(from + k as u64, &state);
         }
