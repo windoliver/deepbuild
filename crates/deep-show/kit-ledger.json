@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "bf87afe4c9eeb3e1b5bb191e022a70d62445cc24c352ce06a47b454850c76c8c",
+    "digest": "ea0e154072bae6bbfd93b5e054e68aceae6fe450a2ec62b7ecb3cdc3351cc31a",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -189,7 +189,7 @@
   },
   "loop": {
     "version": "1.0.0",
-    "digest": "2d6aaeebd662d5fcab585948ed5c1f60a7a1f36fe310292a954120a57c592dfa",
+    "digest": "0c0ee6ff700e41d55fa1e8913797402e56cbba9fe4c491bfa194f504375c073a",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -275,7 +275,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "2eb234161bb84ea717a7da3231d1758e06cec836b0bdc7f59a047a775e4d062a",
+    "digest": "3ffaca79d419698c7bab176827025580e41b89535b94aadbc823fa07c1659bab",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -340,7 +340,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "f8588f67330f49ad6de7c2703cd30cee81601b6f545ec2b6a146c607fbd0c4c0",
+    "digest": "01df5cf379eae9d250bbfb9142582805e07b6830b731c04b58095d8f907b9191",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

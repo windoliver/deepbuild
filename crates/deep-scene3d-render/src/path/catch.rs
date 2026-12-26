@@ -28,7 +28,7 @@ pub enum Planted {
 }
 
 impl Planted {
-    pub fn of(name: &str) -> Planted {
+    pub fn of(asked: impl Fn(&'static str) -> bool) -> Planted {
         let [lit, environment, display, blocks, strength] = PLANTED;
         [
             (lit, Planted::DrawsLitGround),
@@ -38,7 +38,7 @@ impl Planted {
             (strength, Planted::IgnoresStrength),
         ]
         .into_iter()
-        .find(|(n, _)| *n == name)
+        .find(|(name, _)| asked(name))
         .map_or(Planted::None, |(_, p)| p)
     }
 }

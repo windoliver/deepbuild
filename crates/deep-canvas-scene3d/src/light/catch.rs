@@ -5,10 +5,10 @@ pub struct Catch {
 }
 
 impl Catch {
-    pub(super) fn of(strength: f64, around: bool) -> Self {
+    pub(super) fn of(kept: &str, strength: f64) -> Self {
         Catch {
             strength: strength.clamp(0.0, 1.0),
-            around,
+            around: kept == "shadow_and_ao",
         }
     }
 }

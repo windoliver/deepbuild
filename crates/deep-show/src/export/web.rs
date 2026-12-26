@@ -1041,6 +1041,13 @@ impl Hub<'_> {
             shown.asset(&bytes);
             files.put(bytes, None, Map::new());
         }
+        for doc in std::iter::once(doc).chain(parts.iter().map(|p| &p.doc)) {
+            for sha in deep_physics_rapier::source::files(doc) {
+                if let Some(bytes) = crate::evidence::read(&root, sha) {
+                    files.put(bytes, None, Map::new());
+                }
+            }
+        }
         for bytes in color_transforms {
             files.put(bytes, Some("cube"), Map::new());
         }

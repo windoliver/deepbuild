@@ -63,12 +63,13 @@ const FROM_NEIGHBOR: u64 = 0x8_0000;
 const EVERY_SUN_FROM_THE_FIRST: u64 = 0x80_0000;
 const SHEET_FOR_SOLID: u64 = 0x100_0000;
 const SKY_SHOWS_AMBIENT: u64 = 1 << 34;
-const SOURCES: [&str; 24] = [
+const SOURCES: [&str; 25] = [
     include_str!("path_sobol.wgsl"),
     include_str!("path_bsdf.wgsl"),
     include_str!("brush.wgsl"),
     include_str!("path_brush.wgsl"),
     include_str!("path_sheet.wgsl"),
+    include_str!("path_brushed_glass.wgsl"),
     include_str!("path_pattern.wgsl"),
     include_str!("pattern.wgsl"),
     include_str!("path_fiber.wgsl"),
@@ -616,6 +617,9 @@ impl Renderer {
             }
             let mut mat =
                 strength.map_or_else(|| mat_of(s), |c| catcher_row(s, c, self.planted.catch));
+            if self.planted.final_ignores_rotation {
+                mat.sss[3] = 0.0;
+            }
             let glass = !caught && uses::transmits(s, &mat);
             let shadowless = glass && !s.cast_shadow;
             let sheet = asked.planted & SHEET_FOR_SOLID == 0
@@ -699,6 +703,8 @@ impl Renderer {
             sheet: placed.iter().any(|p| p.inst.flags & I_SHEET != 0),
             media: media.count() > 0,
             catchers: !catchers.is_empty(),
+            reflects_round: self.planted.final_reflects_round,
+            refracts_round: self.planted.final_refracts_round,
             ..Uses::of(
                 (solids.iter().map(|(s, _)| *s).zip(&mats))
                     .filter(|(s, _)| catch_strength(s).is_none()),

@@ -19,7 +19,8 @@ use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{
-    in_view, shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS,
+    in_view, shadowed, Contact, Rays, ScreenProbes, Shadowed, Shadowing, Soft, MOST_POINTS,
+    MOST_SPOTS,
 };
 mod blackbody;
 mod catch;
@@ -750,8 +751,7 @@ pub fn material<'a>(
     };
     let catch = match word("catch", "none") {
         Some("none") => None,
-        Some("shadow") => Some(Catch::of(at("catch_strength", 1.0), false)),
-        Some("shadow_and_ao") => Some(Catch::of(at("catch_strength", 1.0), true)),
+        Some(c @ ("shadow" | "shadow_and_ao")) => Some(Catch::of(c, at("catch_strength", 1.0))),
         _ => return Err(bad("out_of_range", "catch")),
     };
     let pattern = match word("pattern", "none") {

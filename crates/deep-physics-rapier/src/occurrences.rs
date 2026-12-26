@@ -133,8 +133,8 @@ impl Rapier {
         (h1, c1): (ColliderHandle, &Collider),
         (h2, c2): (ColliderHandle, &Collider),
     ) -> Vec<Sub> {
-        fn whole(c: &Collider) -> Vec<(u32, bool, Pose, &dyn rapier3d::parry::shape::Shape)> {
-            vec![(0, false, *c.position(), c.shape())]
+        fn whole(c: &Collider) -> Vec<crate::seam::Part<'_>> {
+            vec![(0, None, *c.position(), c.shape())]
         }
         let (a, b) = (
             self.parts_of(h1, c1).unwrap_or_else(|| whole(c1)),
