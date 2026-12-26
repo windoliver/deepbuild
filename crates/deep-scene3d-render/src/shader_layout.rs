@@ -67,6 +67,7 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
 /// The scene's module, in the order `SHADER` joins it.
 const SCENE: &[&str] = &[
     "scene3d.wgsl",
+    "scene_lens.wgsl",
     "side_passes.wgsl",
     "lines.wgsl",
     "local_lit.wgsl",
@@ -87,6 +88,7 @@ const SCENE: &[&str] = &[
     "ao_shade.wgsl",
     "tree_shade.wgsl",
     "ambient.wgsl",
+    "catch_shade.wgsl",
     "tint.wgsl",
     "cover.wgsl",
     "caps.wgsl",
@@ -99,6 +101,11 @@ macro_rules! alone {
     ($($name:literal),* $(,)?) => {
         [$(Module::new(&[$name], include_str!($name))),*]
     };
+}
+
+fn after_the_scene(files: &[&'static str]) -> &'static [&'static str] {
+    // fixed: one list of file names, built once by the layout lane
+    Box::leak([SCENE, files].concat().into_boxed_slice())
 }
 
 pub(crate) fn lane() -> &'static Lane {
@@ -114,7 +121,7 @@ pub(crate) fn lane() -> &'static Lane {
             Module::new(&["output.wgsl"], crate::OUTPUT),
             Module::new(
                 &["output.wgsl", "outline.wgsl", "label.wgsl"],
-                format!("{}\n{}\n{}", crate::OUTPUT, crate::OUTLINE, crate::LABEL),
+                crate::lens_resample::marks_source(),
             ),
             Module::new(
                 &["output.wgsl", "hdr.wgsl"],
@@ -122,30 +129,52 @@ pub(crate) fn lane() -> &'static Lane {
             ),
             Module::new(
                 &["inset_unlit.wgsl", "inset.wgsl"],
-                concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
+                [
+                    include_str!("inset_unlit.wgsl"),
+                    include_str!("inset.wgsl"),
+                    deep_canvas::lens::WGSL,
+                ]
+                .concat(),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
-            Module::new(&["rays.wgsl"], crate::rays::shader(&[], false)),
             Module::new(
-                Box::leak(
-                    [
-                        SCENE,
-                        &["rays.wgsl", "rays/light.wgsl", "hit.wgsl", "hits.rs"],
-                    ]
-                    .concat()
-                    .into_boxed_slice(),
-                ),
+                &["rays.wgsl", "tree_node.wgsl"],
+                crate::rays::shader(&[], false),
+            ),
+            Module::new(
+                after_the_scene(&[
+                    "rays.wgsl",
+                    "tree_node.wgsl",
+                    "rays/light.wgsl",
+                    "hit.wgsl",
+                    "hits.rs",
+                ]),
                 crate::rays::light::source(
                     &scene,
                     Some(&crate::hits::written(&[], 1, Default::default())),
                 ),
             ),
             Module::new(
-                &["path.wgsl", "path_media.wgsl", "path_probe.wgsl"],
+                &[
+                    "path.wgsl",
+                    "path_media.wgsl",
+                    "tree_node.wgsl",
+                    "path_lamps.wgsl",
+                    "path_stop.wgsl",
+                    "path_probe.wgsl",
+                ],
                 crate::path::probe_shader(Default::default()),
             ),
             Module::new(
-                &["path.wgsl", "path_media.wgsl", "hit.wgsl", "hits.rs"],
+                &[
+                    "path.wgsl",
+                    "path_media.wgsl",
+                    "tree_node.wgsl",
+                    "path_lamps.wgsl",
+                    "path_stop.wgsl",
+                    "hit.wgsl",
+                    "hits.rs",
+                ],
                 crate::path::shader_at_hits(
                     &crate::hits::written(&[], 1, Default::default()),
                     Default::default(),
@@ -159,6 +188,13 @@ pub(crate) fn lane() -> &'static Lane {
                 ),
             ),
             Module::new(&["backdrop.wgsl", "around.wgsl"], crate::backdrop::SHADER),
+            Module::new(&["dof.wgsl"], crate::dof::source()),
+            Module::new(&["motion.wgsl"], crate::motion::source()),
+            Module::new(&["lens_resample.wgsl"], crate::lens_resample::source()),
+            Module::new(
+                after_the_scene(&["colored/shade_probe.wgsl"]),
+                crate::colored::shade_probe::shader(),
+            ),
             Module::new(
                 &["grid.wgsl", "grid_points.wgsl"],
                 concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
@@ -169,7 +205,6 @@ pub(crate) fn lane() -> &'static Lane {
             "ao.wgsl",
             "cull.wgsl",
             "diag.wgsl",
-            "dof.wgsl",
             "env.wgsl",
             "exposure.wgsl",
             "fill.wgsl",
@@ -179,7 +214,6 @@ pub(crate) fn lane() -> &'static Lane {
             "lens.wgsl",
             "local_tone.wgsl",
             "mirror.wgsl",
-            "motion.wgsl",
             "inset/paint.wgsl",
             "print.wgsl",
             "skins.wgsl",

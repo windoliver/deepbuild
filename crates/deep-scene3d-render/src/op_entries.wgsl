@@ -1,5 +1,6 @@
 @fragment
-fn op_mesh_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Targets {
+fn op_mesh_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> Targets {
+    covered_samples = samples;
     return op_mesh(in, front);
 }
 
@@ -10,6 +11,7 @@ fn op_glass_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Resolved {
 }
 
 @fragment
-fn op_sss_fs(in: MeshOut, @builtin(front_facing) front: bool) -> Share {
+fn op_sss_fs(in: MeshOut, @builtin(front_facing) front: bool, @builtin(sample_mask) samples: u32) -> Share {
+    covered_samples = samples;
     return share(op_overlay(in, run_op(in)), front, true);
 }

@@ -85,7 +85,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   // The interface, its goals and its bots, each refused before any run.
   const locked = iface && lockRefusal(iface);
   if (locked) return { ...ended([failure('play', `refused before any run: ${locked}`, false)]), runs: [] };
-  const canvasForm = iface?.side ? 'side' : iface?.space ? 'space' : iface?.vehicle ? 'vehicle' : iface?.craft ? 'craft' : undefined;
+  const canvasForm = iface?.side ? 'side' : iface?.space ? 'space' : iface?.vehicle ? 'vehicle' : iface?.craft ? 'craft' : iface?.team ? 'team' : undefined;
   if (canvasForm && input.build !== undefined) return { ...ended([failure('play', `refused before any run: the ${canvasForm} form is the canvas's, and this playtest's subject is the game project's build ${input.build}`, false)]), runs: [] };
   let goals: Judged[];
   let reads: string[];

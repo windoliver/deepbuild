@@ -4,10 +4,11 @@ use crate::Rapier;
 use deep_canvas_physics::backend::{Backend, Canonical};
 
 fn of<'a>(plan: &Plan<'a>) -> Option<&'a Ragdolls> {
-    plan.scene?.ragdolls.as_ref()
+    plan.scene?.ragdolls.as_deref()
 }
 
 pub(super) fn begin(b: &mut Rapier, plan: &Plan, t: &mut Trace, step: u64) {
+    b.limp = plan.scene.and_then(|s| s.ragdolls.clone());
     let Some(r) = of(plan) else { return };
     if t.ragdolls.is_empty() {
         let started = plan.track.entries.iter().filter(|e| e.kind == "start");
@@ -37,6 +38,7 @@ pub(super) fn taken(
 impl Live {
     pub(super) fn start_ragdolls(&mut self) {
         let ragdolls = self.scene.as_ref().and_then(|s| s.ragdolls.as_ref());
+        self.b.limp = ragdolls.cloned();
         if let Some(r) = ragdolls {
             r.start(&mut self.b, self.track.by_step.get(&self.steps), self.steps);
         }

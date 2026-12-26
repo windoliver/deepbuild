@@ -393,6 +393,51 @@ fn a_view_step_is_found_through_the_repeat_a_discard_reads_and_not_beside_it() {
 }
 
 #[test]
+fn a_loop_hides_nothing_that_a_hole_reads() {
+    let now = json!({"now": {"type": "f32", "from": {"time": true}, "range": [0, 4]}});
+    let heat = json!({"heat": {"type": "f32", "from": {"array": {"source": "game.heat", "as": "f32", "count": 2}}, "default": 0, "range": [0, 1]}});
+    let reads = |loop_reads: Value, inputs: Value| {
+        let start = json!({"n": {"type": "f32", "init": 0}});
+        let add = json!({"n": {"op": "add@1", "args": {"a": "n", "b": 0.25}}});
+        let mut args = json!({"count": 2, "index": "i", "accumulate": start, "body": add});
+        let with = loop_reads.as_object().expect("a loop's own arguments");
+        (args.as_object_mut().expect("arguments")).extend(with.clone());
+        let steps = json!({"t": {"op": "t@1"}, "at": {"op": "screen_uv@1"},
+            "x": {"op": "split@1", "args": {"x": "at", "pick": "x"}},
+            "beside": {"op": "mul@1", "args": {"a": "t", "b": "x"}},
+            "r": {"op": "repeat@1", "args": args}});
+        let mut op = striped(steps, json!({"alpha": "r.n", "roughness": "beside"}));
+        op["inputs"] = inputs;
+        super::reads_behind(&read_and_check(&op).expect("it checks").op, &["alpha"])
+    };
+    let adding = |b: Value| json!({"body": {"n": {"op": "add@1", "args": {"a": "n", "b": b}}}});
+    let none = super::Reads::default();
+    let time = super::Reads {
+        time: true,
+        ..none.clone()
+    };
+    assert_eq!(reads(json!({}), json!({})), none);
+    assert_eq!(reads(adding(json!("t")), json!({})), time);
+    assert_eq!(reads(adding(json!("now")), now.clone()), time);
+    assert_eq!(reads(json!({"count": "now"}), now), time);
+    let from_t = json!({"accumulate": {"n": {"type": "f32", "init": "t"}}});
+    assert_eq!(reads(from_t, json!({})), time);
+    let until = json!({"body": {"n": {"op": "add@1", "args": {"a": "n", "b": 0.25}}, "late": {"op": "gt@1", "args": {"a": "t", "b": 1}}}, "stop_if": "late"});
+    assert_eq!(reads(until, json!({})), time);
+    let camera = super::Reads {
+        camera: true,
+        ..none.clone()
+    };
+    assert_eq!(reads(adding(json!("x")), json!({})), camera);
+    let of_an_array = json!({"body": {"h": {"op": "read@1", "args": {"buf": "heat", "i": "i"}}, "n": {"op": "add@1", "args": {"a": "n", "b": "h"}}}});
+    let arrays = super::Reads {
+        arrays: vec!["heat".into()],
+        ..none
+    };
+    assert_eq!(reads(of_an_array, heat), arrays);
+}
+
+#[test]
 fn a_depth_offset_with_no_bound_is_refused_naming_it() {
     let steps = json!({"lift": {"op": "const@1", "args": {"value": 0.02, "type": "f32"}}});
     let mut op = striped(steps, json!({"depth_offset": "lift"}));

@@ -1,0 +1,29 @@
+{
+  "issue": 1192,
+  "criterion": "#1192.0d2beb28",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's standing delegation of \"Shown to you\" criteria (AGENTS.md, Delivery)",
+  "when": "2026-12-25T23:02:28.395Z",
+  "screenshots": {
+    "globe-bins.png": "ec27b7613971eed53f5168b3d2d6f73968c2b23e11a8fb644059bf7f54b974de",
+    "globe-clusters-close.png": "65b49ed715e5c4cc2060f4fd8d17fa325e2f1fecfac8974fb68c55b7ca041a0a",
+    "globe-clusters-far.png": "57dc0624c060e4acf8c2e004bb3fe2e9e6f2248110bbb9ee9a03df4402cddc2d",
+    "globe-clusters-near.png": "d79d57ec0bf32d52f90692e3dbcf76701fe3b029563447e99a0e306d0dbe4096",
+    "globe-heat.png": "3e517fe61dc26102149e0236da52845870251186561cc3b7c6e1eb18ac0e07c1",
+    "globe-points.png": "736a477a648e3c1c337c46807bec230cf0871a3fd1bcc49121e13171a47dcfe0",
+    "plane-bins.png": "b7aa8c3ca18fe3354feb2d6cb65578d5e698cb4c8e6e1e243fbdb3dda814501c",
+    "plane-clusters-close.png": "b09e914f9e8614be6e63378578bd232f8f8418e408f508234cd5ec2f017c4af0",
+    "plane-clusters-far.png": "0f8d9cdf543beefcbf4d2fab992721e21a9ea658e6a83396513fcc710f986c6d",
+    "plane-clusters-near.png": "e1a57cb0955c4ec7a80f65095432228e0de7b9f7a2db1a48063e1538f905d320",
+    "plane-heat.png": "55ba8de4d3c3582b13573b2713f900b4aa49f79032a3f66d3a1c211c8c7f0267",
+    "plane-points.png": "b4e13ed709c96cb8825c2eabd6a70ac43b983500bebab5759cbc996082735dbf",
+    "zoom": "48eb833ae226096a05a9aa5b025418870aa2aac03a4eb00cbd57049b380629dc"
+  },
+  "note": "On the map the counts stand by their own dots, the dots split into smaller ones as the view comes closer and end as twelve single fires, and the bins and the heat are densest in the same places as the raw points. On the globe the dots, cells and heat sit where the raw points are. Two agents that knew nothing of the code were shown the pictures cold. The first found numbers beside dots that had not arrived yet and numbers nearer another dot. The second found numbers cut by the view's edge, \"519 fires\" shown as \"19 fires\". Both faults were fixed and the pictures drawn again; this call is on those. What they also named and what stays: the bins and heat have no color scale, because the test pieces place none (the PR shows the same two pictures with the scale placed); the globe pieces set no count labels; the recording's first frame has almost no numbers, because it starts exactly where a zoom bucket begins and every dot is about to split; dots overlap in the frames where they split; the globe's outline is made of straight pieces and its cells look ragged at the very edge; and the pictures are plain.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "42e26dff-75ed-467b-8eec-cb645b557ebf"
+    }
+  }
+}

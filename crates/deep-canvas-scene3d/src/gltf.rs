@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -216,6 +217,33 @@ fn node_of(doc: &Value, node: &Value) -> Result<usize, Fault> {
         .ok_or_else(|| "params/node".to_string())
 }
 
+type Leveled = (f64, Vec<(Vec<u32>, f64)>);
+
+fn leveled(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    prim: &Value,
+    positions: usize,
+) -> Result<Option<Leveled>, Fault> {
+    let Some(lod) = prim.pointer("/extras/lod") else {
+        return Ok(None);
+    };
+    let mut levels = Vec::new();
+    for level in lod["levels"].as_array().into_iter().flatten() {
+        let (Some(acc), Some(error)) = (level["indices"].as_u64(), level["error"].as_f64()) else {
+            return Err(bad("a level without indices or error"));
+        };
+        let idx = index_rows(doc, bin, ext, acc as usize)?;
+        if !idx.len().is_multiple_of(3) || idx.iter().any(|i| *i as usize >= positions) {
+            return Err(bad("a level's index past its positions"));
+        }
+        let posed = level["posed_error"].as_f64().unwrap_or(0.0);
+        levels.push((idx, error.max(posed)));
+    }
+    Ok(Some((lod["extent"].as_f64().unwrap_or(0.0), levels)))
+}
+
 /// The node's mesh, every triangle primitive in turn.
 pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     let (doc, bin) = split(bytes)?;
@@ -285,25 +313,14 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         let base = m.positions.len() as u32;
         let from = m.triangles();
         // The simplify job's index-only levels over these vertices (#425), coarser after.
-        if let Some(lod) = prim.pointer("/extras/lod") {
-            m.lod_extent = lod["extent"].as_f64().unwrap_or(0.0);
-            for (k, level) in lod["levels"].as_array().into_iter().flatten().enumerate() {
-                let (Some(acc), Some(error)) = (level["indices"].as_u64(), level["error"].as_f64())
-                else {
-                    return Err(bad("a level without indices or error"));
-                };
-                let idx: Vec<u32> = index_rows(&doc, bin, &ext, acc as usize)?
-                    .into_iter()
-                    .map(|r| base + r)
-                    .collect();
-                if !idx.len().is_multiple_of(3)
-                    || idx.iter().any(|i| (*i - base) as usize >= positions.len())
-                {
-                    return Err(bad("a level's index past its positions"));
-                }
+        if let Some((extent, levels)) = leveled(&doc, bin, &ext, prim, positions.len())? {
+            m.lod_extent = extent;
+            for (k, (rows, error)) in levels.into_iter().enumerate() {
+                let rows = crate::folds::laid_flat(&positions, &normals, &indices, rows);
+                let idx = rows.into_iter().map(|r| base + r);
                 match m.lods.get_mut(k) {
                     Some(l) => l.0.extend(idx),
-                    None => m.lods.push((idx, error)),
+                    None => m.lods.push((idx.collect(), error)),
                 }
             }
         }
@@ -644,6 +661,31 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
     })
 }
 
+pub fn index_lists(bytes: &[u8], node: usize) -> Result<Vec<Vec<u32>>, Fault> {
+    let (doc, bin) = split(bytes)?;
+    let ext = inline(&doc);
+    let mesh = &doc["meshes"][doc["nodes"][node]["mesh"].as_u64().unwrap_or(0) as usize];
+    let prims = mesh["primitives"].as_array().into_iter().flatten();
+    let mut lists = Vec::new();
+    for prim in prims {
+        if topology::left_out(prim)?.is_some() {
+            continue;
+        }
+        let listed = match prim.get("indices").and_then(Value::as_u64) {
+            Some(i) => index_rows(&doc, bin, &ext, i as usize)?,
+            None => {
+                let positions = prim.pointer("/attributes/POSITION").and_then(Value::as_u64);
+                let count = positions.map_or(0, |a| {
+                    doc["accessors"][a as usize]["count"].as_u64().unwrap_or(0)
+                });
+                (0..count as u32).collect()
+            }
+        };
+        lists.push(topology::triangles(prim, listed));
+    }
+    Ok(lists)
+}
+
 /// A primitive's `TEXCOORD_0`, `TEXCOORD_1`, … accessors, up to the first index it lacks.
 fn texcoords(prim: &Value) -> Vec<u64> {
     (0..)
@@ -764,7 +806,7 @@ pub struct Node {
 
 pub struct Primitive {
     pub index: usize,
-    pub mesh: Mesh,
+    pub mesh: Arc<Mesh>,
     pub material: Option<usize>,
     pub variants: Vec<(usize, Vec<usize>)>,
 }
@@ -1358,6 +1400,9 @@ fn primitive(
             m.attributes
                 .insert(attribute_lane(&name, lanes, k), lane.collect());
         }
+    }
+    if let Some((extent, levels)) = leveled(doc, bin, ext, prim, count)? {
+        (m.lod_extent, m.lods) = (extent, levels);
     }
     Ok(m)
 }

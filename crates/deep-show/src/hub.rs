@@ -802,7 +802,7 @@ pub struct Hub<'a> {
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
-    // cache: entries 4 sizes of the last revision drawn in 3D, bytes their motion programs
+    // cache: entries 4 motion programs and one document's looks, bytes theirs
     pub(crate) programs: std::cell::RefCell<crate::maps::Programs>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,

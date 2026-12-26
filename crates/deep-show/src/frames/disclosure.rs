@@ -86,7 +86,7 @@ impl Hub<'_> {
         let frame = self.evaluate3d(doc, t, size)?;
         let rgba = self.gpu3().and_then(|g| g.draw(&frame)).ok_or_else(unfit)?;
         let pixels = (rgba.len() / 4).max(1) as f64;
-        let solids = frame.staged.scene.layers.iter().flat_map(|l| &l.solids);
+        let solids = frame.staged.scene.every_solid();
         let mut out = BTreeMap::new();
         for s in solids {
             let near = |p: &[u8]| {

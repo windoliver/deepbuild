@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use deep_canvas_physics::backend::{Backend, Input, Targets};
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::doc::{number_fields, resolved, Character, World};
-use deep_canvas_physics::reading::yaw;
+use deep_canvas_physics::reading::{lean, yaw};
 use deep_logic::driver::{Course, Worlds};
 use deep_logic::pilot::Path;
 use deep_logic::walker::Rides;
@@ -301,7 +301,7 @@ impl Physics {
         let bodies = rapier.read().bodies;
         let judges = (races.into_iter())
             .filter(|race| race.world == *id)
-            .map(|race| Judge::of(race, &bodies))
+            .map(|race| Judge::of(race, &bodies, &world))
             .collect();
         Ok(Some(Physics {
             id: id.clone(),
@@ -340,17 +340,31 @@ impl Physics {
     }
 
     fn reading(&self, t: i64) -> Vec<(String, i64, Given)> {
-        let bodies = self.rapier.read().bodies;
+        let state = self.rapier.read();
         let walkers = self.rapier.characters();
         let drives = self.rapier.drivetrains();
         let reads = self.reads.iter().filter_map(|(from, read)| {
-            let b = bodies.iter().find(|b| &b.id == from)?;
+            let name = format!("{}.{from}.{read}", self.id);
+            let wing = || state.wings.iter().find(|w| &w.id == from);
+            let panel = || state.panels.iter().find(|p| &p.id == from);
+            let number = match read.as_str() {
+                "dent" => Some(panel()?.deepest),
+                "lift" => Some(wing()?.lift_newtons),
+                "drag" => Some(wing()?.drag_newtons),
+                "alpha" => Some(wing()?.alpha_deg),
+                _ => None,
+            };
+            if let Some(x) = number {
+                return Some((name, t, Given::Number(x)));
+            }
+            let b = state.bodies.iter().find(|b| &b.id == from)?;
             let walker = || walkers.iter().find(|c| &c.id == from);
             let flag = |on: bool| Given::Number(f64::from(u8::from(on)));
             let d = || drives.iter().find(|d| &d.id == from);
             let given = match read.as_str() {
                 "pos" => Given::Vector(b.pos.to_vec()),
                 "yaw" => Given::Number(yaw(b.rot)),
+                "lean" => Given::Number(lean(b.rot)),
                 "engine_speed" => Given::Number(d()?.engine_speed?),
                 "gear" => Given::Number(f64::from(d()?.gear)),
                 "grounded" => flag(walker()?.grounded),
@@ -359,7 +373,7 @@ impl Physics {
                 "seated" => flag(walker()?.seated.is_some()),
                 _ => Given::Number(b.linear.iter().map(|v| v * v).sum::<f64>().sqrt()),
             };
-            Some((format!("{}.{from}.{read}", self.id), t, given))
+            Some((name, t, given))
         });
         reads.collect()
     }

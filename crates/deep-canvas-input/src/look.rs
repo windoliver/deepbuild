@@ -90,6 +90,7 @@ fn written(spec: &Spec, sum: Sum) -> Option<Wrote> {
         control: spec.id.clone(),
         value: json!({"dx": sum.by[0], "dy": sum.by[1], "raw": sum.raw}),
         serial: sum.serial,
+        player: None,
     })
 }
 

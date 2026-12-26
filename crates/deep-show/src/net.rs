@@ -703,7 +703,7 @@ impl Hub<'_> {
             crate::track_call::held_bytes(&track)
                 .map_or_else(|| hash(&json!(track)), |b| sha256_hex(&b)),
         );
-        Ok((card, piece, track, rev))
+        Ok((card, piece, track, self.sourced(&rev).into_owned()))
     }
 
     /// The net module's wrong copy, when the scenario's `planted` names one.

@@ -131,6 +131,7 @@ pub struct RuleReads {
     pub cue_rows: Vec<CueRows>,
     pub param_at: Vec<ParamAt>,
     pub together: Vec<String>,
+    pub whole: Vec<String>,
 }
 
 impl Registrar {
@@ -148,6 +149,12 @@ impl Registrar {
     pub fn reads_together(&mut self, kinds: &[&str]) -> &mut Self {
         let kinds = kinds.iter().map(|k| k.to_string());
         self.rule_reads.together.extend(kinds);
+        self
+    }
+
+    pub fn reads_whole(&mut self, kinds: &[&str]) -> &mut Self {
+        let kinds = kinds.iter().map(|k| k.to_string());
+        self.rule_reads.whole.extend(kinds);
         self
     }
 

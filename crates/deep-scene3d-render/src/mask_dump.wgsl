@@ -1,10 +1,10 @@
 // #425's mask report: at every pixel of a pass's target, which of an item's two bands keep it,
 // by the same `band_keeps` its draws call (bit 0 the more detailed, bit 1 the less).
 struct MaskDump {
-    key: u32,
     code: u32,
     pad0: u32,
     pad1: u32,
+    pad2: u32,
 };
 @group(0) @binding(0) var<uniform> dump: MaskDump;
 
@@ -17,7 +17,7 @@ fn dump_vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 @fragment
 fn dump_fs(@builtin(position) pos: vec4<f32>) -> @location(0) u32 {
     let px = vec2<u32>(pos.xy);
-    let upper = band_keeps(px, dump.key, dump.code & ~128u);
-    let lower = band_keeps(px, dump.key, dump.code | 128u);
+    let upper = band_keeps(px, dump.code & ~LESS_DETAILED);
+    let lower = band_keeps(px, dump.code | LESS_DETAILED);
     return select(0u, 1u, upper) | select(0u, 2u, lower);
 }

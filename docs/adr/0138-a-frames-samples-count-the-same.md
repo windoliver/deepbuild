@@ -1,6 +1,6 @@
 # 0138: a frame's samples count the same
 
-Decisions in `crates/deep-canvas-scene3d/src/samples.rs`, `crates/deep-gpu-layer/src/view3d/pixels.rs`, `crates/deep-show/src/export/mattes.rs` and `crates/deep-scene3d-render/src/rays.wgsl`.
+Decisions in `crates/deep-canvas-scene3d/src/samples.rs`, `crates/deep-effects-render/src/samples.rs`, `crates/deep-show/src/export/mattes.rs` and `crates/deep-scene3d-render/src/rays.wgsl`.
 
 - **The filter places samples and doesn't weigh them.** Samples used to spread evenly over the filter's width, each counting by the filter's weight where it fell. A quarter of them carried the frame: a look that asked for 16 got the soft-shadow turns and shutter times of about 4. The heavy ones also drew nearly the same numbers for their rays, so they saw the same light, and ray grain stayed however many samples a look asked for. A sample now goes where the filter's weight lies, and a frame is the plain mean of its samples, as the look's samples section says.
 - **A sample's place still comes from its index alone.** Sample 0 sits at the pixel's center, and each two after it sit across the center from each other, so a frame stays on its pixels. Taking the sequence in one direction drew a 16-sample frame a twelfth of a pixel off. The count moves no sample, so a view that settles ends on its export's bytes.

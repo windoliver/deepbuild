@@ -129,6 +129,10 @@ fn scattered(scene: &Value, name: &str) -> Result<Vec<Element>, Vec<Refusal>> {
 /// posed at its item, an `each:` body replaced by its element bodies; unchanged when no body binds.
 /// Without a scene, or with a binding that can't build, the refusals naming each.
 pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
+    crate::panels::expand(scene, posed(scene, doc)?)
+}
+
+fn posed(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
     // #524: its closed soft bodies' meshes first (source.rs).
     let doc = &crate::source::expand(scene, doc)?;
     let doc = &crate::ragdoll::expand(scene, doc)?;
@@ -169,6 +173,11 @@ pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>>
         let mut fields = b.as_object().cloned().unwrap_or_default();
         if item.is_none() && each.is_none() {
             expanded.insert(id.clone(), b.clone());
+            continue;
+        }
+        if let Some(dents) = b.get("dents").filter(|_| each.is_some()) {
+            let what = format!("body {id} is built per element of an instancer, whose elements share one mesh, so none has a panel of its own to dent");
+            out.push(refusal("out_of_range", format!("{p}/dents"), dents, what));
             continue;
         }
         if item.is_some() && each.is_some() || b.get("pose").is_some() {

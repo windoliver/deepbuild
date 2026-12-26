@@ -313,6 +313,8 @@ fn main() {
         {
             let canvas = cx.new(|_| CanvasPanel::new(deep_app::hub::root().join("evidence")));
             views::set_canvas(canvas.clone());
+            #[cfg(target_os = "macos")]
+            deep_app::pads::follow(canvas.clone(), cx);
             deep_app::show::follow(canvas, cx);
         }
         let shell_mode = mode.clone();

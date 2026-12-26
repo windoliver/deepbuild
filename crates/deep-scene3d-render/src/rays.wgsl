@@ -20,12 +20,6 @@ struct Rays {
     lights: array<RayLight, 4>,
 };
 
-struct Node {
-    lo: vec4<f32>,
-    hi: vec4<f32>,
-    kids: vec4<u32>,
-};
-
 struct Hit {
     flags: u32,
     op: u32,
@@ -48,12 +42,11 @@ const DISK: u32 = 4u;
 
 const AO_MASK: u32 = 0x80u;
 const FLOATS: u32 = 15u;
-const LEAF: u32 = 0xffffffffu;
 const TREE_STREAM: u32 = 5u;
 const STACK: u32 = 16u;
 const MOST_SPLITS: u32 = 128u;
-const LEAST_FACING: f32 = 0.1;
-const LARGEST_BELOW_ONE: f32 = 0.99999994;
+const PUSH_STEP: f32 = 2.384e-7;
+const PAST_ROUNDING: f32 = 1.002;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -66,15 +59,9 @@ const LARGEST_BELOW_ONE: f32 = 0.99999994;
 @group(0) @binding(8) var<storage, read> nodes: array<Node>;
 
 struct Out {
-    @location(0) ao: vec4<f32>,
-    @location(1) shadows: vec4<f32>,
+    ao: vec4<f32>,
+    shadows: vec4<f32>,
 };
-
-@vertex
-fn rays_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
-    let uv = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
-    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
-}
 
 fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     let ndc = vec2<f32>(
@@ -83,6 +70,15 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     );
     let w = rays.inv * vec4<f32>(ndc, d, 1.0);
     return w.xyz / w.w;
+}
+
+fn stood(p: vec2<i32>, d: f32, told: vec3<f32>) -> vec3<f32> {
+    return world_at(p, d + d * (dot(told, told) * PAST_ROUNDING - 1.0) * PUSH_STEP);
+}
+
+fn leaving(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let reach = select(length(rays.eye.xyz), length(rays.eye.xyz - p), rays.eye.w > 0.5);
+    return p + n * (1e-4 + 2e-4 * reach);
 }
 
 fn hilbert(p: vec2<u32>) -> u32 {
@@ -300,7 +296,7 @@ fn light_weight(row: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     let dir = row_of(row, 1u);
     let d = pos.xyz - p;
     let d2 = dot(d, d);
-    let power = luma(row_of(row, 2u).rgb) * facing(n, d, d2);
+    let power = luma(row_of(row, 2u).rgb) * lamp_facing(n, d, d2);
     if pos.w > 2.5 {
         if dot(p - pos.xyz, dir.xyz) <= 0.0 {
             return 0.0;
@@ -325,29 +321,10 @@ fn light_weight(row: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     return w;
 }
 
-fn reaches(nd: Node, p: vec3<f32>) -> bool {
-    let out = p - clamp(p, nd.lo.xyz, nd.hi.xyz);
-    return dot(out, out) < nd.lo.w * nd.lo.w;
-}
-
 fn acts_as_one(nd: Node, p: vec3<f32>) -> bool {
     let away = length(0.5 * (nd.lo.xyz + nd.hi.xyz) - p);
     let half = 0.5 * length(nd.hi.xyz - nd.lo.xyz);
     return away > 2.0 * half && away + half < 0.5 * nd.lo.w;
-}
-
-fn facing(n: vec3<f32>, d: vec3<f32>, d2: f32) -> f32 {
-    return max(dot(n, d) * inverseSqrt(max(d2, 1e-12)), LEAST_FACING);
-}
-
-fn cluster_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
-    if !reaches(nd, p) {
-        return 0.0;
-    }
-    let mid = 0.5 * (nd.lo.xyz + nd.hi.xyz) - p;
-    let half = 0.5 * (nd.hi.xyz - nd.lo.xyz);
-    let d2 = dot(mid, mid);
-    return nd.hi.w * facing(n, mid, d2) / max(d2, max(dot(half, half), 1e-4));
 }
 
 fn node_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
@@ -443,19 +420,17 @@ fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
     return light_seen(li, origin, n, h, TREE_STREAM - 1u);
 }
 
-@fragment
-fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
-    let px = vec2<i32>(pos.xy);
+fn rays_at(px: vec2<i32>) -> Out {
     let d = textureLoad(depth_t, px, 0);
     if d <= 0.0 {
         return Out(vec4<f32>(1.0), vec4<f32>(1.0, 1.0, -1.0, -1.0));
     }
-    let p = world_at(px, d);
+    let told = textureLoad(normal_t, px, 0).xyz;
+    let p = stood(px, d, told);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
-    var n = normalize(textureLoad(normal_t, px, 0).xyz);
+    var n = normalize(told);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
+    let origin = leaving(p, n);
     let h = hilbert(vec2<u32>(px));
     var ao = 1.0;
     if rays.counts.z > 0u {
@@ -476,4 +451,20 @@ fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
         }
     }
     return Out(vec4<f32>(ao, 1.0, 0.0, 1.0), shadows);
+}
+
+@group(0) @binding(9) var ao_out: texture_storage_2d<rg16float, write>;
+@group(0) @binding(10) var shadows_out: texture_storage_2d<rgba32float, write>;
+
+@compute @workgroup_size(8, 8)
+fn rays_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    let px = vec2<i32>(id.xy);
+    if any(id.xy >= textureDimensions(depth_t)) {
+        return;
+    }
+    let out = rays_at(px);
+    textureStore(shadows_out, px, out.shadows);
+    if rays.cut_info.z == 0u {
+        textureStore(ao_out, px, out.ao);
+    }
 }

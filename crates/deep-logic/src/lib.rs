@@ -45,6 +45,7 @@ pub mod piece;
 pub mod pilot;
 mod planted;
 pub mod play;
+pub mod playmaker;
 pub mod point;
 pub mod probe;
 pub mod process;
@@ -55,11 +56,13 @@ pub mod race;
 pub mod roads;
 pub mod roamer;
 pub mod saves;
+pub(crate) mod seeded;
 pub mod separation;
 pub mod services;
 pub mod shell;
 mod sight;
 pub mod story;
+pub mod team;
 pub mod tiles;
 pub mod track;
 pub mod train;
@@ -1016,6 +1019,7 @@ impl Logic {
                             piece::Read::Carry => ("carry", Value::Null, 0),
                             piece::Read::Profile => ("profile", Value::Null, 0),
                             piece::Read::Seats => ("seats", Value::Null, 0),
+                            piece::Read::LocalSeats => ("local.seats", Value::Null, 0),
                             piece::Read::Mirror(_) | piece::Read::None => ("write", Value::Null, 0),
                         };
                         json!({"region": e.region, "name": e.name, "offset": e.offset, "size": e.size, "type": e.ty, "read": kind, "from": from, "from_offset": offset})

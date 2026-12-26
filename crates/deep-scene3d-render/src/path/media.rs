@@ -1,11 +1,12 @@
 use deep_canvas_scene3d::medium::{records, Field, Medium, Overflow, Region};
 use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::volume::Kind;
 use deep_gpu::device::Device;
 
 use crate::path::{read_back, v4, Failure};
 
-pub(super) const HALF_HEIGHT: u32 = 0x2000_0000;
-pub(super) const REMOVED: u32 = 0x4000_0000;
+pub(super) const HALF_HEIGHT: u64 = 1 << 32;
+pub(super) const REMOVED: u64 = 1 << 33;
 pub(crate) const MOST: usize = 16;
 const ROWS: usize = 10;
 const CELL_BITS: u32 = 24;
@@ -14,6 +15,7 @@ const CELL_BITS: u32 = 24;
 pub(crate) struct Media {
     pub(crate) rows: Vec<[f32; 4]>,
     pub(crate) seen: usize,
+    pub(crate) steps_as_live: u32,
     items: Vec<(String, [u32; 3])>,
 }
 
@@ -68,7 +70,7 @@ fn header(m: &Medium, share: f64) -> [[f32; 4]; ROWS] {
 }
 
 impl Media {
-    pub(crate) fn of(scene: &Scene, planted: u32) -> Result<Media, Failure> {
+    pub(crate) fn of(scene: &Scene, planted: u64) -> Result<Media, Failure> {
         if planted & REMOVED != 0 {
             return Ok(Media::default());
         }
@@ -97,8 +99,16 @@ impl Media {
                 media.len()
             )));
         }
+        let steps_as_live = (scene.media.items.iter())
+            .filter(|v| scene.camera.draws(&v.id))
+            .find_map(|v| match &v.kind {
+                Kind::Cloud(c) => Some(c.steps),
+                _ => None,
+            })
+            .unwrap_or(1);
         let mut out = Media {
             seen,
+            steps_as_live,
             ..Media::default()
         };
         for m in &media {

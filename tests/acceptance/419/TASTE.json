@@ -2,14 +2,19 @@
   "issue": 419,
   "criterion": "#419.fc4ea214",
   "verdict": "looks_right",
-  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #419)",
-  "when": "2026-12-23T23:13:13Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-25T01:40:23Z",
   "screenshots": {
     "car-lines-blur.png": "375565d92fe553371f9ebea295026cde2ffbbfa234e9bb4b1fe8592b783e22ee",
     "walker-velocity.png": "1d577213855c5cb561167ee8e68bb3f0d78b6b2c94ac374b7ce93958c6900ad8",
-    "still-16-samples.png": "4adc4a90706646665b209bcd4b309b5f4e931b3b00c11b49ace13f9908a51d6b",
+    "still-16-samples.png": "9fa8be2f79abccde2e869fbe8341b7d1c87e408c1210b9dbec40b0c599bab1bd",
     "blur-move.apng": "4801ad439d713dfbf561512139347bb3e95996e496eb161826a20fba7099d77c"
   },
-  "note": "Judged beside the pictures judged on 2026-11-05. The car stays sharp while every 1 px line spreads into an even 13 px band; inside a band the columns read codes 71 to 86, where they alternated 71 and 99. The walker's legs are sharp at the hips and blur toward the feet, the ramp widening a pixel at a time down the leg; enlarged, the ramp takes one steeper step at the leg's edge than it did, which doesn't show at the picture's own size. The 16-sample still's edges on the block, ball and shadow are smoother than they were. The recording's box blurs on both edges while moving, its ramps now without a repeated step, and on one side only at the move's start and end, where the channel holds.",
-  "maker": {"agent":{"model":"claude-opus-5-6","session":null}}
+  "note": "Called again for PR #6299. Of the four files only the 16-sample still changed, in 20 pixels, 3 of them by more than 4 of 255 and none by more than 12, which can't be seen. The car, the walker and the recording keep the bytes judged on December 23, so that call's reasons stand: the car stays sharp in front of an even blur, the walker's legs blur toward the feet, the still's edges are smooth, and the recording's box blurs on both edges while it moves.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
 }

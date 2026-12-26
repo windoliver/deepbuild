@@ -254,6 +254,7 @@ impl View<'_> {
 
     fn frame(&self, state: &State, t: i64) -> Option<Frame> {
         let plan = self.program.shots.as_deref()?;
+        let t = self.program.shot_position(t);
         let cam = plan.showing(self.doc, self.camera?, t);
         let keyed = |c: usize| plan.keyed_pose(c, self.program, state);
         let shown = plan.shown(

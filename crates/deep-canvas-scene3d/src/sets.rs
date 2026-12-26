@@ -47,6 +47,11 @@ fn names(v: Option<&Value>, path: &str) -> Result<Vec<String>, Refused> {
     Ok(out)
 }
 
+pub fn most(budget: Option<&Value>) -> usize {
+    let cap = budget.and_then(|b| b["distributions"].as_u64());
+    cap.map_or(ies::MOST, |cap| ies::MOST.min(cap as usize))
+}
+
 /// A light's `receivers`, `casters`, `distribution`, `distribution_rotation` and `power:
 /// from_file`, read into `light`; `tables` gathers the document's distributions, one per hash.
 pub fn read_light(
@@ -108,12 +113,7 @@ pub(crate) fn read_light_in(
             };
             let table =
                 parsed(sha, &bytes, memo).or(refused("out_of_range", field("distribution")))?;
-            let cap = doc
-                .get("budget")
-                .and_then(|b| b.get("distributions"))
-                .and_then(Value::as_u64)
-                .unwrap_or(ies::MOST as u64);
-            if tables.len() as u64 >= cap.min(ies::MOST as u64) {
+            if tables.len() >= most(doc.get("budget")) {
                 return refused("out_of_range", "budget/distributions".to_string());
             }
             tables.push(table);
@@ -143,17 +143,8 @@ pub(crate) fn read_light_in(
         } else {
             0.0
         },
+        turn: (num(params.get("distribution_rotation")).unwrap_or(0.0) / 360.0).rem_euclid(1.0),
     });
-    // Its rotation turns the frame the table is read in, about the light's axis.
-    let turn = num(params.get("distribution_rotation"))
-        .unwrap_or(0.0)
-        .to_radians();
-    let (c, s) = (ops::cos(turn), ops::sin(turn));
-    let [x, y] = l.axes;
-    l.axes = [
-        std::array::from_fn(|k| c * x[k] + s * y[k]),
-        std::array::from_fn(|k| c * y[k] - s * x[k]),
-    ];
     Ok(())
 }
 
@@ -258,10 +249,10 @@ fn bits(
 }
 
 /// Gives each light its sets' bits and each solid the bits of the sets it belongs to.
-pub fn compile(
+pub fn compile<'l>(
     doc: &Map<String, Value>,
     lights: &mut [Light],
-    layers: &mut [Layer3],
+    layers: impl IntoIterator<Item = &'l mut Layer3>,
     probes: &mut [crate::probe::Wanted],
 ) -> Result<(), Refused> {
     let list = |f: fn(&Light) -> &Vec<String>, lights: &[Light]| {
@@ -310,7 +301,7 @@ pub fn compile(
             .filter(|(_, s)| holds(items, s, id))
             .fold(0u32, |w, (k, _)| w | 1 << k)
     };
-    for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
+    for s in layers.into_iter().flat_map(|l| &mut l.solids) {
         s.receiver_sets = word(&receive_sets, &s.id);
         s.caster_sets = word(&cast_sets, &s.id);
     }
@@ -388,7 +379,26 @@ fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Ray
         };
     }
     if let Some(g) = p.get("gi").filter(|g| g.is_object()) {
+        let mut probes = crate::light::ScreenProbes::default();
+        if let Some(v) = g.get("tile_px") {
+            probes.tile_px = match v.as_u64() {
+                Some(n @ (8 | 16)) => n as u32,
+                _ => return Err(bad("gi/tile_px")),
+            };
+        }
+        if let Some(v) = g.get("rays_per_probe") {
+            probes.rays_per_probe = v
+                .as_u64()
+                .filter(|n| (1..=255).contains(n))
+                .ok_or(bad("gi/rays_per_probe"))? as u32;
+        }
+        out.screen_probes = match g.get("mode").map(Value::as_str) {
+            None | Some(Some("screen_probes")) => Some(probes),
+            Some(Some("world_probes")) => None,
+            _ => return Err(bad("gi/mode")),
+        };
         out.bounces = match g.get("bounces") {
+            None if out.screen_probes.is_some() => 2,
             None => 1,
             Some(v) => match v.as_u64() {
                 Some(n @ (1 | 2)) => n as u8,
@@ -598,6 +608,34 @@ mod tests {
         )
         .expect("its sets");
         l
+    }
+
+    #[test]
+    fn bounce_light_takes_screen_probes_unless_a_piece_asks_for_the_grid_alone() {
+        let gi = |gi: Value| rays(&Map::new(), Some(&json!({"gi": gi})));
+        let probes = |tile_px, rays_per_probe| {
+            Some(crate::light::ScreenProbes {
+                tile_px,
+                rays_per_probe,
+            })
+        };
+        let read = |g: Value| gi(g).map(|r| (r.screen_probes, r.bounces)).expect("read");
+        assert_eq!(read(json!({})), (probes(16, 16), 2));
+        assert_eq!(
+            read(json!({"tile_px": 8, "rays_per_probe": 255, "bounces": 1})),
+            (probes(8, 255), 1)
+        );
+        assert_eq!(read(json!({"mode": "world_probes"})), (None, 1));
+        for (key, value) in [
+            ("mode", json!("probes")),
+            ("mode", json!(1)),
+            ("tile_px", json!(12)),
+            ("rays_per_probe", json!(0)),
+            ("rays_per_probe", json!(256)),
+        ] {
+            let refused = gi(json!({key: value})).unwrap_err();
+            assert_eq!(refused.path, format!("light_policy/gi/{key}"));
+        }
     }
 
     #[test]

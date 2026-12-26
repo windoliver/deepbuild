@@ -126,19 +126,20 @@ impl Hub<'_> {
         }
         let doc = crate::shared::drawable(&whole);
         let marked = form.clone();
+        let look = self.drawn_in(form);
         let drawn = self
             .renderer
             .prepare(
                 doc.as_object().expect("a document is an object"),
                 t,
-                &self.look,
+                &look,
                 &self.record(),
                 &self.scenario.evidence,
             )
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let shown = shown_of(&marked, Some(&drawn.frame), None);
         let size = crate::snapshot::px(drawn.frame.size);
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = look.light.get("ground").copied().unwrap_or([255; 3]);
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         let sha = crate::evidence::put(&self.scenario.evidence, &png)
             .map_err(|_| json!({"code": "not_written"}))?;

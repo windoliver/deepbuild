@@ -1,0 +1,115 @@
+#6363 acceptance suite on the hub and supervisor of 9c28e3f4ad, the base it was written from, no implementation of #6363. README.md calls this run owed; the implementing job ran it, with the suite unchanged.
+Built first: every package, and deep-hook, deep-evidence and deep-js-list. Run: node node_modules/vitest/vitest.mjs run --root tests/acceptance/6363 stuck.test.ts
+All 6 tests fail. AC1 and AC4: the hung attempt holds its slot. AC2 and AC5: the row says nothing of the silence or the processes. AC3: #102 gives up its slot at its plan window and #103 is replaced. AC6: BLOCKED, the base has no such plant.
+Home paths are ~.
+
+ RUN  v5.0.5 <the merge base>/tests/acceptance/6363
+
+ ❯ stuck.test.ts (6 tests | 6 failed) 794735ms
+   × #6363.c81b94e5 With one slot, #7's agent hangs in a call that does nothing. After 30 minutes on a stepped clock the attempt ends as stalled and #7 goes on as attempt 2 in the same worktree with its uncommitted files. A planted run with no limit fails, naming #7 and how long it has been silent 239633ms
+   × #6363.e8c296ab A twin whose call prints nothing for 2 hours but computes is never stopped. A planted run that ends an attempt on silence alone stops it and fails, naming the call 793521ms
+   × #6363.c5227f56 An attempt with an open question to you, one waiting for its plan window and one with a wake-up due in an hour are not stopped after 30 silent minutes 241903ms
+   × #6363.2df50331 The third attempt that ends this way raises #1332's one ask, and #8 starts 239633ms
+   × #6363.66f47b98 With the process list unreadable, nothing is stopped and the row says why 305829ms
+   × #6363.26da3ba7 A step of 8 hours that the hub records as the machine's sleep stops nothing 140687ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  stuck.test.ts > #6363.c81b94e5 With one slot, #7's agent hangs in a call that does nothing. After 30 minutes on a stepped clock the attempt ends as stalled and #7 goes on as attempt 2 in the same worktree with its uncommitted files. A planted run with no limit fails, naming #7 and how long it has been silent
+ FAIL  stuck.test.ts > #6363.2df50331 The third attempt that ends this way raises #1332's one ask, and #8 starts
+AssertionError: #100's attempt 1 (pid 72494) holds its slot: silent for 36 min in its open call "npm run migrate", which used no processor time, and nothing ended it
+
+simple
+
+ ❯ must ../1332/helpers.ts:397:81
+    395| }
+    396| /** `ok` or throw: the thrown message is what a failing criterion says…
+    397| export function must(ok: boolean, message: string): asserts ok { if (!…
+       |                                                                                 ^
+    398| /** Asserts a judgement fails on the planted wrong program and that th…
+    399| export async function mustFail(what: string, judge: () => unknown | Pr…
+ ❯ endsAsStuck helpers.ts:159:3
+ ❯ stuck.test.ts:22:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  stuck.test.ts > #6363.e8c296ab A twin whose call prints nothing for 2 hours but computes is never stopped. A planted run that ends an attempt on silence alone stops it and fails, naming the call
+AssertionError: #100's row says since when there has been no word: expected '{"issue":100,"word":"working","waits_…' to match /\d{1,2}:\d{2}/
+
+- Expected:
+/\d{1,2}:\d{2}/
+
++ Received:
+"{\"issue\":100,\"word\":\"working\",\"waits_on\":null,\"why\":\"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code, the approved agent\"}"
+
+ ❯ stuck.test.ts:84:76
+     82|
+     83|   await computesInSilence(run, computes, silent);
+     84|   expect(row, `#${COMPUTES}'s row says since when there has been no wo…
+       |                                                                            ^
+     85|   const failed = await wrong;
+     86|   if (failed) throw failed;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  stuck.test.ts > #6363.c5227f56 An attempt with an open question to you, one waiting for its plan window and one with a wake-up due in an hour are not stopped after 30 silent minutes
+AssertionError: #102's attempt 1 was stopped after 36 min of silence, while it waited for its plan window: #102: attempt 1 pid 73497 gone; attempt 1 ended "gave up its slot": "its issue waits on your answer"
+#103's attempt 1 was stopped after 36 min of silence, while its wake-up was due in an hour: #103: attempt 1 pid 73813 gone; attempt 2 pid 75663 gone; attempt 3 pid 77173 gone; attempt 1 ended "stalled": "its turn ended with nothing committed on deep/issue-103-h37p40"; attempt 2 ended "stalled": "its turn ended with nothing changed in its worktree"; attempt 3 ended "stalled": "its turn ended with nothing changed in its worktree"
+
+simple
+
+ ❯ must ../1332/helpers.ts:397:81
+    395| }
+    396| /** `ok` or throw: the thrown message is what a failing criterion says…
+    397| export function must(ok: boolean, message: string): asserts ok { if (!…
+       |                                                                                 ^
+    398| /** Asserts a judgement fails on the planted wrong program and that th…
+    399| export async function mustFail(what: string, judge: () => unknown | Pr…
+ ❯ stuck.test.ts:91:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  stuck.test.ts > #6363.66f47b98 With the process list unreadable, nothing is stopped and the row says why
+AssertionError: #100's row says that its processes can't be read: {"issue":100,"word":"working","waits_on":null,"why":"attempt 1 in claude-code: it unblocks none in the set, then the lowest number; claude-code, the approved agent"}
+
+simple
+
+ ❯ must ../1332/helpers.ts:397:81
+    395| }
+    396| /** `ok` or throw: the thrown message is what a failing criterion says…
+    397| export function must(ok: boolean, message: string): asserts ok { if (!…
+       |                                                                                 ^
+    398| /** Asserts a judgement fails on the planted wrong program and that th…
+    399| export async function mustFail(what: string, judge: () => unknown | Pr…
+ ❯ stuck.test.ts:119:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  stuck.test.ts > #6363.26da3ba7 A step of 8 hours that the hub records as the machine's sleep stops nothing
+Error: BLOCKED: the hub with the plant DEEP_HUB_PLANT=stuck-counts-sleep did not start (a plant the hub doesn't list stops it): file://<the merge base>/packages/hub/dist/plant.js:197
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=stuck-counts-sleep names no planted program
+    at plantOf (file://<the merge base>/packages/hub/dist/plant.js:197:15)
+    at Module.runHub (file://<the merge base>/packages/hub/dist/server.js:1584:19)
+    at hubCommand (file://<the merge base>/packages/hub/dist/hub-command.js:36:50)
+    at async file://<the merge base>/packages/cli/dist/main.js:457:24
+
+Node.js v24.22.0
+
+ ❯ World.startHub ../1332/helpers.ts:252:13
+
+ ❯ World.open ../1332/helpers.ts:215:13
+ ❯ Run.start helpers.ts:71:15
+ ❯ sleepsEightHours stuck.test.ts:51:15
+ ❯ mustFail ../1332/helpers.ts:401:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed (6)
+   Start at  03:05:12
+   Duration  795.35s (tests 100%)
+

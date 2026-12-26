@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
+use deep_canvas_scene3d::scene::{Camera, Layer3, Scene, Shape, Solid};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::stamps::Stamps;
@@ -63,6 +63,9 @@ type Held = (Vec<[[f32; 4]; 3]>, Vec<Moving>, Option<bind::State>);
 
 struct Skinner {
     item: String,
+    drawn: wgpu::Buffer,
+    first: Shape,
+    levels: BTreeSet<Shape>,
     params: wgpu::Buffer,
     bind_pose: wgpu::Buffer,
     joints: wgpu::Buffer,
@@ -137,21 +140,39 @@ pub(crate) fn stamped(s: &Option<Stamp>) -> Option<wgpu::ComputePassTimestampWri
     })
 }
 
+pub(crate) type Drawn<'a> = (&'a Camera, &'a Layer3);
+
+pub(crate) fn full(s: &Solid) -> Shape {
+    s.skin.as_ref().map_or(s.shape, |k| k.shape)
+}
+
 impl Skins {
     pub fn remove(&mut self, shape: Shape) {
-        self.skinners.remove(&shape);
-        self.last.remove(&shape);
+        self.skinners.retain(|_, k| {
+            k.levels.remove(&shape);
+            !k.levels.is_empty()
+        });
+        self.last.retain(|full, _| self.skinners.contains_key(full));
         self.grooms.remove(shape);
     }
 
-    pub fn holds(&self, s: &Solid) -> bool {
-        let key = bind::wanted(s).map_or(0, crate::op::key);
-        (self.skinners.get(&s.shape))
-            .is_some_and(|k| k.steps.as_ref().map_or(0, |st| st.key) == key)
+    fn holds(&self, s: &Solid) -> bool {
+        self.skinner(s).is_some_and(|k| k.levels.contains(&s.shape))
     }
 
-    pub(crate) fn bound(&self, shape: &Shape) -> Option<wgpu::Buffer> {
-        let steps = self.skinners.get(shape)?.steps.as_ref()?;
+    fn skinner(&self, s: &Solid) -> Option<&Skinner> {
+        let key = bind::wanted(s).map_or(0, crate::op::key);
+        (self.skinners.get(&full(s))).filter(|k| k.steps.as_ref().map_or(0, |st| st.key) == key)
+    }
+
+    fn level(&mut self, s: &Solid) -> Option<wgpu::Buffer> {
+        let drawn = self.skinner(s)?.drawn.clone();
+        self.skinners.get_mut(&full(s))?.levels.insert(s.shape);
+        Some(drawn)
+    }
+
+    pub(crate) fn bound(&self, s: &Solid) -> Option<wgpu::Buffer> {
+        let steps = self.skinners.get(&full(s))?.steps.as_ref()?;
         Some(steps.bound.clone())
     }
 
@@ -252,9 +273,12 @@ impl Skins {
                 .ok()
         });
         self.skinners.insert(
-            s.shape,
+            skin.shape,
             Skinner {
                 item: skin.item.clone(),
+                drawn: drawn.clone(),
+                first: s.shape,
+                levels: BTreeSet::from([s.shape]),
                 params,
                 bind_pose,
                 joints,
@@ -271,7 +295,7 @@ impl Skins {
         );
     }
 
-    pub fn preskin(&mut self, device: &Device, scene: &Scene) {
+    fn preskin(&mut self, device: &Device, layers: &[Drawn]) {
         self.rows.clear();
         self.steps_rows.clear();
         self.raised.clear();
@@ -283,8 +307,8 @@ impl Skins {
             return;
         };
         let mut skinning = Vec::new();
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            let (Some(skin), Some(skinner)) = (&s.skin, self.skinners.get_mut(&s.shape)) else {
+        for s in layers.iter().flat_map(|(_, l)| &l.solids) {
+            let (Some(skin), Some(skinner)) = (&s.skin, self.skinners.get_mut(&full(s))) else {
                 continue;
             };
             let rows: Vec<[[f32; 4]; 3]> = skin
@@ -293,7 +317,7 @@ impl Skins {
                 .map(|m| m.map(|r| r.map(|x| x as f32)))
                 .collect();
             let uploaded = match self.planted.previous_palette {
-                true => self.last.insert(s.shape, rows.clone()).unwrap_or(rows),
+                true => self.last.insert(skin.shape, rows.clone()).unwrap_or(rows),
                 false => rows,
             };
             let active: Vec<Moving> = (skin.weights.iter().enumerate())
@@ -348,7 +372,7 @@ impl Skins {
                     vertices: skinner.vertices,
                 });
             }
-            skinning.push((s.shape, skinner.vertices));
+            skinning.push((skin.shape, skinner.vertices));
             skinner.held = Some((uploaded, active, state));
         }
         if skinning.is_empty() {
@@ -422,6 +446,9 @@ impl crate::Renderer {
         s: &Solid,
         m: &deep_canvas_scene3d::geom::Mesh,
     ) {
+        if let Some(skinner) = self.skins.skinner(s) {
+            self.meshes.touch(&skinner.first);
+        }
         if self.meshes.touch(&s.shape) && (self.skins.holds(s) || self.skins.grooms.holds(&s.shape))
         {
             return;
@@ -434,11 +461,24 @@ impl crate::Renderer {
             self.counts.meshes_built += 1;
             return;
         }
-        let v = crate::mesh::vertices(m);
-        let mesh = crate::mesh::Mesh::swaying(device, &v, &m.indices);
-        self.skins.planted = self.planted.skins;
-        self.skins.add(device, s, &v, &mesh.vertices);
-        let bytes = mesh.bytes();
+        let (mesh, bytes) = match self.skins.level(s) {
+            Some(drawn) => {
+                let mesh = crate::mesh::Mesh::over(device, drawn, &m.indices);
+                let bytes = mesh.indices.size();
+                (mesh, bytes)
+            }
+            None => {
+                let v = match &s.skin {
+                    Some(skin) => crate::mesh::vertices_of_all_levels(&skin.mesh),
+                    None => crate::mesh::vertices(m),
+                };
+                let mesh = crate::mesh::Mesh::swaying(device, &v, &m.indices);
+                self.skins.planted = self.planted.skins;
+                self.skins.add(device, s, &v, &mesh.vertices);
+                let bytes = mesh.bytes();
+                (mesh, bytes)
+            }
+        };
         self.meshes.insert(s.shape, mesh, bytes);
         self.counts.meshes_built += 1;
     }
@@ -447,17 +487,20 @@ impl crate::Renderer {
         self.skins.timed = self.profiler.is_some();
         self.skins.planted = self.planted.skins;
         let previous = self.planted.skins.previous_pose;
+        let layers: Vec<Drawn> = (scene.layers.iter().map(|l| (&scene.camera, l)))
+            .chain(self.in_hand.seen.iter().map(|s| (&s.camera, &s.layer)))
+            .collect();
         if previous {
             let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
             grooms.stamp = self.skins.stamps[1].take();
-            grooms.pose(device, scene, &self.meshes, skinners);
+            grooms.pose(device, &layers, &self.meshes, skinners);
         }
-        self.skins.preskin(device, scene);
+        self.skins.preskin(device, &layers);
         self.skins.grooms.planted = self.planted.skins.skin_roots;
         if !previous {
             let (grooms, skinners) = (&mut self.skins.grooms, &self.skins.skinners);
             grooms.stamp = self.skins.stamps[1].take();
-            grooms.pose(device, scene, &self.meshes, skinners);
+            grooms.pose(device, &layers, &self.meshes, skinners);
         }
 
         self.counts.skinning.clone_from(&self.skins.rows);

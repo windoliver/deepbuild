@@ -594,6 +594,7 @@ mod tests {
                 marks: marks.into_iter().map(Arc::new).collect::<MarkList>(),
                 key: ContentKey([0; 16]),
             }],
+            grouped: Vec::new(),
         }
     }
 

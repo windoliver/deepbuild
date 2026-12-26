@@ -19,7 +19,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::history::Plan;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::module::{GEOMETRY_PASS, LENS_RESAMPLE_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Depth, Labels, Refused};
 use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row, Times};
 use deep_effects_render::runner::Frame;
@@ -440,7 +440,7 @@ impl Content {
     }
 }
 
-type DrawnAt = ([u32; 2], u32);
+type DrawnAt = ([u32; 2], u32, usize);
 
 pub struct View {
     pub size: [u32; 2],
@@ -657,12 +657,12 @@ impl View {
         independent: bool,
     ) -> Result<(), Value> {
         self.regions = None;
-        let Some(timeline) = crate::regions::Timeline::of(doc, |n| named.get(n).map(|x| &x.json))?
+        let Some(timeline) = crate::regions::timeline_of(doc, |n| named.get(n).map(|x| &x.json))?
         else {
             return Ok(());
         };
         let refused = |r: Refused| crate::refused(r.code, r.path);
-        timeline.check(|t| {
+        crate::regions::check(&timeline, |t| {
             let mut scene =
                 deep_canvas_scene3d::scene::evaluate(doc, t, look, labels).map_err(refused)?;
             let volumes = std::mem::take(&mut scene.volumes);
@@ -773,7 +773,8 @@ impl View {
     /// and emission targets, made after it opened and only while read, as the meter counts them.
     pub fn own_bytes(&mut self, device: &Device, look: &Look3) -> Option<u64> {
         let internal = self.renderer.internal_size(self.size);
-        let drawn = (internal, self.renderer.shadow_scale);
+        let maps = self.renderer.sun_maps();
+        let drawn = (internal, self.renderer.shadow_scale, maps);
         let scene = match self.scene_bytes {
             Some((at, bytes)) if at == drawn => bytes,
             _ => self.measure_scene(device, look),
@@ -866,10 +867,19 @@ impl View {
         }
     }
 
-    pub fn simplified(&self) -> Option<serde_json::Value> {
-        match &self.frames {
-            Content::Flat(flat) => flat.simplified(std::thread::current().id()),
-            Content::Scene(_) => None,
+    pub(crate) fn told_of_maps(&self, row: &mut serde_json::Value) {
+        let Content::Flat(flat) = &self.frames else {
+            return;
+        };
+        let ui = std::thread::current().id();
+        let told = [
+            ("simplified", flat.simplified(ui)),
+            ("clustered", flat.clustered(ui)),
+        ];
+        for (name, rows) in told {
+            if let Some(rows) = rows {
+                row[name] = rows;
+            }
         }
     }
 
@@ -1069,6 +1079,7 @@ impl View {
         let (Some(r), Content::Scene(frames)) = (&self.regions, &self.frames) else {
             return Ok(None);
         };
+        let t = r.timeline.position(t);
         let sides = r.timeline.sides(t);
         let scene = frames.scene();
         let seen = crate::regions::Seen::Camera(scene.camera.clone());
@@ -1263,7 +1274,7 @@ impl View {
         let clip = scene.camera.clip(Depth::Reversed);
         // The instances outputs the frame's instancers draw from (#484).
         self.renderer.feed(self.ops.sources());
-        let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+        let solids = || scene.every_solid();
         let computed = [
             (
                 solids().any(|s| s.skin.is_some()),
@@ -1295,12 +1306,14 @@ impl View {
         let planned = (!self.ops.ops.is_empty()).then(|| {
             // Column-major, as the operators' frame holds it.
             let flat: [f64; 16] = std::array::from_fn(|i| clip[i % 4][i / 4]);
+            let lens = [scene.camera.mapping as u8 as f32, scene.camera.scale as f32];
             let frame = Frame {
                 clip: flat.map(|x| x as f32),
                 inverse_clip: deep_effects_render::reference::inverse(&flat).map(|x| x as f32),
                 eye: [0.0; 4],
                 t: (t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64) as f32,
                 seed: 0,
+                lens: deep_effects_render::runner::lens_of(lens, scene.size),
                 window: None,
             };
             let roles: BTreeMap<String, [f64; 3]> = look
@@ -1347,6 +1360,11 @@ impl View {
                 .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
             timer.end(a);
             timer.end(b);
+        }
+        if self.renderer.bends() {
+            let i = timer.start(LENS_RESAMPLE_PASS, session);
+            self.renderer.record_lens(encoder, timer.writes(i));
+            timer.end(i);
         }
         #[cfg(feature = "test-meter")]
         self.test.record(

@@ -17,6 +17,7 @@ struct KeptPicture {
     bound: Vec<BoundObject>,
     taps: Vec<Value>,
     slots: Option<Value>,
+    lowest: bool,
     picture: String,
 }
 
@@ -162,7 +163,8 @@ impl Hub<'_> {
                     .as_deref()
                     .is_some_and(|d| self.scenario.docs.get(d) == Some(panel))
             })
-            .map(|b| {
+            .enumerate()
+            .map(|(above, b)| {
                 let mut out = b.to_json();
                 let current = b.doc.as_deref().and_then(|d| self.current(d));
                 // What this writer's layer holds of its document (#1721).
@@ -233,6 +235,7 @@ impl Hub<'_> {
                             && k.bound == bound
                             && k.slots.as_ref() == slots
                             && k.look == *look
+                            && k.lowest == (above == 0)
                             && k.taps == taps
                     };
                     if let Some(kept) = pictures.kept.get(&key).filter(unchanged) {
@@ -240,9 +243,12 @@ impl Hub<'_> {
                     }
                     let renderer = renderer.get_or_insert_with(Renderer::new);
                     let d = with_slots(tapped.as_ref().unwrap_or(d), slots);
-                    let prepared = renderer
+                    let mut prepared = renderer
                         .prepare(d.as_object()?, at, look, &record, &self.scenario.evidence)
                         .ok()?;
+                    if above == 0 && three.is_none() {
+                        prepared.lay_on_page();
+                    }
                     let png = snapshot::png(renderer.raster(&prepared, size, None), size);
                     log_rasterized(b.doc.as_deref(), Some(revision.rev), &b.layer, scale);
                     let picture = evidence::put(&self.scenario.evidence, &png).ok()?;
@@ -254,6 +260,7 @@ impl Hub<'_> {
                         bound,
                         taps,
                         slots: slots.cloned(),
+                        lowest: above == 0,
                         picture: picture.clone(),
                     };
                     pictures.kept.insert(key, kept);

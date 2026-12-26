@@ -70,6 +70,7 @@ use sha2::{Digest, Sha256};
 
 use crate::frames::drawing_of;
 use crate::hub::{EvalTime, Hub, Planted};
+use crate::over3d::Class;
 use crate::snapshot::Unfit;
 use crate::time::{context_of, sample_rate_of};
 use frames::{Run, Sink};
@@ -159,6 +160,9 @@ pub enum Guard {
     WebAnnouncesEveryFrame,
     /// #2776: the web export reads no refused web answer, so it carries an entry its answer refuses.
     WebCarriesRefused,
+    WebOmitsUndrawn,
+    WebDropsParticles,
+    WebParticlesIgnoreRemap,
     /// #2856: the web player catches a throw from the core while a piece plays and plays on.
     WebPlaysOnFailure,
     /// #2856: the web player leaves the index page's line that it hasn't started in place.
@@ -324,6 +328,9 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_no_tree" => Planted::Export(G::WebNoTree),
         "web_announces_every_frame" => Planted::Export(G::WebAnnouncesEveryFrame),
         "web_export_carries_refused" => Planted::Export(G::WebCarriesRefused),
+        "web_export_omits_undrawn" => Planted::Export(G::WebOmitsUndrawn),
+        "web_drops_particles" => Planted::Export(G::WebDropsParticles),
+        "web_particles_ignore_remap" => Planted::Export(G::WebParticlesIgnoreRemap),
         "web_plays_on_failure" => Planted::Export(G::WebPlaysOnFailure),
         "web_element_leaves_line" => Planted::Export(G::WebElementLeavesLine),
         "web_stores_player_as_is" => Planted::Export(G::WebStoresPlayerAsIs),
@@ -379,7 +386,7 @@ impl Hub<'_> {
     /// (the drawing's frame when none), over the look's ground when `opaque`. The raster the
     /// still at `t` stores, by construction: 3D writer layers with their 2D items over them, a
     /// film's sides finished and blended, or the canonical 2D raster.
-    pub(crate) fn export_frame(
+    pub(crate) fn export_instant(
         &mut self,
         sched: &mut Scheduler<'_>,
         session: &mut DocSession,
@@ -465,7 +472,7 @@ impl Hub<'_> {
         let doc = shown.as_ref();
         #[allow(unused_mut)]
         let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
-            self.rgba3d(doc, t, &drawing, size)?
+            self.rgba3d(doc, t, &drawing, size, Class::Export)?
         } else {
             let sides = crate::film::program_of(sched, session)
                 .and_then(|p| crate::film::sides(&p, doc, t, false));

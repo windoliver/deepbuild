@@ -554,7 +554,8 @@ pub fn listed<'a>(params: &'a Map<String, Value>, path: &str) -> Result<Vec<List
         match only.and_then(|t| t.iter().next()) {
             Some((name, Value::Object(fields)))
                 if ["periods", "standing", "reveal", "emphasis", "match"]
-                    .contains(&name.as_str()) =>
+                    .contains(&name.as_str())
+                    || crate::data::grouped::NAMES.contains(&name.as_str()) =>
             {
                 out.push((name.as_str(), fields, format!("{at}/{name}")));
             }
@@ -677,6 +678,7 @@ pub fn played(
                     (params.get("encode")).and_then(|e| e.pointer("/order/column")?.as_str());
                 rows = crate::find::matched(&rows, spec, order, at)?;
             }
+            name if crate::data::grouped::NAMES.contains(&name) => {}
             _ => return refuse("bad_transform", at.clone()),
         }
     }

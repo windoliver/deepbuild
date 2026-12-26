@@ -5,9 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas_marks::drawn::View;
+use deep_canvas_marks::scene::Layer;
 use serde_json::{json, Value};
 
 use crate::evidence;
+use crate::frames::drawn2d::paper_of;
 use crate::hub::{Hub, Show};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
 
@@ -140,6 +143,10 @@ impl Hub<'_> {
         .map_err(|_| ())?;
         let cpu = drawn_inks.is_none();
         let base = drawn.only(|i| cpu && !inked.iter().any(|k| k.as_str() == i));
+        let base = match self.paper_under(def, drawn).filter(|_| cpu) {
+            Some(paper) => base.over(paper),
+            None => base,
+        };
         let (base, _) = self
             .renderer
             .raster_batched(&base, size, Some(ground), instanced);
@@ -173,6 +180,19 @@ impl Hub<'_> {
         gpu.print(&params, &base, &covs, px).ok_or(()).map(Some)
     }
 
+    fn paper_under(&self, def: &Value, drawn: &Drawn) -> Option<Layer> {
+        let look = deep_canvas_marks::drawn::read_look(def, drawn.frame.size).ok()??;
+        let camera = drawn.view.map(|at| {
+            let [k, _, _, _, x, y] = at.as_coeffs();
+            View {
+                target: [0.0, 0.0],
+                k,
+                center: [x, y],
+            }
+        });
+        paper_of(&look, &self.look.light, camera.as_ref(), drawn.frame.size).ok()?
+    }
+
     /// #157: the look an exported frame prints through: `look` (a look asset the document names)
     /// or else the document's own, when its finish isn't identity.
     pub(crate) fn print_look(&self, doc: &Value, look: Option<&str>) -> Option<Value> {
@@ -204,13 +224,6 @@ impl Hub<'_> {
                 code: "print_unavailable",
                 path: "look/finish".into(),
             })
-    }
-
-    /// A look@1 the document names by asset, read from the evidence store (#1162's way).
-    pub(crate) fn look_named(&self, doc: &Value, name: &str) -> Option<Value> {
-        let sha = doc.pointer(&format!("/assets/{name}/sha256"))?.as_str()?;
-        let bytes = self.stored(sha).ok()?;
-        serde_json::from_slice(&bytes).ok()
     }
 
     /// #464: a 2D frame under a print look through the look's finish on this machine's GPU (the

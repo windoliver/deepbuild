@@ -6,7 +6,7 @@ use crate::light::{Light, LightKind};
 use crate::scene::{Affine3, Scene, Shape, Solid};
 
 mod asked;
-mod outline;
+pub(crate) mod outline;
 
 pub use asked::{
     answer, colorless, entry, Handles, FUEL_FOOTPRINT, FUEL_LIT, MAX_PER_STEP, MOST_FOOTPRINTS,
@@ -287,7 +287,7 @@ pub fn lit(light: &Light, point: V3, casters: &[Caster], planted: Planted) -> Re
     Ok(best.map_or(Lit::Lit, |(_, i)| Lit::By(i)))
 }
 
-fn clipped(t: &[V3; 3], up: V3, at: f64) -> Vec<[V3; 3]> {
+pub(crate) fn clipped(t: &[V3; 3], up: V3, at: f64) -> Vec<[V3; 3]> {
     let h = t.map(|p| dot(p, up) - at);
     let mut poly: Vec<V3> = Vec::new();
     for k in 0..3 {

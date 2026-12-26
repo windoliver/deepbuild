@@ -39,14 +39,14 @@ export default async function (deep: any): Promise<void> {
     };
   });
   await deep.registerJob('fit.world', {
-    schema: { params: PARAMS, inputs: { world: { media: 'application/json' } } },
+    schema: { params: PARAMS, inputs: { world: { media: 'application/json' }, files: { media: 'model/gltf-binary', many: true } } },
     outputs: { fit: { media: 'application/json' } },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['fit.patch'],
     qualification: { fixtures: [{ name: 'throw', params: THROW_PARAMS, inputs: { world: THROW }, expect: { fit: THROW_FIT } }] },
   });
   await deep.registerJobTool('fit.world', {
-    tool: 'deep-fit@1.0.0',
+    tool: 'deep-fit@1.1.0',
     params: PARAMS,
     run: { dir: 'tool', entry: 'fit.mjs' },
     qualification: { same_bytes: true },

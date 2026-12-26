@@ -314,6 +314,24 @@ pub fn at_times(
     Ok(())
 }
 
+pub fn in_captured<E>(
+    probes: &mut [Probe],
+    mut run: impl FnMut(&mut crate::scene::Scene, i64) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut by_time = BTreeMap::new();
+    for p in probes.iter_mut() {
+        for (t, scene) in p.times.iter().zip(p.at_times.drain(..)) {
+            by_time.entry(*t).or_insert(scene);
+        }
+    }
+    let ran = (by_time.iter_mut()).try_for_each(|(t, scene)| run(Arc::make_mut(scene), *t));
+    for p in probes {
+        let captured = p.times.iter().filter_map(|t| by_time.get(t).cloned());
+        p.at_times = captured.collect();
+    }
+    ran
+}
+
 fn reflection(params: &Value, size: Vec3, path: &str) -> Result<Reflection, Refused> {
     let r = params.get("reflection").unwrap_or(&Value::Null);
     if !(r.is_null() || r.is_object()) {
@@ -930,6 +948,7 @@ pub fn face(
         roll: [1.0, 0.0],
         near: 0.02,
         far: 0.0,
+        mapping: Default::default(),
         leaves_out: None,
     };
     for layer in &mut s.layers {
@@ -957,6 +976,7 @@ pub fn face(
     s.jitter = [0.0; 2];
     s.crop = None;
     s.views.clear();
+    s.held.clear();
     s.mirror = None;
     s.flare = None;
     s.dof = None;

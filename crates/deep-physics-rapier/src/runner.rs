@@ -39,6 +39,7 @@ pub mod breaking;
 pub mod centre;
 mod clock;
 pub mod contact;
+pub mod dents;
 mod dims;
 mod expect;
 pub mod fast;
@@ -377,6 +378,7 @@ struct Trace {
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
+    wings: Map<String, Value>,
     wheels: BTreeMap<String, Vec<Vec<f64>>>,
     posed: BTreeMap<String, String>,
     /// #2035: by body, each state a place's step ended in (cut.rs).
@@ -388,6 +390,7 @@ struct Trace {
     ragdolls: Map<String, Value>,
     clock: Option<clock::Clock>,
     until: Option<readings::Until>,
+    crash: dents::Crash,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -521,6 +524,7 @@ impl Run {
                     && !links::planted(name, &mut run)
                     && !through::planted(name, &mut run)
                     && !breaking::planted(name, &mut run)
+                    && !dents::planted(name, &mut run)
                     && !laws::planted(name, &mut run)
                     && !crate::ragdoll::plant(name) =>
             {
@@ -667,7 +671,9 @@ impl Run {
         }
         let due = (k - start).is_multiple_of(plan.every);
         let valued = w.outputs.values().any(|o| o.valued());
-        let read = (due || valued).then(|| b.read());
+        let read = (due || valued || dents::dented(w)).then(|| b.read());
+        let read = read.map(|s| t.crash.note(s, plan.track, k));
+        t.crash.latched(w, &joints);
         let inputs = plan.track.by_step.get(&k.wrapping_sub(1));
         let inputs = inputs.filter(|_| k > start);
         let walkers = walk::readings(b, w, (&joints, inputs), read.as_ref(), t);
@@ -703,6 +709,11 @@ impl Run {
                 }
                 if let Some(Value::Array(v)) = t.bodies.get_mut(&s.id) {
                     v.push(walk::with_character(state(&s), &s.id, &walkers, w));
+                }
+            }
+            for s in &read.wings {
+                if let Some(Value::Array(v)) = t.wings.get_mut(&s.id) {
+                    v.push(rows::wing(s));
                 }
             }
             for s in read.soft {
@@ -814,6 +825,8 @@ impl Run {
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
+            wings: rows::wings(call, &w),
+            crash: dents::Crash::of(call, &w),
             change: change(frame),
             written: b.written_issues(&w),
             islands: Some(Vec::new()),
@@ -982,6 +995,8 @@ impl Run {
                     bodies,
                     particles,
                     vehicles: vehicle::named(call, &b),
+                    wings: rows::wings(call, &w),
+                    crash: dents::Crash::of(call, &w),
                     ..Trace::default()
                 };
                 if let Err(Stop::Refused(v)) = self.run(&mut b, &w, &plan, &mut t) {
@@ -995,8 +1010,12 @@ impl Run {
                     let kept = t.ring.kept.iter().map(|k| checkpoint(&k.checkpoint));
                     reply["checkpoints"] = Value::Array(kept.collect());
                 }
+                t.crash.reply(&mut reply, call);
                 if !t.vehicles.is_empty() {
                     reply["vehicles"] = Value::Object(t.vehicles);
+                }
+                if !t.wings.is_empty() {
+                    reply["wings"] = Value::Object(t.wings);
                 }
                 Some(reply)
             }

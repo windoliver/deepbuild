@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas_scene3d::geom::{Mesh, V3};
+use deep_skin_simplify::{Levels, Options, Posing, Skinned};
 use meshopt::{SimplifyOptions, VertexDataAdapter};
 use serde_json::{json, Value};
 
@@ -82,6 +83,13 @@ struct Made {
     indices: Vec<u32>,
     reported: f64,
     measured: f64,
+    posed: f64,
+}
+
+impl Made {
+    fn worst(&self) -> f64 {
+        self.measured.max(self.posed)
+    }
 }
 
 struct Maker<'a> {
@@ -90,10 +98,19 @@ struct Maker<'a> {
     positions: &'a [V3],
     adapter: VertexDataAdapter<'a>,
     extent: f64,
+    bending: Option<Levels<'a>>,
 }
 
 impl Maker<'_> {
-    fn make(&self, target: usize, first: bool) -> Made {
+    fn make(&mut self, target: usize, first: bool) -> Made {
+        if let Some(level) = self.bending.as_mut().map(|b| b.at(target)) {
+            return Made {
+                measured: self.measure(&level.indices),
+                indices: level.indices,
+                reported: level.error,
+                posed: level.bent.posed,
+            };
+        }
         let (indices, estimate) = match self.tool {
             Tool::LevelErrorFalls if first => (self.input[..target * 3].to_vec(), None),
             _ => {
@@ -110,6 +127,7 @@ impl Maker<'_> {
             indices,
             reported,
             measured,
+            posed: 0.0,
         }
     }
 
@@ -167,21 +185,40 @@ fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value
     let extent = f64::from(meshopt::simplify_scale(&adapter));
     let input = mesh.indices.clone();
     let tris = input.len() / 3;
-    let maker = Maker {
+    let skin = skinned(call, &doc)?;
+    let (bend, samples) = deep_skin_simplify::posed(call).map_err(|why| bad(&why))?;
+    let posing = skin.as_ref().map(|s| Posing::new(s, bend));
+    let aware = match call.get("skin").and_then(Value::as_str) {
+        None | Some("aware") => true,
+        Some("ignore") => false,
+        Some(_) => return Err(bad("skin is aware or ignore")),
+    };
+    let options = Options {
+        joint_rule: aware,
+        bends: aware,
+        lock_border: false,
+        error: auto.max_error,
+        welds: &[],
+        kept: &[],
+    };
+    let mut maker = Maker {
         tool,
         input: &input,
         positions: &mesh.positions,
         adapter,
         extent,
+        bending: (skin.as_ref().zip(posing.as_ref()))
+            .map(|(s, p)| Levels::new(s, p, &options, samples)),
     };
     let mut levels = vec![Made {
         indices: input.clone(),
         reported: 0.0,
         measured: 0.0,
+        posed: 0.0,
     }];
     match call.get("levels") {
-        None | Some(Value::Null) => auto_levels(&maker, &auto, &mut levels),
-        Some(Value::String(s)) if s == "auto" => auto_levels(&maker, &auto, &mut levels),
+        None | Some(Value::Null) => auto_levels(&mut maker, &auto, &mut levels),
+        Some(Value::String(s)) if s == "auto" => auto_levels(&mut maker, &auto, &mut levels),
         Some(Value::Array(list)) => {
             for (i, l) in list.iter().enumerate() {
                 let ratio = l["ratio"].as_f64().filter(|r| (0.0..=1.0).contains(r));
@@ -204,16 +241,16 @@ fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value
         Some(_) => return Err(bad("levels is auto or a list of {ratio, max_triangles}")),
     }
     for k in 1..levels.len() {
-        let (before, now) = (levels[k - 1].measured, levels[k].measured);
+        let (before, now) = (levels[k - 1].worst(), levels[k].worst());
         if now <= before && planted != Some(Planted::SimplifyKeepsFallingLevel) {
             return Err(json!({"code": "error_falls", "level": k, "measured": now,
                               "before": before, "reported": levels[k].reported}));
         }
     }
     for (k, l) in levels.iter().enumerate().skip(1) {
-        if l.measured > auto.max_error {
+        if l.worst() > auto.max_error {
             return Err(
-                json!({"code": "past_max_error", "level": k, "measured": l.measured,
+                json!({"code": "past_max_error", "level": k, "measured": l.worst(),
                               "reported": l.reported, "max_error": auto.max_error}),
             );
         }
@@ -244,7 +281,11 @@ fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value
         let acc = json!({"bufferView": base_view + k - 1, "componentType": 5125, "count": idx.len(), "type": "SCALAR"});
         push(&mut doc, "bufferViews", view);
         push(&mut doc, "accessors", acc);
-        entries.push(json!({"indices": base_acc + k - 1, "error": error}));
+        let mut entry = json!({"indices": base_acc + k - 1, "error": error});
+        if skin.is_some() {
+            entry["posed_error"] = json!(levels[k].posed);
+        }
+        entries.push(entry);
     }
     if !buffer.is_empty() {
         let uri = format!("data:application/octet-stream;base64,{}", base64(&buffer));
@@ -263,13 +304,41 @@ fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value
         &written,
     )
     .map_err(|e| refused("not_written", e.to_string()))?;
-    Ok(json!({
+    let mut told = json!({
         "sha256": sha,
         "levels": levels.iter().map(|l| json!({"triangles": l.indices.len() / 3})).collect::<Vec<_>>(),
         "lod_errors": errors,
         "reported_errors": levels.iter().map(|l| l.reported).collect::<Vec<_>>(),
         "measured_m": levels.iter().map(|l| l.measured * extent).collect::<Vec<_>>(),
-    }))
+    });
+    if skin.is_some() {
+        told["lod_posed_errors"] = levels.iter().map(|l| l.posed).collect();
+    }
+    Ok(told)
+}
+
+fn skinned(call: &Value, doc: &Value) -> Result<Option<Skinned>, Value> {
+    let bad = |what: &str| refused("bad_input", what);
+    let node = node_index(doc, call.get("node").unwrap_or(&json!(0)));
+    let (Some(path), Some(node)) = (call["asset"].as_str(), node) else {
+        return Ok(None);
+    };
+    if doc["nodes"][node].get("skin").is_none() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(path).map_err(|e| bad(&format!("asset: {e}")))?;
+    let read = Skinned::read(&bytes, node);
+    read.map(Some).map_err(|why| bad(&format!("asset: {why}")))
+}
+
+fn node_index(doc: &Value, node: &Value) -> Option<usize> {
+    match node {
+        Value::Number(n) => n.as_u64().map(|n| n as usize),
+        Value::String(name) => doc["nodes"]
+            .as_array()
+            .and_then(|ns| ns.iter().position(|n| n["name"].as_str() == Some(name))),
+        _ => None,
+    }
 }
 
 fn push(doc: &mut Value, key: &str, v: Value) {
@@ -291,15 +360,9 @@ fn asset(call: &Value) -> Result<(Value, usize, Mesh), Value> {
     let doc: Value = serde_json::from_slice(&bytes).map_err(|_| bad("asset is a JSON glTF"))?;
     let mesh =
         deep_canvas_scene3d::gltf::mesh(&bytes, &node).map_err(|p| refused("out_of_range", p))?;
-    let mesh_i = match &node {
-        Value::Number(n) => n.as_u64().map(|n| n as usize),
-        Value::String(name) => doc["nodes"]
-            .as_array()
-            .and_then(|ns| ns.iter().position(|n| n["name"].as_str() == Some(name))),
-        _ => None,
-    }
-    .and_then(|n| doc["nodes"][n]["mesh"].as_u64())
-    .ok_or_else(|| bad("node names a node with a mesh"))? as usize;
+    let mesh_i = node_index(&doc, &node)
+        .and_then(|n| doc["nodes"][n]["mesh"].as_u64())
+        .ok_or_else(|| bad("node names a node with a mesh"))? as usize;
     let prims = doc["meshes"][mesh_i]["primitives"]
         .as_array()
         .map_or(0, Vec::len);
@@ -484,11 +547,11 @@ fn flat(positions: &[V3]) -> Vec<f32> {
 /// `auto`: halve the triangles a level at a time; a level whose measured error hasn't grown by
 /// `growth` over the last is halved again, and the run stops at a level that saves less than
 /// `min_gain` of the last's triangles or whose reported error passes `max_error`.
-fn auto_levels(maker: &Maker<'_>, auto: &Auto, levels: &mut Vec<Made>) {
+fn auto_levels(maker: &mut Maker<'_>, auto: &Auto, levels: &mut Vec<Made>) {
     loop {
         let (last_len, last_error) = {
             let l = levels.last().expect("level 0");
-            (l.indices.len() / 3, l.measured)
+            (l.indices.len() / 3, l.worst())
         };
         let mut target = last_len / 2;
         let next = loop {
@@ -496,7 +559,7 @@ fn auto_levels(maker: &Maker<'_>, auto: &Auto, levels: &mut Vec<Made>) {
                 break None;
             }
             let made = maker.make(target, false);
-            if made.measured >= last_error * auto.growth && made.measured > 0.0 {
+            if made.worst() >= last_error * auto.growth && made.worst() > 0.0 {
                 break Some(made);
             }
             target /= 2;
@@ -504,7 +567,7 @@ fn auto_levels(maker: &Maker<'_>, auto: &Auto, levels: &mut Vec<Made>) {
         let Some(made) = next else { return };
         let tris = made.indices.len() / 3;
         let gain = 1.0 - tris as f64 / last_len as f64;
-        if gain < auto.min_gain || made.reported > auto.max_error || tris == 0 {
+        if gain < auto.min_gain || made.reported.max(made.posed) > auto.max_error || tris == 0 {
             return;
         }
         levels.push(made);

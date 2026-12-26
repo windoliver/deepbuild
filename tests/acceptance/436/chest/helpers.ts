@@ -107,12 +107,12 @@ const LOD1_TRIANGLES = 800;
 const LOD2_TRIANGLES = 300;
 export const LOD_TRIANGLES = [CHEST_TRIANGLES, LOD1_TRIANGLES, LOD2_TRIANGLES];
 export const CHEST_JOBS: JsonObject = {
-  unwrap: { kind: 'unwrap', tool: 'xatlas@1.0.0', params: { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 }, inputs: { mesh: 'chest' } },
+  unwrap: { kind: 'unwrap', tool: 'xatlas@1.1.0', params: { uv: 'uv1', texel_density: 256, resolution: 1024, padding: 32 }, inputs: { mesh: 'chest' } },
   bake: { kind: 'bake', tool: 'deep-bake@1.0.0', params: { from: 'document', mode: 'atlas', maps: ['base_color', 'normal', 'metallic', 'roughness', 'emission'], size: 1024, uv: 'uv1', padding: 16 }, inputs: { document: 'document', mesh: 'unwrap.mesh' } },
   pack: { kind: 'pack', tool: 'deep-pack@1.0.0', params: { orm: { r: 1, g: 'roughness', b: 'metallic' } }, inputs: { roughness: 'bake.roughness', metallic: 'bake.metallic' } },
   encode: { kind: 'texture.encode', tool: 'ktx@4.4.2', params: {}, inputs: { base_color: 'bake.base_color', emission: 'bake.emission', normal: 'bake.normal', orm: 'pack.orm' } },
-  tangents: { kind: 'tangents', tool: 'mikktspace@1.0.0', params: { uv: 'uv1' }, inputs: { mesh: 'unwrap.mesh' } },
-  lods: { kind: 'simplify', tool: 'meshoptimizer@1.3.0', params: { levels: [{ ratio: 1, max_triangles: LOD1_TRIANGLES }, { ratio: 1, max_triangles: LOD2_TRIANGLES }] }, inputs: { mesh: 'tangents.mesh' } },
+  tangents: { kind: 'tangents', tool: 'mikktspace@1.0.1', params: { uv: 'uv1' }, inputs: { mesh: 'unwrap.mesh' } },
+  lods: { kind: 'simplify', tool: 'meshoptimizer@1.3.1', params: { levels: [{ ratio: 1, max_triangles: LOD1_TRIANGLES }, { ratio: 1, max_triangles: LOD2_TRIANGLES }] }, inputs: { mesh: 'tangents.mesh' } },
 };
 export function chestGltf(outputs: JsonObject): JsonObject {
   return {

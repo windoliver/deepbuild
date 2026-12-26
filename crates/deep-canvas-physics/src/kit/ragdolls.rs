@@ -98,14 +98,16 @@ pub fn ragdoll_joined_rest() -> Fixture {
         body: "lower",
         from: [0.0, -0.5, 0.0],
     };
-    fixture(
+    let mut f = fixture(
         "ragdoll_joined_rest",
         capsules(bodies, joints),
         120,
         m,
         0.0,
         Tolerance::M(1e-3),
-    )
+    );
+    f.caps = vec!["swing_cones"];
+    f
 }
 
 pub fn all() -> Vec<Fixture> {

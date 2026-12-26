@@ -7,6 +7,7 @@
 //! input kinds writes each input's fields (`{world: {input: [field]}}`); a list of input IDs alone
 //! fires each with no data. A field written `<name>.<i>` (#5987) is element i of a vector field.
 
+use deep_sandbox_wasmtime::Runner;
 use serde_json::{json, Map, Value};
 
 use super::Item;
@@ -79,17 +80,20 @@ pub fn size(fires: &[Fire]) -> u32 {
 }
 
 /// Clears every count an item's step may set, its emitted kinds' and its fires', noting the pages.
-pub(crate) fn clear(item: &Item, memory: &mut [u8], touched: &mut Vec<u64>, page: u64) {
+pub(crate) fn clear(item: &Item, runner: &mut Runner, touched: &mut Vec<u64>, page: u64) {
+    let mut zero = |at: usize| {
+        let count = runner.span_mut("memory", at..at + 4).expect("a memory");
+        count.fill(0);
+        touched.push(at as u64 / page);
+    };
     let mut at = item.emits_at as usize;
     for e in &item.emits {
-        memory[at..at + 4].fill(0);
-        touched.push(at as u64 / page);
+        zero(at);
         at += e.size() as usize;
     }
     let mut at = item.fires_at as usize;
     for f in item.fires.iter().filter(|f| f.on_emit.is_none()) {
-        memory[at..at + 4].fill(0);
-        touched.push(at as u64 / page);
+        zero(at);
         at += f.size() as usize;
     }
 }

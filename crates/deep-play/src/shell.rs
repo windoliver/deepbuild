@@ -54,7 +54,7 @@ impl Replayed {
         let shown = json!({"items": items_where(&self.level, program, state, read)});
         let value = |p: &String| (p.clone(), shown.pointer(&format!("/{p}")).cloned().into());
         Posed {
-            camera: plan.shown(self.camera, t, &at).pose.core(),
+            camera: (plan.shown(self.camera, program.shot_position(t), &at).pose).core(),
             values: paths.iter().map(value).collect(),
         }
     }

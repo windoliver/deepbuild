@@ -130,6 +130,7 @@ pub const ENVELOPE_KEYS: &[&str] = &[
     "tour",
     // #860: the logic module's rewind, its stops, depth and carried seen array.
     "rewind",
+    "local",
     // #210: a piece's ports, each its declared way out to one plug-in and back (Port).
     "ports",
     "sources",
@@ -191,6 +192,7 @@ pub const ITEM_KEYS: &[&str] = &[
     "relations",
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
+    "held",
     "anchors",
     "certainty",
     "drivers",

@@ -9,10 +9,54 @@ const FOUR_FIXED_TAPS: u32 = 64u;
 const AREA_UNCLIPPED: u32 = 128u;
 const NEAREST_LEVEL: u32 = 256u;
 const COARSEST_PAST_LAST: u32 = 512u;
+const COAT_SHARE_TWICE: u32 = 1024u;
+const COAT_BASE_UNDIMMED: u32 = 2048u;
+const AMBIENT_DROPPED: u32 = 4096u;
+const PUBLISHED_BARE_LOBES: u32 = 8192u;
+const SUN_RAISED: f32 = 1.45;
 override COLORED_PLANT: u32 = 0u;
 
 fn colored_planted(bit: u32) -> bool {
     return (bitcast<u32>(lights.fill_view.y) & bit) != 0u;
+}
+
+fn coat_share(s: Surface, nv: f32) -> f32 {
+    return (0.04 + 0.96 * pow(max(1.0 - nv, 0.0), 5.0)) * s.coat;
+}
+
+fn coated(s: Surface) -> bool {
+    return s.coat > 0.0 && (HAIR_OVER_BASE || !hair_on(s.k));
+}
+
+fn past_coat(share: f32) -> f32 {
+    var under = 1.0 - share;
+    if colored_planted(COAT_SHARE_TWICE) {
+        under = under * under;
+    }
+    if colored_planted(COAT_BASE_UNDIMMED) {
+        under = 1.0;
+    }
+    return under;
+}
+
+fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface) -> vec4<f32> {
+    let cn = select(n, coat_n, coat_bent);
+    let share = coat_share(s, max(dot(cn, v), 1e-4));
+    let a = max(s.coat_rough * s.coat_rough, 0.002);
+    return vec4<f32>(share * glint(cn, v, l, vec3<f32>(0.0), 0.0, a * a).xyz, past_coat(share));
+}
+
+fn layers_pass(n: vec3<f32>, v: vec3<f32>, s: Surface) -> f32 {
+    let nv = max(dot(select(n, coat_n, coat_bent), v), 1e-4);
+    return past_coat(coat_share(s, nv)) * (1.0 - max3(lobe(s.k, 0u).rgb) * s.sheen_ev) * past_flakes(s.k);
+}
+
+fn film_normal(s: Surface, below: vec3<f32>) -> vec3<f32> {
+    if s.k == 0u || lobe(s.k, 4u).w <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let film = lobe(s.k, 5u);
+    return iridescence(film.x, 1.0, film.y, below);
 }
 
 fn mip_level(level: f32) -> f32 {
@@ -43,18 +87,21 @@ fn transmittance(in: MeshOut) -> vec3<f32> {
     if (in.flags & MAPS) != 0u && has_map(0u) {
         base = base * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0);
     }
-    let k = in.op.w >> 16u;
+    let k = (in.op.w >> 10u) & 1023u;
     var through = 0.0;
+    var open = 1.0;
     if k != 0u {
         through = lobe_table[k - 1u].v[3].x;
+        open = past_flakes(k);
     }
-    let tau = select(base.rgb, through * base.rgb, through > 0.0);
+    let tau = select(base.rgb, through * base.rgb, through > 0.0) * open;
     let a = select(1.0, clamp(base.a, 0.0, 1.0), ((in.flags >> 7u) & 3u) == 2u);
     return clamp(vec3<f32>(1.0 - a) + a * tau, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 @vertex
 fn colored_vs(
+    @builtin(vertex_index) vi: u32,
     @location(0) p: vec3<f32>,
     @location(1) n: vec4<f32>,
     @location(2) r0: vec4<f32>,
@@ -81,7 +128,7 @@ fn colored_vs(
 fn colored_out(in: MeshOut, front: bool, light_filter: vec3<f32>) -> vec4<f32> {
     if (front == ((in.flags & MIRRORED) != 0u) && (in.flags & DOUBLE_SIDED) == 0u)
         || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     var f = clamp(light_filter, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -96,6 +143,9 @@ fn colored_out(in: MeshOut, front: bool, light_filter: vec3<f32>) -> vec4<f32> {
 
 @fragment
 fn colored_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    if cut_out(in, in.emission.w) {
+        discard;
+    }
     return colored_out(in, front, vec3<f32>(1.0));
 }
 
@@ -118,19 +168,21 @@ fn tint_tap(i: u32, t: Tap) -> vec3<f32> {
     return sum;
 }
 
-fn sun_tint(world: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
+fn sun_tint(place: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
     if !colored_planted(COLORED) {
         return vec3<f32>(1.0);
     }
-    let d = dot(world - lights.view.xyz, lights.forward.xyz);
+    let d = dot(place - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < lights.count.w; i++) {
-        if d <= lights.splits[i] {
+        if cascade_holds(i, d, place) {
             let c = clamp(dot(n, frame.light.xyz), 0.05, 1.0);
             let slope = min(sqrt(1.0 - c * c) / c, 4.0);
             let toward = frame.light.xyz * (1.0 + 1.5 * slope);
-            let p = world + select(toward, n * 1.5, curved) * lights.texels[i];
+            let world = off_facet(place, frame.light.xyz, curved);
+            let drawn_n = facet_normal(place, n, frame.light.xyz, curved);
+            let p = world + select(toward, drawn_n * 1.5, curved) * lights.texels[i];
             let t = cascade_tap(i, p);
-            if !inside_map(t) {
+            if !inside_cascade(t) {
                 return vec3<f32>(1.0);
             }
             return tint_tap(i, t);
@@ -145,9 +197,9 @@ fn shaft_tint(p: vec3<f32>) -> vec3<f32> {
     }
     let d = dot(p - lights.view.xyz, lights.forward.xyz);
     for (var i = 0u; i < lights.count.w; i++) {
-        if d <= lights.splits[i] {
+        if cascade_holds(i, d, p) {
             let t = cascade_tap(i, p);
-            if !inside_map(t) {
+            if !inside_cascade(t) {
                 return vec3<f32>(1.0);
             }
             return tint_tap(i, t);

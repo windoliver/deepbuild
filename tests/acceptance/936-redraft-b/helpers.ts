@@ -22,8 +22,8 @@ export const AC = {
   5: 'AC5 #936.6083e883',
   6: 'AC6 #936.a3b54a3c',
 } as const;
-export const GAME = { kind: 'asset.game', tool: 'asset-game@1.1.0' } as const;
-export const TOOLS = { remesh: 'deep-remesh@1.1.0', simplify: 'meshoptimizer@1.3.0', unwrap: 'xatlas@1.0.0', atlas: 'game-atlas@1.1.0' } as const;
+export const GAME = { kind: 'asset.game', tool: 'asset-game@1.2.0' } as const;
+export const TOOLS = { remesh: 'deep-remesh@1.1.0', simplify: 'meshoptimizer@1.3.1', unwrap: 'xatlas@1.1.0', atlas: 'game-atlas@1.2.0' } as const;
 export const CODES = [
   'budget.triangles', 'budget.lods', 'budget.texture', 'budget.bones', 'budget.influences',
   'materials_max', 'texel', 'uv_fill_min', 'hidden_max', 'islands_max',
@@ -155,7 +155,7 @@ async function deepJob(w: World, args: Json): Promise<Outcome> {
 }
 
 export async function withWorld<T>(body: (w: World) => Promise<T>, plant?: string): Promise<T> {
-  if (!existsSync(join(GAME_PLUGIN, 'deepbuild.json'))) throw Error('packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.1.0, the output check asset.game or the atlas job');
+  if (!existsSync(join(GAME_PLUGIN, 'deepbuild.json'))) throw Error('packages/jobs/game is missing (no deepbuild.json there): no plug-in deepbuild/game registers the job kind asset.game, its tool asset-game@1.2.0, the output check asset.game or the atlas job');
   if (!existsSync(CLI)) throw Error(`BLOCKED: ${CLI} is missing; run npm run build --workspaces first`);
   const tmp = tempDir();
   const home = join(tmp, 'h');

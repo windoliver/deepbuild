@@ -254,6 +254,14 @@ impl Program {
             crate::eval::position(&self.motion, p)
         }
     }
+
+    pub fn shot_position(&self, t: i64) -> i64 {
+        let plan = self.shots.as_deref();
+        match plan.is_some_and(|plan| plan.stage.iter().any(Option::is_some)) {
+            true => t,
+            false => self.position(t).0,
+        }
+    }
 }
 
 impl Path {

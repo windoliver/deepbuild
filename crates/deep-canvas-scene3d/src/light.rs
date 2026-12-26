@@ -18,8 +18,13 @@ mod chains;
 use chains::{cover_uses, map_use, operator_use};
 pub use chains::{lobe_texels, Chain, MapUse, MapUses};
 mod shadowing;
-pub use shadowing::{shadowed, Contact, Rays, Shadowed, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+pub use shadowing::{
+    in_view, shadowed, Contact, Rays, ScreenProbes, Shadowed, Shadowing, Soft, MOST_POINTS,
+    MOST_SPOTS,
+};
 mod blackbody;
+mod catch;
+pub use catch::Catch;
 mod frustum;
 pub use blackbody::temperature;
 use frustum::{dot, frustum, sub};
@@ -60,8 +65,7 @@ pub struct Material {
     /// see-through part.
     pub casts: bool,
     pub colored: bool,
-    /// Its shadow catcher (Material: shadow catcher): the strength, when it catches.
-    pub catch: Option<f64>,
+    pub catch: Option<Catch>,
     pub unlit: bool,
     pub double_sided: bool,
     /// Its extra lobes (#428), each off at its zero.
@@ -299,7 +303,7 @@ pub const DECODED_CAP: u64 = 64 << 20;
 /// is `operator`, linear data.
 pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     let mut out = MapUses::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    for s in scene.every_solid() {
         let inputs =
             s.op.as_ref()
                 .and_then(|o| o.item["params"]["inputs"].as_object());
@@ -317,8 +321,7 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
     }
     // An image mark's picture (#1992), color as a base color map is.
     for i in scene
-        .layers
-        .iter()
+        .every_layer()
         .flat_map(|l| &l.images)
         .filter(|i| !i.asset.is_empty())
     {
@@ -612,7 +615,6 @@ pub struct Light {
     /// [`crate::sets::compile`] fills.
     pub receiver_bit: u32,
     pub caster_bit: u32,
-    /// Its IES distribution (Light: IES distribution).
     pub distribution: Option<LampTable>,
     /// A fill light (#1634): a point or a spot with a finite range that casts no shadow, shaded
     /// beside the key lights up to its class's `fill_shaded`.
@@ -631,6 +633,7 @@ pub struct LampTable {
     pub layer: u32,
     pub scale: f64,
     pub clipped: f64,
+    pub turn: f64,
 }
 
 /// The light policy's budget per view (Light and the light policy).
@@ -748,8 +751,7 @@ pub fn material<'a>(
     };
     let catch = match word("catch", "none") {
         Some("none") => None,
-        Some("shadow") => Some(at("catch_strength", 1.0).clamp(0.0, 1.0)),
-        // No 3D ambient occlusion exists to catch yet.
+        Some(c @ ("shadow" | "shadow_and_ao")) => Some(Catch::of(c, at("catch_strength", 1.0))),
         _ => return Err(bad("out_of_range", "catch")),
     };
     let pattern = match word("pattern", "none") {
@@ -824,9 +826,8 @@ pub fn material<'a>(
 fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'static str> {
     let sub = |k: &str, f: &str| p.get(k).and_then(|o| o.get(f));
     let at = |k: &str, f: &str, d: f64| num(sub(k, f)).unwrap_or(d);
-    let color = |k: &str| match sub(k, "color") {
-        None | Some(Value::Null) => Some(base),
-        Some(Value::String(s)) if s == "base" => Some(base),
+    let color_or = |k: &str, unset: Vec3| match sub(k, "color") {
+        v if v.is_none_or(|v| v.is_null() || *v == "base") => Some(unset),
         v => color3(v),
     };
     let unit = |v: f64, k: &'static str| (0.0..=1.0).contains(&v).then_some(v).ok_or(k);
@@ -867,13 +868,14 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         Some(v) => v.as_bool().ok_or("subsurface/thin")?,
     };
     Ok(Lobes {
-        sheen: scaled(color("sheen").ok_or("sheen/color")?, sheen_w),
+        sheen: scaled(color_or("sheen", base).ok_or("sheen/color")?, sheen_w),
         sheen_roughness: at("sheen", "roughness", 0.5).clamp(0.0, 1.0),
         sheen_weight: sheen_w,
-        sheen_color: color("sheen").ok_or("sheen/color")?,
+        sheen_color: color_or("sheen", base).ok_or("sheen/color")?,
         anisotropy,
         anisotropy_rotation: at("anisotropy", "rotation", 0.0).to_radians(),
-        translucency: color("translucency").ok_or("translucency/color")?,
+        translucency: color_or("translucency", wrap.map_or(base, |_| [1.0; 3]))
+            .ok_or("translucency/color")?,
         amount,
         wrap,
         transmission: unit(top("transmission").unwrap_or(0.0), "transmission")?,
@@ -886,7 +888,7 @@ fn lobes(p: &serde_json::Map<String, Value>, base: Vec3) -> Result<Lobes, &'stat
         film_nm: at("iridescence", "thickness", 400.0).max(0.0),
         diffuse_roughness: unit(top("diffuse_roughness").unwrap_or(0.0), "diffuse_roughness")?,
         retroreflection: unit(top("retroreflection").unwrap_or(0.0), "retroreflection")?,
-        flakes: color("flakes").ok_or("flakes/color")?,
+        flakes: color_or("flakes", base).ok_or("flakes/color")?,
         flake_weight: flake_w,
         flake_size: at("flakes", "size", 0.001).max(1e-5),
         flake_cos_tilt: ops::cos(at("flakes", "tilt", 15.0).clamp(0.0, 90.0).to_radians()),

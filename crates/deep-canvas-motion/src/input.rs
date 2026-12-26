@@ -30,6 +30,13 @@ impl Entry {
     }
 }
 
+pub(crate) fn unseated(track: &[Value]) -> impl Iterator<Item = (usize, &Value)> {
+    track
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.get("seat").is_none())
+}
+
 /// One move toward a new target: from the value shown at `t` to `to`, over `span` by `ease`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Change {

@@ -18,6 +18,10 @@ pub trait Canonical {
         self.encode(&mut out);
         out
     }
+
+    fn canonical_len(&self) -> usize {
+        self.canonical_bytes().len()
+    }
 }
 
 impl Canonical for u8 {

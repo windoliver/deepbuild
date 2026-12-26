@@ -36,13 +36,20 @@ fn point_vs(
     out.c = to_px(c);
     out.r = size * 0.5;
     let k = corner(vi) * 2.0 - 1.0;
+    if frame.right.w > 0.5 {
+        out.pos = from_px(off_frame(onto_frame(out.c) + k * (out.r * 1.1 + 1.0)), c);
+        return out;
+    }
     out.pos = from_px(out.c + k * (out.r + 1.0), c);
     return out;
 }
 
 @fragment
 fn point_fs(in: PointOut) -> Targets {
-    let q = in.pos.xy - in.c;
+    var q = in.pos.xy - in.c;
+    if frame.right.w > 0.5 {
+        q = onto_frame(in.pos.xy) - onto_frame(in.c);
+    }
     var dist = length(q);
     if in.shape == 1u {
         dist = max(abs(q.x), abs(q.y));
@@ -111,7 +118,7 @@ fn text_vs(
     out.page = (flags >> 3u) & 31u;
     out.later = flags & LATER;
     out.fog = flags & FOG;
-    out.mask = flags >> 10u;
+    out.mask = flags;
     out.world = p.xyz;
     let c = frame.clip * vec4<f32>(p.xyz, 1.0);
     if c.w <= 0.0 {
@@ -122,6 +129,10 @@ fn text_vs(
     let offset = (rect.xy + k * rect.zw) * p.w;
     if (flags & 1u) == 0u {
         // In px: the label stays its size on screen about its projection.
+        if frame.right.w > 0.5 {
+            out.pos = from_px(off_frame(onto_frame(to_px(c)) + offset * frame.px.x), c);
+            return out;
+        }
         out.pos = from_px(to_px(c) + offset * frame.px.x, c);
         return out;
     }
@@ -164,7 +175,7 @@ fn text_fs(in: TextOut) -> Targets {
 @fragment
 fn image_fs(in: TextOut) -> Targets {
     let t = textureSample(mark_image, atlas_sampler, in.uv);
-    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask) {
+    if !band_keeps(vec2<u32>(in.pos.xy), in.mask) {
         discard;
     }
     let whole_quad_pick = in.page != 0u;

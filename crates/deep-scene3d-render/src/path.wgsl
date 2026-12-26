@@ -13,6 +13,8 @@ struct Params {
     sky_low: vec4<f32>,
     pick: vec4<f32>,
     media: vec4<f32>,
+    lamps: vec4<f32>,
+    stop: vec4<f32>,
     ground: vec4<f32>,
     tile: vec4<u32>,
     shown_top: vec4<f32>,
@@ -70,12 +72,16 @@ fn survives(scattered: u32, q: f32, u: f32) -> bool {
     return true;
 }
 
+fn slots() -> u32 {
+    return params.tile.x * params.tile.y * halves();
+}
+
 fn rr_base() -> u32 {
-    return params.tile.x * params.tile.y * 2u;
+    return slots() * 2u;
 }
 
 fn split_base() -> u32 {
-    return params.tile.x * params.tile.y * 4u;
+    return slots() * 4u;
 }
 
 fn tile_index(local: vec2<u32>) -> u32 {
@@ -133,16 +139,9 @@ struct PLight {
 @group(0) @binding(12) var<storage, read_write> sky_table: array<f32>;
 @group(0) @binding(13) var<uniform> batch: vec4<u32>;
 @group(0) @binding(14) var<storage, read_write> ids_out: array<u32>;
-@group(0) @binding(16) var video_frame: texture_2d<f32>;
+@group(0) @binding(18) var video_frame: texture_2d<f32>;
 
 const FLOATS: u32 = 15u;
-const SKY_W: u32 = 64u;
-const SKY_H: u32 = 32u;
-const SKY_CELLS: u32 = 2048u;
-const SKY_COND: u32 = 2048u;
-const SKY_MARG: u32 = 4096u;
-const SKY_TOTAL: u32 = 4128u;
-
 const SEEN_MASK: u32 = 0x80u;
 const CASTS_MASK: u32 = 0x01u;
 
@@ -150,6 +149,7 @@ const I_LIT_THROUGH: u32 = 1u;
 const I_BODY: u32 = 2u;
 const I_PASS: u32 = 4u;
 const FORCE_NO_OPAQUE: u32 = 2u;
+const LEVEL_SHARE: f32 = 1e-6;
 const I_CLEAR: u32 = 8u;
 const I_COLORED: u32 = 16u;
 const I_TWO_SIDED: u32 = 32u;
@@ -180,8 +180,10 @@ const PLANT_ALBEDO_DELTA: u32 = 256u;
 const PLANT_SAMPLER: u32 = 512u;
 const PLANT_SPEC_JACOBIAN: u32 = 1024u;
 const PLANT_FIBER_UNIFORM: u32 = 2048u;
+const PLANT_RADIUS_CM: u32 = 0x400000u;
 const PLANT_TILE_SEED: u32 = 0x8000000u;
 const PLANT_BRIGHT: u32 = 8192u;
+const PLANT_COAT_TWICE: u32 = 0x4000000u;
 
 fn planted_on(bit: u32) -> bool {
     return (params.seed.w & bit) != 0u;
@@ -222,14 +224,14 @@ fn v3(v: u32, at: u32) -> vec3<f32> {
 }
 
 fn srgb_word(w: f32) -> vec3<f32> {
-    let u = u32(w);
+    let u = u32(abs(w)) - 1u;
     let c = vec3<f32>(f32((u >> 16u) & 255u), f32((u >> 8u) & 255u), f32(u & 255u)) / 255.0;
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
 fn vertex_tint(row: Inst, corners: vec3<u32>, w: vec3<f32>) -> vec4<f32> {
     let a = verts[corners.x * FLOATS + 6u];
-    if a < 0.0 || (hit_mapped(row) && verts[corners.x * FLOATS + 14u] != 0.0) {
+    if abs(a) < 1.0 || (hit_mapped(row) && verts[corners.x * FLOATS + 14u] != 0.0) {
         return vec4<f32>(0.0);
     }
     return vec4<f32>(srgb_word(a) * w.x + srgb_word(verts[corners.y * FLOATS + 6u]) * w.y + srgb_word(verts[corners.z * FLOATS + 6u]) * w.z, 1.0);
@@ -288,24 +290,57 @@ fn intersect(o: vec3<f32>, d: vec3<f32>, t_max: f32, depth: u32, sample: u32, ar
     return h;
 }
 
-fn transmits(base: vec4<f32>, through: f32, blends: bool) -> vec3<f32> {
-    let tau = select(base.rgb, through * base.rgb, through > 0.0);
+fn rank_of(inst: u32) -> u32 {
+    return insts[inst].flags >> TIE_SHIFT;
+}
+
+fn of_glass(inst: u32) -> bool {
+    return (insts[inst].flags & (I_BODY | I_SHEET)) != 0u;
+}
+
+fn foremost(near: Hit, ray: Ray, depth: u32, sample: u32, arrived: Arrived) -> Hit {
+    if !near.found || rank_of(near.inst) == 0u || of_glass(near.inst) {
+        return near;
+    }
+    let facing = abs(dot(geometry(near, ray).ng, ray.d));
+    let level = LEVEL_SHARE * (near.t + length(ray.o)) / max(facing, 1.0 / 64.0);
+    var first = near;
+    var rq: ray_query;
+    rayQueryInitialize(&rq, scene_as, RayDesc(FORCE_NO_OPAQUE, SEEN_MASK, max(near.t - level, 0.0), near.t + level, ray.o, ray.d));
+    while rayQueryProceed(&rq) {
+        let c = rayQueryGetCandidateIntersection(&rq);
+        let inst = c.instance_custom_data;
+        if rank_of(inst) < rank_of(first.inst) && in_time(inst) && !of_glass(inst) && !left_out(c, depth) && !alpha_passes(c, depth, sample, arrived) {
+            first = hit_of(c);
+            first.veiled = near.veiled;
+        }
+    }
+    return first;
+}
+
+fn transmits(base: vec4<f32>, through: f32, open: f32, blends: bool) -> vec3<f32> {
+    let tau = select(base.rgb, through * base.rgb, through > 0.0) * open;
     let a = select(1.0, clamp(base.a, 0.0, 1.0), blends);
     return clamp(vec3<f32>(1.0 - a) + a * tau, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn exits(row: Inst, c: RayIntersection, d: vec3<f32>) -> bool {
+    let a = v3(vertex_at(row, c.primitive_index, 0u), 0u);
+    let face = cross(v3(vertex_at(row, c.primitive_index, 1u), 0u) - a, v3(vertex_at(row, c.primitive_index, 2u), 0u) - a);
+    return dot(face, c.world_to_object * vec4<f32>(d, 0.0)) > 0.0;
 }
 
 fn colored(c: RayIntersection, d: vec3<f32>, arrived: Arrived) -> vec3<f32> {
     let row = insts[c.instance_custom_data];
     let corners = vec3<u32>(vertex_at(row, c.primitive_index, 0u), vertex_at(row, c.primitive_index, 1u), vertex_at(row, c.primitive_index, 2u));
-    let a = v3(corners.x, 0u);
-    let face = cross(v3(corners.y, 0u) - a, v3(corners.z, 0u) - a);
-    if dot(face, c.world_to_object * vec4<f32>(d, 0.0)) <= 0.0 && (row.flags & I_TWO_SIDED) == 0u {
+    if !exits(row, c, d) && (row.flags & I_TWO_SIDED) == 0u {
         return vec3<f32>(1.0);
     }
     let m = mats[row.mat];
     let tint = vertex_tint(row, corners, vec3<f32>(1.0 - c.barycentrics.x - c.barycentrics.y, c.barycentrics));
     let base = vec4<f32>(select(m.base.rgb, tint.rgb, tint.w > 0.5), m.base.a);
-    return hit_through(row, c, arrived, base, m.coat.z, (m.info.x & M_BLEND) != 0u);
+    let open = select(1.0, 1.0 - m.hair2.w, USES_FLAKES && (m.info.x & M_HAIR) == 0u);
+    return hit_through(row, c, arrived, base, m.coat.z, open, (m.info.x & M_BLEND) != 0u);
 }
 
 struct Lit {
@@ -354,23 +389,13 @@ struct Geo {
     p: vec3<f32>,
     ng: vec3<f32>,
     ns: vec3<f32>,
+    rise: vec3<f32>,
     uv: vec2<f32>,
     tangent: vec3<f32>,
     tint: vec4<f32>,
     creased: bool,
     coat_n: vec3<f32>,
 };
-
-fn coat_keeps(m: Mat, g: Geo, wo: vec3<f32>) -> f32 {
-    if m.spec.w <= 0.0 || m.info.y > 0u || (m.info.x & (M_UNLIT | M_HAIR)) != 0u {
-        return 0.0;
-    }
-    var n = select(-g.ns, g.ns, dot(g.ng, wo) >= 0.0);
-    if USES_COAT_NORMAL && dot(g.coat_n, g.coat_n) > 0.0 {
-        n = g.coat_n;
-    }
-    return m.spec.w * schlick(vec3<f32>(0.04), 1.0, dot(n, wo)).x;
-}
 
 const CREASE_COS: f32 = 0.8660254;
 
@@ -380,6 +405,10 @@ fn crease_off(n: vec3<f32>, face: vec3<f32>) -> bool {
 
 fn transform_normal(w2o: mat4x3<f32>, n: vec3<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(dot(w2o[0], n), dot(w2o[1], n), dot(w2o[2], n)));
+}
+
+fn up_to_plane(p: vec3<f32>, at: vec3<f32>, n: vec3<f32>, side: f32) -> vec3<f32> {
+    return n * (min(side * dot(p - at, n), 0.0) * -side / max(dot(n, n), 1e-12));
 }
 
 fn geometry(h: Hit, ray: Ray) -> Geo {
@@ -405,6 +434,12 @@ fn geometry(h: Hit, ray: Ray) -> Geo {
     g.ns = select(g.ng, transform_normal(h.w2o, n_o), dot(n_o, n_o) > 1e-12);
     if dot(g.ns, g.ng) < 0.0 {
         g.ns = -g.ns;
+    }
+    let sharp = min(verts[a * FLOATS + 6u], min(verts[b * FLOATS + 6u], verts[c * FLOATS + 6u])) < 0.0;
+    if !sharp && (any(na != nb) || any(nb != nc)) {
+        let side = select(-1.0, 1.0, dot(g.ng, ray.d) <= 0.0) * select(-1.0, 1.0, dot(n_o, ng_o) >= 0.0);
+        let rise = up_to_plane(po, pa, na, side) * w.x + up_to_plane(po, pb, nb, side) * w.y + up_to_plane(po, pc, nc, side) * w.z;
+        g.rise = h.o2w * vec4<f32>(rise, 0.0);
     }
     g.uv = vec2<f32>(verts[a * FLOATS + 7u], verts[a * FLOATS + 8u]) * w.x
         + vec2<f32>(verts[b * FLOATS + 7u], verts[b * FLOATS + 8u]) * w.y
@@ -444,131 +479,6 @@ fn sky_radiance(d: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(0.0);
 }
 
-fn sky_cell_dir(u: f32, v: f32) -> vec3<f32> {
-    let phi = 2.0 * PI * u;
-    let theta = PI * v;
-    let st = sin(theta);
-    return vec3<f32>(st * cos(phi), cos(theta), st * sin(phi));
-}
-
-@compute @workgroup_size(64)
-fn sky_cells_cs(@builtin(global_invocation_id) id: vec3<u32>) {
-    let k = id.x;
-    if k >= SKY_CELLS {
-        return;
-    }
-    let x = k % SKY_W;
-    let y = k / SKY_W;
-    var sum = 0.0;
-    for (var j = 0u; j < 4u; j++) {
-        for (var i = 0u; i < 4u; i++) {
-            let u = (f32(x) + (f32(i) + 0.5) / 4.0) / f32(SKY_W);
-            let v = (f32(y) + (f32(j) + 0.5) / 4.0) / f32(SKY_H);
-            sum += luminance(sky_radiance(sky_cell_dir(u, v))) * sin(PI * v);
-        }
-    }
-    sky_table[k] = sum / 16.0;
-}
-
-fn row_sin(y: u32) -> f32 {
-    var s = 0.0;
-    for (var j = 0u; j < 4u; j++) {
-        s += sin(PI * (f32(y) + (f32(j) + 0.5) / 4.0) / f32(SKY_H));
-    }
-    return s / 4.0;
-}
-
-@compute @workgroup_size(1)
-fn sky_cdf_cs() {
-    var seen = 0.0;
-    var spread = 0.0;
-    for (var y = 0u; y < SKY_H; y++) {
-        let s = row_sin(y);
-        for (var x = 0u; x < SKY_W; x++) {
-            seen += sky_table[y * SKY_W + x];
-            spread += s;
-        }
-    }
-    let mean = seen / max(spread, 1e-12) * 1.001;
-    var total = 0.0;
-    for (var y = 0u; y < SKY_H; y++) {
-        let s = row_sin(y);
-        var row = 0.0;
-        for (var x = 0u; x < SKY_W; x++) {
-            let k = y * SKY_W + x;
-            sky_table[k] = max(sky_table[k] - mean * s, 0.0);
-            row += sky_table[k];
-            sky_table[SKY_COND + y * SKY_W + x] = row;
-        }
-        total += row;
-        sky_table[SKY_MARG + y] = total;
-    }
-    sky_table[SKY_TOTAL] = total;
-}
-
-fn search(first: u32, count: u32, wanted: f32) -> u32 {
-    var lo = 0u;
-    var hi = count - 1u;
-    loop {
-        if lo >= hi {
-            break;
-        }
-        let mid = (lo + hi) / 2u;
-        if sky_table[first + mid] <= wanted {
-            lo = mid + 1u;
-        } else {
-            hi = mid;
-        }
-    }
-    return lo;
-}
-
-struct SkySample {
-    d: vec3<f32>,
-    pdf: f32,
-};
-
-fn sky_sample(u: vec2<f32>) -> SkySample {
-    let total = sky_table[SKY_TOTAL];
-    var out: SkySample;
-    if total <= 0.0 {
-        return out;
-    }
-    let y = search(SKY_MARG, SKY_H, u.y * total);
-    let row_lo = select(0.0, sky_table[SKY_MARG + y - 1u], y > 0u);
-    let row = sky_table[SKY_MARG + y] - row_lo;
-    let x = search(SKY_COND + y * SKY_W, SKY_W, u.x * row);
-    let cell_lo = select(0.0, sky_table[SKY_COND + y * SKY_W + x - 1u], x > 0u);
-    let cell = sky_table[y * SKY_W + x];
-    let fx = clamp((u.x * row - cell_lo) / max(cell, 1e-12), 0.0, 1.0);
-    let fy = clamp((u.y * total - row_lo) / max(row, 1e-12), 0.0, 1.0);
-    let uu = (f32(x) + fx) / f32(SKY_W);
-    let vv = (f32(y) + fy) / f32(SKY_H);
-    out.d = sky_cell_dir(uu, vv);
-    out.pdf = sky_pdf_cell(x, y, vv);
-    return out;
-}
-
-fn sky_pdf_cell(x: u32, y: u32, v: f32) -> f32 {
-    if sky_table[SKY_TOTAL] <= 0.0 {
-        return 0.0;
-    }
-    let st = max(sin(PI * v), 1e-6);
-    let p = sky_table[y * SKY_W + x] / sky_table[SKY_TOTAL];
-    return p * f32(SKY_CELLS) / (2.0 * PI * PI * st);
-}
-
-fn sky_pdf(d: vec3<f32>) -> f32 {
-    let v = acos(clamp(d.y, -1.0, 1.0)) / PI;
-    var u = atan2(d.z, d.x) / (2.0 * PI);
-    if u < 0.0 {
-        u += 1.0;
-    }
-    let x = min(u32(u * f32(SKY_W)), SKY_W - 1u);
-    let y = min(u32(v * f32(SKY_H)), SKY_H - 1u);
-    return sky_pdf_cell(x, y, v);
-}
-
 fn has_sky() -> bool {
     return params.env.x > 0.5 || params.sky_top.w > 0.0;
 }
@@ -601,6 +511,9 @@ fn cone(li: PLight, toward_light: vec3<f32>) -> f32 {
         return 1.0;
     }
     let c = dot(-toward_light, li.dir.xyz);
+    if USES_SHAPED_LAMPS && (li.info.z & 31u) != 0u {
+        return select(0.0, 1.0, c >= li.right.w);
+    }
     let t = clamp((c - li.right.w) / max(li.up.w - li.right.w, 1e-4), 0.0, 1.0);
     return t * t;
 }
@@ -783,24 +696,6 @@ fn light_hit(li: PLight, o: vec3<f32>, d: vec3<f32>) -> LightHit {
     return out;
 }
 
-fn pick_light(u: f32) -> u32 {
-    let n = params.path.z;
-    var lo = 0u;
-    var hi = n - 1u;
-    loop {
-        if lo >= hi {
-            break;
-        }
-        let mid = (lo + hi) / 2u;
-        if lights[mid].pick.y <= u {
-            lo = mid + 1u;
-        } else {
-            hi = mid;
-        }
-    }
-    return lo;
-}
-
 fn receives(li: PLight, receivers: u32) -> bool {
     return li.info.x == 0u || (li.info.x & receivers) != 0u;
 }
@@ -814,7 +709,7 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     b.drough = m.surf.w;
     b.a = alpha_of(m.surf.y);
     let level = m.surf.z;
-    b.f0 = min(vec3<f32>(0.08 * level) * m.spec.rgb, vec3<f32>(1.0));
+    b.f0 = min(vec3<f32>(m.sss_r.w * level) * m.spec.rgb, vec3<f32>(1.0));
     b.f90 = min(2.0 * level, 1.0);
     b.coat = m.spec.w;
     b.crough = m.coat.x;
@@ -828,6 +723,7 @@ fn mat_bsdf(m: Mat, tint: vec4<f32>) -> Bsdf {
     b.film = m.atten.w;
     b.film_ior = m.film.x;
     b.film_nm = m.film.y;
+    b.film_over = min(ior_to_f0(m.coat.w, 1.0) * m.spec.rgb, vec3<f32>(1.0));
     b.sss = m.film.z;
     b.sss_color = select(m.sss.rgb, base, m.sss.r < 0.0);
     b.tint = vec3<f32>(1.0);
@@ -874,6 +770,8 @@ fn all_delta(b: Bsdf) -> bool {
     return true;
 }
 
+const LEAST_IOR: f32 = 1.0001;
+
 fn channel_ior(ior: f32, dispersion: f32, channel: u32) -> f32 {
     if dispersion <= 0.0 || channel > 2u || planted_on(PLANT_ONE_IOR) {
         return ior;
@@ -898,7 +796,8 @@ fn group_pair(pseed: u32, sample: u32, group: u32) -> vec2<f32> {
 fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
     let w = f32(params.size.x);
     let h = f32(params.size.y);
-    let ndc = vec2<f32>((f32(px.x) + jitter.x) / w * 2.0 - 1.0, 1.0 - (f32(px.y) + jitter.y) / h * 2.0);
+    let at = straightened(vec2<f32>(f32(px.x) + jitter.x, f32(px.y) + jitter.y));
+    let ndc = vec2<f32>(at.x / w * 2.0 - 1.0, 1.0 - at.y / h * 2.0);
     let near = params.inv * vec4<f32>(ndc, 1.0, 1.0);
     let mid = params.inv * vec4<f32>(ndc, 0.5, 1.0);
     let a = near.xyz / near.w;
@@ -907,10 +806,8 @@ fn camera_ray(px: vec2<u32>, jitter: vec2<f32>, lens: vec2<f32>) -> Ray {
     ray.o = a;
     ray.d = normalize(b - a);
     if params.forward.w > 0.0 {
-        let focus = params.right.w / max(dot(ray.d, params.forward.xyz), 1e-6);
-        let focal = params.eye.xyz + ray.d * focus;
-        let disk = concentric(lens) * params.forward.w;
-        ray.o = params.eye.xyz + params.right.xyz * disk.x + params.up.xyz * disk.y;
+        let focal = params.eye.xyz + ray.d * focused(ray.d);
+        ray.o = params.eye.xyz + on_disk(ray.d, lens);
         ray.d = normalize(focal - ray.o);
     }
     if planted_on(PLANT_CAMERA_OFF) {
@@ -938,8 +835,9 @@ fn first_viewer() -> Viewer {
 fn first_arrival(ray: Ray) -> Arrived {
     var a = Arrived(1.0 / params.pick.z, 0.0, viewer_kept(first_viewer()));
     if params.up.w > 0.5 {
-        a.spread = dot(ray.d, params.forward.xyz) / params.pick.z;
-        a.width = max(dot(ray.o - params.eye.xyz, params.forward.xyz), 0.0) / params.pick.z;
+        let focal = params.pick.z * stretched(ray.d);
+        a.spread = dot(ray.d, params.forward.xyz) / focal;
+        a.width = max(dot(ray.o - params.eye.xyz, params.forward.xyz), 0.0) / focal;
     }
     return a;
 }
@@ -950,7 +848,7 @@ fn spawn(p: vec3<f32>, ng: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
     return p + ng * side * 1e-4 * scale;
 }
 
-fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathOut {
+fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, global_sample: u32, next_channel: u32) -> PathOut {
     var out: PathOut;
     let jitter = group_pair(pseed, sample, 0u);
     let lens = group_pair(pseed, sample, 1u);
@@ -965,9 +863,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
     var viewed = true;
     var beta = vec3<f32>(1.0);
     var l = vec3<f32>(0.0);
-    var prev_pdf = 0.0;
-    var prev_delta = true;
-    var prev_receivers = 0xffffffffu;
+    var prev = Left(vec3<f32>(0.0), vec3<f32>(0.0), 0.0, true, 0xffffffffu);
     var channel = 3u;
     var before_split = vec3<f32>(0.0);
     var sigma = vec3<f32>(0.0);
@@ -991,36 +887,20 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
     loop {
         for (; depth <= bounces + 1u + DELTA_EXTRA; depth++) {
             let g0 = 3u + depth * 5u;
-            let hit = intersect(ray.o, ray.d, 1e30, depth, sample, arrived);
+            let hit = foremost(intersect(ray.o, ray.d, 1e30, depth, global_sample, arrived), ray, depth, global_sample, arrived);
             var t = select(1e30, hit.t, hit.found);
             var fog: FogHit;
             if USES_MEDIA {
                 let back = select(0.0, before_near(ray), depth == 0u);
-                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth));
+                fog = fog_collide(ray.o - ray.d * back, ray.d, t + back, mix32(mix32(mix32(pseed, sample), depth), 0x766f6cu), fogs_met(depth, scattered));
                 if fog.found {
                     t = fog.t - back;
                 }
             }
             if depth > 0u && !(looked && tinted) {
-                for (var i = 0u; i < params.path.z; i++) {
-                    let li = lights[i];
-                    if !(planted_on(PLANT_RECEIVERS_NEE) || receives(li, prev_receivers)) {
-                        continue;
-                    }
-                    let lh = light_hit(li, ray.o, ray.d);
-                    if lh.pdf <= 0.0 || lit(ray.o, ray.d, lh.t * 0.9999, li.info.y, depth, sample, arrived, select(AS_SURFACE, BLOCKS, looked), enclosed).through.x <= 0.0 {
-                        continue;
-                    }
-                    var mis = 1.0;
-                    if !prev_delta {
-                        mis = power_heuristic(prev_pdf, lh.pdf * li.pick.x);
-                    }
-                    var through = vec3<f32>(1.0);
-                    if USES_MEDIA {
-                        through = fog_transmittance(ray.o, ray.d, lh.t, mix32(mix32(mix32(pseed, sample), depth), 0x6c697465u + i));
-                    }
-                    l += beta * lh.l * through * mis;
-                }
+                let seed = mix32(mix32(mix32(pseed, sample), depth), 0x6c697465u);
+                let reach = Reach(seed, depth, global_sample, arrived, select(AS_SURFACE, BLOCKS, looked), enclosed, scattered);
+                l += beta * lamps_hit(ray, prev, reach);
             }
             if any(sigma > vec3<f32>(0.0)) {
                 beta = beta * exp(-sigma * min(t, 1e6));
@@ -1047,15 +927,17 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     let pframe = basis(ray.d);
                     let ul = group_pair(pseed, sample, g0 + 2u);
                     let uc = group_pair(pseed, sample, g0 + 3u);
-                    let look = Look(0xffffffffu, eta_scale, false, false, at_surface(arrived, t));
-                    l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, sample);
+                    let look = Look(0xffffffffu, eta_scale, false, false, at_surface(arrived, t), vec3<f32>(0.0));
+                    if as_live() {
+                        l += beta * lit_as_live(fog, ray.d, look, ul, uc, pseed, sample, depth, global_sample);
+                        break;
+                    }
+                    l += beta * next_event(ph, pframe, to_local(pframe, -ray.d), fog.p, -ray.d, look, ul, uc.x, depth, global_sample);
                     let ud = group_pair(pseed, sample, g0);
                     let z = medium_turn(fog.g, ud.x);
                     let r = sqrt(max(0.0, 1.0 - z * z));
-                    prev_pdf = medium_phase(fog.g, z);
-                    prev_delta = false;
+                    prev = Left(fog.p, vec3<f32>(0.0), medium_phase(fog.g, z), false, 0xffffffffu);
                     scattered += 1u;
-                    prev_receivers = 0xffffffffu;
                     if scattered >= params.path.y && channel > 2u {
                         let q = min(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95, 1.0);
                         if !survives(scattered, q, uc.y) {
@@ -1091,8 +973,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     let sampled = sky_pdf(ray.d) * params.pick.x;
                     if sampled <= 0.0 || !(looked && (tinted || hit.veiled)) {
                         var mis = 1.0;
-                        if !prev_delta {
-                            mis = power_heuristic(prev_pdf, sampled);
+                        if !prev.delta {
+                            mis = power_heuristic(prev.pdf, sampled);
                         }
                         l += beta * sky_seen(ray.d, viewed) * mis;
                     }
@@ -1110,6 +992,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             let wo_world = -ray.d;
             var g = geometry(hit, ray);
             var m = mats[row.mat];
+            let unbent = g.ns;
             hit_surface(row, hit, arrived, wo_world, &m, &g);
             let passes = (row.flags & I_LIT_THROUGH) != 0u;
             if any(m.emit.rgb > vec3<f32>(0.0)) {
@@ -1132,7 +1015,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 break;
             }
             var b = mat_bsdf(m, g.tint);
-            if scattered > 0u {
+            if scattered > 0u && params.path.w == 0u {
                 regularize(&b);
             }
             b.fh = 2.0 * group_pair(pseed, sample, g0 + 4u).x - 1.0;
@@ -1146,10 +1029,13 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if dot(ns, wo_world) <= 0.0 {
                 ns = ng;
             }
+            if (USES_FLAKES || USES_RETRO) && !b.fiber && (entering || b.trans <= 0.0 || (row.flags & I_SHEET) != 0u) {
+                lay_flakes(&b, m, hit, g, ns, unbent, ray.d, footprint(arrived, t), group_pair(pseed, sample, g0 + 4u).y);
+            }
             if b.trans > 0.0 {
                 let splits = (m.sheen.w > 0.0 && !planted_on(PLANT_ONE_IOR)) || m.atten.w > 0.0;
                 if splits && channel > 2u {
-                    channel = split_count % 3u;
+                    channel = next_channel;
                     var pick = vec3<f32>(0.0);
                     pick[channel] = 1.0;
                     beta = beta * pick;
@@ -1157,7 +1043,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                     l = vec3<f32>(0.0);
                 }
                 b.sheet = USES_SHEET && (row.flags & I_SHEET) != 0u;
-                let ior = channel_ior(b.eta, m.sheen.w, channel);
+                let ior = max(channel_ior(b.eta, m.sheen.w, channel), LEAST_IOR);
                 b.eta = select(1.0 / ior, ior, entering || b.sheet);
                 if entering {
                     b.tint = b.base;
@@ -1172,7 +1058,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let tt = normalize(g.tangent - ns * dot(g.tangent, ns));
                 frame = mat3x3<f32>(tt, cross(ns, tt), ns);
             } else if brushed(b) {
-                frame = brush_frame(row, hit, g, ns, m);
+                frame = brush_frame(row, hit, g, ns, m, !entering);
             }
             var wo = to_local(frame, wo_world);
             if !b.fiber {
@@ -1197,8 +1083,8 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if !delta_only {
                 let ul = group_pair(pseed, sample, g0 + 2u);
                 let uc = group_pair(pseed, sample, g0 + 3u);
-                let look = Look(row.receivers, eta_scale, passes && looked, viewed && b.trans > 0.0 && !b.fiber, at_surface(arrived, t));
-                l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, sample);
+                let look = Look(row.receivers, eta_scale, passes && looked, viewed && b.trans > 0.0 && !b.fiber, at_surface(arrived, t), select(g.rise, vec3<f32>(0.0), b.fiber));
+                l += beta * next_event(b, frame, wo, p, ng, look, ul, uc.x, depth, global_sample);
             }
             var ud = group_pair(pseed, sample, g0);
             if coupled < 2u && !delta_only {
@@ -1214,7 +1100,7 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if s.lobe == L_GLASS && s.delta && splits < GLASS_SPLITS {
                 let parts = glass_split(b, wo);
                 if any(parts.reflected > vec3<f32>(0.0)) && any(parts.refracted > vec3<f32>(0.0)) {
-                    var rd = frame * vec3<f32>(-wo.x, -wo.y, wo.z);
+                    var rd = frame * turned_back(L_GLASS, b, vec3<f32>(-wo.x, -wo.y, wo.z));
                     let rg = dot(rd, ng);
                     if rg <= 0.0 {
                         rd = normalize(rd - ng * (2.0 * rg));
@@ -1239,12 +1125,11 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             var next_n = g.ng;
             var next_d = wi_world;
             beta = beta * s.weight;
-            prev_pdf = s.pdf;
-            prev_delta = s.delta;
+            prev = Left(p, lamp_normal(b, frame), s.pdf, s.delta, row.receivers);
             if s.lobe == L_SSS {
                 let seed = mix32(mix32(pseed, sample), depth);
                 let inside = select(b.sss_color, stack_inside, USES_STACKS && b.stack > 0u);
-                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, inside, seed, depth, sample, arrived);
+                let walk = sss_walk(hit.inst, p, ng, wi_world, m.sss_r.xyz, inside, seed, depth, global_sample, arrived);
                 if all(walk.weight <= vec3<f32>(0.0)) {
                     break;
                 }
@@ -1254,11 +1139,11 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
                 let out_frame = basis(walk.n);
                 let ul = walk_unit(seed, WALK_STEPS * 2u);
                 let uc = walk_unit(seed, WALK_STEPS * 2u + 1u);
-                let look = Look(row.receivers, eta_scale, false, false, at_surface(arrived, t));
-                l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, look, ul, uc.x, depth, sample);
+                let look = Look(row.receivers, eta_scale, false, false, at_surface(arrived, t), vec3<f32>(0.0));
+                l += beta * next_event(white_diffuse(), out_frame, vec3<f32>(0.0, 0.0, 1.0), walk.p, walk.n, look, ul, uc.x, depth, global_sample);
                 let c = cosine_sample(walk_unit(seed, WALK_STEPS * 2u + 2u));
                 next_d = out_frame * c;
-                prev_pdf = c.z * INV_PI;
+                prev = Left(walk.p, walk.n, c.z * INV_PI, s.delta, row.receivers);
                 arrived.viewer = viewer_moved(arrived.viewer, next_p - p);
             }
             let crosses = dot(next_n, ray.d) * dot(next_n, next_d) > 0.0;
@@ -1276,7 +1161,6 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
             if !s.delta {
                 scattered += 1u;
             }
-            prev_receivers = row.receivers;
             if !s.delta && scattered >= params.path.y && channel > 2u {
                 let ur = group_pair(pseed, sample, g0 + 3u);
                 let q = min(max(beta.x, max(beta.y, beta.z)) * eta_scale * 0.95, 1.0);
@@ -1316,12 +1200,10 @@ fn trace_path(px: vec2<u32>, pseed: u32, sample: u32, split_count: u32) -> PathO
         sigma = h.sigma;
         eta_scale = h.eta_scale;
         depth = h.depth;
-        prev_receivers = h.receivers;
         scattered = h.scattered;
         coupled = h.coupled;
         channel = h.channel;
-        prev_pdf = 1.0;
-        prev_delta = true;
+        prev = Left(h.o, vec3<f32>(0.0), 1.0, true, h.receivers);
         aux_done = true;
         l = vec3<f32>(0.0);
         before_split = vec3<f32>(0.0);
@@ -1348,6 +1230,7 @@ struct Look {
     reached: bool,
     viewed: bool,
     arrived: Arrived,
+    rise: vec3<f32>,
 };
 
 fn at_surface(a: Arrived, t: f32) -> Arrived {
@@ -1397,16 +1280,20 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
         if params.path.z == 0u {
             return vec3<f32>(0.0);
         }
-        let li = lights[pick_light(uc)];
+        let chosen = pick_lamp(p, lamp_normal(b, frame), uc);
+        if chosen.pdf <= 0.0 {
+            return vec3<f32>(0.0);
+        }
+        let li = lights[chosen.row];
         if !receives(li, look.receivers) {
             return vec3<f32>(0.0);
         }
-        let s = light_sample(li, p, u);
+        let s = lamp_sample(li, p, u);
         if s.pdf <= 0.0 {
             return vec3<f32>(0.0);
         }
         wi_world = s.wi;
-        pdf = s.pdf * li.pick.x;
+        pdf = s.pdf * chosen.pdf;
         radiance = s.l;
         dist = s.dist;
         delta = s.delta;
@@ -1417,16 +1304,27 @@ fn next_event(b: Bsdf, frame: mat3x3<f32>, wo: vec3<f32>, p: vec3<f32>, ng: vec3
     if (e.w <= 0.0 && !delta) || all(e.xyz <= vec3<f32>(0.0)) || (look.reached && wi.z < 0.0) {
         return vec3<f32>(0.0);
     }
-    let o = select(spawn(p, ng, wi_world), p, USES_MEDIA && b.phase);
+    var o = select(spawn(p, ng, wi_world), p, USES_MEDIA && b.phase);
+    var toward = wi_world;
+    if wi.z > 0.0 && dot(ng, wi_world) < 0.0 && any(look.rise != vec3<f32>(0.0)) {
+        o = spawn(p + look.rise, ng, ng);
+        if dist < 1e30 {
+            let to = p + wi_world * dist - o;
+            dist = length(to);
+            toward = to / dist;
+        }
+    }
     let into = b.trans > 0.0 && !b.sheet && wi.z < 0.0;
     let enclosed = look.eta_scale * select(1.0, b.eta * b.eta, into) > IN_GLASS;
-    let clear = lit(o, wi_world, dist * 0.9999, mask, depth, sample, look.arrived, TINTS, enclosed);
+    let clear = lit(o, toward, dist * 0.9999, mask, depth, sample, look.arrived, TINTS, enclosed);
     if all(clear.through <= vec3<f32>(0.0)) {
         return vec3<f32>(0.0);
     }
     var tr = vec3<f32>(1.0);
     if USES_MEDIA {
-        tr = fog_transmittance(o, wi_world, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
+        if !as_live() {
+            tr = fog_transmittance(o, toward, min(dist, 1e30), mix32(mix32(bitcast<u32>(u.x), bitcast<u32>(u.y)), depth));
+        }
     }
     var mis = 1.0;
     if !delta && !clear.tinted {
@@ -1441,9 +1339,18 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let px = batch.zw + id.xy;
+    if stopped(px) {
+        return;
+    }
     let pixel = tile_index(id.xy);
     let seeded = select(px, id.xy, planted_on(PLANT_TILE_SEED));
     let pseed = pixel_seed(params.seed.xy, params.seed.z, seeded.x, seeded.y);
+    for (var half = 0u; half < halves(); half++) {
+        trace_half(px, pixel + half * params.tile.x * params.tile.y, half, half_seed(pseed, half));
+    }
+}
+
+fn trace_half(px: vec2<u32>, pixel: u32, half: u32, pseed: u32) {
     var sum = accum[pixel];
     var albedo = aux[pixel * 2u];
     var normal = aux[pixel * 2u + 1u];
@@ -1460,8 +1367,11 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
         counts = aux[held_split + 1u];
     }
     var partial = vec4<f32>(0.0);
-    for (var k = 0u; k < batch.y; k++) {
-        let r = trace_path(px, pseed, batch.x + k, u32(counts.x + counts.y + counts.z));
+    let ways = halves();
+    for (var k = (half + ways - batch.x % ways) % ways; k < batch.y; k += ways) {
+        let global_sample = batch.x + k;
+        let next_channel = half_channel(u32(counts.x + counts.y + counts.z), half);
+        let r = trace_path(px, pseed, half_index(global_sample), global_sample, next_channel);
         if planted_on(PLANT_PARTIALS) {
             partial += vec4<f32>(r.l, 1.0);
         } else {
@@ -1473,6 +1383,7 @@ fn path_cs(@builtin(global_invocation_id) id: vec3<u32>) {
             split += vec4<f32>(r.split.xyz, 0.0);
             counts[u32(r.split.w)] += 1.0;
         }
+        catch_shadow(px, pseed, half_index(global_sample), global_sample, pixel, r);
     }
     accum[pixel] = sum + partial;
     aux[pixel * 2u] = albedo;

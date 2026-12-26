@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The train job's WebAssembly (#4285, #5923): `deep-logic`'s train calls, handed `deep-play`'s worlds, so each copy of a piece whose logic fires into or reads a `physics.world@1` steps that world on the pinned backend beside its logic, as the replica's play does. `node scripts/train-wasm.mjs` builds it for wasm32 into `packages/jobs/train/tool`, and the module exports `deep_train_alloc`, `deep_train_call` and `deep_train_free`.
+The train job's WebAssembly (#4285, #5923): `deep-logic`'s train calls, handed `deep-play`'s worlds, so each copy of a piece whose logic fires into or reads a `physics.world@1` steps that world on the pinned backend beside its logic, as the replica's play does. `node scripts/train-wasm.mjs` builds it for wasm32 into `packages/jobs/train/tool`, and the module exports `deep_train_alloc`, `deep_train_call` and `deep_train_free`. The build also writes `built.json`, the digest of every file of ours it linked, which `node scripts/train-tool.mjs` compares with the checkout (#6276).
 
 ## Where new code goes
 

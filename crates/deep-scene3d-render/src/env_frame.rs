@@ -188,18 +188,14 @@ impl Renderer {
                     }
                 }
                 let cube = self.env.cube.as_ref().expect("built above");
+                let [strength, by] = env::strength(e, cube, self.env.to.as_ref());
                 u.sh = cube.sh;
                 if let Some(to) = &self.env.to {
                     u.sh_to = to.sh;
-                    u.m[0] = e.mix.as_ref().map_or(0.0, |m| m.1) as f32;
+                    u.m[0] = by;
                 }
                 let last = (cube.mips - 1) as f32;
-                u.k = [
-                    1.0,
-                    last,
-                    e.intensity as f32,
-                    e.rotation.to_radians() as f32,
-                ];
+                u.k = [1.0, last, strength, e.rotation.to_radians() as f32];
                 u.bg[1] = blur;
             }
         }

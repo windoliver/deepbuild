@@ -317,7 +317,10 @@ impl Entry {
                 seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
                 control: SEAT.to_string(),
                 value: Given::Number(state as f64 + 1.0),
-                writer: "net".to_string(),
+                writer: v
+                    .get("writer")
+                    .map_or(Some("net"), Value::as_str)?
+                    .to_string(),
                 player: seat.get("player")?.as_u64()? as u32,
                 as_of: None,
                 arrived: 0,
