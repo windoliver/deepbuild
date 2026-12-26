@@ -1944,6 +1944,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-skin-simplify": {
+          "spec": "* path=../deep-skin-simplify",
+          "why": "Issue #289: the simplify call's levels of a skinned mesh, collapsed by the job's own rules, and their posed errors."
+        },
         "deep-canvas-loop": {
           "spec": "* path=../deep-canvas-loop",
           "why": "Issue #476: view3d's render_noise reads render.noise over the frames it captured, so a render-back's variance is read from the frames it drew."
@@ -3455,6 +3459,22 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #454: the check's files in and the counts out, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-skin-simplify/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #289: its base64 reader decodes the .glb a call passes in, and its ops module gives one bits of every root and sine on each machine."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #289: the canvas's own skeleton reader and matrix helpers, and the triangle tree its deviation measure searches."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #289: the job tool's and its check's calls in and answers out, as JSON. Already in the workspace tree."
         }
       }
     },

@@ -21,7 +21,7 @@ fn picked_at(pos: vec4<f32>) -> Picked {
     return Picked(true, i32(row), weight, 2.0 * (z - row));
 }
 
-fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>, p: Picked, catches: bool) -> TreeLit {
+fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec4<f32>, p: Picked, catches: bool) -> TreeLit {
     var out = TreeLit(vec3<f32>(0.0), 0.0, 0.0);
     if !p.on || p.row < 0 {
         return out;
@@ -33,18 +33,8 @@ fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v:
         return out;
     }
     let lit = select(1.0, p.seen, (in.flags & NO_RECEIVE) == 0u);
-    let table = u32(li.up.w) & 31u;
     if HAS_LIGHT && !catches {
-        var a = arriving(li, in.world, u32(li.up.w));
-        if li.pos.w > 2.5 {
-            let d = li.pos.xyz - in.world;
-            let d2 = max(dot(d, d), 1e-8);
-            a.l = d * inverseSqrt(d2);
-            a.e = li.color.rgb * 4.0 * max(dot(-a.l, li.dir.xyz), 0.0) / d2 * filter_at(li, u32(li.up.w), -a.l);
-            if table > 0u {
-                a.e = a.e * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), -a.l);
-            }
-        }
+        let a = arriving_from(li, in.world, n);
         let hash = light_grid[f + 24u];
         let eye = select(v, -v, planted(P_VIEW_AWAY));
         out.add = response_light(LightIn(to_view(n), to_view(eye), to_view(a.l), a.e, lit, hash,
@@ -53,11 +43,7 @@ fn tree_lit(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v:
     }
     var add = vec3<f32>(0.0);
     if !CLEAR_CUT && li.pos.w > 2.5 {
-        let w = normalize(in.world - li.pos.xyz);
-        add = area_light(li, in.world, n, v, s, a2, dfg_v) * filter_at(li, u32(li.up.w), w);
-        if table > 0u {
-            add = add * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), w);
-        }
+        add = area_light(li, in.world, n, v, s, a2, dfg_v) * lamp_shape(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
     } else {
         let arrived = arriving(li, in.world, u32(li.up.w));
         let nl = dot(n, arrived.l);

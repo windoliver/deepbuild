@@ -166,12 +166,19 @@ function withImagesOf(source, glb) {
   return into;
 }
 
+function levelsAlone(lods) {
+  if (!lods.json.skins) return lods;
+  const { skins: _skins, animations: _animations, ...json } = lods.json;
+  const nodes = json.nodes.filter((n) => n.mesh !== undefined).map(({ skin: _skin, ...n }) => n);
+  return { json: { ...json, nodes, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }] }, bin: lods.bin };
+}
+
 function assemble(params, inputs, plant) {
   const budget = budgetOf(params);
   const forward = params.forward ?? '+z';
   const source = readGlb(inputs.rigged?.[0] ?? inputs.mesh?.[0] ?? inputs.lod0, 'the generation mesh');
   let lod0 = withImagesOf(source, readGlb(inputs.lod0, 'lod0'));
-  const lods = readGlb(inputs.lods, 'lods');
+  const lods = levelsAlone(readGlb(inputs.lods, 'lods'));
   let rotation = TURNS[forward];
   if (plant === 'game-rotates-vertices') [lod0, rotation] = [turnVertices(lod0, rotation), TURNS['+z']];
   const items = placed(lod0);

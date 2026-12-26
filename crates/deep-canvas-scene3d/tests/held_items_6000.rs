@@ -1,5 +1,7 @@
-use deep_canvas::document::check_in;
-use deep_canvas::registry::{BuildSet, Registry};
+use std::collections::BTreeSet;
+
+use deep_canvas::document::{check_in, recheck_with, Issue, Packs, Referrers};
+use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Labels, Scene};
@@ -67,13 +69,16 @@ fn item(id: &str, kind: &str, params: Value) -> Value {
     json!({"id": id, "kind": kind, "layer": "main", "order": id, "name": id, "params": params})
 }
 
-fn refused_at(doc: &Value) -> Vec<String> {
-    let sealed = Registry::new(BuildSet::Full)
+fn build() -> Sealed {
+    Registry::new(BuildSet::Full)
         .with(deep_canvas_motion::module::module())
         .with(deep_canvas_scene3d::module::module())
         .seal()
-        .expect("scene3d seals");
-    let issues = check_in(doc, &sealed).issues;
+        .expect("scene3d seals")
+}
+
+fn refused_at(doc: &Value) -> Vec<String> {
+    let issues = check_in(doc, &build()).issues;
     let crossed = issues.iter().filter(|i| i.what.contains("camera holds"));
     crossed.map(|i| i.path.clone()).collect()
 }
@@ -184,4 +189,75 @@ fn a_window_on_a_second_camera_shows_the_letters_of_what_that_camera_holds() {
     let glyphs = &scene.views[0].held[0].layer.labels[0].glyphs;
     let ready: Vec<bool> = glyphs.iter().map(|g| g.atlas.is_some()).collect();
     assert_eq!(ready, [true], "the letters ready to draw");
+}
+
+fn told(issues: &[Issue]) -> Vec<String> {
+    let mut out: Vec<String> = (issues.iter())
+        .map(|i| format!("{} {} {:?}", i.code, i.path, i.ids))
+        .collect();
+    out.sort();
+    out
+}
+
+fn with(doc: &Value, id: &str, item: Option<&Value>) -> Value {
+    let mut doc = doc.clone();
+    let items = doc["items"].as_object_mut().expect("items");
+    match item {
+        Some(item) => items.insert(id.to_string(), item.clone()),
+        None => items.remove(id),
+    };
+    doc
+}
+
+#[test]
+fn an_edit_near_a_held_item_is_checked_as_the_whole_document_is() {
+    let sealed = build();
+    let mut kit = eyes_with_a_kit(0.0);
+    kit["requires"] = json!({"modules": {"scene3d": "^1"}});
+    for name in ["id", "title", "description"] {
+        kit[name] = json!("yard");
+    }
+    let mut guard = kit["items"]["eyes"].clone();
+    guard["id"] = json!("guard");
+    kit["items"]["guard"] = guard;
+    let mut free = kit.clone();
+    free["collections"] = json!({});
+    let road = free["items"]["road"].clone();
+    let mut held_road = road.clone();
+    held_road["held"] = json!({"camera": "guard"});
+    let mut moved_road = held_road.clone();
+    moved_road["at"]["pos"][0] = json!(1.0);
+    let cord = |to: &str| item("cord", "mark.line@1", json!({"points": [[0, 0, 0], to]}));
+    let (to_road, to_torch) = (cord("road#side"), cord("torch#tip"));
+    let held = with(&free, "road", Some(&held_road));
+    let tied = with(&free, "cord", Some(&to_road));
+    for sound in [&kit, &held, &tied] {
+        assert_eq!(told(&check_in(sound, &sealed).issues), [""; 0]);
+    }
+    let crossed = with(&held, "cord", Some(&to_road));
+    let mut unlike = Vec::new();
+    for (what, was, id, now) in [
+        ("a held item moves", &held, "road", Some(&moved_road)),
+        ("its camera goes", &held, "guard", None),
+        ("a line ties to it", &held, "cord", Some(&to_road)),
+        ("a line ties to a held kit", &kit, "cord", Some(&to_torch)),
+        (
+            "a camera takes a line's end",
+            &tied,
+            "road",
+            Some(&held_road),
+        ),
+        ("a camera lets go of it", &crossed, "road", Some(&road)),
+    ] {
+        let mut doc = with(was, id, now);
+        let whole = told(&check_in(&doc, &sealed).issues);
+        let before = check_in(was, &sealed).issues;
+        let changed = BTreeSet::from([id.to_string()]);
+        let packs = Packs::default();
+        for named in [Referrers::of(was), Referrers::of(&doc)] {
+            let again = recheck_with(&mut doc, &before, &changed, &sealed, &named, &packs);
+            unlike.extend(again.filter(|i| told(i) != whole).map(|_| what));
+        }
+    }
+    assert_eq!(unlike, [""; 0]);
 }

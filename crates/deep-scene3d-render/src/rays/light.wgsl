@@ -23,6 +23,7 @@ struct Closest {
 const TRACES_REFLECTIONS: u32 = 1u;
 const TRACES_GI: u32 = 2u;
 const SECOND_BOUNCE: u32 = 4u;
+const LEVEL_SHARE: f32 = 1e-6;
 
 @group(2) @binding(20) var<uniform> traced: Traced;
 @group(2) @binding(21) var<storage, read> materials: array<Element>;
@@ -69,28 +70,28 @@ fn hit_mesh(index: u32, prim: u32, bary: vec2<f32>) -> MeshOut {
     return mesh_out(p, vec4<f32>(n, tint), materials[index], uv, tangent);
 }
 
-fn passes(c: RayIntersection, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> bool {
+fn passed_by(c: RayIntersection, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> bool {
     let row = hits[c.instance_custom_data];
     let at = origin + dir * c.t;
     return ((row.flags & RAY_CUT) != 0u && ray_cut_hides(at)) || hit_hidden(row, c, at, dir, arrived);
 }
 
-fn first_drawn(met: RayIntersection, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> RayIntersection {
-    var first = met;
-    var rank = tie_rank(materials[met.instance_custom_data].tie);
-    if rank == 0u {
-        return first;
-    }
-    let apart = 1e-5 * (1.0 + met.t);
+fn rank_of(index: u32) -> u32 {
+    let tie = materials[index].tie;
+    return tie & select(0xfffffu, 0x3fffu, tie >= IN_BLEND);
+}
+
+fn foremost(near: Closest, origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
+    let facing = abs(dot(normalize(hit_mesh(near.row, near.prim, near.bary).normal), dir));
+    let level = LEVEL_SHARE * (near.t + length(origin)) / max(facing, 1.0 / 64.0);
+    var first = near;
     var rq: ray_query;
-    rayQueryInitialize(&rq, scene_as, RayDesc(0u, AO_MASK, max(met.t - apart, 0.0), met.t + apart, origin, dir));
+    rayQueryInitialize(&rq, scene_as, RayDesc(0u, AO_MASK, max(near.t - level, 0.0), near.t + level, origin, dir));
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
-        let other = tie_rank(materials[c.instance_custom_data].tie);
-        let colored = (hits[c.instance_custom_data].flags & RAY_COLORED) != 0u;
-        if other < rank && !colored && !passes(c, origin, dir, arrived) {
-            first = c;
-            rank = other;
+        let index = c.instance_custom_data;
+        if rank_of(index) < rank_of(first.row) && (hits[index].flags & RAY_COLORED) == 0u && !passed_by(c, origin, dir, arrived) {
+            first = Closest(true, index, c.primitive_index, c.barycentrics, c.front_face, near.carried, c.t);
         }
     }
     return first;
@@ -102,7 +103,7 @@ fn closest(origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
     var tinted = false;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
-        if passes(c, origin, dir, arrived) {
+        if passed_by(c, origin, dir, arrived) {
             continue;
         }
         if (hits[c.instance_custom_data].flags & RAY_COLORED) != 0u {
@@ -111,16 +112,17 @@ fn closest(origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
         }
         rayQueryConfirmIntersection(&rq);
     }
-    var h = rayQueryGetCommittedIntersection(&rq);
+    let h = rayQueryGetCommittedIntersection(&rq);
     let hit = h.kind != RAY_QUERY_INTERSECTION_NONE;
-    if hit {
-        h = first_drawn(h, origin, dir, arrived);
-    }
     var carried = vec3<f32>(1.0);
     if tinted {
         carried = trace(origin, dir, select(1e9, h.t, hit), 0x80u).transmit;
     }
-    return Closest(hit, h.instance_custom_data, h.primitive_index, h.barycentrics, h.front_face, carried, h.t);
+    let near = Closest(hit, h.instance_custom_data, h.primitive_index, h.barycentrics, h.front_face, carried, h.t);
+    if !hit || rank_of(near.row) == 0u {
+        return near;
+    }
+    return foremost(near, origin, dir, arrived);
 }
 
 fn painted_light(in: MeshOut, n: vec3<f32>) -> vec3<f32> {
@@ -148,6 +150,7 @@ fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> v
     hit_at = in.world;
     hit_n = n;
     hit_grid = second;
+    hit_width = footprint(arrived, c.t);
     op_lobes_on = false;
     op_slabs_on = false;
     if (in.flags & MATERIAL) == 0u {
@@ -169,14 +172,11 @@ fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> v
     var ambient: vec3<f32>;
     var occ = m.occlusion;
     if HAS_AMBIENT {
-        ambient = answer_ambient(in, n, s, occ);
+        ambient = answer_ambient(in, n, s, occ) + grid_light(in, n, s);
         occ = 1.0;
-    } else if env.k.x > 0.0 {
-        ambient = env_light(in, n, s);
     } else {
-        ambient = sky_light(in, n, s);
+        ambient = ambient_light(in, n, s);
     }
-    ambient += grid_light(in, n, s);
     return less_coat(d.color + ambient * occ + m.emission, in, n, s, m.emission);
 }
 
@@ -307,12 +307,11 @@ struct Place {
 fn place_at(px: vec2<i32>) -> Place {
     let d = textureLoad(depth_t, px, 0);
     let texel = textureLoad(normal_t, px, 0);
-    var n = normalize(texel.xyz);
-    let p = drawn_at(px, d, n);
+    let p = stood(px, d, texel.xyz);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
+    var n = normalize(texel.xyz);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    return Place(d > 0.0, d, p, n, texel.w, to_eye, p + n * lift);
+    return Place(d > 0.0, d, p, n, texel.w, to_eye, leaving(p, n));
 }
 
 fn bounces() -> u32 {

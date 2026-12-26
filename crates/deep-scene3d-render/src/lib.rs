@@ -2885,9 +2885,9 @@ impl Renderer {
     /// one that can't draw, which this frame's counts name.
     fn material_op(&mut self, device: &Device, s: &Solid, see_through: bool) -> u64 {
         let Some(o) = &s.op else { return 0 };
-        let bound = self.skins.bound(&s.shape);
+        let bound = self.skins.bound(s);
         let mut key = match bound {
-            Some(_) => op::key_on(o, s.shape),
+            Some(_) => op::key_on(o, skins::full(s)),
             None => op::key(o),
         };
         // The planted missing_lobe_turned_on: a part whose operator writes a lobe its material
@@ -4085,7 +4085,7 @@ impl Renderer {
             deep_gpu::alloc::outside(|| {
                 device
                     .queue
-                    .write_buffer(&self.dfg_buffer, 512 * 16, bytemuck::cast_slice(&table))
+                    .write_buffer(&self.dfg_buffer, 1024 * 16, bytemuck::cast_slice(&table))
             });
             self.sheen_written = true;
         }
@@ -4211,7 +4211,7 @@ impl Renderer {
         let perspective = if cam.perspective { 1.0 } else { 0.0 };
         let frame = FrameUniform {
             clip,
-            right: v4(cam.right, 0.0),
+            right: v4(cam.right, f64::from(u8::from(self.rays.on))),
             up: v4(cam.up, if look.drawn.is_some() { 1.0 } else { 0.0 }),
             viewport: [
                 internal[0] as f32,

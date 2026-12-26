@@ -11,11 +11,13 @@ fn msaa_at(n: u32, k: u32) -> vec2<f32> {
     return at[k];
 }
 
+const TIE_STEP: f32 = 2.384e-7;
+
 struct IdHit {
     hit: Hit,
     clear: bool,
     item: u32,
-    kept: f32,
+    pushed: vec2<f32>,
 };
 
 fn hit_of(c: RayIntersection) -> Hit {
@@ -31,22 +33,23 @@ fn hit_of(c: RayIntersection) -> Hit {
     return h;
 }
 
-fn tie_kept(c: RayIntersection) -> f32 {
-    let rank = insts[c.instance_custom_data].flags >> TIE_SHIFT;
+fn tie_pushed(c: RayIntersection) -> vec2<f32> {
+    let rank = rank_of(c.instance_custom_data);
     if rank == 0u {
-        return 1.0;
+        return vec2<f32>(1.0, 0.0);
     }
     var r: Ray;
     let g = geometry(hit_of(c), r);
     let axis = normalize(cross(params.up.xyz, params.right.xyz));
     let cos_t = max(abs(dot(g.ns, axis)), 1.0 / 64.0);
-    let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1.0);
-    return 1.0 - f32(rank) * (2.384e-7 + slope / 64.0);
+    let slope = sqrt(1.0 - cos_t * cos_t) / cos_t / max(params.pick.z, 1e-6) / 64.0;
+    let even = vec2<f32>(TIE_STEP, slope * length(vec3<f32>(params.view[0].z, params.view[1].z, params.view[2].z)));
+    return vec2<f32>(1.0, 0.0) - f32(rank) * select(even, vec2<f32>(TIE_STEP + slope, 0.0), params.up.w > 0.5);
 }
 
-fn raster_depth(p: vec3<f32>, kept: f32) -> f32 {
+fn raster_depth(p: vec3<f32>, pushed: vec2<f32>) -> f32 {
     let c = params.view * vec4<f32>(as_seen(p), 1.0);
-    return c.z / c.w * kept;
+    return c.z / c.w * pushed.x + pushed.y;
 }
 
 fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
@@ -68,9 +71,9 @@ fn id_hit(o: vec3<f32>, d: vec3<f32>, skip: u32) -> IdHit {
             nearest = c.t;
             inside.hit.found = undrawn;
         }
-        let kept = tie_kept(c);
-        let depth = raster_depth(o + d * c.t, kept);
-        let seen = IdHit(hit_of(c), (row.flags & I_CLEAR) != 0u, row.item, kept);
+        let pushed = tie_pushed(c);
+        let depth = raster_depth(o + d * c.t, pushed);
+        let seen = IdHit(hit_of(c), (row.flags & I_CLEAR) != 0u, row.item, pushed);
         if undrawn {
             if c.t == nearest {
                 inside = seen;
@@ -149,7 +152,7 @@ fn plane_depth(h: IdHit, ray: Ray) -> f32 {
     if dn == 0.0 {
         return -1.0;
     }
-    return raster_depth(ray.o + ray.d * (dot(n, a - ray.o) / dn), h.kept);
+    return raster_depth(ray.o + ray.d * (dot(n, a - ray.o) / dn), h.pushed);
 }
 
 fn raster_item(px: vec2<u32>, at: vec2<f32>) -> u32 {

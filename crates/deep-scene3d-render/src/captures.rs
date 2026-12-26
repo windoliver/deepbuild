@@ -197,6 +197,7 @@ fn key(
                 || reached.iter().any(|b| probe::within(*b, l.pos, l.range));
             if reaches {
                 format!("{l:?}").hash(&mut h);
+                crate::local::pages(scene, l).hash(&mut h);
             }
         }
         format!("{:?}", scene.sun).hash(&mut h);
@@ -484,6 +485,7 @@ impl Renderer {
                     .map(|k| k.pixel_hash.clone()),
             });
         }
+        self.ies.upload(device, &scene.distributions);
         let current: BTreeSet<(&str, usize)> = wanted
             .iter()
             .flat_map(|p| (0..p.times.len().max(1)).map(|i| (p.id.as_str(), i)))
