@@ -42,7 +42,7 @@ mod view;
 pub use axes::{axis_places, Marker, DOT};
 use depth::{face_depth, path_depth};
 pub use glide::{goes, reset_keys, resets};
-use page::{camera_of, size_of};
+use page::{camera_of, size_in};
 pub use page::{flat_camera, roams, turned_flat};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 pub use view::Clamp;
@@ -536,7 +536,7 @@ impl Scope {
             glide: Default::default(),
             follow: None,
             nav: Default::default(),
-            size: size_of(doc),
+            size: size_in(doc),
             roams: roams(doc),
             flat_page: !eyed,
         })
@@ -597,7 +597,7 @@ impl Scope {
         };
         let at = self.page_point(p);
         let Some((id, item)) = item else {
-            let [wide, high] = size_of(doc).unwrap_or_default();
+            let [wide, high] = size_in(doc).unwrap_or_default();
             let shown = self.region().filter(|_| self.roaming());
             let within = shown.unwrap_or([0.0, 0.0, wide, high]);
             return Pointed {

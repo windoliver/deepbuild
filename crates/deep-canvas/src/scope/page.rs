@@ -61,7 +61,7 @@ pub(super) fn camera_of(
 }
 
 fn as_it_lies(doc: &Value, panel: [f64; 4]) -> Result<(Spec, Rig), Refused> {
-    let [wide, high] = size_of(doc).unwrap_or([panel[2], panel[3]]);
+    let [wide, high] = size_in(doc).unwrap_or([panel[2], panel[3]]);
     let mut page = Map::new();
     page.insert("projection".into(), json!("orthographic"));
     page.insert("target".into(), json!([wide / 2.0, high / 2.0, 0.0]));
@@ -87,7 +87,7 @@ pub fn roams(doc: &Value) -> bool {
         .is_ok_and(|(spec, rig)| rig.flat && (spec.user.pan_edge.is_some() || jumps()))
 }
 
-pub(super) fn size_of(doc: &Value) -> Option<[f64; 2]> {
+pub(super) fn size_in(doc: &Value) -> Option<[f64; 2]> {
     let side = |i: usize| member(doc, "size")?.get(i)?.as_f64().filter(|s| *s > 0.0);
     Some([side(0)?, side(1)?])
 }
@@ -109,7 +109,7 @@ impl Scope {
         posed: Option<&Map<String, Value>>,
     ) -> Result<(), Refused> {
         (self.spec, self.rig) = seen_through(shown, self.panel, posed, self.flat_page)?;
-        (self.size, self.roams) = (size_of(shown), roams(shown));
+        (self.size, self.roams) = (size_in(shown), roams(shown));
         Ok(())
     }
 
