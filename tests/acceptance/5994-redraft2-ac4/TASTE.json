@@ -1,0 +1,17 @@
+{
+  "issue": 5994,
+  "criterion": "#5994.31f1310f",
+  "verdict": "looks_wrong",
+  "who": "the owner, in the session that built #5994",
+  "when": "2026-12-24",
+  "maker": {
+    "person": "the owner"
+  },
+  "screenshots": {
+    "redraft2-before.png": "5a375fdb0f9b6f3be5989f9c312d5ea8db690af20681761aae6302734452d14b",
+    "redraft2-knock.png": "8ed86be45e71a4a838384d5b187ba32c81ab926150e31f0090e8610bb2ff4f6f",
+    "redraft2-after.png": "a51d4167a73fde47cbb15b1ae6910e8b95111b056dc2c8d93d208b2312a164de",
+    "redraft2-knock.apng": "1850134b8437152f320d04a79e8d9ce4d167c44b9ac1a1816d125d395838f03d"
+  },
+  "note": "The owner, shown the film: \"the collison phhysicas doesn't look right or good\". This overrules the delegated call of 2026-12-24T12:23:12Z, which said it looks right. Knees and elbows were cones that bend alike every way, so the bumper folded them sideways. tests/acceptance/5994-redraft3-ac4/ asks for a new call on a person whose knees and elbows are hinges."
+}
