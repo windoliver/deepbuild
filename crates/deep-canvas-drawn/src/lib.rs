@@ -4,6 +4,7 @@
 //! function of the look, the evaluated geometry and seeds from IDs, so seeking equals playing.
 
 pub mod geometry;
+pub mod hand;
 pub mod medium;
 pub mod spec;
 pub mod tooth;

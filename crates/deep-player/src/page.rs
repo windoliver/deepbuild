@@ -1384,8 +1384,8 @@ impl Player {
     fn staged(&self, doc: &Value, track: &[Value]) -> Result<(Played, crate::draw::Draw), String> {
         let read = |sha: &str| self.files.get(sha).cloned();
         let played = Played::new(self.sealed, doc, track, &read, look_of(doc, &read))?;
-        #[allow(unused_mut)]
         let mut draw = crate::draw::Draw::new(self.store.clone());
+        draw.drawn = crate::draw::drawn_of(look_asset(doc).and_then(read), doc);
         #[cfg(feature = "full")]
         {
             draw.look = Some(look3_of(doc, &played.look, &read)?);
