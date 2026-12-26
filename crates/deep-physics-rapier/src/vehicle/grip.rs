@@ -66,9 +66,14 @@ pub(super) fn shares(c: &Car, brake_share: f32, plant: Plant, world: &PhysicsWor
     brake.iter().zip(hand).map(|(b, h)| b + h).collect()
 }
 
-type Ground<'a> = (&'a crate::pairs::Rows, Option<doc::Rule>, Plant);
+pub(super) type Ground<'a> = (&'a crate::pairs::Rows, Option<doc::Rule>, Plant);
 
-fn peak(own: Option<(f32, u32)>, spec: &doc::Wheel, g: Option<&Collider>, ground: Ground) -> f64 {
+pub(super) fn peak(
+    own: Option<(f32, u32)>,
+    spec: &doc::Wheel,
+    g: Option<&Collider>,
+    ground: Ground,
+) -> f64 {
     let (Some((own, row)), Some(g)) = (own, g) else {
         return spec.grip;
     };
@@ -298,6 +303,7 @@ impl Vehicles {
     pub(crate) fn roll(&mut self, id: &str, world: &PhysicsWorld) {
         if let Some(c) = self.car(id) {
             c.roll(world);
+            c.settle(world);
         }
     }
 
