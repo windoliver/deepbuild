@@ -952,7 +952,6 @@ pub fn check_in(
         };
         let given = asset(&d.program).ok_or_else(|| missing("program", &d.program))?;
         let imported = crate::interfaces::imported(&given);
-        // The linker first, before the subset check and the rewrite (#190), for any relocatable.
         let (mut given, mut libraries, mut functions, mut lib_data, mut link_ns) =
             (given, Vec::new(), Functions::new(), None, 0);
         let relocatable = !d.links.is_empty() || links::imports_linker_memory(&given);

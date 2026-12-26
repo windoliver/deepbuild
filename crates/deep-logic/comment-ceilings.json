@@ -28,7 +28,7 @@
   "crates/deep-logic/src/module/tuning.rs": 22,
   "crates/deep-logic/src/pages.rs": 114,
   "crates/deep-logic/src/piece.rs": 163,
-  "crates/deep-logic/src/piece/checks.rs": 62,
+  "crates/deep-logic/src/piece/checks.rs": 61,
   "crates/deep-logic/src/piece/fires.rs": 17,
   "crates/deep-logic/src/planted.rs": 32,
   "crates/deep-logic/src/play.rs": 80,
