@@ -419,7 +419,7 @@ fn light_fallbacks(doc: &Value) -> Vec<Value> {
         .collect()
 }
 
-const UNDRAWN: [&str; 1] = ["effect@1"];
+const UNDRAWN: [&str; 2] = ["effect@1", "particles.stepped@1"];
 
 fn undrawn_effects(doc: &Value) -> Vec<Value> {
     let items = doc["items"].as_object().into_iter().flatten();
@@ -1404,7 +1404,7 @@ impl Hub<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::gpu_needs;
+    use super::{gpu_needs, undrawn_effects};
     use serde_json::{json, Value};
 
     fn with_images(images: usize, light: bool) -> Value {
@@ -1444,6 +1444,32 @@ mod tests {
             "imageop": {"kind": "gpu.material@1", "params": op},
             "facem": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "op": "imageop"}},
         }})
+    }
+
+    #[test]
+    fn the_web_receipt_names_a_stepped_particles_item_the_page_leaves_out_and_not_a_closed_form_one(
+    ) {
+        let doc = json!({"items": {
+            "embers": {"kind": "particles@1", "params": {}},
+            "swarm": {"kind": "particles.stepped@1", "params": {}},
+            "bolt": {"kind": "effect@1", "params": {}},
+        }});
+        let named: Vec<(String, String)> = undrawn_effects(&doc)
+            .iter()
+            .map(|s| {
+                (
+                    s["item"].as_str().unwrap_or("").to_string(),
+                    s["entry"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("bolt".to_string(), "effect@1".to_string()),
+                ("swarm".to_string(), "particles.stepped@1".to_string())
+            ]
+        );
     }
 
     #[test]
