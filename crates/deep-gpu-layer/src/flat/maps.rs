@@ -7,6 +7,7 @@ use std::thread::{self, ThreadId};
 use std::time::Instant;
 
 use deep_canvas_marks::data::{geo, grouped};
+use deep_canvas_marks::drawn;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::places::View;
 use deep_canvas_marks::scene::{Drawn, Fill, Grouped, Mark, Palette, Type};
@@ -183,6 +184,7 @@ pub(super) struct Laying {
     pub palette: Palette,
     pub ty: Type,
     pub on_ground: bool,
+    pub camera: Option<drawn::View>,
     pub t: i64,
     pub version: u64,
 }
@@ -226,7 +228,8 @@ impl Order {
         ready.simplified = simplified(&own.items, self.bucket);
         let look = (&own.palette, &own.ty);
         let view = view_of(self.bucket, self.level);
-        let marks = laid_out(&own.doc, &own.items, look, own.on_ground, (own.t, view));
+        let under = (own.on_ground, own.camera.as_ref());
+        let marks = laid_out(&own.doc, &own.items, look, under, (own.t, view));
         let laid = marks.map_or(Arrived::Refused, |marks| {
             Arrived::Laid(Laid {
                 version: own.version,

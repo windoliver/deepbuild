@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use deep_canvas_marks::hand;
 #[cfg(feature = "full")]
 use deep_canvas_motion::looks::Worn;
 #[cfg(feature = "full")]
@@ -44,6 +45,21 @@ pub enum Frame {
 }
 
 #[cfg(feature = "full")]
+pub struct Laid {
+    pub at: deep_canvas_scene3d::views::Placed,
+    pub scene: Scene,
+    pub look: Look3,
+    pub light: Light,
+}
+
+#[cfg(feature = "full")]
+struct Kept {
+    labels: Labels,
+    pictures: Maps,
+    memo: std::cell::RefCell<deep_canvas_scene3d::contributed::Memo>,
+}
+
+#[cfg(feature = "full")]
 struct Overlay {
     size: [u16; 2],
     camera: Option<deep_canvas_marks::drawn::View>,
@@ -55,6 +71,7 @@ struct Overlay {
 pub struct Draw {
     renderer: Renderer,
     store: Arc<deep_images::Store>,
+    pub drawn: Option<Arc<hand::Look>>,
     #[cfg(feature = "full")]
     labels: Labels,
     #[cfg(feature = "full")]
@@ -68,6 +85,10 @@ pub struct Draw {
     #[cfg(feature = "full")]
     pub look: Option<Look3>,
     #[cfg(feature = "full")]
+    pub laid: Vec<Laid>,
+    #[cfg(feature = "full")]
+    viewed: std::collections::BTreeMap<String, Kept>,
+    #[cfg(feature = "full")]
     pub shots: Option<Worn<Dressed>>,
 }
 
@@ -75,6 +96,12 @@ pub struct Draw {
 thread_local! {
     static TERRAIN_STORE: std::cell::RefCell<std::sync::Weak<deep_images::Store>> =
         const { std::cell::RefCell::new(std::sync::Weak::new()) };
+}
+
+pub fn drawn_of(look: Option<Vec<u8>>, doc: &serde_json::Value) -> Option<Arc<hand::Look>> {
+    let def: serde_json::Value = serde_json::from_slice(&look?).ok()?;
+    let size = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    deep_canvas_marks::drawn::read_look(&def, size).ok()?
 }
 
 impl Draw {
@@ -90,6 +117,7 @@ impl Draw {
         Draw {
             renderer: Renderer::new(),
             store,
+            drawn: None,
             #[cfg(feature = "full")]
             labels: Labels::new(),
             #[cfg(feature = "full")]
@@ -102,6 +130,10 @@ impl Draw {
             memo: Default::default(),
             #[cfg(feature = "full")]
             look: None,
+            #[cfg(feature = "full")]
+            laid: Vec::new(),
+            #[cfg(feature = "full")]
+            viewed: Default::default(),
             #[cfg(feature = "full")]
             shots: None,
         }
@@ -137,6 +169,16 @@ impl Draw {
         deep_canvas_marks::data::geo::load(items, &read).ok()
     }
 
+    fn painted(&self, p: &Played) -> Option<deep_marks_raster::Painted> {
+        let mut painted = p.painted()?;
+        if let (Some(look), Some(d)) = (&self.drawn, painted.drawing.as_mut()) {
+            let boil = hand::boil_of(look, deep_canvas::document::seed(p.document()));
+            let boil = boil.map(|boil| (boil, boil.drawing(p.t(), false)));
+            *d = Arc::new(hand::still(d, look, p.document(), boil));
+        }
+        Some(painted)
+    }
+
     /// The session's 2D writer layers at `px`, over `ground` when given.
     pub(crate) fn layers(
         &mut self,
@@ -146,7 +188,7 @@ impl Draw {
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Option<Vec<u8>> {
         self.shapes(p.document())?;
-        let mut painted = p.painted()?;
+        let mut painted = self.painted(p)?;
         let own = painted.camera.is_some() || p.document().get("camera").is_none();
         if let Some(pose) = viewed.filter(|_| own) {
             let [w, h] = painted.size;
@@ -156,7 +198,14 @@ impl Draw {
                 center: [w / 2.0, h / 2.0],
             });
         }
-        let drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
+        let mut drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
+        if let (Some(look), Some(_)) = (&self.drawn, ground) {
+            let camera = painted.camera.as_ref();
+            let paper = hand::paper(look, &p.look.light, camera, painted.size).ok()?;
+            if let Some(paper) = paper {
+                drawn = drawn.over(hand::unseen(paper, camera));
+            }
+        }
         Some(self.renderer.raster(&drawn, px, ground))
     }
 
@@ -309,7 +358,7 @@ impl Draw {
         size: [u16; 2],
     ) -> Option<Arc<Vec<u8>>> {
         use deep_canvas::schedule::Canonical;
-        let painting = p.painted()?;
+        let painting = self.painted(p)?;
         let framed = deep_canvas_scene3d::views::framed(doc);
         let placed: Vec<_> = framed
             .iter()
@@ -406,10 +455,79 @@ impl Draw {
             deep_canvas_scene3d::follow::posed(&mut doc, pose);
             posed = Some((doc, None));
         }
-        let (mut scene, look) = match posed {
+        let (scene, look) = match posed {
             Some((doc, motion)) => self.evaluate(p, &doc, px, motion)?,
             None => self.evaluated(p, &shown, px)?,
         };
+        let (scene, light) = self.ready(p, scene, &look, maps)?;
+        self.laid = self.laid_views(p, &shown, px, &look, maps);
+        let over = self
+            .overlay(p, &shown, &scene, px)
+            .unwrap_or_else(|| Arc::new(clear()));
+        Some(Frame::Scene(
+            Box::new(scene),
+            Box::new(look),
+            Box::new(light),
+            over,
+        ))
+    }
+
+    #[cfg(feature = "full")]
+    fn laid_views(
+        &mut self,
+        p: &Played,
+        doc: &serde_json::Value,
+        px: [u16; 2],
+        look: &Look3,
+        maps: &Maps,
+    ) -> Vec<Laid> {
+        use deep_canvas_scene3d::views;
+        let placed = views::placed(doc, px.map(u32::from), Some(look)).unwrap_or_default();
+        self.viewed
+            .retain(|id, _| placed.iter().any(|at| at.id == *id));
+        let drawn = |at: views::Placed| {
+            let size = [at.rect[2], at.rect[3]].map(|side| side.clamp(1, 8192) as u16);
+            let mut own = views::document(doc, &at);
+            own["size"] = serde_json::json!(size);
+            let mut kept = self.viewed.remove(&at.id).unwrap_or_else(|| Kept {
+                labels: Labels::new(),
+                pictures: Maps::new(),
+                memo: Default::default(),
+            });
+            self.swap(&mut kept);
+            let evaluated = self.evaluated(p, &own, size);
+            let drawn = evaluated.and_then(|(scene, look)| {
+                let (scene, light) = self.ready(p, scene, &look, maps)?;
+                Some((scene, look, light))
+            });
+            self.swap(&mut kept);
+            self.viewed.insert(at.id.clone(), kept);
+            let (scene, look, light) = drawn?;
+            Some(Laid {
+                at,
+                scene,
+                look,
+                light,
+            })
+        };
+        placed.into_iter().filter_map(drawn).collect()
+    }
+
+    #[cfg(feature = "full")]
+    fn swap(&mut self, kept: &mut Kept) {
+        std::mem::swap(&mut self.labels, &mut kept.labels);
+        std::mem::swap(&mut self.pictures, &mut kept.pictures);
+        std::mem::swap(&mut self.memo, &mut kept.memo);
+    }
+
+    #[cfg(feature = "full")]
+    fn ready(
+        &mut self,
+        p: &Played,
+        mut scene: Scene,
+        look: &Look3,
+        maps: &Maps,
+    ) -> Option<(Scene, Light)> {
         self.paint_pictures(p, &mut scene)?;
         self.ready_images(&scene);
         for (map, of) in map_uses(&scene) {
@@ -424,7 +542,7 @@ impl Draw {
         let all = deep_effects_render::scene::settings(
             &scene,
             &serde_json::Value::Null,
-            &look,
+            look,
             &[],
             seconds,
             seed,
@@ -435,15 +553,7 @@ impl Draw {
             t: all.t,
             ..Light::default()
         };
-        let over = self
-            .overlay(p, &shown, &scene, px)
-            .unwrap_or_else(|| Arc::new(clear()));
-        Some(Frame::Scene(
-            Box::new(scene),
-            Box::new(look),
-            Box::new(light),
-            over,
-        ))
+        Some((scene, light))
     }
 }
 

@@ -2,7 +2,7 @@
 //! `fork_at` (Input track), and a recorded track loaded whole, which is how a fresh process
 //! replays a recording.
 
-use deep_canvas_input::track::{Entry, Sample, Track, Writer, REWIND};
+use deep_canvas_input::track::{Entry, Sample, Track, Writer, REWIND, SEAT};
 use serde_json::{json, Value};
 
 use crate::hub::Hub;
@@ -51,10 +51,11 @@ pub(crate) fn held_bytes(track: &[Value]) -> Option<Vec<u8>> {
 /// An entry in the form [`Entry::to_json`] writes; `seq` is the track's to give again.
 pub(crate) fn entry_of(v: &Value) -> Option<Entry> {
     // #860: a rewind names no control either; the logic module reads where it returns.
-    let (control, value) = match (v.get("present"), v.get("rewind")) {
-        (Some(p), _) => (String::new(), p.clone()),
-        (None, Some(r)) => (REWIND.to_string(), r.clone()),
-        (None, None) => (
+    let (control, value) = match (v.get("present"), v.get("rewind"), v.get("seat")) {
+        (Some(p), ..) => (String::new(), p.clone()),
+        (None, Some(r), _) => (REWIND.to_string(), r.clone()),
+        (None, None, Some(seat)) => (SEAT.to_string(), seat.clone()),
+        (None, None, None) => (
             v.get("control")?.as_str()?.to_string(),
             v.get("value")?.clone(),
         ),
