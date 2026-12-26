@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "104ebb9a9a2426d3d6e6442b32211030c30f5b02975894324e26c1c275b60a06",
+    "digest": "ea0e154072bae6bbfd93b5e054e68aceae6fe450a2ec62b7ecb3cdc3351cc31a",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -275,7 +275,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "2eb234161bb84ea717a7da3231d1758e06cec836b0bdc7f59a047a775e4d062a",
+    "digest": "3ffaca79d419698c7bab176827025580e41b89535b94aadbc823fa07c1659bab",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

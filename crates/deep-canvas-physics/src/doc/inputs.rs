@@ -661,6 +661,7 @@ impl Reader {
             );
         }
         self.set_strengths(forces, &out);
+        self.knocks(bodies, &out);
         out
     }
 
