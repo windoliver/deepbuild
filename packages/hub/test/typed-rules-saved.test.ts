@@ -1,13 +1,11 @@
-import { appendFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, it, vi } from 'vitest';
 import { ulid } from '../src/wire.js';
 import { hookLine, reply, session, withHub } from './hub.js';
 
 const PATIENTLY = { timeout: 20_000, interval: 50 };
-const ENTRY_AFTER_HOOK_MS = 200;
 const TYPED = { origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' };
 const SCHEDULED = { isMeta: true, promptSource: 'system', turnOrigin: 'scheduled' };
 
@@ -25,7 +23,7 @@ function agent(root: string, home: string, id: string) {
         spooledLate: () => {
           mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
           appendFileSync(join(root, 'spool', 'spool.jsonl'), `${JSON.stringify({ ...JSON.parse(hook) as object, late: true })}\n`, { mode: 0o600 });
-          return sleep(ENTRY_AFTER_HOOK_MS);
+          return vi.waitUntil(() => !existsSync(join(root, 'spool', 'spool.jsonl')), PATIENTLY);
         },
         entered: () => appendFileSync(s.transcript, `${JSON.stringify({ type: 'user', promptId, sessionId: id, timestamp: new Date().toISOString(), ...origin, message: { role: 'user', content: text } })}\n`),
       };
@@ -66,7 +64,7 @@ it('a rule and a rejection you type are saved once, and the rule goes with the n
     const all = ['+ Never deploy on a Friday', '+ Never deploy on a Monday', '+ Never deploy on a Saturday', '+ Never deploy on a Sunday'];
     await vi.waitFor(() => expect(rulesSaved(root)).toEqual(all), PATIENTLY);
     expect(heard((await agent(root, home, '0d8f1f0e-0344-4000-8000-000000000105').starts()).stdout, all), 'rules at the next session\'s start').toEqual(all);
-    await vi.waitFor(() => expect(recorded(root, 'answer', "kind = 'decision.created'")).toEqual(['rejected: `kafka`']), PATIENTLY);
+    await vi.waitFor(() => expect(recorded(root, 'answer', "kind = 'decision.created' AND json_extract(data, '$.answer') != 'trusted'")).toEqual(['rejected: `kafka`']), PATIENTLY);
     await spoolEmptied(root);
     expect(rulesSaved(root), 'each rule saved, after the late copies were read').toEqual(all);
     expect(recorded(root, 'from', "kind = 'user.ask'"), 'whose prompts they are').toEqual(['person', 'person', 'person', 'person']);
@@ -90,10 +88,10 @@ it('a rule you type is saved when a subagent\'s call, or a prompt before it that
     await hurried.prompt('Fix the header.').spooledLate();
     const sunday = hurried.prompt('rule: Never deploy on a Sunday.');
     await sunday.answered();
-    await sleep(ENTRY_AFTER_HOOK_MS);
     sunday.entered();
     const earlier = outOfOrder.prompt('Fix the footer.');
-    await sleep(5);
+    const earlierAt = Date.now();
+    await vi.waitUntil(() => Date.now() > earlierAt);
     const tuesday = outOfOrder.prompt('rule: Never deploy on a Tuesday.');
     await tuesday.answered();
     await earlier.spooledLate();
