@@ -91,7 +91,7 @@ impl SizedProgram {
 fn written_at(doc: &Value, t: i64) -> Map<String, Value> {
     let now = |_: &str, _: &Value| Some(t);
     let mut items = deep_canvas::columns::skins::drawn(doc, now);
-    deep_canvas_physics::written::readout_items(doc, t, &mut items);
+    deep_canvas_physics::written::written_items(doc, t, &mut items);
     let folded = &mut Default::default();
     items.extend(deep_canvas_scene3d::logic_mesh::skins_drawn(
         doc, None, now, folded,

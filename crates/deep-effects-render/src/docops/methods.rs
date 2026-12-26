@@ -106,17 +106,12 @@ impl DocOps {
         items.sort_by(|a, b| a.0.cmp(b.0));
         let mut follows: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut channels = false;
-        // A pass a group names runs on the group's target, never in the view's chain.
-        let in_groups: Vec<&str> = items
-            .iter()
-            .flat_map(|(_, i)| i["params"]["passes"].as_array().into_iter().flatten())
-            .filter_map(|p| p["op"].as_str())
-            .collect();
+        let elsewhere = run_elsewhere(doc);
         for (id, item) in items {
             let Some(json) = operator_of(id, item) else {
                 continue;
             };
-            if in_groups.contains(&id.as_str()) {
+            if elsewhere.contains(id.as_str()) {
                 continue;
             }
             let Ok(compiled) = compile_planted(&json, &BTreeMap::new(), options, planted) else {

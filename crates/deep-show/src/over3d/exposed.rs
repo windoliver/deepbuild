@@ -132,7 +132,7 @@ impl Hub<'_> {
         sides: [&Image; 2],
     ) -> Result<Vec<[f64; 4]>, Unfit> {
         let (transition, p) = (&window.transition, window.progress);
-        if let Kind::Operator(op) = &transition.kind {
+        if let (Kind::Operator(op), false) = (&transition.kind, self.reduced_motion) {
             return film_operator::pass(doc, &transition.id, op, p, sides, &self.role_colors());
         }
         let fade =
