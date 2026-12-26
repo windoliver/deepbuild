@@ -49,10 +49,10 @@ fn lobe_cs(@builtin(global_invocation_id) id: vec3<u32>) {
     let frame = probe_frame();
     let wo = to_local(frame, probe.view.xyz);
     let b = probe_bsdf(wo);
-    let pseed = pixel_seed(params.seed.xy, probe.count.z, 0u, 0u);
-    let a = group_pair(pseed, k, 0u);
-    let c = group_pair(pseed, k, 1u);
-    let d = group_pair(pseed, k, 2u);
+    let pseed = pixel_seed(params.seed.xy, probe.count.z, k & 1023u, k >> 10u);
+    let a = group_pair(pseed, 0u, 0u);
+    let c = group_pair(pseed, 0u, 1u);
+    let d = group_pair(pseed, 0u, 2u);
     let s = lobe_sample(lobe, b, wo, c.y, vec4<f32>(a, c.x, d.x));
     probe_out[k * 2u] = bitcast<vec4<u32>>(vec4<f32>(frame * s.wi, s.pdf));
     probe_out[k * 2u + 1u] = bitcast<vec4<u32>>(vec4<f32>(s.weight, select(0.0, 1.0, s.delta)));

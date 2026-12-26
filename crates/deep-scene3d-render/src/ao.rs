@@ -410,14 +410,7 @@ impl Passes {
         )
     }
 
-    pub(crate) fn ray_views(
-        &self,
-    ) -> Option<(
-        &wgpu::TextureView,
-        &wgpu::TextureView,
-        &wgpu::TextureView,
-        &wgpu::TextureView,
-    )> {
+    pub(crate) fn ray_views(&self) -> Option<RayViews<'_>> {
         let t = self
             .targets
             .as_ref()
@@ -669,18 +662,18 @@ impl Passes {
         };
         let depth = view(PREPASS, DEPTH);
         let normal = view("scene3d ao normal", NORMAL);
-        let read = |label| {
-            texture2d(
-                d,
-                label,
-                size,
-                VISIBILITY,
-                usage | wgpu::TextureUsages::COPY_SRC,
-            )
-            .counted_view(&Default::default())
+        let read = |label, written| {
+            let usage = usage | wgpu::TextureUsages::COPY_SRC | written;
+            texture2d(d, label, size, VISIBILITY, usage).counted_view(&Default::default())
         };
-        let raw = read("scene3d ao raw");
-        let blurred = read("scene3d ao blurred");
+        let none = wgpu::TextureUsages::empty();
+        let by_rays = if rays {
+            wgpu::TextureUsages::STORAGE_BINDING
+        } else {
+            none
+        };
+        let raw = read("scene3d ao raw", by_rays);
+        let blurred = read("scene3d ao blurred", none);
         let group = |label, last: &wgpu::TextureView| {
             bind_group(
                 d,
@@ -758,7 +751,7 @@ impl Passes {
             ssao: rays
                 .as_ref()
                 .is_none_or(|r| !r.traces_ao() && self.on.is_some_and(|(a, _)| a.strength > 0.0)),
-            rays: rays.zip(t.shadows.clone()),
+            rays,
         })
     }
 }
@@ -766,6 +759,13 @@ impl Passes {
 /// One opaque solid set the prepass draws: its mesh's vertices, indices and index count, and the
 /// set's instance buffer and count.
 pub type Solids = (wgpu::Buffer, wgpu::Buffer, u32, wgpu::Buffer, u32);
+
+pub(crate) type RayViews<'a> = (
+    &'a wgpu::TextureView,
+    &'a wgpu::TextureView,
+    &'a wgpu::TextureView,
+    &'a wgpu::TextureView,
+);
 
 /// One frame's ao passes.
 pub struct Frame {
@@ -780,7 +780,7 @@ pub struct Frame {
     blur_bind: wgpu::BindGroup,
     frame: wgpu::BindGroup,
     solids: Vec<Solids>,
-    rays: Option<(crate::rays::Frame, wgpu::TextureView)>,
+    rays: Option<crate::rays::Frame>,
     ssao: bool,
 }
 
@@ -854,14 +854,12 @@ impl Frame {
                 });
             }
         }
-        if let Some((rays, shadows)) = &self.rays {
+        if let Some(rays) = &self.rays {
             crate::timed(
                 profiler,
                 crate::rays::PASS,
                 encoder,
-                |encoder, timestamp_writes| {
-                    rays.record(encoder, &self.raw, shadows, self.ssao, timestamp_writes);
-                },
+                |encoder, timestamps| rays.record(encoder, timestamps),
             );
             if let Some((lit, lights)) = rays.lit_pass() {
                 lit.record_all(profiler, encoder, &self.frame, lights);

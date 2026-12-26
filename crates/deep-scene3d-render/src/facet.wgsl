@@ -16,6 +16,10 @@ var<private> facet_gap: f32;
 var<private> facet_under_its_other_half: f32;
 var<private> cast_slope: vec2<f32>;
 
+fn tie_rank(tie: u32) -> u32 {
+    return tie & select(0xfffffu, 0x3fffu, tie >= IN_BLEND);
+}
+
 fn from_eye_along(n: vec3<f32>, world: vec3<f32>) -> f32 {
     return dot(world - frame.eye.xyz, n);
 }

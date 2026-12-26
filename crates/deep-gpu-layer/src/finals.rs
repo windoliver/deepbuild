@@ -825,7 +825,10 @@ impl Run {
                 session3::ask_final(app, None);
                 let started = std::time::Instant::now();
                 let drawn =
-                    session3::draw(app, opened, scene, args.look.clone(), n, 0, true, false)?;
+                    session3::draw(app, opened, scene, args.look.clone(), n, 0, true, false)
+                        .inspect_err(|_| {
+                            session3::take_final(app);
+                        })?;
                 let reference = Reference::of(drawn);
                 (None, None, reference, started.elapsed().as_secs_f64())
             }

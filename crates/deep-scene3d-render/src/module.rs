@@ -10,6 +10,7 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::passes;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
@@ -40,6 +41,59 @@ pub fn timed(
             p.end_query(encoder, q);
         }
         None => f(encoder, None),
+    }
+}
+
+pub(crate) fn dispatched(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    (pipeline, over): (&wgpu::ComputePipeline, wgpu::Extent3d),
+    groups: &[Option<&wgpu::BindGroup>],
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) {
+    deep_gpu::counted::compute_pass();
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        timestamp_writes: timestamps.map(|t| wgpu::ComputePassTimestampWrites {
+            query_set: t.query_set,
+            beginning_of_pass_write_index: t.beginning_of_pass_write_index,
+            end_of_pass_write_index: t.end_of_pass_write_index,
+        }),
+    });
+    pass.uses(pipeline);
+    for (i, group) in groups.iter().enumerate() {
+        pass.set_bind_group(i as u32, *group, &[]);
+    }
+    pass.dispatch_workgroups(over.width.div_ceil(8), over.height.div_ceil(8), 1);
+}
+
+pub(crate) fn compute_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+) -> wgpu::ComputePipeline {
+    d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}
+
+pub(crate) fn written(binding: u32, format: wgpu::TextureFormat) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format,
+            view_dimension: wgpu::TextureViewDimension::D2,
+        },
+        count: None,
     }
 }
 

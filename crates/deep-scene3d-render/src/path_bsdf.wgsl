@@ -82,30 +82,33 @@ fn grid_tap(at: u32, n: i32, i: i32, j: i32) -> f32 {
     return grid_entry(at, n, i, j);
 }
 
-fn grid_bicubic(at: u32, n: i32, mu: f32, rough: f32) -> f32 {
-    let x = clamp(mu, 0.0, 1.0) * f32(n - 1);
+fn grid_bicubic(at: u32, n: i32, across: f32, rough: f32, even: bool) -> f32 {
+    let x = clamp(across, 0.0, 1.0) * f32(n - 1);
     let y = clamp(rough, 0.0, 1.0) * f32(n - 1);
     let x0 = min(i32(x), n - 2);
     let y0 = min(i32(y), n - 2);
     let fx = x - f32(x0);
+    let before = select(x0 - 1, abs(x0 - 1), even);
+    let after = select(x0 + 2, n - 1 - abs(n - 3 - x0), even);
     var rows = vec4<f32>(0.0);
     for (var k = 0; k < 4; k++) {
         let j = y0 - 1 + k;
-        rows[k] = catmull(vec4<f32>(grid_tap(at, n, x0 - 1, j), grid_tap(at, n, x0, j), grid_tap(at, n, x0 + 1, j), grid_tap(at, n, x0 + 2, j)), fx);
+        rows[k] = catmull(vec4<f32>(grid_tap(at, n, before, j), grid_tap(at, n, x0, j), grid_tap(at, n, x0 + 1, j), grid_tap(at, n, after, j)), fx);
     }
     return catmull(rows, y - f32(y0));
 }
 
 fn table_albedo(mu: f32, rough: f32) -> f32 {
-    return clamp(grid_bicubic(T_ALBEDO, 64, mu, rough), 0.0, 1.0);
+    return clamp(grid_bicubic(T_ALBEDO, 64, mu, rough, false), 0.0, 1.0);
 }
 
 fn table_glass(mu: f32, rough: f32, eta: f32) -> f32 {
     let exiting = eta < 1.0;
     let z = (clamp(select(eta, 1.0 / eta, exiting), 1.0, 3.0) - 1.0) * 8.0;
     let k = min(u32(z), 15u);
-    let at = T_GLASS + (select(0u, 17u, exiting) + k) * 1024u;
-    let e = mix(grid_bicubic(at, 32, mu, rough), grid_bicubic(at + 1024u, 32, mu, rough), z - f32(k));
+    let at = T_GLASS + (select(0u, 17u, exiting) + k) * 4096u;
+    let across = acos(clamp(1.0 - 2.0 * mu, -1.0, 1.0)) * INV_PI;
+    let e = mix(grid_bicubic(at, 64, across, rough, true), grid_bicubic(at + 4096u, 64, across, rough, true), z - f32(k));
     return clamp(e, 0.05, 1.0);
 }
 

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "cornell-final.png",
+    "bytes": 658273,
+    "sha256": "3026b0032e82207976b1f4dcb87962aae02355cbd6e6973017359c71f8870af7",
+    "commit": "59445c6e4f2bfc157b561f801640e3210d0ee880"
+  },
+  {
+    "name": "cornell-live-changed.png",
+    "bytes": 385461,
+    "sha256": "9ae1a69afd3605975f0eaec8fc54f445309797bbaebe5ea0b76f8e74a5b6b30a",
+    "commit": "59445c6e4f2bfc157b561f801640e3210d0ee880"
+  },
+  {
+    "name": "cornell-live-main.png",
+    "bytes": 236679,
+    "sha256": "1027a7b398ccdd1427b2751915389dfa6f44f0ef309ae5b3b693fd512aaf38f1",
+    "commit": "59445c6e4f2bfc157b561f801640e3210d0ee880"
+  },
+  {
+    "name": "envelope-final.png",
+    "bytes": 652655,
+    "sha256": "e3145ec6e20ddcc6e43fecd8dacf36aabb9b1f720bdd213a5383d828bf0204f2",
+    "commit": "59445c6e4f2bfc157b561f801640e3210d0ee880"
+  },
+  {
+    "name": "envelope-live-changed.png",
+    "bytes": 296885,
+    "sha256": "22cd855ed629bf8a48e5b20757d5ab1c298beac06b18fba2c2a02b02068c14e0",
+    "commit": "59445c6e4f2bfc157b561f801640e3210d0ee880"
+  },
+  {
+    "name": "envelope-live-main.png",
+    "bytes": 274112,
+    "sha256": "7a3653fb16d12ee44578cd82a6076e7c80337a85aea2ade02d1339a9bbad09e7",
+    "commit": "59445c6e4f2bfc157b561f801640e3210d0ee880"
+  }
+]

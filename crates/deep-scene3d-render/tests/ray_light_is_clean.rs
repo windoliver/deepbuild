@@ -396,3 +396,58 @@ fn grain_on_half_covered_pixels_beside_a_wall_fades_as_samples_add_up() {
         );
     });
 }
+
+#[test]
+fn a_closed_dark_room_under_a_bright_sky_stays_dark_beside_a_wall_and_in_a_mirror() {
+    let mut open = Stage::with_floor([128, 128], 8.0);
+    open.block("wall", "matte", [0.2, 8.0, 2.0], [0.0, 0.0, 1.0]);
+    open.put(
+        "silver",
+        json!({"kind": "material@1", "params": {"base_color": [0.9, 0.9, 0.9, 1], "metallic": 1, "roughness": 0}}),
+    );
+    open.put(
+        "mirror",
+        json!({"kind": "mark.box@1", "params": {"size": [1, 6, 0.02]}, "material": "silver",
+            "at": {"pos": [2, 0, 1], "rot": [0, -45, 0]}}),
+    );
+    open.put(
+        "sky",
+        json!({"kind": "sky@1", "params": {"top": [0, 0, 0, 1], "low": [0, 0, 0, 1],
+            "ambient_top": [1, 1, 1], "ambient_low": [1, 1, 1]}}),
+    );
+    let mut closed = Stage {
+        size: open.size,
+        camera: open.camera.clone(),
+        items: open.items.clone(),
+    };
+    closed.block("roof", "black", [44.0, 44.0, 1.0], [0.0, 0.0, 22.5]);
+    for (k, [x, y]) in [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]]
+        .into_iter()
+        .enumerate()
+    {
+        let size = [1.0 + 43.0 * f64::abs(y), 1.0 + 43.0 * f64::abs(x), 26.0];
+        closed.block(
+            format!("side_{k}"),
+            "black",
+            size,
+            [21.5 * x, 21.5 * y, 10.0],
+        );
+    }
+    with_rays(|device| {
+        let policy = json!({"rays": "auto", "effects": ["reflections", "gi"]});
+        let [under_the_sky, shut_in] = [&open, &closed].map(|stage| {
+            let picture = stage.drawn(device, policy.clone(), json!({"exposure": 1}), 1);
+            [("beside the wall", 60), ("in the mirror", 96)].map(|(place, x)| {
+                let rows = &picture[32..96];
+                (place, rows.iter().map(|row| row[x][1]).sum::<f64>() / 64.0)
+            })
+        });
+        for ((place, bright), (_, dark)) in under_the_sky.into_iter().zip(shut_in) {
+            assert!(bright > 0.2, "{place} the open stage reads {bright:.3}");
+            assert!(
+                dark < 0.01,
+                "{place} the closed room reads {dark:.3}, where no light gets in"
+            );
+        }
+    });
+}
