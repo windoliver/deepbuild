@@ -503,7 +503,7 @@ impl Gpu {
             deep_scene3d_render::Renderer::new(&deep, deep_scene3d_render::Planted::default())
         });
         renderer.prepare(&deep, scene, look);
-        let post = (light.shadow.is_some() || !light.sparks.is_empty()).then(|| {
+        let post = crate::draw::has_effects(light).then(|| {
             let fx = self.fx.get_or_insert_with(|| {
                 deep_effects_render::frame::Effects::new(Default::default(), Default::default())
             });
@@ -554,7 +554,7 @@ impl Gpu {
         view.renderer.prepare(&self.deep, &laid.scene, &laid.look);
         view.fx.settings = laid.light.clone();
         let fx = &mut view.fx as &mut dyn deep_scene3d_render::Post;
-        let post = laid.light.shadow.is_some().then_some(fx);
+        let post = crate::draw::has_effects(&laid.light).then_some(fx);
         for (_, job) in view.renderer.jobs(&self.deep, &view.target, post, None) {
             job(encoder);
         }

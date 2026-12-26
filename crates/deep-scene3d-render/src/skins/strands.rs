@@ -189,13 +189,16 @@ impl Grooms {
             let (Some(st), Some(g)) = (&s.strands, self.grooms.get_mut(&s.shape)) else {
                 continue;
             };
-            let Some(scalp) = meshes.peek(&g.scalp) else {
+            let skinner = skinners.get(&g.scalp);
+            let posed = skinner.map(|k| &k.drawn);
+            let Some(scalp) = posed.or(meshes.peek(&g.scalp).map(|m| &m.vertices)) else {
                 continue;
             };
-            let skinner = skinners.get(&g.scalp).filter(|_| self.planted);
-            let stale = g.bind.as_ref().is_none_or(|(buffer, twin, _)| {
-                *buffer != scalp.vertices || *twin != skinner.is_some()
-            });
+            let skinner = skinner.filter(|_| self.planted);
+            let stale = g
+                .bind
+                .as_ref()
+                .is_none_or(|(buffer, twin, _)| *buffer != *scalp || *twin != skinner.is_some());
             if stale {
                 let pipeline = &pipelines[usize::from(skinner.is_some())];
                 let mut entries = vec![
@@ -211,7 +214,7 @@ impl Grooms {
                         (7, &k.weights),
                         (8, &k.palette),
                     ]),
-                    None => entries.push((4, &scalp.vertices)),
+                    None => entries.push((4, scalp)),
                 }
                 let entries: Vec<_> = (entries.iter())
                     .map(|(binding, b)| wgpu::BindGroupEntry {
@@ -224,7 +227,7 @@ impl Grooms {
                     layout: &pipeline.get_bind_group_layout(0),
                     entries: &entries,
                 });
-                g.bind = Some((scalp.vertices.clone(), skinner.is_some(), bind));
+                g.bind = Some((scalp.clone(), skinner.is_some(), bind));
             }
             let p = params(camera, s, st, g.count);
             if let Some(k) = skinner {

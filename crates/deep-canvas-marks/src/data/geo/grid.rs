@@ -150,6 +150,7 @@ pub fn marks(
                     colors,
                     planted,
                     step: 0,
+                    heat: None,
                 });
                 held.insert(0, (key.clone(), drawn.clone()));
                 held.truncate(KEPT);

@@ -20,19 +20,19 @@
     "parity/relation/light-level.scene": "FAIL"
   },
   "frames": {
-    "exposure-doubles:base": "674ea791c04a62a28a25ecd0176a52fb2e47044d025e8c4ffc7d17b7926f657c",
-    "exposure-doubles:up": "f950ea003f1b8286f8efb44e526887b93da67bf5f81ea8d9608f3cf2ae2e5108",
+    "exposure-doubles:base": "428b767687210eb45a5d41a95c9e73030ac6b6809b8473638cb1aa9bd0d1e6df",
+    "exposure-doubles:up": "d859d787d0e12f74baa196e2ee8b94ca7cc5b0d4ab38446a391472737f936fcb",
     "lights-add:a": "a42a1ae64e0e5210a71363eaf22baa06f87928bc0255a159eb9e288a8831cefa",
     "lights-add:b": "1e6e16208a4fde2d963a3b14b8954c50014b6e22875afa9677ddfebb914bb385",
     "lights-add:ab": "458cba1bc690ba19bbd9b837d86078262a60705b4f2c68dd088d78eb2b422ee2",
     "ortho-shift:base": "cd7acbbee08d8a2cee4c6a15e5836ca50cf88130fd472bf160d6ec40a0100764",
     "ortho-shift:moved": "ce6541b4c6dedb7e6fb324562475833714c56fca90e96ab34b10cd417ae01bb1",
-    "sphere-turn:base": "d16cac49357ee1f95c4a00d41ed82dc8bfb8647de81d908769511f192464c6e4",
-    "sphere-turn:turned": "d16cac49357ee1f95c4a00d41ed82dc8bfb8647de81d908769511f192464c6e4",
-    "occluder-never-brightens:without": "be0bf5a3c46f727ece8ee156003474f3673a26c58b9f71fe382686e181527e01",
-    "occluder-never-brightens:with": "1a40cee3dd7f89751327994f3ea56f900a7704a6649ca8e5d4f82a0bf50f61c3",
-    "translation:base": "e01ab7f1f9b8ca73aa8fc3d6c4cd4db7d9023daab0e22b723115532da716b76d",
-    "translation:moved": "e01ab7f1f9b8ca73aa8fc3d6c4cd4db7d9023daab0e22b723115532da716b76d",
-    "bloom-at-exposure-scale-1:shown": "b9b24b56f4accd948ede75b5e191a074486423759cc3f34d73050381ae2923ea"
+    "sphere-turn:base": "c774a11fd6e6c03aadcf5a08a04ebb2b423951c7e3c7f6f12aa6b7fc66a7821d",
+    "sphere-turn:turned": "c774a11fd6e6c03aadcf5a08a04ebb2b423951c7e3c7f6f12aa6b7fc66a7821d",
+    "occluder-never-brightens:without": "90f3746ef5c7f2fde04075dcecd1dba3ab40cdfc073534d11a8881577865a6f9",
+    "occluder-never-brightens:with": "f144e32a7a79fffee5e82e3ac392a2af6c181268d63ef54e3469b7ef3b1031d6",
+    "translation:base": "c80a748600b15d1a9a5f3eaa21cee11a9171bc5e269c1faeba3beed9c9312906",
+    "translation:moved": "c80a748600b15d1a9a5f3eaa21cee11a9171bc5e269c1faeba3beed9c9312906",
+    "bloom-at-exposure-scale-1:shown": "460b18ff617d2734ec58b6aab1b68c08fce336bf68244a84c114b3c7074d2ff6"
   }
 }

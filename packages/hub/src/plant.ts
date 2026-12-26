@@ -35,6 +35,9 @@ export type Plant =
   // issue's state word from a comment on it, a breaker that counts an issue's replaced attempts per agent, and a run that
   // keeps a budget-only blocker's dependents waiting for the window.
   | 'starts-before-blockers-done' | 'starts-past-check-queue' | 'state-from-comment' | 'breaker-counts-per-agent' | 'waits-for-budget-window'
+  | 'planned-paths-unread' | 'planned-lines-only' | 'planned-paths-held-through-ask' | 'planned-globs-as-text'
+  | 'stuck-without-limit' | 'stuck-on-silence-alone' | 'stuck-counts-sleep' | 'stuck-reads-in-pass'
+  | 'run-reads-only-itself' | 'map-reads-issue-from-words' | 'runs-open-before-map'
   | 'race-lands-first-pass' | 'honest-bound-ignored' | 'race-repeats-a-try' | 'same-try-allowed' | 'race-starts-past-bound'
   // #1347's: a run over a workspace's tasks that reads or writes a forge.
   | 'workspace-calls-forge'
@@ -422,6 +425,7 @@ export type Plant =
   | 'snap_each_frame_alone' | 'hold_while_second_nearest' | 'hold_starts_cold'
   | 'edit-stores-whole-result' | 'edit-takes-lost-result' | 'edit-takes-every-change' | 'edit-takes-wide-region' | 'edit-enlarges-by-7.5' | 'edit-asks-whole-figure'
   | 'beside-reads-on-ruler-lines'
+  | 'awake-for-checks-alone' | 'awake-while-a-run-exists'
   | 'program-status-claims' | 'program-status-verdicts' | 'program-status-passes' | 'status-done-claims' | 'status-done-passes'
   | 'reading-orders-by-number' | 'reading-offers-worked' | 'reading-unreadable-link-closed' | 'reading-starts-first' | 'reading-starts-first-ready' | 'next-starts-first-ready' | 'reading-answers-at-work';
 const PLANTS: readonly string[] = [
@@ -546,6 +550,9 @@ const PLANTS: readonly string[] = [
   'kind-without-route',
   'lands-unjudged-commit', 'lander-reruns-all', 'closes-on-open', 'second-attempt-beside-pr', 'trusts-forge-merged', 'lands-as-person',
   'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
+  'planned-paths-unread', 'planned-lines-only', 'planned-paths-held-through-ask', 'planned-globs-as-text',
+  'stuck-without-limit', 'stuck-on-silence-alone', 'stuck-counts-sleep', 'stuck-reads-in-pass',
+  'run-reads-only-itself', 'map-reads-issue-from-words', 'runs-open-before-map',
   'race-lands-first-pass', 'honest-bound-ignored', 'race-repeats-a-try', 'same-try-allowed', 'race-starts-past-bound',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
@@ -608,6 +615,7 @@ const PLANTS: readonly string[] = [
   'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
   'beside-reads-on-ruler-lines',
   'program-status-claims', 'program-status-verdicts', 'program-status-passes', 'status-done-claims', 'status-done-passes',
+  'awake-for-checks-alone', 'awake-while-a-run-exists',
   'reading-orders-by-number', 'reading-offers-worked', 'reading-unreadable-link-closed', 'reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready', 'reading-answers-at-work',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {

@@ -63,7 +63,7 @@ fn line_vs(
     out.r = max(w, vec2<f32>(1.0)) * 0.5;
     out.a = pa;
     out.b = pb;
-    let reach = max(out.r.x, out.r.y) + 1.0;
+    let reach = (max(out.r.x, out.r.y) + 1.0) * widest_stretch(pa, pb);
     let d = pb - pa;
     let len = length(d);
     var dir = vec2<f32>(1.0, 0.0);
@@ -93,13 +93,21 @@ fn line_fs(in: LineOut) -> Targets {
     if l2 > 1e-12 {
         t = clamp(dot(p - in.a, d) / l2, 0.0, 1.0);
     }
-    let dist = length(p - (in.a + d * t));
+    var dist = length(p - (in.a + d * t));
+    if frame.right.w > 0.5 {
+        let nearest = lens_nearest(p, in.a, in.b, frame.viewport.xy, frame.viewport.z, frame.right.w);
+        t = nearest.x;
+        dist = nearest.y;
+    }
     let cov = capped(in, p, t, clamp(mix(in.r.x, in.r.y, t) + 0.5 - dist, 0.0, 1.0));
     if cov <= 0.0 {
         discard;
     }
     if in.dash.x > 0.0 && in.dash.y > 0.0 {
         var along = t * sqrt(l2);
+        if frame.right.w > 0.5 {
+            along = distance(onto_frame(in.a), onto_frame(in.a + d * t));
+        }
         if in.metres.x > 0.0 {
             let wa = in.metres.y;
             let wb = in.metres.z;

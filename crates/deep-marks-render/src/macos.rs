@@ -48,7 +48,7 @@ use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
 use crate::status::{self, label_of, occupied};
-use crate::{palette_of, refused, Request, Step, Theme, View};
+use crate::{palette_of, refused, Request, Step, View};
 
 /// Frames a writer layer stays the same before it is cached (Invalidation and damage).
 const STABLE_FRAMES: u32 = 3;
@@ -2412,11 +2412,7 @@ impl Renderer {
         let none = crate::asset::Plant::None;
         crate::asset::images().configure(deep_images::BUDGET, deep_images::ENTRIES, none);
         let mut doc = Map::new();
-        let mut view = View {
-            zoom: 1.0,
-            theme: Theme::Light,
-            reduced: false,
-        };
+        let mut view = View::default();
         let mut record = Record::default();
         let mut out = Vec::with_capacity(steps.len());
         let result = (|| -> Result<(), Value> {

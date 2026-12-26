@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the file builds deep-gpu with the test seam through scripts/lease and draws its frames on the Metal GPU", "slow": ["direct-light.test.ts"] }

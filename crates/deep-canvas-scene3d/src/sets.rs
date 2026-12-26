@@ -47,6 +47,11 @@ fn names(v: Option<&Value>, path: &str) -> Result<Vec<String>, Refused> {
     Ok(out)
 }
 
+pub fn most(budget: Option<&Value>) -> usize {
+    let cap = budget.and_then(|b| b["distributions"].as_u64());
+    cap.map_or(ies::MOST, |cap| ies::MOST.min(cap as usize))
+}
+
 /// A light's `receivers`, `casters`, `distribution`, `distribution_rotation` and `power:
 /// from_file`, read into `light`; `tables` gathers the document's distributions, one per hash.
 pub fn read_light(
@@ -108,12 +113,7 @@ pub(crate) fn read_light_in(
             };
             let table =
                 parsed(sha, &bytes, memo).or(refused("out_of_range", field("distribution")))?;
-            let cap = doc
-                .get("budget")
-                .and_then(|b| b.get("distributions"))
-                .and_then(Value::as_u64)
-                .unwrap_or(ies::MOST as u64);
-            if tables.len() as u64 >= cap.min(ies::MOST as u64) {
+            if tables.len() >= most(doc.get("budget")) {
                 return refused("out_of_range", "budget/distributions".to_string());
             }
             tables.push(table);
@@ -143,17 +143,8 @@ pub(crate) fn read_light_in(
         } else {
             0.0
         },
+        turn: (num(params.get("distribution_rotation")).unwrap_or(0.0) / 360.0).rem_euclid(1.0),
     });
-    // Its rotation turns the frame the table is read in, about the light's axis.
-    let turn = num(params.get("distribution_rotation"))
-        .unwrap_or(0.0)
-        .to_radians();
-    let (c, s) = (ops::cos(turn), ops::sin(turn));
-    let [x, y] = l.axes;
-    l.axes = [
-        std::array::from_fn(|k| c * x[k] + s * y[k]),
-        std::array::from_fn(|k| c * y[k] - s * x[k]),
-    ];
     Ok(())
 }
 

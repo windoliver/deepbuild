@@ -197,10 +197,10 @@ pub fn baked(
 /// particle (particles.wgsl). Clip coordinates are linear in world ones, so a box all of whose
 /// corners lie past one such plane lies past it whole.
 fn outside(scene: &Scene, bx: [[f64; 3]; 2], reach: f64, pad: f64) -> bool {
-    let m = scene
-        .camera
-        .clip(deep_canvas_scene3d::scene::Depth::Reversed);
-    let [w, h] = scene.camera.size;
+    let camera = scene.camera.flat();
+    let m = camera.clip(deep_canvas_scene3d::scene::Depth::Reversed);
+    let [w, h] = camera.size;
+    let pad = pad * scene.camera.mapping.widening();
     let (kx, ky) = (1.0 + 2.0 * pad / w.max(1.0), 1.0 + 2.0 * pad / h.max(1.0));
     // Each corner's clip x, y and w.
     let corners: Vec<[f64; 3]> = (0..8)
@@ -318,7 +318,7 @@ fn rect_of(
 ) -> Option<[f64; 4]> {
     let [w, h] = cam.size;
     let projected: Option<Vec<[f64; 3]>> = corners.iter().map(|c| cam.project(*c)).collect();
-    let r = match projected {
+    let r = match projected.filter(|_| !cam.mapping.bends()) {
         Some(c) => {
             let (xs, ys) = (c.iter().map(|p| p[0]), c.iter().map(|p| p[1]));
             [
@@ -454,7 +454,7 @@ pub fn effects(
         };
         if let (true, Some(centre)) = (kind == "plume" && n("haze/strength") > 0.0, centre) {
             let at = cam.project(centre);
-            let px_per_m = at.map_or(1.0, |q| cam.px_per_m(q[2]));
+            let px_per_m = at.map_or(1.0, |q| cam.shown_px_per_m(q));
             let a = effect::axis(&p["axis"]);
             let speed = n("reach") / effect::PLUME_LIFE;
             let ahead = cam.project([0, 1, 2].map(|k| centre[k] + a[k] * speed));

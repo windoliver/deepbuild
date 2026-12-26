@@ -106,7 +106,7 @@ pub(crate) fn read_layer(
 
 impl crate::Renderer {
     pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
         read_linear(device, texture, t.size)
     }
@@ -117,25 +117,25 @@ impl crate::Renderer {
     }
 
     pub fn read_targets(&self, device: &Device) -> Option<(Vec<u8>, Vec<u8>)> {
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         let floats = read_linear(device, &t.linear, t.whole())?;
         let ids = read_texture(device, &t.ids, t.whole(), 4)?;
         Some((floats, ids))
     }
 
     pub fn light_source(&self) -> Option<(&wgpu::TextureView, &wgpu::TextureView, [u32; 2])> {
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         let pre_tone = self.pre_tone.as_ref().unwrap_or(&t.linear_view);
         Some((pre_tone, &t.ids_view, t.size))
     }
 
     pub fn read_ids(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         read_texture(device, &t.ids, t.whole(), 4)
     }
 
     pub fn read_depth(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         read_texture(device, t.depth_view.texture(), t.whole(), 4)
     }
 
@@ -171,8 +171,8 @@ impl crate::Renderer {
     }
 
     pub fn read_geometry_normal(&self, device: &Device) -> Option<Vec<u8>> {
-        let (t, n) = self.targets.as_ref().zip(self.core.normal.as_ref())?;
-        let half = read_texture(device, &n.texture, t.whole(), 8)?;
+        let (t, n) = self.framed().zip(self.core_target("normal"))?;
+        let half = read_texture(device, n.texture(), t.whole(), 8)?;
         Some(
             half.as_chunks::<2>()
                 .0
@@ -183,8 +183,8 @@ impl crate::Renderer {
     }
 
     pub fn read_velocity(&self, device: &Device) -> Option<Vec<u8>> {
-        let (t, v) = self.targets.as_ref().zip(self.core.velocity.as_ref())?;
-        let half = read_texture(device, &v.texture, t.whole(), 4)?;
+        let (t, v) = self.framed().zip(self.core_target("velocity"))?;
+        let half = read_texture(device, v.texture(), t.whole(), 4)?;
         Some(
             half.as_chunks::<2>()
                 .0
@@ -207,9 +207,9 @@ impl crate::Renderer {
     }
 
     pub fn read_view_depth(&self, device: &Device) -> Option<Vec<u8>> {
-        let t = self.targets.as_ref()?;
+        let t = self.framed()?;
         let raw = read_texture(device, t.depth_view.texture(), t.size, 4)?;
-        let unclip = water::inverse(&self.camera.0);
+        let unclip = water::inverse(&self.shown_clip());
         let (eye, forward) = (self.camera.1, self.forward);
         let empty = self.clear_depth() as f32;
         let [w, h] = t.size.map(f64::from);
@@ -223,12 +223,8 @@ impl crate::Renderer {
                     (k % t.size[0] as usize) as f64,
                     (k / t.size[0] as usize) as f64,
                 );
-                let ndc = [
-                    (i + 0.5) / w * 2.0 - 1.0,
-                    1.0 - (j + 0.5) / h * 2.0,
-                    f64::from(z),
-                    1.0,
-                ];
+                let [x, y] = self.lens.straight_px([i + 0.5, j + 0.5], t.size);
+                let ndc = [x / w * 2.0 - 1.0, 1.0 - y / h * 2.0, f64::from(z), 1.0];
                 let p: [f64; 4] =
                     std::array::from_fn(|r| (0..4).map(|c| unclip[c * 4 + r] * ndc[c]).sum());
                 (0..3)
