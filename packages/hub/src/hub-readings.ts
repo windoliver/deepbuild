@@ -174,7 +174,7 @@ export class HubReadings {
       const forge = pr ? this.options.services.forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()) : undefined;
       const pulled = pr && forge ? await forge.pull(pr) : undefined;
       const files = state.session ? ((await this.options.services.record.raw(`SELECT path FROM session_files WHERE session = ? AND kind IN ('edit', 'write') ORDER BY last`, [state.session])) as { path: string }[]).map((r) => r.path) : [];
-      const next_issue = pr && forge && pulled?.closes !== undefined && state.state.outcome === 'PASS' ? await (this.options.settings.plant === 'receipt-lowest-in-epic' ? forge.nextIssue(pr, pulled.closes) : this.ready.first(`${pr.owner}/${pr.repo}`)) : null;
+      const next_issue = pr && forge && pulled?.closes !== undefined && state.state.outcome === 'PASS' ? await forge.nextIssue(pr, pulled.closes) : null;
       // A forge that didn't answer leaves the state unknown, never a guess.
       const asks = [{ ask: state.task, pr: url ? { state: pulled?.state ?? 'unknown', url } : null }];
       const second = [

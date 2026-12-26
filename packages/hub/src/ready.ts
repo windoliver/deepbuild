@@ -83,7 +83,7 @@ export class Ready {
     return next.raw ? Promise.resolve(next.raw) : going;
   }
 
-  async ordered(repo: string, asker?: string): Promise<Ordered | undefined> {
+  private async ordered(repo: string, asker: string): Promise<Ordered | undefined> {
     const raw = await this.reading(repo);
     if (!raw) return undefined;
     const worked = new Map<number, string>();
@@ -92,11 +92,6 @@ export class Ready {
       if (n !== null && (await this.repoOf(live.cwd)) === repo) worked.set(n, id);
     }
     return order(raw, worked, this.o.plant());
-  }
-
-  async first(repo: string): Promise<{ number: number; url: string } | null> {
-    const t = (await this.ordered(repo))?.ready[0];
-    return t ? { number: t.number, url: t.url } : null;
   }
 
   async whatsNext(session: string, cwd: string): Promise<string | undefined> {
