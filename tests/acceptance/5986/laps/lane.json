@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its one file, ac6-unchanged, builds deep-physics with cargo into this checkout's target folder and runs it from there" }

@@ -54,6 +54,13 @@ pub(super) fn state(v: &VehicleState, d: Option<&DriveState>) -> Value {
         .map(|w| json!({"name": w.name, "spin": w.spin, "spin_rate": w.spin_rate, "touching": w.touching}))
         .collect();
     let mut out = json!({"wheels": wheels, "drive": v.drive, "steer": v.steer, "brake": v.brake});
+    if let Some(b) = v.balance {
+        out["lean"] = json!(b.lean);
+        out["roll_rate"] = json!(b.roll_rate);
+        for (w, s) in (out["wheels"].as_array_mut().into_iter().flatten()).zip(&v.wheels) {
+            w["steer"] = json!(s.steer);
+        }
+    }
     let Some(d) = d else { return out };
     out["handbrake"] = json!(d.handbrake);
     if let Some(rpm) = d.engine_speed {

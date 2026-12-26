@@ -11,8 +11,11 @@ use super::{body_of, dist, Fixture, Measure, Tolerance};
 use crate::backend::{rotate, State, VehicleState};
 use deep_canvas::ops;
 
+mod balance;
 mod tyres;
 
+pub(super) use balance::balanced;
+pub use balance::BikeMeasure;
 pub(super) use tyres::measured;
 pub use tyres::TyreMeasure;
 
@@ -380,6 +383,7 @@ pub fn all() -> Vec<Fixture> {
     ]
     .into_iter()
     .chain(tyres::all())
+    .chain(balance::all())
     .collect()
 }
 
