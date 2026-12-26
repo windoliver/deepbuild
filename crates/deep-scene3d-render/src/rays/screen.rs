@@ -10,14 +10,18 @@ pub(crate) const SCREEN_AT: u32 = 23;
 pub(crate) const GATHERED_AT: u32 = 24;
 pub(crate) const SHADER: &str = concat!(include_str!("screen.wgsl"), include_str!("gather.wgsl"));
 pub(crate) const CANONICAL: u32 = 4;
+const TWO_LEGGED: u32 = 2;
 
 pub(crate) fn asked(probes: &ScreenProbes, scene: &Scene, live_step: Option<u32>) -> [u32; 4] {
     let index = scene.sample.wrapping_add(live_step.unwrap_or(0));
     let [x, y] = r2(index).map(|v| (v * f64::from(probes.tile_px)) as u32);
-    let rays = match live_step {
-        Some(_) => probes.rays_per_probe,
-        None => probes.rays_per_probe * CANONICAL,
+    let goes_on = scene.shadowing.rays.bounces > 1 && scene.grids.is_empty();
+    let times = match live_step {
+        Some(_) if goes_on => TWO_LEGGED,
+        Some(_) => 1,
+        None => CANONICAL,
     };
+    let rays = probes.rays_per_probe * times;
     [probes.tile_px, rays, x | (y << 16), scene.print.seed]
 }
 
