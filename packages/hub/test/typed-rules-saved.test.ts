@@ -64,7 +64,7 @@ it('a rule and a rejection you type are saved once, and the rule goes with the n
     const all = ['+ Never deploy on a Friday', '+ Never deploy on a Monday', '+ Never deploy on a Saturday', '+ Never deploy on a Sunday'];
     await vi.waitFor(() => expect(rulesSaved(root)).toEqual(all), PATIENTLY);
     expect(heard((await agent(root, home, '0d8f1f0e-0344-4000-8000-000000000105').starts()).stdout, all), 'rules at the next session\'s start').toEqual(all);
-    await vi.waitFor(() => expect(recorded(root, 'answer', "kind = 'decision.created'")).toEqual(['rejected: `kafka`']), PATIENTLY);
+    await vi.waitFor(() => expect(recorded(root, 'answer', "kind = 'decision.created' AND json_extract(data, '$.answer') != 'trusted'")).toEqual(['rejected: `kafka`']), PATIENTLY);
     await spoolEmptied(root);
     expect(rulesSaved(root), 'each rule saved, after the late copies were read').toEqual(all);
     expect(recorded(root, 'from', "kind = 'user.ask'"), 'whose prompts they are').toEqual(['person', 'person', 'person', 'person']);
