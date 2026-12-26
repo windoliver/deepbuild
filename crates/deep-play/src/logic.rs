@@ -568,3 +568,20 @@ pub fn raised_at(form: &Value, t: Option<i64>, locale: &str) -> Vec<Issue> {
     out.extend(deep_canvas_marks::entries::raised_at(map, t));
     out
 }
+
+#[cfg(all(test, feature = "logic"))]
+mod tests {
+    use super::reach;
+    use serde_json::json;
+
+    #[test]
+    fn the_bake_reaches_past_the_span_for_an_answer_and_not_for_a_reading() {
+        let form = json!({"transport": {"span": 1_000, "frame_rate": [60, 1]}});
+        let answer = json!({"t": 1_500, "control": "go", "value": 1});
+        let reading = json!({"t": 9_000, "read": "ball", "step": 10, "width": 1, "values": ""});
+        let shown = json!({"t": 9_000, "present": 1});
+        assert_eq!(reach(&form, &[]), 1_000);
+        assert_eq!(reach(&form, std::slice::from_ref(&answer)), 2_500);
+        assert_eq!(reach(&form, &[answer, reading, shown]), 2_500);
+    }
+}
