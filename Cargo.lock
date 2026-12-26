@@ -1549,6 +1549,7 @@ dependencies = [
  "deep-pixels",
  "deep-scene3d-render",
  "deep-shell",
+ "deep-skin-simplify",
  "deep-text",
  "deep-threads",
  "libc",
@@ -2189,6 +2190,15 @@ dependencies = [
  "unicode-normalization",
  "vello_cpu",
  "wgpu",
+]
+
+[[package]]
+name = "deep-skin-simplify"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "deep-canvas-scene3d",
+ "serde_json",
 ]
 
 [[package]]

@@ -5,12 +5,15 @@ use serde_json::{json, Map, Value};
 
 use deep_canvas_motion::asset_plays::AssetPlay;
 
+use crate::geom::Mesh;
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
-use crate::scene::Assets;
+use crate::scene::{Assets, Shape};
 
 #[derive(Clone, Debug)]
 pub struct SolidSkin {
     pub item: String,
+    pub shape: Shape,
+    pub mesh: Arc<Mesh>,
     pub skeleton: Arc<Skeleton>,
     pub node: usize,
     pub primitive: usize,
@@ -24,6 +27,7 @@ pub struct SolidSkin {
 impl PartialEq for SolidSkin {
     fn eq(&self, o: &SolidSkin) -> bool {
         self.item == o.item
+            && self.shape == o.shape
             && Arc::ptr_eq(&self.skeleton, &o.skeleton)
             && self.node == o.node
             && self.primitive == o.primitive
@@ -38,6 +42,12 @@ impl PartialEq for SolidSkin {
 impl SolidSkin {
     pub fn influences(&self) -> &skinned::SkinnedPrimitive {
         &self.skeleton.skinned[self.node].primitives[self.primitive]
+    }
+
+    pub fn scale(&self) -> f64 {
+        let column = |m: &M34, c: usize| m.iter().map(|r| r[c] * r[c]).sum::<f64>();
+        let columns = (self.palette.iter()).flat_map(|m| (0..3).map(|c| column(m, c)));
+        deep_canvas::ops::sqrt(columns.fold(0.0, f64::max))
     }
 }
 
@@ -568,6 +578,7 @@ impl Posed {
         &self,
         (k, primitive): (usize, usize),
         (bones, reach): (Vec<M34>, f64),
+        (shape, mesh): (Shape, &Arc<Mesh>),
     ) -> Arc<SolidSkin> {
         let skin = self.skeleton.skinned[k].skin;
         let weights = self.weight_lists();
@@ -581,6 +592,8 @@ impl Posed {
             .unwrap_or([[0.0; 3]; 2]);
         Arc::new(SolidSkin {
             item: self.item.clone(),
+            shape,
+            mesh: mesh.clone(),
             skeleton: self.skeleton.clone(),
             node: k,
             primitive,
@@ -668,6 +681,29 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
             .find(|p| p.item == item)
             .and_then(|p| p.reading(bone, field)),
     }
+}
+
+pub fn deforms(read: Assets<'_>, item: &Value) -> bool {
+    let params = &item["params"];
+    let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
+        return false;
+    };
+    let Some(bytes) = read(sha) else {
+        return false;
+    };
+    let its_own = || crate::gltf::node_materials(&bytes, &Value::from(0));
+    let scene = match params.get("node").map(|n| n.get("scene")) {
+        Some(Some(scene)) => scene.as_u64().unwrap_or(0),
+        None if item.get("material").is_none() && its_own() => 0,
+        _ => return skinned_node(read, params),
+    };
+    let Ok(sk) = skeleton(read, sha) else {
+        return false;
+    };
+    crate::gltf::import(&bytes, sha, scene as usize, read).is_ok_and(|file| {
+        let mut drawn = file.nodes.iter();
+        drawn.any(|n| sk.skinned.iter().any(|s| s.node == n.index))
+    })
 }
 
 pub fn skinned_node(read: Assets<'_>, params: &Value) -> bool {

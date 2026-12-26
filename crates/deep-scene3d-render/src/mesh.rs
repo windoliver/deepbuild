@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas::gauge::{Gauge, Kept, Place};
+use deep_canvas_scene3d::rounding;
 use deep_canvas_scene3d::scene::Shape;
 use deep_gpu::device::Device;
 
@@ -225,6 +226,14 @@ pub fn tangents_derived() -> u64 {
 /// its own tangents or ones made from uv0 by each triangle's texture-space derivatives, weighted
 /// by its area, with the handedness of its bitangent.
 pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
+    marked(m, &rounding::sharp_corners(m))
+}
+
+pub fn vertices_of_all_levels(m: &Arc<deep_canvas_scene3d::geom::Mesh>) -> Vec<f32> {
+    marked(m, &rounding::sharp_at_any_level(m))
+}
+
+fn marked(m: &deep_canvas_scene3d::geom::Mesh, sharp: &[bool]) -> Vec<f32> {
     let f = |p: [f64; 3]| p.map(|x| x as f32);
     let uv0 = |i: usize| {
         m.uv0
@@ -299,7 +308,6 @@ pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
         _ => None,
     };
     let byte = |x: f64| (x.clamp(0.0, 1.0) * 255.0).round() as u32;
-    let sharp = deep_canvas_scene3d::rounding::sharp_corners(m);
     let mut v = Vec::with_capacity(count * FLOATS);
     for (i, (p, t)) in m.positions.iter().zip(&tangents).enumerate() {
         let n = m.normals.get(i).map_or([0.0, 1.0, 0.0], |n| f(*n));
@@ -336,16 +344,21 @@ impl Mesh {
     }
 
     fn upload(device: &Device, v: &[f32], i: &[u32], usage: wgpu::BufferUsages) -> Mesh {
-        let d = &device.device;
+        let rays = crate::rays::input_usage(device);
+        let vertices = (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d mesh"),
+            contents: bytemuck::cast_slice(v),
+            // A check reads back what a frame drew from (#2016).
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
+        });
+        Mesh::over(device, vertices, i)
+    }
+
+    pub fn over(device: &Device, vertices: wgpu::Buffer, i: &[u32]) -> Mesh {
         let rays = crate::rays::input_usage(device);
         Mesh {
-            vertices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("scene3d mesh"),
-                contents: bytemuck::cast_slice(v),
-                // A check reads back what a frame drew from (#2016).
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
-            }),
-            indices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            vertices,
+            indices: (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("scene3d mesh indices"),
                 contents: bytemuck::cast_slice(i),
                 usage: wgpu::BufferUsages::INDEX | rays,

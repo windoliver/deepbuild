@@ -1,0 +1,33 @@
+The suite's own documents, sent by its own view3d and deepShow helpers to a deep-gpu and a deep-show built from the base
+a25c0f3dad plus unrelated work, on 2026-12-25, each program run directly, once per document. The suite itself was not
+run: it builds both programs, which this job was told not to do.
+
+arm, no band
+  view3d     drawn, no code, no reason; frame 0 (straight) 12a69cc8fc2b1c1a76b5ce0f42261cf1c6f313697051d1c66cbbac4a55b55eae
+                                        frame 16 (bent)    a470776ccec0955f237ff738539d5bac70e8a2de35a4ef32adffd8c159ec91db; lod []
+  deep_show  outcome presented, issues []
+
+arm, proxy band
+  view3d     drawn, no code, no reason; frame 0 (straight) 12a69cc8fc2b1c1a76b5ce0f42261cf1c6f313697051d1c66cbbac4a55b55eae
+                                        frame 16 (bent)    a470776ccec0955f237ff738539d5bac70e8a2de35a4ef32adffd8c159ec91db; lod []
+  deep_show  outcome presented, issues []
+
+fin, no band
+  view3d     drawn, no code, no reason; frame 0 (straight) 12a69cc8fc2b1c1a76b5ce0f42261cf1c6f313697051d1c66cbbac4a55b55eae
+                                        frame 16 (bent)    2c73a9c591f80a6e0564a099eb2849a2363ba230f333927c4e0b29972d9daa34; lod []
+  deep_show  outcome presented, issues []
+
+fin, proxy band
+  view3d     drawn, no code, no reason; frame 0 (straight) 12a69cc8fc2b1c1a76b5ce0f42261cf1c6f313697051d1c66cbbac4a55b55eae
+                                        frame 16 (bent)    2c73a9c591f80a6e0564a099eb2849a2363ba230f333927c4e0b29972d9daa34; lod []
+  deep_show  outcome presented, issues []
+
+Read against the tests:
+  The controls hold: without the band both items are presented, drawn, and draw another picture bent than straight.
+  The refusals are missing: with the band neither reader refuses either item, so the first test fails at the base.
+  The base ignores the band on both items (no lod row, the same two pictures as without it): it draws the full mesh,
+  bending, and not a proxy.
+  A still copy of the bar with the same band has the lod row {"item":"fin","bands":["proxy"],"triangles":192} of 384.
+
+deep-gpu run --planted admits_posed_proxy
+  {"ok":false,"code":"bad_input"}, exit 2: the base has no such plant, so the second test fails at the base.

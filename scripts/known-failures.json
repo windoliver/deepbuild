@@ -1079,6 +1079,14 @@
       "retired": true
     },
     {
+      "id": "tests/acceptance/289/draw.test.ts › AC4 #289.a74354c1 no proxy band on an item that bends › AC4 #289.a74354c1 view3d and deep show each refuse a proxy band on a skinned arm and on a morphed finger at items/<id>/lod, and take both items without it",
+      "note": "",
+      "reason": "retired by #289's two blind redrafts of AC4, tests/acceptance/289-redraft-ac4a/ and tests/acceptance/289-redraft-ac4b/: this first-draft test sends deep_show documents its scenario never opens (docs is empty), so every program answers ref_unresolved, for the items without a band too (tests/acceptance/289-redraft-ac4a/DISPUTE.md). Both redrafts open each document first and pass on the work.",
+      "approval": "#289, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/289-redraft-ac4a/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/5994/ac4-taste.test.ts › AC4 #5994.31f1310f a recording of the knock at 10 m/s and the one taste call on it › AC4 #5994.31f1310f the check run draws a car knocking a person down at 10 m/s from the renderer's own output, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
       "note": "",
       "reason": "retired by #5994's two blind redrafts of AC4, tests/acceptance/5994-redraft-ac4/ and tests/acceptance/5994-redraft2-ac4/: this first draft's fixed camera cuts the standing person in half and shows no car until after the hit (tests/acceptance/5994-redraft-ac4/DISPUTE.md). Both redrafts hold in numbers that the hit can be seen before they ask for the call.",

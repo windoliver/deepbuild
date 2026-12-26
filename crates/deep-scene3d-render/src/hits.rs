@@ -351,8 +351,8 @@ impl Renderer {
 
     pub(crate) fn op_at_hit(&self, s: &Solid) -> Option<u64> {
         let o = s.op.as_ref()?;
-        let key = match self.skins.bound(&s.shape) {
-            Some(_) => op::key_on(o, s.shape),
+        let key = match self.skins.bound(s) {
+            Some(_) => op::key_on(o, crate::skins::full(s)),
             None => op::key(o),
         };
         (!self.made(key)?.reads_backdrop()).then_some(key)

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-gpu and deep-show through scripts/lease and draws on the machine's Metal device; no criterion names a time, so nothing is timed", "slow": ["ac4-proxy-band.test.ts"] }
