@@ -10,7 +10,7 @@ import { ENGINE, paramsOf, type Asked, type Json, type Plant } from './tool.ts';
 
 const CLI = join(REPO, 'packages', 'cli', 'dist', 'main.js');
 const NODE = process.execPath;
-export const TOOL = 'meshoptimizer@1.3.0';
+export const TOOL = 'meshoptimizer@1.3.1';
 const KIND = 'simplify';
 const PATIENCE_S = 1200;
 
