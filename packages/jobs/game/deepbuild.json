@@ -1,23 +1,42 @@
 {
   "id": "deepbuild/game",
   "version": "1.0.0",
-  "digest": "d1:e48016c08658448651914746bf339340ed4bdf75cc0a0fa9b6ce18edcf3295af",
+  "digest": "d1:3ab47ecb571a9ec43a17188b4a8855f08f5b2736e0cc960d31d6b834597efbba",
   "checks": [
     "asset.game",
     "atlas.texels"
   ],
   "jobs": [
     "asset.game",
-    "atlas"
+    "atlas",
+    "parts.join",
+    "parts.lay",
+    "parts.sew"
   ],
   "job_tools": [
     {
       "kind": "asset.game",
-      "tool": "asset-game@1.1.0"
+      "tool": "asset-game@1.2.0"
+    },
+    {
+      "kind": "asset.game",
+      "tool": "asset-vehicle@1.0.0"
     },
     {
       "kind": "atlas",
-      "tool": "game-atlas@1.1.0"
+      "tool": "game-atlas@1.2.0"
+    },
+    {
+      "kind": "parts.join",
+      "tool": "game-parts@1.0.0"
+    },
+    {
+      "kind": "parts.lay",
+      "tool": "game-parts@1.0.0"
+    },
+    {
+      "kind": "parts.sew",
+      "tool": "game-parts@1.0.0"
     }
   ],
   "requires": {

@@ -20,6 +20,28 @@ impl Live {
         Ok(())
     }
 
+    pub fn raws(&self) -> Vec<occurrence::Raw> {
+        self.b.occurrences()
+    }
+
+    pub fn bodies(&self) -> Vec<BodyState> {
+        self.b.read().bodies
+    }
+
+    pub fn outputs_read(&self) -> BTreeSet<String> {
+        let scene = self.scene.as_ref();
+        scene.map_or_else(BTreeSet::new, Scene::outputs_read)
+    }
+
+    pub fn write_outputs(&mut self, t: i64, outputs: &[(String, Vec<Value>)]) -> Result<(), Value> {
+        self.b.limp = None;
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let refused = |what| json!({"ok": false, "code": "physics_refused", "what": what});
+        scene.write_outputs(t, outputs).map_err(refused)
+    }
+
     pub fn keep(&mut self, rec: &mut crate::Recorder, step: i64) -> crate::Saved {
         let start = save_clock_ns();
         let mut saved = rec.keep(&mut self.b, step, self.steps);

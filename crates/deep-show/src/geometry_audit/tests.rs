@@ -26,6 +26,7 @@ fn audited(at: Value, parent: Option<&str>, check: Value) -> DocRun {
         overlaps_only: false,
         assemblies_at_rest: false,
         support: None,
+        planted: None,
     })
 }
 
@@ -94,6 +95,7 @@ fn swept(doc: Value, sweeps: Value) -> DocRun {
         overlaps_only: false,
         assemblies_at_rest: false,
         support: None,
+        planted: None,
     })
 }
 

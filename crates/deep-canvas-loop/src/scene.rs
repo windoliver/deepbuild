@@ -2,9 +2,11 @@
 //! checked time, the times a check input names, and the kept items it is about.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::memo::Files;
 use deep_canvas_scene3d::scene::{self, Labels, Scene};
 use serde_json::{json, Value};
 
@@ -38,6 +40,44 @@ fn look_of(doc: &Value) -> Look3 {
     Look3::from_roles(out)
 }
 
+pub(crate) const PLANTED_LEAVES_OUT_BY_ANY_CAMERA: &str = "leaves_out_by_any_camera";
+
+pub(crate) const PLANTED_COUNTS_HELD_ITEMS: &str = "framing_counts_held_items";
+
+fn count_what_a_camera_holds(scene: &mut Scene) {
+    let held = std::mem::take(&mut scene.held);
+    let placed = held.iter().map(|h| h.seen(&scene.camera).1);
+    scene.layers.extend(placed);
+}
+
+fn leave_out_what_any_camera_does(doc: &mut Value) {
+    let named: Vec<Value> = (doc["items"].as_object().into_iter().flatten())
+        .filter(|(_, item)| item["kind"] == "camera@1")
+        .filter_map(|(_, camera)| camera.pointer("/params/leaves_out")?.as_array())
+        .flatten()
+        .cloned()
+        .collect();
+    if let Some((id, _)) = camera_of(doc) {
+        doc["items"][id]["params"]["leaves_out"] = Value::Array(named);
+    }
+}
+
+type Handed = Vec<(String, usize)>;
+
+// cache: entries 1, bytes 269_484_032
+static READ: Mutex<Option<(Handed, Arc<Files>)>> = Mutex::new(None);
+
+fn files_of(input: &Value) -> Arc<Files> {
+    let handed = input["assets"].as_object().into_iter().flatten();
+    let named = handed.map(|(sha, held)| (sha.clone(), held.as_str().map_or(0, str::len)));
+    let named: Handed = named.collect();
+    let mut held = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    match &*held {
+        Some((names, files)) if *names == named => files.clone(),
+        _ => held.insert((named, Arc::default())).1.clone(),
+    }
+}
+
 /// `doc` at `t` as scene3d evaluates it, its assets read from the check input's `assets`; what
 /// it refuses, as a blocked row of `kind`.
 pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result<Scene, Value> {
@@ -64,8 +104,16 @@ pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result
             item["params"]["paint"] = json!({"fill": {"role": "ink"}});
         }
     }
-    scene::evaluate_with(&doc, t, &look_of(&doc), &mut Labels::new(), &read)
-        .map_err(|r| blocked(r.code, kind, &[], &r.path))
+    if input["planted"] == PLANTED_LEAVES_OUT_BY_ANY_CAMERA {
+        leave_out_what_any_camera_does(&mut doc);
+    }
+    let mut labels = Labels::reading(files_of(input));
+    let mut scene = scene::evaluate_with(&doc, t, &look_of(&doc), &mut labels, &read)
+        .map_err(|r| blocked(r.code, kind, &[], &r.path))?;
+    if input["planted"] == PLANTED_COUNTS_HELD_ITEMS {
+        count_what_a_camera_holds(&mut scene);
+    }
+    Ok(scene)
 }
 
 /// `doc` with a stand-in camera where it names none, for what reads no camera, such as an

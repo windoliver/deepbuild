@@ -12,7 +12,7 @@ import { lockRefusal, lockedSide, type PlayIface } from './iface.ts';
 import { runFallback, runRecorded } from './live.ts';
 import { runEdges, type EdgesInput } from './edges.ts';
 import { runLegal, type LegalInput } from './legal.ts';
-import type { Ask } from './model.ts';
+import { tokensOf, type Ask } from './model.ts';
 import { runReach, type ReachInput } from './reach.ts';
 import { ended, failure, runPlaytest } from './run.ts';
 import { runShell, type ShellInput, type ShellPlay } from './shell.ts';
@@ -46,7 +46,7 @@ interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; r
 interface Deep {
   registerCheck(type: string, runner: (spec: Spec, ctx: { held_out?: number }) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
   canvas: { play: Play; replicas?: (want: number) => Promise<{ at_once: number; why: string }> };
-  source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
+  source: { ask(name: string, request: { provider: string; prompt: string; frame?: string }): Promise<{ status: number | null; body: string }> };
 }
 
 const PLAYTEST_CODES: Code[] = ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range', 'race.on_course', 'race.ram', 'race.field'];
@@ -56,9 +56,9 @@ const nothing = (kind: string, what: string): CheckResult => ({ outcome: 'ran_no
 export default function register(deep: Deep): void {
   const play: Play = (piece, run) => deep.canvas.play(piece, run);
   // A model's reply is the answer's body; no answer is no reply, which sends no entry.
-  const ask: Ask = async (provider, prompt) => {
-    const answer = await deep.source.ask(MODEL_SOURCE, { provider, prompt });
-    return { text: answer.status === 200 ? answer.body : '' };
+  const ask: Ask = async (provider, prompt, frame) => {
+    const answer = await deep.source.ask(MODEL_SOURCE, { provider, prompt, ...(frame ? { frame } : {}) });
+    return answer.status === 200 ? { text: answer.body, tokens: tokensOf(answer.body) } : { text: '' };
   };
   deep.registerCheck('playtest', async (spec, ctx) => {
     if (!spec.play) return nothing('playtest', 'the check gives no playtest input in its spec\'s play');

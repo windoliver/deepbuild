@@ -25,15 +25,15 @@
   },
   {
     "name": "product-final.png",
-    "bytes": 470569,
-    "sha256": "36085089b3de6437eeaac19671ec844adc294c4b17cc8e075c63cdcf88e5d211",
-    "commit": "c28b60e097c4d41737ae6c36b34ffe6483b29ce9"
+    "bytes": 418127,
+    "sha256": "d8097f76b15808622bde6ca74700acedab311eb7a530f72f0896826490a53719",
+    "commit": "b90adc41fe3542e7cdf6faf072884bcf8aa36246"
   },
   {
     "name": "product-realtime.png",
-    "bytes": 49522,
-    "sha256": "e55fbd8ca695d8e7ecec50065be6deb9fef93fd8ee0af24a0578523e4bc4de39",
-    "commit": "c28b60e097c4d41737ae6c36b34ffe6483b29ce9"
+    "bytes": 288535,
+    "sha256": "ae5227dc32247b2cf3b069f9e11cfed7b2a57945af85552970d47470a67640ad",
+    "commit": "b90adc41fe3542e7cdf6faf072884bcf8aa36246"
   },
   {
     "name": "white-furnace.png",

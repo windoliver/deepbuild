@@ -35,13 +35,6 @@ pub fn times(
         .collect()
 }
 
-/// The shutter in flicks: `angle` degrees of a frame at `fps` (`num/den`).
-pub fn shutter(angle: f64, (num, den): (u32, u32)) -> i64 {
-    let frame =
-        deep_canvas::grammar::FLICKS_PER_SECOND as f64 * f64::from(den) / f64::from(num.max(1));
-    (angle / 360.0 * frame).round() as i64
-}
-
 /// The mean of straight 8-bit RGBA frames in linear light, alpha as coverage.
 pub fn average(frames: &[Vec<u8>]) -> Vec<u8> {
     let Some(first) = frames.first() else {
@@ -84,7 +77,7 @@ mod tests {
     #[test]
     fn a_held_drawing_shows_the_same_window_on_both_frames_it_holds() {
         // 12 Hz drawings at 24 fps, a 180° shutter: frames 2m and 2m + 1 sample the same times.
-        let s = shutter(180.0, (24, 1));
+        let s = SECOND / 48;
         for m in 0..6 {
             let (a, b) = (2 * m * SECOND / 24, (2 * m + 1) * SECOND / 24);
             assert_eq!(

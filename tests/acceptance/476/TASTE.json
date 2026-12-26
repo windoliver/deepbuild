@@ -2,14 +2,14 @@
   "issue": 476,
   "criterion": "#476.7f015b78",
   "verdict": "looks_right",
-  "who": "Claude (Opus 5.5), on the owner's delegation of taste criteria (AGENTS.md: Delivery, \"A taste criterion is delegated\"); the owner overrules by reopening #476",
-  "when": "2026-12-21T01:12:00Z",
+  "who": "Claude (claude-opus-5-6), the owner's delegated taste call (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening #476)",
+  "when": "2026-12-25T16:45:04Z",
   "screenshots": {
-    "floor-lamp.png": "90596dc30f7c0ff6bd9ef548d3c7d7ac2573a62893fba19850a40a8f9f5ec0f6",
-    "tinted-floor.png": "8adffa95af6414a463e7afaaf188407f8775295d92a454339ab6c9f8e59f37c9",
-    "study-before.png": "f962663b09262350b117a55d73ea938d65389df127bb77bf8d17eecf16b9e5f3",
-    "study-after.png": "c379fd12acb99943f4b0ba701001c4c8080ffc00d89b55ad8300b8590936c76a",
-    "lamp-move.apng": "714f214daf5d7876988136dbe12af067ff504b030cc9d54e32b6124b24106a59"
+    "floor-lamp.png": "d59e679f0f742e60f94289b4b5eb6ffefba607e67b538b334e89e5c4b63fc166",
+    "tinted-floor.png": "40000885b2fd705a8392c66d9725d99a1887e824f3c405b183f2ee081a3407f8",
+    "study-before.png": "b58f017757dbb089174c1657ec0e8ec32fc7923e232f676c364c2a24475dcdcf",
+    "study-after.png": "94a3e95718288739c4122e17933bc2879bd8bd8dbfccfc2b178466900472ae8f",
+    "lamp-move.apng": "f254923279b207ab778c1bc2cad82daafd2b450b63db00c5f8cc9ab40d80026e"
   },
-  "note": "Drawn on the reference Mac at f97d478617 (#476 on main 21986f3f3c) by the suite run of 2026-12-21T00:23Z. floor-lamp.png: the roughness 0.05 floor seen from above shows the 2.4 m lamp behind the camera as a light grey square two thirds of the frame wide, its edge softened by the lobe, on a black floor. tinted-floor.png: the red-tinted floor at 20 degrees reflects the lamp in red alone on the left, and the iridescent sphere seen in the floor sits where the mirror puts it, its film highlight red alone. study-before.png and study-after.png: the lamp in the hall lights it and throws a wedge through the door onto the study floor; in the frame the lamp moves, the study is lit and the wedge falls back into the hall; the dim rooms keep the grain of 16 unfiltered samples. lamp-move.apng: the lamp carried from the hall into the study over 21 frames, the cone through the door widening as it nears the doorway and turning from the study to the hall as it passes."
+  "note": "Drawn on the reference Mac by the suite run of 2026-12-25T16:43Z, with the screen probes of ADR 0164, and judged beside the pictures judged on 2026-12-23. floor-lamp.png and tinted-floor.png are the same files: the roughness 0.05 floor shows the lamp behind the camera as a light grey square with a soft edge on black, and the tinted floor reflects it in red alone, with the iridescent sphere where the mirror puts it. study-before.png and study-after.png: the lamp in the hall lights it and throws a wedge through the door onto the study floor; in the frame the lamp moves, the study is lit and the wedge falls back into the hall. The walls the camera cuts through are black on both sides. An earlier run of this change let light leak into them and showed blotches in the dim room, and was turned down. The dim room reads 11.3 of 255 where it read 14.0: a path-traced picture of the same house without its lintel, with one bounce, reads 14.0 where these probes read 14.2 and the light before them 19.2. Its grain is finer (0.4 levels rough over 4 by 4 pixels, where it read 0.8). lamp-move.apng: the lamp carried from the hall into the study over 21 frames, the cone through the door widening as it nears the doorway and turning from the study to the hall as it passes; the dim room is smooth. Weak point: at 16 rays a probe the two live stills keep a faint cloudy unevenness in the darkest part of the dim room, which the recording, at 64 rays, does not."
 }

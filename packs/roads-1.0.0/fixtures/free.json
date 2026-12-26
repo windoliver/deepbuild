@@ -1,0 +1,300 @@
+{
+  "name": "free",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "d0d528f433546ac5d6c9c5394b34a603f1bd5b68939d56c5c34420c6d5a847f7",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "links": [
+        {
+          "name": "roads_ref@1.0.0",
+          "asset": "4b9dece2234ece10ecc3d06646f0ed8fffb3eb91df974551a9baef7bcc233ce3"
+        }
+      ],
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "287290fe19e53cdff92ec8874f3879b3a09cc207aac61c0677505f722deea5c3"
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 20,
+  "expect": {
+    "arrays": {
+      "0": {
+        "heading": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "speed": [
+          13.88888888888889,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "class": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "state": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          1
+        ],
+        "left": [
+          0
+        ]
+      },
+      "10": {
+        "heading": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "speed": [
+          13.88888888888889,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "class": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "state": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          1
+        ],
+        "left": [
+          0
+        ]
+      },
+      "19": {
+        "heading": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "speed": [
+          13.88888888888889,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "class": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "state": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          1
+        ],
+        "left": [
+          0
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "One car alone at its desired speed keeps it exactly: the free term 1 − (v / v0)⁴ is 0."
+}

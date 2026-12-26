@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use deep_canvas::document::Issue;
 use deep_canvas::scope::{Event, Hit};
@@ -704,14 +705,15 @@ impl Hub<'_> {
     /// The document's logic baked again on its track, as an export bakes it, so the live
     /// session draws what its rules make of the track; then shown at `t`.
     pub(crate) fn rebake(&mut self, doc: &str, t: i64) -> bool {
-        let Some(mut form) = self.forms.get(doc).cloned() else {
+        let Some(stored) = self.forms.get(doc) else {
             return false;
         };
+        let mut form = (**stored).clone();
         let track = self.track_json(doc);
         let baked = self.inline_occurrences(&mut form, &track).is_ok();
         if baked {
             let _ = self.column_view(&mut form, 0);
-            self.put_form(doc, form);
+            self.put_form(doc, Arc::new(form));
             self.replay(doc, t);
         }
         baked
@@ -1022,7 +1024,7 @@ impl Hub<'_> {
         let derives = l.track.is_some()
             && (crate::physics::derives_inputs(&form) || deep_play::slowed::any(&form));
         let form = match derives.then(|| self.baked_on(&form, &read)).flatten() {
-            Some(baked) => baked,
+            Some(baked) => Arc::new(baked),
             None => form,
         };
         let piece = match self.logic_piece(&form, &read) {
@@ -1036,9 +1038,9 @@ impl Hub<'_> {
             Ok(x) => x,
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         };
-        entries.extend(readings.iter().filter_map(Entry::parse));
-        let rows = deep_logic::track::rows_read_by_logic(&form);
-        entries.extend(rows.iter().filter_map(Entry::parse));
+        let given = deep_logic::track::entries_read_by_logic(&form);
+        let given = given.iter().filter_map(deep_logic::track::entries);
+        entries.extend(given.flatten());
         let planted = deep_logic::Planted {
             services_after_checkpoint: self.planted(crate::hub::Planted::Physics(
                 crate::physics::Planted::ResultsAfterCheckpoint,
@@ -1092,7 +1094,7 @@ impl Hub<'_> {
         let replay = self.against_record(&l.doc, &held, &hashes, &piece, len);
         let mut checkpoints = rec.checkpoints.clone();
         checkpoints.extend(crate::physics::saves::world_checkpoints(&baked, l.steps));
-        let mut handles = deep_physics_rapier::cast::handles(&form);
+        let mut handles = deep_physics_rapier::cast::handles(&self.sourced(&form));
         if let (Some(h), Value::Object(more)) = (
             handles.as_object_mut(),
             deep_canvas_scene3d::shade::Handles::of(&form).to_json(),
@@ -1123,6 +1125,7 @@ impl Hub<'_> {
         // record compares with the match.
         if let Some(cfg) = deep_net::Config::of(&form) {
             let doc = self.presented_doc(&l.doc).unwrap_or_default();
+            let doc = self.sourced(&doc);
             let h = crate::matched::replay_hashes(piece.clone(), (&doc, &read), &cfg, l.steps);
             out["hashes"] = h.map_or_else(|e| e, |h| json!(h));
         }

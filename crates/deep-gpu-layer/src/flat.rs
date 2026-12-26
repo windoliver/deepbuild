@@ -16,7 +16,9 @@ use std::sync::Arc;
 use std::thread::ThreadId;
 
 use deep_canvas::camera::Offsets;
-use deep_canvas_marks::drawn;
+use deep_canvas_marks::boil::Boil;
+use deep_canvas_marks::drawn::{self, View};
+use deep_canvas_marks::hand;
 use deep_canvas_marks::scene::{self, Drawn, Fill, Mark, Palette, Record, Type};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State};
@@ -103,6 +105,12 @@ impl Counts {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct Paper {
+    drawing: Option<u32>,
+    view: Option<View>,
+}
+
 fn margin_of(size: [u32; 2]) -> u32 {
     size[0].max(size[1]).div_ceil(2)
 }
@@ -140,6 +148,8 @@ pub struct Flat {
     ty: Type,
     /// #1561: the look's paper as the last frame's camera and lamps saw it.
     page: Option<Page>,
+    boil: Option<Boil>,
+    paper: Paper,
     vello: Option<Vello2d>,
     groups: Option<Groups>,
     /// The last frame's evaluated items and marks, and where each writer layer's marks end.
@@ -280,7 +290,7 @@ fn laid_out(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     look: (&Palette, &Type),
-    on_ground: bool,
+    (on_ground, view): (bool, Option<&View>),
     (t, bucket): (i64, i32),
 ) -> Result<Marks, (&'static str, String)> {
     let record = Record {
@@ -288,8 +298,10 @@ fn laid_out(
         ..Record::default()
     };
     let zoom = deep_canvas::ops::powi(2.0, bucket);
-    let frame = scene::frame_planted(doc, items, look, &record, zoom, scene::Planted::None)
+    let mut frame = scene::frame_planted(doc, items, look, &record, zoom, scene::Planted::None)
         .map_err(|r| (r.code, r.path))?;
+    let hand = (look.1.drawn.as_deref(), look.0);
+    hand::live(&mut frame, hand, (doc, items), view, (t, false)).map_err(|r| (r.code, r.path))?;
     let (mut out, mut ends) = (Vec::new(), Vec::new());
     if on_ground {
         out.push(Drawn {
@@ -339,6 +351,8 @@ impl Flat {
             Some(d) => Some(frame2::page_of(d, &doc, &roles, &look.assets)?),
             None => None,
         };
+        let seed = deep_canvas::document::seed(&doc);
+        let boil = drawn.as_ref().and_then(|look| hand::boil_of(look, seed));
         let empty = Map::new();
         let mut flat = Flat {
             maps: Maps::of(
@@ -357,6 +371,8 @@ impl Flat {
                 ..Type::default()
             },
             page,
+            boil,
+            paper: Paper::default(),
             vello: None,
             groups: None,
             last: None,
@@ -389,8 +405,10 @@ impl Flat {
     /// them; a look's paper is the ground in the ground mark's place.
     fn frame(&mut self, t: i64) -> Result<(), (&'static str, String)> {
         let rebuilds = self.wrong == Some(REBUILDS_MARKS_EACH_FRAME);
+        let drawing = self.boil.map(|boil| boil.drawing(t, false));
         let valid = self.evaluated_at.is_some_and(|at| at <= t)
-            && self.state.valid_until.is_none_or(|v| t < v);
+            && self.state.valid_until.is_none_or(|v| t < v)
+            && self.paper.drawing == drawing;
         if valid && self.last.is_some() && !rebuilds {
             return Ok(());
         }
@@ -399,26 +417,38 @@ impl Flat {
         self.evaluated_at = Some(t);
         let mut items = eval::items(&self.doc, &self.program, &self.state);
         self.evaluated += items.len();
+        let paper = Paper {
+            drawing,
+            view: drawn::camera_of(&self.doc, &items),
+        };
+        let ruled = self
+            .ty
+            .drawn
+            .as_ref()
+            .is_some_and(|look| look.ruled.is_some());
+        let redrawn = paper.drawing != self.paper.drawing || ruled && paper.view != self.paper.view;
+        self.paper = paper;
         let look = (&self.palette, &self.ty);
         let page = frame2::placed(&self.doc, &mut items, look, self.page.as_ref())
             .map_err(|r| (r.code, r.path))?;
         let page_changed = page != self.page;
         self.page = page;
-        let reused = (self.last.as_ref().filter(|_| !rebuilds)).and_then(|(before, held)| {
-            let (marks, ends) = &**held;
-            let moves = moved(before, &items)?;
-            let marks = marks
-                .iter()
-                .map(|d| {
-                    let id = d.mark.item().split('#').next().unwrap_or_default();
-                    match moves.get(id) {
-                        Some(by) => d.translated(*by),
-                        None => Some(d.clone()),
-                    }
-                })
-                .collect::<Option<Vec<Drawn>>>()?;
-            Some((marks, ends.clone(), !moves.is_empty()))
-        });
+        let reused =
+            (self.last.as_ref().filter(|_| !rebuilds && !redrawn)).and_then(|(before, held)| {
+                let (marks, ends) = &**held;
+                let moves = moved(before, &items)?;
+                let marks = marks
+                    .iter()
+                    .map(|d| {
+                        let id = d.mark.item().split('#').next().unwrap_or_default();
+                        match moves.get(id) {
+                            Some(by) => d.translated(*by),
+                            None => Some(d.clone()),
+                        }
+                    })
+                    .collect::<Option<Vec<Drawn>>>()?;
+                Some((marks, ends.clone(), !moves.is_empty()))
+            });
         let (marks, ends) = match reused {
             // The same items again are the same frame, reused or laid out as it was.
             Some((marks, ends, moved)) => {
@@ -432,7 +462,8 @@ impl Flat {
                     maps.bucket
                 });
                 let look = (&self.palette, &self.ty);
-                laid_out(&self.doc, &items, look, self.on_ground(), (t, bucket))?
+                let under = (self.on_ground(), self.paper.view.as_ref());
+                laid_out(&self.doc, &items, look, under, (t, bucket))?
             }
         };
         let same = !page_changed && (self.last.as_ref()).is_some_and(|(_, held)| held.0 == marks);
@@ -696,6 +727,7 @@ impl Flat {
             palette: self.palette.clone(),
             ty: self.ty.clone(),
             on_ground,
+            view: self.paper.view,
             t,
             version,
         };

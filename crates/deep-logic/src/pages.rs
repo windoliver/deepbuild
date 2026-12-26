@@ -20,6 +20,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use deep_canvas_sandbox::layouts;
+use deep_sandbox_wasmtime::layouts::{judge, program, Judged};
+use deep_sandbox_wasmtime::service::{Budget, Sandbox};
+use deep_sandbox_wasmtime::Runner;
 use serde_json::{json, Value};
 use sha2::Digest as _;
 
@@ -255,12 +259,20 @@ pub(crate) fn of(
     Ok(p)
 }
 
+pub(crate) fn judged(layout: &layouts::Layout, bytes: &[u8]) -> Result<Judged, String> {
+    let sandbox = Sandbox::default();
+    let validator = program(layout, layouts::Planted::default());
+    let budget = Budget::of("validator", None, bytes.len());
+    let rewritten = sandbox
+        .rewrite(&validator, "validator", &budget)
+        .map_err(|_| format!("{}'s validator didn't rewrite", layout.name))?
+        .0;
+    judge(&sandbox, &rewritten, bytes)
+}
+
 /// A `pages@1` asset's pages, refused by the layout's validator under the one subset, naming the
 /// offset and the field, or with a page past `max`.
 fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)> {
-    use deep_canvas_sandbox::layouts;
-    use deep_sandbox_wasmtime::layouts::{judge, program, Judged};
-    use deep_sandbox_wasmtime::service::{Budget, Sandbox};
     let layout = layouts::named("pages@1").expect("pages@1 is first-party");
     if bytes.len() as u64 > layout.cap(layouts::Planted::default()) {
         return Err((
@@ -268,16 +280,7 @@ fn init_pages(id: &str, bytes: &[u8], max: u32) -> Result<Paged, (String, Value)
             json!({"code": "over_cap"}),
         ));
     }
-    let sandbox = Sandbox {
-        planted: Default::default(),
-    };
-    let validator = program(&layout, layouts::Planted::default());
-    let budget = Budget::of("validator", None, bytes.len());
-    let rewritten = sandbox
-        .rewrite(&validator, "validator", &budget)
-        .map_err(|_| ("pages@1's validator didn't rewrite".to_string(), json!({})))?
-        .0;
-    match judge(&sandbox, &rewritten, bytes) {
+    match judged(&layout, bytes) {
         Ok(Judged::Valid) => {}
         Ok(Judged::Bad(o)) => {
             let field = (layout.field)(bytes, o.max(0) as u64);
@@ -681,11 +684,12 @@ impl State {
     }
 
     /// Writes the slot table into memory.
-    fn table(&self, p: &Pages, memory: &mut [u8]) {
+    fn table(&self, p: &Pages, runner: &mut Runner) {
         let at = p.table_at();
-        for (j, (page, fresh)) in self.slots.iter().enumerate() {
-            memory[at + 8 * j..][..4].copy_from_slice(&page.to_le_bytes());
-            memory[at + 8 * j + 4..][..4].copy_from_slice(&fresh.to_le_bytes());
+        let table = (runner.span_mut("memory", at..at + 8 * self.slots.len())).expect("a memory");
+        for (slot, (page, fresh)) in table.as_chunks_mut::<8>().0.iter_mut().zip(&self.slots) {
+            slot[..4].copy_from_slice(&page.to_le_bytes());
+            slot[4..].copy_from_slice(&fresh.to_le_bytes());
         }
     }
 
@@ -704,7 +708,7 @@ impl State {
         &mut self,
         p: &Pages,
         k: i64,
-        memory: &mut [u8],
+        runner: &mut Runner,
         pagers: Pagers,
     ) -> Vec<u32> {
         self.moved = 0;
@@ -729,6 +733,7 @@ impl State {
             let at = p.slot_at(m.slot);
             let (old, _) = self.slots[m.slot as usize];
             if old != NONE && self.dirty.contains(&m.slot) && !pagers.skips_dirty_writeback {
+                let memory = runner.memory("memory").expect("a memory");
                 let h = self.store.borrow_mut().put(old, &memory[at..at + SIZE]);
                 self.set(
                     old,
@@ -738,15 +743,16 @@ impl State {
                     },
                 );
             }
+            let slot = runner.span_mut("memory", at..at + SIZE).expect("a memory");
             let fresh = match self.map.get(&m.page) {
                 Some(e) => {
                     let (b, was_late) = self.store.borrow_mut().get(&e.hash);
                     self.late += u64::from(was_late);
-                    memory[at..at + SIZE].copy_from_slice(&b);
+                    slot.copy_from_slice(&b);
                     0
                 }
                 None => {
-                    memory[at..at + SIZE].fill(0);
+                    slot.fill(0);
                     self.generated.insert(m.page);
                     1
                 }
@@ -757,7 +763,7 @@ impl State {
             self.moves += 1;
             touched.push((at / SIZE) as u32);
         }
-        self.table(p, memory);
+        self.table(p, runner);
         touched
     }
 

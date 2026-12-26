@@ -210,7 +210,7 @@ fn picture(
 fn draw_pictures(
     renderer: &mut deep_marks_raster::Renderer,
     pictures: &mut std::collections::BTreeMap<String, Arc<Texels>>,
-    held: &Held,
+    look: &Dressed,
     scene: &mut Scene,
     evidence: &std::path::Path,
 ) -> Result<(), Reason> {
@@ -219,7 +219,7 @@ fn draw_pictures(
     pictures.retain(|k, _| keys.contains(&k));
     for p in &scene.pictures {
         if !pictures.contains_key(&p.key) {
-            let drawn = picture(renderer, sealed, &held.look, p, evidence)?;
+            let drawn = picture(renderer, sealed, look, p, evidence)?;
             pictures.insert(p.key.clone(), Arc::new(drawn));
         }
         (scene.texels).insert(p.key.clone(), pictures[&p.key].clone());
@@ -232,6 +232,7 @@ type Shown<'a> = (
     &'a Program,
     &'a State,
     &'a Dressed,
+    Option<&'a (Arc<hand::Look>, u64)>,
     &'a std::collections::BTreeSet<String>,
 );
 
@@ -367,7 +368,7 @@ fn draw_items(
     page: &mut Page,
     renderer: &mut deep_marks_raster::Renderer,
     kept: &mut Option<(u64, Overlay)>,
-    (flat, program, state, look, read_assemblies): Shown<'_>,
+    (flat, program, state, look, hand, read_assemblies): Shown<'_>,
     (laid, placed): Over<'_>,
     (t, size): (i64, [u32; 2]),
     evidence: &std::path::Path,
@@ -388,12 +389,18 @@ fn draw_items(
         && items
             .values()
             .all(|item| item.pointer("/params/paint/fill/noise").is_none());
+    let boil = hand.and_then(|(look, seed)| {
+        let boil = hand::boil_of(look, *seed)?;
+        Some((boil, boil.drawing(t, false)))
+    });
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (
         Value::from(items),
         &shown["assemblies"],
         &shown["controls"],
         size,
+        boil.map(|(_, drawing)| drawing),
+        look.look.digest,
     )
         .hash(&mut hasher);
     for (shift, part) in laid {
@@ -406,7 +413,7 @@ fn draw_items(
         return Ok(Some(overlay.clone()));
     }
     let mut prepare = |map: &Map<String, Value>| {
-        renderer
+        let mut drawn = renderer
             .prepare_typed(
                 map,
                 t,
@@ -415,7 +422,19 @@ fn draw_items(
                 &Record::default(),
                 evidence,
             )
-            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))
+            .map_err(|u| Reason::from(format!("{}: {}", u.code, u.path)))?;
+        if let Some((look, seed)) = hand {
+            hand::Pen {
+                look,
+                items: deep_canvas_marks::scene::object_or_empty(map.get("items")),
+                seed: *seed,
+                boil,
+                zoom: 1.0,
+                dressed: false,
+            }
+            .draw(&mut drawn.frame);
+        }
+        Ok::<_, Reason>(drawn)
     };
     let drawn = flat.as_ref().map(&mut prepare).transpose()?;
     let visible = laid
@@ -470,26 +489,27 @@ impl Painter {
             pictures,
             items,
         } = self;
-        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
+        let look = held.drawn_in(&held.look, OVERLAYS_IN_CLEAN);
         let look = &*look;
         let Held {
             program,
             items: flat,
+            hand,
             read_assemblies,
             parts,
             ..
         } = held;
-        let shown = (flat, program, state, look, read_assemblies);
+        let shown = (flat, program, state, look, hand.as_ref(), read_assemblies);
         let laid = laid(parts, scene);
         let over = (laid.as_slice(), placed);
         if flat.is_none() || scene.pictures.is_empty() {
-            draw_pictures(drawer, pictures, held, scene, evidence)?;
+            draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence)?;
             return draw_items(page, renderer, items, shown, over, at, evidence);
         }
         std::thread::scope(|threads| {
             let drawn =
                 threads.spawn(move || draw_items(page, renderer, items, shown, over, at, evidence));
-            let pictured = draw_pictures(drawer, pictures, held, scene, evidence);
+            let pictured = draw_pictures(drawer, pictures, held.worn(at.0).0, scene, evidence);
             let drawn = drawn
                 .join()
                 .unwrap_or_else(|_| Err("the 2D items' drawing stopped".into()));
@@ -507,12 +527,13 @@ impl Painter {
     ) -> Result<Option<Arc<RenderImage>>, Reason> {
         let mut state = held.program.state();
         held.program.evaluate(t, Validity::Full, &mut state);
-        let look = held.drawn_in(OVERLAYS_IN_CLEAN);
+        let look = held.drawn_in(&held.look, OVERLAYS_IN_CLEAN);
         let shown = (
             &held.items,
             &held.program,
             &state,
             &*look,
+            held.hand.as_ref(),
             &held.read_assemblies,
         );
         let drawn = draw_items(

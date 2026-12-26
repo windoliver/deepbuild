@@ -68,7 +68,7 @@ export function blockText(stop: Stop, agent?: string): { question: string; steps
     token_refresh_failed: ['Sign in again? Your sign-in lapsed. The work waits, and nothing is lost.', "Sign in again in the agent's own window or browser page", "the agent's own window or browser page"],
     rate_limited: ['Raise the spend limit the sessions ran into?', 'Raise the limit, or wait it out, at the service', 'the service account'],
     timed_out: ['Reconnect the network the sessions reach the service through?', 'Reconnect the network (a VPN, a proxy) the sessions need', 'your machine'],
-    plan_window_spent: [`Your plan's limit is reached. The work waits for it to reset${stop.resets === null ? '' : ` at ${new Date(stop.resets).toISOString()}`}, and nothing is lost.`, 'Nothing: the task closes by itself at the reset', 'nowhere'],
+    plan_window_spent: [`Your plan's limit is reached. The work waits for it to reset${stop.resets === null ? '' : ` ${new Date(stop.resets).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`}, and nothing is lost.`, 'Nothing: the task closes by itself at the reset', 'nowhere'],
   };
   const [question, step, where] = WORDS[stop.cause] ?? [`Clear the block that stopped session ${stop.session} (${stop.cause})?`, `Clear the block (${stop.cause})`, 'outside DeepBuild'];
   const why = stop.cause === 'plan_window_spent'

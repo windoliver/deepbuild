@@ -29,7 +29,7 @@
 // old by deep-hook's stamp, with nothing typed since. The core reads the stop's structure alone, never the agent's text.
 import { join } from 'node:path';
 import { ADAPTERS } from '@deepbuild/adapters';
-import { canonicalize, sha256Hex, validate } from '@deepbuild/contracts';
+import { canonicalize, clockTime, sha256Hex, validate } from '@deepbuild/contracts';
 import type { JsonValue } from '@deepbuild/contracts';
 import { asCore, boundFor, isAgent, letters, TRUSTED, ulid } from '@deepbuild/record';
 import type { Connection, Event } from '@deepbuild/record';
@@ -55,7 +55,7 @@ import { askSource, doneYamlAsks, holdMsFor, over, readJson } from './settings.j
 export { askSources, draftAskSettings, yourHoldMs } from './settings.js';
 import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, unpin, windowHasRoomSince, type Continued, type Stop } from './stops.js';
 export { signInAgentOf, signInSignature } from './stops.js';
-import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, SHA256, TYPED_KINDS, withTaskAnswers } from './answers.js';
+import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, rowsOf, SHA256, TYPED_KINDS, withTaskAnswers } from './answers.js';
 export { channelMayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
@@ -96,7 +96,7 @@ class AsksCore implements Asks {
   /** The sessions whose verified end, or their process's (#1866), the core read, oldest first, each with which: past the newest ENDED_KEPT they leave memory (#824). */
   private readonly endOrder = new Map<string, string>();
   private readonly goneEnds = new Map<string, Obj>();
-  private readonly goneAskers = new GoneAskers(this.sessions, this.endOrder, this.goneEnds, (session) => this.threadOf(session), (thread) => this.openIn(thread));
+  private readonly goneAskers = new GoneAskers(this.sessions, this.endOrder, this.goneEnds, (session) => this.threadOf(session), (thread) => this.openIn(thread), (sql, params) => this.options.record.raw(sql, params));
   /**
    * Each session's stops a rule can still read, in log order, and each of them by ID (#85): its newest, and each one a
    * task covers while the task is open or its default can still be undone, which its check and its reset read. The rest
@@ -363,7 +363,7 @@ class AsksCore implements Asks {
       // The record refuses longer text or half a surrogate pair, and a refused answer must save no decision (they share one commit).
       for (const [field, text] of [['words', words], ['token', token]] as const) if (typeof text === 'string' && (text.length > 16384 || /\p{Surrogate}/u.test(text) || [...text].length > 8192)) throw new AskRefused(`${field} are well-formed text of at most 8192 characters`, { field });
       if (steps !== undefined && (!Array.isArray(steps) || !steps.every((i) => Number.isInteger(i) && (i as number) >= 0))) throw new AskRefused('steps are the indices of the batch to run', { field: 'steps' });
-      const pictures = picturesOf(ask, via, input.pictures, this.pictured(ask));
+      const [pictures, rows] = [picturesOf(ask, via, input.pictures, this.pictured(ask)), rowsOf(ask, option, input.rows)];
       const now = this.options.now();
       if (!ask.closed && ask.pending.unanswerable) {
         await this.options.record.append({ ...CORE, ...ask.who, session: ask.session }, { v: 1, id: ulid(now), subject: ask.handle, ts: now, kind: 'ask.unanswerable', data: ask.pending.unanswerable });
@@ -386,7 +386,7 @@ class AsksCore implements Asks {
         });
         await this.sync();
         if (outcome === 'unanswerable') throw new AskRefused(this.goneAskers.unanswerableSays(ask), { ask: ask.handle, outcome, closed_at: at });
-        throw new AskRefused(`${ask.handle} closed as ${outcome} at ${new Date(at).toISOString()}`, { ask: ask.handle, outcome, closed_at: at });
+        throw new AskRefused(`${ask.handle} closed as ${outcome} at ${clockTime(at)}`, { ask: ask.handle, outcome, closed_at: at });
       }
       const already = this.keys.covering(ask).find((d) => d.state === 'active' && d.pos > ask.pos && ask.options.some((o) => o.id === d.answer));
       if (already) {
@@ -465,11 +465,11 @@ class AsksCore implements Asks {
       // A card with a target only the agent read (#1098), or for a plug-in's send, saves your answer for this ask only.
       const scope = chosen && via !== 'channel' && !ask.fold && ask.data.kind !== 'unblock' && this.keys.alone(ask) === null ? this.keys.scopeOf(ask) : null;
       await allThrough([this.options.record.append(asCore(connection), {
-        v: pictures ? 7 : v, id: ulid(now), kind: 'ask.answered', subject: ask.handle, ts: now,
+        v: rows ? 8 : pictures ? 7 : v, id: ulid(now), kind: 'ask.answered', subject: ask.handle, ts: now,
         data: {
           answer: option ?? (words as string | undefined) ?? (image as string), option: chosen?.id ?? null, plan_hash: decision === 'allow' ? ask.plan?.hash ?? null : null, decision,
           via, verified: true, on: this.pinNow(ask)!, token: token ?? null, words: (words as string | undefined) ?? null, image: (image as string | undefined) ?? null,
-          ...(pictures ? { pictures } : {}),
+          ...(pictures ? { pictures } : {}), ...(rows ? { steps: rows } : {}),
         },
       }), scope === null || holds.has(ask) ? undefined : this.saveAt(connection, ask, scope, chosen!.id)]); // one turn, so one durable commit holds both (#22)
       await this.sync();
@@ -720,7 +720,7 @@ class AsksCore implements Asks {
       // For the exception, the earliest deadline among the asks it holds: none of them may pass hidden.
       const deadline = this.showing.dueBy(ask);
       if (!Number.isSafeInteger(until) || until < 0) throw new AskRefused('Later takes a time in ms since the epoch', { field: 'until' });
-      if (until >= deadline) throw new AskRefused(`Later can't pass ${ask.handle}'s deadline, ${new Date(deadline).toISOString()}`, { field: 'until', ask: ask.handle });
+      if (until >= deadline) throw new AskRefused(`Later can't pass ${ask.handle}'s deadline, ${clockTime(deadline)}`, { field: 'until', ask: ask.handle });
       const now = this.options.now();
       await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.later', subject: ask.handle, ts: now, data: { until } });
       await this.sync();
@@ -1395,7 +1395,7 @@ class AsksCore implements Asks {
         // isn't resumed by a task closing: a continue would wake nobody.
         if (e.kind === 'session.end' && (e.writer === 'hook' || e.writer === 'core') && e.session) this.ended.set(e.session, e.ts);
         // Only a verified end counts toward forgetting: an unverified one ends nothing, as in the hub.
-        if (e.session && !e.unverified) { this.endOrder.set(e.session, e.kind); this.goneAskers.askerGone(e); this.forgetEnded(); }
+        if (e.session && !e.unverified) { this.endOrder.set(e.session, e.kind); await this.goneAskers.askerGone(e); this.forgetEnded(); }
         return;
       case 'task.closed': {
         // A task closed by a verdict: the session whose prompt opened it (task_ref session:<id>#<message>), and the
@@ -1635,10 +1635,10 @@ class AsksCore implements Asks {
       case 'claim.made': {
         // A newer attempt at a task from another thread replaces each older one: their asks are moot.
         if (!e.session || typeof d.task_ref !== 'string' || typeof d.attempt !== 'number') return;
-        const thread = this.threadOf(e.session);
+        const [thread, mine] = [this.threadOf(e.session), this.sessions.get(e.session)];
         for (const [session, tasks] of this.attempts) {
-          const older = tasks.get(d.task_ref);
-          if (older === undefined || older >= d.attempt || this.threadOf(session) === thread) continue;
+          const older = tasks.get(d.task_ref), its = this.sessions.get(session);
+          if (older === undefined || older >= d.attempt || this.threadOf(session) === thread || (its && (!mine || (its.project && mine.project && its.project !== mine.project)))) continue;
           const by = { because: 'attempt_replaced', session: `session:${e.session}` };
           for (const a of this.openIn(this.threadOf(session))) a.pending.moot ??= by;
           this.replaced.set(session, e.ts);

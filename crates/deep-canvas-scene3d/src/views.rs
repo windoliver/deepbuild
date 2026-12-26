@@ -29,6 +29,7 @@ pub struct View {
     /// `map: eye`: its camera follows the viewing camera's eye and its picture is drawn at the
     /// frame's own pixels; the face's outward normal and offset, moved through `through`.
     pub eye: Option<Eye>,
+    pub held: Vec<crate::held::Held>,
 }
 
 /// An eye inset's moving parts: the transform taking the inset's face to `through` (identity
@@ -47,6 +48,30 @@ pub struct Placed {
     pub camera: String,
     pub rect: [u32; 4],
     pub border: [u8; 3],
+    pub player: Option<u8>,
+}
+
+const LOCAL_PLAYERS: std::ops::RangeInclusive<u64> = 1..=4;
+
+fn split(doc: &Value) -> bool {
+    doc.pointer("/local/views").and_then(Value::as_str) != Some("shared")
+}
+
+pub fn counted(doc: &Value) -> Vec<deep_canvas::registry::FurtherView> {
+    let size = doc.get("size").and_then(Value::as_array);
+    let side = |k: usize| size.and_then(|s| s.get(k)?.as_f64()).unwrap_or(0.0) as u32;
+    let map = doc.as_object().cloned().unwrap_or_default();
+    let placed = placed(doc, [side(0), side(1)], None).unwrap_or_default();
+    (placed.into_iter())
+        .map(|p| {
+            let params = doc.pointer(&format!("/items/{}/params", p.id));
+            deep_canvas::registry::FurtherView {
+                px: f64::from(p.rect[2]) * f64::from(p.rect[3]),
+                keep: crate::inset::kept_view(&map, params.unwrap_or(&Value::Null)),
+                id: p.id,
+            }
+        })
+        .collect()
 }
 
 /// Each view overlay of `doc` in a frame of `size` px: `size` a share of the safe frame's width
@@ -120,12 +145,23 @@ pub fn placed(
         let [x, y] = crate::placing::against(side, frame, [w, h], margin)
             .ok_or_else(|| out_of_range("anchor"))?
             .map(|v| v.max(0.0));
+        let player = match p.get("player") {
+            None => None,
+            Some(n) => {
+                let n = n.as_u64().filter(|n| LOCAL_PLAYERS.contains(n));
+                Some(n.ok_or_else(|| out_of_range("player"))? as u8)
+            }
+        };
+        if player.is_some() && !split(doc) {
+            continue;
+        }
         let role = p.get("border").and_then(Value::as_str).unwrap_or("ink");
         out.push(Placed {
             id: id.clone(),
             camera: camera.to_string(),
             rect: [x as u32, y as u32, w as u32, h as u32],
             border: look.and_then(|l| l.role(role)).unwrap_or([0, 0, 0]),
+            player,
         });
     }
     Ok(out)
@@ -198,7 +234,15 @@ pub fn document(doc: &Value, view: &Placed) -> Value {
                 if parent.is_some_and(|p| views.contains(p)) {
                     item.remove("parent");
                 }
+                let seen = item.get_mut("params").and_then(|p| p.get_mut("seen"));
+                let baked = seen.and_then(|seen| seen.get_mut("me"));
+                if let (Some(me), Some(player)) = (baked, view.player) {
+                    *me = player.into();
+                }
             }
+        }
+        if let Some(player) = view.player {
+            o.insert("match.me".into(), player.into());
         }
     }
     out
@@ -279,6 +323,7 @@ pub fn moved(camera: &Camera, by: &Affine3) -> Camera {
         right: turn(camera.right),
         up: turn(camera.up),
         forward: turn(camera.forward),
+        leaves_out: (camera.leaves_out.clone()).filter(|_| apply(camera.eye) == camera.eye),
         ..camera.clone()
     }
 }
@@ -332,6 +377,7 @@ pub fn seen_into(s: &mut Scene, scene: &Scene, v: &View) {
     };
     let layers = scene.sources.as_deref().unwrap_or(&scene.layers);
     crate::refresh::layers(&mut s.layers, layers, &keeps);
+    crate::refresh::same(&mut s.held, &v.held);
     s.sources = None;
     // An eye inset's view follows the viewing camera as it is now, at the frame's own size.
     let (camera, size) = match &v.eye {
@@ -382,6 +428,7 @@ mod tests {
             roll: [1.0, 0.0],
             near: 0.1,
             far: 100.0,
+            leaves_out: None,
         }
     }
 
@@ -404,5 +451,21 @@ mod tests {
             let b = m.project(q).unwrap();
             assert!((0..3).all(|k| (a[k] - b[k]).abs() < 1e-9), "{a:?} {b:?}");
         }
+    }
+
+    #[test]
+    fn an_eye_inset_leaves_out_what_its_viewer_does_only_from_the_viewers_own_eye() {
+        let viewer = Camera {
+            leaves_out: Some(std::sync::Arc::new(["body".to_string()].into())),
+            ..camera()
+        };
+        let shifted = |x: f64| {
+            let mut by = [[0.0; 4]; 3];
+            (0..3).for_each(|k| by[k][k] = 1.0);
+            by[0][3] = x;
+            moved(&viewer, &by)
+        };
+        assert!(!shifted(0.0).draws("body"));
+        assert!(shifted(0.5).draws("body"));
     }
 }

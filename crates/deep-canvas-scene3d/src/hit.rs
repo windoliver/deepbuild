@@ -5,7 +5,7 @@
 
 use deep_canvas::ops::sqrt;
 
-use crate::scene::{Camera, Scene};
+use crate::scene::{Camera, Scene, Solid};
 
 type V3 = [f64; 3];
 
@@ -28,10 +28,7 @@ pub fn hits(scene: &Scene, at: [f64; 2], targets: &[&str]) -> Vec<Hit> {
     let mut found: Vec<(&str, f64, V3)> = Vec::new();
     for id in targets {
         let mut best: Option<(f64, V3)> = None;
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            if s.id != *id || s.cast_only {
-                continue;
-            }
+        for s in scene.drawn_solids().filter(|s| s.id == *id) {
             let cut = scene.cutaway.as_ref().filter(|_| s.cut);
             nearest(&mut best, o, d, &crate::shore::triangles(s), cut);
         }
@@ -54,51 +51,82 @@ pub const PER_PROBE: usize = 8;
 /// the first it can't see through and any at that same distance, at most [`PER_PROBE`]. Where
 /// `drawn` is false the object-ID pass drew no surface, so only see-through ones are kept.
 pub fn through(scene: &Scene, ats: &[([f64; 2], bool)]) -> Vec<Vec<Hit>> {
-    let solids: Vec<_> = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .filter(|s| !s.cast_only)
-        .map(|s| {
-            let cut = scene.cutaway.as_ref().filter(|_| s.cut);
-            (
-                s.id.as_str(),
-                see_through(s),
-                crate::shore::triangles(s),
-                cut,
-            )
+    let held: Vec<_> = scene.held.iter().map(|h| h.seen(&scene.camera)).collect();
+    let mut views: Vec<(&Camera, Vec<Met>)> = (held.iter().rev())
+        .map(|(camera, layer)| {
+            let solids = layer.solids.iter().filter(|s| !s.cast_only);
+            (camera, solids.map(|s| Met::of(s, None)).collect())
         })
         .collect();
+    let own = scene.drawn_solids();
+    let own = own.map(|s| Met::of(s, scene.cutaway.as_ref().filter(|_| s.cut)));
+    views.push((&scene.camera, own.collect()));
     ats.iter()
-        .map(|&(at, drawn)| {
-            let (o, d) = ray(&scene.camera, at);
-            // Each ID's nearest point, whichever of its solids holds it.
-            let mut by_id: Vec<(&str, f64, V3, bool)> = Vec::new();
-            for (id, clear, tris, cut) in &solids {
-                let mut best = None;
-                nearest(&mut best, o, d, tris, *cut);
-                let Some((dist, n)) = best else { continue };
-                match by_id.iter_mut().find(|f| f.0 == *id) {
-                    Some(f) if f.1 <= dist => {}
-                    Some(f) => *f = (id, dist, n, *clear),
-                    None => by_id.push((id, dist, n, *clear)),
+        .map(|&at| {
+            let mut out: Vec<Hit> = Vec::new();
+            for (camera, solids) in &views {
+                let (hits, shut) = met(camera, solids, at);
+                out.extend(hits);
+                if shut {
+                    break;
                 }
             }
-            by_id.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(b.0)));
-            let stop = by_id.iter().find(|f| !f.3).map_or(f64::INFINITY, |f| f.1);
-            by_id
-                .into_iter()
-                .filter(|f| f.1 <= stop && (drawn || f.3))
-                .take(PER_PROBE)
-                .map(|(id, dist, n, _)| hit(id, o, d, dist, n))
-                .collect()
+            out.truncate(PER_PROBE);
+            out
         })
         .collect()
 }
 
+struct Met<'a> {
+    id: &'a str,
+    clear: bool,
+    tris: Vec<[V3; 3]>,
+    cut: Option<&'a crate::cut::Cutaway>,
+}
+
+impl<'a> Met<'a> {
+    fn of(s: &'a Solid, cut: Option<&'a crate::cut::Cutaway>) -> Met<'a> {
+        Met {
+            id: s.id.as_str(),
+            clear: see_through(s),
+            tris: crate::shore::triangles(s),
+            cut,
+        }
+    }
+}
+
+fn met(camera: &Camera, solids: &[Met], (at, drawn): ([f64; 2], bool)) -> (Vec<Hit>, bool) {
+    let (o, d) = ray(camera, at);
+    // Each ID's nearest point, whichever of its solids holds it.
+    let mut by_id: Vec<(&str, f64, V3, bool)> = Vec::new();
+    for Met {
+        id,
+        clear,
+        tris,
+        cut,
+    } in solids
+    {
+        let mut best = None;
+        nearest(&mut best, o, d, tris, *cut);
+        let Some((dist, n)) = best else { continue };
+        match by_id.iter_mut().find(|f| f.0 == *id) {
+            Some(f) if f.1 <= dist => {}
+            Some(f) => *f = (id, dist, n, *clear),
+            None => by_id.push((id, dist, n, *clear)),
+        }
+    }
+    by_id.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(b.0)));
+    let stop = by_id.iter().find(|f| !f.3).map_or(f64::INFINITY, |f| f.1);
+    let hits = (by_id.into_iter())
+        .filter(|f| f.1 <= stop && (drawn || f.3))
+        .take(PER_PROBE)
+        .map(|(id, dist, n, _)| hit(id, o, d, dist, n));
+    (hits.collect(), stop.is_finite())
+}
+
 /// Whether a solid draws see-through, so a ray goes on past it: below full coverage, in the
 /// per-pixel lists, blended, added or transmissive.
-fn see_through(s: &crate::scene::Solid) -> bool {
+fn see_through(s: &Solid) -> bool {
     s.alpha < 1.0
         || s.per_pixel
         || s.material

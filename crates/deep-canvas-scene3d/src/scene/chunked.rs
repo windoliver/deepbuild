@@ -94,7 +94,7 @@ pub(super) fn draw(
             cast_only: false,
             receiver_sets: 0,
             caster_sets: 0,
-            inset: 0.0,
+            inset: Default::default(),
             cast_shadow: casts(&holder, &material),
             receive_shadow: shadows(item, "receive_shadow"),
             material: material.map(std::sync::Arc::new),
@@ -110,6 +110,7 @@ pub(super) fn draw(
             sway: None,
             skin: None,
             strands: None,
+            dent: None,
         };
         bounds.extend(corners_of(&solid));
         layer.solids.push(solid);

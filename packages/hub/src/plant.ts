@@ -42,6 +42,7 @@ export type Plant =
   // change though it reaches a release or a published page.
   | 'lands-as-pass' | 'lands-unreversible'
   | 'dead-end-drops-evidence-handles' | 'dead-end-note-to-wiki' | 'dead-end-approach-as-fact' | 'dead-end-kept-after-pass' | 'dead-end-entries-written-slowly'
+  | 'difference-keeps-unreproduced' | 'difference-adds-unapproved' | 'difference-proposed-again' | 'difference-reads-transcript' | 'difference-ask-each' | 'difference-compares-by-model'
   // #1349's: a setup that installs another agent than the one the first screen named.
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
@@ -341,7 +342,7 @@ export type Plant =
   // #1819's: a runner whose job is done, each output an empty record, when its tool's host doesn't answer.
   | 'job-host-down-done'
   | 'job-chain-last-output' | 'job-reencode-no-ask' | 'job-key-no-data' | 'bone-map-require-only' | 'clip-profile-copy'
-  | 'game-skips-remesh' | 'game-capsule-from-bounds' | 'game-rotates-vertices'
+  | 'game-skips-remesh' | 'game-capsule-from-bounds' | 'game-rotates-vertices' | 'game-types-wheel-radius'
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
   | 'job-speech-tools-enum'
   | 'gen-keeps-invalid' | 'gen-skips-issue-budget' | 'gen-calls-while-held' | 'gen-keeps-url' | 'gen-downloads-again' | 'gen-terms-unchecked'
@@ -548,6 +549,7 @@ const PLANTS: readonly string[] = [
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
   'dead-end-drops-evidence-handles', 'dead-end-note-to-wiki', 'dead-end-approach-as-fact', 'dead-end-kept-after-pass', 'dead-end-entries-written-slowly',
+  'difference-keeps-unreproduced', 'difference-adds-unapproved', 'difference-proposed-again', 'difference-reads-transcript', 'difference-ask-each', 'difference-compares-by-model',
   'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
@@ -556,7 +558,7 @@ const PLANTS: readonly string[] = [
   'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt', 'second-ask', 'notify-first-as-ask', 'deadline-restart', 'why-to-agent',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed', 'job-key-no-data', 'bone-map-require-only', 'clip-profile-copy',
-  'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask', 'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices',
+  'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-key-no-build', 'job-host-down-done', 'job-speech-tools-enum', 'job-chain-last-output', 'job-reencode-no-ask', 'game-skips-remesh', 'game-capsule-from-bounds', 'game-rotates-vertices', 'game-types-wheel-radius',
   'gen-keeps-invalid', 'gen-skips-issue-budget', 'gen-calls-while-held', 'gen-keeps-url', 'gen-downloads-again', 'gen-terms-unchecked',
   'gen-rig-unchecked', 'gen-rotates-vertices', 'gen-forward-unchecked', 'gen-whole-map', 'gen-polls-fast',
   'gen-keeps-changed-prompt', 'gen-asks-per-candidate',

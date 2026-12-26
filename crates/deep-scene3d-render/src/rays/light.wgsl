@@ -2,6 +2,7 @@ struct Traced {
     counts: vec4<u32>,
     params: vec4<f32>,
     planted: vec4<u32>,
+    screen: vec4<u32>,
 };
 
 struct LightOut {
@@ -16,6 +17,7 @@ struct Closest {
     bary: vec2<f32>,
     front: bool,
     carried: vec3<f32>,
+    t: f32,
 };
 
 const TRACES_REFLECTIONS: u32 = 1u;
@@ -26,6 +28,28 @@ const SECOND_BOUNCE: u32 = 4u;
 @group(2) @binding(21) var<storage, read> materials: array<Element>;
 
 var<private> hit_h: u32 = 0u;
+
+fn planted_on(bit: u32) -> bool {
+    return false;
+}
+
+fn first_viewer() -> Viewer {
+    return Viewer(frame.eye.xyz, frame.right.xyz, frame.up.xyz, -cross(frame.right.xyz, frame.up.xyz));
+}
+
+fn at_pixel(to_eye: vec3<f32>) -> Arrived {
+    var a = Arrived(traced.params.y, 0.0, viewer_kept(first_viewer()));
+    if rays.eye.w > 0.5 {
+        a.width = 0.0;
+        a.spread = traced.params.y * dot(to_eye, cross(frame.right.xyz, frame.up.xyz));
+    }
+    return a;
+}
+
+fn from_probe(centre: vec3<f32>, d: vec3<f32>) -> Arrived {
+    let tbn = basis(d);
+    return Arrived(0.0, 1.0, viewer_kept(Viewer(centre, tbn[0], tbn[1], d)));
+}
 
 fn hit_mesh(index: u32, prim: u32, bary: vec2<f32>) -> MeshOut {
     let row = hits[index];
@@ -45,7 +69,7 @@ fn hit_mesh(index: u32, prim: u32, bary: vec2<f32>) -> MeshOut {
     return mesh_out(p, vec4<f32>(n, tint), materials[index], uv, tangent);
 }
 
-fn closest(origin: vec3<f32>, dir: vec3<f32>) -> Closest {
+fn closest(origin: vec3<f32>, dir: vec3<f32>, arrived: Arrived) -> Closest {
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, AO_MASK, 0.0, 1e9, origin, dir));
     var tinted = false;
@@ -56,10 +80,8 @@ fn closest(origin: vec3<f32>, dir: vec3<f32>) -> Closest {
         if (row.flags & RAY_CUT) != 0u && ray_cut_hides(at) {
             continue;
         }
-        if (row.flags & DISCARDS) != 0u {
-            if discarded(row, surface_at(row, c.primitive_index, c.barycentrics), at, -dir) {
-                continue;
-            }
+        if hit_hidden(row, c, at, dir, arrived) {
+            continue;
         }
         if (row.flags & RAY_COLORED) != 0u {
             tinted = true;
@@ -73,11 +95,11 @@ fn closest(origin: vec3<f32>, dir: vec3<f32>) -> Closest {
     if tinted {
         carried = trace(origin, dir, select(1e9, h.t, hit), 0x80u).transmit;
     }
-    return Closest(hit, h.instance_custom_data, h.primitive_index, h.barycentrics, h.front_face, carried);
+    return Closest(hit, h.instance_custom_data, h.primitive_index, h.barycentrics, h.front_face, carried, h.t);
 }
 
 fn painted_light(in: MeshOut, n: vec3<f32>) -> vec3<f32> {
-    let albedo = select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in));
+    let albedo = select(paint(in.mask.w), in.tangent.rgb, tinted_by_vertex(in));
     let facing = max(dot(n, frame.light.xyz), 0.0);
     var ambient = vec3<f32>(select(0.45, 0.25, frame.light.w > 0.0));
     var direct = select(0.55 * facing, 0.75 * frame.light.w * facing, frame.light.w > 0.0);
@@ -91,8 +113,8 @@ fn painted_light(in: MeshOut, n: vec3<f32>) -> vec3<f32> {
     return albedo * (ambient + vec3<f32>(direct)) + in.emission.rgb;
 }
 
-fn hit_light(in0: MeshOut, toward: vec3<f32>, second: bool) -> vec3<f32> {
-    var in = in0;
+fn hit_light(c: Closest, toward: vec3<f32>, second: bool, arrived: Arrived) -> vec3<f32> {
+    var in = hit_mesh(c.row, c.prim, c.bary);
     var n = normalize(in.normal);
     n = select(n, -n, dot(n, toward) < 0.0);
     in.normal = n;
@@ -102,6 +124,7 @@ fn hit_light(in0: MeshOut, toward: vec3<f32>, second: bool) -> vec3<f32> {
     hit_n = n;
     hit_grid = second;
     op_lobes_on = false;
+    op_slabs_on = false;
     if (in.flags & MATERIAL) == 0u {
         return painted_light(in, n);
     }
@@ -111,21 +134,25 @@ fn hit_light(in0: MeshOut, toward: vec3<f32>, second: bool) -> vec3<f32> {
         op_lobes[4].w = 0.0;
         op_lobes_on = true;
     }
-    let s = with_lobes(in, n, surface_of(in, normalize(in.object_n)));
+    let m = hit_drawn(&in, n, c, arrived);
+    n = m.n;
+    let s = with_lobes(in, n, m.s);
     if (in.flags & UNLIT) != 0u {
-        return s.base + in.emission.rgb;
+        return s.base + m.emission;
     }
-    let d = direct(in, n, s, 1.0, false);
+    let d = direct(in, n, s, m.spread, false);
     var ambient: vec3<f32>;
+    var occ = m.occlusion;
     if HAS_AMBIENT {
-        ambient = answer_ambient(in, n, s, 1.0);
+        ambient = answer_ambient(in, n, s, occ);
+        occ = 1.0;
     } else if env.k.x > 0.0 {
         ambient = env_light(in, n, s);
     } else {
         ambient = sky_light(in, n, s);
     }
     ambient += grid_light(in, n, s);
-    return d.color + ambient + in.emission.rgb;
+    return less_coat(d.color + ambient * occ + m.emission, in, n, s, m.emission);
 }
 
 fn missed(dir: vec3<f32>) -> vec3<f32> {
@@ -135,14 +162,15 @@ fn missed(dir: vec3<f32>) -> vec3<f32> {
     return sky_at(dir);
 }
 
-fn radiance(origin: vec3<f32>, dir: vec3<f32>, second: bool) -> vec3<f32> {
-    let c = closest(origin, dir);
+fn radiance(origin: vec3<f32>, dir: vec3<f32>, second: bool, arrived: Arrived) -> vec3<f32> {
+    let c = closest(origin, dir, arrived);
     if !c.hit {
         return c.carried * missed(dir);
     }
-    let lit = hit_light(hit_mesh(c.row, c.prim, c.bary), -dir, second);
+    let lit = hit_light(c, -dir, second, arrived);
     at_hit = false;
     op_lobes_on = false;
+    op_slabs_on = false;
     return c.carried * lit;
 }
 
@@ -160,7 +188,7 @@ fn visible_normal(ve: vec3<f32>, a: f32, u: vec2<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(a * nh.x, a * nh.y, max(nh.z, 1e-6)));
 }
 
-fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32) -> vec4<f32> {
+fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, arrived: Arrived, foot: f32) -> vec4<f32> {
     let count = traced.counts.x;
     let tbn = basis(n);
     let ve = transpose(tbn) * v;
@@ -174,7 +202,7 @@ fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32) ->
         if dot(n, l) <= 0.0 {
             continue;
         }
-        sum += radiance(origin, l, true);
+        sum += radiance(origin, l, true, bounced(arrived, origin, -v, l, false, foot, rough * rough));
         taken += 1u;
     }
     if taken == 0u {
@@ -183,43 +211,70 @@ fn reflected_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32) ->
     return vec4<f32>(sum / f32(taken), 1.0);
 }
 
-fn gathered_light(origin: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+fn cosine_dir(u: vec2<f32>) -> vec3<f32> {
+    let sin_t = sqrt(u.y);
+    let phi = 6.2831853 * u.x;
+    return vec3<f32>(sin_t * cos(phi), sin_t * sin(phi), sqrt(1.0 - u.y));
+}
+
+fn gathered_light(origin: vec3<f32>, n: vec3<f32>, v: vec3<f32>, arrived: Arrived, foot: f32) -> vec4<f32> {
     let count = traced.counts.y;
     let tbn = basis(n);
     let second = (traced.counts.z & SECOND_BOUNCE) != 0u;
     var sum = vec3<f32>(0.0);
     for (var i = 0u; i < count; i++) {
         let u = ray_pattern(hit_h, (rays.counts.x + traced.counts.w) * count + i, 13u);
-        let cos_t = sqrt(1.0 - u.y);
-        let sin_t = sqrt(u.y);
-        let phi = 6.2831853 * u.x;
-        let dir = tbn * vec3<f32>(sin_t * cos(phi), sin_t * sin(phi), cos_t);
-        sum += radiance(origin, dir, second);
+        let dir = tbn * cosine_dir(u);
+        sum += radiance(origin, dir, second, bounced(arrived, origin, -v, dir, false, foot, 1.0));
     }
     return vec4<f32>(sum / f32(max(count, 1u)), 1.0);
+}
+
+struct Place {
+    seen: bool,
+    d: f32,
+    p: vec3<f32>,
+    n: vec3<f32>,
+    rough: f32,
+    to_eye: vec3<f32>,
+    origin: vec3<f32>,
+};
+
+fn place_at(px: vec2<i32>) -> Place {
+    let d = textureLoad(depth_t, px, 0);
+    let texel = textureLoad(normal_t, px, 0);
+    var n = normalize(texel.xyz);
+    let p = drawn_at(px, d, n);
+    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
+    n = select(n, -n, dot(n, to_eye) < 0.0);
+    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
+    return Place(d > 0.0, d, p, n, texel.w, to_eye, p + n * lift);
 }
 
 @fragment
 fn ray_light_fs(@builtin(position) pos: vec4<f32>) -> LightOut {
     let px = vec2<i32>(pos.xy);
-    let d = textureLoad(depth_t, px, 0);
+    let at = place_at(px);
     var out = LightOut(vec4<f32>(0.0), vec4<f32>(0.0));
-    if d <= 0.0 {
+    if !at.seen {
         return out;
     }
-    let p = world_at(px, d);
-    let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
-    let texel = textureLoad(normal_t, px, 0);
-    var n = normalize(texel.xyz);
-    n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
     hit_h = hilbert(vec2<u32>(px));
-    if (traced.counts.z & TRACES_REFLECTIONS) != 0u && texel.w <= traced.params.x {
-        out.reflect = reflected_light(origin, n, to_eye, texel.w);
+    hit_starts(pos.xy);
+    let arrived = at_pixel(at.to_eye);
+    let foot = footprint(arrived, length(rays.eye.xyz - at.p));
+    if (traced.counts.z & TRACES_REFLECTIONS) != 0u && at.rough <= traced.params.x {
+        out.reflect = reflected_light(at.origin, at.n, at.to_eye, at.rough, arrived, foot);
     }
     if (traced.counts.z & TRACES_GI) != 0u {
-        out.indirect = vec4<f32>(gathered_light(origin, n).rgb, 1.0 + d);
+        var light = vec4<f32>(0.0);
+        if traced.screen.x != 0u {
+            light = probed_light(px, at);
+        }
+        if light.w < 0.5 {
+            light = gathered_light(at.origin, at.n, at.to_eye, arrived, foot);
+        }
+        out.indirect = vec4<f32>(light.rgb, 1.0 + at.d);
     }
     return out;
 }
@@ -257,7 +312,7 @@ fn probe_trace_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     var sh = vec4<f32>(0.0);
     for (var k = 0u; k < rays_n; k++) {
         let d = sphere_dir(k, rays_n);
-        let l = radiance(centre, d, second)[part];
+        let l = radiance(centre, d, second, from_probe(centre, d))[part];
         sh += l * vec4<f32>(0.282095, 0.488603 * d.y, 0.488603 * d.z, 0.488603 * d.x);
     }
     return sh * (4.0 * 3.14159265 / f32(rays_n));

@@ -371,20 +371,22 @@ pub fn label(
     spec.prompt(index, doc, t, layout, &devices(&spec.id))
 }
 
-pub fn prompted(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Option<Value> {
-    let items = doc.get("items")?.as_object()?;
-    let drawn: Vec<(&String, String)> = items
-        .iter()
-        .filter_map(|(id, item)| Some((id, label(doc, prompt_of(item)?, t, layout, devices)?)))
-        .collect();
-    if drawn.is_empty() {
-        return None;
+pub fn prompts_at(doc: &Value, t: i64, layout: &Layout, devices: Devices) -> Vec<(String, String)> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, item)| {
+            let text = label(doc, prompt_of(item)?, t, layout, devices)?;
+            Some((id.clone(), text))
+        })
+        .collect()
+}
+
+pub fn write_prompts(doc: &mut Value, prompts: &[(String, String)]) {
+    for (id, text) in prompts {
+        doc["items"][id]["params"]["text"] = json!(text);
     }
-    let mut out = doc.clone();
-    for (id, text) in drawn {
-        out["items"][id]["params"]["text"] = json!(text);
-    }
-    Some(out)
 }
 
 pub type Drawn<'a> = &'a mut dyn FnMut(i64) -> Map<String, Value>;
@@ -637,6 +639,7 @@ pub struct Wrote {
     pub control: String,
     pub value: Value,
     pub serial: u32,
+    pub player: Option<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -682,6 +685,11 @@ impl<T: Copy + PartialEq> Axis<T> {
         self.closed(|at| at <= t)
     }
 
+    fn centre(&mut self, rest: T, t: i64, step: Option<i64>, serial: u32) -> Option<(i64, T, u32)> {
+        let moved = self.written != rest || self.open.is_some();
+        moved.then(|| self.read(rest, t, step, serial)).flatten()
+    }
+
     fn due(&mut self, t: i64, step: Option<i64>) -> Option<(i64, T, u32)> {
         step?;
         self.closed(|at| at < t)
@@ -716,6 +724,7 @@ fn repeats(spec: &Spec, held: &mut Held, before: i64) -> Vec<Wrote> {
             control: spec.id.clone(),
             value: json!({"action": held.action, "repeat": held.next}),
             serial: held.serial,
+            player: None,
         });
         held.next += 1;
     }
@@ -813,6 +822,7 @@ impl Live {
             control: spec.id.clone(),
             value: json!({"lock_end": "esc"}),
             serial,
+            player: None,
         }));
         Some(out)
     }
@@ -832,6 +842,7 @@ impl Live {
                 control: specs[down.control].id.clone(),
                 value: json!({"release": down.action}),
                 serial,
+                player: None,
             })
             .collect()
     }
@@ -927,6 +938,7 @@ impl Live {
                         control: spec.id.clone(),
                         value: tilted(stick, pair),
                         serial,
+                        player: None,
                     });
                 }
             }
@@ -937,6 +949,7 @@ impl Live {
                         control: spec.id.clone(),
                         value: pull(trigger, value),
                         serial,
+                        player: None,
                     });
                 }
             }
@@ -969,6 +982,7 @@ impl Live {
                     control: spec.id.clone(),
                     value: json!({"release": action}),
                     serial,
+                    player: None,
                 });
                 continue;
             }
@@ -977,6 +991,7 @@ impl Live {
                 control: spec.id.clone(),
                 value: json!({"action": action, "repeat": 0}),
                 serial,
+                player: None,
             });
             let toggled = spec.toggled(doc, action, t);
             if toggled {
@@ -1076,6 +1091,42 @@ impl Live {
         }
     }
 
+    pub fn forget(&mut self) {
+        self.held.clear();
+        self.downs.clear();
+        self.latched.clear();
+        self.pending.clear();
+    }
+
+    pub fn dropped(&mut self, slot: u32, t: i64, serial: u32) -> Vec<Wrote> {
+        let mut out = self.due(t);
+        self.held
+            .retain(|held| matches!(held.by, Bound::Key(_)) || held.slot != slot);
+        out.extend(self.releases(
+            |by, of| matches!(by, Bound::Pad(_)) && of == slot,
+            t,
+            serial,
+        ));
+        for (c, spec) in self.specs.iter().enumerate() {
+            let centred = |(t, value, serial)| Wrote {
+                t,
+                control: spec.id.clone(),
+                value,
+                serial,
+                player: None,
+            };
+            for (trigger, axis) in self.triggers[c].iter_mut().enumerate() {
+                let rest = axis.centre(0, t, spec.step, serial);
+                out.extend(rest.map(|(at, v, serial)| centred((at, pull(trigger, v), serial))));
+            }
+            for (stick, axis) in self.sticks[c].iter_mut().enumerate() {
+                let rest = axis.centre([0, 0], t, spec.step, serial);
+                out.extend(rest.map(|(at, v, serial)| centred((at, tilted(stick, v), serial))));
+            }
+        }
+        out
+    }
+
     pub fn pad(&mut self, doc: &Value, reading: &Reading, t: i64, serial: u32) -> Vec<Wrote> {
         self.pad_of(0, doc, reading, t, serial)
     }
@@ -1129,6 +1180,7 @@ impl Live {
                             control: spec.id.clone(),
                             value: tilted(stick, pair),
                             serial,
+                            player: None,
                         });
                     }
                 }
@@ -1148,6 +1200,7 @@ impl Live {
                             control: spec.id.clone(),
                             value: pull(trigger, value),
                             serial,
+                            player: None,
                         });
                     }
                 }

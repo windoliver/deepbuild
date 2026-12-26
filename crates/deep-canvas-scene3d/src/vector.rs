@@ -413,6 +413,8 @@ fn plain(line: &Line) -> bool {
 }
 
 pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
+    let dented = crate::dent::drawn(scene);
+    let scene = dented.as_ref().unwrap_or(scene);
     let cam = &scene.camera;
     let eye = if cam.perspective {
         Eye::At(cam.eye)
@@ -432,7 +434,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
     let mut polys = Vec::new();
     let mut segs = Vec::new();
     for layer in &scene.layers {
-        for s in layer.solids.iter().filter(|s| !s.cast_only) {
+        for s in (layer.solids.iter()).filter(|s| !s.cast_only && cam.draws(&s.id)) {
             let color = match one_color(s) {
                 Err("lit") if wrong == Some(Wrong::LitAsVectors) => Ok(s.color),
                 color => color,
@@ -456,7 +458,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
                 }
             }
         }
-        for line in &layer.lines {
+        for line in layer.lines.iter().filter(|l| cam.draws(&l.id)) {
             if !plain(line) {
                 pictured
                     .entry(line.id.clone())
@@ -479,10 +481,14 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
             .chain(layer.labels.iter().map(|l| (&l.id, "label")))
             .chain(layer.images.iter().map(|i| (&i.id, "image")))
             .chain(layer.puffs.iter().map(|p| (&p.id, "cloud")));
-        for (id, what) in others {
+        for (id, what) in others.filter(|(id, _)| cam.draws(id)) {
             pictured.entry(id.clone()).or_insert_with(|| what.into());
             boxes.insert(id.clone(), None);
         }
+    }
+    for id in scene.held.iter().flat_map(|h| h.layer.ids()) {
+        pictured.insert(id.clone(), "held".into());
+        boxes.insert(id.clone(), None);
     }
     if polys.len() > MOST_FACES {
         for (id, _) in &items {

@@ -40,9 +40,15 @@ pub(crate) struct SharedMesh {
 
 impl From<Mesh> for SharedMesh {
     fn from(mesh: Mesh) -> Self {
+        Arc::new(mesh).into()
+    }
+}
+
+impl From<Arc<Mesh>> for SharedMesh {
+    fn from(mesh: Arc<Mesh>) -> Self {
         Self {
             bounds: Some(mesh.bounds()),
-            mesh: Arc::new(mesh),
+            mesh,
         }
     }
 }
@@ -419,18 +425,22 @@ pub(crate) struct Out<'a> {
 /// host rasters as an inset's content. The image takes the picture's key as its asset.
 pub(crate) fn pictures(
     pictured: Vec<(String, String, Value)>,
-    camera: &crate::scene::Camera,
+    (camera, look): (&crate::scene::Camera, &Look3),
     layers: &mut [Layer3],
+    held: &mut [crate::held::Held],
 ) -> Vec<crate::inset::Picture> {
     let mut out = Vec::new();
     for (id, of, mut item) in pictured {
-        let mut images = layers.iter_mut().flat_map(|l| l.images.iter_mut());
-        let Some(image) = images.find(|i| i.id == id) else {
+        let in_hand = (held.iter_mut()).map(|h| (Some(&h.lens), &mut h.layer));
+        let every = layers.iter_mut().map(|l| (None, l)).chain(in_hand);
+        let mut images = every.flat_map(|(lens, l)| l.images.iter_mut().map(move |i| (lens, i)));
+        let Some((lens, image)) = images.find(|(_, i)| i.id == id) else {
             continue;
         };
-        let px = match image.world {
-            true => camera.px_per_m(camera.to_view(image.pos)[2]),
-            false => 1.0,
+        let px = match (image.world, lens) {
+            (true, Some(lens)) => lens.through(camera).px_per_m(-image.pos[2]),
+            (true, None) => camera.px_per_m(camera.to_view(image.pos)[2]),
+            (false, _) => 1.0,
         };
         let h = f64::from(deep_text::raster_size(image.size[1] * px)).round();
         let w = (h * image.size[0] / image.size[1]).round();
@@ -445,7 +455,7 @@ pub(crate) fn pictures(
         }
         let document =
             crate::inset::content_doc(&id, size, &Map::from_iter([(of, item)]), &Value::Null);
-        let key = crate::inset::picture_key(&id, &document);
+        let key = crate::inset::picture_key(&id, &document, look);
         image.asset.clone_from(&key);
         out.push(crate::inset::Picture {
             id,
@@ -614,7 +624,7 @@ fn plate(
     let Some(memo) = ask.memo.filter(|_| crate::builders::KINDS.contains(&kind)) else {
         return crate::scene::mesh_of(doc, id, item, seconds, fills).map(SharedMesh::from);
     };
-    let key = mesh_key((doc, item), seconds, fills.planted);
+    let key = mesh_key((doc, id, item), seconds, fills.planted);
     if let Some((_, m)) = memo.borrow().meshes.get(id).filter(|m| m.0 == key) {
         return Ok(m.clone());
     }
@@ -623,7 +633,11 @@ fn plate(
     Ok(mesh)
 }
 
-fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) -> String {
+fn mesh_key(
+    (doc, id, item): (&Value, &str, &Value),
+    seconds: f64,
+    planted: Option<&str>,
+) -> String {
     let placeless = |i: &Value| {
         let mut own = i.clone();
         if let Some(o) = own.as_object_mut() {
@@ -667,6 +681,8 @@ fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) 
         .filter(|v| v.is_object())
         .and_then(|_| doc.get("copy"));
     let time = (vars || crate::stack::reads_time_by_kind(item)).then_some(seconds);
+    let met = item.get("params").filter(|p| p.get("meets").is_some());
+    let met = met.map(|p| crate::road::meets::keyed(&crate::road::items_of(doc), id, p));
     serde_json::to_string(&(
         placeless(item),
         read,
@@ -674,6 +690,7 @@ fn mesh_key((doc, item): (&Value, &Value), seconds: f64, planted: Option<&str>) 
         copy,
         vars.then_some(doc),
         time,
+        met,
     ))
     .expect("mesh inputs are JSON")
 }

@@ -3,9 +3,11 @@
 //! index alone, so a frame is a function of the document, t and N, and nothing comes from an
 //! earlier frame.
 
+use deep_canvas::grammar::FLICKS_PER_SECOND;
+use deep_canvas_motion::program::Program;
 use serde_json::Value;
 
-/// The reconstruction filter each sub-sample is weighted by.
+/// The reconstruction filter a frame's sub-samples are spread by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filter {
     Box,
@@ -92,15 +94,19 @@ impl Blur {
     pub fn shutter_s(&self, fps: f64) -> f64 {
         self.shutter_angle / 360.0 / fps
     }
+
+    pub fn times(&self, t: i64, fps: f64, plan: &[Sub]) -> Vec<i64> {
+        let open = self.shutter_s(fps) * FLICKS_PER_SECOND as f64;
+        let at = |s: &Sub| t + (s.time * open).round() as i64;
+        plan.iter().map(at).collect()
+    }
 }
 
-/// One sub-sample: its pixel offset from the frame's centre (px right and down), its filter
-/// weight, its shutter offset as a share of the shutter in [−½, ½], and its lens and light
-/// positions in [0, 1)².
+/// One sub-sample: its pixel offset from the frame's centre (px right and down), its shutter
+/// offset as a share of the shutter in [−½, ½], and its lens and light positions in [0, 1)².
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sub {
     pub offset: [f64; 2],
-    pub weight: f64,
     pub time: f64,
     pub lens: [f64; 2],
     pub light: [f64; 2],
@@ -115,11 +121,22 @@ pub fn r2(k: u32) -> [f64; 2] {
     [(0.5 + A1 * k).fract(), (0.5 + A2 * k).fract()]
 }
 
-/// A four-term Blackman–Harris window at x in [0, 1].
-fn blackman_harris(x: f64) -> f64 {
-    use deep_canvas::ops::cos;
+fn spread_as_blackman_harris(from_middle: f64) -> f64 {
+    use deep_canvas::ops::sin;
     use std::f64::consts::TAU;
-    0.35875 - 0.48829 * cos(TAU * x) + 0.14128 * cos(2.0 * TAU * x) - 0.01168 * cos(3.0 * TAU * x)
+    let [mut near, mut far]: [f64; 2] = [0.0, 0.5];
+    for _ in 0..f64::MANTISSA_DIGITS {
+        let x = 0.5 * (near + far);
+        let waves = 0.48829 * sin(TAU * x)
+            + 0.14128 / 2.0 * sin(2.0 * TAU * x)
+            + 0.01168 / 3.0 * sin(3.0 * TAU * x);
+        if x + waves / (0.35875 * TAU) <= from_middle.abs() {
+            near = x;
+        } else {
+            far = x;
+        }
+    }
+    near.copysign(from_middle)
 }
 
 /// The `n` sub-samples of a frame, `pixel` of them jittered across the pixel (the look's own
@@ -129,16 +146,13 @@ pub fn plan(n: u32, pixel: u32, s: &Samples, blur: bool) -> Vec<Sub> {
     let n = n.max(1);
     (0..n)
         .map(|k| {
-            let [u, v] = r2(k);
-            let (offset, weight) = if !s.vary.pixel || pixel <= 1 {
-                ([0.0, 0.0], 1.0)
-            } else {
-                match s.filter {
-                    Filter::Box => ([u - 0.5, v - 0.5], 1.0),
-                    Filter::BlackmanHarris => (
-                        [(u - 0.5) * s.filter_px, (v - 0.5) * s.filter_px],
-                        blackman_harris(u) * blackman_harris(v),
-                    ),
+            let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
+            let from_middle = r2(k.div_ceil(2)).map(|u| side * (u - 0.5));
+            let offset = match s.filter {
+                _ if !s.vary.pixel || pixel <= 1 => [0.0, 0.0],
+                Filter::Box => from_middle,
+                Filter::BlackmanHarris => {
+                    from_middle.map(|x| spread_as_blackman_harris(x) * s.filter_px)
                 }
             };
             // Stratified over the shutter, centred: sample k at the middle of its stratum, in an
@@ -152,7 +166,6 @@ pub fn plan(n: u32, pixel: u32, s: &Samples, blur: bool) -> Vec<Sub> {
             let light = if s.vary.light { r2(k + 13) } else { [0.5, 0.5] };
             Sub {
                 offset,
-                weight,
                 time,
                 lens,
                 light,
@@ -303,20 +316,15 @@ pub fn read_blur(look: &Value) -> Result<Option<Blur>, String> {
     Ok(Some(b))
 }
 
-/// The reading holds of a document (Marker: `kind: hold`), each [start, end] in flicks: motion
+pub fn asked(look: &Value) -> bool {
+    let set = |k: &str| look.get(k).is_some_and(|v| !v.is_null());
+    set("samples") || set("vary") || matches!(read_blur(look), Ok(Some(_)))
+}
+
+/// Whether a reading hold of a document (Marker: `kind: hold`) shows at the clock `t`: motion
 /// blur never spans one.
-pub fn holds(doc: &Value) -> Vec<(i64, i64)> {
-    let Some(map) = doc.as_object() else {
-        return Vec::new();
-    };
-    let Ok(program) = deep_canvas_motion::program::Program::compile(map) else {
-        return Vec::new();
-    };
-    program
-        .motion
-        .markers
-        .iter()
-        .filter(|m| m.kind == "hold")
-        .map(|m| (m.start, m.end))
-        .collect()
+pub fn held(program: &Program, t: i64) -> bool {
+    let t = program.position(t).0;
+    let mut holds = program.motion.markers.iter().filter(|m| m.kind == "hold");
+    holds.any(|m| t >= m.start && t <= m.end)
 }

@@ -29,6 +29,7 @@ pub(super) fn gpu_needs(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
 }
 
 fn operator_limits(doc: &Value) -> Map<String, Value> {
+    use deep_canvas_scene3d::gpu;
     use deep_scene3d_render::{
         fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
         SCENE_FRAGMENT_STORAGE_BUFFERS,
@@ -43,7 +44,7 @@ fn operator_limits(doc: &Value) -> Map<String, Value> {
     for (_, i) in items
         .into_iter()
         .flatten()
-        .filter(|(_, i)| i["kind"] == "material@1")
+        .filter(|(_, i)| deep_canvas_scene3d::light::is_material(i["kind"].as_str()))
     {
         let Some((id, item)) = i["params"]["op"]
             .as_str()
@@ -53,7 +54,7 @@ fn operator_limits(doc: &Value) -> Map<String, Value> {
         };
         let op = deep_canvas_scene3d::scene::SolidOp {
             id: id.to_string(),
-            item: std::sync::Arc::new(item.clone()),
+            item: std::sync::Arc::new(gpu::grouped(item, named).into_owned()),
             t: 0.0,
             doc_seed: 0,
             lobe_inputs: false,

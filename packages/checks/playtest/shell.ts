@@ -10,6 +10,7 @@ type Row = {
   transition: number; screen_step: number; from?: string; control?: string; quit?: boolean;
   done?: boolean[]; custom?: number[]; values?: Record<string, unknown[]> | null; level_hash?: string | null;
   layers?: string[]; focus_stack?: { screen: string; control: string | null }[]; focus_screen?: string | null;
+  replay?: number;
 };
 type Box = [number, number, number, number];
 type ShownControl = { box: Box | null; enabled: boolean; kind: string; item: string; text: Box | null; does: string | null; contrast?: number | null };
@@ -30,11 +31,11 @@ export type ShellPlay = (piece: string, run: { seed: number; shell: Record<strin
 export interface ShellInput {
   piece: string; seed: number; journeys?: string[]; devices?: string[]; sizes?: [number, number][];
   level?: { actions?: Record<string, number[]>; span?: number }; pause?: { at?: number; hold?: number; to?: number }; budget?: number;
-  moves?: unknown[];
+  moves?: unknown[]; replay?: { level?: number; to?: number; during?: Record<string, number[]> };
 }
 
 export const JOURNEYS = ['title_to_level', 'unlock', 'carry', 'pause', 'credits', 'back', 'focus', 'prompts', 'layout', 'wired'];
-const PLAYS = ['title_to_level', 'unlock', 'pause', 'credits', 'moves'];
+const PLAYS = ['title_to_level', 'unlock', 'pause', 'credits', 'moves', 'replay'];
 export const LAUNCHES = ['first', 'relaunch', 'fresh', 'relaunch'] as const;
 const DEVICES = ['keys', 'pad', 'touch'];
 const SIZES: [number, number][] = [[1512, 982], [2400, 1080]];
@@ -140,6 +141,7 @@ export function judge(a: ShellAnswer, input: ShellInput): Failure[] {
     }
     case 'pause':
     case 'relaunch':
+    case 'replay':
       break;
     case 'moves':
       out.push(...doneFailures(a, test));
@@ -351,11 +353,46 @@ export function relaunchFailures(plays: ShellAnswer[], test: string): Failure[] 
   return out;
 }
 
-/** A level step's full-state hash in a run: the hash of the first row at which level 1 reached it. */
-function levelHashes(rows: Row[]): Map<number, string> {
+/** A level step's full-state hash in a run: the hash of the first row at which the level reached it. */
+function levelHashes(rows: Row[], level = 0): Map<number, string> {
   const out = new Map<number, string>();
-  for (const r of rows) if (r.level === 0 && !out.has(r.level_step)) out.set(r.level_step, r.hash);
+  for (const r of rows) if (r.level === level && !out.has(r.level_step)) out.set(r.level_step, r.hash);
   return out;
+}
+
+function replaysIn(rows: Row[]): Row[][] {
+  const out: Row[][] = [];
+  rows.forEach((r, i) => {
+    if ((r.replay ?? -1) < 0) return;
+    if ((rows[i - 1]?.replay ?? -1) < 0) out.push([]);
+    out.at(-1)!.push(r);
+  });
+  return out;
+}
+
+export function replayedFailures(never: ShellAnswer, shown: ShellAnswer, input: ShellInput): Failure[] {
+  const test = `replay with ${shown.device} at ${sizeWords(shown.size)}`;
+  const { level = 0, to = 3600, during = {} } = input.replay ?? {};
+  const name = levelWords(level);
+  const out: string[] = [];
+  const replays = replaysIn(shown.steps);
+  if (!replays.length) out.push(`${name} showed no replay by its step ${to}`);
+  for (const rows of replays) {
+    const held = shown.steps[shown.steps.indexOf(rows[0]!) - 1]?.level_step;
+    const ran = rows.find((r) => r.level_step !== held);
+    if (ran) out.push(`${name} ran its step ${held} at step ${ran.step}, under the replay that holds it`);
+    for (const press of ['confirm', 'back']) {
+      const at = Math.min(...(during[press] ?? []));
+      if (rows.length > at) out.push(`${press}, pressed at step ${rows[at]!.step}, ${at} steps into a replay, left it showing`);
+    }
+  }
+  const [given, wrote] = [never, shown].map((a) => (a.level_tracks?.find((t) => t.level === level)?.entries ?? []).map((e) => JSON.stringify(e)));
+  const entry = wrote!.find((e, i) => e !== given![i]) ?? given![wrote!.length];
+  if (entry) out.push(`${name}'s track with its replays differs from its track without them at the entry ${entry}`);
+  const [a, b] = [never, shown].map((run) => levelHashes(run.steps, level));
+  const differs = Array.from({ length: to }, (_, k) => k + 1).find((k) => a!.get(k) === undefined || a!.get(k) !== b!.get(k));
+  if (differs !== undefined) out.push(`${name} with its replays first differs from a run without them at level step ${differs}`);
+  return out.map((message) => fail('shell.replay', test, message));
 }
 
 /** The pause journey's two plays, one never paused and one paused, compared level step by level step. */
@@ -398,9 +435,12 @@ export async function runShell(input: ShellInput, play: ShellPlay): Promise<Chec
         if (input.pause !== undefined) shell['pause'] = input.pause;
         if (input.budget !== undefined) shell['budget'] = input.budget;
         if (journey === 'moves' && input.moves !== undefined) shell['moves'] = input.moves;
+        if (journey === 'replay' && input.replay !== undefined) shell['replay'] = input.replay;
         const store = `relaunch ${input.piece} ${device} ${size.join('x')} ${Date.now()} ${Math.random()}`;
         const runs = journey === 'pause'
           ? [{ ...shell, paused: false }, shell]
+          : journey === 'replay'
+            ? [{ ...shell, replays: false }, shell]
           : journey === 'relaunch'
             ? LAUNCHES.map((launch, n) => ({ ...shell, launch, store, ...(n === 0 && input.moves !== undefined ? { moves: input.moves } : {}) }))
             : [shell];
@@ -420,11 +460,13 @@ export async function runShell(input: ShellInput, play: ShellPlay): Promise<Chec
         const answer = answers.at(-1)!;
         const whole = answers.every((a) => !a.refused && !a.stopped);
         if (journey === 'pause' && whole) failures.push(...pauseFailures(answers[0]!, answer, input));
+        if (journey === 'replay' && whole) failures.push(...replayedFailures(answers[0]!, answer, input));
         if (journey === 'relaunch' && whole) failures.push(...relaunchFailures(answers, `${journey} with ${device} at ${sizeWords(size)}`));
         if (journey === 'moves' && whole) failures.push(...await replayFailures(answer, input, play, `${journey} with ${device} at ${sizeWords(size)}`));
         if (PLAYS.includes(journey) && !answer.refused && !answer.stopped && answer.steps.length) {
-          // A journey's end: its last row's hash, and the pause journey's at level step `to`.
-          const end = journey === 'pause' ? levelHashes(answer.steps).get(input.pause?.to ?? 3600) ?? 'none' : answer.steps.at(-1)!.hash;
+          // A journey's end: its last row's hash, and the pause and replay journeys' at level step `to`.
+          const end = journey === 'pause' ? levelHashes(answer.steps).get(input.pause?.to ?? 3600) ?? 'none'
+            : journey === 'replay' ? levelHashes(answer.steps, input.replay?.level).get(input.replay?.to ?? 3600) ?? 'none' : answer.steps.at(-1)!.hash;
           const key = `${journey} at ${sizeWords(size)}`;
           ends.set(key, (ends.get(key) ?? new Map()).set(device, end));
         }

@@ -6,13 +6,18 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 
 use deep_canvas_media::export_checks::{self as rules, FrameRead};
 use deep_canvas_media::mix::Mix;
+use deep_canvas_motion::looks;
+use deep_canvas_motion::program::Program;
+use deep_canvas_motion::shots::{Kind, Transition};
 use serde_json::{json, Value};
 
 use super::{pair_of, Guard, Job};
 use crate::hub::Hub;
+use crate::over3d::in_look;
 
 /// A 4:2:0 codec's odd width or height, refused at check with the size and the nearest even one
 /// (one down, or 2 for a side of 1).
@@ -151,19 +156,86 @@ pub(crate) fn end_cuts(mix: &Mix, end: i64) -> Vec<Value> {
         .collect()
 }
 
+fn undrawn_regions(doc: &Value) -> Vec<Value> {
+    let shots = doc.get("shots").and_then(Value::as_object);
+    let split = |shot: &Value| shot["regions"].as_array().is_some_and(|r| !r.is_empty());
+    let split = shots.into_iter().flatten().filter(|(_, s)| split(s));
+    let warning = |id: &String| {
+        json!({"check": "look_region", "code": "look_region_undrawn", "severity": "warning", "path": format!("shots/{id}/regions"),
+            "what": format!("shot `{id}` is drawn in one look: the parts its regions give another look are drawn in the shot's own")})
+    };
+    split.map(|(id, _)| warning(id)).collect()
+}
+
+fn undrawn_transitions(doc: &Value) -> Vec<Value> {
+    let joined = doc
+        .as_object()
+        .filter(|doc| doc.contains_key("transitions"));
+    let program = joined.and_then(|doc| Program::compile(doc).ok());
+    let Some(plan) = program
+        .as_ref()
+        .and_then(|program| program.shots.as_deref())
+    else {
+        return Vec::new();
+    };
+    let dressed = !looks::named(doc).is_empty();
+    let warning = |joins: &Transition| {
+        let [from, to] = [joins.from, joins.to].map(|shot| &plan.shots[shot].look);
+        let drawn = match (&joins.kind, from != to) {
+            (Kind::Cut | Kind::Whip { .. }, _) | (Kind::CrossFade, true) => return None,
+            (Kind::Operator(_), _) if dressed => return None,
+            (_, true) => "a fade between its shots' looks",
+            (_, false) => "a cut",
+        };
+        Some(
+            json!({"check": "transition", "code": "transition_undrawn", "severity": "warning", "path": format!("transitions/{}", joins.id),
+            "what": format!("transition `{}` is drawn as {drawn}: in 3D only a cut, a whip, a fade between two looks and, where shots name looks, an operator are drawn", joins.id)}),
+        )
+    };
+    let lasting = plan
+        .transitions
+        .iter()
+        .filter(|joins| joins.end > joins.start);
+    lasting.filter_map(warning).collect()
+}
+
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
 impl Hub<'_> {
+    pub(super) fn undrawn(&self, doc: &Value) -> Vec<Value> {
+        let regions = undrawn_regions(doc);
+        if !crate::geometry::popup::draws_3d(doc) {
+            return regions;
+        }
+        let holds = |doc: &Value| {
+            let look = self.look_def_of(doc);
+            look.is_some_and(|look| !look["time"]["quantize_hz"].is_null())
+        };
+        let own = holds(doc).then(|| ("the film".to_string(), "look/time/quantize_hz".to_string()));
+        let shots = doc["shots"].as_object().into_iter().flatten();
+        let held = shots.filter(|(_, shot)| {
+            let look = shot["look"].as_str();
+            look.is_some() && holds(&in_look(doc, look))
+        });
+        let held = held.map(|(id, _)| (format!("shot `{id}`"), format!("shots/{id}/look")));
+        let hold = |(what, path): (String, String)| {
+            json!({"check": "look_hold", "code": "look_hold_undrawn", "severity": "warning", "path": path,
+                "what": format!("{what} moves on every frame: a look's held drawings are drawn in 2D only")})
+        };
+        let holds = own.into_iter().chain(held).map(hold).collect();
+        [regions, holds, undrawn_transitions(doc)].concat()
+    }
+
     /// #157: the film's cuts, in flicks: where one placement cuts to the next, and each shot
     /// transition of kind cut.
-    pub(super) fn cuts_of(&mut self, doc: &Value) -> Vec<i64> {
+    pub(super) fn cuts_of(&mut self, doc: &Arc<Value>) -> Vec<i64> {
         let motion = doc
             .as_object()
             .and_then(|m| deep_canvas_motion::doc::read(m).ok());
         let mut out: Vec<i64> = motion
             .map(|m| m.cuts.iter().map(|c| c.at).collect())
             .unwrap_or_default();
-        let session = self.evaluated(doc, 0);
+        let session = self.evaluated_held(doc, 0);
         if let Some(plan) =
             crate::film::program_of(&self.sched, &session).and_then(|p| p.shots.clone())
         {

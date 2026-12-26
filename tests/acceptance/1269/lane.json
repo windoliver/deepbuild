@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-logic and #416's assembler with cargo into this checkout's target/ and runs them; ac4 and ac6 start headless Chrome, and ac1 and ac5 each judge hours of traffic at 10 steps a second", "slow": ["ac1-grid.test.ts", "ac5-demand.test.ts"] }

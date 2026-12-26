@@ -332,6 +332,11 @@ impl Passes {
         self.on.is_some()
     }
 
+    pub(crate) fn free_targets(&mut self) {
+        self.targets = None;
+        self.generation += 1;
+    }
+
     fn shading(&self) -> (&wgpu::BindGroup, [&wgpu::TextureView; 5]) {
         match (&self.on, &self.targets) {
             (Some(_), Some(t)) => {
@@ -423,6 +428,29 @@ impl Passes {
     /// The bind group the solids draw with this frame.
     pub fn shade(&self) -> &wgpu::BindGroup {
         self.shading().0
+    }
+
+    pub fn unshaded(&self, d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroup {
+        let zeroed = d.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scene3d ao off"),
+            size: std::mem::size_of::<AoUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM,
+            mapped_at_creation: false,
+        });
+        shade_group(
+            d,
+            self.binds_rays,
+            "scene3d ao off",
+            &self.shade_layout,
+            [
+                wgpu::BindingResource::TextureView(&self.white),
+                zeroed.as_entire_binding(),
+                wgpu::BindingResource::TextureView(&self.off_depth),
+                wgpu::BindingResource::TextureView(&self.white_rays),
+                wgpu::BindingResource::TextureView(&self.dark),
+                wgpu::BindingResource::TextureView(&self.dark),
+            ],
+        )
     }
 
     pub fn shade_and_records(

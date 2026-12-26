@@ -141,11 +141,44 @@ function closest(p, a, b, c) {
   return at(1 - vb * s - vc * s, vb * s, vc * s);
 }
 
-export function closestDistance(p, tris) {
-  let best = Infinity;
-  for (const [a, b, c] of tris) {
-    const q = closest(p, a, b, c);
-    best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+const extent = (points, k) => points.reduce(([lo, hi], p) => [Math.min(lo, p[k]), Math.max(hi, p[k])], [Infinity, -Infinity]);
+const SLICES = 64;
+
+export const areaOf = ([a, b, c]) => Math.hypot(...[[1, 2], [2, 0], [0, 1]].map(([i, j]) => (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]))) / 2;
+
+export function surface(all) {
+  const tris = all.filter(areaOf);
+  const [lo, hi] = extent(tris.flat(), 2);
+  const thick = (hi - lo) / SLICES || 1;
+  const at = (z) => Math.min(SLICES - 1, Math.max(0, Math.floor((z - lo) / thick)));
+  const slices = Array.from({ length: SLICES }, () => []);
+  for (const t of tris) {
+    const box = [0, 1, 2].map((k) => extent(t, k));
+    for (let i = at(box[2][0]); i <= at(box[2][1]); i += 1) slices[i].push({ t, box });
   }
-  return best;
+  return (p) => {
+    let best = Infinity;
+    const home = at(p[2]);
+    for (let r = 0; r < SLICES && (r - 1) * thick < best; r += 1) {
+      for (const i of r ? [home - r, home + r] : [home]) for (const { t, box } of slices[i] ?? []) {
+        if (box.some(([low, high], k) => low - p[k] >= best || p[k] - high >= best)) continue;
+        const q = closest(p, ...t);
+        best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+      }
+    }
+    return best;
+  };
+}
+
+export function samplesOf(tris, count) {
+  const areas = tris.map(areaOf);
+  const total = areas.reduce((s, x) => s + x, 0);
+  let [t, walked] = [0, areas[0] ?? 0];
+  return Array.from({ length: tris.length ? count : 0 }, (_, k) => {
+    while (walked < ((k + 0.5) / count) * total && t < tris.length - 1) walked += areas[++t];
+    let [r1, r2] = [(k * 0.6180339887) % 1, (k * 0.7548776662) % 1];
+    if (r1 + r2 > 1) [r1, r2] = [1 - r1, 1 - r2];
+    const [a, b, c] = tris[t];
+    return [0, 1, 2].map((i) => a[i] + r1 * (b[i] - a[i]) + r2 * (c[i] - a[i]));
+  });
 }

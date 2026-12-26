@@ -5,8 +5,9 @@ use serde_json::{Map, Value};
 use crate::clusters::CELLS;
 use crate::module::{
     AO_PASS, CASCADE_PASS, COLORED_PASS, CULL_PASS, DATA_VOLUME_PASS, DOF_PASS, FILL_PASS,
-    FLARE_PASS, FROXEL_PASS, INSET_UNLIT_PASS, INSET_VIEW_PASS, LOCAL_SHADOW_PASS, LOCAL_TONE_PASS,
-    MIRROR_PASS, OBJECT_ID_PASS, PYRAMID_PASS, SHADOW_PASS, SHAFTS_PASS, VOLUME_PASS, WATER_PASS,
+    FLARE_PASS, FROXEL_PASS, HELD_PASS, INSET_UNLIT_PASS, INSET_VIEW_PASS, LOCAL_SHADOW_PASS,
+    LOCAL_TONE_PASS, MIRROR_PASS, OBJECT_ID_PASS, PYRAMID_PASS, SHADOW_PASS, SHAFTS_PASS,
+    VOLUME_PASS, WATER_PASS,
 };
 
 const CULLED_ITEMS: usize = 256;
@@ -22,12 +23,13 @@ pub const LOCAL_SHADOW: Terms = Terms::declared(0.05, 0.0, 2.0);
 pub const COLORED: Terms = Terms::declared(0.05, 0.0, 8.0 * 5.0);
 pub const OBJECT_ID: Terms = Terms::declared(0.01, 0.0, 0.0);
 pub const MIRROR: Terms = Terms::declared(0.5, 0.0, 80.0 / 4.0);
-pub const WATER: Terms = Terms::declared(0.3, 0.0, 8.0 + 4.0);
+pub const WATER: Terms = Terms::declared(0.3, 0.0, 8.0 + 8.0);
 pub const SHAFTS: Terms = Terms::declared(0.5, 0.0, 2.0 + 8.0);
 pub const FROXELS: Terms = Terms::declared(0.2, 0.0, 16.0 * 2.0);
 pub const VOLUMES: Terms = Terms::declared(0.6, 0.0, 4.0 + 8.0 + 8.0);
 pub const DATA_VOLUME: Terms = Terms::declared(0.6, 0.0, 4.0);
 pub const DOF: Terms = Terms::declared(0.4, 0.0, 8.0 + 8.0 + 12.0);
+pub const HELD: Terms = Terms::declared(0.35, 0.0, 0.0);
 pub const INSET_VIEW: Terms = Terms::declared(0.5, 0.0, 80.0);
 pub const INSET_UNLIT: Terms = Terms::declared(0.05, 0.0, 0.0);
 pub const FLARE: Terms = Terms::declared(0.1, 0.0, 0.0);
@@ -51,6 +53,7 @@ pub fn declared(pass: &str) -> Option<Terms> {
         VOLUME_PASS => VOLUMES,
         DATA_VOLUME_PASS => DATA_VOLUME,
         DOF_PASS => DOF,
+        HELD_PASS => HELD,
         INSET_VIEW_PASS => INSET_VIEW,
         INSET_UNLIT_PASS => INSET_UNLIT,
         FLARE_PASS => FLARE,
@@ -95,6 +98,7 @@ pub fn on(pass: &str) -> Option<PassOn> {
                 })
         },
         DOF_PASS => |doc, _| drawn(doc).any(|i| effect(i) == Some("dof")),
+        HELD_PASS => |doc, _| crate::held::holds(doc),
         INSET_VIEW_PASS => {
             |doc, _| drawn(doc).any(|i| kind(i) == "inset@1" && present(param(i, "view")))
         }
@@ -221,7 +225,12 @@ fn sky(doc: &Value) -> Option<&Value> {
 }
 
 fn froxels(doc: &Value) -> bool {
-    sky(doc).is_some_and(|s| param(s, "froxels").is_some_and(Value::is_object))
+    let named = |s: &Value| param(s, "froxels").is_some_and(Value::is_object);
+    sky(doc).is_some_and(named)
+        || drawn(doc).any(|i| {
+            kind(i) == "volume@1"
+                && matches!(param(i, "kind").and_then(Value::as_str), None | Some("fog"))
+        })
 }
 
 fn drawn_in(doc: &Value) -> bool {

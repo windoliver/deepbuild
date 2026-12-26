@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_3256_twin_shaders › the_frame_twin_validates_at_the_size_frame_uniform_is",
+      "note": "",
+      "reason": "retired with #1392 (PR #6287): the test reads the list of the scene's shader files out of lib.rs's `const SHADER`, and #6182 (PR #6183, 26b486afe8) moved that list to scene_source.rs, so it stops before it reads a shader. What it checks still holds. tests/acceptance/3256-redraft-ac2-a/ and tests/acceptance/3256-redraft-ac2-b/, written blind from the issue and the design at 9f0724dc2c, are its tests: each has naga validate the scene's module with sky_top and sky_low swapped in Frame, finds Frame at FrameUniform's size, and fails four planted programs. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (3256-redraft-ac2-a 1 of 1 and 3256-redraft-ac2-b 2 of 2 on 2026-12-22)",
+      "redraft": "tests/acceptance/3256-redraft-ac2-a/",
+      "retired": true
+    }
+  ]
+}

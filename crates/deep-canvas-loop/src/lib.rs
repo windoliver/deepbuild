@@ -24,6 +24,7 @@ pub mod scale;
 mod scene;
 pub mod uv;
 mod walk_fixtures;
+pub mod wheels;
 
 use deep_canvas::registry::{
     Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Report, Semver,
@@ -39,7 +40,7 @@ pub const KIND: &str = "geometry.shading";
 /// The wrong programs #453's and #1935's criteria plant in geometry.shading, and #1938's in
 /// render.contrast, each reachable only through a proof surface's `planted`, which the hub puts in
 /// the check's input.
-pub const PLANTED: [&str; 19] = [
+pub const PLANTED: [&str; 21] = [
     "no_weld",
     "one_winding_sum",
     "degenerate_exact_zero",
@@ -61,6 +62,8 @@ pub const PLANTED: [&str; 19] = [
     limits::PLANTED_KEYS_ONLY,
     deep_canvas_scene3d::skinning::T_BASED_LOCAL_TIME,
     deep_canvas_scene3d::skinning::BLEND2_OWN_PHASES,
+    scene::PLANTED_LEAVES_OUT_BY_ANY_CAMERA,
+    scene::PLANTED_COUNTS_HELD_ITEMS,
 ];
 
 /// The most IDs a result lists per field.
@@ -173,6 +176,13 @@ fn register(r: &mut Registrar) {
     )
     .check_report(limits::report);
     r.check(
+        wheels::KIND,
+        "any",
+        &[wheels::KIND, "loop.unreadable"],
+        |l, i| issues(wheels::report(l, i)),
+    )
+    .check_report(wheels::report);
+    r.check(
         framing::KIND,
         "any",
         &[framing::CODE, "loop.unreadable"],
@@ -242,6 +252,12 @@ fn register(r: &mut Registrar) {
         limits::KIND,
         "A bone of a mapped humanoid turned past its profile's swing or twist range relative to its rest pose at a frame of the clip.",
         "Key the bone back inside its range at that time, or map the rig onto the profile whose range fits it.",
+        false,
+    );
+    r.code(
+        wheels::KIND,
+        "A wheel that touches the ground and slips: its spin over its drawn radius is more than 2% off its hub's speed over the ground.",
+        "Key the wheel's spin as its hub's travel over its drawn radius, at the travel's own times with the same easing, or have it follow its vehicle body's wheel pose.",
         false,
     );
     r.code(

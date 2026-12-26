@@ -102,6 +102,14 @@ export function writeGlb(json, bin) {
   return Buffer.concat([head, ...chunk(JSON_CHUNK, text), ...(data.length ? chunk(BIN_CHUNK, data) : [])]);
 }
 
+const extensionsIn = (value) => Object.entries(Object(value)).flatMap(([key, held]) => [...(key === 'extensions' ? Object.keys(held) : []), ...(typeof held === 'object' ? extensionsIn(held) : [])]);
+
+function declaring(json, required = []) {
+  const used = [...new Set(extensionsIn([json.materials, json.textures, json.samplers, json.images]))];
+  const needed = used.filter((name) => required.includes(name));
+  return { ...json, ...(used.length && { extensionsUsed: used }), ...(needed.length && { extensionsRequired: needed }) };
+}
+
 export function writeMeshes(nodes, meshes, extra = {}, from) {
   const bufferViews = [];
   const accessors = [];
@@ -153,7 +161,7 @@ export function writeMeshes(nodes, meshes, extra = {}, from) {
   });
   const kept = { ...(from?.json.textures ? { textures: from.json.textures } : {}), ...(from?.json.samplers ? { samplers: from.json.samplers } : {}), ...(images ? { images } : {}) };
   const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes: out, accessors, bufferViews, buffers: [{ byteLength: length }], ...extra, ...kept };
-  return writeGlb(json, Buffer.concat(parts));
+  return writeGlb(declaring(json, from?.json.extensionsRequired), Buffer.concat(parts));
 }
 
 export function subset(a, vertices) {

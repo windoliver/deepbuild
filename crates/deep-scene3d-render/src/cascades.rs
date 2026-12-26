@@ -9,6 +9,7 @@ use crate::{
     CASCADE_PASS,
 };
 
+#[derive(Default)]
 pub(super) struct Cascaded {
     pub(super) texture: Option<(wgpu::TextureView, Vec<wgpu::TextureView>)>,
     pub(super) frames: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
@@ -18,6 +19,11 @@ pub(super) struct Cascaded {
     pub(super) fade: bool,
     pub(super) casters: Option<BTreeSet<String>>,
     pub(super) size: u32,
+    pub(super) surfaces: shadow::Surfaces,
+}
+
+pub(super) fn last_goes_on_past_its_end(scene: &Scene) -> bool {
+    (scene.sun.as_ref()).is_some_and(|sun| !scene.camera.perspective || sun.cascades.far.is_none())
 }
 
 pub(super) fn cascade_stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
@@ -35,6 +41,10 @@ pub(super) fn cascade_stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
 }
 
 impl Renderer {
+    pub fn sun_maps(&self) -> usize {
+        (self.cascaded.texture.as_ref()).map_or(0, |(_, maps)| maps.len())
+    }
+
     pub(super) fn prepare_cascades(
         &mut self,
         device: &Device,
@@ -46,10 +56,11 @@ impl Renderer {
         self.counts.cascade_splits.clear();
         let size = shadow::SIZE * self.shadow_scale.max(1);
         let colored_on = self.colored_on(device, scene);
-        let froxels = (scene.sky.as_ref().and_then(|s| s.froxels))
-            .map(|g| air::size(Some(volumes::layout(g).0)));
+        let froxels = (scene.fog_grid()).map(|g| air::size(Some(volumes::layout(g.froxels).0)));
         let side = froxels.map_or(size, |f| size.max(f[0]).max(f[1]));
-        if self.colored.ensure(device, colored_on, side) {
+        self.cascaded.surfaces.drop_those_gone();
+        let layers = shadow::cascade_layers(scene, &mut self.cascaded.surfaces);
+        if self.colored.ensure(device, colored_on, side, 1 + layers) {
             self.cascaded.keys = [None; 4];
             self.rebind_lights(device);
         }
@@ -68,20 +79,12 @@ impl Renderer {
             }
             return;
         };
+        let fits = |t: &Option<(_, Vec<_>)>| t.as_ref().is_some_and(|t| t.1.len() as u32 == layers);
+        if !fits(&c.texture) {
+            c.keys = [None; 4];
+        }
         if !scene.camera.perspective {
-            c.list = shadow::light_clip(scene, sun.toward, 0.0)
-                .map(|clip| shadow::Cascade {
-                    near: 0.0,
-                    far: f64::MAX,
-                    center: [0.0; 3],
-                    radius: 1.0
-                        / (clip[0] * clip[0] + clip[4] * clip[4] + clip[8] * clip[8]).sqrt(),
-                    clip,
-                    depth: 1.0
-                        / (clip[2] * clip[2] + clip[6] * clip[6] + clip[10] * clip[10]).sqrt(),
-                })
-                .into_iter()
-                .collect();
+            c.list = shadow::flat_view::maps(scene, sun.toward, size, &mut c.surfaces);
         } else {
             let angle = scene
                 .lights
@@ -126,6 +129,7 @@ impl Renderer {
             .iter()
             .find(|l| l.id == sun.id)
             .map_or(0, |l| l.caster_bit);
+        let camera = local::camera_in(frame);
         for (i, cascade) in c.list.iter().enumerate() {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -138,8 +142,7 @@ impl Renderer {
                 for v in s.model.iter().flatten() {
                     v.to_bits().hash(&mut h);
                 }
-                local::hash_caster(s, &mut h);
-                local::hash_time(s, self.planted.local, &mut h);
+                local::hash_drawn(scene, camera, s, self.planted.local, &mut h);
             }
             cycle::hash_turns(scene, &mut h);
             for (s, corners) in shadow::sun_casters(scene, casters) {
@@ -147,24 +150,10 @@ impl Renderer {
                 if !drawn || !shadow::inside(&cascade.clip, corners) {
                     continue;
                 }
-                local::hash_caster(s, &mut h);
-                local::hash_time(s, self.planted.local, &mut h);
+                local::hash_drawn(scene, camera, s, self.planted.local, &mut h);
                 if !self.planted.colored.has("colored_key_omits_color") {
                     colored::hash_color(s, &mut h);
                 }
-            }
-            for s in scene
-                .layers
-                .iter()
-                .flat_map(|l| &l.solids)
-                .filter(|s| s.cast_only)
-            {
-                s.id.hash(&mut h);
-                shape_code(s.shape).hash(&mut h);
-                for v in s.model.iter().flatten() {
-                    v.to_bits().hash(&mut h);
-                }
-                s.mask.map(|m| (m.level, m.lower, m.pair)).hash(&mut h);
             }
             sun_caster.hash(&mut h);
             if !self.planted.cuts_color_only && !self.planted.local.ignores_cut {
@@ -185,13 +174,13 @@ impl Renderer {
         if c.stale.is_empty() {
             return;
         }
-        if c.texture.is_none() {
+        if !fits(&c.texture) {
             let t = device.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(CASCADE_PASS),
                 size: wgpu::Extent3d {
                     width: size,
                     height: size,
-                    depth_or_array_layers: 4,
+                    depth_or_array_layers: layers,
                 },
                 mip_level_count: 1,
                 sample_count: 1,
@@ -206,7 +195,7 @@ impl Renderer {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });
-            let layers = (0..4)
+            let layers = (0..layers)
                 .map(|z| {
                     t.counted_view(&wgpu::TextureViewDescriptor {
                         dimension: Some(wgpu::TextureViewDimension::D2),

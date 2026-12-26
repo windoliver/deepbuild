@@ -38,6 +38,7 @@ pub struct Planted {
     /// The overlay looks its picture up by the pixel's place in the internal target over the
     /// frame's full size.
     pub samples_full_frame: bool,
+    pub leaves_out_as_its_camera: bool,
 }
 
 /// The mirror's pass: its own renderer and the pass that lays its picture over the parts.
@@ -52,11 +53,12 @@ pub struct Mirrorer {
     /// The overlay without and with #166's `reflection` target.
     pipeline: [wgpu::RenderPipeline; 2],
     sampler: wgpu::Sampler,
+    nearest: wgpu::Sampler,
     /// This frame's uniform and part IDs, set by [`Mirrorer::prepare`], and the values they hold.
     frame: Option<(wgpu::Buffer, wgpu::Buffer)>,
     held: ([f32; 4], Vec<u32>),
-    /// The overlay's bind group, with the picture and the IDs it binds.
-    bind: Option<(wgpu::TextureView, wgpu::TextureView, wgpu::BindGroup)>,
+    /// The overlay's bind group, with the picture, the IDs and the samples it binds.
+    bind: Option<([wgpu::TextureView; 4], wgpu::BindGroup)>,
     /// How many parts the picture lays over this frame.
     parts: usize,
 }
@@ -75,7 +77,12 @@ impl Renderer {
 }
 
 impl Mirrorer {
-    pub fn new(device: &Device, planted: crate::Planted) -> Self {
+    pub(crate) fn new(
+        device: &Device,
+        planted: crate::Planted,
+        families: &crate::Families,
+    ) -> Self {
+        let samples = families.samples;
         MADE.fetch_add(1, Ordering::Relaxed);
         let d = &device.device;
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
@@ -84,11 +91,13 @@ impl Mirrorer {
             ty,
             count: None,
         };
-        let tex = |sample_type| wgpu::BindingType::Texture {
+        let texture = |sample_type, multisampled| wgpu::BindingType::Texture {
             sample_type,
             view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
+            multisampled,
         };
+        let tex = |sample_type| texture(sample_type, false);
+        let sampled = |sample_type| texture(sample_type, samples > 1);
         let buffer = |ty| wgpu::BindingType::Buffer {
             ty,
             has_dynamic_offset: false,
@@ -108,13 +117,30 @@ impl Mirrorer {
                     4,
                     buffer(wgpu::BufferBindingType::Storage { read_only: true }),
                 ),
+                entry(
+                    5,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+                ),
+                entry(6, sampled(wgpu::TextureSampleType::Uint)),
+                entry(
+                    7,
+                    sampled(wgpu::TextureSampleType::Float { filterable: false }),
+                ),
             ],
         });
-        let source = if planted.mirror.samples_full_frame {
+        let mut source = if planted.mirror.samples_full_frame {
             SOURCE.replace(PARAMS, PARAMS_FULL).replace(SIZE, SIZE_FULL)
         } else {
             SOURCE.to_string()
         };
+        if samples == 1 {
+            source = source
+                .replace("multisampled_2d", "2d")
+                .replace("SAMPLES: i32 = 4", "SAMPLES: i32 = 1");
+        }
+        if families.first_sample {
+            source = source.replace("FIRST_SAMPLE: bool = false", "FIRST_SAMPLE: bool = true");
+        }
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(MIRROR_PASS),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -169,6 +195,10 @@ impl Mirrorer {
             address_mode_v: wgpu::AddressMode::ClampToEdge,
             ..Default::default()
         });
+        let nearest = d.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some(MIRROR_PASS),
+            ..Default::default()
+        });
         Mirrorer {
             planted: planted.mirror,
             view: Renderer::view_of(device, planted),
@@ -176,11 +206,17 @@ impl Mirrorer {
             layout,
             pipeline,
             sampler,
+            nearest,
             frame: None,
             held: ([0.0; 4], Vec::new()),
             bind: None,
             parts: 0,
         }
+    }
+
+    pub(crate) fn free_targets(&mut self, device: &Device) {
+        self.view.free_targets(device);
+        self.bind = None;
     }
 
     /// Prepares the mirrored view of `scene`, whose frame draws at `internal`, and this frame's
@@ -205,7 +241,7 @@ impl Mirrorer {
         };
         // #3024: a held scene draws the view made then at the same size; #3016: any other frame
         // makes the kept view this frame's in place, so no frame copies the scene.
-        let view = match self.mirrored.take() {
+        let mut view = match self.mirrored.take() {
             Some((view, s)) if held && s == size => view,
             Some((mut view, _)) => {
                 deep_canvas_scene3d::mirror::view_into(&mut view, scene, mirror, size);
@@ -213,6 +249,9 @@ impl Mirrorer {
             }
             None => deep_canvas_scene3d::mirror::view(scene, mirror, size),
         };
+        if self.planted.leaves_out_as_its_camera {
+            view.camera.leaves_out = scene.camera.leaves_out.clone();
+        }
         self.view.prepare(device, &view, look);
         self.mirrored = Some((view, size));
         let mut ids: Vec<u32> = mirror
@@ -259,14 +298,12 @@ impl Mirrorer {
     }
 
     /// The mirrored view's passes up to its output, then the pass laying its picture over the
-    /// parts in `linear`, by `ids`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn jobs(
+    /// parts of what the geometry has `drawn`.
+    pub(crate) fn jobs(
         &mut self,
         device: &Device,
         slot: &wgpu::TextureView,
-        linear: &wgpu::TextureView,
-        ids: &wgpu::TextureView,
+        drawn: &crate::Drawn,
         reflection: Option<wgpu::TextureView>,
         profiler: &Option<crate::Profiler>,
         keep: bool,
@@ -293,8 +330,13 @@ impl Mirrorer {
             self.bind = None;
             return jobs;
         }
+        let (linear, lights) = match &drawn.color {
+            (samples, Some(resolved)) => (resolved, samples),
+            (only, None) => (only, picture),
+        };
+        let views = [picture, &drawn.ids, &drawn.ids_ms, lights];
         let bind = match &self.bind {
-            Some((p, i, bind)) if p == picture && i == ids => bind.clone(),
+            Some((held, bind)) if held.iter().eq(views) => bind.clone(),
             _ => {
                 let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some(MIRROR_PASS),
@@ -314,15 +356,27 @@ impl Mirrorer {
                         },
                         wgpu::BindGroupEntry {
                             binding: 3,
-                            resource: wgpu::BindingResource::TextureView(ids),
+                            resource: wgpu::BindingResource::TextureView(&drawn.ids),
                         },
                         wgpu::BindGroupEntry {
                             binding: 4,
                             resource: parts.as_entire_binding(),
                         },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: wgpu::BindingResource::Sampler(&self.nearest),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 6,
+                            resource: wgpu::BindingResource::TextureView(&drawn.ids_ms),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 7,
+                            resource: wgpu::BindingResource::TextureView(lights),
+                        },
                     ],
                 });
-                self.bind = Some((picture.clone(), ids.clone(), bind.clone()));
+                self.bind = Some((views.map(Clone::clone), bind.clone()));
                 bind
             }
         };

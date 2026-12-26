@@ -1,4 +1,5 @@
 use super::*;
+use crate::rounding::RoundedAs;
 
 /// [`evaluate_with`] whose extrudes read their outlines through `outlines` (#443), and whose module
 /// deforms and kinds run and draw through its module fills (#226).
@@ -76,11 +77,10 @@ pub fn evaluate_posed(
         return evaluate_any(doc, t, look, labels, Some(assets), outlines);
     }
     check_motion(map)?;
-    let beside = Beside::default();
-    evaluate_compiled(
+    evaluate_beside(
         doc,
-        &beside,
-        motion,
+        &Beside::default(),
+        Some(motion),
         t,
         look,
         labels,
@@ -123,10 +123,9 @@ pub fn revision_key(doc: &Map<String, Value>) -> deep_canvas::schedule::Key {
 
 fn revision_hasher(doc: &Map<String, Value>) -> deep_canvas::schedule::Hasher {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.compiled");
-    for (k, v) in doc {
-        h.text(k);
-        fingerprint(&mut h, v);
-    }
+    let mut gathered = Vec::new();
+    fingerprint_fields(&mut h, &mut gathered, doc);
+    h.bytes(&gathered);
     h
 }
 
@@ -159,39 +158,53 @@ fn compiled_once(
     Ok(program)
 }
 
-fn fingerprint(h: &mut deep_canvas::schedule::Hasher, v: &Value) {
+const GATHERED: usize = 1 << 16;
+
+fn gather(h: &mut deep_canvas::schedule::Hasher, gathered: &mut Vec<u8>, bytes: &[u8]) {
+    if gathered.len() + bytes.len() > GATHERED {
+        h.bytes(gathered);
+        gathered.clear();
+    }
+    if bytes.len() > GATHERED {
+        h.bytes(bytes);
+    } else {
+        gathered.extend_from_slice(bytes);
+    }
+}
+
+fn fingerprint_fields(
+    h: &mut deep_canvas::schedule::Hasher,
+    gathered: &mut Vec<u8>,
+    fields: &Map<String, Value>,
+) {
+    for (k, v) in fields {
+        gather(h, gathered, &(k.len() as u64).to_le_bytes());
+        gather(h, gathered, k.as_bytes());
+        fingerprint(h, gathered, v);
+    }
+}
+
+fn fingerprint(h: &mut deep_canvas::schedule::Hasher, gathered: &mut Vec<u8>, v: &Value) {
+    let (kind, bits) = match v {
+        Value::Null => (0, 0),
+        Value::Bool(b) => (1, u64::from(*b)),
+        Value::Number(n) => match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => (2, i as u64),
+            (None, Some(u)) => (3, u),
+            (None, None) => (4, n.as_f64().unwrap_or(f64::NAN).to_bits()),
+        },
+        Value::String(s) => (5, s.len() as u64),
+        Value::Array(a) => (6, a.len() as u64),
+        Value::Object(o) => (7, o.len() as u64),
+    };
+    let mut field = [kind; 9];
+    field[1..].copy_from_slice(&bits.to_le_bytes());
+    gather(h, gathered, &field);
     match v {
-        Value::Null => {
-            h.int(0);
-        }
-        Value::Bool(b) => {
-            h.int(1).int(i64::from(*b));
-        }
-        Value::Number(n) => {
-            match (n.as_i64(), n.as_u64()) {
-                (Some(i), _) => h.int(2).int(i),
-                (None, Some(u)) => h.int(3).bytes(&u.to_le_bytes()),
-                (None, None) => h
-                    .int(4)
-                    .bytes(&n.as_f64().unwrap_or(f64::NAN).to_bits().to_le_bytes()),
-            };
-        }
-        Value::String(s) => {
-            h.int(5).text(s);
-        }
-        Value::Array(a) => {
-            h.int(6).bytes(&a.len().to_le_bytes());
-            for x in a {
-                fingerprint(h, x);
-            }
-        }
-        Value::Object(o) => {
-            h.int(7).bytes(&o.len().to_le_bytes());
-            for (k, x) in o {
-                h.text(k);
-                fingerprint(h, x);
-            }
-        }
+        Value::String(s) => gather(h, gathered, s.as_bytes()),
+        Value::Array(a) => a.iter().for_each(|x| fingerprint(h, gathered, x)),
+        Value::Object(o) => fingerprint_fields(h, gathered, o),
+        _ => {}
     }
 }
 
@@ -639,37 +652,40 @@ pub(super) fn flicker(
 /// node shares; with a soft volume's skin written on `item` (#2457) its vertices are where the
 /// skin puts them, and the mesh is that item's alone.
 pub(super) fn asset_mesh(
-    read: Assets<'_>,
+    (read, files): Stored<'_>,
     id: &str,
     params: &Value,
     item: &Value,
-) -> Result<(crate::geom::Mesh, Option<String>), Refused> {
+) -> Result<(Arc<crate::geom::Mesh>, Option<String>), Refused> {
     let path = format!("items/{id}/params");
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return refused("out_of_range", format!("{path}/sha256"));
     };
-    let Some(bytes) = read(sha) else {
-        return refused("asset_missing", format!("{path}/sha256"));
-    };
     let node = params.get("node").cloned().unwrap_or(Value::from(0));
-    let mesh = crate::gltf::mesh(&bytes, &node).map_err(|p| match crate::gltf::code(&p) {
-        "out_of_range" => Refused {
-            code: "out_of_range",
-            path: format!("{path}/sha256"),
-        },
-        code => Refused {
-            code,
-            path: format!("items/{id}/{p}"),
-        },
+    let name = format!("{sha}#{node}");
+    let mesh = files.mesh(name.clone(), || {
+        let Some(bytes) = read(sha) else {
+            return refused("asset_missing", format!("{path}/sha256"));
+        };
+        crate::gltf::mesh(&bytes, &node).map_err(|p| match crate::gltf::code(&p) {
+            "out_of_range" => Refused {
+                code: "out_of_range",
+                path: format!("{path}/sha256"),
+            },
+            code => Refused {
+                code,
+                path: format!("items/{id}/{p}"),
+            },
+        })
     })?;
     if item.get("skin").is_none() {
-        return Ok((mesh, Some(format!("{sha}#{node}"))));
+        return Ok((mesh, Some(name)));
     }
-    let mesh = crate::skin::applied(mesh, item).map_err(|at| Refused {
+    let mesh = crate::skin::applied(Arc::unwrap_or_clone(mesh), item).map_err(|at| Refused {
         code: "out_of_range",
         path: format!("items/{id}/{at}"),
     })?;
-    Ok((mesh, None))
+    Ok((Arc::new(mesh), None))
 }
 
 /// An item's level of detail (#425): its `lod` bands and, for a mesh the simplify job gave
@@ -697,7 +713,10 @@ pub(crate) fn lod_of(
     });
     let (levels, extent) = match leveled {
         Some((m, h)) => (crate::lod::levels(m, h), m.lod_extent),
-        None => (Vec::new(), 0.0),
+        None => {
+            let sides = [0, 1, 2].map(|k| bounds[1][k] - bounds[0][k]);
+            (Vec::new(), sides.into_iter().fold(0.0, f64::max))
+        }
     };
     // A mesh without levels draws a proxy band as the proxy the renderer makes of it (#2738).
     let proxy_source = match (proxy, mesh) {
@@ -747,7 +766,7 @@ pub(super) fn by_material(
     id: &str,
     item: &Value,
     named: &Value,
-    mesh: &crate::geom::Mesh,
+    mesh: &Arc<crate::geom::Mesh>,
     hash: u64,
 ) -> Result<Vec<(Value, crate::geom::Mesh, u64)>, Refused> {
     let Some(named) = named.as_object() else {
@@ -764,7 +783,7 @@ pub(super) fn by_material(
         }
         let material = |m: &&str| {
             let kind = items.get(m).and_then(|i| i.get("kind"));
-            kind.and_then(Value::as_str) == Some("material@1")
+            light::is_material(kind.and_then(Value::as_str))
         };
         m.as_str().filter(material).ok_or_else(unresolved)?;
     }
@@ -782,8 +801,9 @@ pub(super) fn by_material(
     };
     if groups.len() == 1 {
         let m = groups.into_keys().next().flatten();
-        return Ok(vec![(holder(m), mesh.clone(), hash)]);
+        return Ok(vec![(holder(m), crate::geom::Mesh::clone(mesh), hash)]);
     }
+    let whole = RoundedAs::of(mesh);
     Ok(groups
         .into_iter()
         .map(|(m, tris)| {
@@ -809,6 +829,7 @@ pub(super) fn by_material(
                 attributes: mesh.attributes.clone(),
                 sway: mesh.sway.clone(),
                 terrain: mesh.terrain.clone(),
+                rounded_as: Some(whole.clone()),
                 ..Default::default()
             };
             let hash = u64::from_le_bytes([
@@ -821,12 +842,20 @@ pub(super) fn by_material(
 
 /// Whether the node a `mesh.asset@1` names has a primitive that names one of the file's materials
 /// (#423), so it draws with them rather than with the item's paint.
-pub(super) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
-    let Some(bytes) = params.get("sha256").and_then(Value::as_str).and_then(read) else {
+fn asset_has_materials((read, files): Stored<'_>, params: &Value) -> bool {
+    let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return false;
     };
     let node = params.get("node").cloned().unwrap_or(Value::from(0));
-    crate::gltf::node_materials(&bytes, &node)
+    files.shaded((sha.to_string(), node.to_string()), || {
+        Some(crate::gltf::node_materials(&read(sha)?, &node))
+    })
+}
+
+pub(super) fn drawn_by_its_file(stored: Stored<'_>, params: &Value, item: &Value) -> bool {
+    params.pointer("/node/scene").is_some()
+        || (item.get("material").is_none() && asset_has_materials(stored, params))
+        || crate::skinning::skinned_node(stored.0, params)
 }
 
 /// A `mesh.asset@1` naming a file's scene (#423): one solid per triangle primitive of each node,
@@ -837,7 +866,7 @@ pub(super) fn asset_has_materials(read: Assets<'_>, params: &Value) -> bool {
 /// across the node's primitives as its mesh is.
 #[allow(clippy::type_complexity)]
 pub(super) fn asset_scene(
-    read: Assets<'_>,
+    (read, files): Stored<'_>,
     (id, params, item): (&str, &Value, &Value),
     (items, around): (&Items<'_>, &crate::skinning::Around<'_, '_>),
     model: &Affine3,
@@ -856,8 +885,11 @@ pub(super) fn asset_scene(
     let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
         return refused("out_of_range", path);
     };
-    let Some(bytes) = read(sha) else {
-        return refused("asset_missing", path);
+    let held = || {
+        read(sha).ok_or_else(|| Refused {
+            code: "asset_missing",
+            path: path.clone(),
+        })
     };
     let scene_i = params
         .pointer("/node/scene")
@@ -866,25 +898,29 @@ pub(super) fn asset_scene(
     let one = params.get("node").filter(|n| n.get("scene").is_none());
     let at = format!("items/{id}/params");
     let asked = crate::strands::asked(params, &at)?;
-    let imported =
-        crate::gltf::import_lines(&bytes, sha, scene_i, read, asked.is_some()).map_err(|p| {
+    let imported = files.scene((sha.to_string(), scene_i, asked.is_some()), || {
+        crate::gltf::import_lines(&held()?, sha, scene_i, read, asked.is_some()).map_err(|p| {
             Refused {
                 code: crate::gltf::code(&p),
                 path: format!("items/{id}/{p}"),
             }
-        })?;
+        })
+    })?;
     let bound = (asked.as_ref())
         .map(|a| crate::strands::bound(read, sha, a, &at))
         .transpose()?;
     let mut scalp = None;
     let skinned = match one.filter(|_| item.get("skin").is_some()) {
         Some(node) => {
-            let mesh = crate::gltf::mesh(&bytes, node).map_err(|_| "params/sha256".to_string());
-            let mesh = mesh.and_then(|m| crate::skin::applied(m, item));
-            Some(mesh.map_err(|at| Refused {
+            let off = |at: &str| Refused {
                 code: "out_of_range",
                 path: format!("items/{id}/{at}"),
-            })?)
+            };
+            let mesh = files.mesh(format!("{sha}#{node}"), || {
+                crate::gltf::mesh(&held()?, node).map_err(|_| off("params/sha256"))
+            })?;
+            let mesh = crate::skin::applied(Arc::unwrap_or_clone(mesh), item);
+            Some(mesh.map_err(|at| off(&at))?)
         }
         None => None,
     };
@@ -1056,7 +1092,9 @@ pub(super) fn asset_scene(
                 else {
                     return refused("out_of_range", format!("items/{id}/skin/positions"));
                 };
-                (mesh.positions, mesh.normals) = (positions.to_vec(), normals.to_vec());
+                let own = Arc::make_mut(&mut mesh);
+                (own.positions, own.normals) = (positions.to_vec(), normals.to_vec());
+                own.rounded_as = None;
             }
             if mesh.triangles() == 0 {
                 continue;
@@ -1067,17 +1105,15 @@ pub(super) fn asset_scene(
             };
             let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
             let keyed = posed.as_ref().and_then(|ps| ps.materials.get(drawn?));
-            let mut fields = drawn
+            let fields = drawn
                 .and_then(|m| imported.materials.get(m))
                 .map(|m| keyed.unwrap_or(&m.params))
                 .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), Value::clone);
-            if let Some(chosen) = chosen_material(items, (id, item), node_id)? {
-                fields = chosen;
-            }
+            let mut mat_item = chosen_material(items, (id, item), node_id)?
+                .unwrap_or_else(|| serde_json::json!({"kind": "material@1", "params": fields}));
             for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
-                fields[field] = value.clone();
+                mat_item["params"][field] = value.clone();
             }
-            let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
             let holder = serde_json::json!({"material": mat_id});
             let named = |n: &str| (n == mat_id).then_some(&mat_item);
             let material = light::material(&holder, named, look, id)?;
@@ -1086,13 +1122,15 @@ pub(super) fn asset_scene(
                 .and_then(|m| imported.materials.get(m))
                 .is_some_and(|m| !m.lobes.is_empty());
             let tint = vertex_colored(&mut mesh, material.as_ref(), maps.as_deref(), lobe_maps);
-            if skin.is_some() {
-                mesh.tangents.clone_from(&prim.mesh.tangents);
+            if skin.is_some() && tint.is_some() {
+                Arc::make_mut(&mut mesh)
+                    .tangents
+                    .clone_from(&prim.mesh.tangents);
             }
             let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
             match (&skinned, &skin) {
                 // A skinned mesh is drawn as what it holds, as a built item's is.
-                (Some(_), _) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
+                (Some(_), _) => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&*mesh)),
                 (None, Some(_)) => h.text(&format!(
                     "{sha}#scene{scene_i}#{k}#{p}{}#skin{id}",
                     tint.as_deref().unwrap_or_default()
@@ -1120,13 +1158,13 @@ pub(super) fn asset_scene(
                     .as_ref()
                     .map_or([204; 3], |m| [m.base[0], m.base[1], m.base[2]].map(encode8)),
                 stroke: None,
-                mesh: Some(Arc::new(mesh)),
+                mesh: Some(mesh),
                 lod: None,
                 mask: None,
                 cast_only: false,
                 receiver_sets: 0,
                 caster_sets: 0,
-                inset: 0.0,
+                inset: Default::default(),
                 cast_shadow: true,
                 receive_shadow: true,
                 emission: material.as_ref().map_or([0.0; 3], |m| m.emission),
@@ -1143,6 +1181,7 @@ pub(super) fn asset_scene(
                 sway: None,
                 skin,
                 strands: None,
+                dent: None,
             };
             drawn_as.push((solid.shape, mat_id.clone()));
             let rooted = |b: &crate::strands::Bound| {
@@ -1168,25 +1207,25 @@ pub(super) fn asset_scene(
         let Some(scalp) = scalp else {
             return refused("out_of_range", format!("{at}/strands/root"));
         };
-        let mut fields = (bound.material)
+        let fields = (bound.material)
             .and_then(|m| imported.materials.get(m))
             .map_or_else(
                 || serde_json::json!({"roughness": 1.0}),
                 |m| m.params.clone(),
             );
-        if let Some(chosen) = chosen_material(items, (id, item), &asked.from)? {
-            fields = chosen;
-        }
+        let mut mat_item = chosen_material(items, (id, item), &asked.from)?
+            .unwrap_or_else(|| serde_json::json!({"kind": "material@1", "params": fields}));
         let overrides = params.get("overrides").and_then(|o| o.get(&asked.from));
         for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
-            fields[field] = value.clone();
+            mat_item["params"][field] = value.clone();
         }
-        fields["double_sided"] = Value::Bool(true);
         let mat_id = format!("{id}#strands");
-        let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
         let holder = serde_json::json!({"material": mat_id});
         let named = |n: &str| (n == mat_id).then_some(&mat_item);
-        let material = light::material(&holder, named, look, id)?;
+        let mut material = light::material(&holder, named, look, id)?;
+        if let Some(m) = &mut material {
+            m.double_sided = true;
+        }
         let color = (material.as_ref())
             .map_or([204; 3], |m| [m.base[0], m.base[1], m.base[2]].map(encode8));
         let solid =
@@ -1229,19 +1268,18 @@ fn chosen_material(
     let material = name
         .as_str()
         .and_then(|n| items.get(n))
-        .filter(|m| m.get("kind").and_then(Value::as_str) == Some("material@1"));
+        .filter(|m| light::is_material(m.get("kind").and_then(Value::as_str)));
     match material {
-        Some(m) => Ok(Some(
-            m.get("params")
-                .cloned()
-                .unwrap_or_else(|| serde_json::json!({})),
-        )),
+        Some(m) => Ok(Some(serde_json::json!({
+            "kind": m["kind"],
+            "params": m.get("params").cloned().unwrap_or_else(|| serde_json::json!({})),
+        }))),
         None => refused("ref_unresolved", path),
     }
 }
 
 fn vertex_colored(
-    mesh: &mut crate::geom::Mesh,
+    mesh: &mut Arc<crate::geom::Mesh>,
     material: Option<&light::Material>,
     maps: Option<&light::Maps>,
     lobe_maps: bool,
@@ -1251,6 +1289,7 @@ fn vertex_colored(
     if !channels.iter().all(|c| mesh.attributes.contains_key(*c)) {
         return None;
     }
+    let mesh = Arc::make_mut(mesh);
     for (k, c) in channels.iter().enumerate() {
         for v in mesh.attributes.get_mut(*c).into_iter().flatten() {
             let linear = deep_canvas::color::srgb_decode(*v) * m.base[k];
@@ -1322,7 +1361,7 @@ fn op_of(
     let own = motion.item_time(id, eval::position(motion, t).0) - motion.transport.start;
     Ok(Some(SolidOp {
         id: op.to_string(),
-        item: Arc::new(op_item.clone()),
+        item: Arc::new(crate::gpu::grouped(op_item, |g| items.get(g)).into_owned()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
         doc_seed: deep_canvas::document::seed(map),
         lobe_inputs: false,

@@ -14,6 +14,7 @@ use deep_net::prompt::{self, State};
 use deep_net::server::live::Live;
 use deep_net::server::Server;
 use deep_net::{Config, Copy, End, Planted, FLICKS};
+use deep_physics_rapier::source::{sourced, Assets};
 use deep_play::net::Logic;
 use deep_relay::wire::{self, MatchId};
 use serde_json::{json, Map, Value};
@@ -22,7 +23,7 @@ use crate::play::CopyFrame;
 
 pub struct Match {
     cfg: Config,
-    /// #551: the document, whose worlds the copy steps beside its logic items.
+    /// #551: the played form, whose worlds the copy steps beside its logic items.
     source: Value,
     card: Card,
     piece: Option<Rc<Piece>>,
@@ -71,6 +72,7 @@ pub fn budget(
         Ok(None) => return json!({"error": "the piece has no logic item"}),
         Err(i) => return json!({"error": i.to_json()}),
     };
+    let doc = &*sourced(doc, read);
     let entries = ask["track"].as_array().cloned().unwrap_or_default();
     let n = |k: &str| ask[k].as_i64().unwrap_or(0);
     let make = &mut || {
@@ -120,6 +122,7 @@ fn flicks(ms: f64) -> i64 {
 }
 
 fn keyed(source: &Value, key: &str) -> Vec<(String, Value)> {
+    let key = if key == " " { "Space" } else { key };
     let controls = source.get("controls").and_then(Value::as_object);
     (controls.into_iter().flatten())
         .filter_map(|(id, c)| Some((id.clone(), c.get("keys")?.get(key)?.clone())))
@@ -147,7 +150,7 @@ pub struct Hosted {
 impl Hosted {
     pub fn of(
         sealed: &Sealed,
-        source: &Value,
+        (source, form, read): (&Value, &Value, Assets<'_>),
         piece: Option<Piece>,
         track: &[Value],
         document: &str,
@@ -157,7 +160,7 @@ impl Hosted {
         let card = Card::of(sealed, source, document.to_string(), recorded.to_string());
         Some(Hosted {
             cfg,
-            source: source.clone(),
+            source: sourced(form, read).into_owned(),
             piece: piece.map(Rc::new),
             track: track.to_vec(),
             runtime: card.runtime,
@@ -296,7 +299,7 @@ impl Match {
     /// of their files in the bundle.
     pub fn of(
         sealed: &Sealed,
-        source: &Value,
+        (source, form, read): (&Value, &Value, Assets<'_>),
         piece: Option<Piece>,
         track: &[Value],
         document: &str,
@@ -304,7 +307,7 @@ impl Match {
     ) -> Option<Match> {
         let cfg = Config::of(source).filter(|c| !c.host.is_empty())?;
         Some(Match {
-            source: source.clone(),
+            source: sourced(form, read).into_owned(),
             card: Card::of(sealed, source, document.to_string(), recorded.to_string()),
             cfg,
             piece: piece.map(Rc::new),
@@ -745,6 +748,17 @@ mod tests {
     use crate::play::{sha256_hex, Played};
     use deep_net::Stepper;
 
+    const BLOCK: &[u8] = include_bytes!("../../../packages/jobs/game/fixtures/block.glb");
+
+    #[test]
+    fn a_control_bound_to_space_hears_the_browsers_space_bar() {
+        let doc = include_str!("../../deep-show/gallery/net_02_sprint.json");
+        let doc: Value = serde_json::from_str(doc).expect("the sprint");
+        let strides = vec![("stride".to_string(), json!(1))];
+        assert_eq!(keyed(&doc, " "), strides);
+        assert_eq!(keyed(&doc, "a"), []);
+    }
+
     struct Arena {
         sealed: &'static Sealed,
         doc: Value,
@@ -771,8 +785,27 @@ mod tests {
             }
         }
 
+        fn beside_a_falling_block() -> Arena {
+            let mut arena = Arena::new();
+            let box_of = |half: [f64; 3]| json!({"kind": "box", "half": half});
+            let body = |kind: &str, shape: &str, y: f64| json!({"kind": kind, "shapes": [{"shape": shape, "contact_material": "m"}], "pose": {"pos": [0, y, 0]}});
+            arena.doc["requires"]["modules"]["physics"] = json!("^1");
+            arena.doc["worlds"] = json!({"yard": {
+                "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "gravity": [0, -9.81, 0],
+                "backend": {"name": "rapier3d", "version": "=0.36.1"}, "checkpoint": {"every": 60},
+                "capacity": {"bodies": 2, "shapes": 2, "joints": 0, "contacts": 32, "particles": 0},
+                "contact_materials": {"m": {"density": 1000}},
+                "shapes": {"slab": box_of([10.0, 0.5, 10.0]), "block": {"kind": "convex", "from": {"asset": sha256_hex(BLOCK)}}},
+                "bodies": {"ground": body("static", "slab", -0.5), "block": body("dynamic", "block", 4.0)},
+            }});
+            arena
+        }
+
         fn read(&self) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
-            move |s| (s == self.sha).then(|| self.wasm.clone())
+            move |s| match s == self.sha {
+                true => Some(self.wasm.clone()),
+                false => (s == sha256_hex(BLOCK)).then(|| BLOCK.to_vec()),
+            }
         }
 
         fn played(&self) -> Played {
@@ -790,7 +823,7 @@ mod tests {
                     .expect("a logic piece");
             let mut live = Match::of(
                 self.sealed,
-                &self.doc,
+                (&self.doc, played.document(), &read),
                 Some(piece),
                 &[],
                 "document",
@@ -915,6 +948,23 @@ mod tests {
     }
 
     #[test]
+    fn a_live_match_and_its_budget_step_a_world_shaped_by_a_stored_mesh() {
+        let arena = Arena::beside_a_falling_block();
+        let played = arena.played();
+        let mut pair = Pair::new(&arena, &played);
+        if let State::Refused(_, why) = &pair.a.state {
+            panic!("{why}");
+        }
+        pair.until(120);
+        let (a, b) = (pair.a.probe(), pair.b.probe());
+        assert_eq!((&a["end"], &a["hashes"]), (&Value::Null, &b["hashes"]));
+        assert!(a["hashes"].as_array().is_some_and(|h| !h.is_empty()), "{a}");
+        let ask = json!({"steps": 60, "len": 11_760_000, "window": 1});
+        let part = budget(arena.sealed, played.document(), &[], &arena.read(), &ask);
+        assert_eq!(part["error"], Value::Null, "{part}");
+    }
+
+    #[test]
     fn a_live_matchs_probe_reads_each_logic_array_from_its_copy_at_the_shown_step() {
         let arena = Arena::new();
         let mut played = arena.played();
@@ -926,7 +976,7 @@ mod tests {
             let values = played.probe()["values"].clone();
             for name in ["arena.movers", "arena.shots", "arena.cover", "arena.digest"] {
                 let column = &pair.whole()[name];
-                let own = deep_canvas::columns::map(column, shown.t, None, false)
+                let own = deep_canvas::columns::map(column, column, shown.t, None, false)
                     .expect("the copy's array at its step")
                     .values;
                 assert_eq!(numbers(&values[name]), own, "{name} at step {k}");
