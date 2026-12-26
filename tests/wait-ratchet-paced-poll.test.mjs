@@ -118,7 +118,7 @@ test('a marked thread::sleep in a Rust loop that reads a clock passes, and outsi
 });
 
 test('a marked thread::sleep in a closure a Rust loop header holds is a fixed wait', (t) => {
-  const text = `use std::time::{Duration, Instant};\npub fn held(rows: &[u8], end: Instant) {\n    for row in rows.iter().filter(|_| {\n        ${MARK}\n        std::thread::sleep(Duration::from_millis(50));\n        Instant::now() < end\n    }) {\n        let _ = row;\n    }\n}\n`;
+  const text = `use std::time::{Duration, Instant};\npub fn held(rows: &[u8], end: Instant) {\n    for row in rows.iter().filter(|_| {\n        ${MARK}\n        std::thread::sleep(Duration::from_millis(50));\n        if Instant::now() > end { return false; }\n        true\n    }) {\n        let _ = row;\n    }\n}\n`;
   failsAt(waits(t, { 'crates/demo/tests/poll.rs': text }), 'crates/demo/tests/poll.rs', 5);
 });
 
@@ -126,18 +126,22 @@ const loop = (body, header = 'true') =>
   `declare function sleep(ms: number): void;\ndeclare const end: number;\nexport function wait(seen: () => boolean): void {\n  while (${header}) {\n${body.map((line) => `    ${line}`).join('\n')}\n  }\n}\n`;
 const BOUND = 'Date.now() < end';
 
-test('a marked sleep in a function or an unbounded loop inside a bounded loop is a fixed wait', (t) => {
+test('a marked sleep in a function, an arrow with no braces or an unbounded loop inside a bounded loop is a fixed wait', (t) => {
   const called = loop(['const again = () => {', MARK, 'sleep(5);', '};', 'again();'], BOUND);
   const inner = loop(['while (!seen()) {', MARK, 'sleep(5);', '}'], BOUND);
-  const result = waits(t, { [FILE]: called, 'tests/acceptance/999/inner.ts': inner });
+  const bare = loop(['[1].forEach(() =>', MARK, 'sleep(5));']);
+  const under = loop(['if (seen()) while (!seen()) {', MARK, 'sleep(5);', '}'], BOUND);
+  const result = waits(t, { [FILE]: called, 'tests/acceptance/999/inner.ts': inner, 'tests/acceptance/999/bare.ts': bare.replace('true', BOUND), 'tests/acceptance/999/under.ts': under });
   failsAt(result, FILE, 7);
+  failsAt(result, 'tests/acceptance/999/bare.ts', 7);
+  failsAt(result, 'tests/acceptance/999/under.ts', 7);
   failsAt(result, 'tests/acceptance/999/inner.ts', 7);
 });
 
 test('a marked sleep is a fixed wait where the clock is compared by an inner loop or function, by a call, or not at all', (t) => {
   const inner = loop([`while (${BOUND}) {`, 'seen();', '}', MARK, 'sleep(5);']);
   const logged = loop(['console.log(Date.now() > 0);', MARK, 'sleep(5);']);
-  const arrow = loop(['seen.call(() => Date.now());', MARK, 'sleep(5);']);
+  const arrow = loop(['if (seen()) seen.call(() => Date.now());', MARK, 'sleep(5);']);
   const nested = loop(['const late = () => {', "if (Date.now() > end) throw new Error('late');", '};', MARK, 'sleep(5);']);
   const result = waits(t, { [FILE]: inner, 'tests/acceptance/999/logged.ts': logged, 'tests/acceptance/999/arrow.ts': arrow, 'tests/acceptance/999/nested.ts': nested });
   failsAt(result, FILE, 9);
@@ -146,10 +150,11 @@ test('a marked sleep is a fixed wait where the clock is compared by an inner loo
   failsAt(result, 'tests/acceptance/999/arrow.ts', 7);
 });
 
-test('marked sleeps pass after a throw that quotes a value, past a bracketed difference, and in the else and try of the loop', (t) => {
+test('marked sleeps pass after a throw that quotes a value, past a bracketed difference, and in the else, try and catch of the loop', (t) => {
   const quoted = loop(['if (Date.now() > end) throw new Error(`no ${String(end)} yet`);', MARK, 'sleep(5);'], '!seen()');
   const bracketed = loop(['if ((Date.now() - end) > 500) {', 'break;', '} else {', 'try {', MARK, 'sleep(5);', '} finally {', 'seen();', '}', '}']);
-  passes(waits(t, { [FILE]: quoted, 'tests/acceptance/999/bracketed.ts': bracketed }));
+  const retried = loop(['try {', 'seen();', '} catch (error) {', 'if (end <= Date.now()) throw error;', MARK, 'sleep(5);', '}']);
+  passes(waits(t, { [FILE]: quoted, 'tests/acceptance/999/bracketed.ts': bracketed, 'tests/acceptance/999/retried.ts': retried }));
 });
 
 test('the marked Atomics.wait passes in an arrow with braces and a function bound to sleep, once for each marker', (t) => {
