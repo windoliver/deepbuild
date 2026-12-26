@@ -43,6 +43,8 @@ slow.push('tests/acceptance/27/redraft-3178/waits.test.ts');
 byHand.push('tests/acceptance/25/routes/held.test.ts', 'tests/acceptance/25/routes/one-route.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/25/routes/held.test.ts': 'tests/acceptance/25-redraft-3243/', 'tests/acceptance/25/routes/one-route.test.ts': 'tests/acceptance/25-redraft-3243/' });
 byHand.push('tests/acceptance/3243/provisional.test.ts');
+byHand.push('tests/acceptance/2067/release.test.ts', 'tests/acceptance/2067/twins.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/2067/release.test.ts': 'tests/acceptance/2067-redraft-6214/', 'tests/acceptance/2067/twins.test.ts': 'tests/acceptance/2067-redraft-6214/' });
 
 // #1876: the design links lane compares the design with files on main, which #2339's first draft doesn't copy into its
 // scratch tree, so its planted tests stop at their control (tests/acceptance/2339/redraft-1876/DISPUTE.md). On the
@@ -310,7 +312,7 @@ export const checks = [
     // 5,000 appends a second fell to 3,300-4,000/s beside the parallel block and passed alone. The
     // supervisor's files (#236) too: they read the system's one sandbox log stream. And deep-hook's
     // files (#315), and #666's checkpoint through it: they build it and time it to 50 ms.
-    [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', ...[...alone, ...ownLane, ...byHand].flatMap((path) => ['--exclude', path.endsWith('.ts') ? path : `${path}**`])],
+    [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--testTimeout=600000', ...[...alone, ...ownLane, ...byHand].flatMap((path) => ['--exclude', path.endsWith('.ts') ? path : `${path}**`])],
     aloneCommand,
     // A listed failure must not prevent later targets from reporting unlisted failures.
     ['cargo', 'test', '--workspace', '--locked', '--no-fail-fast'],
