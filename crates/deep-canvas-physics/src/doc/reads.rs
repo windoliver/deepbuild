@@ -49,10 +49,11 @@ pub enum Read {
     Lift,
     Drag,
     Alpha,
+    Dent,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 32] = [
+pub const READS: [(&str, Read, bool); 33] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -85,6 +86,7 @@ pub const READS: [(&str, Read, bool); 32] = [
     ("lift", Read::Lift, false),
     ("drag", Read::Drag, false),
     ("alpha", Read::Alpha, false),
+    ("dent", Read::Dent, false),
 ];
 
 impl Read {
@@ -222,6 +224,7 @@ impl Output {
                     | Read::ContactFriction
                     | Read::AngularVelocity
                     | Read::JointVelocity
+                    | Read::Dent
             )
             || (self.read == Read::ContactCount && !self.from.contains('#'))
     }
@@ -316,6 +319,12 @@ fn subject(
     } else if read == Read::Lean {
         let vehicle = bodies.get(id).and_then(|b| b.vehicle.as_ref());
         vehicle.is_some_and(|v| v.balance.is_some())
+    } else if read == Read::Dent {
+        let dents = |(body, item): (&str, &str)| {
+            let dents = bodies.get(body)?.dents.as_ref()?;
+            dents.items.iter().find(|i| *i == item)
+        };
+        id.split_once('#').and_then(dents).is_some()
     } else {
         !read.of_tyre() && bodies.contains_key(id)
     }
@@ -355,6 +364,8 @@ fn subject_name(read: Read) -> &'static str {
         "vehicle body's wheel"
     } else if read.of_wing() {
         "wing force"
+    } else if read == Read::Dent {
+        "panel in a body's dents"
     } else {
         "body"
     }
@@ -809,7 +820,8 @@ impl Reader {
             self.refuse("out_of_range", join(p, "from"), from, what);
             return None;
         }
-        if read == Read::Pose || id.contains('#') || read.of_engine() {
+        if read == Read::Pose || !matches!(read, Read::Dent) && id.contains('#') || read.of_engine()
+        {
             self.unsampled(o, p, "a pose or a wheel's reading is neither");
         }
         let mut crossings = Vec::new();

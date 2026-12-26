@@ -39,7 +39,7 @@ export default async function (deep: any): Promise<void> {
     };
   });
   await deep.registerJob('fit.world', {
-    schema: { params: PARAMS, inputs: { world: { media: 'application/json' } } },
+    schema: { params: PARAMS, inputs: { world: { media: 'application/json' }, files: { media: 'model/gltf-binary', many: true } } },
     outputs: { fit: { media: 'application/json' } },
     key: ['tool', 'params', 'inputs'],
     output_checks: ['fit.patch'],

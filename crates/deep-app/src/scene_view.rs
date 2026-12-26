@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use deep_canvas::camera::{Offsets, NO_TURN};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_effects::particles::spec::Refusal;
+use deep_canvas_marks::hand;
 use deep_canvas_marks::scene::Record;
 use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State};
@@ -517,6 +518,8 @@ struct Held {
     sized: deep_play::scene::SizedProgram,
     look: Dressed,
     dirt: Dirt,
+    hand: Option<(Arc<hand::Look>, u64)>,
+    shots: Shots,
     items: Option<Map<String, Value>>,
     parts: Vec<painter::Part>,
     read_assemblies: std::collections::BTreeSet<String>,
@@ -528,14 +531,19 @@ const OVERLAYS_IN_CLEAN: &str = "overlays_in_the_clean_look";
 const PAINT_ROLES_IN_CLEAN: &str = "paint_roles_in_the_clean_look";
 
 impl Held {
-    fn drawn_in(&self, _plant: &str) -> std::borrow::Cow<'_, Dressed> {
+    fn worn(&self, t: i64) -> (&Dressed, &Dirt) {
+        let own = self.shots.as_ref().and_then(|shots| shots.at(t));
+        own.map_or((&self.look, &self.dirt), |(look, dirt)| (look, dirt))
+    }
+
+    fn drawn_in<'a>(&self, look: &'a Dressed, _plant: &str) -> std::borrow::Cow<'a, Dressed> {
         #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
         if crate::canvas_fixture::draws_clean(_plant) {
             if let Ok((clean, _)) = dressed(&self.doc, None, &|_| None) {
                 return std::borrow::Cow::Owned(clean);
             }
         }
-        std::borrow::Cow::Borrowed(&self.look)
+        std::borrow::Cow::Borrowed(look)
     }
 }
 
@@ -557,7 +565,12 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
     )
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
     let (look, dirt) = dressed(&doc, session, read)?;
+    let shots = of_shots(&doc, read)?;
     let session = session.cloned();
+    let page = [0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(0.0));
+    let hand = deep_canvas_marks::drawn::read_look(&look.json, page);
+    let hand = hand.ok().flatten();
+    let hand = hand.map(|look| (look, deep_canvas::document::seed(&doc)));
     let items = flat(&doc);
     let parts = painter::parts(&doc);
     let shown = items.iter().chain(parts.iter().map(|(_, part)| part));
@@ -568,6 +581,8 @@ fn load(doc: Value, session: Option<&Look>, read: Assets<'_>) -> Result<Held, Re
         sized: Default::default(),
         look,
         dirt,
+        hand,
+        shots,
         items,
         parts,
         read_assemblies,
@@ -609,7 +624,8 @@ fn evaluated(
     #[cfg(feature = "canvas-fixture")]
     let posed = posed.filter(|_| !crate::canvas_fixture::draws_first_camera());
     let doc = posed.as_ref().unwrap_or(&held.doc);
-    let look = held.drawn_in(PAINT_ROLES_IN_CLEAN);
+    let (look, dirt) = held.worn(t);
+    let look = held.drawn_in(look, PAINT_ROLES_IN_CLEAN);
     let mut frame = staged(doc, t, &look.json, &mut |doc, t| {
         let own = std::ptr::eq(doc, &held.doc).then(|| held.sized.of(doc, px));
         let (look, program) = (look.look.clone(), own.flatten());
@@ -618,7 +634,7 @@ fn evaluated(
             .map_err(|r| Refusal::new(r.code, r.path, ""))
     })
     .map_err(|r| format!("{}: {}", r.code, r.path))?;
-    frame.settings.dirt = held.dirt.clone().or(frame.settings.dirt.take());
+    frame.settings.dirt = dirt.clone().or(frame.settings.dirt.take());
     held.memo.borrow_mut().take_mapped();
     if *offsets != Offsets::default() {
         let shot = doc.as_object().filter(|_| posed.is_some());
@@ -666,7 +682,7 @@ mod hosted;
 mod maps;
 mod painter;
 use deep_canvas_marks::look::Look;
-use dressed::{dressed, session_look, Dirt};
+use dressed::{dressed, of_shots, session_look, Dirt, Shots};
 use painter::{assemblies_read, flat, Painter};
 
 fn next(asks: &mpsc::Receiver<Ask>, hold: Duration, quiet: impl FnOnce()) -> Option<Ask> {

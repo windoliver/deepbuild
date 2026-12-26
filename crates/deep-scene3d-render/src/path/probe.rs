@@ -76,6 +76,7 @@ fn probe_run(
     let d = &device.device;
     let uses = Uses {
         anisotropy: mat.film[3] != 0.0,
+        brushed_glass: mat.film[3] != 0.0 && mat.coat[2] > 0.0,
         ..Uses::default()
     };
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {

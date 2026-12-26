@@ -1,0 +1,59 @@
+Issue #6298 acceptance suite at the base 708434bda8, 2026-12-23, Mac17,10 (18 cores), vitest 5.0.5, Google Chrome 159.
+
+Run once, from 21:15:38 to 21:29:59 PST, inside a granted build turn, after deep-show was built at the base (exit 0) and
+after the recorder wrote base-hashes.json (exit 0). The code under test is the base's; only this folder was added.
+
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/6298 --testTimeout=600000 --no-file-parallelism
+
+Exit 1: 1 failed, 4 passed.
+
+FAIL  AC1 #6298.dbc1bdee, 16 MiB against 640 KiB: for the reason the issue gives. The seek to 2:55 took 120.04 s with
+      16 MiB and 0.55 s with 640 KiB, 219 times as long against at most 1.5: about 69 ms a step against 0.3 ms. Both
+      seeks landed on the recorded state of step 1750. One round, at load 127: a large page past 4 times the small one
+      is judged at once.
+PASS  AC1's twin, the same two pages on the base's own player: judged FAIL, as it must be.
+PASS  AC2 #6298.ded7e909, the page with 640 KiB.
+PASS  AC2 #6298.ded7e909, the page with 16 MiB.
+PASS  AC2's twin, a page whose program differs in one byte: every named step and the digest fail.
+
+The twin's own readings are not in the log: this run's reporter hides what a passing test prints. The README's command
+now names a reporter that shows it.
+
+The fixture: the recorder walked both pages over steps 1 to 2000. The two walks are the same byte for byte, 2,000
+distinct hashes and 2,000 distinct states, and base-hashes.json holds their digest and seven of their steps.
+
+== the run's output
+
+RUN  v5.0.5 <worktree>/tests/acceptance/6298
+
+stdout | ac1-seek.test.ts > AC1 #6298.dbc1bdee a seek's time doesn't follow the memory a program declares > AC1 #6298.dbc1bdee a page whose program declares 16 MiB seeks from the start to 2:55 in at most 1.5 times the time the same page takes with 640 KiB
+AC1 #6298.dbc1bdee the player of this checkout: FAIL; 16 MiB: 120.04 s; 640 KiB: 0.55 s; best against best 219.13 times, at most 1.5; load 127
+
+ ❯ ac1-seek.test.ts (2 tests | 1 failed) 298949ms
+   ❯ AC1 #6298.dbc1bdee a seek's time doesn't follow the memory a program declares (2)
+     × AC1 #6298.dbc1bdee a page whose program declares 16 MiB seeks from the start to 2:55 in at most 1.5 times the time the same page takes with 640 KiB 134163ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-seek.test.ts > AC1 #6298.dbc1bdee a seek's time doesn't follow the memory a program declares > AC1 #6298.dbc1bdee a page whose program declares 16 MiB seeks from the start to 2:55 in at most 1.5 times the time the same page takes with 640 KiB
+AssertionError: 16 MiB: 120.04 s; 640 KiB: 0.55 s; best against best 219.13 times, at most 1.5: expected 'FAIL' to be 'PASS' // Object.is equality
+
+Expected: "PASS"
+Received: "FAIL"
+
+ ❯ ac1-seek.test.ts:44:27
+     42|   it(`${AC[1]} a page whose program declares 16 MiB seeks from the sta…
+     43|     const { status, shown } = await judgedSeeks(pages(), 'the player o…
+     44|     expect(status, shown).toBe('PASS');
+       |                           ^
+     45|   }, TIMEOUT);
+     46|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 4 passed (5)
+   Start at  21:15:38
+   Duration  861.35s (tests 100%)

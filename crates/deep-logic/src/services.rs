@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use deep_canvas::columns::baked::Arrays;
-use deep_sandbox_wasmtime::Import;
+use deep_sandbox_wasmtime::{Import, Runner};
 
 use serde_json::{json, Map, Value};
 
@@ -321,13 +321,14 @@ pub(crate) fn sees(item: &Item) -> bool {
 pub(crate) fn serve(
     item: &Item,
     k: i64,
-    memory: &mut [u8],
+    runner: &mut Runner,
     seen: &Arrays,
 ) -> Result<(Vec<u64>, u32), (String, String)> {
     let mut pages = Vec::new();
     let mut answered = 0;
     for a in &item.services {
         let base = item.services_at as usize;
+        let memory = runner.memory("memory").expect("a memory");
         let n = u32_at(memory, base + a.requests() as usize).min(a.max);
         let out = base + a.results() as usize;
         if n == 0 && u32_at(memory, out) == 0 {
@@ -348,8 +349,9 @@ pub(crate) fn serve(
             );
             return Err((a.service.name.clone(), what));
         }
-        memory[out..out + 4].copy_from_slice(&n.to_le_bytes());
-        memory[out + 8..out + 8 + results.len()].copy_from_slice(&results);
+        let answer = (runner.span_mut("memory", out..out + 8 + results.len())).expect("a memory");
+        answer[..4].copy_from_slice(&n.to_le_bytes());
+        answer[8..].copy_from_slice(&results);
         let last = out + 8 + results.len() - 1;
         pages.extend(out as u64 / PAGE..=last as u64 / PAGE);
         answered += n;

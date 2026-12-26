@@ -18,6 +18,7 @@ use crate::determinism::{Compare, Raster2d};
 use crate::frames::Painted;
 use crate::hub::{Call, EvalTime, Hub, Planted};
 use crate::optional;
+use crate::over3d::Class;
 
 /// A `rate` call: the rule for one rate, with no document.
 pub struct RateCall {
@@ -726,11 +727,14 @@ impl Hub<'_> {
             d
         });
         let doc = reseeded.as_ref().unwrap_or(doc);
-        let shown = crate::played::at(doc, times.last().copied().unwrap_or(0));
+        let last = times.last().copied().unwrap_or(0);
+        let shown = crate::played::at(doc, last);
         let doc = shown.as_ref();
+        let drawing = self.boiled(doc, last, false, drawing);
         let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
             // A 3D writer layer: its 3D frame at the last time, its 2D items drawn over it (#1162).
-            self.rgba3d(doc, times.last().copied().unwrap_or(0), &drawing, None)
+            let last = times.last().copied().unwrap_or(0);
+            self.rgba3d(doc, last, &drawing, None, Class::Live)
                 .map_err(|u| u.code.to_string())?
         } else {
             // A 2D film with shots: each side through its own camera and look, blended (#239).

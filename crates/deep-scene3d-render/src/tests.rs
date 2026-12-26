@@ -1128,6 +1128,56 @@ fn a_capped_cutaway_leaves_the_solids_it_does_not_reach_as_they_draw_without_it(
 }
 
 #[test]
+fn a_lamps_shadow_follows_a_cutaway_that_turns_to_another_solid() {
+    let gpu = Gpu::open(Backend::Gpu).unwrap();
+    let device = gpu.device();
+    let look = Look3::read(&json!({"roles":{"accent":"#1aa3c8","ground":"#000000"}})).unwrap();
+    let (camera, channels) = orbiting_camera();
+    let block = |size: [f64; 3], pos: [f64; 3]| json!({"kind":"mark.box@1","at":{"pos":pos},"params":{"size":size},"material":"clay"});
+    let mut doc = stamped(
+        &[
+            ("cam", camera),
+            (
+                "clay",
+                json!({"kind":"material@1","params":{"base_color":[0.8,0.8,0.8,1]}}),
+            ),
+            (
+                "lamp",
+                json!({"kind":"light.spot@1","at":{"pos":[0,6,0],"rot":[-90,0,0]},"params":{"power":2400,"range":50,"inner":30,"outer":50,"shadow":true}}),
+            ),
+            ("floor", block([12.0, 0.1, 12.0], [0.0, 0.0, 0.0])),
+            ("one", block([1.0, 0.2, 2.0], [-1.0, 2.0, 0.0])),
+            ("two", block([1.0, 0.2, 2.0], [1.0, 2.0, 0.0])),
+            (
+                "cut",
+                json!({"kind":"cutaway@1","params":{"applies_to":["one"],"class":"document","planes":[{"normal":[0,0,1],"offset":0}]}}),
+            ),
+        ],
+        channels,
+    );
+    doc["light_policy"] = json!({"shadowed": {"spots": 1, "points": 1}});
+    let mut labels = Labels::new();
+    let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+    frames
+        .at(0, [128, 96], &Default::default(), &mut labels)
+        .unwrap();
+    let cuts_one = frames.scene().clone();
+    let mut cuts_two = cuts_one.clone();
+    for s in &mut cuts_two.layers[0].solids {
+        s.cut = s.id == "two";
+    }
+    let renderer = || Renderer::new(&device, Planted::default());
+    let draw = |r: &mut Renderer, s: &Scene| draw_offscreen(&device, r, s, &look, None).unwrap();
+    let mut turning = renderer();
+    draw(&mut turning, &cuts_one);
+    assert!(
+        draw(&mut turning, &cuts_two) == draw(&mut renderer(), &cuts_two),
+        "the lamp's shadow is the one it threw before the cutaway turned"
+    );
+    assert!(device.take_raised().is_empty());
+}
+
+#[test]
 fn a_capped_cutaway_leaves_the_depth_at_each_pixels_centre_to_a_solid_it_does_not_reach() {
     let gpu = Gpu::open(Backend::Gpu).unwrap();
     let device = gpu.device();

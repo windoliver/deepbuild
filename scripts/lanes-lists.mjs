@@ -680,7 +680,7 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4440/phone.test.ts', 'tests/acceptance/4440/redraft-ac4-phone/'],
   ['tests/acceptance/5130/ac1-lwo-winding.test.ts', 'tests/acceptance/5130-redraft-a/'],
   ['tests/acceptance/1385/ac7-taste.test.ts', 'tests/acceptance/1385-redraft-ac7/'],
-  ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']),
+  ...['178-oracle', '178-oracle-redraft-a'].map((suite) => [`tests/acceptance/${suite}/ac9-glass-furnace.test.ts`, 'tests/acceptance/178-oracle-redraft-b/']), ['tests/acceptance/1391/ac3-furnace-cornell.test.ts', 'tests/acceptance/1391-redraft-ac3/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -931,7 +931,7 @@ byHand.push('tests/acceptance/269/ac6-budgets.test.ts');
 alone.push('tests/acceptance/3236/');
 alone.push('tests/acceptance/3236-redraft-ac8/', 'tests/live-window-hidden.test.ts');
 byHand.push('tests/acceptance/3236/ac8-appkit.test.ts');
-alone.push('tests/web-reading-walk.test.ts');
+alone.push('tests/web-reading-walk.test.ts', 'tests/play-keeps-time.test.ts');
 byHand.push('tests/acceptance/2848/', 'tests/jobserver-blind.test.mjs');
 
 timed.push('tests/acceptance/3234/budgets.test.ts');
@@ -1480,7 +1480,7 @@ redrafted['tests/acceptance/1927/weight.test.ts'] = 'tests/acceptance/1927-redra
 byHand.push('tests/acceptance/1927/weight.test.ts');
 redrafted['tests/acceptance/2387/ac3-bytes.test.ts'] = 'tests/acceptance/2387-redraft-ac3/';
 byHand.push('tests/acceptance/2387/ac3-bytes.test.ts');
-for (const [path, folder] of [['1471/ac4-replay', '1471-redraft-a'], ['5739/live-player', '5739-redraft-a'], ['5979/ac1-board', '5979-redraft-a'], ['5979/ac7-taste', '5979-redraft-ac7'], ['1371/ac6-spikes', '1371-redraft-ac6a'], ['1371/ac9-taste', '1371-redraft-ac9a'], ['428/sheen-anisotropy-translucency', '428-redraft-6306'], ['428/redraft-ac1/ac1', '428-redraft-6306'], ['435/materials-redraft-ac16/ac16', '435-redraft-6306'], ['2652/ac1-output-heap', '2652-redraft-1223-a'], ['2652/ac2-output-of', '2652-redraft-1223-a'], ['2652/ac3-kept-paths', '2652-redraft-1223-a'], ['84/sort/authority', '84-redraft-1223-a'], ['2120/commit-offer', '2120-redraft-1223-a']]) {
+for (const [path, folder] of [['1471/ac4-replay', '1471-redraft-a'], ['5739/live-player', '5739-redraft-a'], ['5979/ac1-board', '5979-redraft-a'], ['5979/ac7-taste', '5979-redraft-ac7'], ['1371/ac6-spikes', '1371-redraft-ac6a'], ['1371/ac9-taste', '1371-redraft-ac9a'], ['428/sheen-anisotropy-translucency', '428-redraft-6306'], ['428/redraft-ac1/ac1', '428-redraft-6306'], ['435/materials-redraft-ac16/ac16', '435-redraft-6306'], ['2652/ac1-output-heap', '2652-redraft-1223-a'], ['2652/ac2-output-of', '2652-redraft-1223-a'], ['2652/ac3-kept-paths', '2652-redraft-1223-a'], ['84/sort/authority', '84-redraft-1223-a'], ['2120/commit-offer', '2120-redraft-1223-a'], ['2856/stopped', '2856-redraft-a']]) {
   redrafted[`tests/acceptance/${path}.test.ts`] = `tests/acceptance/${folder}/`;
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
@@ -1488,7 +1488,7 @@ for (const path of ['936/ac1-crate', '936/ac2-capsule', '936/ac3-facing', '936/a
   redrafted[`tests/acceptance/${path}.test.ts`] = 'tests/acceptance/936-redraft-b/';
   byHand.push(`tests/acceptance/${path}.test.ts`);
 }
-alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts');
+alone.push('tests/acceptance/1879/floor.test.ts', 'tests/acceptance/1002/app.test.ts', 'tests/acceptance/1002/cli.test.ts', 'tests/acceptance/1002/twins.test.ts');
 timed.push('tests/acceptance/31/assertion.test.ts', 'tests/acceptance/31/base-runs.test.ts');
 redrafted['tests/acceptance/926/blend/ac5-diagonal.test.ts'] = 'tests/acceptance/926-redraft-ac5-a/';
 byHand.push('tests/acceptance/926/blend/ac5-diagonal.test.ts');

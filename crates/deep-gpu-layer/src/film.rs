@@ -39,6 +39,7 @@ use std::time::Instant;
 
 use deep_canvas_drawn::medium::Lamp;
 use deep_canvas_marks::drawn::{self, View};
+use deep_canvas_marks::hand;
 use deep_canvas_marks::look::{self, Distance};
 use deep_canvas_marks::scene::{self, Drawn, Palette, Record, Rgb, Type};
 use deep_canvas_motion::eval;
@@ -52,7 +53,7 @@ use crate::drawn::Page;
 use crate::groups::Clock;
 use crate::marks2d::{close2, open2, show, Frame2, Marks2, Mix2};
 use crate::marks2d_call::{drawn_type, packs_of, page_of};
-use crate::regions::{Seen, Timeline, Volume};
+use crate::regions::{Seen, Volume};
 use crate::view3d_reply::{png, write_named};
 use crate::{frames, parity, refused, App, Planted};
 
@@ -164,7 +165,7 @@ fn marks_at(
     t: i64,
     (palette, ty): &(Palette, Type),
     snap: Option<f64>,
-    motifs: Option<(&Motifs, bool)>,
+    (motifs, reduced): (Option<&Motifs>, bool),
     planted: Option<Planted>,
     origin: Option<[u32; 2]>,
 ) -> Result<Marked, Value> {
@@ -185,7 +186,7 @@ fn marks_at(
     // #462: the masks at their evaluated poses, before any look moves them.
     let volumes = crate::regions::volumes_2d(&items);
     // #462: the look's motifs move the evaluated items a scene binds, never the document.
-    if let Some((m, reduced)) = motifs {
+    if let Some(m) = motifs {
         m.apply(&mut items, t, reduced);
     }
     let lamps = match &ty.drawn {
@@ -217,7 +218,7 @@ fn marks_at(
         ..Record::default()
     };
     crate::lightfx::stale(planted.and_then(Planted::composed), &mut items);
-    let frame = scene::frame_planted(
+    let mut frame = scene::frame_planted(
         doc,
         &items,
         (palette, ty),
@@ -227,6 +228,9 @@ fn marks_at(
             .unwrap_or(scene::Planted::None),
     )
     .map_err(|r| refused(r.code, r.path))?;
+    let look = (ty.drawn.as_deref(), palette);
+    hand::live(&mut frame, look, (doc, &items), view.as_ref(), (t, reduced))
+        .map_err(|r| refused(r.code, r.path))?;
     let layers = frame
         .layers
         .iter()
@@ -533,12 +537,12 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
             },
         );
     }
-    let timeline = Timeline::of(&Value::Object(doc.clone()), |n| {
+    let timeline = crate::regions::timeline_of(&Value::Object(doc.clone()), |n| {
         named.get(n).map(|x| &x.def)
     })?;
     if let Some(tl) = &timeline {
         let mut st = program.state();
-        tl.check(|t| {
+        crate::regions::check(tl, |t| {
             program.evaluate(t, eval::Validity::Full, &mut st);
             let mut items = eval::items(&doc, &program, &st);
             let volumes = crate::regions::volumes_2d(&items);
@@ -554,7 +558,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         at(from),
         &look,
         snap(&ix),
-        motifs.as_ref().map(|m| (m, reduced_motion)),
+        (motifs.as_ref(), reduced_motion),
         planted,
         None,
     )?;
@@ -609,7 +613,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let mut build =
         |n: u64, own: Drawing<'_>| -> Result<(Frame2, Rgb, Map<String, Value>), Value> {
             let t = at(n);
-            let sides = timeline.as_ref().map(|tl| tl.sides(t));
+            let sides = timeline.as_ref().map(|tl| tl.sides(tl.position(t)));
             let pick = |key: Option<&str>| key.map_or(own, |l| named[l].drawing());
             type One = (
                 Frame2,
@@ -626,7 +630,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                     t,
                     d.look,
                     snap(d.ix),
-                    d.motifs.map(|m| (m, reduced_motion)),
+                    (d.motifs, reduced_motion),
                     planted,
                     origin,
                 )?;

@@ -1,5 +1,7 @@
 use super::{fitted, held, lacks};
+#[cfg(target_os = "macos")]
 use crate::show::{CanvasPanel, Presented};
+#[cfg(target_os = "macos")]
 use deep_canvas::scope::{Planted, Scope};
 use deep_gpu::counted::{Reading, Wgpu};
 use deep_gpu::device::{Backend, Gpu};
@@ -9,7 +11,9 @@ use deep_shell::ui::{
     Pixels, Primitive, Window, WindowBounds, WindowId, WindowOptions,
 };
 use deep_shell::Band;
-use serde_json::{json, Map, Value};
+#[cfg(target_os = "macos")]
+use serde_json::Map;
+use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -68,6 +72,49 @@ fn a_document_naming_no_look_draws_in_the_session_look_it_is_handed() {
         roles,
         "with no session look the frame keeps the clean look's roles"
     );
+}
+
+#[test]
+fn a_shot_draws_in_the_look_it_names_from_its_cut_on() {
+    let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
+    let sha = "c".repeat(64);
+    let read = |of: &str| (of == sha).then(|| chalk.to_string().into_bytes());
+    let doc = json!({"size": [320, 240], "camera": "cam",
+    "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+    "assets": {"night": {"sha256": sha}},
+    "transport": {"span": "2s"},
+    "shots": {
+        "one": {"start": "0s", "end": "1s", "camera": "cam"},
+        "two": {"start": "1s", "end": "2s", "camera": "cam", "look": "night"},
+    },
+    "transitions": {"meet": {"from": "one", "to": "two", "kind": "cross_fade", "span": "0.5s"}},
+    "items": {
+        "cam": {"kind": "camera@1", "params": {"position": [0, 2, 9], "target": [0, 0, 0], "fov": 40}},
+        "box": {"kind": "mark.box@1", "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "accent"}}}},
+    }});
+    let held = super::load(doc.clone(), None, &read).unwrap_or_else(|why| panic!("{why:?}"));
+    let roles = |t: i64| {
+        let (mut labels, mut stored) = (super::Labels::new(), super::maps::Stored(&read));
+        let none = super::Offsets::default();
+        let drawn = super::evaluated(&held, t, [320, 240], &none, &mut labels, &read, &mut stored);
+        drawn.unwrap_or_else(|why| panic!("{why:?}")).0.look.roles
+    };
+    let second = super::FLICKS as i64;
+    assert_eq!(
+        roles(second - 1),
+        held.look.look.roles,
+        "the document's own"
+    );
+    let night = roles(second);
+    assert_eq!(
+        night,
+        super::session_look(&chalk).expect("it resolves").light
+    );
+    assert_ne!(night, held.look.look.roles);
+    let missing = super::load(doc, None, &|_| None)
+        .err()
+        .expect("no such look");
+    assert_eq!(missing.recorded, "asset_missing: shots/two/look");
 }
 
 #[test]
@@ -166,12 +213,23 @@ fn lesson(dir: &std::path::Path, more: Value) -> super::SceneView {
         }
     }
     let sha = "b".repeat(64);
-    let kept = dir.join(&sha[..2]);
-    std::fs::create_dir_all(&kept).expect("a folder");
-    std::fs::write(kept.join(&sha[2..]), doc.to_string()).expect("the document is kept");
+    keep(dir, &sha, &doc);
     let mut view = super::SceneView::new(dir.to_path_buf());
     view.show(&sha, None);
     view
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn keep(dir: &std::path::Path, sha: &str, what: &Value) {
+    let kept = dir.join(&sha[..2]);
+    std::fs::create_dir_all(&kept).expect("a folder");
+    std::fs::write(kept.join(&sha[2..]), what.to_string()).expect("it is kept");
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+fn a_title() -> Value {
+    json!({"id": "title", "kind": "text@1", "layer": "main", "name": "title", "order": "a1",
+        "params": {"text": "Energy", "at": [10, 10], "size": 28, "font": "body", "paint": {"fill": {"role": "ink"}}}})
 }
 
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -218,17 +276,12 @@ fn a_session_look_the_store_lacks_is_the_views_reason_and_no_clean_frame() {
 #[test]
 fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_look() {
     let dir = std::env::temp_dir().join(format!("deep-app-5868-{}", std::process::id()));
-    let title = json!({"items": {"title": {"id": "title", "kind": "text@1", "layer": "main", "name": "title",
-        "order": "a1", "params": {"text": "Energy", "at": [10, 10], "size": 28, "font": "body",
-            "paint": {"fill": {"role": "ink"}}}}}});
-    let mut view = lesson(&dir, title);
+    let mut view = lesson(&dir, json!({"items": {"title": a_title()}}));
     ask(&view, 0);
     let clean = items_after(&view, 1).unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()));
     let chalk = deep_canvas_marks::look::shipped("chalk").expect("the chalk look ships");
     let look = "c".repeat(64);
-    let kept = dir.join(&look[..2]);
-    std::fs::create_dir_all(&kept).expect("a folder");
-    std::fs::write(kept.join(&look[2..]), chalk.to_string()).expect("the look is kept");
+    keep(&dir, &look, &chalk);
     let scene = "b".repeat(64);
     view.show(&scene, Some(&look));
     ask(&view, 0);
@@ -246,6 +299,34 @@ fn the_same_scene_shown_again_in_a_new_session_look_draws_its_2d_items_in_that_l
     assert_eq!(
         again, first,
         "the view draws what a new view in the session look draws"
+    );
+}
+
+#[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+#[test]
+fn a_scene_shown_again_with_a_new_look_of_its_own_draws_its_2d_items_in_that_look() {
+    let dir = std::env::temp_dir().join(format!("deep-app-6313-{}", std::process::id()));
+    let titled = |look: &str, sha: String| {
+        let def = deep_canvas_marks::look::shipped(look).expect("the look ships");
+        keep(&dir, &sha, &def);
+        let own = json!({"items": {"title": a_title()}, "look": {"asset": "own@1"}, "assets": {"own": {"sha256": sha}}});
+        lesson(&dir, own)
+    };
+    let items = |view: &super::SceneView, answered: u64| {
+        ask(view, 0);
+        let drawn = items_after(view, answered);
+        drawn.unwrap_or_else(|| panic!("no 2D items: {:?}", view.reason()))
+    };
+    let mut view = titled("clean", "c".repeat(64));
+    let clean = items(&view, 1);
+    let chalk = items(&titled("chalk", "d".repeat(64)), 1);
+    view.show(&"b".repeat(64), None);
+    let again = items(&view, 2);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(clean != chalk, "the two looks draw the title alike");
+    assert!(
+        again == chalk,
+        "the title keeps the look the scene had first"
     );
 }
 
@@ -790,6 +871,58 @@ fn a_fill_the_look_does_not_name_is_refused_at_the_items_fill() {
     assert_eq!(
         why.map(|w| w.recorded).as_deref(),
         Some("fill_unresolved: items/jar/params/paint/fill/fill")
+    );
+}
+
+#[test]
+fn a_2d_stroke_over_a_3d_scene_is_drawn_by_the_looks_hand_and_boils() {
+    let notebook = include_bytes!("../../../deep-canvas-marks/looks/notebook_pencil.json");
+    let notebook: Value = serde_json::from_slice(notebook).expect("the shipped look parses");
+    let mut exact = notebook.clone();
+    exact["lines"]["line"]["kind"] = json!("exact");
+    let time = exact["time"].as_object_mut().expect("the look's time");
+    time.remove("boil").expect("the shipped look boils");
+    let sha = "c".repeat(64);
+    let item = |id: &str, kind: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "layer": "main", "order": "a0", "params": params});
+    let doc = json!({"size": [320, 180], "camera": "cam", "seed": 2439,
+    "look": {"asset": "notebook_pencil@1"},
+    "assets": {"notebook_pencil": {"sha256": sha, "license": "Apache-2.0"}},
+    "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+    "requires": {"modules": {"scene3d": "^1", "motion": "^1"}},
+    "items": {
+        "cam": item("cam", "camera@1", json!({"position": [0, 1, 6], "target": [0, 0, 0], "fov": 40})),
+        "rule": item("rule", "path@1", json!({"d": "M 20 90 L 300 90", "paint": {"stroke": {"role": "ink", "width": 6}}})),
+    }});
+    let drawn = |look: &Value, eighths: i64| {
+        let held = super::load(doc.clone(), None, &|s| {
+            (s == sha).then(|| look.to_string().into_bytes())
+        });
+        let held = held.unwrap_or_else(|why| panic!("{why:?}"));
+        let t = eighths * 705_600_000 / 8;
+        let image = super::Painter::default().items(&held, t, [320, 180], &std::env::temp_dir());
+        let image = image.unwrap_or_else(|why| panic!("{why:?}"));
+        image
+            .expect("a picture of the stroke")
+            .as_bytes(0)
+            .expect("its pixels")
+            .to_vec()
+    };
+    let first = drawn(&notebook, 0);
+    assert!(
+        first != drawn(&exact, 0),
+        "the pencil stroke is drawn exact"
+    );
+    assert!(
+        first != drawn(&notebook, 1),
+        "the next drawing is the first again"
+    );
+    assert!(
+        first == drawn(&notebook, 3),
+        "a cycle of three doesn't repeat"
+    );
+    assert!(
+        drawn(&exact, 0) == drawn(&exact, 1),
+        "an exact stroke moves"
     );
 }
 

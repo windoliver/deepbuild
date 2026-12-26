@@ -61,18 +61,14 @@ pub enum BodyKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
     pub kind: BodyKind,
-    /// The channel path a kinematic body follows (Body: `follow`).
     pub follow: Option<String>,
     pub priority: i64,
     pub shapes: Vec<ShapeUse>,
     pub pose: Pose,
     pub linear: [f64; 3],
-    /// deg/s, as written.
     pub angular: [f64; 3],
     pub mass: Option<f64>,
-    /// #2098: kg·m², its moments about its own axes through its centre of mass, when written.
     pub inertia: Option<crate::inertia::Principal>,
-    /// #2240: the local point its weight acts at, m; `None` leaves it where its shapes put it.
     pub centre_of_mass: Option<[f64; 3]>,
     pub linear_damping: f64,
     pub angular_damping: f64,
@@ -83,10 +79,9 @@ pub struct Body {
     pub lock_angular: [bool; 3],
     pub active: bool,
     pub anchors: BTreeMap<String, [f64; 3]>,
-    /// #182: a character body's own fields.
     pub character: Option<Character>,
-    /// #251: a vehicle body's wheels; its kind is then dynamic.
     pub vehicle: Option<Vehicle>,
+    pub dents: Option<Dents>,
 }
 
 /// One end of a joint: a body (and the local point it's held at), or the world.
@@ -108,7 +103,6 @@ pub struct Spring {
 pub struct Motor {
     pub velocity: bool,
     pub target: f64,
-    /// A channel path the target reads at each step's time instead (Joint: motor target).
     pub channel: Option<String>,
     pub max: Option<f64>,
     pub hz: f64,
@@ -123,12 +117,11 @@ pub struct Joint {
     pub kind: JointKind,
     pub a: End,
     pub b: End,
-    /// deg for a hinge, m otherwise, as written.
     pub limits: Option<[f64; 2]>,
     pub spring: Option<Spring>,
     pub motor: Option<Motor>,
-    /// `{force: N, torque: N·m, over_steps}`: past either for that many steps, it breaks.
     pub breaks_at: Option<Breaks>,
+    pub latch: Option<Latch>,
     pub collide_connected: bool,
     pub active: bool,
     pub articulated: bool,
@@ -231,11 +224,13 @@ pub use cone::Cone;
 mod centre;
 mod character;
 pub mod data;
+mod dents;
 mod dims;
 mod edges;
 mod heightfield;
 mod inputs;
 mod joint_kind;
+mod latch;
 mod laws;
 mod line;
 mod materials;
@@ -251,12 +246,14 @@ mod wing;
 pub use buoyancy::{floats, Buoyancy};
 pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
-pub use character::{Board, Character, OnLeave, EXITS, FIELDS as CHARACTER_FIELDS};
+pub use character::{Board, Character, Knock, OnLeave, EXITS, FIELDS as CHARACTER_FIELDS};
+pub use dents::{deepest, Dent, Dents, Panel};
 pub use dims::Flat;
 pub use edges::{EdgeRule, EDGE_FIELDS};
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use joint_kind::JointKind;
+pub use latch::Latch;
 pub use laws::{held, Law, LAWS};
 pub use line::Line;
 pub use pairs::{row_naming, Pair};
@@ -987,6 +984,7 @@ impl Reader {
                 "priority",
                 "character",
                 "vehicle",
+                "dents",
             ],
         );
         let (kind, vehicle) = (self.kind(b, p), self.vehicle(b, p, materials));
@@ -1128,6 +1126,7 @@ impl Reader {
             anchors,
             character,
             vehicle,
+            dents: self.dents(b, p, kind),
         }
     }
 
@@ -1209,6 +1208,7 @@ impl Reader {
                 "spring",
                 "motor",
                 "breaks_at",
+                "latch",
                 "ratio",
                 "of",
                 "pulley",
@@ -1347,6 +1347,7 @@ impl Reader {
             spring,
             motor,
             breaks_at: self.breaks(j, p),
+            latch: self.latch(j, p, kind, kinematic),
             collide_connected: self.flag(j, "collide_connected", p, false),
             active: self.flag(j, "active", p, true),
             articulated: self.flag(j, "articulated", p, false),

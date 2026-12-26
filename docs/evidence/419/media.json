@@ -13,9 +13,9 @@
   },
   {
     "name": "still-16-samples.png",
-    "bytes": 15552,
-    "sha256": "4adc4a90706646665b209bcd4b309b5f4e931b3b00c11b49ace13f9908a51d6b",
-    "commit": "8e07d23f1c68d15dd1b00d84f11919502de2f580"
+    "bytes": 15520,
+    "sha256": "9fa8be2f79abccde2e869fbe8341b7d1c87e408c1210b9dbec40b0c599bab1bd",
+    "commit": "a7a0819ee9fc69995deaf74e42c091061c75a8fd"
   },
   {
     "name": "walker-velocity.png",

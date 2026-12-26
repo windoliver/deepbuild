@@ -116,7 +116,7 @@ pub mod water;
 mod watering;
 use atlas::AtlasTexture;
 use band_masks::mask_dump_source;
-use mask_code::mask_code;
+use mask_code::{beside_the_tables, mask_code, over_rank, LOBES_SHIFT};
 use scene_source::scene_source;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -207,10 +207,10 @@ deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct MaskDump {
-    key: u32,
     code: u32,
     pad0: u32,
     pad1: u32,
+    pad2: u32,
 }
 }
 
@@ -589,11 +589,11 @@ fn solid_record(
     // A cast-only level never shades: its surface's w carries its inset (#425).
     if s.cast_only {
         flags |= INSET;
-        surface[3] = s.inset as f32;
+        surface[3] = s.inset.m as f32;
     }
     let mut op = op::words(s);
     // Its adjust's entry in the frame's adjust table, 0 for none (#424; Object: adjust).
-    op[3] = adjust;
+    op[3] = adjust | beside_the_tables(s);
     let [r0, r1, r2] = m.map(|r| [r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32]);
     SolidRecord {
         r0,
@@ -608,7 +608,7 @@ fn solid_record(
         },
         pick,
         flags,
-        tie: tie | mask_code(s.mask) << 20,
+        tie: over_rank(tie, s),
         emission: v4(s.emission, s.alpha),
         base,
         surface,
@@ -620,9 +620,9 @@ fn solid_record(
 /// A record's flag: a cast-only level drawn inside its surface by its inset (#425).
 const INSET: u32 = 1 << 15;
 
-/// The key sun's shadow map texels per m at a world point (#425): the cascade that holds the
-/// point's view depth, none where the scene's sun casts no cascaded shadow or none holds it.
-pub fn shadow_texels(scene: &Scene, size: u32) -> impl Fn([f64; 3]) -> Option<f64> {
+/// The key sun's shadow map texels per m at a view depth (#425): of the cascade that holds it,
+/// none where the scene's sun casts no cascaded shadow or none holds it.
+pub fn shadow_texels(scene: &Scene, size: u32) -> impl Fn(f64) -> Option<f64> {
     let cascades = scene
         .sun
         .as_ref()
@@ -633,13 +633,9 @@ pub fn shadow_texels(scene: &Scene, size: u32) -> impl Fn([f64; 3]) -> Option<f6
             shadow::cascades(scene, &casters, sun.toward, &sun.cascades, size, None, true)
         })
         .unwrap_or_default();
-    let camera = scene.camera.clone();
-    move |p| {
-        let depth = camera.to_view(p)[2];
-        cascades
-            .iter()
-            .find(|c| depth >= c.near && depth <= c.far)
-            .map(|c| f64::from(size) / (2.0 * c.radius.max(1e-9)))
+    move |depth| {
+        let held = cascades.iter().find(|c| depth >= c.near && depth <= c.far);
+        held.map(|c| f64::from(size) / (2.0 * c.radius.max(1e-9)))
     }
 }
 
@@ -1415,6 +1411,7 @@ struct Families {
     image_group: wgpu::BindGroupLayout,
     forward_z: bool,
     samples: u32,
+    first_sample: bool,
     linear: wgpu::TextureFormat,
     line: Option<wgpu::RenderPipeline>,
     point: Option<wgpu::RenderPipeline>,
@@ -1555,7 +1552,7 @@ impl Renderer {
         };
         let frame_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d frame"),
-            entries: &[uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT)],
+            entries: &[uniform(0, wgpu::ShaderStages::VERTEX_FRAGMENT)].map(rays::seen_by_compute),
         });
         let mask_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d label"),
@@ -1735,7 +1732,8 @@ impl Renderer {
                     count: None,
                 },
                 uniform(24, wgpu::ShaderStages::FRAGMENT),
-            ],
+            ]
+            .map(rays::seen_by_compute),
         });
         let oit = oit::Oit::new(d);
         let glass_stub = texture2d(
@@ -1974,7 +1972,6 @@ impl Renderer {
             lights_generation: 0,
             colored: colored::Colored::new(d, &lobe_buffer),
             cascaded: Cascaded {
-                texture: None,
                 frames: (0..4)
                     .map(|_| {
                         let b =
@@ -1988,12 +1985,9 @@ impl Renderer {
                         (b, g)
                     })
                     .collect(),
-                keys: [None; 4],
-                list: Vec::new(),
-                stale: Vec::new(),
                 fade: true,
-                casters: None,
                 size: shadow::SIZE,
+                ..Default::default()
             },
             locals: local::Locals::default(),
             shadow_mark,
@@ -2073,6 +2067,7 @@ impl Renderer {
                 image_group,
                 forward_z: planted.forward_z,
                 samples,
+                first_sample,
                 linear,
                 line: None,
                 point: None,
@@ -2472,7 +2467,8 @@ impl Renderer {
             .collect();
         let planted = self.planted.local;
         let tiled = self.shadowing(scene).tiles;
-        let fresh = self.locals.prepare(scene, &wanted, casters, planted, tiled);
+        let camera = local::camera_in(frame);
+        let fresh = (self.locals).prepare(scene, camera, &wanted, casters, planted, tiled);
         if tiled {
             self.locals.clear(&device.device);
         }
@@ -2812,13 +2808,10 @@ impl Renderer {
             &mut self.cluster_buffer,
         );
         [u.fill, u.fill_view] = lit;
-        let colored = if self.colored.view().is_some() {
-            COLORED
-        } else {
-            0
-        };
+        let colored = self.colored.view().map_or(0, |_| COLORED);
         u.fill_view[1] = f32::from_bits(self.planted.colored.shader_bits() | colored);
         u.fill_view[2] = f32::from(u8::from(!self.rays.tree_nodes.is_empty()));
+        u.fill_view[3] = f32::from(u8::from(cascades::last_goes_on_past_its_end(scene)));
         self.counts.scoring_ms += ordering.elapsed().as_secs_f64() * 1e3;
         self.counts.lists_bytes = self.fill.bytes(&self.cluster_buffer);
         let [w, h] = self.internal();
@@ -3030,6 +3023,8 @@ impl Renderer {
     /// relative to that origin; `None` where it draws as it stands. The planted renderer uploads
     /// every position as the world has it.
     pub(crate) fn placed(&mut self, scene: &Scene) -> Option<Scene> {
+        let dented = deep_canvas_scene3d::dent::drawn(scene);
+        let scene = dented.as_ref().unwrap_or(scene);
         let moved = if self.planted.absolute_positions {
             None
         } else {
@@ -3037,7 +3032,7 @@ impl Renderer {
         };
         self.origin = moved.as_ref().map_or([0.0; 3], |_| origin::of(scene));
         let casting = self.casting_held(moved.as_ref().unwrap_or(scene));
-        casting.or(moved)
+        casting.or(moved).or(dented)
     }
 
     /// [`Renderer::prepare`] for a scene already placed about its origin; `held` when it is a
@@ -3105,6 +3100,10 @@ impl Renderer {
             self.ensure_rows(device, scene);
         }
         self.see_held(scene);
+        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421).
+        if !self.planted.ties_by_submission {
+            self.ties.rank(&scene.layers, None);
+        }
         self.prepare_frame(device, scene, look);
         let from = device.device.counts().read();
         self.prepare_views(device, scene, look);
@@ -3204,11 +3203,6 @@ impl Renderer {
         }
         let resolve = ("scene3d.resolve", PassSet::PER_PIXEL);
         self.spent(device, resolve, wants_per_pixel, from);
-        // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421),
-        // ranked from where the solids stand this frame, so seeking equals playing (#149, #450).
-        if !self.planted.ties_by_submission {
-            self.ties.rank(&scene.layers, None);
-        }
         self.flip = !self.flip;
         self.adjusts.clear();
         self.lobe_table.clear();
@@ -3298,10 +3292,9 @@ impl Renderer {
         {
             Some(m) => {
                 let (planted, internal) = (self.planted, self.internal());
-                let mut mirrorer = self
-                    .mirrorer
-                    .take()
-                    .unwrap_or_else(|| Box::new(mirror::Mirrorer::new(device, planted)));
+                let mut mirrorer = self.mirrorer.take().unwrap_or_else(|| {
+                    Box::new(mirror::Mirrorer::new(device, planted, &self.families))
+                });
                 // A water's own mirror lays its picture in the water's pass, not over its parts.
                 let overlay = scene
                     .water
@@ -3569,7 +3562,7 @@ impl Renderer {
         };
         let e = lobe_entry(&lobes, m.pattern_seed, scale, op_writes(s, gpu::SHEEN));
         let k = lobes_at(&self.lobe_table, &e, subsurface_entry(&lobes).as_ref())?;
-        Some((k as u32 + 1) << 16)
+        Some((k as u32 + 1) << LOBES_SHIFT)
     }
 
     /// #1903's wrong programs, each reachable only through `--planted`: a bind group made for
@@ -3940,7 +3933,7 @@ impl Renderer {
                             .push((item.clone(), view_name(k), batch_name(key)));
                     }
                     if self.cpu_cull {
-                        let planes = cull::planes(clip);
+                        let planes = cull::planes_of(k, clip);
                         let kept: Vec<u32> = (0..set.models.len() as u32)
                             .filter(|i| {
                                 cull::reaches(&planes, &set.models[*i as usize], &set.bounds)
@@ -4307,7 +4300,8 @@ impl Renderer {
             .filter(|s| s.shadow && !cascaded)
             .and_then(|s| shadow::light_clip(scene, s.toward, 0.0));
         if let (Some(clip), Some(sun)) = (self.shadow.clip, &scene.sun) {
-            self.shadow.key = self.key_map_key(scene, sun.toward, &clip);
+            let camera = local::camera_in(&frame);
+            self.shadow.key = self.key_map_key(scene, camera, sun.toward, &clip);
         }
         let scoring = web_time::Instant::now();
         let policy = scene
@@ -4373,10 +4367,7 @@ impl Renderer {
             self.names.extend(shafts::NAMES);
         }
         if let (true, Some(s)) = (self.shafting, self.shafter.as_mut()) {
-            let full = (scene.sky.as_ref())
-                .and_then(|k| k.shafts.as_ref())
-                .is_some_and(|k| k.full);
-            s.prepare(device, full, self.planted.shafts);
+            s.prepare(device, scene, &self.casters, self.planted.shafts);
         }
         self.prepare_volumes(device, scene, &plan);
         if let Some(m) = self.shadow.clip {
@@ -4875,7 +4866,7 @@ impl Renderer {
                 }
                 None => return 0,
             };
-            (k as u32 + 1) << 16
+            (k as u32 + 1) << LOBES_SHIFT
         };
         // The planted ties_by_submission: the opaque draws' order turns over each frame.
         let reversed = self.planted.ties_by_submission && self.flip;
@@ -4907,7 +4898,7 @@ impl Renderer {
             // A cast-only level draws no hidden view; the planted row no pass draws does.
             if let Some(v) = view.filter(|_| drawn && (!s.cast_only || !s.cast_shadow)) {
                 let mut again = record;
-                again.op[3] = adjust_of(hidden::adjust(s, v)) | lobes_of(s);
+                again.op[3] = adjust_of(hidden::adjust(s, v)) | lobes_of(s) | beside_the_tables(s);
                 batch.hidden.push(s, slot.0 .1, again, v);
             }
             if clear(s) {
@@ -4964,7 +4955,7 @@ impl Renderer {
         batch.clear_colored.clear();
         for (_, s, record, key, op) in &see_through {
             batch.clear.push(&s.id, bytemuck::bytes_of(record));
-            let kind = left_out::kind(cam.draws(&s.id), kind_of(s));
+            let kind = left_out::kind(cam.draws(&s.id) && !s.cast_only, kind_of(s));
             batch.clear_draws.push((*key, kind));
             batch.clear_ops.push(*op);
             batch.clear_colored.push(colored::colors(s));
@@ -5822,7 +5813,7 @@ impl Renderer {
             }
             // See-through parts cast as their `shadow` says (the record's no-cast flag).
             if let Some(buffer) = &batch.clear.buffer {
-                for (k, ((shape, _), _)) in batch.clear_draws.iter().enumerate() {
+                for (k, ((shape, maps), _)) in batch.clear_draws.iter().enumerate() {
                     if let Some(mesh) = self.meshes.peek(shape) {
                         let k = k as u32;
                         let owner = batch.clear.owners.get(k as usize);
@@ -5835,31 +5826,14 @@ impl Renderer {
                             count: mesh.count,
                             instances: buffer.clone(),
                             range: k..k + 1,
-                            cuts: None,
-                            mask: false,
+                            cuts: self.shadow_cut(batch.clear_ops[k as usize], *maps, local),
+                            mask: *maps & MASK_BIT != 0,
                         });
                     }
                 }
             }
         }
         draws
-    }
-
-    /// The pipeline and maps a material operator casts through when it cuts or moves it (#446).
-    fn shadow_cut(
-        &self,
-        op: u64,
-        maps: u32,
-        local: usize,
-    ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
-        if op == 0 {
-            let mapped = maps & MASK_BIT != 0 && maps & MAPS_INDEX != 0 && self.mask_casts;
-            let p = self.shadow.mask_maps[local].as_ref().filter(|_| mapped)?;
-            return Some((p.clone(), self.maps.by_index(maps & MAPS_INDEX).clone()));
-        }
-        let m = self.materials.get(&op)?.as_ref().ok()?;
-        let bind = self.op_binds.get(&(op, maps & MAPS_INDEX))?;
-        Some((m.shadow.as_ref()?[local].clone(), bind.clone()))
     }
 
     /// Every culled batch's draw into shadow view `k`: its mesh, its records and the row list and
@@ -6299,13 +6273,13 @@ impl Renderer {
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
         let mirrored = (rastered && self.mirroring && self.targets.is_some())
             .then(|| self.mirrorer.take())
-            .flatten();
-        if let (Some(mut m), Some(t)) = (mirrored, self.targets.as_ref()) {
-            let (linear, ids) = (t.linear_view.clone(), t.ids_view.clone());
+            .flatten()
+            .zip(self.targets.as_ref().map(|t| t.drawn.clone()));
+        if let Some((mut m, drawn)) = mirrored {
             let reflection = self.reflection.as_ref().map(|r| r.1.clone());
             let (keep, profiler) = (self.planted.keeps_mirror, self.profiler.clone());
             self.lend(&mut m.view);
-            jobs.extend(m.jobs(device, slot, &linear, &ids, reflection, &profiler, keep));
+            jobs.extend(m.jobs(device, slot, &drawn, reflection, &profiler, keep));
             self.lend(&mut m.view);
             self.mirrorer = Some(m);
         }
@@ -6317,9 +6291,6 @@ impl Renderer {
         ) {
             let (drawn, clear, rect) = (t.drawn.clone(), self.clear_depth(), w.rect());
             let targets = water::Targets {
-                linear: (t.linear.clone(), t.linear_view.clone()),
-                ids_ms: t.drawn.ids_ms.clone(),
-                depth_ms: t.drawn.depth_ms.clone(),
                 reflection: self.reflection.as_ref().map(|r| r.1.clone()),
                 foam: self.foam.as_ref().map(|f| f.1.clone()),
                 normal: self.normal.as_ref().map(|n| n.1.clone()),
@@ -6868,14 +6839,14 @@ impl Renderer {
     }
 
     /// Which of an item's two bands keep each pixel of `pass`'s target, as that pass's draws
-    /// evaluate their masks (#425): the item's pick ID `key` and its blend `level`, one byte a
+    /// evaluate their masks (#425): the item's ID and its blend `level`, one byte a
     /// pixel (bit 0 the more detailed band, bit 1 the less), rows top-down, with the target's
     /// size; the shadow pass's at its map's size.
     pub fn mask_dump(
         &self,
         device: &Device,
         pass: MaskPass,
-        key: u32,
+        item: &str,
         level: u32,
     ) -> Option<([u32; 2], Vec<u8>)> {
         let size = match pass {
@@ -6917,16 +6888,16 @@ impl Renderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let code = mask_code(Some(deep_canvas_scene3d::lod::Mask {
+        let upper = deep_canvas_scene3d::lod::Mask {
             level,
             lower: false,
             pair: false,
-        }));
+        };
         let dump = MaskDump {
-            key,
-            code,
+            code: mask_code(Some(upper), item),
             pad0: 0,
             pad1: 0,
+            pad2: 0,
         };
         device
             .queue

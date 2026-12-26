@@ -375,6 +375,18 @@ impl Rapier {
                     self.vehicles.settle(&i.target, &self.world);
                     self.placed.push(i.target.clone());
                 }
+                "repair" => {
+                    if !self.bodywork.repair(&i.target) {
+                        let what = format!("{} has no dents to repair", i.target);
+                        let r = refusal(
+                            "out_of_range",
+                            "inputs/target".into(),
+                            json!(i.target),
+                            what,
+                        );
+                        return Err(Box::new(r));
+                    }
+                }
                 other => {
                     let what = format!("the input {other} isn't run by this backend interface");
                     return Err(Box::new(refusal(

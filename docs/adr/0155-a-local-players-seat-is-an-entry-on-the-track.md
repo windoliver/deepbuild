@@ -1,0 +1,13 @@
+# 0155: A local player's seat is an entry on the track
+
+Status: accepted (#5878).
+
+Two to four people can play one piece on one machine, each with a device of their own. These are the choices that took, in `local.rs` of `crates/deep-canvas-input/src` and `views.rs` of `crates/deep-canvas-scene3d/src`.
+
+- **Seats use the entry a match uses.** A match already records `seat {player, state}` when someone joins, drops or returns. Local play writes the same entry with the writer `you`, or `bot` in a playtest. A replay then seats who the play seated, and nothing about devices has to be saved beside the track.
+- **Logic reads a state, not the entries.** `net.seats` gives a step's new seat entries. `local.seats` gives four bytes that hold at every step, so a program that restores a checkpoint or skips a step still knows who is seated.
+- **Everything in a local piece is stamped at a step.** The input module first writes what is due up to that step for every seat, then the new entry. An entry is never earlier than one already on the track, so no press forks it, and presses on one step sort by player whichever device was read first.
+- **A seat that has been absent for 10 s is empty.** The input module writes `left`, the seat reads 0, and the piece's own rules give the unit to its bot, as they do in a match. The seat is then free. A pad that returns later joins like any other device.
+- **A view's player is set on the copy the view draws.** Each split view already draws from its own copy of the document. That copy gets `match.me`, so the camera, the drivers and the `seen` columns follow without a second way to pass a player. The document that logic and physics step never gets it, so their hashes can't differ between split and shared views.
+- **The estimate counts every view.** A view repeats the scene's passes at its own size. The check now charges each view overlay for its passes, its pixels and the items it draws, under the view's own ID, so a refusal names the views that cost too much.
+- **The Mac app reads pads through the system's controller framework.** `pads.rs` of `crates/deep-app/src` gives each connected controller a slot, the lowest free one, so a controller that drops and returns takes its slot and its seat back. The framework calls on the main thread when a value changes, so nothing polls. macOS sends controller input only to the app in front, and only from a device it recognizes, so a pad's event counts as your hardware's. Its calls go through the Objective-C runtime by the names in the framework's headers, since the workspace carries no binding for it; the tests run them on the framework's own stand-in controller.

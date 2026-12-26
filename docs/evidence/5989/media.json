@@ -1,9 +1,9 @@
 [
   {
     "name": "banked-turn.apng",
-    "bytes": 14032322,
-    "sha256": "b9b05491fcf6919c0aed379dbb699634ae7ab744ec2ef10f3b83ce47b6b256c9",
-    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+    "bytes": 14036403,
+    "sha256": "83f33cb99739e50682e34d796459eb298620bb70aa9927a1a6a7119f85a302e7",
+    "commit": "73d44cc980a42ac70232a80506df102d6313d74f"
   },
   {
     "name": "banked-turn.gif",
@@ -19,9 +19,9 @@
   },
   {
     "name": "character-flight.apng",
-    "bytes": 11586571,
-    "sha256": "b13ac259726c73fe98f6a3e4c2a649b718b36531e0730d9ebd774786e9db3a16",
-    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+    "bytes": 11600514,
+    "sha256": "c5ce815c9dd0ef3a956efecb3765d41e8f0c815f40a36d1957e767558548dfb1",
+    "commit": "73d44cc980a42ac70232a80506df102d6313d74f"
   },
   {
     "name": "character-flight.gif",
@@ -49,9 +49,9 @@
   },
   {
     "name": "takeoff.apng",
-    "bytes": 9318967,
-    "sha256": "96f12c5cc4b3354efce7f31ffca223b4e98bf4f9484d2a4a218bbfe376f07f11",
-    "commit": "0cbc25a1aa90807e0cec1f099ad19ce067b04220"
+    "bytes": 9328354,
+    "sha256": "9a9f7a62bc31393512739b9133ea3abe1c3c2c49edaeb743dc39263c408da700",
+    "commit": "73d44cc980a42ac70232a80506df102d6313d74f"
   },
   {
     "name": "turn-web.png",

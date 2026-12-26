@@ -31,8 +31,8 @@
   },
   {
     "name": "shafts-hall.png",
-    "bytes": 24724,
-    "sha256": "6d2c59b1358645605640ca03f5ad4cfc5b429a4b6d3dfcad3f720dc284685d5c",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 24711,
+    "sha256": "4e37e396a67c4e43e3ab79b46318e3b33ea806ec921d16a3e605d38c97692395",
+    "commit": "837ffbd915e0d4d69fec7c8e9910dfca24cd8ede"
   }
 ]

@@ -11,7 +11,7 @@ export type LogicBot = { program: string; reads?: string[]; plays: Record<string
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
  */
 export type WalkerLeg = string | { drive: { body: string; line: string; until: string } };
-export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number }; near?: number; wait?: number; budget?: { copies?: number } } } | { walker: { to: WalkerLeg[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } } | { pilot: { line: string; look_ahead?: number; turn_use?: number; wander?: number } };
+export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number }; near?: number; wait?: number; budget?: { copies?: number } } } | { walker: { to: WalkerLeg[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } } | { pilot: { line: string; look_ahead?: number; turn_use?: number; wander?: number } } | { playmaker: { side: number; reaction?: number; pass_error?: number; shot_range?: number; max_turn?: number } };
 export interface FighterParams { to: string[]; reaction?: number; error?: number; max_turn?: number; fire_cone?: number; cadence?: number; fov?: number; range?: number }
 export interface RoamerParams {
   cell_m: number;
@@ -27,7 +27,8 @@ export interface RoamerParams {
 export type ModelBot = { model: { provider: string; every?: number; sees?: 'values' | 'frame'; budget?: { calls?: number; tokens?: number } } };
 export interface SeenFrame { step: number; sha256: string; size: [number, number]; machine: Record<string, unknown> }
 /** What a replica's play runs: a policy, a logic bot or a first-party bot. */
-export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | ModelBot;
+export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | ModelBot | LocalBots;
+export type LocalBots = { local: Bot[] };
 /**
  * A bot as the check's input names it, `by: "agent"` when the working agent wrote it rather than the brief or
  * definition; `share` holds the share of its runs that reach each goal it names inside a band, and `expect: miss` a
