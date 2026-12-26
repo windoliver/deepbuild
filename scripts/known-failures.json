@@ -1109,6 +1109,20 @@
       "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
       "redraft": "tests/acceptance/5994-redraft3-ac4/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/83/receipt.test.ts › AC9 #83.e8038389 When an ask passes, the receipt names the next unblocked issue in its epic, by dependency order › AC9 #83.e8038389 before a PASS the receipt names no next issue; once the claim's verdict is PASS it names #42, the issue in epic #3 that #41 unblocks, not #43 (blocked by #99) nor #99 (another epic)",
+      "note": "",
+      "reason": "retired by #3471: the receipt's next issue is the first of the project's ready reading (earliest milestone, the one that unblocks most, lowest number, every blocker closed by blocked-by links and Depends on), the same reading \"what's next?\" answers with, no longer the lowest of the epic; tests/acceptance/3471/receipt.test.ts (AC4 #3471.daddfb02) holds the test for the new rule.",
+      "approval": "the owner, typed in the session that opened #3471 (local_29aef527), 2026-12-26 about 23:20Z, answering the Owner's call in PR 6385: \"approve retiring #83 AC9 tests for #3471\".",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/83/receipt.test.ts › AC9 #83.e8038389 When an ask passes, the receipt names the next unblocked issue in its epic, by dependency order › AC9 #83.e8038389 (wrong program) a receipt that names the lowest open issue of the epic regardless of dependencies would name #42 here too, so the order is tested where they differ: with #42 depending on #43 as well, the next unblocked issue is none of them",
+      "note": "",
+      "reason": "retired by #3471: the receipt's next issue is the first of the project's ready reading (earliest milestone, the one that unblocks most, lowest number, every blocker closed by blocked-by links and Depends on), the same reading \"what's next?\" answers with, no longer the lowest of the epic; tests/acceptance/3471/receipt.test.ts (AC4 #3471.daddfb02) holds the test for the new rule.",
+      "approval": "the owner, typed in the session that opened #3471 (local_29aef527), 2026-12-26 about 23:20Z, answering the Owner's call in PR 6385: \"approve retiring #83 AC9 tests for #3471\".",
+      "retired": true
     }
   ]
 }
