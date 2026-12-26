@@ -69,6 +69,10 @@ pub fn item_areas(
         .collect())
 }
 
+pub fn own_point(item: &Value, page: [f64; 2]) -> Option<[f64; 2]> {
+    Place::of(item).back(page)
+}
+
 pub fn drawn_order(doc: &Map<String, Value>, items: &Map<String, Value>) -> Vec<String> {
     let layer = |item: &Value| {
         let id = item.get("layer").and_then(Value::as_str);

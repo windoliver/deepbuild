@@ -294,3 +294,15 @@ fn a_role_at_an_alpha_reaches_the_frame_s_tokens_over_the_ground() {
     let tokens = crate::modules::look_tokens(&look, "light");
     assert_eq!(tokens.get("bar"), Some(&json!(expected)));
 }
+
+#[test]
+fn a_font_the_look_gives_no_role_reaches_the_frame_s_tokens_too() {
+    let mut def = shipped("clean").unwrap();
+    def["fonts"]["serif"] = def["fonts"]["mono"].clone();
+    let look = resolve_in(&def, &bundled(), Distance::WhereStatusShows).unwrap();
+    for theme in ["light", "dark"] {
+        let fonts = &crate::modules::look_tokens(&look, theme)["type"]["fonts"];
+        assert_eq!(fonts["serif"], "JetBrains Mono");
+        assert_eq!(fonts["cjk"], "Noto Sans SC");
+    }
+}

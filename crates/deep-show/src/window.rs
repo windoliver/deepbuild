@@ -16,6 +16,7 @@ use deep_shell::ui::test::TestWindowExt;
 use deep_shell::ui::*;
 use serde_json::{json, Value};
 
+use crate::hub::presented::of_layer;
 use crate::hub::{Hub, Planted};
 use crate::snapshot::Unfit;
 
@@ -390,7 +391,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         };
         let alone = |r: &crate::hub::Row| r.doc["layers"].as_object().is_none_or(|l| l.len() < 2);
         // A shared document draws one band row per writer layer: that layer's items that draw.
-        let of_layer = |document: &Value| {
+        let items_of_layer = |document: &Value| {
             let mut own = crate::shared::drawable(document);
             if let Some(Value::Object(items)) = own.get_mut("items") {
                 items.retain(|_, i| i["layer"].as_str() == Some(row.layer.as_str()));
@@ -398,7 +399,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             own
         };
         let stamped = match hub.shown(doc) {
-            Some(k) => of_layer(&hub.expanded(&hub.shared[doc].at(k).0)),
+            Some(k) => items_of_layer(&hub.expanded(&hub.shared[doc].at(k).0)),
             None => {
                 let current = hub
                     .current(doc)
@@ -407,14 +408,14 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 let mut placed = hub.arranged(doc, &expanded).into_owned();
                 match alone(current) {
                     true => crate::packs::lengths_as_drawn(&mut placed),
-                    false => placed = of_layer(&placed),
+                    false => placed = items_of_layer(&placed),
                 }
                 placed
             }
         };
-        let Value::Object(stamped) = stamped else {
-            unreachable!("a document is an object")
-        };
+        let whole = hub.current(doc).is_some_and(alone);
+        let through_session =
+            hub.shown(doc).is_none() && (whole || !deep_canvas_scene3d::scene::has_3d(&stamped));
         let panel_id = hub.scenario.docs[doc].clone();
         let lowest = started.insert(panel_id.clone());
         let panel = hub
@@ -431,12 +432,14 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         };
         let in_window = |b: [f64; 4]| [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
         let size = crate::snapshot::px([panel[2] * scale, panel[3] * scale]);
-        // A document a session holds draws from it at `t` (its tables and vectors inlined, #1162);
-        // one of several writers' layers draws as a shared document's does.
-        let session_drawn = if hub.shown(doc).is_none() && hub.current(doc).is_some_and(alone) {
-            hub.window_drawn(doc, &panel_id, t)
-        } else {
-            None
+        let session_drawn = (through_session.then(|| hub.window_drawn(doc, &panel_id, t)))
+            .flatten()
+            .map(|drawn| match whole {
+                true => drawn,
+                false => of_layer(&drawn, &stamped, &row.layer),
+            });
+        let Value::Object(stamped) = stamped else {
+            unreachable!("a document is an object")
         };
         // #552: a copy `match` put on the panel draws through its own match.me, as it stood
         // after the match's last step; a shared piece no match has put there draws this copy

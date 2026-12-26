@@ -192,6 +192,16 @@ fn redaction(doc: &Value) -> &'static str {
     worst
 }
 
+pub(super) fn on_still(b: [f64; 4], still: [u16; 2]) -> Option<[f64; 4]> {
+    let [(x, w), (y, h)] = [0, 1].map(|k| {
+        let (from, side) = (b[k], b[k + 2]);
+        let before = (-from).max(0.0);
+        let after = (from + side - f64::from(still[k])).max(0.0);
+        (from + before, side - before - after)
+    });
+    (w > 0.0 && h > 0.0).then_some([x, y, w, h])
+}
+
 /// The largest rectangle, on a grid of `step` px, whose cells all show item `id` in `raster`
 /// (`w` × `h`, one item index a pixel): `[x, y, w, h]` px.
 fn largest_rect(raster: &[u32], [w, h]: [usize; 2], id: u32, step: usize) -> Option<[f64; 4]> {
@@ -698,7 +708,10 @@ impl Hub<'_> {
                     .position(|n| *n == p.item)
                     .map(|i| i as u32 + 1);
                 let rect = id.and_then(|id| largest_rect(&raster, dims, id, step));
-                let own = || boxes.iter().find(|(i, _)| *i == p.item).map(|(_, b)| *b);
+                let own = || {
+                    let (_, b) = boxes.iter().find(|(i, _)| *i == p.item)?;
+                    on_still(*b, size)
+                };
                 let b = rect.or_else(own)?;
                 Some(
                     json!({"target": format!("{}/{}", p.control, p.option), "control": p.control,

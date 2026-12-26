@@ -200,8 +200,9 @@ impl Hub<'_> {
         let stale = self.scope_of(doc).filter(|s| s.rev != rev);
         let last = stale.and_then(|s| s.seen.last()).map_or(at, |(at, _)| *at);
         let shown = stale.and_then(|_| self.revision(doc, rev));
+        let flat_page = shown.as_ref().is_some_and(|shown| !self.draws_3d(shown));
         if let (Some(shown), Some(s)) = (shown, self.scope_of_mut(doc)) {
-            let revised = s.scope.revised(&shown);
+            let revised = s.scope.revised(&shown, flat_page);
             revised.map_err(|r| json!({"code": r.code, "path": r.path}))?;
             s.rev = rev;
             if let Some(panel) = self.scenario.docs.get(doc).cloned() {
@@ -238,7 +239,7 @@ impl Hub<'_> {
         let turned = self.turned_page(doc, shown, t);
         if let Some(pose) = &turned {
             let [x, y, _] = pose.target;
-            drawn.turn(shown, [x, y], pose.view_width);
+            drawn.turn([x, y], pose.view_width);
         }
         let fills = roams(shown);
         if fills {

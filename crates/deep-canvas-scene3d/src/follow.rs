@@ -68,6 +68,7 @@ pub fn posed(form: &mut Value, pose: &Pose) {
     let Some(cam) = form
         .get("camera")
         .and_then(Value::as_str)
+        .filter(|_| !pose.flat)
         .map(str::to_string)
     else {
         return;

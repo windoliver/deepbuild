@@ -14,7 +14,7 @@ use vello_cpu::Pixmap;
 use super::{Hub, Planted};
 use crate::frames::{drawing_of, Painted};
 use crate::played::{changed, with_columns};
-use crate::query::evaluated_items;
+use crate::query::{evaluated_item, evaluated_items};
 use crate::snapshot::{Drawn, Renderer, Unfit};
 
 pub(super) struct Pictured {
@@ -89,20 +89,37 @@ impl<'a> Hub<'a> {
         })
     }
 
-    pub(super) fn pictured(&self, shown: Arc<Value>, look: &Look, t: i64) -> Option<Pictured> {
+    fn read_picture<R>(
+        &self,
+        (shown, look, t): (Arc<Value>, &Look, i64),
+        read: impl FnOnce(&Scheduler<'_>, &DocSession) -> R,
+    ) -> Option<R> {
         self.startup.sealed.module("marks2d")?;
         self.painted_in(shown, look, t).ok()?;
         let opened = self.pictures.opened.borrow();
-        let (sched, session) = opened.as_ref()?;
-        let document = session.document()?.as_object()?;
-        let items = evaluated_items(sched, session, document);
-        let (look, _) = session.read(sched, "look.palette", None)?;
-        let look = look.as_typed::<LookValue>()?;
-        Some(Pictured {
-            areas: item_areas(document, &items, &look.ty).ok()?,
-            order: drawn_order(document, &items),
-            items,
-        })
+        opened.as_ref().map(|(sched, session)| read(sched, session))
+    }
+
+    pub(super) fn pictured(&self, shown: Arc<Value>, look: &Look, t: i64) -> Option<Pictured> {
+        self.read_picture((shown, look, t), |sched, session| {
+            let document = session.document()?.as_object()?;
+            let items = evaluated_items(sched, session, document);
+            let (look, _) = session.read(sched, "look.palette", None)?;
+            let look = look.as_typed::<LookValue>()?;
+            Some(Pictured {
+                areas: item_areas(document, &items, &look.ty).ok()?,
+                order: drawn_order(document, &items),
+                items,
+            })
+        })?
+    }
+
+    pub(crate) fn item_pictured(
+        &self,
+        picture: (Arc<Value>, &Look, i64),
+        id: &str,
+    ) -> Option<Option<Value>> {
+        self.read_picture(picture, |sched, session| evaluated_item(sched, session, id))
     }
 
     pub(crate) fn new_session(&self, doc: &Value) -> DocSession {

@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod panel;
+
 use std::io::{BufRead, BufReader, Lines, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -88,9 +90,11 @@ pub fn window(name: &str, mut scenario: Value) -> (image::RgbaImage, Value) {
     let dir = Store::new(name);
     let out = dir.0.join("screen.png");
     scenario["evidence"] = json!(dir.0.join("evidence"));
-    scenario["sessions"] = alpha();
-    scenario["processes"] =
-        json!([{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}]);
+    let given = scenario.as_object_mut().expect("a scenario");
+    given.entry("sessions").or_insert_with(alpha);
+    given.entry("processes").or_insert_with(
+        || json!([{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}]),
+    );
     scenario["out"] = json!(out);
     let answer = answer(deep_show("screen").current_dir(repo()), &scenario);
     assert_eq!(answer["ok"], json!(true), "{answer}");

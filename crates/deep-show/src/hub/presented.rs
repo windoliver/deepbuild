@@ -8,8 +8,9 @@ use deep_canvas_marks::look::Look;
 use deep_play::drawing::changes_next;
 
 use super::*;
-use crate::input::follow::left_in_view;
+use crate::input::follow::{as_played, left_in_view};
 use crate::input::front::Looked;
+use crate::played::changed;
 
 #[derive(Default)]
 struct LayerPictures {
@@ -50,7 +51,14 @@ struct KeptPicture {
     lowest: bool,
     picture: String,
     moves: bool,
+    as_written: bool,
     page: Option<Map<String, Value>>,
+}
+
+struct Framed {
+    drawn: Drawn,
+    moves: bool,
+    as_written: bool,
 }
 
 type BoundObject = (String, Option<String>, Option<f64>, Option<i64>);
@@ -141,7 +149,7 @@ pub(crate) fn with_slots<'d>(doc: &'d Value, slots: Option<&Value>) -> Cow<'d, V
     Cow::Owned(doc)
 }
 
-fn of_layer(frame: &Drawn, form: &Value, layer: &str) -> Drawn {
+pub(crate) fn of_layer(frame: &Drawn, form: &Value, layer: &str) -> Drawn {
     let mut own = frame.part(frame.view, true, true);
     let holds = |item: &str| form["items"][item]["layer"] == layer;
     for l in own.frame.layers.iter_mut().filter(|l| l.id != layer) {
@@ -275,7 +283,9 @@ impl Hub<'_> {
                     let doc = b.doc.as_deref()?;
                     let revision = current?;
                     let (plays, size) = match three {
-                        Some(_) => (Default::default(), points.map(|p| p.saturating_mul(2))),
+                        Some(form) => {
+                            (self.choices(doc, form), points.map(|p| p.saturating_mul(2)))
+                        }
                         None => (self.plays(doc), size),
                     };
                     let looked = self.looked_at(doc);
@@ -304,20 +314,25 @@ impl Hub<'_> {
                         .entry(doc.to_string())
                         .or_insert_with(|| match three {
                             Some(form) => {
-                                Some((self.marks_over(form, slots, look, renderer)?, false))
+                                let shown = self.chosen(doc, form);
+                                let drawn = self.marks_over(&shown, slots, look, renderer)?;
+                                Some(Framed {
+                                    drawn,
+                                    moves: false,
+                                    as_written: false,
+                                })
                             }
                             None => self.flat_frame(doc, revision, slots, look, [rect[2], rect[3]]),
                         })
                         .as_ref()?;
-                    let (frame, moves) = (&frame.0, frame.1);
                     let own = three.is_none().then(|| {
-                        let mut own = of_layer(frame, form, &b.layer);
+                        let mut own = of_layer(&frame.drawn, form, &b.layer);
                         if leads {
                             own.lay_on_page();
                         }
                         own
                     });
-                    let shown = own.as_ref().unwrap_or(frame);
+                    let shown = own.as_ref().unwrap_or(&frame.drawn);
                     let png = snapshot::png(renderer.raster(shown, size, None), size);
                     log_rasterized(Some(doc), Some(revision.rev), &b.layer, scale);
                     let picture = evidence::put(&self.scenario.evidence, &png).ok()?;
@@ -332,11 +347,12 @@ impl Hub<'_> {
                         slots: slots.cloned(),
                         lowest: leads,
                         picture: picture.clone(),
-                        moves,
+                        moves: frame.moves,
+                        as_written: frame.as_written,
                         page: None,
                     };
                     pictures.kept.insert(key, kept);
-                    Some((picture, moves))
+                    Some((picture, frame.moves))
                 });
                 let (picture, moves) = picture.unzip();
                 out["doc"] = json!(b.doc);
@@ -393,16 +409,34 @@ impl Hub<'_> {
         slots: Option<&Value>,
         look: &Look,
         room: [f64; 2],
-    ) -> Option<(Drawn, bool)> {
+    ) -> Option<Framed> {
         let stopped = self.looked_at(doc).playhead;
         let (shown, at) = self.still(doc, (revision.rev, &*revision.doc), slots, stopped);
-        let page = std::sync::Arc::clone(&shown);
-        let mut drawn = (self.flat_drawn(shown, look, at, Default::default())).ok()?;
+        let drawn = |page: Arc<Value>, as_written: bool| {
+            let drawn = self.flat_drawn(Arc::clone(&page), look, at, Default::default());
+            drawn.ok().map(|drawn| (page, drawn, as_written))
+        };
+        let written = || {
+            let written = self.checked(doc, revision.rev, &revision.doc);
+            drawn(changed(written, |form| with_slots(form, slots)), true)
+        };
+        let (page, mut drawn, as_written) = drawn(shown, false).or_else(written)?;
         let seen = self.seen_in_panel(doc, (&page, at), room, &mut drawn);
         seen.ok()?;
         let opened = self.pictures.opened.borrow();
         let next = (opened.as_ref()).and_then(|(sched, session)| changes_next(sched, session, at));
-        Some((drawn, next.is_some()))
+        Some(Framed {
+            drawn,
+            moves: next.is_some(),
+            as_written,
+        })
+    }
+
+    pub(crate) fn pictured_as_written(&self, doc: &str) -> bool {
+        let rev = self.current(doc).map(|row| row.rev);
+        let pictures = self.pictures.layers.borrow();
+        let mut of_doc = pictures.kept.iter().filter(|((of, _), _)| of == doc);
+        of_doc.any(|(_, kept)| kept.as_written && Some(kept.rev) == rev)
     }
 
     fn form_kept(&self, form: &Value) -> Option<String> {
@@ -444,21 +478,27 @@ impl Hub<'_> {
             .collect()
     }
 
-    pub(crate) fn placed_where_pictured(
+    pub(crate) fn page_shown(
         &self,
         doc: &str,
         frame: Option<i64>,
-        held: &mut Map<String, Value>,
-    ) {
-        let Some(revision) = self.current(doc) else {
-            return;
-        };
+    ) -> Option<(Arc<Value>, Look, i64)> {
+        let revision = self.current(doc)?;
         let slots = self.live_slots(doc, revision.rev);
         let shown = self.looked_at(doc).playhead.or(frame);
         let (shown, at) = self.still(doc, (revision.rev, &*revision.doc), slots, shown);
-        let own = self.look_of(&revision.doc);
-        let look = own.as_ref().unwrap_or(&self.look);
-        let Some(pictured) = self.pictured(shown, look, at) else {
+        Some((shown, self.drawn_in(&revision.doc), at))
+    }
+
+    pub(crate) fn placed_where_pictured(&self, doc: &str, frame: Option<i64>, into: &mut Value) {
+        let Some((shown, look, at)) = self.page_shown(doc, frame) else {
+            return;
+        };
+        let Some(pictured) = self.pictured(Arc::clone(&shown), &look, at) else {
+            return;
+        };
+        as_played(into, &shown, at);
+        let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
             return;
         };
         left_in_view(held, &pictured.items);

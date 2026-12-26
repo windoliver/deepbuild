@@ -12,7 +12,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use deep_canvas::document::variants::{self, class_of};
+use deep_canvas::document::entries_in;
+use deep_canvas::document::variants::{self, class_of, picks_at, toggles_at};
 use deep_canvas::schedule::{with_whole_zeros, Scheduler, Session as DocSession};
 use deep_canvas_input::actions::write_prompts;
 use deep_canvas_input::track::{Entry, Writer};
@@ -293,6 +294,20 @@ impl Hub<'_> {
             out.to_mut()["present"] = present;
         }
         self.with_view(doc, out)
+    }
+
+    pub(crate) fn choices(&self, doc: &str, form: &Value) -> [Value; 3] {
+        let chooses = |c: &Value| c.get("variant").is_some() || c.get("binds").is_some();
+        if !entries_in(form.get("controls")).any(|(_, control)| chooses(control)) {
+            return Default::default();
+        }
+        let form = self.with_view(doc, self.tracked(doc, form));
+        let t = self.still_time(doc, &form);
+        [
+            json!(toggles_at(&form, t)),
+            json!(picks_at(&form, t)),
+            Value::Null,
+        ]
     }
 
     pub(crate) fn chosen<'f>(&self, doc: &str, form: &'f Value) -> Cow<'f, Value> {

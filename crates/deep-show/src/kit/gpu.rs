@@ -7,7 +7,7 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use deep_gpu::counted::CountedView as _;
+use deep_gpu::counted::{CountedView as _, Wgpu};
 
 /// One solid quad: its bounds in px, its color as sRGB bytes, and the pass's WGSL (the core's
 /// fill when empty).
@@ -80,22 +80,22 @@ pub fn draw(
     drawn_on(&device, &queue, size, ground, frame, quads)
 }
 
-fn opened() -> Result<(wgpu::Device, wgpu::Queue), String> {
+fn opened() -> Result<(Wgpu, wgpu::Queue), String> {
     let adapter = adapter().ok_or("no GPU adapter")?;
-    ready(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+    let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor::default()))
         .ok_or("the device didn't come")?
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    Ok((Wgpu::new(device, Default::default()), queue))
 }
 
 fn drawn_on(
-    device: &wgpu::Device,
+    device: &Wgpu,
     queue: &wgpu::Queue,
     size: [u16; 2],
     ground: [u8; 3],
     frame: [f64; 2],
     quads: &[Quad],
 ) -> Result<Vec<u8>, String> {
-    let device = deep_gpu::counted::Wgpu::new(device.clone(), Default::default());
     let (w, h) = (u32::from(size[0]), u32::from(size[1]));
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -240,12 +240,12 @@ fn drawn_on(
     queue.submit(
         [encoder.finish()]
             .into_iter()
-            .chain(deep_gpu::readback::to_host(&device)),
+            .chain(deep_gpu::readback::to_host(device)),
     );
     let slice = out.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    deep_gpu::wait::poll(&device, "kit::draw")?;
-    if let Some(failed) = deep_gpu::failed::take_first(&device) {
+    deep_gpu::wait::poll(device, "kit::draw")?;
+    if let Some(failed) = deep_gpu::failed::take_first(device) {
         return Err(failed.describe());
     }
     let data = slice.get_mapped_range().map_err(|e| e.to_string())?;

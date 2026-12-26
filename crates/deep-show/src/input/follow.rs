@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use deep_canvas::camera::{three, Pose};
 use deep_canvas::document::hidden;
+use deep_canvas::document::variants::{reframes, shown_as};
 use deep_canvas::schedule::Session as DocSession;
 use deep_canvas::scope::follow::{Distance, Settings};
 use deep_canvas::scope::{pick_targets, Event};
@@ -41,6 +42,16 @@ pub(crate) fn left_in_view(held: &mut Map<String, Value>, items: &Map<String, Va
     });
 }
 
+pub(crate) fn as_played(into: &mut Value, played: &Value, t: i64) {
+    let shown = match shown_as(into, played, t) {
+        Cow::Owned(shown) => Some(shown),
+        Cow::Borrowed(_) => None,
+    };
+    if let Some(shown) = shown {
+        *into = shown;
+    }
+}
+
 impl Hub<'_> {
     pub(crate) fn presented_reply(&mut self, call: &Call) -> Value {
         match call {
@@ -66,21 +77,26 @@ impl Hub<'_> {
         doc: &str,
         frame: Option<i64>,
     ) -> Result<(), Value> {
-        let form = self.forms.get(doc).filter(|form| moves_camera(form));
-        let Some(form) = form.cloned() else {
+        let rev = self.shown_rev(doc).map(|(_, rev)| rev);
+        let held = rev.and_then(|rev| self.held_form(doc, rev).cloned());
+        let form = held.or_else(|| self.revision_held(doc, rev?));
+        let Some(form) = form.filter(|form| moves_camera(form) || reframes(form)) else {
             return Ok(());
         };
-        let shown = self.camera_time(panel, doc, &form, frame);
-        let played = self.played(doc, &form);
-        self.camera_of(panel, &played, shown)
+        let t = self.camera_time(panel, doc, &form, frame);
+        let shown = match self.pictured_as_written(doc) {
+            true => Cow::Borrowed(&*form),
+            false => self.shown_at(doc, &form, t),
+        };
+        self.camera_of(panel, &shown, t)
     }
 
-    pub(crate) fn camera_of(&mut self, panel: &str, form: &Value, t: i64) -> Result<(), Value> {
-        let params = moved_to(form, t);
+    pub(crate) fn camera_of(&mut self, panel: &str, shown: &Value, t: i64) -> Result<(), Value> {
+        let params = moved_to(shown, t);
         let Some(scope) = self.scopes.get_mut(panel).map(|s| &mut s.scope) else {
             return Ok(());
         };
-        let read = scope.shot_camera(params.as_ref());
+        let read = scope.shot_camera(shown, params.as_ref());
         read.map_err(|r| json!({"code": r.code, "path": r.path}))
     }
 
@@ -117,16 +133,17 @@ impl Hub<'_> {
         let Some(rev) = (self.sessions.get(doc)).and_then(DocSession::document_held) else {
             return;
         };
-        let aimed = pick_targets(into, &[]);
-        let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
-            return;
-        };
         let scene = has_3d(&rev).then(|| self.frame_3d(doc, Cow::Borrowed(&rev), t));
         let Some(shown) = scene.filter(|shown| has_3d(shown)) else {
             let live = |s: &PanelScope| s.scope.time().is_none();
             if self.scopes.get(panel).is_some_and(live) {
-                self.placed_where_pictured(doc, frame, held);
+                self.placed_where_pictured(doc, frame, into);
             }
+            return;
+        };
+        as_played(into, &shown, t);
+        let aimed = pick_targets(into, &[]);
+        let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
             return;
         };
         let Some(map) = shown.as_object() else {

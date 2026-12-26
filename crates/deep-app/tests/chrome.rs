@@ -96,11 +96,7 @@ fn painted_over_a_refused_scene(dark: bool) -> Vec<(Bounds<Pixels>, [Hsla; 2])> 
     let window = cx.open_window(WindowOptions::default(), |_, _| panel.clone());
     let id = window.expect("a window").window_id();
     let start = Instant::now();
-    loop {
-        assert!(
-            start.elapsed() < Duration::from_secs(20),
-            "the reason and the markers never show"
-        );
+    while start.elapsed() < Duration::from_secs(20) {
         let refused = !panel.read(cx).refused().is_empty();
         cx.update_window(id, |window, _| window.refresh());
         cx.draw_window(id).expect("a frame");
@@ -113,8 +109,10 @@ fn painted_over_a_refused_scene(dark: bool) -> Vec<(Bounds<Pixels>, [Hsla; 2])> 
             chrome::force_dark(None);
             return painted;
         }
+        // deadline: the reason comes from the view's own thread; this paces the look for it
         std::thread::sleep(Duration::from_millis(5));
     }
+    panic!("the reason and the markers never show");
 }
 
 #[test]

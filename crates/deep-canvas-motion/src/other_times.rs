@@ -8,12 +8,12 @@ use deep_canvas_marks::scene::is_under;
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Ctx, Refused};
-use crate::eval::{evaluated, Counts, Validity};
+use crate::eval::{across_passes, evaluated, Counts, Validity};
 use crate::follow::Follow;
 use crate::held::{self, Echo, Turns};
 use crate::kept::Evaluation;
 use crate::program::{Program, State};
-use crate::shots::keep_poses;
+use crate::shots::{keep_poses, Camera, Plan};
 use crate::trail::{self, Placed};
 use crate::wire;
 
@@ -426,7 +426,23 @@ impl Program {
 
     pub fn next_seen(&self, t: i64) -> Option<i64> {
         let (doc_t, _) = self.position(t);
-        self.next_change(t, doc_t, Validity::Landed, Default::default())
+        let written = self.next_change(t, doc_t, Validity::Landed, Default::default());
+        [written, self.next_filmed(t)].into_iter().flatten().min()
+    }
+
+    fn next_filmed(&self, t: i64) -> Option<i64> {
+        let flat = |plan: &&Plan| plan.cameras.iter().any(Camera::orthographic);
+        let plan = self.shots.as_deref().filter(flat)?;
+        if plan.stage.iter().any(Option::is_some) {
+            return plan.flat_view_moves(t);
+        }
+        if plan.shots.is_empty() {
+            return None;
+        }
+        let (p, doc_t) = (self.path.at(t), self.position(t).0);
+        let next = plan.flat_view_moves(doc_t);
+        let next = across_passes(&self.motion.transport, (p, doc_t), next);
+        self.path.until(t, next)
     }
 
     pub fn rests_at(&self) -> i64 {
@@ -434,6 +450,7 @@ impl Program {
         let passes = if tr.ping_pong { 2 } else { i64::from(tr.wrap) };
         let keyed = self.motion.channels.iter();
         let keyed = keyed.filter_map(|c| c.curve.keys.last()).map(|k| k.t);
+        let keyed = keyed.chain(self.shots.iter().flat_map(|plan| plan.ends()));
         let end = match tr.span {
             None => keyed.max(),
             Some(span) => (passes == 0).then(|| tr.start + span),

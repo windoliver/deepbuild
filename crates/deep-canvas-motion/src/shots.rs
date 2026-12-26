@@ -493,6 +493,12 @@ pub struct Camera {
     pub fit: Option<Framing>,
 }
 
+impl Camera {
+    pub(crate) fn orthographic(&self) -> bool {
+        self.own.is_some_and(|pose| !pose.perspective())
+    }
+}
+
 /// A document's shots, compiled at check.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
@@ -1312,8 +1318,8 @@ pub fn spans(doc: &Value) -> Option<Vec<(i64, i64)>> {
 
 pub(crate) use pose_fields::keep_poses;
 pub use pose_fields::{
-    camera_at, moves_camera, pose_camera, posed, posed_at, posed_in, posed_with, release_camera,
-    shown_at, unposed,
+    camera_at, camera_in, moves_camera, pose_camera, posed, posed_at, posed_in, posed_with,
+    release_camera, shown_at, unposed,
 };
 
 #[cfg(test)]

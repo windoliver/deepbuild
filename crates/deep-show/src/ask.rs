@@ -114,7 +114,8 @@ impl Hub<'_> {
             let [x, y, w, h] = scope.drawn();
             if let Some(p) = pointer {
                 if deep_canvas_scene3d::scene::has_3d(&shown.0) {
-                    let (hit, quote) = self.overlay_at(&shown.0, t, [w, h], [p[0] - x, p[1] - y]);
+                    let page = self.shown_at(&doc, &shown.0, t);
+                    let (hit, quote) = self.overlay_at(&page, t, [w, h], [p[0] - x, p[1] - y]);
                     if let Some(id) = hit {
                         pointed = Pointed {
                             id: Some(id),

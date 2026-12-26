@@ -51,11 +51,20 @@ fn standing(s: &Solid, ground: f64) -> Option<[[f64; 3]; 8]> {
 /// direction to the light) over `scene`'s solids, their shadows landing on the plane
 /// y = `ground`; `None` when the scene has no solid.
 pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 16]> {
-    let held = with_a_margin(around_the_unit_cubes(scene, toward, ground)?);
+    let held = with_a_margin(around(scene, toward, ground, |s| standing(s, ground))?);
     Some(clip_over(light_frame(toward), held))
 }
 
 fn around_the_unit_cubes(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<Bounds> {
+    around(scene, toward, ground, |_| None)
+}
+
+fn around(
+    scene: &Scene,
+    toward: [f64; 3],
+    ground: f64,
+    built: impl Fn(&Solid) -> Option<[[f64; 3]; 8]>,
+) -> Option<Bounds> {
     let l = normalize(toward);
     let [x, y, z] = light_frame(toward);
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
@@ -69,7 +78,7 @@ fn around_the_unit_cubes(scene: &Scene, toward: [f64; 3], ground: f64) -> Option
     };
     for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
         any = true;
-        let built = standing(s, ground).into_iter().flatten();
+        let built = built(s).into_iter().flatten();
         for p in corners(s, UNIT_CUBE).into_iter().chain(built) {
             take(p);
             if l[1] > 1e-6 && p[1] > ground {

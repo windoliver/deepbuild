@@ -22,6 +22,7 @@ use deep_logic::world::{track_of, Entry, Record, World};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use crate::spatial::RowBox;
 
 /// #3236: a reading focus on a set no pick control names, beside the pick control's focus.
 mod reading;
@@ -149,8 +150,8 @@ pub(crate) struct Viewer {
     /// #298: the pointer's place over each item a driver's `hover_at` names, 0 to 1 on each axis
     /// of its bounds, while the pointer is over it.
     hover_at: BTreeMap<String, [f64; 2]>,
-    /// The press: the control and value its row picks, its time, and the camera then.
-    pressed: Option<(String, Value, i64, Value)>,
+    /// The press: the control and value its row picks, its time, and where you had steered to.
+    pressed: Option<(String, Value, i64, Option<Value>)>,
     down: bool,
     /// The planted `pick_resolves_on_replay`: each pick's panel point, by control and stamp.
     points: Vec<(String, i64, [f64; 2])>,
@@ -520,9 +521,9 @@ impl Hub<'_> {
         self.scenario.module_planted.as_deref() == Some(name)
     }
 
-    /// Every mark set row the panel's document draws now, as its session holds it; with `dead`,
-    /// from it with each set's `alive` left out.
-    fn rows_now(&mut self, panel: &str, dead: bool) -> Vec<(String, [f64; 4], Option<Value>)> {
+    /// Every mark set row the panel's document draws on `frame`, else now, as its session holds
+    /// it; with `dead`, from it with each set's `alive` left out.
+    fn rows_now(&mut self, panel: &str, dead: bool, frame: Option<i64>) -> Vec<RowBox> {
         let Some(mut doc) = self
             .panel_doc(panel)
             .and_then(|d| self.sessions.get(&d)?.document().cloned())
@@ -533,6 +534,7 @@ impl Hub<'_> {
             .scopes
             .get(panel)
             .and_then(|s| s.scope.time())
+            .or(frame)
             .unwrap_or(self.now);
         if dead {
             crate::spatial::drop_alive(&mut doc);
@@ -572,15 +574,16 @@ impl Hub<'_> {
     }
 
     /// A pointer event on a panel with pick controls, before its scope takes it: a press notes
-    /// the row it lands on; a release on that row with the camera where it was appends the pick,
-    /// stamped at the press; a move with no press sets each control's hovered cell. One gesture
-    /// picks for one control: of those whose rows hold the topmost row, the last in the
+    /// the row it lands on; a release on that row with your view where you had steered it appends
+    /// the pick, stamped at the press; a move with no press sets each control's hovered cell. One
+    /// gesture picks for one control: of those whose rows hold the topmost row, the last in the
     /// document's order. The entries appended.
     pub(crate) fn pick_pointer(
         &mut self,
         panel: &str,
         doc: &Value,
         event: &Event,
+        frame: Option<i64>,
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
         if let Event::Down { pos, .. } | Event::Move(pos) | Event::Up(pos) = event {
@@ -593,7 +596,7 @@ impl Hub<'_> {
             }
             _ => return Ok(Vec::new()),
         };
-        let all = self.rows_now(panel, self.planted_is("hit_ignores_alive"));
+        let all = self.rows_now(panel, self.planted_is("hit_ignores_alive"), frame);
         let started = std::time::Instant::now();
         let at = self.scopes.get(panel).and_then(|s| s.scope.page_point(pos));
         let under = at.map(|at| rows_holding(&all, at));
@@ -608,10 +611,7 @@ impl Hub<'_> {
             .zip(&hits)
             .rev()
             .find_map(|(p, h)| Some((p.id.clone(), h.as_ref()?.value())));
-        let camera = self
-            .scopes
-            .get(panel)
-            .map_or(Value::Null, |s| s.scope.pose().to_json());
+        let steered = self.scopes.get(panel).and_then(|s| s.scope.seen());
         let (now, planted) = (self.now, self.planted_is("pick_resolves_on_replay"));
         let Some(v) = self.scopes.get_mut(panel).map(|s| &mut s.picks) else {
             return Ok(Vec::new());
@@ -619,12 +619,12 @@ impl Hub<'_> {
         match event {
             Event::Down { .. } => {
                 v.down = true;
-                v.pressed = hit.map(|(c, value)| (c, value, now, camera));
+                v.pressed = hit.map(|(c, value)| (c, value, now, steered));
             }
             Event::Up(_) => {
                 v.down = false;
-                if let (Some((c, value, t, at)), Some(h)) = (v.pressed.take(), hit) {
-                    if h == (c.clone(), value.clone()) && at == camera {
+                if let (Some((c, value, t, from)), Some(h)) = (v.pressed.take(), hit) {
+                    if h == (c.clone(), value.clone()) && from == steered {
                         if planted {
                             v.points.push((c.clone(), t, pos));
                         }
@@ -716,7 +716,7 @@ impl Hub<'_> {
         };
         let rows = of(
             &p,
-            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows")),
+            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows"), None),
         );
         let list: Vec<Row> = rows.iter().map(|d| d.row.clone()).collect();
         let held = self
@@ -785,7 +785,7 @@ impl Hub<'_> {
         };
         let rows = of(
             &p,
-            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows")),
+            &self.rows_now(panel, self.planted_is("focus_stops_on_hidden_rows"), None),
         );
         let list: Vec<Row> = rows.iter().map(|d| d.row.clone()).collect();
         if let Some(at) = rows.iter().position(|r| r.id == here.id) {
@@ -958,7 +958,7 @@ impl Hub<'_> {
         let Some((shown, _)) = self.panel_document(&panel).filter(|_| !points.is_empty()) else {
             return track;
         };
-        let all = self.rows_now(&panel, false);
+        let all = self.rows_now(&panel, false, None);
         for e in &mut track {
             let at = points
                 .iter()

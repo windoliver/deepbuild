@@ -37,6 +37,16 @@ pub type Light = deep_effects_render::frame::Settings;
 #[cfg(feature = "full")]
 use deep_effects_render::particles;
 
+#[cfg(feature = "full")]
+pub(crate) fn is_scene(doc: &serde_json::Value) -> bool {
+    has_3d(doc) || deep_play::popup::has_spreads(doc)
+}
+
+#[cfg(not(feature = "full"))]
+pub(crate) fn is_scene(_: &serde_json::Value) -> bool {
+    false
+}
+
 /// What a frame draws.
 pub enum Frame {
     /// A 2D frame's pixels.
@@ -155,7 +165,7 @@ impl Draw {
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
         let [r, g, b] = p.ground;
         #[cfg(feature = "full")]
-        if has_3d(p.document()) || deep_play::popup::has_spreads(p.document()) {
+        if is_scene(p.document()) {
             return self
                 .scene(p, px, maps, viewed, &|| fill([0, 0, 0, 0]))
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
@@ -177,7 +187,7 @@ impl Draw {
         if let (Some(look), Some(d)) = (&self.drawn, painted.drawing.as_mut()) {
             let boil = hand::boil_of(look, deep_canvas::document::seed(p.document()));
             let boil = boil.map(|boil| (boil, boil.drawing(p.t(), false)));
-            *d = Arc::new(hand::still(d, look, p.document(), boil));
+            *d = Arc::new(hand::still(d, look, &p.shown(), boil));
         }
         Some(painted)
     }
@@ -190,12 +200,12 @@ impl Draw {
         ground: Option<[u8; 3]>,
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Option<Vec<u8>> {
-        self.shapes(p.document())?;
+        self.shapes(&p.shown())?;
         let painted = self.painted(p)?;
         let mut drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
         if let Some(pose) = viewed {
             let [x, y, _] = pose.target;
-            drawn.turn(p.document(), [x, y], pose.view_width);
+            drawn.turn([x, y], pose.view_width);
         }
         if let (Some(look), Some(_)) = (&self.drawn, ground) {
             let camera = drawn.camera();
@@ -497,7 +507,7 @@ impl Draw {
             let mut own = views::document(doc, &at);
             own["size"] = serde_json::json!(size);
             let mut kept = self.viewed.remove(&at.id).unwrap_or_else(|| Kept {
-                labels: Labels::new(),
+                labels: self.labels.twin(),
                 pictures: Maps::new(),
                 memo: Default::default(),
             });

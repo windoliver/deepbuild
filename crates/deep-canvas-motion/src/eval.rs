@@ -5,7 +5,9 @@
 
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 
-use crate::doc::{Blending, DriverInput, Extend, Motion, Placement, Policy, Repeat, DOCUMENT};
+use crate::doc::{
+    Blending, DriverInput, Extend, Motion, Placement, Policy, Repeat, Transport, DOCUMENT,
+};
 pub(crate) use crate::wire::evaluated;
 pub use crate::wire::{
     frame, frame_with, items, items_where, shown_doc, shown_values, written, written_with, Frame,
@@ -411,21 +413,26 @@ pub(crate) fn valid_until(
     // Whether anything counted moves at all: a wrap changes only what moved.
     let none_counted = (0..motion.channels.len()).all(|i| !kept(counts.channels, i))
         && (0..motion.placements.len()).all(|i| !kept(counts.placements, i));
+    match next.is_none() && none_counted {
+        true => None,
+        false => across_passes(&tr, (t, doc_t), next),
+    }
+}
+
+pub(crate) fn across_passes(
+    tr: &Transport,
+    (t, doc_t): (i64, i64),
+    next: Option<i64>,
+) -> Option<i64> {
     match tr.span {
         Some(span) if tr.wrap => {
-            let wrap_at = tr.start + span;
             // Anything that changes within the pass changes on the clock by the same offset; at
             // the wrap the timeline jumps back to its start, which changes whatever moved.
-            let offset = t - doc_t;
-            match next {
-                Some(n) if n < wrap_at => Some(n + offset),
-                Some(_) => Some(wrap_at + offset),
-                None if none_counted => None,
-                None => Some(wrap_at + offset),
-            }
+            let wrap_at = tr.start + span;
+            Some(next.map_or(wrap_at, |n| n.min(wrap_at)) + t - doc_t)
         }
         // #157: a backwards pass may change at every flick.
-        Some(_) if tr.ping_pong && !(none_counted && next.is_none()) => Some(t + 1),
+        Some(_) if tr.ping_pong => Some(t + 1),
         _ => next,
     }
 }

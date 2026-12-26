@@ -252,8 +252,12 @@ impl Hub<'_> {
                     == Some(crate::spatial::ROWS_STACKED_BY_KEY),
                 ..scope::Planted::default()
             };
-            let mut scope = Scope::new(&doc, rect, display, planted)
-                .map_err(|r| json!({"code": r.code, "path": r.path}))?;
+            let flat_page = !self.draws_3d(&doc);
+            let scope = Scope::new(&doc, rect, display, planted).and_then(|mut scope| {
+                scope.revised(&doc, flat_page)?;
+                Ok(scope)
+            });
+            let mut scope = scope.map_err(|r| json!({"code": r.code, "path": r.path}))?;
             scope.reduced_motion(self.scenario.keys.reduced_motion);
             self.scopes.insert(
                 panel.to_string(),
@@ -667,7 +671,7 @@ impl Hub<'_> {
         }
         // #539: a pointer event on a pick control's rows picks or hovers before the scope takes
         // it, whose press then meets none of the rows a pick control names.
-        let mut appended = match self.pick_pointer(panel, &doc, event, serial) {
+        let mut appended = match self.pick_pointer(panel, &doc, event, g.frame, serial) {
             Ok(a) => a,
             Err(e) => return e,
         };
@@ -869,10 +873,12 @@ impl Hub<'_> {
     /// `view`: the panel's view drawn by render-back, as a PNG in the evidence store: the
     /// revision it shows with what it hides invisible and its lens's colors, never saved.
     pub fn view(&mut self, panel: &str) -> Value {
-        self.view_at(panel, 0)
+        let scope = self.scopes.get(panel).map(|s| &s.scope);
+        let held = scope.and_then(|scope| scope.time().or(scope.playhead()));
+        self.view_at(panel, 0, held.unwrap_or(i64::MAX))
     }
 
-    pub(crate) fn view_at(&mut self, panel: &str, t: i64) -> Value {
+    pub(crate) fn view_at(&mut self, panel: &str, t: i64, picked: i64) -> Value {
         if let Err(e) = self.panel_scope(panel) {
             return e;
         }
@@ -889,10 +895,10 @@ impl Hub<'_> {
             // #539: the current revision as its session draws it, its logic baked, unless the
             // view is scrubbed back to an older one.
             Some(id) if held => {
-                let shown = self.shown_at(id, &self.forms[id], t);
+                let shown = self.shown_at(id, &self.forms[id], picked);
                 self.arranged(id, &shown).into_owned()
             }
-            Some(id) => self.shown_at(id, &doc, t).into_owned(),
+            Some(id) => self.shown_at(id, &doc, picked).into_owned(),
             None => doc,
         };
         if let Some(id) = &id {
@@ -974,7 +980,11 @@ impl Hub<'_> {
             Ok(drawn)
         });
         let drawn = drawn.map_err(|u| json!({"code": u.code, "path": u.path}))?;
-        let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
+        let size = size.unwrap_or_else(|| {
+            let sides = drawn.frame.size;
+            let k = (8192.0 / sides[0].max(sides[1])).min(1.0);
+            crate::snapshot::px(sides.map(|side| side * k))
+        });
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         crate::evidence::put(&self.scenario.evidence, &png)
             .map(|sha| json!({"sha256": sha, "w": size[0], "h": size[1]}))

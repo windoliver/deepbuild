@@ -242,7 +242,7 @@ impl Hub<'_> {
             return None;
         }
         let program = Program::compile(map).ok()?;
-        if crate::film::plan_of(&program, doc).is_some() {
+        if crate::film::plan_of(&program, doc, t).is_some() {
             return None;
         }
         let mut state = program.state();
@@ -298,7 +298,7 @@ impl Hub<'_> {
             Some(program) => program,
             None => std::sync::Arc::new(Program::compile(map).ok()?),
         };
-        if crate::film::plan_of(&program, document).is_some() {
+        if crate::film::plan_of(&program, document, t).is_some() {
             return None;
         }
         let map = map.clone();

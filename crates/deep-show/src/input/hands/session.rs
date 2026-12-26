@@ -593,7 +593,7 @@ impl Hub<'_> {
                 let count = ((to - self.now).max(0) / step + 1).min(1_200);
                 let mut snapshots = Vec::new();
                 for k in 0..count {
-                    match self.view_at(panel, k * step) {
+                    match self.view_at(panel, k * step, k * step) {
                         Value::Object(o) if o.contains_key("snapshot") => {
                             snapshots.push(o["snapshot"].clone())
                         }

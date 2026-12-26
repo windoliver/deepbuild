@@ -18,7 +18,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+#[path = "operators/tests.rs"]
 mod operators;
+#[path = "still/tests.rs"]
 mod still;
 
 static ONE_PANEL: std::sync::Mutex<()> = std::sync::Mutex::new(());

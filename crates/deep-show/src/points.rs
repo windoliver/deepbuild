@@ -13,20 +13,22 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use deep_canvas::camera::{Projector, FLICKS_PER_SECOND};
+use deep_canvas::camera::FLICKS_PER_SECOND;
 use deep_canvas::document::elements_in;
 use deep_canvas::heights::Heights;
 use deep_canvas::scope::Event;
 use deep_canvas_input::point::{self as control, Drag, On, Point};
 use deep_canvas_marks::atlas;
+use deep_canvas_marks::scene::own_point;
 use deep_canvas_scene3d::follow::posed;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::pointer::{self, Ground, Ray};
 use deep_canvas_scene3d::road;
-use deep_canvas_scene3d::scene::{evaluate_with, placed_at, Labels, Scene};
+use deep_canvas_scene3d::scene::{evaluate_with, has_3d, mapped, placed_at, Labels, Scene};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use crate::spatial::regions;
 
 /// The button and modifiers an `input` event carries: `button`, and `mods` by name.
 #[derive(Clone, Debug, Default)]
@@ -101,6 +103,7 @@ pub(crate) struct Viewer {
     press: Option<Press>,
     pub(crate) hover: BTreeMap<String, Value>,
     kept: Vec<Kept>,
+    frame: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -184,6 +187,20 @@ fn surface_of(scene: &Scene, id: &str, ray: &Ray, planted: Option<&str>) -> Opti
     }
 }
 
+/// Page point `page` in `set`'s cell units.
+fn cell_units(set: &Value, page: [f64; 2]) -> Option<[f64; 2]> {
+    let grid = atlas::Grid::read(set.get("params")?.as_object()?, "").ok()?;
+    grid.cell_at(own_point(set, page)?)
+}
+
+/// Whether `cell` lies inside `set`'s `grid.size`, when it has one.
+fn in_grid(set: &Value, cell: [i64; 2]) -> bool {
+    let params = set.get("params").and_then(Value::as_object);
+    params.and_then(atlas::sized).is_none_or(|[cols, rows]| {
+        (0..cols as i64).contains(&cell[0]) && (0..rows as i64).contains(&cell[1])
+    })
+}
+
 impl Hub<'_> {
     fn planted_name(&self) -> Option<String> {
         self.scenario.module_planted.clone()
@@ -229,7 +246,10 @@ impl Hub<'_> {
         let Some(id) = self.panel_doc(panel).filter(|_| !controls.is_empty()) else {
             return Ok(None);
         };
-        let held = self.scopes.get(panel).and_then(|s| s.points.press.clone());
+        let held = self.scopes.get_mut(panel).and_then(|s| {
+            s.points.frame = g.frame;
+            s.points.press.clone()
+        });
         let now = self.now;
         let find = |name: &str| controls.iter().find(|c| c.id == name).cloned();
         let aimed = self.look_aimed(panel, event);
@@ -312,14 +332,15 @@ impl Hub<'_> {
         }
         let now = self.now;
         if let On::Set(set) = &c.on {
-            let (Some(a), Some(b)) = (
-                self.cell_units(panel, doc, set, press.last),
-                self.cell_units(panel, doc, set, pos),
-            ) else {
+            let Some(set) = self.item_where_drawn(panel, doc, set) else {
+                return Ok(out);
+            };
+            let under = |at| cell_units(&set, self.page_point(panel, at)?);
+            let (Some(a), Some(b)) = (under(press.last), under(pos)) else {
                 return Ok(out);
             };
             for cell in control::crossed(a, b) {
-                if !self.in_grid(doc, set, cell) {
+                if !in_grid(&set, cell) {
                     continue;
                 }
                 let mut v = base(press, "move");
@@ -373,7 +394,7 @@ impl Hub<'_> {
         let t = if planted == Some("surface_at_rest") {
             0
         } else {
-            self.now
+            self.pointed_at(panel)
         };
         let Some((scene, look)) = self.scene_at(panel, doc, t)? else {
             return Ok(v);
@@ -658,54 +679,62 @@ impl Hub<'_> {
         ))
     }
 
-    fn page_under(&self, panel: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
-        let s = self.scopes.get(panel)?;
-        let (pose, r) = (s.scope.pose(), s.scope.drawn());
-        let page = Projector::new(&pose, [r[2], r[3]], [r[2], r[3]]);
-        Some(page.unproject_flat(pos[0] - r[0], pos[1] - r[1]))
+    fn pointed_at(&self, panel: &str) -> i64 {
+        let frame = self.scopes.get(panel).and_then(|s| s.points.frame);
+        frame.unwrap_or(self.now)
+    }
+
+    fn scene_pointed(&self, panel: &str, doc: &str) -> Option<(Value, i64)> {
+        let held = self.sessions.get(doc)?.document_held();
+        let (held, t) = (held.filter(|held| has_3d(held))?, self.pointed_at(panel));
+        let shown = self.frame_3d(doc, Cow::Borrowed(&held), t);
+        Some((shown.into_owned(), t))
+    }
+
+    fn item_where_drawn(&self, panel: &str, doc: &str, id: &str) -> Option<Value> {
+        let picture = match self.scene_pointed(panel, doc) {
+            Some((scene, t)) => {
+                let look = self.drawn_in(&scene);
+                Some((Arc::new(scene), look, t))
+            }
+            None => self.page_shown(doc, self.scopes.get(panel)?.points.frame),
+        };
+        let item = picture.and_then(|(shown, look, t)| self.item_pictured((shown, &look, t), id));
+        let written = || (self.forms.get(doc)?.pointer(&format!("/items/{id}"))).cloned();
+        item.unwrap_or_else(written)
     }
 
     fn geo_under(&mut self, panel: &str, doc: &str, map: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
-        use crate::spatial::regions;
         if self.scopes.get(panel)?.scope.pose().flat {
-            let page = self.page_under(panel, pos)?;
-            return regions::lon_lat(self.forms.get(doc)?, map, page);
+            let page = self.page_point(panel, pos)?;
+            return regions::lon_lat(&self.item_where_drawn(panel, doc, map)?, page);
         }
-        let ray = self.ray_at(panel, doc, (self.now, pos))?;
-        deep_canvas_scene3d::scene::mapped::lon_lat_under(self.forms.get(doc)?, map, self.now, &ray)
+        let ray = self.ray_at(panel, doc, (self.pointed_at(panel), pos))?;
+        let (scene, t) = self.scene_pointed(panel, doc)?;
+        mapped::lon_lat_under(&scene, map, t, &ray)
     }
 
-    /// Panel point `pos` in set `set`'s cell units, through the inverse of the 2D camera.
-    fn cell_units(&self, panel: &str, doc: &str, set: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
-        let page = self.page_under(panel, pos)?;
-        let item = self.forms.get(doc)?.pointer(&format!("/items/{set}"))?;
-        let grid = atlas::Grid::read(item.get("params")?.as_object()?, "").ok()?;
-        let at = |k: usize| {
-            item.pointer(&format!("/at/pos/{k}"))
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0)
-        };
-        grid.cell_at([page[0] - at(0), page[1] - at(1)])
-    }
-
-    /// Whether `cell` lies inside set `set`'s `grid.size`, when it has one.
-    fn in_grid(&self, doc: &str, set: &str, cell: [i64; 2]) -> bool {
-        let size = self
-            .forms
-            .get(doc)
-            .and_then(|f| f.pointer(&format!("/items/{set}/params"))?.as_object())
-            .and_then(atlas::sized);
-        size.is_none_or(|[cols, rows]| {
-            (0..cols as i64).contains(&cell[0]) && (0..rows as i64).contains(&cell[1])
-        })
+    pub(crate) fn geo_place(
+        &self,
+        panel: &str,
+        doc: &str,
+        map: &str,
+        at: [f64; 2],
+    ) -> Option<[f64; 3]> {
+        if self.scopes.get(panel)?.scope.pose().flat {
+            return regions::place(&self.item_where_drawn(panel, doc, map)?, at);
+        }
+        let (scene, t) = self.scene_pointed(panel, doc)?;
+        mapped::place_of(&scene, map, t, at)
     }
 
     /// The cell of set `set` under panel point `pos`: the one whose area holds it; none outside
     /// its `grid.size`.
     fn cell(&self, panel: &str, doc: &str, set: &str, pos: [f64; 2]) -> Option<[i64; 2]> {
-        let u = self.cell_units(panel, doc, set, pos)?;
-        let cell = u.map(|v| (v + 0.5).floor() as i64);
-        self.in_grid(doc, set, cell).then_some(cell)
+        let set = self.item_where_drawn(panel, doc, set)?;
+        let units = cell_units(&set, self.page_point(panel, pos)?)?;
+        let cell = units.map(|v| (v + 0.5).floor() as i64);
+        in_grid(&set, cell).then_some(cell)
     }
 
     /// The planted twins that compute a point entry again when a replay reads `doc`'s track:

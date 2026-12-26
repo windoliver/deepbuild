@@ -12,6 +12,7 @@ use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
+use crate::draw::is_scene;
 use crate::play::{Played, FLICKS};
 
 mod pointer;
@@ -269,7 +270,12 @@ impl Player {
         self.markers = markers(&doc, None);
         let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
         let planted = deep_canvas::scope::Planted::default();
-        self.view = deep_canvas::scope::Scope::new(&doc, rect, [rect[2], rect[3]], planted).ok();
+        let view = deep_canvas::scope::Scope::new(&doc, rect, [rect[2], rect[3]], planted);
+        let on_its_page = view.and_then(|mut view| {
+            view.revised(&doc, !is_scene(played.document()))?;
+            Ok(view)
+        });
+        self.view = on_its_page.ok();
         #[cfg(feature = "game2d")]
         if self.game.is_some() {
             self.view = None;
@@ -723,7 +729,7 @@ impl Player {
 impl Player {
     fn viewing(&mut self) -> Option<(&Played, &mut deep_canvas::scope::Scope)> {
         let (p, view) = (self.played.as_ref()?, self.view.as_mut()?);
-        view.shot_camera(p.camera().as_ref()).ok()?;
+        view.shot_camera(&p.shown(), p.camera().as_ref()).ok()?;
         Some((p, view))
     }
 }

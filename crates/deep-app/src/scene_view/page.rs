@@ -7,7 +7,7 @@ use deep_canvas_marks::data::geo;
 use deep_canvas_marks::look::document_theme;
 use deep_canvas_marks::modules::{clean, look_tokens};
 use deep_canvas_marks::scene::object_or_empty;
-use deep_canvas_motion::shots::camera_at;
+use deep_canvas_motion::shots::camera_in;
 use deep_marks_raster::Renderer;
 use deep_play::drawing::{changes_next, drawing_of, program_of};
 
@@ -129,11 +129,12 @@ impl Page {
         let mut drawn = (renderer.prepare_drawing(&painted, evidence))
             .map_err(|u| format!("{}: {}", u.code, u.path))?;
         if *offsets != Offsets::default() {
-            let camera = program.as_ref().and_then(|p| camera_at(shown, t, p));
+            let at = (t, still && !rests);
+            let camera = program.as_ref().and_then(|p| camera_in(shown, at, p));
             let panel = [0.0, 0.0, f64::from(room[0]), f64::from(room[1])];
             if let Some(pose) = turned_flat(shown, panel, camera.as_ref(), offsets) {
                 let [x, y, _] = pose.target;
-                drawn.turn(shown, [x, y], pose.view_width);
+                drawn.turn([x, y], pose.view_width);
             }
         }
         if roams(shown) {

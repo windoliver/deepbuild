@@ -18,23 +18,49 @@ fn read(params: &Map<String, Value>, path: &str) -> Result<(Spec, Rig), Refused>
     Ok((spec, rig))
 }
 
-fn drawn_through(params: &Map<String, Value>) -> Result<Option<(Spec, Rig)>, Refused> {
-    let (spec, rig) = read(params, "camera/params")?;
-    let drawn = !rig.flat || flat_camera(params).is_some();
-    Ok(drawn.then_some((spec, rig)))
+fn drawn_through(
+    params: &Map<String, Value>,
+    flat_page: bool,
+) -> Result<Option<(Spec, Rig)>, Refused> {
+    let orthographic = params
+        .get("projection")
+        .is_some_and(|p| p == "orthographic");
+    let eyed = ["position", "orbit"]
+        .iter()
+        .any(|k| params.contains_key(*k));
+    let seen = match flat_page {
+        true => flat_camera(params).is_some(),
+        false => eyed || !orthographic,
+    };
+    if !seen {
+        return Ok(None);
+    }
+    let mut params = params.clone();
+    if flat_page {
+        params.retain(|field, _| !["position", "orbit", "fit"].contains(&field.as_str()));
+    }
+    read(&params, "camera/params").map(Some)
 }
 
-pub(super) fn camera_of(doc: &Value, panel: [f64; 4]) -> Result<(Spec, Rig), Refused> {
+pub(super) fn camera_of(
+    doc: &Value,
+    panel: [f64; 4],
+    flat_page: bool,
+) -> Result<(Spec, Rig), Refused> {
     let camera = member(doc, "camera")
         .and_then(Value::as_str)
         .and_then(|id| member(doc, "items")?.get(id))
         .filter(|c| member(c, "kind").and_then(Value::as_str) == Some("camera@1"));
     if let Some(camera) = camera {
         let params = member(camera, "params").and_then(Value::as_object);
-        if let Some(seen) = drawn_through(params.unwrap_or(&Map::new()))? {
+        if let Some(seen) = drawn_through(params.unwrap_or(&Map::new()), flat_page)? {
             return Ok(seen);
         }
     }
+    as_it_lies(doc, panel)
+}
+
+fn as_it_lies(doc: &Value, panel: [f64; 4]) -> Result<(Spec, Rig), Refused> {
     let [wide, high] = size_of(doc).unwrap_or([panel[2], panel[3]]);
     let mut page = Map::new();
     page.insert("projection".into(), json!("orthographic"));
@@ -43,9 +69,21 @@ pub(super) fn camera_of(doc: &Value, panel: [f64; 4]) -> Result<(Spec, Rig), Ref
     read(&page, "size")
 }
 
+fn seen_through(
+    doc: &Value,
+    panel: [f64; 4],
+    posed: Option<&Map<String, Value>>,
+    flat_page: bool,
+) -> Result<(Spec, Rig), Refused> {
+    let Some(params) = posed else {
+        return camera_of(doc, panel, flat_page);
+    };
+    drawn_through(params, flat_page)?.map_or_else(|| as_it_lies(doc, panel), Ok)
+}
+
 pub fn roams(doc: &Value) -> bool {
     let jumps = || entries_in(member(doc, "controls")).any(|(_, control)| goes(control));
-    camera_of(doc, [0.0; 4])
+    camera_of(doc, [0.0; 4], true)
         .is_ok_and(|(spec, rig)| rig.flat && (spec.user.pan_edge.is_some() || jumps()))
 }
 
@@ -60,17 +98,23 @@ pub fn turned_flat(
     posed: Option<&Map<String, Value>>,
     offsets: &Offsets,
 ) -> Option<Pose> {
-    let posed = posed.map(drawn_through).transpose().ok()?.flatten();
-    let (spec, rig) = posed.or_else(|| camera_of(doc, panel).ok())?;
+    let (spec, rig) = seen_through(doc, panel, posed, true).ok()?;
     rig.flat.then(|| spec.pose(&rig, offsets))
 }
 
 impl Scope {
-    pub fn shot_camera(&mut self, posed: Option<&Map<String, Value>>) -> Result<(), Refused> {
-        if let Some(seen) = posed.map(drawn_through).transpose()?.flatten() {
-            (self.spec, self.rig) = seen;
-        }
+    pub fn shot_camera(
+        &mut self,
+        shown: &Value,
+        posed: Option<&Map<String, Value>>,
+    ) -> Result<(), Refused> {
+        (self.spec, self.rig) = seen_through(shown, self.panel, posed, self.flat_page)?;
+        (self.size, self.roams) = (size_of(shown), roams(shown));
         Ok(())
+    }
+
+    pub(super) fn roaming(&self) -> bool {
+        self.rig.flat && self.roams && self.flat_page
     }
 
     pub(super) fn user_json(&self) -> Value {
@@ -94,7 +138,7 @@ impl Scope {
     }
 
     pub fn steered(&self) -> Option<Offsets> {
-        (self.rig.flat && self.moved()).then_some(self.offsets)
+        (self.rig.flat && self.flat_page && self.moved()).then_some(self.offsets)
     }
 
     pub fn turned_on(&self, doc: &Value, posed: Option<&Map<String, Value>>) -> Option<Pose> {
@@ -102,7 +146,7 @@ impl Scope {
     }
 
     pub fn page_width(&self) -> f64 {
-        let over = self.size.filter(|_| !self.rig.flat);
+        let over = self.size.filter(|_| !self.flat_page);
         over.map_or_else(|| self.pose().view_width, |[wide, _]| wide)
     }
 

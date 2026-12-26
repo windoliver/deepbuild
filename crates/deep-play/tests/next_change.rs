@@ -120,3 +120,80 @@ fn an_array_read_by_anything_on_the_page_changes_at_its_next_step() {
         [Some(3 * SECOND), Some(3 * SECOND), None]
     );
 }
+
+fn seen_through(camera: Value, shots: Value) -> Value {
+    let mut film = page(
+        json!({"cam": {"id": "cam", "kind": "camera@1", "layer": "main",
+        "name": "Camera", "order": "a0", "params": camera}}),
+    );
+    film["camera"] = json!("cam");
+    film["shots"] = shots;
+    film
+}
+
+fn flat() -> Value {
+    json!({"projection": "orthographic", "target": [40, 40, 0], "view_width": 80})
+}
+
+fn shot(start: i64, end: i64, moves: &str) -> Value {
+    let [start, end] = [start, end].map(|at| format!("{at}s"));
+    json!({"start": start, "end": end, "camera": "cam", "move": moves, "target": [40, 40, 0],
+        "view_width": 40})
+}
+
+#[test]
+fn a_page_seen_through_a_shot_changes_while_the_shot_moves_and_where_the_next_begins() {
+    let shots = json!({"in": shot(0, 2, "push"), "still": shot(3, 5, "hold")});
+    let filmed = seen_through(flat(), shots);
+    let mut by_another = filmed.clone();
+    let cameras = &mut by_another["items"];
+    cameras["second"] = cameras["cam"].clone();
+    (cameras["second"]["id"], cameras["second"]["name"]) = (json!("second"), json!("Second"));
+    cameras["cam"]["params"] = json!({"projection": "orthographic"});
+    for shot in ["in", "still"] {
+        by_another["shots"][shot]["camera"] = json!("second");
+    }
+    let asked = [0, SECOND, 2 * SECOND, 3 * SECOND, 5 * SECOND];
+    let next = [
+        Some(1),
+        Some(SECOND + 1),
+        Some(3 * SECOND),
+        Some(5 * SECOND),
+        None,
+    ];
+    for (whose, page) in [("its own", filmed), ("another", by_another)] {
+        assert_eq!(changes(&page, &asked), next, "a shot of {whose} camera");
+    }
+}
+
+#[test]
+fn a_page_whose_shots_come_round_again_changes_where_the_first_begins_anew() {
+    let mut filmed = seen_through(
+        flat(),
+        json!({"wide": shot(0, 1, "hold"), "near": shot(1, 2, "hold")}),
+    );
+    filmed["transport"] = json!({"span": "4s", "frame_rate": [60, 1], "loop": "wrap"});
+    let asked = [0, SECOND, 3 * SECOND, 5 * SECOND];
+    let next = [1, 2, 4, 6].map(|at| Some(at * SECOND));
+    assert_eq!(changes(&filmed, &asked), next);
+}
+
+#[test]
+fn a_page_whose_camera_is_kicked_changes_from_the_kick_on_until_it_dies_down() {
+    let mut camera = flat();
+    camera["kick"] = json!([{"at": ["1s"], "s": "0.5s"}]);
+    let filmed = seen_through(camera, json!({"still": shot(0, 4, "hold")}));
+    let half = SECOND / 2;
+    let asked = [0, 2 * half, 3 * half, 8 * half];
+    let next = [Some(2 * half), Some(2 * half + 1), Some(8 * half), None];
+    assert_eq!(changes(&filmed, &asked), next);
+}
+
+#[test]
+fn a_page_its_picture_shows_as_it_lies_rests_whatever_its_shots_do() {
+    let straight_on = json!({"projection": "perspective", "position": [40, 40, 100], "target": [40, 40, 0], "fov": 40});
+    let mut push = shot(0, 2, "push");
+    push.as_object_mut().expect("a shot").remove("view_width");
+    let filmed = seen_through(straight_on, json!({"in": push}));
+    assert_eq!(changes(&filmed, &[0, SECOND]), [None, None]);
+}

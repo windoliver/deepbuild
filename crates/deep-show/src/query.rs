@@ -1377,22 +1377,24 @@ pub(crate) fn evaluated_items(
     s: &DocSession,
     doc: &Map<String, Value>,
 ) -> Map<String, Value> {
-    let mut items = Map::new();
-    for id in entries_in(doc.get("items")).map(|(id, _)| id) {
-        let Some((fields, _)) = s.read(l, "core.fields", Some(id)) else {
-            continue;
-        };
-        let Some(fields) = fields.as_typed::<Fields>() else {
-            continue;
-        };
-        let world = s
-            .read(l, "marks2d.at", Some(id))
-            .or_else(|| s.read(l, "core.world", Some(id)))
-            .and_then(|(w, _)| w.as_typed::<Transform>().map(|t| *t));
-        items.insert(
-            id.clone(),
-            deep_canvas_marks::modules::item_json(&fields, world.as_ref()),
-        );
-    }
-    items
+    let ids = entries_in(doc.get("items")).map(|(id, _)| id);
+    ids.filter_map(|id| Some((id.clone(), evaluated_item(l, s, id)?)))
+        .collect()
+}
+
+pub(crate) fn evaluated_item(
+    l: &deep_canvas::schedule::Scheduler<'_>,
+    s: &DocSession,
+    id: &str,
+) -> Option<Value> {
+    let (fields, _) = s.read(l, "core.fields", Some(id))?;
+    let fields = fields.as_typed::<Fields>()?;
+    let world = s
+        .read(l, "marks2d.at", Some(id))
+        .or_else(|| s.read(l, "core.world", Some(id)))
+        .and_then(|(w, _)| w.as_typed::<Transform>().map(|t| *t));
+    Some(deep_canvas_marks::modules::item_json(
+        &fields,
+        world.as_ref(),
+    ))
 }

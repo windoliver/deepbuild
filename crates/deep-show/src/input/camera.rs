@@ -232,7 +232,7 @@ impl Hub<'_> {
         let flat = self.flat(panel);
         let placed = geo
             .zip(value.get("geo").and_then(point))
-            .and_then(|(map, at)| crate::spatial::regions::place(form, map, at, self.now, flat));
+            .and_then(|(map, at)| self.geo_place(panel, doc, map, at));
         let retargets = geo.is_none() || value["phase"] != "release";
         let named = jumps(form).into_iter();
         let to: Vec<([f64; 3], f64)> = named

@@ -237,7 +237,7 @@ pub fn region_about(c: [f64; 2], within: [f64; 4]) -> [f64; 4] {
     let side = |i: usize| {
         let (lo, len) = (within[i], within[i + 2]);
         let w = REGION.min(len.max(0.0));
-        let start = (c[i] - w / 2.0).clamp(lo, lo + len - w);
+        let start = (c[i] - w / 2.0).min(lo + len - w).max(lo);
         (start, w)
     };
     let ((x, w), (y, h)) = (side(0), side(1));
@@ -402,6 +402,7 @@ pub struct Scope {
     nav: nav::Nav,
     size: Option<[f64; 2]>,
     roams: bool,
+    flat_page: bool,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -510,7 +511,8 @@ impl Scope {
         display: [f64; 2],
         planted: Planted,
     ) -> Result<Scope, Refused> {
-        let (spec, rig) = camera_of(doc, panel)?;
+        let eyed = camera_of(doc, panel, false).is_ok_and(|(_, rig)| !rig.flat);
+        let (spec, rig) = camera_of(doc, panel, !eyed)?;
         Ok(Scope {
             spec,
             rig,
@@ -536,16 +538,16 @@ impl Scope {
             nav: Default::default(),
             size: size_of(doc),
             roams: roams(doc),
+            flat_page: !eyed,
         })
     }
 
-    pub fn revised(&mut self, doc: &Value) -> Result<(), Refused> {
-        let was_flat = self.rig.flat;
-        (self.spec, self.rig) = camera_of(doc, self.panel)?;
+    pub fn revised(&mut self, doc: &Value, flat_page: bool) -> Result<(), Refused> {
+        let was = (self.flat_page, self.rig.flat);
+        self.flat_page = flat_page;
+        self.shot_camera(doc, None)?;
         self.profile = profile_of(doc);
-        self.size = size_of(doc);
-        self.roams = roams(doc);
-        if self.rig.flat != was_flat {
+        if (self.flat_page, self.rig.flat) != was {
             self.offsets = Offsets::default();
             self.levels.clear();
             self.press = None;
@@ -593,18 +595,15 @@ impl Scope {
                 .map(|i| (id, i)),
             _ => None,
         };
-        let at = self.rig.flat.then(|| self.content(p, &self.offsets));
+        let at = self.page_point(p);
         let Some((id, item)) = item else {
-            let page = [0, 1].map(|i| {
-                member(doc, "size")
-                    .and_then(|s| s.get(i))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0)
-            });
+            let [wide, high] = size_of(doc).unwrap_or_default();
+            let shown = self.region().filter(|_| self.roaming());
+            let within = shown.unwrap_or([0.0, 0.0, wide, high]);
             return Pointed {
                 id: None,
                 precision: Precision::Region,
-                region: at.map(|c| region_about(c, [0.0, 0.0, page[0], page[1]])),
+                region: at.map(|c| region_about(c, within)),
                 quote: None,
             };
         };
@@ -970,8 +969,8 @@ impl Scope {
             from_the_top
                 .find(|t| matches!(t.bounds, Bounds::Rect(r) if within(r, c) && held(&t.area, c)))
         };
-        if self.rig.flat {
-            return on_page(self.content(p, &self.offsets));
+        if let Some(c) = self.page_point(p) {
+            return on_page(c);
         }
         let r = self.drawn();
         if !within(r, p) {
@@ -1162,9 +1161,9 @@ impl Scope {
 
     /// #1498: a text drag's focus moved to the caret nearest `p`, on whichever text item it is nearest.
     fn select_to(&mut self, p: [f64; 2], texts: Option<&dyn Texts>) {
-        let c = self.content(p, &self.offsets);
-        if let (Some(range), Some(focus)) = (self.text.as_mut(), texts.and_then(|t| t.at(c, None)))
-        {
+        let caret = texts.zip(self.page_point(p));
+        let caret = caret.and_then(|(texts, c)| texts.at(c, None));
+        if let (Some(range), Some(focus)) = (self.text.as_mut(), caret) {
             range.focus = focus;
         }
     }
@@ -1204,9 +1203,8 @@ impl Scope {
                 // ⌥ on text a control doesn't pick: a text selection starts at the caret under the press, within the
                 // hit margin.
                 let margin = TEXT_MARGIN * self.u_per_px(&self.offsets);
-                let caret = texts
-                    .filter(|_| *alt && self.rig.flat)
-                    .and_then(|t| t.at(self.content(*p, &self.offsets), Some(margin)))
+                let caret = (texts.filter(|_| *alt).zip(self.page_point(*p)))
+                    .and_then(|(texts, c)| texts.at(c, Some(margin)))
                     .filter(|(item, _)| self.target_hit(doc, &Hit::Item(item.clone())).is_none());
                 let text = caret.is_some();
                 if let Some(caret) = caret {

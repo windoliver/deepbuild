@@ -970,6 +970,36 @@ impl Plan {
         Pose::read(params.as_object()?, &path)
     }
 
+    fn kicks(&self) -> impl Iterator<Item = &Kick> {
+        self.cameras.iter().flat_map(|camera| &camera.kicks)
+    }
+
+    pub(crate) fn ends(&self) -> impl Iterator<Item = i64> + '_ {
+        let shots = self.shots.iter().map(|shot| shot.end);
+        shots.chain(self.kicks().map(|kick| kick.at + kick.s))
+    }
+
+    pub(crate) fn flat_view_moves(&self, t: i64) -> Option<i64> {
+        let at = At {
+            reduced: false,
+            planted: Planted::None,
+            indexed: None,
+            keyed: &|_| None,
+        };
+        let mut flat = (0..self.cameras.len()).filter(|c| self.cameras[*c].orthographic());
+        let kicked = self
+            .kicks()
+            .any(|kick| kick.at <= t && t < kick.at + kick.s);
+        if kicked || flat.any(|camera| self.shown(camera, t, &at).moving) {
+            return Some(t + 1);
+        }
+        let shots = self.shots.iter().map(|shot| shot.start);
+        let kicks = self.kicks().map(|kick| kick.at);
+        let whips = self.transitions.iter().map(|transition| transition.start);
+        let starts = shots.chain(kicks).chain(whips);
+        starts.chain(self.ends()).filter(|at| *at > t).min()
+    }
+
     /// The index of the camera named `id`.
     pub fn camera(&self, id: &str) -> Option<usize> {
         self.cameras.iter().position(|c| c.id == id)
@@ -1053,16 +1083,32 @@ pub fn moves_camera(doc: &Value) -> bool {
 }
 
 pub fn camera_at(doc: &Value, t: i64, program: &Program) -> Option<Map<String, Value>> {
+    camera_in(doc, (t, false), program)
+}
+
+pub fn camera_in(
+    doc: &Value,
+    (t, reduced): (i64, bool),
+    program: &Program,
+) -> Option<Map<String, Value>> {
     if !moves_camera(doc) {
         return None;
     }
     let mut state = program.state();
-    program.evaluate(t, Validity::Full, &mut state);
-    let posed = posed_at(doc, (t, false), program, &state);
-    let doc = posed.as_ref().unwrap_or(doc);
-    let id = doc["camera"].as_str()?;
-    let mut items =
-        crate::wire::items_where(doc.as_object()?, program, &state, |other| other == id);
+    program.evaluate(t, Validity::Unasked, &mut state);
+    let filmed = shown_at(doc, (t, reduced), program, &state).filter(|(id, _)| {
+        let mut cameras = program.shots.iter().flat_map(|plan| &plan.cameras);
+        cameras.any(|camera| camera.id == *id && camera.own.is_some())
+    });
+    let id = match &filmed {
+        Some((id, _)) => *id,
+        None => doc["camera"].as_str()?,
+    };
+    let mut film = json!({"items": {id: doc["items"][id]}});
+    if let Some((_, pose)) = &filmed {
+        pose_camera(&mut film, id, pose)?;
+    }
+    let mut items = crate::wire::items_where(film.as_object()?, program, &state, |_| true);
     items.remove(id)?["params"].as_object().cloned()
 }
 

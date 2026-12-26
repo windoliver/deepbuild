@@ -26,6 +26,7 @@ static ONE_HUB: Mutex<()> = Mutex::new(());
 #[derive(Default)]
 struct Hub {
     playhead: Option<i64>,
+    zoom: Option<f64>,
     locks: bool,
     wrote: Option<Value>,
     calls: Vec<Value>,
@@ -38,7 +39,8 @@ impl Hub {
             let pressed = self.calls.iter().rev().find(|call| call["call"] == "input");
             return json!({"held": {"panel": pressed.expect("a press")["panel"]}});
         }
-        let user = json!({"pan": [0, 0, 0], "azimuth": 0, "elevation": 0, "zoom": 1});
+        let zoom = self.zoom.unwrap_or(1.0);
+        let user = json!({"pan": [0, 0, 0], "azimuth": 0, "elevation": 0, "zoom": zoom});
         let view = json!({"playhead": self.playhead});
         let mut reply = json!({"state": {"camera": {"user": user}, "view": view}});
         if call["event"]["type"] == "behind" {
@@ -130,6 +132,18 @@ fn faded(id: &str, x: f64, opacity: f64) -> [Value; 2] {
 
 fn standing(left: f64) -> Value {
     page(vec![card("card", left, 100.0)])
+}
+
+fn seen_by(mut page: Value, camera: Value) -> Value {
+    page["camera"] = json!("cam");
+    page["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "cam",
+        "layer": "main", "order": "a", "params": camera});
+    page
+}
+
+fn flat(target: [u32; 2], view_width: u32) -> Value {
+    let [x, y] = target;
+    json!({"projection": "orthographic", "target": [x, y, 0], "view_width": view_width})
 }
 
 fn card_sliding_from(left: i64, over: &str) -> Value {
@@ -287,19 +301,13 @@ impl Stage {
     }
 
     fn asked_about(&mut self) -> String {
-        self.hub.lock().expect("the hub").calls.clear();
-        let start = Instant::now();
-        loop {
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "no camera is read"
-            );
-            self.passes();
-            let hub = self.hub.lock().expect("the hub");
-            if let Some(read) = hub.calls.iter().find(|call| call["call"] == "scope") {
-                return read["doc"].as_str().unwrap_or_default().to_owned();
-            }
-        }
+        self.hub().calls.clear();
+        let read = self.until(|stage, _| {
+            let hub = stage.hub();
+            let read = hub.calls.iter().find(|call| call["call"] == "scope")?;
+            Some(read["doc"].as_str().unwrap_or_default().to_owned())
+        });
+        read.expect("a camera is read")
     }
 
     fn holds_its_panel(&mut self, holds_it: bool) {
@@ -317,11 +325,19 @@ impl Stage {
         self.show(doc, page);
     }
 
-    fn passes(&mut self) -> bool {
-        let step = Duration::from_millis(5);
-        std::thread::sleep(step);
-        self.cx.advance_clock(step);
-        self.cx.request_frame(self.window)
+    fn until<T>(&mut self, mut seen: impl FnMut(&mut Stage, bool) -> Option<T>) -> Option<T> {
+        let (start, step) = (Instant::now(), Duration::from_millis(5));
+        while start.elapsed() < Duration::from_secs(20) {
+            // deadline: the panel plays by the clock and draws on a thread of its own; this paces the look at it
+            std::thread::sleep(step);
+            self.cx.advance_clock(step);
+            let asks_again = self.cx.request_frame(self.window);
+            let seen = seen(self, asks_again);
+            if seen.is_some() {
+                return seen;
+            }
+        }
+        None
     }
 
     fn pages(&mut self) -> Vec<Arc<RenderImage>> {
@@ -340,15 +356,12 @@ impl Stage {
     }
 
     fn rests(&mut self, passes: u32) {
-        let start = Instant::now();
         let mut still = 0;
-        while still < passes {
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "the page still asks for frames"
-            );
-            still = if self.passes() { 0 } else { still + 1 };
-        }
+        let rested = self.until(|_, asks_again| {
+            still = if asks_again { 0 } else { still + 1 };
+            (still == passes).then_some(())
+        });
+        rested.expect("the page stops asking for frames");
     }
 
     fn drawn_at(&mut self, page: &Value, t: i64) -> Arc<RenderImage> {
@@ -372,35 +385,24 @@ impl Stage {
     }
 
     fn draws(&mut self, cards: &[f64]) {
-        let start = Instant::now();
-        loop {
-            self.passes();
-            let drawn = self.cards();
-            if drawn == cards {
-                return;
-            }
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "the cards are drawn at {drawn:?}"
-            );
-        }
+        let drawn = self.until(|stage, _| (stage.cards() == cards).then_some(()));
+        assert!(drawn.is_some(), "the cards are drawn at {:?}", self.cards());
     }
 
     fn card_comes_to(&mut self, left: f64) -> Vec<f64> {
-        let start = Instant::now();
-        let mut seen = Vec::new();
-        while start.elapsed() < Duration::from_secs(20) {
-            self.passes();
-            for card in self.cards() {
+        let mut seen: Vec<f64> = Vec::new();
+        let came = self.until(|stage, _| {
+            for card in stage.cards() {
                 if seen.last() != Some(&card) {
                     seen.push(card);
                 }
             }
-            if seen.last().is_some_and(|card| (card - left).abs() <= 1.0) {
-                return seen;
-            }
-        }
-        panic!("the card's left edge was drawn at {seen:?}, never at {left}");
+            let there = |card: &&f64| (*card - left).abs() <= 1.0;
+            seen.last().filter(there).map(|_| ())
+        });
+        let never = format!("the card's left edge was drawn at {seen:?}, never at {left}");
+        came.expect(&never);
+        seen
     }
 
     fn press(&mut self, at: [f64; 2]) -> Value {
@@ -566,18 +568,83 @@ fn rows_inked_at(drawn: &RenderImage, x: f64) -> Vec<f64> {
 
 #[test]
 fn a_page_whose_camera_moves_by_itself_fills_its_panel_around_its_middle() {
-    let cards = vec![card("inside", 20.0, 40.0), card("above", 140.0, -45.0)];
-    let mut roaming = page(cards);
-    roaming["size"] = json!([320, 120]);
-    roaming["camera"] = json!("cam");
-    roaming["items"]["cam"] = json!({"id": "cam", "kind": "camera@1", "name": "cam",
-        "layer": "main", "order": "a", "params": {"projection": "orthographic",
-            "target": [160, 60, 0], "view_width": 320,
-            "user": {"pan": {"edge": {"margin": 4, "rate": 0.5}}}}});
     let mut stage = Stage::open("roams", Some(0), false);
-    let drawn = stage.drawn_at(&roaming, 0);
-    assert_eq!(rows_inked_at(&drawn, 40.0), [100.0, 130.0]);
-    assert_eq!(rows_inked_at(&drawn, 160.0), [15.0, 45.0]);
+    for (size, beside, drawn_at) in [
+        (
+            [320, 120],
+            [140.0, -45.0],
+            [(40.0, [100.0, 130.0]), (160.0, [15.0, 45.0])],
+        ),
+        (
+            [160, 240],
+            [-60.0, 200.0],
+            [(120.0, [40.0, 70.0]), (40.0, [200.0, 230.0])],
+        ),
+    ] {
+        let [x, y] = beside;
+        let mut roaming = page(vec![card("inside", 20.0, 40.0), card("beside", x, y)]);
+        roaming["size"] = json!(size);
+        let mut camera = flat(size.map(|side| side / 2), size[0]);
+        camera["user"] = json!({"pan": {"edge": {"margin": 4, "rate": 0.5}}});
+        let drawn = stage.drawn_at(&seen_by(roaming, camera), 0);
+        for (column, rows) in drawn_at {
+            assert_eq!(rows_inked_at(&drawn, column), rows, "{size:?} at {column}");
+        }
+    }
+}
+
+#[test]
+fn a_page_you_zoom_into_is_drawn_nearer_whatever_its_camera_names() {
+    let unnamed = seen_by(standing(140.0), json!({"projection": "orthographic"}));
+    let framed = seen_by(standing(140.0), flat([160, 120], 320));
+    for (k, page) in [standing(140.0), framed, unnamed].iter().enumerate() {
+        let mut stage = Stage::open("zoomed", Some(0), false);
+        stage.show("a", page);
+        stage.card_comes_to(140.0);
+        stage.hub().zoom = Some(2.0);
+        stage.press([10.0, 10.0]);
+        stage.card_comes_to(120.0);
+        let rows = rows_inked_at(&stage.pages()[0], 160.0);
+        assert_eq!(rows, [80.0, 140.0], "page {k}");
+    }
+}
+
+fn filmed() -> Value {
+    let mut filmed = seen_by(standing(140.0), flat([160, 120], 320));
+    let shot = |from: &str, to: &str, moves: &str, view_width: u32| {
+        json!({"start": from, "end": to, "camera": "cam", "move": moves,
+            "target": [160, 120, 0], "view_width": view_width})
+    };
+    filmed["shots"] = json!({"comes": shot("0s", "1.5s", "pan", 320),
+        "near": shot("2s", "3s", "hold", 160)});
+    filmed
+}
+
+#[test]
+fn a_page_its_shots_film_moves_with_them_and_rests_after_the_last() {
+    let mut stage = Stage::open("filmed", None, false);
+    stage.show("a", &filmed());
+    let came = stage.card_comes_to(120.0);
+    let panned = came.iter().filter(|x| (141.0..219.0).contains(*x)).count();
+    assert!(panned > 0, "the pan is skipped: {came:?}");
+    assert!(came.contains(&140.0), "the pan ends elsewhere: {came:?}");
+    let rows = rows_inked_at(&stage.pages()[0], 160.0);
+    assert_eq!(rows, [80.0, 140.0]);
+    stage.rests(60);
+}
+
+#[test]
+fn a_page_its_shots_film_stands_where_the_playhead_is_and_under_reduced_motion_at_the_end() {
+    let mut stage = Stage::open("film-scrubbed", Some(0), false);
+    for (seconds, left) in [(0, 220.0), (3, 120.0), (1, 152.0), (2, 120.0)] {
+        stage.scrub("a", &filmed(), seconds * SECONDS);
+        stage.card_comes_to(left);
+    }
+    drop(stage);
+    let mut stage = Stage::open("film-still", None, true);
+    stage.show("a", &filmed());
+    assert_eq!(stage.card_comes_to(120.0), [120.0]);
+    stage.rests(20);
 }
 
 #[test]
@@ -667,27 +734,19 @@ fn a_looks_wobble_goes_on_while_its_page_plays_and_rests_with_it() {
 
     let mut stage = Stage::open("wobble", None, false);
     stage.show("a", &jumping);
-    let start = Instant::now();
     let mut waiting: Vec<Vec<u8>> = Vec::new();
     let mut ended: Option<[Vec<u8>; 3]> = None;
-    loop {
-        assert!(
-            start.elapsed() < Duration::from_secs(20),
-            "the card never jumps"
-        );
-        stage.passes();
-        let Some(drawn) = stage.pages().pop() else {
-            continue;
-        };
+    let jumped = stage.until(|stage, _| {
+        let drawn = stage.pages().pop()?;
         let pixels = drawn.as_bytes(0).expect("its pixels").to_vec();
         let ended = ended.get_or_insert_with(|| [0, 1, 2].map(|k| ends(k, &drawn)));
-        if ended.contains(&pixels) {
-            break;
-        }
-        if !waiting.contains(&pixels) {
+        let jumped = ended.contains(&pixels);
+        if !jumped && !waiting.contains(&pixels) {
             waiting.push(pixels);
         }
-    }
+        jumped.then_some(())
+    });
+    jumped.expect("the card jumps");
     assert!(
         waiting.len() > 1,
         "the strokes stood still for the two seconds before the jump"
@@ -697,7 +756,6 @@ fn a_looks_wobble_goes_on_while_its_page_plays_and_rests_with_it() {
 
     let mut stage = Stage::open("held", None, true);
     stage.show("a", &jumping);
-    stage.passes();
     stage.rests(20);
     let drawn = stage.pages().pop().expect("the page is drawn");
     assert!(
@@ -774,12 +832,9 @@ fn a_flat_page_never_runs_its_tour_under_reduced_motion() {
 fn a_press_names_the_page_under_it_and_the_moment_that_page_shows() {
     let mut stage = Stage::open("press", None, false);
     stage.show("a", &card_sliding_from(20, "60s"));
-    let start = Instant::now();
-    while stage.cards().first().is_none_or(|left| *left < 21.0) {
-        assert!(start.elapsed() < Duration::from_secs(20), "the card stays");
-        stage.passes();
-    }
-    let left = stage.cards()[0];
+    let under_way = |left: &f64| *left >= 21.0;
+    let left = stage.until(|stage, _| stage.cards().first().copied().filter(under_way));
+    let left = left.expect("the card moves");
     let call = stage.press([left + 20.0, 120.0]);
     assert_eq!(call["doc"], "a", "{call}");
     let t = call["event"]["t"].as_i64().expect("the frame's time");
@@ -865,14 +920,8 @@ fn a_page_drawn_anew_faster_than_its_pictures_decode_shows_the_first_of_them_and
     let drawn = [10, 20, 30].map(|shade| stage.inked_all_over(shade));
     stage.present(("a", Some("a")), &drawn);
     held.borrow_mut().clear();
-    let start = Instant::now();
-    while stage.pages().is_empty() {
-        assert!(
-            start.elapsed() < Duration::from_secs(20),
-            "a picture is painted"
-        );
-        stage.passes();
-    }
+    let painted = stage.until(|stage, _| stage.pages().pop());
+    painted.expect("a picture is painted");
     let shown = held.borrow().iter().position(|held| *held == 1);
     assert_eq!(shown, Some(0), "none is shown before the last: {held:?}");
     stage.rests(3);

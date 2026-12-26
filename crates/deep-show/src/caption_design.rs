@@ -144,8 +144,8 @@ pub fn items(
     let cx = safe + d.anchor[0] * inner_w;
     let cy = safe + d.anchor[1] * (size[1] - 2.0 * safe);
     let (x, y) = (
-        (cx - w / 2.0).clamp(safe, size[0] - safe - w),
-        (cy - h / 2.0).clamp(safe, size[1] - safe - h),
+        (cx - w / 2.0).min(size[0] - safe - w).max(safe),
+        (cy - h / 2.0).min(size[1] - safe - h).max(safe),
     );
     // The entrance's progress, and the text's within it.
     let e = if span > 0 {
@@ -315,4 +315,25 @@ fn is_caption_name(id: &str) -> bool {
     id.rsplit_once('.').is_some_and(|(line, n)| {
         !line.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_caption_taller_than_its_frame_starts_at_the_margin() {
+        let look = json!({"captions": {"plate": "card"}});
+        let design = design_of(&look)
+            .expect("the design reads")
+            .expect("it is one");
+        let lines = [
+            "A small lamp glows".to_owned(),
+            "over the harbour".to_owned(),
+        ];
+        let (text, frame) = (("body", 60.0, None), ([320.0, 180.0], 24.0));
+        let drawn = items(&design, &lines, text, frame, (1, 1), false);
+        let plate = &drawn["plate"]["params"]["box"];
+        assert_eq!([&plate[0], &plate[1]], [24.0, 24.0], "{plate}");
+    }
 }

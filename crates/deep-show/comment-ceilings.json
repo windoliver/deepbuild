@@ -191,7 +191,7 @@
   "crates/deep-show/src/voiced.rs": 43,
   "crates/deep-show/src/warps.rs": 9,
   "crates/deep-show/src/watch.rs": 130,
-  "crates/deep-show/src/window.rs": 43,
+  "crates/deep-show/src/window.rs": 41,
   "crates/deep-show/src/workers.rs": 16,
   "crates/deep-show/tests/arranged_screen.rs": 5,
   "crates/deep-show/tests/canvas_packs.rs": 4,

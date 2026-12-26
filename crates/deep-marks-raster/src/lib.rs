@@ -168,15 +168,13 @@ impl Drawn {
         out
     }
 
-    pub fn turn(&mut self, doc: &Value, target: [f64; 2], view_width: f64) {
-        if self.view.is_some() || doc.get("camera").is_none() {
-            let [w, h] = self.frame.size;
-            self.view = Some(affine_of(&View {
-                target,
-                k: w / view_width,
-                center: [w / 2.0, h / 2.0],
-            }));
-        }
+    pub fn turn(&mut self, target: [f64; 2], view_width: f64) {
+        let [w, h] = self.frame.size;
+        self.view = Some(affine_of(&View {
+            target,
+            k: w / view_width,
+            center: [w / 2.0, h / 2.0],
+        }));
     }
 
     pub fn widen(&mut self, room: [f64; 2]) {

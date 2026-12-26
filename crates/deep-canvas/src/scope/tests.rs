@@ -467,14 +467,102 @@ fn a_flat_page_whose_camera_pans_at_the_edge_is_seen_to_the_panel_s_edges_and_pa
             "params": {"projection": "orthographic", "target": [200, 150, 0], "view_width": 400,
                 "user": {"pan": {"edge": {"margin": 8, "rate": 0.5}}}}}},
     });
-    let panel = [10.0, 20.0, 800.0, 300.0];
-    let mut s = Scope::new(&doc, panel, [1600.0, 900.0], Planted::default())
-        .expect("the page's camera reads");
+    let in_a = |panel: [f64; 4]| {
+        let mut s = Scope::new(&doc, panel, [1600.0, 900.0], Planted::default())
+            .expect("the page's camera reads");
+        s.revised(&doc, true).expect("a flat page");
+        s
+    };
+    let tall = in_a([10.0, 20.0, 400.0, 600.0]);
+    assert_eq!(tall.drawn(), [10.0, 170.0, 400.0, 300.0]);
+    assert_eq!(tall.region(), Some([0.0, -150.0, 400.0, 600.0]));
+    let mut s = in_a([10.0, 20.0, 800.0, 300.0]);
     assert_eq!(s.drawn(), [210.0, 20.0, 400.0, 300.0]);
     assert_eq!(s.region(), Some([-200.0, 0.0, 800.0, 300.0]));
+    let beside = s.point(&doc, [110.0, 170.0]).region;
+    assert_eq!(beside, Some([-108.0, 142.0, 16.0, 16.0]));
     for (x, pans) in [(212.0, false), (14.0, true), (608.0, false), (806.0, true)] {
         s.pointed(&Event::Move([x, 170.0]), 0);
         assert_eq!(s.gliding(), pans, "with the pointer at {x}");
+    }
+    s.revised(&doc, false).expect("a scene");
+    assert_eq!(s.drawn(), [10.0, 20.0, 400.0, 300.0]);
+}
+
+#[test]
+fn a_place_on_a_small_image_is_a_region_of_it_wherever_the_image_lies() {
+    let mut doc = json!({"size": [800, 600], "items": {"icon": {"id": "icon", "kind": "image@1",
+        "name": "Icon", "order": "a1", "params": {"asset": "a".repeat(64), "alt": "A cart"}}}});
+    let s = scope(&doc);
+    for x in (1..400).map(|tenth| f64::from(tenth) / 10.0) {
+        doc["items"]["icon"]["params"]["box"] = json!([x, 20, 8, 8]);
+        let on_it = s.point(&doc, [x + 4.0, 24.0]);
+        let [left, top, wide, high] = on_it.region.expect("a place on the image");
+        let off = [left - x, top - 20.0, wide - 8.0, high - 8.0];
+        assert!(off.iter().all(|by| by.abs() < 1e-9), "at {x}: {off:?}");
+    }
+}
+
+#[test]
+fn a_camera_that_gives_no_view_leaves_a_flat_page_as_it_lies() {
+    let page = |params: &Value| {
+        json!({"format": 1, "profile": "board", "size": [400, 300], "camera": "cam",
+            "items": {"cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0",
+                "params": params}}})
+    };
+    let as_it_lies = scope(&json!({"size": [400, 300]})).pose();
+    for params in [
+        json!({"projection": "orthographic"}),
+        json!({"projection": "orthographic", "view_width": 100}),
+        json!({"projection": "orthographic", "target": [90, 90, 0]}),
+        json!({"projection": "orthographic", "target": {"0": 90}}),
+        json!({"projection": "orthographic", "position": [100, 90, 900]}),
+        json!({"projection": "perspective"}),
+    ] {
+        assert_eq!(scope(&page(&params)).pose(), as_it_lies, "{params}");
+    }
+}
+
+#[test]
+fn a_flat_page_is_seen_through_a_flat_camera_alone_and_a_scene_through_one_with_an_eye() {
+    let seen = |params: &Value, flat_page: bool| {
+        let doc = json!({"format": 1, "profile": "board", "size": [400, 300], "camera": "cam",
+            "items": {"cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0",
+                "params": params}}});
+        let mut s = scope(&doc);
+        s.revised(&doc, flat_page).expect("the camera reads");
+        s.pose()
+    };
+    let flat = json!({"projection": "orthographic", "target": [100, 90, 0], "view_width": 200});
+    let straight_on = seen(&flat, true);
+    let as_it_lies = scope(&json!({"size": [400, 300]})).pose();
+    assert_eq!(straight_on.target, [100.0, 90.0, 0.0]);
+    assert_eq!(seen(&flat, false), as_it_lies, "a scene no eye looks at");
+    let mut framing = flat.clone();
+    framing["fit"] = json!({"keep": ["card"]});
+    assert_eq!(seen(&framing, true), straight_on, "a flat page, {framing}");
+    for (camera, on_a_page) in [
+        (
+            json!({"projection": "orthographic", "target": [100, 90, 0], "view_width": 200,
+                "position": [100, 90, 900]}),
+            &straight_on,
+        ),
+        (
+            json!({"projection": "orthographic", "target": [100, 90, 0], "view_width": 200,
+                "orbit": {"azimuth": 0, "elevation": 0, "distance": 900}}),
+            &straight_on,
+        ),
+        (
+            json!({"projection": "isometric", "target": [100, 90, 0], "view_width": 200}),
+            &as_it_lies,
+        ),
+        (
+            json!({"projection": "perspective", "target": [100, 90, 0], "position": [100, 90, 900]}),
+            &as_it_lies,
+        ),
+    ] {
+        assert_eq!(&seen(&camera, true), on_a_page, "a flat page, {camera}");
+        assert!(!seen(&camera, false).flat, "a scene, {camera}");
     }
 }
 
@@ -561,7 +649,7 @@ fn the_axis_markers_point_the_way_the_axes_are_drawn_as_the_camera_moves_and_rol
     for (position, roll) in [([9, 1, 0], 0), ([3, 4, -6], 35)] {
         let mut there = doc["items"]["cam"]["params"].clone();
         (there["position"], there["roll"]) = (json!(position), json!(roll));
-        s.shot_camera(there.as_object()).expect("it reads");
+        s.shot_camera(&doc, there.as_object()).expect("it reads");
         let seen = Projector::new(&s.pose(), [800.0, 600.0], [800.0, 600.0]);
         assert_eq!(s.markers().len(), 6);
         for m in s.markers() {

@@ -423,6 +423,42 @@ fn a_flat_page_in_the_dark_theme_draws_its_pale_ink_on_its_dark_ground() {
     );
 }
 
+#[test]
+fn a_flat_page_shows_what_its_choice_writes_and_what_its_switch_writes_once_pressed() {
+    let store = Arc::new(deep_images::Store::memory());
+    let camera = json!({"projection": "orthographic", "target": [120, 60, 0], "view_width": 160});
+    let aside = json!({"op": "set", "path": "items/card/params/box", "value": [100, 40, 40, 40]});
+    let doc = on_a_writer_layer(json!({
+        "format": 1, "id": "chosen-page", "profile": "board", "title": "A page with a choice",
+        "description": "A fixture.", "size": [160, 120], "camera": "cam",
+        "requires": {"modules": {"marks2d": "^1", "input": "^1"}},
+        "variants": {"side": {"default": "right", "options": [
+            {"name": "left", "patch": []}, {"name": "right", "patch": [aside]}]}},
+        "controls": {"near": {"kind": "toggle", "class": "document", "label": "Near",
+            "role": "switch", "default": false, "binds": ["items/cam/params/view_width"],
+            "range": [160, 80]}},
+        "items": {
+            "cam": {"id": "cam", "name": "Cam", "order": "a0", "kind": "camera@1",
+                "params": camera},
+            "card": {"id": "card", "name": "Card", "order": "a1", "kind": "rect@1",
+                "params": {"box": [0, 40, 40, 40], "paint": {"fill": {"role": "ink"}}}}},
+    }));
+    let mut played = played(&doc, &store);
+    let mut draw = Draw::new(store);
+    let mut inked = |played: &Played| {
+        let Frame::Pixels(rgba) = draw.frame(played, [160, 120], &Maps::new(), None) else {
+            panic!("a flat page is drawn as pixels");
+        };
+        [[80, 60], [50, 30]].map(|[x, y]: [usize; 2]| rgba[(y * 160 + x) * 4] < 128)
+    };
+    played.frame(0);
+    assert_eq!(inked(&played), [true, false], "before the press");
+    let sealed = played.sealed;
+    let pressed = played.enter(sealed, "near", json!(true), &|_| None);
+    pressed.expect("the page takes the press");
+    assert_eq!(inked(&played), [true, true], "after the press");
+}
+
 fn turned_view(doc: &Value) -> deep_canvas::camera::Pose {
     use deep_canvas::scope::{Planted, Scope};
     let rect = [0.0, 0.0, WIDE as f64, HIGH as f64];

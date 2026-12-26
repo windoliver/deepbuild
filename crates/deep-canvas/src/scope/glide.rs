@@ -163,7 +163,10 @@ impl Scope {
     }
 
     pub fn page_point(&self, at: [f64; 2]) -> Option<[f64; 2]> {
-        self.rig.flat.then(|| self.content(at, &self.offsets))
+        self.rig.flat.then(|| match self.flat_page {
+            true => self.content(at, &self.offsets),
+            false => self.over_scene(at),
+        })
     }
 
     pub fn gliding(&self) -> bool {

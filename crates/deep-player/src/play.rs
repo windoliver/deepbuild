@@ -6,11 +6,13 @@
 //! physics and logic (#1490: figure) runs no world or logic item: the export gives it no document
 //! that has one.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 #[cfg(feature = "game2d")]
 use std::rc::Rc;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::variants::{picks_at, shown_at, toggles_at};
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::{Options, Scheduler, Session};
 use deep_canvas_marks::look::document_theme;
@@ -123,6 +125,7 @@ pub struct Played {
     profiles: Vec<Value>,
     #[cfg(feature = "game2d")]
     profiles_taken: i64,
+    chosen: Option<(BTreeMap<String, bool>, BTreeMap<String, String>)>,
     baked: Option<Value>,
     copy_shown: Option<CopyFrame>,
     replay_shown: Option<CopyFrame>,
@@ -236,6 +239,7 @@ impl Played {
             profiles,
             #[cfg(feature = "game2d")]
             profiles_taken: 0,
+            chosen: None,
             baked: None,
             copy_shown: None,
             replay_shown: None,
@@ -361,20 +365,19 @@ impl Played {
         &self.doc
     }
 
-    pub fn shown(&self) -> std::borrow::Cow<'_, Value> {
-        use deep_canvas::document::variants;
-        if self.doc.get("variants").is_none() {
-            return std::borrow::Cow::Borrowed(&self.doc);
+    pub fn shown(&self) -> Cow<'_, Value> {
+        shown_at(&self.doc, self.t())
+    }
+
+    fn choose(&mut self, t: i64) {
+        let chosen = Some((toggles_at(&self.doc, t), picks_at(&self.doc, t)));
+        if self.chosen != chosen {
+            let shown = shown_at(&self.doc, t);
+            if self.chosen.is_some() || matches!(shown, Cow::Owned(_)) {
+                self.session.load(&mut self.sched, &shown);
+            }
+            self.chosen = chosen;
         }
-        let picked = variants::picks_at(&self.doc, self.t());
-        if picked.is_empty()
-            && self.doc["variants"]
-                .as_object()
-                .is_none_or(|sets| sets.values().all(|set| set.get("default").is_none()))
-        {
-            return std::borrow::Cow::Borrowed(&self.doc);
-        }
-        variants::applied(&self.doc, &picked)
     }
 
     fn hold(&mut self, doc: Value) {
@@ -441,12 +444,14 @@ impl Played {
         if let Some(baked) = self.baked.take() {
             self.session.load(&mut self.sched, &baked);
             self.hold(baked);
+            self.chosen = None;
             self.copy_shown = None;
             self.replay_shown = None;
             self.t = -1;
         }
         let t = t.clamp(0, self.span);
         if t != self.t {
+            self.choose(t);
             self.session.set_readings(self.readings_at(t));
             let view: [Value; 6] = Default::default();
             self.session

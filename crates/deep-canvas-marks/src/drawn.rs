@@ -73,12 +73,16 @@ pub fn camera_of(doc: &Map<String, Value>, items: &Map<String, Value>) -> Option
     seen_by(items.get(doc.get("camera")?.as_str()?)?, doc, items)
 }
 
+pub fn is_page(items: &Map<String, Value>) -> bool {
+    !items.values().any(is_3d)
+}
+
 pub fn seen_by(
     camera: &Value,
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
 ) -> Option<View> {
-    if items.values().any(is_3d) {
+    if !is_page(items) {
         return None;
     }
     let (target, view_width) = flat_camera(object_or_empty(camera.get("params")))?;

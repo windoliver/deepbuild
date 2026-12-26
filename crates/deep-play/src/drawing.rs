@@ -16,7 +16,7 @@ use deep_canvas_marks::noise_fill::{self, NoiseFill};
 use deep_canvas_marks::scene::Frame;
 use deep_canvas_marks::{atlas, vector_field};
 use deep_canvas_motion::program::Program;
-use deep_canvas_motion::shots::Plan;
+use deep_canvas_motion::shots::{camera_in, Plan, Pose};
 use serde_json::{json, Map, Value};
 
 /// The motion program a session's frame plays, placed as the host places a film's operator
@@ -787,25 +787,31 @@ fn camera_at(
     doc: &Value,
 ) -> Option<View> {
     let id = doc.get("camera")?.as_str()?;
-    if program_of(sched, session).is_some_and(|p| plan_of(&p, doc).is_some()) {
-        return None;
-    }
-    let camera = fields_of(sched, session, id)?;
-    let items = doc.get("items")?.as_object()?;
-    drawn::seen_by(&camera, doc.as_object()?, items)
+    let at = (session.t(), session.reduces_motion());
+    let filmed = program_of(sched, session).filter(|_| doc.get("shots").is_some());
+    let camera = match filmed.and_then(|program| camera_in(doc, at, &program)) {
+        Some(params) => json!({"params": params}),
+        None => fields_of(sched, session, id)?,
+    };
+    drawn::seen_by(&camera, doc.as_object()?, doc.get("items")?.as_object()?)
 }
 
-pub fn plan_of<'a>(program: &'a Program, doc: &Value) -> Option<(&'a Plan, usize)> {
+pub fn plan_of<'a>(program: &'a Program, doc: &Value, t: i64) -> Option<(&'a Plan, usize)> {
     let plan = program
         .shots
         .as_deref()
         .filter(|p| !p.shots.is_empty() || p.stage.iter().any(Option::is_some))?;
-    let cam = plan.camera(doc.get("camera")?.as_str()?)?;
-    let camera = &plan.cameras[cam];
-    let straight = camera.own.is_some_and(|p| {
-        p.perspective() && p.position[0] == p.target[0] && p.position[1] == p.target[1]
-    });
-    (camera.flat || straight).then_some((plan, cam))
+    let main = plan.camera(doc.get("camera")?.as_str()?)?;
+    let page = drawn::is_page(doc.get("items")?.as_object()?);
+    let camera = match page {
+        true => plan.showing(doc, main, program.shot_position(t)),
+        false => main,
+    };
+    let seen = |pose: Pose| match pose.perspective() {
+        true => pose.position[..2] == pose.target[..2],
+        false => page || pose.flat,
+    };
+    (plan.cameras[camera].own.is_some_and(seen)).then_some((plan, camera))
 }
 
 /// #538: a cell grid row's tracking, so each glyph advances one cell whatever the mono face's own

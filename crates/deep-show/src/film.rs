@@ -92,7 +92,7 @@ fn at<'a>(reduced: bool, keyed: &'a dyn Fn(usize) -> Option<Pose>) -> At<'a> {
 
 /// The sides of the frame at t.
 pub(crate) fn sides(program: &Program, doc: &Value, t: i64, reduced: bool) -> Option<Sides> {
-    let (plan, cam) = plan_of(program, doc)?;
+    let (plan, cam) = plan_of(program, doc, t)?;
     let mut state = program.state();
     program.evaluate(t, Validity::Full, &mut state);
     let t = program.shot_position(t);
@@ -102,7 +102,8 @@ pub(crate) fn sides(program: &Program, doc: &Value, t: i64, reduced: bool) -> Op
     // A transition's window draws both sides; under reduced motion all but a cut, a cross-fade
     // and a dip become cross-fades.
     for tr in &plan.transitions {
-        if plan.shots[tr.from].camera != cam || t < tr.start || t >= tr.end {
+        let shown = |shot: usize| plan.shots[shot].camera == cam;
+        if !(shown(tr.from) || shown(tr.to)) || t < tr.start || t >= tr.end {
             continue;
         }
         let p = tr.progress(t);
