@@ -477,7 +477,7 @@ pub(crate) fn play(
                     made,
                     &scene,
                     &import_report,
-                    app.planted,
+                    finals.is_none() && app.planted != Some(Planted::RasterListsNothing),
                 ));
             }
             // #420 AC6's wrong programs: mesh edges unwelded, or drawn over their faces.

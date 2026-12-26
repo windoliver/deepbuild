@@ -285,6 +285,7 @@ struct Bsdf {
     eta: f32,
     grough: f32,
     ga: f32,
+    kept: f32,
     film: f32,
     film_ior: f32,
     film_nm: f32,
@@ -465,6 +466,9 @@ fn refract_local(wo: vec3<f32>, h: vec3<f32>, eta: f32) -> vec4<f32> {
 }
 
 fn glass_eval(b: Bsdf, wo: vec3<f32>, wi: vec3<f32>) -> vec4<f32> {
+    if stretches_glass(b) {
+        return brushed_glass_eval(b, wo, wi);
+    }
     if USES_SHEET && b.sheet {
         return sheet_eval(b, wo, wi);
     }
@@ -578,6 +582,9 @@ fn glass_split(b: Bsdf, wo: vec3<f32>) -> GlassSplit {
 }
 
 fn glass_sample(b: Bsdf, wo: vec3<f32>, u: vec3<f32>) -> Sampled {
+    if stretches_glass(b) {
+        return brushed_glass_sample(b, wo, u);
+    }
     if USES_SHEET && b.sheet {
         return sheet_sample(b, wo, u);
     }
@@ -703,7 +710,7 @@ fn lobe_is_delta(k: u32, b: Bsdf) -> bool {
         return b.ca <= DELTA_ALPHA;
     }
     if k == L_GLASS {
-        return b.ga <= DELTA_ALPHA;
+        return b.ga <= DELTA_ALPHA && !stretches_glass(b);
     }
     return false;
 }
@@ -754,6 +761,9 @@ fn bsdf_weights(b: ptr<function, Bsdf>, wo: vec3<f32>) {
     (*b).layer = (1.0 - over) * (1.0 - clamp(se, 0.0, 1.0));
     (*b).ce = over;
     (*b).es_o = spec_e(*b, vec3<f32>(wo.xy, mu));
+    if (*b).trans > 0.0 && stretches_glass(*b) {
+        (*b).kept = brushed_glass_kept(*b, wo);
+    }
     let base = (*b).layer * (1.0 - (*b).metallic);
     let opaque = base * (1.0 - (*b).trans);
     var w: array<f32, 8>;
