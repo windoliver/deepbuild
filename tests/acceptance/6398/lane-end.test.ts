@@ -2,13 +2,14 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { expect, it, onTestFinished } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..', '..');
+const DEEP_SHOW = 'target/debug/deep-show';
 const FIXTURE = 'parity/io/import-settings.scene';
 const LANE_REACHES_ITS_END_WITHIN = 300_000;
 const LANE_EXITS_WITHIN = 60_000;
@@ -39,11 +40,10 @@ function within(ms: number, event: Promise<void>): Promise<boolean> {
 }
 
 function requireDeepShow(): void {
-  const target = process.env['CARGO_TARGET_DIR'] ?? 'target';
-  if (!existsSync(resolve(REPO, target, 'debug', 'deep-show'))) throw Error('BLOCKED: the import lane finds no debug deep-show in the target folder; build it with cargo build --locked -p deep-show --bin deep-show; this is not a pass');
+  if (!existsSync(join(REPO, DEEP_SHOW))) throw Error(`BLOCKED: the import lane finds no ${DEEP_SHOW} in this checkout; this is not a pass`);
 }
 
-async function runLaneWithStub(profile: 'godot' | 'blender'): Promise<LaneEnd> {
+async function runLaneWithStub(served: { profile?: 'blender' }): Promise<LaneEnd> {
   requireDeepShow();
   const world = realpathSync(mkdtempSync(join(tmpdir(), 'deep-6398-')));
   onTestFinished(() => rmSync(world, { recursive: true, force: true }));
@@ -78,14 +78,14 @@ async function runLaneWithStub(profile: 'godot' | 'blender'): Promise<LaneEnd> {
   const suite = join(world, 'suite.json');
   writeFileSync(suite, JSON.stringify({
     lanes: { import: { runner: ['node', 'scripts/import-lane.mjs'], importer } },
-    fixtures: [{ name: FIXTURE, lanes: ['import'], backends: [], owner: 'you', profile, gltf, comparisons: ['counts'], twins: [] }],
+    fixtures: [{ name: FIXTURE, lanes: ['import'], backends: [], owner: 'you', ...served, gltf, comparisons: ['counts'], twins: [] }],
     waivers: [], expected_failures: [],
   }));
   const store = join(world, 'store');
   mkdirSync(store);
   const request = { lane: 'import', fixture: FIXTURE, twin: null, suite, store, commit: 'a'.repeat(40), planted: null, base: null };
 
-  const lane = spawn(process.execPath, [join(REPO, 'scripts', 'import-lane.mjs')], { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, DEEP_PRIVATE_RUNNER: stub } });
+  const lane = spawn(process.execPath, [join(REPO, 'scripts', 'import-lane.mjs')], { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CARGO_TARGET_DIR: join(REPO, 'target'), DEEP_PRIVATE_RUNNER: stub } });
   onTestFinished(() => {
     if (lane.exitCode === null && lane.signalCode === null) lane.kill('SIGKILL');
     if (stubPid !== null && alive(stubPid)) process.kill(stubPid, 'SIGKILL');
@@ -116,9 +116,9 @@ function expectLaneEndedWithItsAnswer(end: LaneEnd, told: string): void {
 }
 
 it('#6398.d3349a90 an importer that answers every request and stays alive after its input closes does not hold the lane, which exits within 60 s with its answer and the importer ended', async () => {
-  expectLaneEndedWithItsAnswer(await runLaneWithStub('godot'), "closed the importer's input");
+  expectLaneEndedWithItsAnswer(await runLaneWithStub({}), "closed the importer's input");
 }, TEST_LIMIT); // deadline: the test's own limit, above the lane's bounds, so a held lane fails at an assertion
 
 it('#6398.090d9b6f a private runner that ignores the signal to stop does not hold the lane, which exits within 60 s with its answer and the runner ended', async () => {
-  expectLaneEndedWithItsAnswer(await runLaneWithStub('blender'), 'signalled the private runner to stop');
+  expectLaneEndedWithItsAnswer(await runLaneWithStub({ profile: 'blender' }), 'signalled the private runner to stop');
 }, TEST_LIMIT); // deadline: the test's own limit, above the lane's bounds, so a held lane fails at an assertion
