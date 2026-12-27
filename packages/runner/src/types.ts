@@ -179,6 +179,7 @@ export interface Runner {
   takesSubagents(agent: Agent): boolean;
   /** The most used of the live plan windows of the account `agent` signs into when started with `env`, in percent, or undefined with no reading (#1330's plan share). */
   windowUsed(agent: Agent, env: Record<string, string | undefined>): number | undefined;
+  windowFreeAt(agent: Agent, env: Record<string, string | undefined>, share: number): number | null;
   utility(job: UtilityJob): Promise<UtilityResult>;
   /** Re-reads the clock, windows, answers and budgets, and starts what may start. */
   tick(): Promise<void>;

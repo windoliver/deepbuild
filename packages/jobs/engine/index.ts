@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { plain } from './check/decode.mjs';
 import { checkCompressed, checkFrames, checkLevels, texturesHeld } from './check/mesh.mjs';
 import { held } from './check/shading.mjs';
+import { checkSkin } from './check/skin.mjs';
 import { checkTangents } from './check/tangents.mjs';
 import { checkColor, checkDecode, checkGltf, checkPacked } from './check/textures.mjs';
 
@@ -33,6 +34,13 @@ const SIMPLIFY = {
     lock_border: { type: 'boolean', default: false },
     keep: { type: 'array', items: { type: 'string' }, default: [] },
     weld: { type: 'boolean', default: false },
+    skin: { type: 'string', enum: ['aware', 'ignore'], default: 'aware' },
+    posed: {
+      type: 'object',
+      properties: { bend: { type: 'number', minimum: 0, maximum: 180, default: 90 }, samples: { type: 'integer', minimum: 1, default: 20000 } },
+      additionalProperties: false,
+      default: { bend: 90, samples: 20000 },
+    },
   },
   additionalProperties: false,
 };
@@ -94,6 +102,7 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'simplify.shading', 'check/shading.mjs', (_p, s) => held('simplify', [['mesh', bytes(s.job?.inputs?.mesh)]], [['lods', bytes(s.outputs?.lods), true]], s.job?.plant));
   await check(deep, 'compress.shading', 'check/shading.mjs', async (_p, s) => held('compress', [['mesh', await plain(bytes(s.job?.inputs?.mesh))]], [['mesh', await plain(bytes(s.outputs?.mesh))]], s.job?.plant));
   await check(deep, 'simplify.levels', 'check/mesh.mjs', (p, s) => checkLevels(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
+  await check(deep, 'simplify.skin', 'check/skin.mjs', (p, s) => checkSkin(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
   await check(deep, 'tangents.frame', 'check/mesh.mjs', (p, s) => checkFrames(p, decoded(s.outputs)));
   await check(deep, 'geometry.tangents', 'check/tangents.mjs', (p, s) => checkTangents(p, decoded(s.outputs)));
   await check(deep, 'pack.channels', 'check/textures.mjs', (p, s) => checkPacked(p, lists(s.job?.inputs), decoded(s.outputs)));
@@ -103,7 +112,7 @@ export default async function (deep: any): Promise<void> {
   await check(deep, 'compress.mesh', 'check/mesh.mjs', (p, s) => checkCompressed(p, bytes(s.job?.inputs?.mesh), decoded(s.outputs)));
 
   const kinds = [
-    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels', 'simplify.textures'], delta: { lods: 'sampled_distance' }, tools: [{ tool: 'meshoptimizer@1.3.1', dir: 'simplify' }],
+    { kind: 'simplify', params: SIMPLIFY, inputs: { mesh: MESH }, outputs: { lods: MESH, receipt: JSON_OUT, collapses: JSON_OUT }, checks: ['simplify.shading', 'simplify.levels', 'simplify.skin', 'simplify.textures'], delta: { lods: 'sampled_distance' }, tools: [{ tool: 'meshoptimizer@1.3.1', dir: 'simplify' }],
       fixtures: [{ name: 'grid', params: { levels: [{ ratio: 0.5 }] }, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('simplify.receipt.json') } }] },
     { kind: 'tangents', params: TANGENTS, inputs: { mesh: MESH }, outputs: { mesh: MESH, receipt: JSON_OUT }, checks: ['geometry.tangents', 'tangents.frame', 'tangents.textures'], delta: { mesh: 'tangent_angle' }, tools: [{ tool: 'mikktspace@1.0.1', dir: 'tangents' }],
       fixtures: [{ name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('tangents.receipt.json') } }] },

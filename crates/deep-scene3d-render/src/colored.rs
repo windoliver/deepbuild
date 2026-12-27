@@ -5,11 +5,14 @@ use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
+use crate::module::Clocked;
 use crate::{air, Job};
+
+pub mod shade_probe;
 
 pub use deep_canvas_scene3d::module::COLORED_PASS as PASS;
 
-pub const PLANTED: [&str; 12] = [
+pub const PLANTED: [&str; 16] = [
     "colored_into_depth",
     "colored_no_depth",
     "colored_key_omits_color",
@@ -22,6 +25,10 @@ pub const PLANTED: [&str; 12] = [
     "area_light_skips_horizon_clip",
     "transmission_nearest_level",
     "transmission_coarsest_past_last",
+    "coat_share_twice",
+    "coat_base_undimmed",
+    "ambient_dropped",
+    "published_bare_lobes",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,6 +62,10 @@ impl Planted {
             ("area_light_skips_horizon_clip", 128),
             ("transmission_nearest_level", 256),
             ("transmission_coarsest_past_last", 512),
+            ("coat_share_twice", 1024),
+            ("coat_base_undimmed", 2048),
+            ("ambient_dropped", 4096),
+            ("published_bare_lobes", 8192),
         ]
         .iter()
         .filter(|(n, _)| self.has(n))
@@ -112,7 +123,8 @@ pub fn hash_color(s: &Solid, h: &mut impl Hasher) {
     let Some(m) = s.material.as_ref().filter(|m| m.colored) else {
         return;
     };
-    for v in m.base.iter().chain([&m.lobes.transmission, &s.alpha]) {
+    let l = &m.lobes;
+    for v in (m.base.iter()).chain([&l.transmission, &l.flake_weight, &s.alpha]) {
         v.to_bits().hash(h);
     }
     if let Some(maps) = &s.maps {
@@ -283,33 +295,41 @@ impl Colored {
         }))
     }
 
-    pub fn job(&self, layer: usize, frame: wgpu::BindGroup, draws: Vec<Draw>) -> Option<Job> {
+    pub(crate) fn job(
+        &self,
+        layer: usize,
+        frame: wgpu::BindGroup,
+        draws: Vec<Draw>,
+    ) -> Option<Clocked> {
         let view = self.texture.as_ref()?.2.get(layer)?.clone();
         let lobes = self.lobes.clone();
-        Some(Box::new(move |encoder: &mut wgpu::CommandEncoder| {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(PASS),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(CLEAR),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
+        Some(Box::new(move |clock, encoder| {
+            clock.timed(PASS, encoder, &mut |encoder, timestamp_writes| {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some(PASS),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(CLEAR),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    timestamp_writes,
+                    ..Default::default()
+                });
+                pass.set_bind_group(0, &frame, &[]);
+                pass.set_bind_group(1, &lobes, &[]);
+                for d in &draws {
+                    pass.set_pipeline(&d.pipeline);
+                    pass.set_bind_group(3, &d.group, &[]);
+                    pass.set_vertex_buffer(0, d.vertices.slice(..));
+                    pass.set_vertex_buffer(1, d.instances.slice(..));
+                    pass.set_index_buffer(d.indices.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..d.count, 0, d.at..d.at + 1);
+                }
             });
-            pass.set_bind_group(0, &frame, &[]);
-            pass.set_bind_group(1, &lobes, &[]);
-            for d in &draws {
-                pass.set_pipeline(&d.pipeline);
-                pass.set_bind_group(3, &d.group, &[]);
-                pass.set_vertex_buffer(0, d.vertices.slice(..));
-                pass.set_vertex_buffer(1, d.instances.slice(..));
-                pass.set_index_buffer(d.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..d.count, 0, d.at..d.at + 1);
-            }
         }))
     }
 }

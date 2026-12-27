@@ -10,11 +10,10 @@ use deep_canvas::registry::{
 use deep_canvas_scene3d::{gpu, light::is_material};
 use serde_json::{json, Map, Value};
 
-use crate::audit;
-use crate::check;
 use crate::fx::Named;
 use crate::graph::{self, Class, Kind, Origin};
 use crate::source::FrontEnd;
+use crate::{audit, check, light_function as lamp};
 
 pub mod group;
 mod pack_fields;
@@ -313,7 +312,7 @@ fn rule_with(
         },
     };
     let at = |p: &str| format!("items/{id}/params/{p}");
-    let checked = match graph::read(&op).and_then(|o| check::check_with(&o, options)) {
+    let checked = match graph::read(&op).and_then(|o| check::check_with(&lamp::given(o), options)) {
         Ok(c) => c,
         Err(issues) => {
             return issues
@@ -908,6 +907,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     r.rule("group", group_rule);
     // #449: a particles@1 item's count against its budget class's cap, wherever the check runs.
     r.rule("particles", particles_rule);
+    lamp::register(r);
     // #508: effect@1's film kinds, each number ranged, refused naming its field.
     r.rule("effect", effect_rule);
     r.kind(paint_entry(), &[], "")
@@ -1097,7 +1097,7 @@ fn audit_fixtures(r: &mut Registrar) {
 }
 
 /// A figure of one box, its camera and `extra` items, in budget class `class`.
-fn box_figure(title: &str, class: &str, extra: Value) -> Value {
+pub(crate) fn box_figure(title: &str, class: &str, extra: Value) -> Value {
     let mut items = json!({
         "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
                 "params": {"projection": "perspective", "position": [0, 2, 6], "target": [0, 0, 0], "fov": 40}},

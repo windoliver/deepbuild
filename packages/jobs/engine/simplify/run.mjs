@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { around, faults, welded as weldedAt, withoutFlats, withoutSpares } from './faults.mjs';
 import { itemsOf, primitivesOf, readGlb, Refused, subset, writeMeshes } from './glb.mjs';
+import { simplifySkinned, skinnedItem } from './skinned.mjs';
 
 const require = createRequire(import.meta.url);
 const PLANT = process.env.DEEP_1914_PLANT;
@@ -12,17 +13,22 @@ async function meshopt() {
   return require('./meshopt.cjs')({ wasmBinary: readFileSync(new URL('./meshopt.wasm', import.meta.url)), print: () => {}, printErr: () => {} });
 }
 
-function welded(p) {
+function firsts(p) {
   const names = Object.keys(p.attributes).filter((name) => name !== '_SOURCE').sort();
   const first = new Map();
-  const kept = [];
-  const at = Array.from({ length: p.count }, (_, v) => {
+  return Array.from({ length: p.count }, (_, v) => {
     const key = names.map((n) => p.attributes[n].raw.subarray(v * p.attributes[n].size, (v + 1) * p.attributes[n].size).toString('hex')).join('|');
-    if (!first.has(key)) first.set(key, kept.push(v) - 1);
+    if (!first.has(key)) first.set(key, v);
     return first.get(key);
   });
+}
+
+function welded(p) {
+  const first = firsts(p);
+  const kept = first.filter((f, v) => f === v);
+  const at = new Map(kept.map((v, i) => [v, i]));
   const attributes = Object.fromEntries(Object.entries(p.attributes).map(([name, a]) => [name, { ...subset(a, kept), values: kept.map((v) => a.values[v]) }]));
-  return { ...p, attributes, count: kept.length, indices: p.indices.map((i) => at[i]) };
+  return { ...p, attributes, count: kept.length, indices: p.indices.map((v) => at.get(first[v])) };
 }
 
 function simplifyOne(m, p, indices, target, params, held) {
@@ -58,9 +64,13 @@ async function simplify(params, bytes) {
   const items = itemsOf(glb.json);
   const meshes = new Set(items.map((i) => i.mesh));
   if (meshes.size !== 1) throw new Refused(`simplify takes a .glb that places exactly one mesh, and this one places ${meshes.size}`);
-  const primitives = primitivesOf(glb, [...meshes][0]).map((p) => (params.weld ? welded(p) : p));
+  const whole = primitivesOf(glb, [...meshes][0]);
+  const item = skinnedItem(glb.json, items);
+  const triangles = whole.reduce((n, p) => n + p.indices.length / 3, 0);
+  const targets = levelTargets(params, triangles);
+  if (item) return simplifySkinned({ glb, item, primitives: whole, firsts, targets, triangles, params, bytes });
+  const primitives = whole.map((p) => (params.weld ? welded(p) : p));
   const drawn = primitives.map((p) => p.indices);
-  const triangles = drawn.reduce((n, i) => n + i.length / 3, 0);
   const m = await meshopt();
   const points = primitives.map((p) => p.attributes.POSITION.values);
   const surface = { points: points.flat(), normals: primitives.flatMap((p) => p.attributes.NORMAL?.values ?? p.attributes.POSITION.values.map(() => null)), vertex: weldedAt(points.flat()) };
@@ -115,13 +125,12 @@ async function simplify(params, bytes) {
     return { target, done, triangles: done.reduce((n, d) => n + d.indices.length / 3, 0), error: Math.max(0, ...done.map((d) => d.error)) };
   };
   const levels = [];
-  const targets = levelTargets(params, triangles);
   if (targets) for (const t of targets) levels.push(run(t, levels.at(-1)));
   else {
     let last = triangles;
     while (last > 12) {
       const level = run(Math.floor(last / params.auto.growth), levels.at(-1));
-      if (level.error > params.auto.max_error || 1 - level.triangles / last < params.auto.min_gain) break;
+      if (level.triangles >= last || level.error > params.auto.max_error || 1 - level.triangles / last < params.auto.min_gain) break;
       levels.push(level);
       last = level.triangles;
     }
@@ -135,7 +144,7 @@ async function simplify(params, bytes) {
   }));
   const receipt = { triangles_in: triangles, levels: levels.map((l, i) => ({ triangles: l.triangles, vertices: lods[i].reduce((n, q) => n + q.attributes.POSITION.count, 0), error: l.error })) };
   const nodes = lods.map((_, i) => ({ name: `lod${i + 1}`, mesh: i }));
-  return { lods: writeMeshes(nodes, lods, glb.json.materials ? { materials: glb.json.materials } : {}, glb), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
+  return { lods: writeMeshes(nodes, lods, glb.json.materials ? { materials: glb.json.materials } : {}, glb), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`), collapses: Buffer.from('{"levels":null}\n') };
 }
 
 const chunks = [];

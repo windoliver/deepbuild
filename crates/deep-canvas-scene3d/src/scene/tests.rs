@@ -733,7 +733,7 @@ fn a_printed_page_keeps_its_picture_while_only_a_jar_changes() {
         "formula":{"order":"a0","kind":"text@1","params":{"template":"{data/mass:.1} kg"}},
         "answer":{"order":"a1","kind":"text@1","params":{"template":"{data/work:.1} J"}}
     });
-    let at = |mass: f64, work: f64, fill: f64| {
+    let drawn_in = |ink: &str, mass: f64, work: f64, fill: f64| {
         let values = json!({"mass":mass,"work":{"value":work,"source":"story"},"fill":fill});
         let page = crate::inset::content_doc(
             "page",
@@ -749,12 +749,15 @@ fn a_printed_page_keeps_its_picture_while_only_a_jar_changes() {
             deep_canvas::template::expand(&page, "{data/work:.1} J").expect("work"),
             format!("{work:.1} J")
         );
-        crate::inset::picture_key("page", &page, &Look3::from_roles(BTreeMap::new()))
+        let look = Look3::read(&json!({"roles": {"ink": ink}})).expect("the look reads");
+        crate::inset::picture_key("page", &page, &look)
     };
+    let at = |mass, work, fill| drawn_in("#000000", mass, work, fill);
     let raised = at(1.0, 14.7, 0.0);
     assert_eq!(raised, at(1.0, 14.7, 0.5));
     assert_ne!(raised, at(0.8, 14.7, 0.0));
     assert_ne!(raised, at(1.0, 11.8, 0.0));
+    assert_ne!(raised, drawn_in("#ffffff", 1.0, 14.7, 0.0));
 }
 
 #[test]
@@ -835,6 +838,28 @@ fn one_skinned_triangle() -> Vec<u8> {
         "scene": 0,
     });
     file.to_string().into_bytes()
+}
+
+#[test]
+fn a_proxy_band_is_refused_on_an_asset_that_draws_bending_and_only_there() {
+    let plain: Value = serde_json::from_slice(&one_skinned_triangle()).unwrap();
+    let mut dressed = plain.clone();
+    dressed["materials"] = json!([{}]);
+    dressed["meshes"][0]["primitives"][0]["material"] = json!(0);
+    let refused = |(sha, file): (&str, &Value), params: Value, more: Value| {
+        let read = |_: &str| Some(file.to_string().into_bytes());
+        let mut item = json!({"kind": "mesh.asset@1", "params": {"sha256": sha.repeat(64)}, "lod": {"bands": [{"below_px": 40, "show": "proxy"}]}});
+        (item["params"].as_object_mut().unwrap()).extend(params.as_object().unwrap().clone());
+        (item.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+        crate::lod::posed_proxies(&json!({"items": {"rig": item}}), &read).len()
+    };
+    let (plain, dressed) = (("7", &plain), ("8", &dressed));
+    let none = || json!({});
+    assert_eq!(refused(plain, json!({"node": {"scene": 0}}), none()), 1);
+    assert_eq!(refused(plain, json!({"node": 0}), none()), 1);
+    assert_eq!(refused(plain, none(), none()), 0);
+    assert_eq!(refused(dressed, none(), none()), 1);
+    assert_eq!(refused(dressed, none(), json!({"material": "clay"})), 0);
 }
 
 #[test]
