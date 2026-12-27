@@ -279,6 +279,26 @@ describe('Forge.ready', () => {
     });
   }
 
+  it('a scan the forge stops partway keeps the Depends on targets it read closed, so the next scan asks only the rest', async () => {
+    let limited = true;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      asked.push(url.pathname);
+      if (url.pathname === '/repos/acme/widgets/issues') return new Response(JSON.stringify([issue(1, { body: '### Depends on\n\n- #901\n' }), issue(2, { body: '### Depends on\n\n- #902\n' })]), { status: 200 });
+      if (url.pathname === '/repos/acme/widgets/issues/901') return new Response(JSON.stringify(issue(901, { state: 'closed' })), { status: 200 });
+      if (url.pathname === '/repos/acme/widgets/issues/902') return limited ? new Response('{}', { status: 429 }) : new Response(JSON.stringify(issue(902, { state: 'closed' })), { status: 200 });
+      return new Response('[]', { status: 200 });
+    }) as typeof fetch;
+    const closed = new Set<number | string>();
+    expect(await new Forge(api, undefined, 60_000).ready('acme/widgets', closed)).toBeUndefined();
+    await new Promise((done) => setImmediate(done));
+    limited = false;
+    asked.length = 0;
+    const raw = await new Forge(api, undefined, 60_000).ready('acme/widgets', closed);
+    expect(asked.filter((p) => /\/issues\/90\d$/.test(p))).toEqual(['/repos/acme/widgets/issues/902']);
+    expect(raw?.open.map((t) => t.blockers)).toEqual([[], []]);
+  });
+
   it('an open pull request that closes an issue by its full name, acme/widgets#2, links that issue', async () => {
     answer((url) => {
       if (url.pathname === '/repos/acme/widgets/issues') return { body: [issue(2)] };
