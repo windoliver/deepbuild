@@ -1164,7 +1164,7 @@ export class SessionState {
     if (!start) return unproved;
     const seen = { pid: pid!, start };
     if (!named || named.pid === seen.pid) return seen;
-    return this.options.schedule.queue(async () => this.readAgentAbove(seen).then((agent) => (agent ? seen : named), () => unproved));
+    return this.options.schedule.queue(async () => this.readAgentAbove(seen, true).then((agent) => (agent ? seen : named), () => unproved));
   }
 
   async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
@@ -1322,6 +1322,8 @@ export class SessionState {
     const [actual, up] = await Promise.all([this.startOf(peer.pid, true), others ? parents() : undefined]);
     if (!actual) throw Error('the peer process start could not be read');
     if (actual !== peer.start && mustProve) throw Error('the peer process is not the one that connected');
+    const own = mustProve ? [...this.sessions.values()].filter((s) => s.pid === peer.pid).at(-1) : undefined;
+    if (own && own.start === actual) return own.id;
     if (actual !== peer.start || !up) return undefined;
     if (!up.has(peer.pid)) throw Error('the peer process is missing from the process table');
     const seen = new Set<number>();

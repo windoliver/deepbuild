@@ -63,6 +63,8 @@ async function unreadAtHello(w: World, method: string, params: Line): Promise<Li
 
 it('a process in an agent session\'s tree whose start the hub can\'t read at its cli hello, naming a process outside the tree, is refused the six CLI-only calls with role once reads work again, and nothing lands', async () => {
   const w = await world();
+  // deadline: the harness's session starts within seconds; a minute means its hooks never reached the hub
+  await waitFor(async () => (await allEvents(w.hub)).some((e) => e.kind === 'session.start' && e.session === w.s.id), 60_000, `session ${w.s.id}'s start`);
   const replies: [string, Line][] = [];
   for (const [method, params] of SIX) replies.push([method, await unreadAtHello(w, method, params(w))]);
   expect(replies.filter(([, reply]) => reply.error?.code !== 'role'), `served or refused for another reason, from agent session ${w.s.id}'s tree, its start unread at the hello`).toEqual([]);
