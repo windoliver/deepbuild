@@ -1,0 +1,15 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\\n').slice(1, 6).join(' ')}`;"
+      ],
+      "wrong": [
+        "        if (!tree.ok) {",
+        "          this.trees.trial = '0'.repeat(40);",
+        "          continue;",
+        "        }"
+      ]
+    }
+  ]
+}

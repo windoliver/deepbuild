@@ -277,6 +277,18 @@ No x86_64 machine exists, so `node scripts/lane-x86.mjs` on the reference Mac is
 - **Merged as remote lanes merge.** `mergeRecords(tree)` in `lanes.mjs` takes the worst state of a tree's records and names the lanes holding it, so the lane's FAIL wins over the Mac's pass.
 - **What emulation proves.** Our code compiled for x86_64 gives the same bits as the arm64 build; not real x86 hardware, and timings there mean nothing. A real x86_64 host that writes the same record with `emulated: false` replaces the container without changing any check that reads it.
 
+### 8b. Spark runs by plan (#6405)
+
+`node scripts/spark-run.mjs` runs a list of steps on the Spark at pinned commits, once the coordinator's GO for it is in the queue file. A session writes `<run folder>/plan`, one JSON object, and the reader reads that plan in place of new shell ([ADR 0177](adr/0177-a-spark-runs-plan-is-data.md)).
+
+- **The plan's keys.** `pr`, `issue`, `branch`, `head`, `main`, `session`, `landing`, `diskGB` and `steps`. A step has `name`, `kind`, `run` and `bound`, and may have `at` (`head`, `trial`, `main`, `base` or a full sha the head holds), `needs` (the builds it reads), `fails` (the words its expected failure prints), `noHelpers` and `bare` (each a reason) and `endsRun`. `check` prints the plan's md5 and the runner's commit, which the ASK names, on standard error.
+- **Cheap steps first.** Steps run in the plan's order, so a plan puts its format, type and ratchet steps before its cargo builds. One marked `endsRun` ends the run unless it reads `PASS`, and the steps after it read `BLOCKED`, not run. A plan of only those steps is the short run to make before a PR is called ready.
+- **`check <run folder>`** prints the steps, or one `REFUSED` line for each fault. **`arm <run folder> <queue file>`** starts the systemd user unit, when the newest ASK names the plan's md5 and the checkout's commit. **`wait <run folder> <queue file>`** is what the unit runs.
+- **Kinds.** A `build` runs under a build grant on CPUs 0-9 at 4 jobs, a `test` under a test grant on 10-15, and a `lane` with no grant of the runner's on 10-15. A script that compiles or runs a suite of its own is a build or a test, which only the plan's reader can see.
+- **States.** `PASS`, `RED` (it failed as `fails` says), `FAIL`, `INCONCLUSIVE` (a bound, a stop, no grant, no test ran, a skipped test, a failure with no assertion), `BLOCKED` (a needed build did not pass, or it could not load) and `INVALID` (it compiled outside a build step, or left its tree changed). The run's state is the worst of its steps'.
+- **The testing hour.** Tests, lanes and proof share an hour, their waits included. What is left when it is spent reads `INCONCLUSIVE` and does not run.
+- **What it can't do.** Regenerate seals, open a window, take files from outside the checkout or lay a wrong program over a tree. An ignored file one step writes is not seen by the next.
+
 ## 9. Hygiene (do first, no design needed)
 
 The baseline's load and swap make every budget INCONCLUSIVE, and no tooling change can be measured on top of them. T0 cleans up first, with readings only: no script, option or config key.

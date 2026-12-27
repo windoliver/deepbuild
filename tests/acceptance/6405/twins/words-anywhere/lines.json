@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/verdict.mjs": [
+    {
+      "find": [
+        "    if (![1, 101].includes(code) || !asserts(text, step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}`];"
+      ],
+      "wrong": [
+        "    if (![1, 101].includes(code) || !text.includes(step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}`];"
+      ]
+    }
+  ]
+}

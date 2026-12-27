@@ -1,0 +1,14 @@
+{
+  "scripts/spark-run/plan.mjs": [
+    {
+      "find": [
+        "  const refused = flags.find((flag) => !/^(--test|--test-(reporter|concurrency|timeout|name-pattern)=.+|--experimental-transform-types|--no-warnings)$/.test(flag));",
+        "  if (refused) return [`node ${refused} is refused: a step runs a file of the checkout`];"
+      ],
+      "wrong": [
+        "  if (/^(-e|--eval|-p|--print)/.test(args[0])) return [`node ${args[0]} is refused: a step runs a file of the checkout`];",
+        "  if (flags.includes('-e')) return [];"
+      ]
+    }
+  ]
+}
