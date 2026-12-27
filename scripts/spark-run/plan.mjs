@@ -84,8 +84,8 @@ const nodeProgram = (args) => args.find((arg) => !arg.startsWith('-'));
 const VITEST_FLAG = /^--(reporter=verbose|no-file-parallelism|(root|config|project|pool)=.+|(maxWorkers|testTimeout|hookTimeout)=\d+)$/;
 function nodeErrors(args) {
   const at = args.findIndex((arg) => !arg.startsWith('-')), flags = at < 0 ? args : args.slice(0, at);
-  const refused = flags.find((flag) => !/^(--test|--test-(reporter|concurrency|timeout|name-pattern)=.+|--experimental-transform-types|--no-warnings)$/.test(flag));
-  if (refused) return [`node ${refused} is refused: a step runs a file of the checkout`];
+  if (/^(-e|--eval|-p|--print)/.test(args[0])) return [`node ${args[0]} is refused: a step runs a file of the checkout`];
+  if (flags.includes('-e')) return [];
   if (at < 0) return ['node names no file'];
   if (flags.includes('--test')) return args.slice(at).every((file) => /\.(m|c)?[jt]s$/.test(file)) ? [] : ['node --test names files or a glob ending in their extension, never a folder'];
   const program = args[at], rest = args.slice(at + 1);
