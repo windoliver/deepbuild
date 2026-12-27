@@ -1345,11 +1345,22 @@ export class SessionState {
     return undefined;
   }
 
+  async provePeer(context: CallContext, method: string): Promise<void> {
+    if (context.role === 'cli') await this.readAgentAbove(context.peer, true).catch((error: Error) => { throw unprovable(error, method, ''); });
+  }
+
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */
   async notAnAgent(context: CallContext, method: string): Promise<void> {
     const agent = await this.readAgentAbove(context.peer, true).catch((error: Error) => {
-      throw new Refused(refusal('role', '/method', `Nothing changed: the hub can't prove which process made this call (${error.message}), so it can't tell it from an agent's, and no agent feeds its own numbers or lands its own work. Run it again from your own terminal.`, method));
+      throw unprovable(error, method, ', and no agent feeds its own numbers or lands its own work');
     });
     if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers or lands its own work. Run it from your own terminal.`, method));
   }
+}
+
+function unprovable(error: Error, method: string, rule: string): Refused {
+  let built = true;
+  try { deepHook(); } catch { built = false; }
+  if (!built) return new Refused(refusal('role', '/method', `Nothing changed: this hub has no deep-hook built to ask the OS which process made this call, so it can't tell it from an agent's${rule}. Build it with cargo build --locked -p deep-hook, then run the command again.`, method));
+  return new Refused(refusal('role', '/method', `Nothing changed: the hub can't prove which process made this call (${error.message}), so it can't tell it from an agent's${rule}. Run it again from your own terminal.`, method));
 }
