@@ -1,0 +1,11 @@
+{
+  "#28.b0349b5a": ["invalid-below-blocked", "pending-below-pass"],
+  "#28.cbcffc85": ["first-match", "outside-code-inconclusive", "cant-fail-ignored", "answer-fail-low", "never-started-inconclusive", "first-record-counts", "contract-silent-dropped", "digestless-evidence-passes", "unreported-contract-passes"],
+  "#28.1c4182c2": ["pending-below-pass", "commit-only", "duplicates-conflict", "running-inconclusive", "unnormalized-id", "first-match", "never-started-ran-nothing", "no-carry", "carry-on-changed-inputs"],
+  "#28.00fc2dfd": ["own-counts", "own-claim-counts"],
+  "#28.0b39593a": ["uncovered-passes", "own-as-uncovered", "no-check-passes"],
+  "#28.6f754702": ["depth-ignored", "shallowest-decides"],
+  "#28.1f3f96bd": ["wait-for-pending", "running-inconclusive", "taste-asked-while-blocked"],
+  "#28.885caac1": ["never-started-ran-nothing", "leave-out-never-started"],
+  "#28.5f6744e1": ["item-names-run", "flaky-needs-you", "closes-names-nothing"]
+}

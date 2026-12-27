@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["  const judged = claim.checks.map((c) => judge(claim, sel, c));"],"wrong":["  const judged = claim.checks.filter((c) => c.state !== 'never_started').map((c) => judge(claim, sel, c));"]}]}
