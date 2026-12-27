@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {"find": ["      const overran = fails.some((r) => r.outcome === 'overran') ? [`overran its deadline ${c.deadline ?? '(none stated)'}`] : [];"], "wrong": ["      const overran: string[] = [];"]}
+  ]
+}
