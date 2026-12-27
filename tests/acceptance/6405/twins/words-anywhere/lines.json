@@ -5,7 +5,7 @@
         "    if (![1, 101].includes(code) || !tests.asserted.some((message) => message.includes(step.fails))) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];"
       ],
       "wrong": [
-        "    if (![1, 101].includes(code) || !text.includes(step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];"
+        "    if (![1, 101].includes(code) || !seen.text.includes(step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];"
       ]
     }
   ]
