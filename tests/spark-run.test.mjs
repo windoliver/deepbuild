@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -143,8 +143,46 @@ test('a run outside a unit, on an ASK that names no plan and runner, says both',
   for (const { word, text } of ownLines(box, 'loose').filter((line) => line.word !== 'END')) assert.match(text, /no unit of its own, so no cap .* its ASK does not name this plan and runner/, `${word} does not say it`);
 });
 
+const later = { 'tests/later.test.mjs': "import test from 'node:test';\nimport { note } from '../tools/note.mjs';\ntest('runs', () => note('later'));\n" };
+const meddles = (lines) => ({ ...later, 'tests/meddles.test.mjs': `import { execFileSync } from 'node:child_process';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { root } from '../tools/note.mjs';
+const checkout = join(homedir(), 'checkout'), git = (cwd, ...args) => execFileSync('git', args, { cwd });
+test('meddles', () => {
+  ${lines}
+});
+` });
+
+for (const [file, flag] of [['scripts/spark-run/inside.mjs', '--skip-worktree'], ['scripts/throttle.mjs', '--assume-unchanged']]) {
+  test(`a run whose step edits ${file} and hides it from git status runs no further step and reads INVALID`, linux, async (t) => {
+    const box = repository(t, meddles(`git(checkout, 'update-index', '${flag}', '${file}');\n  appendFileSync(join(checkout, '${file}'), '\\n');`));
+    const child = await runThrough(box, 'hides', [builds, testStep('meddles'), testStep('later')]);
+    assert.deepEqual(notes(box, 'later'), [], `a step ran by a runner that is not its commit's${shown(box, child)}`);
+    assert.match(result(box, 'hides'), /^INVALID,/);
+  });
+}
+
+test('the runner\'s own git runs no command that a step configured', linux, async (t) => {
+  const box = repository(t, meddles(`const command = join(homedir(), 'command');
+  writeFileSync(command, '#!/bin/sh\\ntouch "$HOME/ran-by-git"\\n', { mode: 0o755 });
+  for (const cwd of [root, checkout]) git(cwd, 'config', 'core.fsmonitor', command);`));
+  const steps = [builds, testStep('meddles'), testStep('later')], child = await runThrough(box, 'configures', steps);
+  assert.deepEqual(states(box, 'configures', steps), { builds: 'PASS', meddles: 'PASS', later: 'PASS' }, shown(box, child));
+  assert.equal(existsSync(join(box.home, 'ran-by-git')), false, 'a command ran outside every step');
+});
+
+test('a run in a unit of its name that has no memory cap says so', linux, (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'deep-spark-run-')), run = Object.assign(new Run({ folder, plan: {} }), { cgroup: folder });
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const says = ['max\n', '25769803776\n'].map((cap) => (writeFileSync(join(folder, 'memory.max'), cap), run.caveats()));
+  assert.deepEqual(says, ['its unit has no memory cap', '']);
+});
+
 test('a run whose checkout changes after its START runs no further step and reads INVALID', linux, async (t) => {
-  const box = repository(t, { 'tests/later.test.mjs': "import test from 'node:test';\nimport { note } from '../tools/note.mjs';\ntest('runs', () => note('later'));\n" });
+  const box = repository(t, later);
   plan(box, 'changes', [builds, testStep('later')]);
   queue(box, ask('changes', 60), go('changes', 30));
   const child = wait(box, 'changes');
