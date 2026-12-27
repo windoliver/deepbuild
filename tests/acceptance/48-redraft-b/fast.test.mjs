@@ -109,7 +109,7 @@ test('#48.a0c92350 a Claude Code session over its cost cap is stopped at the cap
   assert.ok(['reported', 'estimated'].includes(run.cost.basis));
   assert.ok(run.cost.usd >= 0.1 - 1e-9, `stopped at ${run.cost.usd}, under the cap`);
   assert.ok(!sc.log().some((line) => line.event === 'runaway-done'), 'the session ran its whole course: nothing stopped it');
-  assert.ok(sc.log().some((line) => line.event === 'session'), 'the fake session never started');
+  assert.ok(sc.log().some((line) => line.event === 'session'), `the fake session never started; the fake logged ${JSON.stringify(sc.log().map((line) => line.event))}`);
   await stopped(run, result);
   assert.notEqual(result.code, 0);
 });
@@ -275,7 +275,7 @@ test('#48.0f909fd3 a change to a launch facts file or to a file the session\'s h
   const run = oneRun(session, 'held-stop', 'claude');
   assert.ok(typeof run.settings === 'string' && isAbsolute(run.settings), `the session names no --settings file\n${session.show()}`);
   const started = sc.log().find((line) => line.event === 'session');
-  assert.ok(started, 'the fake session never started');
+  assert.ok(started, `the fake session never started; the fake logged ${JSON.stringify(sc.log().map((line) => line.event))}`);
   assert.equal(real(started.settings), real(run.settings), 'the session ran with another --settings than the run line names');
   const settings = started.settingsContent;
   const commands = [...Object.values(settings.hooks ?? {}).flat().flatMap((group) => (group.hooks ?? []).map((hook) => hook.command)), settings.statusLine?.command].filter(Boolean);

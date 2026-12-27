@@ -86,6 +86,8 @@ export function inOrder(argv, wanted) {
   return at === wanted.length;
 }
 
+const loginShell = () => [process.env.SHELL, '/bin/zsh', '/bin/bash', '/bin/sh'].find((shell) => shell && existsSync(shell));
+
 const STRIP = /(?:API_KEY|AUTH_TOKEN|OAUTH|SECRET|PASSWORD|CREDENTIAL|^ANTHROPIC_|^OPENAI_|^CLAUDE|^CODEX|^XDG_|^ZDOTDIR$|^BASH_ENV$|^ENV$|^GH_TOKEN$|^GITHUB_TOKEN$|^DEEP_)/;
 
 export function scratch(t, config = {}) {
@@ -113,7 +115,7 @@ export function scratch(t, config = {}) {
   for (const profile of ['.zshenv', '.zprofile', '.zshrc', '.bash_profile', '.bashrc', '.profile']) writeFileSync(join(home, profile), `export PATH=${quote(path)}\n`);
   const env = {};
   for (const [key, value] of Object.entries(process.env)) if (!STRIP.test(key)) env[key] = value;
-  Object.assign(env, { HOME: home, PATH: path, SHELL: '/bin/zsh', NO_COLOR: '1', TMPDIR: join(dir, 'tmp') });
+  Object.assign(env, { HOME: home, PATH: path, SHELL: loginShell(), NO_COLOR: '1', TMPDIR: join(dir, 'tmp') });
   mkdirSync(join(dir, 'tmp'), { recursive: true });
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return {
