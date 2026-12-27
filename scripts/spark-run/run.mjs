@@ -311,7 +311,7 @@ export class Run {
     if (compiled.length) [state, says] = [worst([state, 'INVALID']), `${says}; compiled ${compiled.length} crates outside a build step: ${compiled.slice(0, 5).join(' ')}`];
     if (cached !== 0) [state, says] = [worst([state, 'INVALID']), `${says}; ${cached > 0 ? `${cached} compiles outside a build step went through this run's sccache` : 'this run\'s sccache gives no count, so it is not known whether it compiled'}`];
     if (step.bare) says += `; built without sccache: ${step.bare}`;
-    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - began) / 1000) };
+    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - asked) / 1000) };
   }
 
   async work() {
@@ -331,7 +331,7 @@ export class Run {
         const at = step.at ?? 'head', wrong = this.halted ? null : over ?? await this.enter(at);
         const reading = { name: step.name, kind: step.kind, at, waited: 0, ran: 0, ...wrong ? { state: 'BLOCKED', says: `not run: ${wrong}` } : await this.read(step, at) };
         this.readings.push(reading);
-        if (step.endsRun && reading.state === 'FAIL') over ??= `${step.name} did not pass, and it ends the run`;
+        if (step.endsRun && reading.state !== 'PASS') over ??= `${step.name} did not pass, and it ends the run`;
       }
       this.finish(worst(this.readings.map(({ state }) => state)), this.halted && `stopped: ${this.halted}`);
     } catch (error) {
