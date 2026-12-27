@@ -25,11 +25,13 @@ use crate::pointer::Ray;
 
 mod furnished;
 mod heated;
+mod surveyed;
 #[cfg(test)]
 mod tests;
 
 pub use furnished::furnished;
 pub use heated::grouped;
+pub use surveyed::{surveyed, surveys, Surveyed};
 
 const SAG_PX: f64 = 0.25;
 const PROUD_PX: f64 = 0.5;
