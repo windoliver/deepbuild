@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use deep_canvas_scene3d::ies::{Distribution, HEIGHT, MOST, WIDTH};
+use deep_canvas_scene3d::ies::{Distribution, HEIGHT, WIDTH};
 use deep_canvas_scene3d::light::{AlphaMode, Light, SHADED};
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_canvas_scene3d::tiles::{self, ATLAS};
@@ -710,6 +710,7 @@ pub struct Tables {
     pub sampler: wgpu::Sampler,
     texture: Option<wgpu::Texture>,
     held: Vec<String>,
+    hairs: crate::hair::Tables,
 }
 
 /// `v` as a half float, rounding toward zero's nearest step.
@@ -763,29 +764,38 @@ impl Tables {
             }),
             texture: None,
             held: Vec::new(),
+            hairs: Default::default(),
         }
     }
 
-    /// The atlas holding `tables`; true when its view changed.
-    pub fn upload(&mut self, device: &Device, tables: &[Arc<Distribution>]) -> bool {
-        if tables.is_empty() || tables.iter().map(|t| &t.sha).eq(&self.held) {
+    /// The atlas holding `tables` and `hairs`; true when its view changed.
+    pub(crate) fn upload(
+        &mut self,
+        device: &Device,
+        tables: &[Arc<Distribution>],
+        hairs: &[crate::lobe_table::LobeEntry],
+    ) -> bool {
+        let layers = crate::hair::layers(tables.len(), hairs) as u32;
+        if layers == 0 {
             return false;
         }
         let d = &device.device;
-        let made = self.texture.is_none();
+        let made = (self.texture.as_ref()).is_none_or(|t| t.depth_or_array_layers() < layers);
         if made {
             let t = d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("scene3d ies"),
                 size: wgpu::Extent3d {
                     width: WIDTH as u32,
                     height: HEIGHT as u32,
-                    depth_or_array_layers: MOST as u32,
+                    depth_or_array_layers: layers,
                 },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba16Float,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::STORAGE_BINDING
+                    | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
             self.view = t.counted_view(&wgpu::TextureViewDescriptor {
@@ -793,11 +803,15 @@ impl Tables {
                 ..Default::default()
             });
             self.texture = Some(t);
+            self.held.clear();
+            self.hairs.forget();
         }
         let texture = self.texture.as_ref().expect("made above");
-        for (layer, t) in tables.iter().enumerate() {
-            let texels: Vec<u8> = (0..t.table.len())
-                .map(|i| t.rgb.get(i).copied().unwrap_or([t.table[i]; 3]))
+        self.held.truncate(tables.len());
+        let stale = !tables.iter().map(|t| &t.sha).eq(&self.held);
+        for (layer, t) in tables.iter().enumerate().filter(|_| stale) {
+            let texels: Vec<u8> = (0..WIDTH * HEIGHT)
+                .map(|i| t.rgb.get(i).copied().unwrap_or_else(|| [t.table[i]; 3]))
                 .flat_map(|[r, g, b]| [r, g, b, 1.0])
                 .flat_map(|v| half(v).to_le_bytes())
                 .collect();
@@ -825,15 +839,27 @@ impl Tables {
                 },
             );
         }
-        self.held = tables.iter().map(|t| t.sha.clone()).collect();
+        if stale {
+            self.held = tables.iter().map(|t| t.sha.clone()).collect();
+        }
+        self.hairs.fill(device, texture, hairs);
         made
     }
 }
 
 pub fn table_layers(l: &deep_canvas_scene3d::light::Light) -> f64 {
     let at = |l: Option<u32>| l.map_or(0.0, |l| f64::from(l) + 1.0);
-    at(l.distribution.as_ref().map(|t| t.layer))
-        + 32.0 * at(l.function.as_ref().and_then(|f| f.layer))
+    let file = l.distribution.as_ref();
+    let turn = file.map_or(0.0, |t| (t.turn * 16_384.0).round() % 16_384.0);
+    at(file.map(|t| t.layer)) + 32.0 * at(l.function.as_ref().and_then(|f| f.layer)) + 1024.0 * turn
+}
+
+pub fn pages<'a>(scene: &'a Scene, l: &Light) -> Vec<&'a str> {
+    let file = l.distribution.as_ref().map(|t| t.layer);
+    let function = l.function.as_ref().and_then(|f| f.layer);
+    let numbers = [file, function, l.emission].into_iter().flatten();
+    let held = numbers.filter_map(|page| scene.distributions.get(page as usize));
+    held.map(|page| page.sha.as_str()).collect()
 }
 
 #[cfg(test)]
@@ -942,6 +968,8 @@ mod tests {
             let mut s = ball.clone();
             s.skin = Some(Arc::new(SolidSkin {
                 item: "ball".into(),
+                shape: ball.shape,
+                mesh: ball.mesh.clone().unwrap_or_default(),
                 skeleton: skeleton.clone(),
                 node: 0,
                 primitive: 0,

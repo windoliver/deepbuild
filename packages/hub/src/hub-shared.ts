@@ -57,6 +57,7 @@ export const sql = (text: string): string => text.replace(/'/g, "''");
 /** A session ID as a handle holds it: letters and digits only. */
 export const letters = (session: string): string => session.replace(/[^0-9A-Za-z]/g, '');
 export const KEEP_BOTH = 'keep-both';
+export const askKey = (source: string, key: string): string => sha256Hex(canonicalize({ kind: source, key }));
 
 export const threadSql = (session: string): string => `COALESCE((SELECT json_extract(data, '$.thread') FROM events WHERE session_id = '${sql(session)}' AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1), '${sql(session)}')`;
 
@@ -529,9 +530,9 @@ async function noteSleep(owner: object, gap: number, beatAt: number | undefined,
   if (ms <= SLEPT) return;
   const list = sleeps.get(owner) ?? [];
   list.push({ from: beatAt ?? at - ms, to: at, ms });
-  sleeps.set(owner, list.slice(-64));
+  sleeps.set(owner, list.slice(-1024));
   await record({ from: beatAt ?? at - ms, to: at, slept_ms: ms });
 }
 
 export const sleptBetween = (owner: object, from: number, to: number): number =>
-  (sleeps.get(owner) ?? []).filter((z) => z.from >= from && z.from < to).reduce((ms, z) => ms + z.ms, 0);
+  (sleeps.get(owner) ?? []).filter((z) => z.to > from && z.from < to).reduce((ms, z) => ms + Math.min(z.ms, z.to - Math.max(z.from, from)), 0);

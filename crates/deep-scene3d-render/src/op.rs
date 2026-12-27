@@ -73,7 +73,7 @@ const COLORED_BOUND: &str = "var out = bound_out(vi, p, n, Element(r0,";
 const STILL: &str = "fn op_note_clamped(in: MeshOut) {}\n";
 const BOUND: &str = include_str!("op_bound.wgsl");
 const POSED_LOCAL: &str =
-    "    out.local = vec3<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u]);\n";
+    "    out.local = vec4<f32>(op_bound[b], op_bound[b + 1u], op_bound[b + 2u], out.local.w);\n";
 
 /// What one of a material operator's texture inputs binds (#431): an image by its hash, decoded
 /// as a map is with its mips, or the copy of the opaque scene `backdrop` reads.
@@ -423,6 +423,11 @@ pub fn reads_backdrop(op: &SolidOp) -> bool {
     module::operator_of(&op.id, &op.item)
         .and_then(|i| graph::read(&i).ok())
         .is_some_and(|o| module::backdrop_step(&o.steps).is_some())
+}
+
+pub fn answers_light(op: &SolidOp) -> bool {
+    let params = &op.item["params"];
+    !params["light"].is_null() || !params["ambient"].is_null()
 }
 
 /// scene3d.wgsl's lines a material operator's light responses replace (#485): its defaults'

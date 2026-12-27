@@ -21,6 +21,7 @@ use deep_canvas_scene3d::light::{map_field, map_uses, MapUse, Texels, DECODED_CA
 use deep_canvas_scene3d::reading;
 use deep_canvas_scene3d::scene::{program_of, revision_key, Scene};
 use deep_codecs::DECODE_WORKER;
+use deep_effects_render::lamps;
 use deep_effects_render::samples::Shutter;
 use deep_effects_render::scene::{moment, staged, Evaluate, Staged};
 use serde_json::{json, Map, Value};
@@ -150,8 +151,7 @@ impl Hub<'_> {
         held: Option<&Program>,
         run: impl FnOnce(&Dressed, &mut Evaluate<'_>) -> Result<T, Refusal>,
     ) -> Result<(T, Dressed), Unfit> {
-        let evidence = self.scenario.evidence.clone();
-        let read = move |sha: &str| crate::evidence::read(&evidence, sha);
+        let read = self.reader();
         let mut dressed = self.look3(doc)?;
         dressed.look.reduced_motion = self.reduced_motion;
         let gpu = self
@@ -182,8 +182,18 @@ impl Hub<'_> {
         if let Some(gpu) = self.gpu3() {
             gpu.painted(&look, &mut scene)?;
         }
-        self.paint_pictures(doc, &mut scene)?;
+        self.with_pictures(doc, at, &mut scene)?;
         Ok(scene)
+    }
+
+    fn with_pictures(&mut self, doc: &Value, t: i64, scene: &mut Scene) -> Result<(), Unfit> {
+        self.paint_pictures(doc, scene)?;
+        lamps::shape(scene, doc, t, &self.reader()).map_err(|r| unfit(r.code, r.path))
+    }
+
+    fn reader(&self) -> impl Fn(&str) -> Option<Vec<u8>> {
+        let evidence = self.scenario.evidence.clone();
+        move |sha| crate::evidence::read(&evidence, sha)
     }
 
     pub(crate) fn evaluate3d_held(
@@ -207,7 +217,7 @@ impl Hub<'_> {
         let open = doc.get(reading::MEMBER).and_then(reading::Open::of_row);
         let lens = open.map(|open| open.staged(doc, &staged.look, &mut staged.scene));
         // #2450: and its pictures, so every frame drawn from it shows them.
-        self.paint_pictures(doc, &mut staged.scene)?;
+        self.with_pictures(doc, t, &mut staged.scene)?;
         staged.look.lens = lens.map(|lens| reading::painted(lens, &staged.scene));
         if dressed.dirt.is_some() {
             staged.settings.dirt = dressed.dirt;

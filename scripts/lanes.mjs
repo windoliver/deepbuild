@@ -213,7 +213,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/268-redraft-ac4/', 'tests/acceptance/968/', 'tests/acceptance/481/', 'tests/acceptance/486/', 'tests/acceptance/377/', 'tests/acceptance/378/',
     'tests/acceptance/420/', 'tests/acceptance/421/', 'tests/acceptance/423/', 'tests/acceptance/424/', 'tests/acceptance/430/', 'tests/group-compositor.test.ts',
     'tests/acceptance/446/', 'tests/acceptance/419/', 'tests/acceptance/428/', 'tests/acceptance/1297/', 'tests/acceptance/422/', 'tests/acceptance/426/', 'tests/acceptance/425/',
-    'tests/acceptance/427/', 'tests/scene3d-shading.test.ts', 'tests/scene3d-contact.test.ts', 'tests/scene3d-culled-casters.test.ts', 'tests/acceptance/1640/',
+    'tests/acceptance/427/', 'tests/scene3d-shading.test.ts', 'tests/scene3d-contact.test.ts', 'tests/scene3d-final-focus.test.ts', 'tests/scene3d-culled-casters.test.ts', 'tests/acceptance/1640/',
     'tests/acceptance/1782/', 'tests/acceptance/443/', 'tests/acceptance/671/', 'tests/acceptance/1162/', 'tests/acceptance/406/', 'tests/acceptance/806/', 'tests/acceptance/379/',
     'tests/acceptance/1413/', 'tests/acceptance/380/', 'tests/acceptance/382/', 'tests/acceptance/386/', 'tests/acceptance/1174/', 'tests/acceptance/1173/',
     'tests/acceptance/429/', 'tests/acceptance/431/', 'tests/acceptance/432/', 'tests/acceptance/483/', 'tests/acceptance/484/', 'tests/acceptance/252/', 'tests/acceptance/1993/',
@@ -266,7 +266,7 @@ for (const [reason, entries] of Object.entries({
     'tests/acceptance/3570/',
   ],
   'shared: memory': ['tests/acceptance/2645/'],
-  'shared: the cores': ['tests/acceptance/2227/', 'tests/acceptance/5877-redraft-f/', 'tests/acceptance/5877-redraft-g/'],
+  'shared: the cores': ['tests/acceptance/2227/', 'tests/acceptance/5877-redraft-f/', 'tests/acceptance/5877-redraft-g/', 'tests/acceptance/1556/twins.test.ts'],
   'shared: the screen': [
     'tests/acceptance/5225/',
     'tests/acceptance/1172/', 'tests/acceptance/1454/', 'tests/acceptance/1459/', 'tests/acceptance/1002/first-screen-redraft/', 'tests/acceptance/994/first-screen-redraft/',
@@ -502,11 +502,11 @@ export const releaseLanes = [
     fix: 'Repair what each failing test names; a BLOCKED run names what is missing, such as CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token` for the settings-tamper sessions.',
   },
   {
-    // #458's: the parity suite's other lanes on the release commit (full on the GPU, cross on a second machine, the
-    // optional oracle lanes), then the release report, which applies the bar to every fixture's rows of that commit:
-    // each must-pass fixture PASS, each other PASS or BLOCKED with an owner and a reason.
+    // #458's: the parity suite's other lanes on the release commit (full on the GPU, cross on a second machine, truth
+    // against our own path tracer, the optional oracle lanes), then the release report, which applies the bar to every
+    // fixture's rows of that commit: each must-pass fixture PASS, each other PASS or BLOCKED with an owner and a reason.
     name: 'parity suite release',
-    commands: [...['full', 'cross', 'oracle'].map((lane) => [process.execPath, 'scripts/parity-suite.mjs', 'run', lane]), [process.execPath, 'scripts/parity-suite.mjs', 'report']],
+    commands: [...['full', 'cross', 'oracle', 'truth'].map((lane) => [process.execPath, 'scripts/parity-suite.mjs', 'run', lane]), [process.execPath, 'scripts/parity-suite.mjs', 'report']],
     fix: 'Repair the fixture each FAIL line names; a fixture the bar names needs a PASS on the release commit when it is must-pass, and otherwise a PASS or a BLOCKED row with an owner and a reason in scripts/parity-suite.json.',
   },
   {

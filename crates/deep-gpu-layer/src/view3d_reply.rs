@@ -6,7 +6,8 @@ use deep_canvas::columns::baked::Arrays;
 use deep_canvas_scene3d::hit::Hit;
 use deep_canvas_scene3d::label::PAGE;
 use deep_canvas_scene3d::lod::Choice;
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::mapped_lens::bends;
+use deep_canvas_scene3d::module::{GEOMETRY_PASS, LENS_RESAMPLE_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Overlay, Scene};
 use deep_canvas_scene3d::shore::Field;
 use deep_canvas_scene3d::spans::{Kept, Span};
@@ -506,6 +507,10 @@ impl Played {
         passes.push(
             json!({"name": GEOMETRY_PASS, "reads": [], "writes": ["linear", "ids", "depth"]}),
         );
+        if bends(&self.doc) {
+            passes.push(json!({"name": LENS_RESAMPLE_PASS,
+                "reads": ["linear", "depth", "ids"], "writes": ["linear", "ids", "depth"]}));
+        }
         for p in effects.passes() {
             passes.push(
                 json!({"name": p.name, "reads": p.reads, "writes": p.writes, "operator": p.operator}),
@@ -670,6 +675,12 @@ pub(crate) fn light_reports(
     noop: bool,
 ) -> Result<(), Value> {
     let frame = &mut row.0;
+    if args.instances {
+        frame.insert(
+            "top_level".into(),
+            json!({"instances": drawn.rays.instances}),
+        );
+    }
     if args.clusters && capture {
         let rows: Vec<Value> = session3::clusters(app)
             .into_iter()
@@ -1127,12 +1138,6 @@ pub(crate) fn captured(
     if let Some(name) = window_name {
         frame.insert("window".into(), json!(name));
     }
-    if args.instances {
-        frame.insert(
-            "top_level".into(),
-            json!({"instances": drawn.rays.instances}),
-        );
-    }
     if args.finite {
         let floats = (drawn.targets.iter().map(|(l, _)| l)).chain(&drawn.ao);
         let nonfinite = floats
@@ -1166,6 +1171,9 @@ pub(crate) fn with_rays(asked: bool, receipt: Option<Value>, app: &App) -> Optio
     receipt["maps_kept"] = (seen.kept.iter())
         .map(|k| json!({"light": k.light, "item": k.item, "reason": k.reason}))
         .collect();
+    if !seen.default_lobe.is_empty() {
+        receipt["light_response"] = json!({"default_lobe": seen.default_lobe});
+    }
     Some(receipt)
 }
 

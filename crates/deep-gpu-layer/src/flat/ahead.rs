@@ -66,7 +66,7 @@ impl Order {
         let view = texture.counted_view(&Default::default());
         let at = self.place.at.map(|v| v as f64 + f64::from(margin));
         let within = [0.0, 0.0, f64::from(canvas[0]), f64::from(canvas[1])];
-        let marks = kept(&self.marks.0, &self.reaches, (self.place.zoom, at), within);
+        let marks = kept(&self.marks, &self.reaches, (self.place, at), within);
         let mut encoder = device.create_command_encoder(&Default::default());
         vello.set_moving(self.moving);
         let options = Options {

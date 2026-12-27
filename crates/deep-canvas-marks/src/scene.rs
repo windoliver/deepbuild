@@ -37,6 +37,7 @@ use crate::paint::{self, Adjust, By, Over, Ramp, Span, Steps};
 use crate::path::{self, Mesh, Verb};
 use crate::pathops;
 use crate::place::Place;
+use crate::places::View;
 use crate::relations::union;
 use crate::story;
 use crate::warp::pointwise;
@@ -1431,6 +1432,7 @@ pub struct Frame {
     pub size: [f64; 2],
     pub ground: Rgb,
     pub layers: Vec<Layer>,
+    pub grouped: Vec<Grouped>,
 }
 
 /// The object at `v`, or an empty one when `v` is missing or isn't an object.
@@ -2484,7 +2486,7 @@ pub fn path_report(
             (items, &[]),
             (palette, ty),
             (&bound, &row_readings),
-            1.0,
+            View::default(),
             planted,
             (None, None),
         )?;
@@ -2511,6 +2513,7 @@ pub fn path_report(
         row_readings: &row_readings,
         planted,
         bucket: 0,
+        view: View::default(),
         warps: &crate::warp::Warps::default(),
     };
     let Some(item) = items.get(id) else {
@@ -3311,61 +3314,6 @@ pub fn status_marks(
 /// and ID), borrowed from the item (#2660), its row, its item's ID.
 type Ordered<'a> = (Cow<'a, Rank>, usize, &'a str, &'a Arc<Drawn>, ContentKey);
 
-/// A fill drawn as one outline: its verbs where it draws, with nothing else (no stroke, no soft
-/// paint below opacity 1) that a coverage target would change.
-fn fill_outline(mark: &Mark) -> Option<Vec<Verb>> {
-    match mark {
-        Mark::Path {
-            geometry, offset, ..
-        } if geometry.fill && geometry.stroke.is_none() => Some(pointwise(&geometry.verbs, |p| {
-            [p[0] + offset[0], p[1] + offset[1]]
-        })),
-        Mark::Shape {
-            verbs,
-            fill: Some((_, opacity)),
-            stroke: None,
-            ..
-        } if *opacity == 1.0 => Some(verbs.clone()),
-        _ => None,
-    }
-}
-
-/// Each edge of an outline (a line, or a curve with its control points) as its points rounded to
-/// 1/1024 u, read the same way whichever way it runs.
-fn edge_keys(verbs: &[Verb]) -> Vec<Vec<[i64; 2]>> {
-    let q = |p: [f64; 2]| {
-        [
-            (p[0] * 1024.0).round() as i64,
-            (p[1] * 1024.0).round() as i64,
-        ]
-    };
-    let (mut start, mut at) = ([0.0; 2], [0.0; 2]);
-    let mut out = Vec::new();
-    let mut push = |points: Vec<[f64; 2]>| {
-        let fwd: Vec<[i64; 2]> = points.iter().map(|p| q(*p)).collect();
-        let back: Vec<[i64; 2]> = fwd.iter().rev().copied().collect();
-        if fwd.first() != fwd.last() {
-            out.push(fwd.min(back));
-        }
-    };
-    for v in verbs {
-        match *v {
-            Verb::Move(p) => (start, at) = (p, p),
-            Verb::Close => {
-                push(vec![at, start]);
-                at = start;
-            }
-            _ => {
-                let mut points = vec![at];
-                points.extend(verb_points(v));
-                at = *points.last().expect("a drawing verb has a point");
-                push(points);
-            }
-        }
-    }
-    out
-}
-
 /// No conflation seams (Decided, The 2D renderer): a group's fills that share an edge draw through
 /// one coverage target, the union of their outlines, each group of fills joined by shared edges
 /// its own target.
@@ -3548,21 +3496,21 @@ pub enum Planted {
     Geo(crate::data::geo::Wrong),
 }
 
-/// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
+/// The draw list for evaluated `items` of `doc`, in `palette`, at `view` (whose zoom picks each path's
 /// tessellation bucket and enters every layer's key).
 pub fn frame(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     palette: &Palette,
     record: &Record,
-    zoom: f64,
+    view: impl Into<View>,
 ) -> Result<Frame, Refused> {
     frame_planted(
         doc,
         items,
         (palette, &Type::default()),
         record,
-        zoom,
+        view,
         Planted::None,
     )
 }
@@ -3573,10 +3521,10 @@ pub fn frame_planted(
     items: &Map<String, Value>,
     look: (&Palette, &Type),
     record: &Record,
-    zoom: f64,
+    view: impl Into<View>,
     planted: Planted,
 ) -> Result<Frame, Refused> {
-    frame_kept(doc, items, look, record, zoom, planted, None)
+    frame_kept(doc, items, look, record, view, planted, None)
 }
 
 pub fn frame_kept(
@@ -3584,7 +3532,7 @@ pub fn frame_kept(
     items: &Map<String, Value>,
     (palette, ty): (&Palette, &Type),
     record: &Record,
-    zoom: f64,
+    view: impl Into<View>,
     planted: Planted,
     layout: Option<(&mut Kept, &Dirty)>,
 ) -> Result<Frame, Refused> {
@@ -3602,7 +3550,7 @@ pub fn frame_kept(
         doc,
         items,
         (palette, ty),
-        zoom,
+        view.into(),
         planted,
         (&bound, &bound_rows(doc, record)),
         layout.filter(|_| as_stamped),
@@ -3616,7 +3564,7 @@ pub fn frame_with(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     (palette, ty): (&Palette, &Type),
-    zoom: f64,
+    view: impl Into<View>,
     bound: &BTreeMap<String, Shown>,
     record: &Record,
     planted: Planted,
@@ -3626,7 +3574,7 @@ pub fn frame_with(
         doc,
         items,
         (palette, ty),
-        zoom,
+        view.into(),
         planted,
         (bound, &row_readings),
         None,
@@ -3637,7 +3585,7 @@ fn frame_shown(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     (palette, ty): (&Palette, &Type),
-    zoom: f64,
+    view: View,
     planted: Planted,
     (bound, row_readings): (&BTreeMap<String, Shown>, &BTreeMap<String, data::BoundRows>),
     mut layout: Option<(&mut Kept, &Dirty)>,
@@ -3647,7 +3595,7 @@ fn frame_shown(
         (items, &[]),
         (palette, ty),
         (bound, row_readings),
-        zoom,
+        view,
         planted,
         (None, layout.as_mut().map(|(k, d)| (&mut **k, *d))),
     )?;
@@ -3661,7 +3609,7 @@ fn frame_shown(
         (items, &[]),
         (palette, ty),
         (bound, row_readings),
-        zoom,
+        view,
         planted,
         (Some(&boxes), layout),
     )?
@@ -4049,6 +3997,7 @@ pub struct Placed {
     /// past every child's.
     pub after: Vec<Arc<Drawn>>,
     pub drawn: Vec<Arc<Drawn>>,
+    pub grouped: Option<Grouped>,
     /// Each mark's key at the zoom bucket of a frame at zoom 1, when the item's own node made
     /// them (#857); a frame computes any other.
     pub keys: Vec<ContentKey>,
@@ -4081,6 +4030,7 @@ struct ItemCtx<'a> {
     row_readings: &'a BTreeMap<String, data::BoundRows>,
     planted: Planted,
     bucket: i32,
+    view: View,
     /// #223: the groups' warps, read once per frame, and the points carried under each.
     warps: &'a crate::warp::Warps,
 }
@@ -4238,6 +4188,8 @@ mod anchors;
 mod boxes;
 use anchors::{anchor_lengths, graph_row};
 pub use boxes::{drawn_order, item_areas, item_boxes, item_corners, own_point};
+mod edges;
+use edges::{edge_keys, fill_outline};
 mod format;
 pub use format::{number_marks, Format, Marks, Notation};
 mod laid_out;
@@ -4248,6 +4200,7 @@ mod placed;
 mod scopes;
 mod text_reads;
 pub use kinds::{items_2d, module_of, DATA_KINDS, KINDS};
+pub use placed::Grouped;
 use placed::*;
 pub use scopes::is_under;
 use scopes::{ancestor_scope, clip_of, scopes_of};
@@ -4499,6 +4452,7 @@ pub fn item_placed(
         row_readings: &BTreeMap::new(),
         planted: Planted::None,
         bucket: 0,
+        view: View::default(),
         warps: &crate::warp::Warps::default(),
     };
     let mut placed = placed(&ctx, &id.to_string(), item).ok()??;
@@ -4527,7 +4481,7 @@ pub fn frame_prebuilt(
         (items, prebuilt),
         (palette, ty),
         (bound, &row_readings),
-        zoom,
+        zoom.into(),
         planted,
         (None, None),
     )?;
@@ -4565,7 +4519,7 @@ fn build(
     (palette, ty): (&Palette, &Type),
     // What each bound value and counter shows, and the readings bound to mark sets' rows.
     (bound, row_readings): (&BTreeMap<String, Shown>, &BTreeMap<String, data::BoundRows>),
-    zoom: f64,
+    view: View,
     planted: Planted,
     (boxes, layout): (Option<&BTreeMap<String, [f64; 4]>>, KeptLayout<'_>),
 ) -> Result<(Frame, bool, Places), Refused> {
@@ -4576,7 +4530,7 @@ fn build(
         .get("ground")
         .copied()
         .ok_or(Refused::new("role_unresolved", "look: ground"))?;
-    let bucket = path::bucket(zoom);
+    let bucket = path::bucket(view.zoom);
     // Mark sets' rows across the document, before any is built (Mark set: "exceed … 16M per
     // document" it can never); the set that crosses the limit is named.
     let mut rows: u64 = 0;
@@ -4638,6 +4592,7 @@ fn build(
         row_readings,
         planted,
         bucket,
+        view,
         warps: &warps,
     };
     for (id, item) in items {
@@ -4699,6 +4654,7 @@ fn build(
         row_readings,
         planted,
         bucket,
+        view,
         warps: &warps,
     };
     // Each item's marks, then each one prebuilt from the item alone (#857), each in its layer.
@@ -4717,6 +4673,10 @@ fn build(
     if planted != Planted::SectorsSourceOver {
         cover(&mut built, items);
     }
+    let grouped: Vec<Grouped> = (built.iter().map(|(_, p)| p))
+        .chain(prebuilt.iter().map(|(_, p)| *p))
+        .filter_map(|p| p.grouped.clone())
+        .collect();
     let built = built.iter().map(|(id, p)| (*id, p));
     for (id, placed) in built.chain(prebuilt.iter().copied()) {
         let Some(slot) = layers.iter_mut().find(|l| l.1 == placed.layer) else {
@@ -4771,7 +4731,7 @@ fn build(
                 e.2 += 1;
             }
             let tree = KeyTree::new(marks.iter().map(|m| Key(m.4 .0)).collect());
-            let key = layer_key(&id, size, zoom, &tree);
+            let key = layer_key(&id, size, view.zoom, &tree);
             trees.push(tree);
             let marks: MarkList = marks.into_iter().map(|m| Arc::clone(m.3)).collect();
             Layer { key, id, marks }
@@ -4781,6 +4741,7 @@ fn build(
         size,
         ground,
         layers,
+        grouped,
     };
     let places = Places {
         at: at.map(Arc::new),

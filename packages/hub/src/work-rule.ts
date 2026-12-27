@@ -108,8 +108,11 @@ export function dependsOn(body: string, repo: string): { here: number[]; elsewhe
 export function unreadDependency(body: string): string | undefined {
   return section(body, 'depends on')?.find((line) => !NO_DEPENDENCY.test(line) && !issuesNamed(line).length);
 }
+const LINKS_AT_ONCE = 30;
 export async function blockersOf(get: (path: string) => Promise<{ status: number; body: unknown }>, repo: string, n: number, body: string): Promise<number[] | { unread: string }> {
-  const links = await get(`/repos/${repo}/issues/${n}/dependencies/blocked_by?per_page=100`);
+  const listed = `/repos/${repo}/issues/${n}/dependencies/blocked_by`;
+  const first = await get(listed);
+  const links = Array.isArray(first.body) && first.body.length >= LINKS_AT_ONCE ? await get(`${listed}?per_page=100`) : first;
   if (links.status !== 200 || !Array.isArray(links.body)) return { unread: `#${n}'s blocked-by links, which the forge answered ${links.status} for` };
   const { here, elsewhere } = dependsOn(body, repo);
   const blockers = links.body.filter(isRecord);

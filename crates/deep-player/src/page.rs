@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
 use crate::draw::is_scene;
+use crate::draw::look_asset;
 use crate::play::{Played, FLICKS};
 
 mod pointer;
@@ -1365,12 +1366,6 @@ fn look_of(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Look {
         look::resolve_in(&def, &look::bundled(), at).ok()
     };
     own().unwrap_or_else(deep_canvas_marks::modules::clean)
-}
-
-fn look_asset(doc: &Value) -> Option<&str> {
-    let name = doc.pointer("/look/asset")?.as_str()?;
-    let id = name.split('@').next()?;
-    doc.pointer(&format!("/assets/{id}/sha256"))?.as_str()
 }
 
 #[cfg(feature = "full")]

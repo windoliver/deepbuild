@@ -6,13 +6,14 @@
 
 use std::sync::Arc;
 
+use deep_canvas::document::Issue;
 use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::geom::{box_corners, Mesh, V3};
 use crate::rounding::RoundedAs;
 use crate::scene::{
-    apply, bad, matmul, Affine3, Camera, Layer3, Motion, Refused, Scene, Shape, Solid,
+    apply, bad, matmul, Affine3, Assets, Camera, Layer3, Motion, Refused, Scene, Shape, Solid,
 };
 
 /// The blend's buckets: inside a margin the less detailed band keeps `level` of every `OF`
@@ -57,6 +58,31 @@ impl Show {
         .into_iter()
         .find(|b| b.name() == s)
     }
+}
+
+pub(crate) fn proxy_band(item: &Value, id: &str) -> Option<String> {
+    let bands = item.pointer("/lod/bands")?.as_array()?;
+    let k = bands.iter().position(|b| b["show"] == Show::Proxy.name())?;
+    Some(format!("items/{id}/lod/bands/{k}/show"))
+}
+
+pub fn posed_proxies(doc: &Value, read: Assets<'_>) -> Vec<Issue> {
+    let items = doc.get("items").and_then(Value::as_object);
+    let files = (items.into_iter().flatten()).filter(|(_, item)| item["kind"] == "mesh.asset@1");
+    files
+        .filter_map(|(id, item)| {
+            let at = proxy_band(item, id)?;
+            if !crate::skinning::deforms(read, item) {
+                return None;
+            }
+            let what = "a proxy doesn't bend, and this item is skinned or morphed";
+            let found = Value::from(Show::Proxy.name());
+            let mut issue = Issue::error("out_of_range", id, at, found, what);
+            issue.fix =
+                "Leave the band out: the simplify job's levels draw this item far off.".into();
+            Some(issue)
+        })
+        .collect()
 }
 
 /// One mesh level: its mesh (the full one's vertices, its own indices), the hash the renderer
@@ -270,6 +296,7 @@ pub fn nearest_px_per_m(camera: &Camera, model: &Affine3, bounds: [V3; 2]) -> f6
     if !camera.perspective {
         return camera.scale;
     }
+    let camera = &camera.flat();
     let depth = nearest_depth(camera, model, bounds);
     let [w, h] = camera.size;
     let [cx, cy] = camera.centre;
@@ -333,7 +360,7 @@ pub fn choose(
         (None, None)
     };
     let mut c = Choice {
-        item: s.id.clone(),
+        item: s.skin.as_ref().map_or(&s.id, |k| &k.item).clone(),
         size_px: size,
         bands,
         blend,
@@ -486,6 +513,9 @@ fn drawn(camera: &Camera, s: &Solid, lod: &Lod, show: Show, level: Option<usize>
             if let Some(l) = level {
                 d.mesh = Some(l.mesh.clone());
                 d.shape = Shape::Built(l.hash);
+                if show == Show::Proxy {
+                    d.skin = None;
+                }
                 if lod.tile.is_none() {
                     d.inset.m = l.error * lod.extent;
                 }
@@ -570,6 +600,7 @@ pub fn coarser(
     extent: f64,
     hash: u64,
 ) -> Level {
+    let tint = |(name, _): &(&String, &Vec<f64>)| name.starts_with("color.");
     let mut m = Mesh {
         positions: mesh.positions.clone(),
         normals: mesh.normals.clone(),
@@ -577,6 +608,9 @@ pub fn coarser(
         uv1: mesh.uv1.clone(),
         tangents: mesh.tangents.clone(),
         cycle: mesh.cycle.clone(),
+        attributes: (mesh.attributes.iter().filter(tint))
+            .map(|(name, lane)| (name.clone(), lane.clone()))
+            .collect(),
         rounded_as: Some(whole.off_by(error * extent)),
         ..Mesh::default()
     };

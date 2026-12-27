@@ -187,7 +187,7 @@ describe('Forge.nextIssue', () => {
 describe('what a run waits for', () => {
   const link = (repo: string, number: number, state: string) => ({ number, state, repository_url: `${api}/repos/${repo}`, html_url: `https://github.com/${repo}/issues/${number}` });
   const waitsFor = (dependsOn: string, answers: Record<string, unknown>) => blockersOf(async (path) => (path in answers ? { status: 200, body: answers[path] } : { status: 404, body: undefined }), 'acme/widgets', 30, `### Depends on\n${dependsOn}\n`);
-  const links = '/repos/acme/widgets/issues/30/dependencies/blocked_by?per_page=100';
+  const links = '/repos/acme/widgets/issues/30/dependencies/blocked_by';
   it("is its own repository's issues by number, and another repository's by address until that issue closes", async () => {
     expect(await waitsFor('- #40, #41', { [links]: [link('Acme/Widgets', 83, 'open'), link('acme/gears', 83, 'closed')] })).toEqual([40, 41, 83]);
     expect(await waitsFor('- #40, #41', { [links]: [link('acme/widgets', 83, 'open'), link('acme/gears', 12, 'open')] })).toEqual({ unread: 'https://github.com/acme/gears/issues/12, which is open in another repository' });
@@ -197,6 +197,10 @@ describe('what a run waits for', () => {
     expect(await waitsFor('- #40, acme/gears#5', named('closed'))).toEqual([40]);
     expect(await waitsFor('- #40, acme/gears#5', named('open'))).toEqual({ unread: 'https://github.com/acme/gears/issues/5, which is open in another repository' });
     expect(await waitsFor('- https://github.com/acme/gears/issues/6', named('closed'))).toEqual({ unread: 'acme/gears#6, which the forge answered 404 for' });
+  });
+  it('is every link of a list longer than the thirty the forge sends at once', async () => {
+    const all = Array.from({ length: 31 }, (_, i) => link('acme/widgets', 100 + i, 'open'));
+    expect(await waitsFor('- none', { [links]: all.slice(0, 30), [`${links}?per_page=100`]: all })).toEqual(all.map((issue) => issue.number));
   });
 });
 

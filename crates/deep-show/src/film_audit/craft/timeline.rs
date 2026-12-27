@@ -257,6 +257,7 @@ pub(super) fn camera_grammar(
 
 #[cfg(test)]
 mod tests {
+    use deep_canvas::lens::Mapping;
     use deep_canvas_motion::shots::Pose;
 
     use super::*;
@@ -285,6 +286,7 @@ mod tests {
                         view_width: w,
                         roll: 0.0,
                         flat: true,
+                        mapping: Mapping::Rectilinear,
                     },
                 )
             })

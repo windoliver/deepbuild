@@ -356,6 +356,7 @@ pub struct Camera {
     pub near: f64,
     pub t: f64,
     pub seed: u32,
+    pub lens: [f32; 3],
 }
 
 impl Camera {
@@ -372,6 +373,7 @@ impl Camera {
             ],
             t: self.t as f32,
             seed: self.seed,
+            lens: self.lens,
             window: None,
         }
     }

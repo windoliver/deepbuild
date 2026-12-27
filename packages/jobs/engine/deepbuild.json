@@ -1,11 +1,12 @@
 {
   "id": "deepbuild/engine",
   "version": "1.0.0",
-  "digest": "d1:9a62aad9ef82bbfca03273d7424e284f4f6246dea3371cab1fd85f4cd9cefd17",
+  "digest": "d1:8c895602d9b31dbefed497c3adebbb8d5dbb0f0ec309bb2582c10339c9d194f4",
   "checks": [
     "simplify.textures",
     "simplify.shading",
     "simplify.levels",
+    "simplify.skin",
     "tangents.textures",
     "tangents.frame",
     "geometry.tangents",

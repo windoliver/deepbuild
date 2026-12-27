@@ -854,6 +854,7 @@ fn frame() -> Frame {
         eye: [0.5, -1.25, 2.0, 0.1],
         t: 1.375,
         seed: 0x1a2b_3c4d,
+        lens: [0.0; 3],
         window: None,
     }
 }

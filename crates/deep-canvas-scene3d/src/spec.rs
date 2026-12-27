@@ -508,8 +508,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
         if kind != "light.area@1" {
             // #1634: a fill light, which its clusters shade and which casts no shadow.
             params.push(from_default("fill", "bool", "", S, false, true));
-        }
-        if kind == "light.area@1" {
+        } else {
             params.push(from_default("shape", "rect | disk", "", S, "rect", "disk"));
             params.push(from_default(
                 "size",
@@ -519,6 +518,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!([0.5, 0.5]),
                 json!([1, 0.25]),
             ));
+            params.extend(crate::emission::params());
         }
         if spot {
             params.push(ranged(
@@ -609,7 +609,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
             without_default("ink", "{role, weight: px}", "", S, json!({"role": "accent", "weight": 1}), json!({"role": "muted", "weight": 2}))
             .takes("{role: role, weight: px}"),
             from_default("shadow", "auto | cast | none", "", S, "auto", "none"),
-            from_default("catch", "none | shadow", "", S, "none", "shadow"),
+            from_default("catch", "none | shadow | shadow_and_ao", "", S, "none", "shadow"),
             unit("catch_strength", 1.0, 1.0, 0.5),
             flag("unlit"),
             flag("double_sided"),

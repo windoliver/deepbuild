@@ -15,6 +15,7 @@ use deep_canvas::camera::{
 use deep_canvas::document::elements_in;
 use deep_canvas::grammar::{spread, FLICKS_PER_SECOND};
 use deep_canvas::interval::{down, up, Iv};
+use deep_canvas::lens::{sets_focal_length, Mapping};
 use deep_canvas::ops::{asin, atan, atan2, cos, exp, log, sin, sqrt, tan, PI};
 use deep_canvas::schedule::core_ops::Datum;
 use deep_canvas_marks::fields::Parallax;
@@ -45,6 +46,7 @@ pub struct Pose {
     pub view_width: f64,
     pub roll: f64,
     pub flat: bool,
+    pub mapping: Mapping,
 }
 
 impl Pose {
@@ -96,6 +98,7 @@ impl Pose {
             zoom: 1.0,
             roll: self.roll,
             flat: self.flat,
+            mapping: self.mapping,
             shift: [0.0, 0.0],
             up: None,
         }
@@ -116,6 +119,7 @@ impl Pose {
             view_width: p.view_width,
             roll: p.roll,
             flat: p.flat,
+            mapping: p.mapping,
         }
     }
 
@@ -220,6 +224,7 @@ fn mixed(a: &Pose, b: &Pose, w: f64) -> Pose {
         view_width: logs(a.view_width, b.view_width),
         roll: a.roll + turn * w,
         flat: b.flat,
+        mapping: b.mapping,
     }
 }
 
@@ -1387,6 +1392,7 @@ mod tests {
             view_width: 0.0,
             roll: 0.0,
             flat: false,
+            mapping: Mapping::Rectilinear,
         };
         let mut both = posed(&doc, S).unwrap();
         pose_camera(&mut both, "side", &pose).unwrap();

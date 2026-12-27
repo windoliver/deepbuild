@@ -34,7 +34,6 @@ mod counting;
 mod cuts;
 mod decision;
 mod effects;
-mod emission;
 mod env_plant;
 mod envelope;
 #[cfg(feature = "test-faults")]
@@ -84,6 +83,7 @@ mod pass_trail;
 mod passes;
 mod physics;
 mod planted_doc;
+mod plants;
 mod plugin;
 mod print2d;
 mod probes;
@@ -117,6 +117,7 @@ mod timing;
 mod tone;
 mod touches;
 mod trails;
+mod truth;
 mod validation;
 mod video;
 mod view3d;
@@ -717,6 +718,7 @@ impl Planted {
                 .chain(deep_scene3d_render::volumes::PLANTED)
                 .chain(deep_scene3d_render::data_volume::PLANTED)
                 .chain(deep_scene3d_render::targets::PLANTED)
+                .chain(deep_scene3d_render::lens_resample::PLANTED)
                 .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                 .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                 .chain(deep_canvas_scene3d::cycle::PLANTED)
@@ -726,7 +728,7 @@ impl Planted {
                 .chain(effects::PLANTED)
                 .chain(deep_canvas_effects::check::FLATTENING_PLANTED)
                 .chain(deep_canvas_scene3d::bake::PLANTED)
-                .chain(emission::PLANTED)
+                .chain(deep_effects_render::emission::PLANTED)
                 .chain(session3::PLANTED)
                 .chain(deep_canvas_scene3d::gltf::PLANTED)
                 .chain(deep_canvas_scene3d::gltf::groom::PLANTED)
@@ -736,6 +738,7 @@ impl Planted {
                 .chain(finals::PLANTED)
                 .chain(planted_doc::PLANTED)
                 .chain(deep_scene3d_render::path::PLANTED.map(|p| p.0))
+                .chain(deep_scene3d_render::path::CATCH_PLANTED)
                 .find(|p| *p == name)
                 .map(Planted::Named)
         };

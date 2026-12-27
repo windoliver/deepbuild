@@ -1104,7 +1104,7 @@ change, or #6317 and this change, had both been:
 | `starts.ts` of the hub | #6334's watch over a run that a restarted hub took over, which looks every second. This change had one of its own for the same bug, which looked every ten; it is gone |
 | `hosts.ts`, `hub-ports.ts`, `stop-judging.ts` of the hub, `packages/asks/src/index.ts` | This change's shared helper, with what #6334 adds to it |
 | `play.rs`, `track.rs` of `deep-logic`; `fires.rs`, `beside.rs`, `logic.rs` of `deep-play`; `logic.rs`, `physics.rs` of `deep-show` | #6317's order of settling a race and its gates, on this change's shared readers |
-| Tests | #6334's cases, on this change's shared helpers. The stand-in forge of `work-settles` knew the address of an issue's links only without a page size. This change asks for a hundred links at a time, where GitHub sends thirty, so the stand-in takes both now, as GitHub does |
+| Tests | #6334's cases, on this change's shared helpers. This change asked for an issue's links a hundred at a time, where GitHub sends thirty. Main's stand-in forges know the address only without a page size, so the hub asks that one first, and for a hundred only when thirty came back |
 
 **#6330 gives the road and the tree a parameter table in a file of its own.** Main writes both in its long form, where
 a default stands twice. Here they name it once, as the other tables of this change do. The road's bank is a formula,

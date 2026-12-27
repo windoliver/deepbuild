@@ -465,9 +465,13 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
         pictured.insert(id.clone(), "held".into());
         boxes.insert(id.clone(), None);
     }
-    let drawn = if polys.len() > MOST_FACES {
+    let why = match cam.mapping.bends() {
+        true => Some(format!("a {} lens bends its edges", cam.mapping.name())),
+        false => (polys.len() > MOST_FACES).then(|| format!("more than {MOST_FACES} faces")),
+    };
+    let drawn = if let Some(why) = why {
         for (id, _) in &items {
-            pictured.insert(id.clone(), format!("more than {MOST_FACES} faces"));
+            pictured.insert(id.clone(), why.clone());
         }
         Vec::new()
     } else if wrong == Some(Wrong::SortsWithoutSplit) {

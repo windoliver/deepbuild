@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; each file runs deep-show's canvas kit for one module on the machine's GPU, and kit-graph.test.mjs alone takes about 41 minutes", "slow": ["kit-graph.test.mjs"] }

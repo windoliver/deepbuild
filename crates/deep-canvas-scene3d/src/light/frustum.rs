@@ -4,7 +4,7 @@ pub(super) use deep_canvas::camera::{dot, sub};
 use crate::scene::{Camera, Depth};
 
 pub(super) fn frustum(camera: &Camera) -> [(Vec3, f64); 6] {
-    let m = camera.clip(Depth::Reversed);
+    let m = camera.flat().clip(Depth::Reversed);
     let row = |i: usize| m[i];
     let plane = |a: [f64; 4], s: f64, b: [f64; 4]| {
         (

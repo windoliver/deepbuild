@@ -1,7 +1,7 @@
 use bytemuck::Pod;
 use deep_gpu::device::Device;
 
-use super::{read_back, split_light, Failure, Traced};
+use super::{read_back, Failure, Traced};
 use crate::aov::{Aov, Texel};
 
 pub const WHOLE_FRAME_PIXELS: u64 = 1_000_000;
@@ -41,6 +41,7 @@ pub(crate) struct Accumulators<'a> {
     pub light: &'a wgpu::Buffer,
     pub aux: &'a wgpu::Buffer,
     pub ids: &'a wgpu::Buffer,
+    pub caught: Option<&'a wgpu::Buffer>,
     pub tile: [u32; 2],
     pub halves: u64,
     pub splits: bool,
@@ -137,8 +138,31 @@ impl Accumulators<'_> {
                 }
             }
         }
+        if let (Some(from), Some(caught)) = (self.caught, traced.caught.as_mut()) {
+            let shadows: Vec<[[f32; 4]; 2]> = self.summed(device, from, 0, held)?;
+            let width = traced.size[0] as usize;
+            for (k, (shadow, [light])) in shadows.into_iter().zip(&light).enumerate() {
+                let (x, y) = (k % stride as usize, k / stride as usize);
+                if x < cell.size[0] as usize {
+                    let at = (cell.at[1] as usize + y) * width + cell.at[0] as usize + x;
+                    caught.keep(at, light[3].max(1.0), shadow, &mut traced.color[at]);
+                }
+            }
+        }
         Ok(())
     }
+}
+
+fn split_light(whole: [f32; 4], split: [f32; 4], counts: [f32; 4]) -> [f32; 3] {
+    let all = counts[0] + counts[1] + counts[2];
+    std::array::from_fn(|c| {
+        let share = if counts[c] > 0.0 {
+            all / counts[c]
+        } else {
+            0.0
+        };
+        whole[c] + split[c] * share
+    })
 }
 
 impl From<String> for Failure {

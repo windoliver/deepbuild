@@ -62,6 +62,7 @@ pub mod light_fn;
 pub mod lod;
 pub mod logic_mesh;
 pub mod look;
+pub mod mapped_lens;
 pub mod measure;
 pub mod measures;
 pub mod medium;

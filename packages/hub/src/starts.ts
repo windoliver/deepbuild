@@ -9,15 +9,16 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, isAbsolute, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { JsonObject } from '@deepbuild/adapters';
 import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { Asks } from '@deepbuild/asks';
 import type { AppKey, SessionCredentials } from './forge-port.js';
 import { TERMINAL_PROTOCOL } from '@deepbuild/extension-host';
-import { alive, HELPER, type Supervisor } from '@deepbuild/supervisor';
+import { alive, HELPER, table, type Supervisor } from '@deepbuild/supervisor';
 import { authorityAsk } from './authority-ask.js';
 import { writeThrough } from './agent-files.js';
-import { argsOf, parents, startOf } from './children.js';
+import { argsOf, parents, startOf, under } from './children.js';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { registry } from './hookmap.js';
 import { letters } from './hub-shared.js';
@@ -32,6 +33,7 @@ type Obj = Record<string, unknown>;
 const DAY = 86_400_000;
 /** How long a started agent has to write its first event before it ends as never started. */
 const FIRST_EVENT_MS = 60_000;
+const STOP_GRACE_MS = 2000;
 /** The folders no command in a started session may read, under your home: your keys and the sign-ins other tools keep. */
 const CREDENTIALS = ['.ssh', '.aws', '.gnupg', '.config/gh', '.netrc', '.docker', '.kube', 'Library/Keychains', '.codex/auth.json', '.claude/.credentials.json'];
 /** The agents a start can name, and the name their facts and binary go by. */
@@ -74,6 +76,7 @@ interface StartsOptions {
   agentAbove(peer: Caller['peer']): Promise<string | undefined>;
   /** The most used live plan window of the account an agent runs on in a home, in percent. */
   windowUsed(agent: string, env: Record<string, string>): number | undefined;
+  windowFreeAt(agent: string, env: Record<string, string>, share: number): number | null;
   /** The forge's REST root, the agents' app a session's own credential comes from, and the gate's token (#1325). */
   forge: string;
   credentials: SessionCredentials;
@@ -184,6 +187,10 @@ export class Starts {
     const home = tilde(a.homes[agent] ?? String(started.defaultHome));
     const used = this.used(agent, started, home);
     return used !== undefined && used >= a.plan_share ? `the next plan window: ${agent}'s in ${home} is ${used}% used, at the ${a.plan_share}% plan share ${a.ask} allows` : undefined;
+  }
+  planFreeAt(a: Approval, agent: string): number | null {
+    const started = this.launchOf(agent)!;
+    return this.o.windowFreeAt(agent, this.envOf(started, tilde(a.homes[agent] ?? String(started.defaultHome))), a.plan_share);
   }
   private used(agent: string, started: Obj, home: string): number | undefined {
     return this.o.plant === 'race-starts-past-bound' ? undefined : this.o.windowUsed(agent, this.envOf(started, home));
@@ -507,6 +514,24 @@ export class Starts {
   async stop(run: string): Promise<void> {
     const s = this.started.get(run);
     if (s && !s.ended) await this.end(s);
+  }
+  pidOf(run: string): number | undefined {
+    const s = this.started.get(run);
+    return s && (this.agentPid(s) ?? s.pid);
+  }
+  async stopTree(run: string): Promise<void> {
+    const root = this.pidOf(run);
+    const all = root === undefined ? undefined : await table().catch(() => undefined);
+    const tree = all ? under(root!, new Map([...all.values()].map((p) => [p.pid, p.ppid]))).flatMap((pid) => all.get(pid) ?? []) : [];
+    const left = async (): Promise<number[]> => {
+      const now = await table(tree.map((p) => p.pid)).catch(() => undefined);
+      return tree.filter((p) => now?.get(p.pid)?.start === p.start).map((p) => p.pid);
+    };
+    const kill = async (signal: NodeJS.Signals): Promise<void> => { for (const pid of await left()) try { process.kill(pid, signal); } catch { continue; } };
+    await kill('SIGTERM');
+    await this.stop(run);
+    for (const until = Date.now() + STOP_GRACE_MS; Date.now() < until && (await left()).length;) await sleep(50);
+    await kill('SIGKILL');
   }
   /** The agent's PID, as its terminal's host wrote it in the run's folder; undefined before it has. */
   private agentPid(s: Started): number | undefined {

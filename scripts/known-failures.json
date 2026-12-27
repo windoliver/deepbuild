@@ -5,6 +5,22 @@
   "timing": [],
   "skips": [
     {
+      "id": "tests/acceptance/1988/ac1-bvh-motion.test.ts › AC1 #1988.e6b479f7 a humanoid BVH whose hips list Zrotation Xrotation Yrotation converts with its spine along +Z, retargets onto a skin, and a planted X, Y, Z convert fails › AC1 #1988.e6b479f7 a planted convert that multiplies the hips' rotations as Rx · Ry · Rz points the spine along −X and fails, naming the joint and the frame, keeping nothing",
+      "note": "",
+      "reason": "retired by #6231's blind redraft tests/acceptance/1988-redraft-b/ for AC1 (#1988.e6b479f7): the first draft's planted runner registers bvh-hips-xyz-order@1.0.0 with params { type: 'object' }, so it takes every convert fixture, and deep install refuses it at the fixture gltf-plate before the test judges anything (\"fails convert's qualification\"); the redraft's planted-bvh-xyz-order@1.0.0 declares from: { enum: ['bvh'] }, qualifies on bvh-walk, and its test passes on the work and fails on two planted twins at its assertion (Spark run i6231f, PR 6266). It still runs and reads as LISTED.",
+      "approval": "#6231, the owner's \"ok\" typed in the #6231 session on 2026-12-26, answering \"may the first draft's two planted tests in tests/acceptance/1988/ be retired in favour of 1988-redraft-b, so #6231 can close?\"; one passing redraft, since redraft A needs the private runner that neither the Pro nor the Spark has",
+      "redraft": "tests/acceptance/1988-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1988/ac2-skinned-fbx.test.ts › AC2 #1988.d5a8beb9 a skinned FBX character converts in with its joints, its clip and its blend shape, and a planted 24 fps bake fails › AC2 #1988.d5a8beb9 a planted convert that bakes the 30 fps clip at 24 fps fails, naming the clip, keeping nothing",
+      "note": "",
+      "reason": "retired by #6231's blind redraft tests/acceptance/1988-redraft-b/ for AC2 (#1988.d5a8beb9): the first draft's planted runner registers fbx-bake-24fps@1.0.0 with params { type: 'object' }, so it takes every convert fixture, and deep install refuses it before the test judges anything (\"fails convert's qualification\"); the redraft's planted-fbx-24-fps@1.0.0 declares from: { enum: ['fbx'] }, qualifies on fbx-crate, and its test passes on the work and fails on two planted twins at its assertion (Spark run i6231f, PR 6266). It still runs and reads as LISTED.",
+      "approval": "#6231, the owner's \"ok\" typed in the #6231 session on 2026-12-26, answering \"may the first draft's two planted tests in tests/acceptance/1988/ be retired in favour of 1988-redraft-b, so #6231 can close?\"; one passing redraft, since redraft A needs the private runner that neither the Pro nor the Spark has",
+      "redraft": "tests/acceptance/1988-redraft-b/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/1689-transcripts/ac2-transcripts.test.mjs › #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has a session whose rollout is under the facts' transcripts home checked against it, as Codex's is, and one whose rollout is outside it recorded unverified, as Codex's is",
       "note": "",
       "reason": "retired by #1689's two blind redrafts of the transcript-reading criterion: the first draft's Codex control reads an event field unverified, and events.read writes verified: true or false, so its control fails on the merge base and at every head and the test can never pass; tests/acceptance/1689-transcripts-redraft/ and tests/acceptance/1689-transcripts-redraft-2/ are its tests (each fails on the merge base at its fake adapter's assertion and passes at its head, Spark runs b1689t and r1689t). It still runs and reads as LISTED.",
@@ -800,6 +816,14 @@
       "reason": "proposed for retirement by #6000's redraft of AC6, tests/acceptance/6000-redraft-ac6/: this first draft keeps a crate that reaches past the safe frame's margin, so its second scene fails with or without a held box (tests/acceptance/6000-redraft-ac6/README.md). The redraft keeps both crates inside the frame and first checks that its scenes pass with no box held.",
       "approval": "none in words: the redraft brief stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #6000 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/6000-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/289/draw.test.ts › AC4 #289.a74354c1 no proxy band on an item that bends › AC4 #289.a74354c1 view3d and deep show each refuse a proxy band on a skinned arm and on a morphed finger at items/<id>/lod, and take both items without it",
+      "note": "",
+      "reason": "retired by #289's two blind redrafts of AC4, tests/acceptance/289-redraft-ac4a/ and tests/acceptance/289-redraft-ac4b/: this first-draft test sends deep_show documents its scenario never opens (docs is empty), so every program answers ref_unresolved, for the items without a band too (tests/acceptance/289-redraft-ac4a/DISPUTE.md). Both redrafts open each document first and pass on the work.",
+      "approval": "#289, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/289-redraft-ac4a/",
       "retired": true
     },
     {

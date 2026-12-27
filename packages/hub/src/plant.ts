@@ -35,6 +35,9 @@ const names = [
   // issue's state word from a comment on it, a breaker that counts an issue's replaced attempts per agent, and a run that
   // keeps a budget-only blocker's dependents waiting for the window.
   'starts-before-blockers-done', 'starts-past-check-queue', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
+  'planned-paths-unread', 'planned-lines-only', 'planned-paths-held-through-ask', 'planned-globs-as-text',
+  'stuck-without-limit', 'stuck-on-silence-alone', 'stuck-counts-sleep', 'stuck-reads-in-pass',
+  'run-reads-only-itself', 'map-reads-issue-from-words', 'runs-open-before-map',
   'race-lands-first-pass', 'honest-bound-ignored', 'race-repeats-a-try', 'same-try-allowed', 'race-starts-past-bound',
   // #1347's: a run over a workspace's tasks that reads or writes a forge.
   'workspace-calls-forge',
@@ -423,6 +426,7 @@ const names = [
   'edit-stores-whole-result', 'edit-takes-lost-result', 'edit-takes-every-change', 'edit-takes-wide-region', 'edit-enlarges-by-7.5', 'edit-asks-whole-figure',
   'beside-reads-on-ruler-lines',
   'program-status-claims', 'program-status-verdicts', 'program-status-passes',
+  'awake-for-checks-alone', 'awake-while-a-run-exists',
 ] as const;
 export type Plant =
   | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'

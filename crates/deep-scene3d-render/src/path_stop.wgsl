@@ -52,7 +52,8 @@ fn half_luminance(slot: u32) -> f32 {
         let counts = aux[split_base() + slot * 2u + 1u].xyz;
         light += split * select(vec3<f32>(0.0), vec3<f32>(counts.x + counts.y + counts.z) / counts, counts > vec3<f32>(0.0));
     }
-    return luminance(light) / max(whole.w, 1.0);
+    let samples = max(whole.w, 1.0);
+    return over_white(slot, luminance(light) / samples, samples);
 }
 
 @compute @workgroup_size(1)

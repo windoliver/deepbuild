@@ -26,13 +26,14 @@ fn gather(tile: vec2<i32>) -> vec4<f32> {
     let h = hilbert(vec2<u32>(tile));
     let count = traced.screen.y;
     let first = (rays.counts.x + traced.counts.w) * count;
-    let second = (traced.counts.z & SECOND_BOUNCE) != 0u;
+    let most = bounces();
     let tbn = basis(at.n);
     var sum = vec3<f32>(0.0);
     for (var i = 0u; i < count; i++) {
         hit_h = h + i * PROBE_PIXELS;
         let dir = tbn * cosine_dir(probe_ray(h, first + i));
-        sum += radiance(at.origin, dir, second, bounced(arrived, at.origin, -at.to_eye, dir, false, foot, 1.0));
+        let ray = bounced(arrived, at.origin, -at.to_eye, dir, false, foot, 1.0);
+        sum += light_along(at.origin, dir, first + i, ray, most, most == 2u);
     }
     var light = sum / f32(max(count, 1u));
     if traced.planted.y != 0u {

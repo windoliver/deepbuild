@@ -45,6 +45,12 @@ const MATERIAL_REFS: &[Decl] = &[
 
 const ASSET_REFS: &[Decl] = &[Decl::new("params/sha256", Holds::Asset, names::ASSET)];
 const SEQUENCE_REFS: &[Decl] = &[Decl::new("params/asset", Holds::Asset, names::ASSET)];
+const FUNCTION_REFS: &[Decl] = &[Decl::new("params/function", Holds::Item, names::TARGET)];
+
+const EMISSION_REFS: &[Decl] = &[
+    Decl::new("params/emission", Holds::Item, names::TARGET),
+    Decl::new("params/emission", Holds::Asset, names::ASSET),
+];
 
 /// The pass that draws every 3D writer layer's batches into the linear, object-ID and depth
 /// targets.
@@ -57,6 +63,7 @@ pub const MIRROR_PASS: &str = "scene3d.mirror";
 pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
+pub const LENS_RESAMPLE_PASS: &str = "scene3d.lens_resample";
 pub const HELD_PASS: &str = "scene3d.held";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
 pub const FROXEL_PASS: &str = "scene3d.froxels";
@@ -149,7 +156,11 @@ fn common(mut params: Vec<Param>) -> Vec<Param> {
 fn pass<'r>(r: &'r mut Registrar, name: &str, place: &str) -> &'r mut Registrar {
     r.pass(name, place)
         .pass_on(crate::passes::on(name))
-        .pass_declares(crate::passes::declared(name))
+        .pass_declares(crate::passes::declared(name));
+    if crate::passes::ON_THE_FLAT_VIEW.contains(&name) {
+        r.pass_spread(LENS_RESAMPLE_PASS, crate::mapped_lens::frame_flat_px);
+    }
+    r
 }
 
 fn register(r: &mut Registrar) {
@@ -340,7 +351,9 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.rule("light.area", crate::emission::rule);
     r.rule("camera", crate::leaves_out::refusals);
+    r.rule("camera", crate::mapped_lens::refusals);
     r.document_rule(crate::held::refusals);
     r.entry(
         "logic.service@1",
@@ -531,21 +544,23 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             continue;
         }
         // The local and area lights and the material (#421).
-        let (family, name, refs): (_, _, &[Decl]) = match spec.kind {
-            "mesh.asset@1" => ("mesh", "asset", ASSET_REFS),
-            "mesh.sequence@1" => ("mesh", "sequence", SEQUENCE_REFS),
-            "light.point@1" => ("light", "point", &[]),
-            "light.spot@1" => ("light", "spot", &[]),
-            "light.area@1" => ("light", "area", &[]),
+        let (family, name, refs): (_, _, &[&[Decl]]) = match spec.kind {
+            "mesh.asset@1" => ("mesh", "asset", &[ASSET_REFS]),
+            "mesh.sequence@1" => ("mesh", "sequence", &[SEQUENCE_REFS]),
+            "light.point@1" => ("light", "point", &[FUNCTION_REFS]),
+            "light.spot@1" => ("light", "spot", &[FUNCTION_REFS]),
+            "light.area@1" => ("light", "area", &[FUNCTION_REFS, EMISSION_REFS]),
             "light.probe@1" => ("light", "probe", &[]),
-            "material@1" => ("", "material", MATERIAL_REFS),
+            "material@1" => ("", "material", &[MATERIAL_REFS]),
             light::slabs::KIND => ("material", "slabs", &[]),
             "sky@1" => ("", "sky", &[]),
             "puff@1" => ("", "puff", &[]),
             _ => continue,
         };
-        r.kind(crate::spec::entry(&spec, family, name), &[], "")
-            .refs(refs);
+        r.kind(crate::spec::entry(&spec, family, name), &[], "");
+        for decls in refs {
+            r.refs(decls);
+        }
         crate::descriptions::describe(r, spec.kind);
     }
     // #424: the cutaway and the instancer, read by the scene as data.
@@ -634,6 +649,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     pass(r, FROXEL_PASS, "shadows");
     pass(r, VOLUME_PASS, "geometry");
     pass(r, DATA_VOLUME_PASS, "geometry");
+    pass(r, LENS_RESAMPLE_PASS, "geometry");
     pass(r, DOF_PASS, "geometry");
     pass(r, HELD_PASS, "geometry");
     pass(r, INSET_VIEW_PASS, "shadows");

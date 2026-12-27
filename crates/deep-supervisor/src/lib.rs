@@ -18,8 +18,8 @@ use macos as os;
 use std::io::{self, BufRead, BufWriter, Write};
 
 pub use os::{
-    available_mb, group_cpu, group_members, listening, memory_pressure, open_under, start_now,
-    table, token_of,
+    available_mb, group_cpu, group_members, listening, memory_pressure, open_under, spent,
+    start_now, table, token_of,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,6 +164,9 @@ mod os {
         unsupported()
     }
     pub fn group_cpu(_: i32) -> io::Result<String> {
+        unsupported()
+    }
+    pub fn spent(_: &[i32]) -> io::Result<u64> {
         unsupported()
     }
     pub fn token_of(_: i32) -> TokenRead {
@@ -404,6 +407,10 @@ fn number<T: std::str::FromStr>(token: Option<&str>, what: &str) -> Result<T, St
         .ok_or_else(|| format!("invalid {what}"))
 }
 
+fn pids_in(parts: std::str::SplitWhitespace<'_>) -> Result<Vec<i32>, String> {
+    parts.map(|token| number(Some(token), "pid")).collect()
+}
+
 fn answer(cmd: &str, mut parts: std::str::SplitWhitespace<'_>) -> Answer {
     use std::fmt::Write as _;
     let args = || format!("invalid {cmd} args");
@@ -412,9 +419,7 @@ fn answer(cmd: &str, mut parts: std::str::SplitWhitespace<'_>) -> Answer {
     let bytes_in = |hex: Option<&str>| hex.and_then(|h| decode_hex_bytes(h).ok()).ok_or_else(args);
     match cmd {
         "table" => {
-            let pids: Vec<i32> = parts
-                .map(|tok| number(Some(tok), "pid"))
-                .collect::<Result<_, _>>()?;
+            let pids = pids_in(parts)?;
             let rows = table((!pids.is_empty()).then_some(pids.as_slice())).map_err(failed)?;
             let mut text = String::new();
             for r in &rows {
@@ -424,6 +429,7 @@ fn answer(cmd: &str, mut parts: std::str::SplitWhitespace<'_>) -> Answer {
         }
         "members" => spaced(group_members(number(parts.next(), "pgid")?).map_err(failed)?),
         "cpu" => single(group_cpu(number(parts.next(), "pgid")?).map_err(failed)?),
+        "spent" => single(spent(&pids_in(parts)?).map_err(failed)?),
         "token" => single(match token_of(number(parts.next(), "pid")?) {
             TokenRead::Present(hash) => format!("P {hash}"),
             TokenRead::None => "N".to_string(),
@@ -565,6 +571,20 @@ mod tests {
         assert!(members.contains(&(std::process::id() as i32)));
         let cpu = group_cpu(pgid).unwrap();
         assert!(cpu.chars().any(|c| c.is_ascii_digit()));
+    }
+
+    #[test]
+    fn spent_keeps_what_an_ended_child_used() {
+        let me = std::process::id() as i32;
+        let before = spent(&[me]).unwrap();
+        let burn = "i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done; times";
+        let ran = std::process::Command::new("/bin/sh")
+            .args(["-c", burn])
+            .output()
+            .unwrap();
+        assert!(ran.status.success());
+        let after = spent(&[me, 999_999_999]).unwrap();
+        assert!(after - before > 20_000_000, "{} ns", after - before);
     }
 
     #[test]

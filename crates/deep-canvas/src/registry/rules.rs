@@ -18,6 +18,7 @@ pub type DocumentRule = fn(&Value) -> Vec<crate::document::Issue>;
 pub struct FurtherView {
     pub id: String,
     pub px: f64,
+    pub flat_px: f64,
     pub keep: Option<BTreeSet<String>>,
 }
 
