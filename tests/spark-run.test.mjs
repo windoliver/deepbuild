@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -256,6 +256,8 @@ test('vitest steps read by what each test did, not by the words their output hol
     'v/vitest.config.mjs': "export default { cacheDir: '../target/vite' };\n",
     'v/passes/x.test.ts': one("test('reads v/empty/ files', () => { expect(1).toBe(1); });"),
     'v/skips/x.test.ts': one("test('passes', () => {});", "describe.skip('elsewhere', () => { test('never runs', () => {}); });"),
+    'v/later/x.test.ts': one("test('passes', () => {});", "describe.todo('the rest');"),
+    'v/hollow/x.test.ts': one("test('passes', () => {});", "describe.skip('elsewhere', () => {});"),
     'v/adds/x.test.ts': one(adds),
     'v/title/x.test.ts': one("test('first', () => { expect(1, 'other words').toBe(2); });", `test('${WORDS}', () => { throw new TypeError('${WORDS}'); });`),
     'v/dies/x.test.ts': one("test('passes', () => {});", "throw new TypeError('it dies as it loads');"),
@@ -272,7 +274,7 @@ test('vitest steps read by what each test did, not by the words their output hol
   const run = (...folders) => ({ run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', ...folders.map((folder) => `v/${folder}/`)] }), fails = (...folders) => ({ ...run(...folders), fails: WORDS });
   const rooted = (root) => ({ run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', `--root=${root}`, 'v/passes/'] });
   await reading(box, 'vitests', {
-    'v-passes': ['PASS', run('passes')], 'v-rooted': ['PASS', rooted('v')], 'v-slash': ['PASS', rooted('v/')], 'v-skips': ['INCONCLUSIVE', run('skips')], 'v-empty': ['INCONCLUSIVE', run('passes', 'empty')], 'v-late': ['INCONCLUSIVE', run('late')],
+    'v-passes': ['PASS', run('passes')], 'v-rooted': ['PASS', rooted('v')], 'v-slash': ['PASS', rooted('v/')], 'v-skips': ['INCONCLUSIVE', run('skips')], 'v-later': ['INCONCLUSIVE', run('later')], 'v-hollow': ['INCONCLUSIVE', run('hollow')], 'v-empty': ['INCONCLUSIVE', run('passes', 'empty')], 'v-late': ['INCONCLUSIVE', run('late')],
     'v-rejects': ['RED', { ...run('rejects'), fails: 'instead of rejecting' }], ...Object.fromEntries(['named', 'resolves', 'polls', 'wraps', 'softly', 'extends'].map((folder) => [`v-${folder}`, ['RED', fails(folder)]])),
     'v-fails': ['FAIL', run('adds')], 'v-adds': ['RED', fails('adds')], 'v-title': ['FAIL', fails('title')], 'v-dies': ['INCONCLUSIVE', fails('adds', 'dies')], 'v-beside': ['INCONCLUSIVE', fails('adds', 'late')],
   }, [builds]);
@@ -394,8 +396,6 @@ const answers = (socket) => new Promise((done) => {
 test('cargo steps read by what each test did, not by the words their output holds', linux, async (t) => {
   const box = repository(t, {
     ...crate,
-    'Cargo.toml': `${crate['Cargo.toml']}\n[[test]]\nname = "plain"\nharness = false\n`,
-    'tests/plain.rs': 'fn main() {}\n',
     'tests/fine.rs': '#[test]\nfn fine() {}\n',
     'tests/halts.rs': '#[test]\nfn halts() {\n    std::process::exit(0);\n}\n',
     'tests/adds.rs': `#[test]\nfn adds() {\n    assert_eq!(1, 2, "${WORDS}");\n}\n`,
@@ -404,12 +404,43 @@ test('cargo steps read by what each test did, not by the words their output hold
     'tests/dies.rs': '#[test]\nfn dies() {\n    std::process::abort();\n}\n',
   });
   cargoOf(t, box, (file) => symlinkSync(realSccache, file));
-  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies', 'plain', 'fine', 'halts'].flatMap((name) => ['--test', name])];
-  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']], 'c-plain': ['PASS', undefined, ['--test', 'plain', '--test', 'fine']], 'c-halts': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'halts']] };
+  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies', 'fine', 'halts'].flatMap((name) => ['--test', name])];
+  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']], 'c-halts': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'halts']] };
   const built = Object.entries(cases).map(([name, [, , args]]) => ({ ...compile, name: `b${name}`, run: ['cargo', 'test', '--locked', '--no-run', ...args] }));
   const before = [{ ...compile, run: ['cargo', 'test', '--locked', '--no-run', ...all] }, ...built];
   await reading(box, 'cargos', Object.fromEntries(Object.entries(cases).map(([name, [state, fails, args]]) => [name, [state, { needs: [`b${name}`], fails, run: ['cargo', 'test', '--locked', ...args] }]]).concat([['c-shown', ['FAIL', { needs: ['bc-adds'], run: ['cargo', 'test', '--locked', '--test', 'adds', '--', '--nocapture'] }]]])), before);
-  assert.match(result(box, 'cargos'), /c-plain PASS \([^)]*1 test binary gave no result line/);
+});
+
+test('a cargo test binary with no harness reads by the count it prints, and INCONCLUSIVE where it gives none or fails', linux, async (t) => {
+  const mains = {
+    counts: ['println!("\\nrunning 1 test");', 'println!("test writes ... ok");', 'println!("\\ntest result: ok. 1 passed; 0 failed");'],
+    sums: ['println!("test a_card ... ok");', 'println!("test result: ok. 1 passed; 0 failed");'],
+    ignores: ['println!("\\nrunning 2 tests");', 'println!("test drawn ... ok");', 'println!("test planted ... ignored, the plant runs only in a build with --features x");', 'println!("test result: ok. 1 passed; 0 failed; 1 ignored\\n");'],
+    silent: ['println!("screens: skipped; the spike renders pixels on macOS only");'],
+    broken: ['println!("\\nrunning 1 test");', `let _ = std::panic::catch_unwind(|| assert_eq!(1, 2, "${WORDS}"));`, 'println!("test writes ... FAILED");', 'println!("\\ntest result: FAILED. 0 passed; 1 failed");', 'std::process::exit(101);'],
+  };
+  const box = repository(t, {
+    ...crate,
+    'Cargo.toml': [crate['Cargo.toml'], ...Object.keys(mains).map((name) => `[[test]]\nname = "${name}"\nharness = false\n`)].join('\n'),
+    'tests/fine.rs': '#[test]\nfn fine() {}\n',
+    ...Object.fromEntries(Object.entries(mains).map(([name, lines]) => [`tests/${name}.rs`, `fn main() {\n    ${lines.join('\n    ')}\n}\n`])),
+  });
+  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
+  const cases = { 'h-counts': ['PASS', ['fine', 'counts']], 'h-sums': ['PASS', ['sums']], 'h-ignores': ['INCONCLUSIVE', ['fine', 'ignores']], 'h-silent': ['INCONCLUSIVE', ['fine', 'silent']], 'h-broken': ['FAIL', ['broken']], 'h-words': ['INCONCLUSIVE', ['broken'], WORDS] };
+  const targets = (names) => names.flatMap((name) => ['--test', name]), built = Object.entries(cases).map(([name, [, names]]) => ({ ...compile, name: `b${name}`, run: ['cargo', 'test', '--locked', '--no-run', ...targets(names)] }));
+  await reading(box, 'harnessless', Object.fromEntries(Object.entries(cases).map(([name, [state, names, fails]]) => [name, [state, { needs: [`b${name}`], fails, run: ['cargo', 'test', '--locked', ...targets(names)] }]])), built);
+});
+
+test('the wrong program words-anywhere reads RED from words that no assertion prints', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'deep-spark-run-')), here = import.meta.dirname, file = 'scripts/spark-run/verdict.mjs';
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const [{ find: [right], wrong: [wrong] }] = JSON.parse(readFileSync(join(here, 'acceptance/6405/twins/words-anywhere/lines.json'), 'utf8'))[file];
+  cpSync(join(here, '../scripts/spark-run'), folder, { recursive: true });
+  writeFileSync(join(folder, 'verdict.mjs'), readFileSync(join(here, '..', file), 'utf8').replace(right, () => wrong));
+  const planted = await import(join(folder, 'verdict.mjs'));
+  const output = `${WORDS}\n---- adds stdout ----\nthread 'adds' panicked at tests/adds.rs:3:5:\nother words\n\nfailures:\n    adds\n\n${cargoLine('FAILED', '0 passed; 1 failed; 0 ignored')}`;
+  const read = (by) => by({ ...steps.cargo, fails: WORDS }, { began: 1, code: 101, outer: 101 }, output)[0];
+  assert.deepEqual([read(judge), read(planted.judge)], ['FAIL', 'RED']);
 });
 
 test('a stop while the first cargo build has not started the run\'s sccache reads INCONCLUSIVE', linux, async (t) => {
