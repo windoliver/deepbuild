@@ -169,10 +169,7 @@ export class Run {
       if (at === 'trial' && !this.trees.trial) {
         const tree = this.git(['merge-tree', '--write-tree', '--name-only', head, main]);
         if (![0, 1].includes(tree.status)) return `the trial merge with main ${short(main)} could not be tried (_setup.log)`;
-        if (!tree.ok) {
-          this.trees.trial = '0'.repeat(40);
-          continue;
-        }
+        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\n').slice(1, 6).join(' ')}`;
         this.trees.trial = this.git(['commit-tree', tree.text, '-p', head, '-p', main, '-m', `Part of #${plan.issue}: run-only trial merge of the head with main, never pushed`]).text;
         if (!this.trees.trial) return 'the trial merge commit could not be made (_setup.log)';
       }
@@ -306,7 +303,7 @@ export class Run {
         const at = step.at ?? 'head', wrong = this.halted ? null : over ?? await this.enter(at);
         const reading = { name: step.name, kind: step.kind, at, waited: 0, ran: 0, ...wrong ? { state: 'BLOCKED', says: `not run: ${wrong}` } : await this.read(step, at) };
         this.readings.push(reading);
-        if (step.endsRun && reading.state !== 'PASS') over ??= `${step.name} did not pass, and it ends the run`;
+        if (step.endsRun && reading.state === 'FAIL') over ??= `${step.name} did not pass, and it ends the run`;
       }
       this.finish(worst(this.readings.map(({ state }) => state)), this.halted && `stopped: ${this.halted}`);
     } catch (error) {
