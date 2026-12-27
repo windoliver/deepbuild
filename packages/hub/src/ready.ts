@@ -114,13 +114,13 @@ export class Ready {
     if (this.closed.has(key)) return false;
     if (this.o.now() - (this.checked.get(key) ?? -Infinity) < OWN_MS) return true;
     this.checked.set(key, this.o.now());
-    void (this.forged ??= this.o.forge()).then((f) => f.issueState(repo, own)).then((state) => {
+    setImmediate(() => void (this.forged ??= this.o.forge()).then((f) => f.issueState(repo, own)).then((state) => {
       if (state !== 'closed') return;
       this.closed.add(key);
       const h = this.held.get(repo);
       if (h) h.at = 0;
       this.reading(repo);
-    }, () => undefined);
+    }, () => undefined));
     return true;
   }
 

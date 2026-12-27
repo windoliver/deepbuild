@@ -337,6 +337,7 @@ export class SessionState {
     const prompt = meta.fields?.prompt ?? '';
     const statusQuestion = meta.event === 'UserPromptSubmit' && live.from === 'person' && isStatusQuestion(prompt);
     const continues = prompt.includes('<task-notification>') || live.from === 'continuation' || statusQuestion || Boolean(meta.fields?.agent_id);
+    if (meta.cwd && !meta.fields?.agent_id && ['UserPromptSubmit', 'Stop'].includes(meta.event)) this.options.control().warmNext(meta.cwd);
     if (meta.event === 'UserPromptSubmit' && !continues) {
       live.turn++;
       live.judged = false;
