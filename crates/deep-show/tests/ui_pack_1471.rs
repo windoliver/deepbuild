@@ -1,34 +1,21 @@
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
 const DOC: &str = "01JC1471D00000000000000001";
 
 fn run(name: &str, packs: Value, calls: Vec<Value>) -> Vec<Value> {
-    let root = std::env::temp_dir().join(format!("deep-show-1471-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("the store");
-    let scenario = json!({
+    let store = common::Store::new(&format!("1471-{name}"));
+    common::replies(&json!({
         "packs": packs,
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "evidence": store.0,
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 400, 300]}},
         "docs": {DOC: {"panel": "main"}},
         "clock": {"refresh_hz": 120, "lead": 1_411_200, "check": 352_800},
         "calls": calls,
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show runs");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show answers");
-    std::fs::remove_dir_all(&root).ok();
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    answer["replies"].as_array().expect("replies").clone()
+    }))
 }
 
 fn key(key: &str, phase: &str, at: u64) -> Value {
@@ -71,8 +58,7 @@ fn a_choice_key_picks_its_option_once_on_its_press() {
 }
 
 fn ui_pack(name: &str, recipe: &str) -> std::path::PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("deep-show-1471-pack-{name}-{}", std::process::id()));
+    let dir = common::temp(&format!("1471-pack-{name}"));
     std::fs::create_dir_all(&dir).expect("the pack folder");
     let file = format!("ui.{recipe}@1.json");
     let manifest = json!({"name": "ui", "version": "1.0.0", "license": "MIT", "description": "A pack in the ui family.",
@@ -123,7 +109,7 @@ fn a_pack_named_for_a_shared_family_installs_unless_it_names_a_modules_kind() {
 
 #[test]
 fn a_wheel_asked_for_at_a_corner_moves_in_and_picks_around_where_it_stands() {
-    let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/ui-1.0.0");
+    let pack = common::repo().join("packs/ui-1.0.0");
     let options: Vec<Value> = ["W", "E", "S", "N"]
         .iter()
         .map(|l| json!({"label": l}))

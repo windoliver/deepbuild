@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::columns::{array_of, map, Mapped};
+use deep_canvas::document::entries_in;
 use deep_canvas::schedule::{Scheduler, Session};
 use serde_json::{json, Value};
 
@@ -68,12 +69,7 @@ pub(crate) fn compares(
     seen: &mut BTreeMap<String, i64>,
 ) -> Value {
     let mut out = Vec::new();
-    for (name, a) in doc
-        .get("arrays")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, a) in entries_in(doc.get("arrays")) {
         let Some(list) = a
             .get("compares")
             .and_then(Value::as_str)

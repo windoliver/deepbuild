@@ -1,9 +1,7 @@
 #![cfg(target_os = "macos")]
-use std::{
-    io::{BufRead, BufReader, Write},
-    process::{Command, Stdio},
-};
+mod common;
 
+use common::Drive;
 use serde_json::{json, Map, Value};
 
 fn board(items: Map<String, Value>) -> Value {
@@ -72,30 +70,8 @@ fn shell_written(reversed: bool) -> Value {
 }
 
 fn steps_played(document: Value, moves: &Value) -> Vec<Value> {
-    let out =
-        std::env::temp_dir().join(format!("deep-drive-shell-key-order-{}", std::process::id()));
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-drive"))
-        .arg("--out")
-        .arg(&out)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-drive starts");
-    let mut stdin = child.stdin.take().unwrap();
-    let mut stdout = BufReader::new(child.stdout.take().unwrap());
-    let mut read = || {
-        let mut line = String::new();
-        stdout.read_line(&mut line).unwrap();
-        serde_json::from_str::<Value>(&line).unwrap()
-    };
-    assert_eq!(read()["ready"], true);
-    let call = json!({"call": "play", "document": document, "assets": {},
-        "shell": {"journey": "moves", "device": "keys", "size": [1512, 982], "budget": 30, "moves": moves}});
-    writeln!(stdin, "{call}").unwrap();
-    let reply = read();
-    let _ = child.kill();
-    let _ = child.wait();
-    let _ = std::fs::remove_dir_all(&out);
+    let reply = Drive::start("shell-key-order").call(json!({"call": "play", "document": document, "assets": {},
+        "shell": {"journey": "moves", "device": "keys", "size": [1512, 982], "budget": 30, "moves": moves}}));
     let steps = reply["shell"]["steps"]
         .as_array()
         .cloned()

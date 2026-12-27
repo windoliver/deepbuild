@@ -440,8 +440,9 @@ impl Hub<'_> {
             return Ok(Vec::new());
         }
         let doc_id = self.panel_doc(panel).unwrap_or_default();
+        let at = self.page_time(&doc_id, self.now);
         Ok(self
-            .enter(&doc_id, id, json!(text), self.now, serial)?
+            .enter(&doc_id, id, json!(text), at, serial)?
             .into_iter()
             .collect())
     }
@@ -478,7 +479,7 @@ impl Hub<'_> {
             return out;
         };
         let rect = s.scope.rect();
-        let k = s.scope.pose().view_width / rect[2].max(1.0);
+        let k = s.scope.page_width() / s.scope.drawn()[2].max(1.0);
         let to_u = |b: [f64; 4]| -> Option<[f64; 4]> {
             let p = self.page_point(panel, [b[0], b[1]])?;
             Some([p[0], p[1], b[2] * k, b[3] * k])

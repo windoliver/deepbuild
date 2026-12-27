@@ -6,6 +6,7 @@
 //! relative; any other is refused, naming the part and both ratios. A measured value with no
 //! unit, and any mapping the check can't read, is listed unchecked and never passed.
 
+use deep_canvas::document::entries_in;
 use deep_canvas::expr::{Expr, Scope};
 use deep_canvas::grammar::{UnitContext, UnitLiteral};
 use deep_canvas::lengths::{exaggerate, moved, shown_at, MAPPERS};
@@ -227,12 +228,7 @@ pub fn ratio(
 pub fn mappings(doc: &Value, one_value: bool) -> Vec<Mapping> {
     let mut out = Vec::new();
     for section in MAPPERS {
-        for (id, entry) in doc
-            .get(section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, entry) in entries_in(doc.get(section)) {
             let Some(target) = entry.get("target").and_then(Value::as_str) else {
                 continue;
             };

@@ -72,6 +72,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # Issue #1408: the replica's suites, #992's planted app among them, read the app's plants; `cargo build` never does.
 [dev-dependencies]
 deep-app = { path = "../deep-app", features = ["env-plants"] }
+deep-images = { path = "../deep-images" }
 
 [[bin]]
 name = "deep-replica"

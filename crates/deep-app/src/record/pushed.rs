@@ -262,20 +262,30 @@ mod tests {
         socket
     }
 
-    fn agents_after_subscribing(socket: &Path) -> Option<Value> {
+    fn subscribed(socket: &Path, calls: impl IntoIterator<Item = (&'static str, Value)>) {
         let client = HubClient::connect_within(socket, Duration::from_secs(1))
             .expect("the stand-in hub's hello");
         PUSHED.with(|pushed| {
             let mut pushed = pushed.borrow_mut();
             pushed.client = Some(client);
-            pushed.call("agents.subscribe", json!({}));
+            for (method, params) in calls {
+                pushed.call(method, params);
+            }
         });
+    }
+
+    fn polled_until(key: &str, wanted: Value) -> Option<Value> {
         let until = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < until && model("agents") != Some(json!({ "x": 3 })) {
+        while Instant::now() < until && model(key).as_ref() != Some(&wanted) {
             poll(true);
             std::thread::sleep(Duration::from_millis(20));
         }
-        model("agents")
+        model(key)
+    }
+
+    fn agents_after_subscribing(socket: &Path) -> Option<Value> {
+        subscribed(socket, [("agents.subscribe", json!({}))]);
+        polled_until("agents", json!({ "x": 3 }))
     }
 
     #[test]
@@ -367,20 +377,10 @@ mod tests {
             }
             _ => vec![json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 1 } } })],
         });
-        let client = HubClient::connect_within(&socket, Duration::from_secs(1))
-            .expect("the stand-in hub's hello");
-        PUSHED.with(|pushed| {
-            let mut pushed = pushed.borrow_mut();
-            pushed.client = Some(client);
-            pushed.call("agents.subscribe", json!({}));
-            pushed.call("terminal.subscribe", json!({ "session": "s" }));
-        });
-        let until = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < until && model("terminal:s") != Some(json!({ "revision": 2 })) {
-            poll(true);
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert_eq!(model("terminal:s"), Some(json!({ "revision": 2 })));
+        let terminal = ("terminal.subscribe", json!({ "session": "s" }));
+        subscribed(&socket, [("agents.subscribe", json!({})), terminal]);
+        let wanted = json!({ "revision": 2 });
+        assert_eq!(polled_until("terminal:s", wanted.clone()), Some(wanted));
     }
 
     #[test]
@@ -391,16 +391,8 @@ mod tests {
             ],
             _ => vec![json!({ "id": id, "error": { "code": "busy" } })],
         });
-        let client = HubClient::connect_within(&socket, Duration::from_secs(1))
-            .expect("the stand-in hub's hello");
-        PUSHED.with(|pushed| {
-            let mut pushed = pushed.borrow_mut();
-            pushed.client = Some(client);
-            pushed.call(
-                "terminal.subscribe",
-                json!({ "session": "a", "appearance": "dark" }),
-            );
-        });
+        let dark = json!({ "session": "a", "appearance": "dark" });
+        subscribed(&socket, [("terminal.subscribe", dark)]);
         assert_eq!(
             model("terminal:a"),
             Some(json!({ "revision": 5, "bg": "dark" }))

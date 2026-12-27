@@ -12,10 +12,12 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::evidence;
 use crate::hub::Hub;
+use crate::mixdown::bad;
 
 pub const KIND: &str = "foley.render";
 pub const TOOL: &str = "foley-render@1.0.0";
@@ -125,10 +127,6 @@ fn key(request: &Value, many: &[&str], pin: Option<&Value>) -> String {
     evidence::sha256_hex(text.as_bytes())
 }
 
-fn bad(what: String) -> Value {
-    json!({"code": "bad_media", "what": what})
-}
-
 /// A generator's `{job, output}`.
 fn generator_of(src: &Value) -> Option<(&str, &str)> {
     let g = src.get("generator")?;
@@ -138,12 +136,7 @@ fn generator_of(src: &Value) -> Option<(&str, &str)> {
 /// The film's bound materials, by collection ID, each checked against the closed list.
 fn bindings(d: &Value) -> Result<BTreeMap<String, String>, Value> {
     let mut out = BTreeMap::new();
-    for (c, m) in d
-        .get("foley_materials")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (c, m) in entries_in(d.get("foley_materials")) {
         let m = m.as_str().unwrap_or_default();
         if !MATERIALS.contains(&m) {
             return Err(bad(format!(
@@ -313,12 +306,7 @@ impl Hub<'_> {
         if let Some(a) = entry.get("asset").and_then(text) {
             out.insert("bed".to_string(), a);
         }
-        for (name, a) in entry
-            .get("stems")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, a) in entries_in(entry.get("stems")) {
             out.extend(text(a).map(|a| (name.clone(), a)));
         }
         let levels = entry.get("variants").and_then(Value::as_array);
@@ -351,14 +339,12 @@ impl Hub<'_> {
     pub(crate) fn resolve_generators(&mut self, d: &Value) -> Result<Value, Value> {
         let bound = bindings(d)?;
         let mut out = d.clone();
-        let strips: Vec<(String, Value)> = d
-            .get("strips")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        for (sid, s) in strips {
+        let rows_of = |k: &str| -> Vec<(String, Value)> {
+            let rows = d.get(k).and_then(Value::as_object);
+            let rows = rows.into_iter().flatten();
+            rows.map(|(k, v)| (k.clone(), v.clone())).collect()
+        };
+        for (sid, s) in rows_of("strips") {
             let Some((job, output)) = s.get("src").and_then(generator_of) else {
                 continue;
             };
@@ -369,14 +355,7 @@ impl Hub<'_> {
                 .ok_or_else(|| bad(format!("{whose}: the job {job} has no output {output}")))?;
             out["strips"][&sid]["src"] = json!({"asset": sha});
         }
-        let spawns: Vec<(String, Value)> = d
-            .get("spawns")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        for (sid, sp) in spawns {
+        for (sid, sp) in rows_of("spawns") {
             if !templates(&sp).any(|(t, _)| t.pointer("/src/generator").is_some()) {
                 continue;
             }
@@ -461,20 +440,10 @@ impl Hub<'_> {
             Err(e) => return e,
         };
         let mut named: Vec<&str> = Vec::new();
-        for (_, s) in d
-            .get("strips")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (_, s) in entries_in(d.get("strips")) {
             named.extend(s.get("src").and_then(generator_of).map(|g| g.0));
         }
-        for (_, sp) in d
-            .get("spawns")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (_, sp) in entries_in(d.get("spawns")) {
             named.extend(
                 templates(sp)
                     .filter_map(|(t, _)| t.get("src").and_then(generator_of))

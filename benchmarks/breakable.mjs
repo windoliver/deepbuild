@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { glbOf } from './glb.mjs';
 
 const STEP_RATE = 120;
 
@@ -11,7 +12,7 @@ function glb(positions, triangles) {
   const idx = Buffer.alloc(triangles.length * 12);
   triangles.forEach((t, i) => t.forEach((v, k) => idx.writeUInt32LE(v, i * 12 + k * 4)));
   const bound = (pick) => [0, 1, 2].map((k) => pick(...positions.map((p) => Math.fround(p[k]))));
-  const doc = {
+  return glbOf({
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode: 4 }] }],
     accessors: [
@@ -20,21 +21,7 @@ function glb(positions, triangles) {
     ],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pos.length }, { buffer: 0, byteOffset: pos.length, byteLength: idx.length }],
     buffers: [{ byteLength: pos.length + idx.length }],
-  };
-  const text = Buffer.from(JSON.stringify(doc), 'utf8');
-  const json = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
-  const bin = Buffer.concat([pos, idx]);
-  const chunk = (body, kind) => {
-    const h = Buffer.alloc(8);
-    h.writeUInt32LE(body.length, 0);
-    h.writeUInt32LE(kind, 4);
-    return Buffer.concat([h, body]);
-  };
-  const header = Buffer.alloc(12);
-  header.write('glTF', 0, 'ascii');
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(12 + 8 + json.length + 8 + bin.length, 8);
-  return Buffer.concat([header, chunk(json, 0x4e4f534a), chunk(bin, 0x004e4942)]);
+  }, Buffer.concat([pos, idx]));
 }
 
 function box(w, h, d) {

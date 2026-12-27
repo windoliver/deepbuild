@@ -627,6 +627,7 @@ fn show(address: &Address, window: &mut Window, cx: &mut App) -> Result<Address,
         notice,
     };
     if changed {
+        views::session_page::leaves_canvas(cx);
         crate::find::close(window, cx);
         selection(cx).opened_at = views::now();
     }

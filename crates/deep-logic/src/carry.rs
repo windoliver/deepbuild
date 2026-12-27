@@ -11,10 +11,10 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::{json, Map, Value};
-use sha2::Digest as _;
+use deep_canvas::canon::sha256_hex;
+use serde_json::{json, Value};
 
-use crate::piece::{Item, Layout, Piece, Ty};
+use crate::piece::{unknown, Item, Layout, Piece, Ty};
 use crate::world::{Entry, Given, World};
 
 /// The key a track keeps its carry record's entry under, which no control's ID can be.
@@ -39,11 +39,7 @@ pub struct CarryIn {
 impl CarryIn {
     /// The read entry's bytes: a u32, then each array as a write of its type and count.
     pub fn size(&self) -> u32 {
-        4 + self
-            .arrays
-            .iter()
-            .map(|(_, t, n)| t.size() * n)
-            .sum::<u32>()
+        crate::profile::block(&self.arrays)
     }
 }
 
@@ -54,12 +50,7 @@ fn refusal(field: &str, what: String) -> Value {
 /// `carry_in`, checked: arrays of bool, i32 or f64 with a count, and a list of layouts.
 pub(crate) fn carry_in_of(v: &Value) -> Result<CarryIn, Value> {
     let bad = |what: &str| refusal("carry_in", what.to_string());
-    if let Some(k) = v
-        .as_object()
-        .into_iter()
-        .flat_map(Map::keys)
-        .find(|k| !["arrays", "accepts"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(v, &["arrays", "accepts"]) {
         return Err(bad(&format!("carry_in has no field {k}")));
     }
     let arrays = v
@@ -99,20 +90,10 @@ pub(crate) fn carry_of(
     writes: &[crate::piece::Write],
 ) -> Result<Carry, Value> {
     let bad = |what: String| refusal("carry", what);
-    if let Some(k) = v
-        .as_object()
-        .into_iter()
-        .flat_map(Map::keys)
-        .find(|k| !["request", "out"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(v, &["request", "out"]) {
         return Err(bad(format!("carry has no field {k}")));
     }
-    let entry = |n: &str| {
-        layout
-            .entries
-            .iter()
-            .find(|e| e.region == "writes" && e.name == n)
-    };
+    let entry = |n: &str| layout.write(n);
     let request = v
         .get("request")
         .and_then(Value::as_str)
@@ -140,34 +121,17 @@ pub(crate) fn carry_of(
     Ok(Carry { request, out })
 }
 
-fn sha(bytes: &[u8]) -> String {
-    sha2::Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// The records the steps before step `k` asked for, written now that every item is at step k
 /// (into the saves folder, or held for the host where none keeps them, as in the web player).
 /// The record an item with `carry` gives from its arrays as `step` left them, and its bytes' hash.
 fn record_of(piece: &Piece, item: &Item, arrays: &[u8], step: i64) -> Option<(String, Value)> {
     let c = item.carry.as_ref()?;
-    let out: Map<String, Value> = c
-        .out
-        .iter()
-        .map(|(n, ty, at, count)| {
-            let size = ty.size() as usize;
-            let values = (0..*count as usize)
-                .map(|j| ty.value(&arrays[*at as usize + j * size..][..size]))
-                .collect();
-            (n.clone(), Value::Array(values))
-        })
-        .collect();
+    let out = crate::profile::values(&c.out, arrays);
     let record = json!({
         "from": {"layout": crate::saves::layout_of(item), "document": piece.document, "program": item.program},
         "step": step, "arrays": out,
     });
-    Some((sha(record.to_string().as_bytes()), record))
+    Some((sha256_hex(record.to_string().as_bytes()), record))
 }
 
 /// #851: the record the piece's first item with `carry` gives from its arrays as step `k` left them, as if its
@@ -212,7 +176,7 @@ fn write(dir: &Path, hash: &str, bytes: &[u8]) -> Result<std::path::PathBuf, Str
     let io = |e: std::io::Error| format!("{}: {e}", dir.display());
     let tmp = dir.join(format!("{hash}.carry.tmp"));
     fs::write(&tmp, bytes).map_err(io)?;
-    if fs::read(&tmp).map(|b| sha(&b)).map_err(io)? != hash {
+    if fs::read(&tmp).map(|b| sha256_hex(&b)).map_err(io)? != hash {
         let _ = fs::remove_file(&tmp);
         return Err("the record didn't read back whole".into());
     }
@@ -234,7 +198,7 @@ pub fn written(w: &mut World) -> Vec<Value> {
 pub fn read(dir: &Path, hash: &str) -> Result<Value, Value> {
     let bytes = fs::read(dir.join(format!("{hash}.carry"))).ok();
     bytes
-        .filter(|b| sha(b) == hash)
+        .filter(|b| sha256_hex(b) == hash)
         .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or_else(|| json!({"ok": false, "code": "carry_damaged", "record": hash}))
 }
@@ -292,19 +256,8 @@ pub fn differs(piece: &Piece, record: &Value) -> Vec<Value> {
 
 /// The record's entry on the input track: at step 0, by hash.
 pub fn entry(hash: &str, record: &Value) -> Entry {
-    Entry {
-        t: 0,
-        seq: 0,
-        control: CARRY.into(),
-        value: Given::Carry {
-            hash: hash.into(),
-            arrays: record["arrays"].clone(),
-        },
-        writer: "you".into(),
-        player: 1,
-        as_of: None,
-        arrived: 0,
-    }
+    let (hash, arrays) = (hash.into(), record["arrays"].clone());
+    Entry::by("you", 0, CARRY, Given::Carry { hash, arrays })
 }
 
 /// Each carry entry of `entries` with its record's arrays, read by hash from `dir`; refused when
@@ -336,19 +289,5 @@ pub(crate) fn fill(item: &Item, track: Option<&Vec<Entry>>, k: i64, region: &mut
     let Some(Given::Carry { arrays, .. }) = track.and_then(|t| t.first()).map(|e| &e.value) else {
         return;
     };
-    region[..4].copy_from_slice(&1u32.to_le_bytes());
-    let mut at = 4;
-    for (name, ty, count) in &ci.arrays {
-        for j in 0..*count as usize {
-            let x = &arrays[name][j];
-            let b = match ty {
-                Ty::F64 => x.as_f64().unwrap_or(0.0).to_le_bytes().to_vec(),
-                _ => (x.as_i64().unwrap_or(i64::from(x.as_bool() == Some(true))) as i32)
-                    .to_le_bytes()
-                    .to_vec(),
-            };
-            region[at..at + b.len()].copy_from_slice(&b);
-            at += b.len();
-        }
-    }
+    crate::profile::put(&ci.arrays, arrays, region);
 }

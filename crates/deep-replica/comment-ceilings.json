@@ -31,7 +31,7 @@
   "crates/deep-replica/src/shell.rs": 25,
   "crates/deep-replica/src/snapshot.rs": 54,
   "crates/deep-replica/src/terminal.rs": 30,
-  "crates/deep-replica/tests/drive.rs": 23,
+  "crates/deep-replica/tests/drive.rs": 22,
   "crates/deep-replica/tests/fixtures/1459-session-rows-by-place/main.js": 2,
   "crates/deep-replica/tests/fixtures/1459-session-rows-title-only/main.js": 2,
   "crates/deep-replica/tests/fixtures/1459-session-rows/main.js": 3,

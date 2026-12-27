@@ -1,4 +1,6 @@
 use super::*;
+use crate::input::entries_of;
+use deep_canvas::document::entries_in;
 
 /// Slots `first + 3·group ..+3` of each group in `groups`.
 pub(super) fn groups(first: usize, groups: &[usize]) -> Vec<usize> {
@@ -334,14 +336,15 @@ impl Program {
                 },
             );
         }
-        let order = crate::schedule::order(&nodes, whole_items).map_err(|cycle| Refused {
-            code: "cycle",
-            path: cycle
-                .iter()
-                .map(|&i| format!("{} ({})", nodes[i].entry, nodes[i].item))
-                .collect::<Vec<_>>()
-                .join(" → "),
-            detail: None,
+        let order = crate::schedule::order(&nodes, whole_items).map_err(|cycle| {
+            Refused::new(
+                "cycle",
+                cycle
+                    .iter()
+                    .map(|&i| format!("{} ({})", nodes[i].entry, nodes[i].item))
+                    .collect::<Vec<_>>()
+                    .join(" → "),
+            )
         })?;
         self.order = order.iter().map(|&i| steps[i]).collect();
         // The order by item and stage: an item's transform composes before its first
@@ -378,10 +381,7 @@ impl Program {
         path: &str,
     ) -> Result<Core, Refused> {
         let mut scope = self.options.scope.clone();
-        let held = doc
-            .get(deep_canvas::table::HELD_BY_ITEMS)
-            .and_then(Value::as_object);
-        for (name, table) in held.into_iter().flatten() {
+        for (name, table) in entries_in(doc.get(deep_canvas::table::HELD_BY_ITEMS)) {
             if let Ok(table) = deep_canvas::table::Table::parse(table) {
                 scope.tables.entry(name.clone()).or_insert(table);
             }
@@ -405,19 +405,16 @@ impl Program {
             .filter(|(_, i)| matches!(i, doc::DriverInput::List(_)))
             .map(|(n, _)| n.as_str())
             .collect();
-        let refused = |code: &'static str, why: String| Refused {
-            code,
-            path: format!("{path}/expr"),
-            detail: Some(Box::new(json!({"driver": driver.id, "why": why}))),
+        let refused = |code: &'static str, why: String| {
+            Refused::with(
+                code,
+                format!("{path}/expr"),
+                json!({"driver": driver.id, "why": why}),
+            )
         };
-        let frame_rate = doc
-            .get("transport")
-            .and_then(|t| t.get("frame_rate"))
-            .and_then(Value::as_array)
-            .and_then(|r| Some((r.first()?.as_u64()? as u32, r.get(1)?.as_u64()? as u32)))
-            .unwrap_or_default();
+        let transport = doc.get("transport").and_then(Value::as_object);
         let time = deep_canvas::grammar::TimeContext {
-            frame_rate,
+            frame_rate: doc::frame_rate_of(transport)?,
             ..Default::default()
         };
         let (text, lagged) =
@@ -433,10 +430,12 @@ impl Program {
             let fields: Vec<&str> = f.field.first().map(String::as_str).into_iter().collect();
             let entries = self
                 .occurrences(filter, doc, &format!("drivers/{}", driver.id), &fields)?
-                .ok_or_else(|| Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/vars/{}/list", f.list),
-                    detail: Some(Box::new(json!({"driver": driver.id, "list": filter.list}))),
+                .ok_or_else(|| {
+                    Refused::with(
+                        "ref_unresolved",
+                        format!("{path}/vars/{}/list", f.list),
+                        json!({"driver": driver.id, "list": filter.list}),
+                    )
                 })?;
             // Occurrences read on the driver's clock, from the transport's start as `time` reads.
             let start = self.motion.transport.start;
@@ -534,21 +533,19 @@ impl Program {
                 }
                 doc::DriverInput::Rate(id) => {
                     let Some(c) = self.motion.channels.iter().position(|c| c.id == *id) else {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("{path}/vars/{name}"),
-                            detail: None,
-                        });
+                        return Err(Refused::new(
+                            "ref_unresolved",
+                            format!("{path}/vars/{name}"),
+                        ));
                     };
                     CoreInput::Rate(c)
                 }
                 doc::DriverInput::Remap(id, progress) => {
                     let Some(r) = self.motion.remaps.iter().position(|r| r.id == *id) else {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("{path}/vars/{name}"),
-                            detail: None,
-                        });
+                        return Err(Refused::new(
+                            "ref_unresolved",
+                            format!("{path}/vars/{name}"),
+                        ));
                     };
                     CoreInput::Remap(r, *progress)
                 }
@@ -574,30 +571,18 @@ impl Program {
                         .and_then(|c| c.get("range").or_else(|| c.pointer("/scroll/range")))
                         .and_then(Value::as_array);
                     let (Some(c), Some([lo, hi])) = (c, range.map(Vec::as_slice)) else {
-                        return Err(Refused {
-                            code: "ref_unresolved",
-                            path: format!("{path}/vars/{name}"),
-                            detail: None,
-                        });
+                        return Err(Refused::new(
+                            "ref_unresolved",
+                            format!("{path}/vars/{name}"),
+                        ));
                     };
                     let (lo, hi) = (lo.as_f64().unwrap_or(0.0), hi.as_f64().unwrap_or(0.0));
                     // A range written high to low holds no value.
                     if lo > hi {
-                        return Err(Refused {
-                            code: "out_of_range",
-                            path: format!("controls/{id}/range"),
-                            detail: None,
-                        });
+                        return Err(Refused::new("out_of_range", format!("controls/{id}/range")));
                     }
                     scope.maxes.insert(name.clone(), hi);
-                    let mut track: Vec<&Entry> = self
-                        .options
-                        .input
-                        .iter()
-                        .filter(|e| e.control == *id)
-                        .collect();
-                    track.sort_by_key(|e| e.key());
-                    let entries: Vec<(i64, i64, f64)> = track
+                    let entries: Vec<(i64, i64, f64)> = entries_of(&self.options.input, id)
                         .into_iter()
                         .filter_map(|e| Some((e.t, e.seq, e.value.as_f64()?)))
                         .collect();
@@ -641,19 +626,21 @@ impl Program {
                 inputs_of.push(("t", CoreInput::Time));
             }
         }
-        let expr = Expr::compile(&text, &scope, DRIVER_OPS).map_err(|r| Refused {
-            code: "bad_doc",
-            path: format!("{path}/expr"),
-            detail: Some(Box::new(json!({"call": r.call, "why": r.why}))),
+        let expr = Expr::compile(&text, &scope, DRIVER_OPS).map_err(|r| {
+            Refused::with(
+                "bad_doc",
+                format!("{path}/expr"),
+                json!({"call": r.call, "why": r.why}),
+            )
         })?;
         let mut inputs = Vec::new();
         for name in &expr.vars {
             let Some((_, input)) = inputs_of.iter().find(|(n, _)| n == name) else {
-                return Err(Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/expr"),
-                    detail: Some(Box::new(json!({"name": name}))),
-                });
+                return Err(Refused::with(
+                    "ref_unresolved",
+                    format!("{path}/expr"),
+                    json!({"name": name}),
+                ));
             };
             inputs.push(input.clone());
         }
@@ -709,16 +696,14 @@ impl Program {
             };
             let b = self.core_bound(&self.cores[*c]);
             if !(b.lo >= lo && b.hi <= hi) {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: format!(
+                return Err(Refused::with(
+                    "out_of_range",
+                    format!(
                         "drivers/{}: its bound [{}, {}] leaves the range [{lo}, {hi}]",
                         driver.id, b.lo, b.hi
                     ),
-                    detail: Some(Box::new(
-                        json!({"driver": driver.id, "bound": [b.lo, b.hi]}),
-                    )),
-                });
+                    json!({"driver": driver.id, "bound": [b.lo, b.hi]}),
+                ));
             }
         }
         Ok(())
@@ -823,11 +808,7 @@ impl Program {
                 continue;
             };
             let path = format!("items/{id}/params/rows");
-            let bad = |code, at: &str| Refused {
-                code,
-                path: format!("{path}{at}"),
-                detail: None,
-            };
+            let bad = |code, at: &str| Refused::new(code, format!("{path}{at}"));
             let Some(rows) = rows.as_object() else {
                 return Err(bad("bad_doc", ""));
             };
@@ -838,11 +819,7 @@ impl Program {
             )?;
             // The payload fields its columns name.
             let names_control = |c: &&str| controls.is_some_and(|all| all.contains_key(*c));
-            let fields: Vec<&str> = rows
-                .get("columns")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            let fields: Vec<&str> = entries_in(rows.get("columns"))
                 .filter_map(|(_, c)| c.as_str())
                 .filter(|c| !names_control(c))
                 .map(|c| c.split('.').next().unwrap_or(c))
@@ -850,11 +827,8 @@ impl Program {
             let entries = self
                 .occurrences(&filter, doc, &format!("items/{id}"), &fields)?
                 .ok_or(bad("ref_unresolved", "/from/list"))?;
-            let list = crate::occurrence::filtered(&filter, entries).map_err(|r| Refused {
-                code: r.code,
-                path: format!("{path}/from: {}", r.why),
-                detail: None,
-            })?;
+            let list = crate::occurrence::filtered(&filter, entries)
+                .map_err(|r| Refused::new(r.code, format!("{path}/from: {}", r.why)))?;
             let control = |name: &str| {
                 let c = controls?.get(name)?;
                 let default = c.get("default").and_then(Value::as_f64).unwrap_or(0.0);
@@ -904,12 +878,10 @@ impl Program {
                     .flatten()
                     .filter_map(|r| {
                         let kind = r.get("kind")?.as_str()?;
-                        let declared = emits.get(kind)?.get("fields").and_then(Value::as_object);
-                        let payload: Map<String, Value> = declared
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|(n, _)| Some((n.clone(), r.get(n)?.clone())))
-                            .collect();
+                        let payload: Map<String, Value> =
+                            entries_in(emits.get(kind)?.get("fields"))
+                                .filter_map(|(n, _)| Some((n.clone(), r.get(n)?.clone())))
+                                .collect();
                         let t = r.get("t")?.as_i64()?;
                         Some(Occurrence {
                             t,
@@ -961,15 +933,8 @@ impl Program {
         }
         let control = filter.list.strip_prefix("input.")?;
         let options = crate::present::options_of(controls?.get(control)?);
-        let mut entries: Vec<&Entry> = self
-            .options
-            .input
-            .iter()
-            .filter(|e| e.control == control)
-            .collect();
-        entries.sort_by_key(|e| e.key());
         Some(
-            entries
+            entries_of(&self.options.input, control)
                 .into_iter()
                 .map(|e| Occurrence {
                     t: e.t,

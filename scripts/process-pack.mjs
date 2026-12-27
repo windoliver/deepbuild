@@ -11,42 +11,14 @@
 //
 // objects/, fixtures/, src/*.wat and pack.json are written whole each run; src/process.rs is kept. A changed fixture,
 // export or layout changes process@1's digest, which takes a new major.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dataText, digestOf, json, libraryPack } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/process-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'process-1.0.0');
-for (const d of ['objects', 'fixtures']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-/** One canonical form before a hash: sorted keys, no white space. */
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'process-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 // ---------------------------------------------------------------------------------------------------
 // The library: rustc's relocatable object of src/process.rs, functions only, importing nothing but the caller's memory.
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
 const SIG = {
   source: [['i32', 'i32', 'f64', 'f64', 'i32', 'f64', 'i32'], ['i32']],
   queue: [['i32', 'i32', 'i32', 'i32'], ['i32']],
@@ -60,25 +32,8 @@ const SIG = {
   stats: [['i32', 'i32', 'i32'], []],
 };
 const EXPORTS = Object.entries(SIG).map(([name, [params, results]]) => ({ name, params, results }));
-function library(name, cfg) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'process', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', ...(cfg ? ['--cfg', cfg] : []),
-      '-o', out, join(OUT, 'src', 'process.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('process_ref', null);
+const { OUT, assets, fixture, library, program: assembled, write } = libraryPack('process-1.0.0', 'process', assembler);
+const reference = library('process_ref');
 const drop = library('process_drop', 'planted_drop');
 const over = library('process_over', 'planted_over');
 
@@ -90,7 +45,6 @@ const WRITES_AT = 4096, DATA_AT = 8192, STATE_AT = 1 << 20;
 const S = `(i32.const ${STATE_AT})`;
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 const sig = ([params, results]) => `(param ${params.join(' ')})${results.length ? ` (result ${results.join(' ')})` : ''}`;
-const dataText = (b) => Array.from(b, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('');
 
 /** A model: its header, its builder calls (each a station or resource, in order) and the ticks each step runs. */
 function program(name, module, m) {
@@ -136,15 +90,7 @@ ${uses.map((n) => `  (import "${module}" "${n}" (func $${n} ${sig(SIG[n])}))`).j
     (call $stats ${S} (i32.const ${m.ticksPerStep}) (i32.const ${WRITES_AT})))
   (data (i32.const ${DATA_AT}) "${dataText(tables.length ? tables : Buffer.from([0]))}"))
 `;
-  mkdirSync(join(OUT, 'src'), { recursive: true });
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
+  return assembled(name, text);
 }
 
 /** process@1's arrays for a model, in the library's order and types (README of the interface: Arrays). */
@@ -163,7 +109,6 @@ const item = (m, programSha, links) => ({
   kind: 'logic@1',
   params: { program: programSha, step_rate: m.rate, writes: writes(m), process: { kinds: m.kinds }, budget: { fuel: 10_000_000 }, ...(links ? { links } : {}) },
 });
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 const fill = (n, v) => Array(n).fill(v);
 /** Seconds to ticks, rounded to the nearest, as the step contract keeps time. */
 const ticks = (m, seconds) => Math.round(seconds / m.tick);
@@ -255,12 +200,12 @@ const manifest = {
   interfaces: {
     'process@1': {
       exports: EXPORTS, layout, fixtures, planted: [drop, over],
-      digest: sha256(canonical({ exports: EXPORTS, layout, fixtures })),
+      digest: digestOf({ exports: EXPORTS, layout, fixtures }),
       rules: { 'process.conserve': {}, 'process.busy': {}, 'process.little': { tolerance: 0.02 } },
     },
   },
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: ['process@1'] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; process@1 digest ${manifest.interfaces['process@1'].digest}`);

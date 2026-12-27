@@ -5,6 +5,8 @@
 //! a sub-path with no partner grows from or shrinks to its centroid. The result has one structure
 //! for every key, so a segment mixes point by point as equal counts do.
 
+use deep_canvas::document::entries_in;
+use deep_canvas::geometry_shape::bounds;
 use deep_canvas::ops::sqrt;
 use deep_canvas_marks::path::Verb;
 use serde_json::{json, Map, Value};
@@ -515,14 +517,6 @@ impl Between {
     }
 }
 
-fn refused(code: &'static str, path: String) -> Refused {
-    Refused {
-        code,
-        path,
-        detail: None,
-    }
-}
-
 /// The document's match morphs and text diffs that name two items rather than two shots or
 /// placements. A text diff's items must both be code, and align at check.
 pub fn betweens_of(doc: &Map<String, Value>, ctx: &Ctx) -> Result<Vec<Between>, Refused> {
@@ -532,12 +526,7 @@ pub fn betweens_of(doc: &Map<String, Value>, ctx: &Ctx) -> Result<Vec<Between>, 
             .is_some_and(|n| items.is_some_and(|i| i.contains_key(n)))
     };
     let mut out = Vec::new();
-    for (id, tr) in doc
-        .get("transitions")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, tr) in entries_in(doc.get("transitions")) {
         let path = format!("transitions/{id}");
         let kind = tr.get("kind").and_then(Value::as_str);
         if !matches!(kind, Some("match_morph" | "text_diff"))
@@ -550,19 +539,19 @@ pub fn betweens_of(doc: &Map<String, Value>, ctx: &Ctx) -> Result<Vec<Between>, 
                 .and_then(Value::as_str)
                 .filter(|_| is_item(tr.get(f)))
                 .map(str::to_string)
-                .ok_or_else(|| refused("ref_unresolved", format!("{path}/{f}")))
+                .ok_or_else(|| Refused::new("ref_unresolved", format!("{path}/{f}")))
         };
         let (from, to) = (name("from")?, name("to")?);
         let span = crate::doc::time_of(tr.get("span"), ctx, &format!("{path}/span"))?;
         if span <= 0 {
-            return Err(refused("transition_span", format!("{path}/span")));
+            return Err(Refused::new("transition_span", format!("{path}/span")));
         }
         let at = crate::doc::time_of(tr.get("at"), ctx, &format!("{path}/at"))?;
         let start = match tr.get("align").and_then(Value::as_str) {
             None | Some("center") => at - span / 2,
             Some("start") => at,
             Some("end") => at - span,
-            Some(_) => return Err(refused("bad_doc", format!("{path}/align"))),
+            Some(_) => return Err(Refused::new("bad_doc", format!("{path}/align"))),
         };
         let ease = crate::shots::ease_named(tr.get("progress"), &format!("{path}/progress"))?;
         let fields = tr.get("match_morph");
@@ -572,7 +561,7 @@ pub fn betweens_of(doc: &Map<String, Value>, ctx: &Ctx) -> Result<Vec<Between>, 
             Some(Value::Object(p)) => {
                 for (a, b) in p {
                     let b = b.as_str().ok_or_else(|| {
-                        refused("bad_doc", format!("{path}/match_morph/pairs/{a}"))
+                        Refused::new("bad_doc", format!("{path}/match_morph/pairs/{a}"))
                     })?;
                     pairs.push((
                         a.trim_start_matches('#').to_string(),
@@ -580,14 +569,19 @@ pub fn betweens_of(doc: &Map<String, Value>, ctx: &Ctx) -> Result<Vec<Between>, 
                     ));
                 }
             }
-            Some(_) => return Err(refused("bad_doc", format!("{path}/match_morph/pairs"))),
+            Some(_) => return Err(Refused::new("bad_doc", format!("{path}/match_morph/pairs"))),
         }
         let unpaired = match fields.and_then(|f| f.get("unpaired")).map(|u| u.as_str()) {
             None | Some(Some("fade")) => Unpaired::Fade,
             Some(Some("morph")) => Unpaired::Morph,
             Some(Some("cross_fade")) => Unpaired::CrossFade,
             Some(Some("split")) => Unpaired::Split,
-            Some(_) => return Err(refused("bad_doc", format!("{path}/match_morph/unpaired"))),
+            Some(_) => {
+                return Err(Refused::new(
+                    "bad_doc",
+                    format!("{path}/match_morph/unpaired"),
+                ))
+            }
         };
         let diff = match kind {
             Some("text_diff") => {
@@ -599,8 +593,8 @@ pub fn betweens_of(doc: &Map<String, Value>, ctx: &Ctx) -> Result<Vec<Between>, 
                             .and_then(|i| i.get("params")),
                     );
                     Version::read(params, &format!("items/{item}"))
-                        .map_err(|r| refused(r.code, r.path))?
-                        .ok_or_else(|| refused("bad_doc", format!("{path}/{f}")))
+                        .map_err(|r| Refused::new(r.code, r.path))?
+                        .ok_or_else(|| Refused::new("bad_doc", format!("{path}/{f}")))
                 };
                 let (old, new) = (read("from", &from)?, read("to", &to)?);
                 let matching = matching(&old, &new);
@@ -645,22 +639,8 @@ pub struct Piece {
 
 /// A shape's box: `[x0, y0, x1, y1]`.
 fn bbox(shape: &Shape) -> [f64; 4] {
-    shape.iter().flat_map(|s| &s.points).fold(
-        [
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ],
-        |b, p| {
-            [
-                b[0].min(p[0]),
-                b[1].min(p[1]),
-                b[2].max(p[0]),
-                b[3].max(p[1]),
-            ]
-        },
-    )
+    let [lo, hi] = bounds(shape.iter().flat_map(|s| &s.points));
+    [lo[0], lo[1], hi[0], hi[1]]
 }
 
 /// A shape's box centre.

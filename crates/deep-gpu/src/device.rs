@@ -114,6 +114,17 @@ pub fn push_scope(device: &wgpu::Device, filter: wgpu::ErrorFilter) -> wgpu::Err
     device.push_error_scope(filter)
 }
 
+pub fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let mut f = std::pin::pin!(f);
+    loop {
+        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return v;
+        }
+        std::thread::yield_now();
+    }
+}
+
 /// Error scopes this thread pushed through [`push_scope`].
 pub fn scopes_pushed() -> u64 {
     SCOPES.with(std::cell::Cell::get)

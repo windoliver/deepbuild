@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+use deep_canvas::document::elements_in;
 use deep_canvas::schedule::{Canonical, Hasher, Run, Scheduler, Session, Val};
 use deep_canvas_scene3d::build::Built;
 use deep_canvas_scene3d::geom::Mesh;
@@ -9,7 +10,7 @@ use serde_json::{json, Map, Value};
 use super::engine::{self, ALPHA, BRAVO};
 use super::fuzz::Bench;
 use super::instance::{self, Evaluated, How, Painter};
-use super::{derive, failure, Case, Ctx, PartRun, Rng, Verdict};
+use super::{derive, failure, read_json, Case, Ctx, PartRun, Rng, Verdict, FRAME};
 use crate::hub::{Hub, Planted};
 
 pub const DEPTH: usize = 3;
@@ -17,7 +18,6 @@ pub const WRONG_AT_STEP_TWO: &str = "frame_wrong_healed_next_step";
 pub const STOPS_SHORT: &str = "sequences_stop_short";
 pub const SHARED_WRITTEN_IN_PLACE: &str = "shared_mesh_written_in_place";
 pub const PLANTED: [&str; 3] = [WRONG_AT_STEP_TWO, STOPS_SHORT, SHARED_WRITTEN_IN_PLACE];
-const FRAME: i64 = 705_600_000 / 60;
 const PART: &str = "clean_rebuild";
 const VIEWS: [usize; 5] = [1, 2, 3, 4, 5];
 
@@ -403,6 +403,7 @@ fn twin_of(nodes: &Evaluated) -> Evaluated {
     twin
 }
 
+#[derive(Default)]
 struct Played {
     compared: [u64; 5],
     problem: Option<(usize, i64, Mismatch)>,
@@ -415,7 +416,6 @@ struct Played {
 
 struct SeqResult {
     case: Case,
-    failure: Option<Value>,
     compared: [u64; 5],
     reused: BTreeMap<String, [u64; 3]>,
     corpus: Option<String>,
@@ -448,10 +448,7 @@ fn sequence(b: &Bench<'_>, painter: &mut Painter, q: Seq<'_>) -> SeqResult {
     let mut taken: Vec<Value> = Vec::new();
     let mut case = Case::new(format!("seq:{seed}"), Verdict::Pass).with("seed", json!(seed));
     let planned: Option<Vec<Step>> = given.map(|file| {
-        file["patches"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        elements_in(file.get("patches"))
             .filter_map(Step::read)
             .collect()
     });
@@ -475,15 +472,7 @@ fn sequence(b: &Bench<'_>, painter: &mut Painter, q: Seq<'_>) -> SeqResult {
             pending: Vec::new(),
         };
         let mut verified: BTreeSet<String> = BTreeSet::new();
-        let mut played = Played {
-            compared: [0; 5],
-            problem: None,
-            twin_failed: false,
-            reused: BTreeMap::new(),
-            steps: 0,
-            readers: Vec::new(),
-            frames: Vec::new(),
-        };
+        let mut played = Played::default();
         let mut meshes = Meshes::default();
         let mut want = Evaluated::default();
         let mut got = Evaluated::default();
@@ -606,7 +595,6 @@ fn sequence(b: &Bench<'_>, painter: &mut Painter, q: Seq<'_>) -> SeqResult {
                 "twin",
                 json!({"verdict": if played.twin_failed { "FAIL" } else { "PASS" }}),
             );
-            let mut failure_out = None;
             if let Some((step, t, m)) = played.problem {
                 let mut fields = json!({"what": m.what, "name": m.place, "seed": seed,
                                         "step": step, "t": t});
@@ -619,17 +607,13 @@ fn sequence(b: &Bench<'_>, painter: &mut Painter, q: Seq<'_>) -> SeqResult {
                 if !m.shared.is_empty() {
                     fields["shared"] = json!(m.shared);
                 }
-                let f = failure("mismatch", &b.module, PART, fields);
-                case.fail(Verdict::Fail, f.clone());
-                failure_out = Some(f);
+                case.fail(Verdict::Fail, failure("mismatch", &b.module, PART, fields));
             } else if !played.twin_failed {
                 let f = failure("twin_passed", &b.module, PART, json!({"case": case.name()}));
-                case.fail(Verdict::Invalid, f.clone());
-                failure_out = Some(f);
+                case.fail(Verdict::Invalid, f);
             }
             SeqResult {
                 case,
-                failure: failure_out,
                 compared: played.compared,
                 reused: played.reused,
                 corpus: None,
@@ -643,10 +627,9 @@ fn sequence(b: &Bench<'_>, painter: &mut Painter, q: Seq<'_>) -> SeqResult {
                 PART,
                 json!({"seed": seed, "corpus": file.clone().unwrap_or_default()}),
             );
-            case.fail(Verdict::Fail, f.clone());
+            case.fail(Verdict::Fail, f);
             SeqResult {
                 case,
-                failure: Some(f),
                 compared: [0; 5],
                 reused: BTreeMap::new(),
                 corpus: file,
@@ -660,9 +643,8 @@ pub fn clean_rebuild(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let replay: Option<Value> = ctx
         .call
         .replay
-        .as_ref()
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .as_deref()
+        .and_then(read_json)
         .filter(|f: &Value| f["module"] == ctx.module && f["part"] == PART);
     let declared = if replay.is_some() {
         1
@@ -714,9 +696,7 @@ pub fn clean_rebuild(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                 *sum += n;
             }
         }
-        if let Some(f) = r.failure {
-            run.failures.push(f);
-        }
+        run.failures.extend(r.case.fields.get("failure").cloned());
         if let Some(c) = r.corpus {
             ctx.corpus.push(c);
         }

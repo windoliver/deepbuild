@@ -35,8 +35,7 @@ fn alike(d0: f32, n0: vec4<f32>, q: vec2<i32>) -> f32 {
     return facing * near * rough;
 }
 
-@fragment
-fn filter_fs(@builtin(position) pos: vec4<f32>) -> Pair {
+fn filtered(pos: vec4<f32>, along: vec2<i32>) -> Pair {
     let px = vec2<i32>(pos.xy);
     let own = Pair(textureLoad(reflect_t, px, 0), textureLoad(indirect_t, px, 0));
     let d0 = textureLoad(depth_t, px, 0);
@@ -45,40 +44,36 @@ fn filter_fs(@builtin(position) pos: vec4<f32>) -> Pair {
     }
     let n0 = facing_at(px);
     let last = vec2<i32>(textureDimensions(depth_t)) - 1;
-    var r = vec3<f32>(0.0);
-    var g = vec3<f32>(0.0);
-    var wr = 0.0;
-    var wg = 0.0;
-    for (var y = -2; y <= 2; y++) {
-        for (var x = -2; x <= 2; x++) {
-            let q = clamp(px + vec2<i32>(x, y), vec2<i32>(0), last);
+    var r = vec4<f32>(0.0);
+    var g = vec4<f32>(0.0);
+    for (var k = -INDIRECT_REACH; k <= INDIRECT_REACH; k++) {
+        let q = clamp(px + k * along, vec2<i32>(0), last);
+        let w = alike(d0, n0, q);
+        let b = textureLoad(indirect_t, q, 0);
+        g += select(0.0, w, b.w > 0.5) * vec4<f32>(b.rgb, 1.0);
+        if abs(k) <= 2 {
             let a = textureLoad(reflect_t, q, 0);
-            if a.w > 0.5 {
-                let w = TAPS[abs(x)] * TAPS[abs(y)] * alike(d0, n0, q);
-                r += w * a.rgb;
-                wr += w;
-            }
-        }
-    }
-    for (var y = -INDIRECT_REACH; y <= INDIRECT_REACH; y++) {
-        for (var x = -INDIRECT_REACH; x <= INDIRECT_REACH; x++) {
-            let q = clamp(px + vec2<i32>(x, y), vec2<i32>(0), last);
-            let b = textureLoad(indirect_t, q, 0);
-            if b.w > 0.5 {
-                let w = alike(d0, n0, q);
-                g += w * b.rgb;
-                wg += w;
-            }
+            r += select(0.0, w * TAPS[abs(k)], a.w > 0.5) * vec4<f32>(a.rgb, 1.0);
         }
     }
     var out = own;
-    if own.reflect.w > 0.5 && wr > 0.0 {
-        out.reflect = vec4<f32>(r / wr, own.reflect.w);
+    if own.reflect.w > 0.5 && r.w > 0.0 {
+        out.reflect = vec4<f32>(r.rgb / r.w, own.reflect.w);
     }
-    if own.indirect.w > 0.5 && wg > 0.0 {
-        out.indirect = vec4<f32>(g / wg, own.indirect.w);
+    if own.indirect.w > 0.5 && g.w > 0.0 {
+        out.indirect = vec4<f32>(g.rgb / g.w, own.indirect.w);
     }
     return out;
+}
+
+@fragment
+fn across_fs(@builtin(position) pos: vec4<f32>) -> Pair {
+    return filtered(pos, vec2<i32>(1, 0));
+}
+
+@fragment
+fn down_fs(@builtin(position) pos: vec4<f32>) -> Pair {
+    return filtered(pos, vec2<i32>(0, 1));
 }
 
 @fragment

@@ -1,22 +1,6 @@
 {
  "skips": [
   {
-   "id": "tests/acceptance/423/encoding.test.ts \u203a AC4 #423.4c6dcf97 TextureEncodingTest's rows render alike; the planted importers fail naming the row and the column \u203a AC4 #423.4c6dcf97 each row's four spheres render within one code of each other with tone map none; mr_from_srgb and applies_image_gamma fail, naming the row and the column",
-   "note": "",
-   "reason": "retired by #423's two blind redrafts: since #435 a whole-scene mesh.asset@1 node is picked as <item>#<import ID> (Asset: meshes, As built (#435)), and this test finds each sphere by the pick asset#<node index>, so every disc reads 0 px on the work and at the base (\"base color row, factors only column: asset#1 shows on 0 of the 16292 px of its disc\"). tests/acceptance/423-redraft-5806/ and tests/acceptance/423-redraft-5806-b/, written blind from the issue, the design and the base 1675e699fe for #5806, find the spheres through the probe's import IDs, pass on the work, and fail the planted mr_from_srgb and applies_image_gamma naming the row and the column",
-   "approval": "#5806, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-16 to close the gaps PR #5833 left (\"close hte gaps taht pr close the issue\")",
-   "redraft": "tests/acceptance/423-redraft-5806/",
-   "retired": true
-  },
-  {
-   "id": "tests/acceptance/423/licensed.test.ts \u203a AC3 #423.57db7d87 a licensed glTF asset keeps its maps and UV transforms, each texture stored by hash with its license \u203a AC3 #423.57db7d87 TextureTransformMultiTest keeps every map and transform, on both UV sets, and each texture is in the store by hash with the asset's license",
-   "note": "",
-   "reason": "retired by #423's two blind redrafts: since #435 a material's lobe textures draw through a material operator generated per material and count as kept, and only one on texCoord 1 is listed in dropped (Asset: meshes, As built (#435)); this test counts only the material's maps as kept, so on the work and at the base it reports the clearcoat textures of materials 20, 22, 23 and 25 as \"neither kept nor listed in dropped\". tests/acceptance/423-redraft-5806/ and tests/acceptance/423-redraft-5806-b/, written blind from the issue, the design and the base 1675e699fe for #5806, hold the maps, transforms, texCoord sets, wraps and store by hash and license as this test does, take a lobe texture as kept or dropped but never neither, pass on the work, and fail their planted imports that leave a map's transform unread or a texCoord 1 lobe texture unlisted",
-   "approval": "#5806, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-16 to close the gaps PR #5833 left (\"close hte gaps taht pr close the issue\")",
-   "redraft": "tests/acceptance/423-redraft-5806/",
-   "retired": true
-  },
-  {
    "id": "tests/acceptance/423/redraft/khronos.test.ts \u203a AC2 #423.5a4d9d3b the Khronos texture samples import with what their files declare; mirrored parts face out \u203a AC2 #423.5a4d9d3b NegativeScaleTest: each mirrored sphere shows at its world place and shades as its unmirrored twin, and the single-sided planes show their front faces and cull their back faces",
    "note": "",
    "reason": "retired by #423's two blind redrafts: since #435 a whole-scene mesh.asset@1 node is picked as <item>#<import ID> (Asset: meshes, As built (#435)), and this test finds each sphere by the pick asset#<node name>, so every sphere reads 0 px on the work and at the base (\"asset#NotShiny1: shows on 0 of the 3640 px at its world place\"). tests/acceptance/423-redraft-5806/ and tests/acceptance/423-redraft-5806-b/, written blind from the issue, the design and the base 1675e699fe for #5806, find the parts through the probe's import IDs, pass on the work, and fail the planted winding_ignores_determinant naming the mirrored spheres and the back-face panels. The file's first test, the five models' imports, still runs",

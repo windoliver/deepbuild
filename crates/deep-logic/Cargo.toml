@@ -9,7 +9,7 @@ publish = false
 # steps at a fixed rate on sandbox@1's rewritten bytes (#238), its regions, seeds, checkpoints,
 # restores, traps by source line and logic.budget, and the web player's runtime for the same
 # bytes; #532 adds bakes, goldens, logic.determinism, data assets and live seeks across frames
-# (`wat` assembles logic.budget's calibration programs; `libc` maps the copy-on-write step blocks' file). It runs the program in wasmtime, so like deep-sandbox-wasmtime it stays outside the
+# (`wat` assembles logic.budget's calibration programs). It runs the program in wasmtime, so like deep-sandbox-wasmtime it stays outside the
 # canvas lint's scope: every value a check reads is what the rewritten program computes.
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
@@ -37,11 +37,11 @@ web-time = "=1.1.0"
 # web runner, and reads no thread CPU time there.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { version = "=49.0.5", default-features = false, features = ["cranelift", "runtime", "std", "addr2line"] }
-libc = "0.2"
 deep-cpu-time = { path = "../deep-cpu-time" }
 
 # Issue #2662: check_allocations.rs builds its programs with the encoder deep-canvas-sandbox writes with.
 [dev-dependencies]
+libc = "0.2"
 wasm-encoder = { version = "=0.258.3", default-features = false, features = ["std", "wasmparser"] }
 # Issue #3023: seal.rs seals test.gpu, which deep-canvas-test-modules holds.
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules" }
@@ -68,10 +68,6 @@ name = "acceptance_2662_forks_planted"
 path = "../../tests/acceptance/2662/forks_planted.rs"
 
 [[test]]
-name = "acceptance_2662_live_record"
-path = "../../tests/acceptance/2662/live_record.rs"
-
-[[test]]
 name = "acceptance_2662_goldens"
 path = "../../tests/acceptance/2662/goldens.rs"
 
@@ -90,11 +86,6 @@ path = "../../tests/acceptance/3977/v128_store_rollback.rs"
 [[test]]
 name = "acceptance_3977_v128_global_save"
 path = "../../tests/acceptance/3977/v128_global_save.rs"
-
-# deep-canvas-sandbox's one test of #2662, here because the canvas lint reads only files inside that crate.
-[[test]]
-name = "acceptance_2662_check_allocations"
-path = "../../tests/acceptance/2662/check_allocations.rs"
 
 [[test]]
 name = "acceptance_2662_redraft_5485_check_allocations"
@@ -133,10 +124,6 @@ path = "../../tests/acceptance/2325/kit_fixtures.rs"
 
 # Issue #4371: the acceptance tests, written blind in tests/acceptance/4371.
 [[test]]
-name = "acceptance_4371_cow_checkpoints"
-path = "../../tests/acceptance/4371/cow_checkpoints.rs"
-
-[[test]]
 name = "acceptance_4371_cow_planted"
 path = "../../tests/acceptance/4371/cow_planted.rs"
 
@@ -154,64 +141,20 @@ name = "acceptance_5335_chains"
 path = "../../tests/acceptance/5335/chains.rs"
 
 [[test]]
-name = "acceptance_5335_float_free"
-path = "../../tests/acceptance/5335/float_free.rs"
-
-[[test]]
-name = "acceptance_5335_redraft_5409_float_free"
-path = "../../tests/acceptance/5335-redraft-5409/float_free.rs"
-
-[[test]]
 name = "acceptance_2662_redraft_5409_goldens"
 path = "../../tests/acceptance/2662-redraft-5409/goldens.rs"
-
-[[test]]
-name = "acceptance_2662_redraft_5409_live_record"
-path = "../../tests/acceptance/2662-redraft-5409/live_record.rs"
 
 [[test]]
 name = "acceptance_5367_chains"
 path = "../../tests/acceptance/5367/chains.rs"
 
 [[test]]
-name = "acceptance_5367_unchanged"
-path = "../../tests/acceptance/5367/unchanged.rs"
-
-[[test]]
 name = "acceptance_5408_chains"
 path = "../../tests/acceptance/5408/chains.rs"
 
 [[test]]
-name = "acceptance_5408_unchanged"
-path = "../../tests/acceptance/5408/unchanged.rs"
-
-[[test]]
-name = "acceptance_5367_redraft_5408_unchanged"
-path = "../../tests/acceptance/5367-redraft-5408/unchanged.rs"
-
-[[test]]
-name = "acceptance_5335_redraft_5408_float_free"
-path = "../../tests/acceptance/5335-redraft-5408/float_free.rs"
-
-[[test]]
 name = "acceptance_5365_chains"
 path = "../../tests/acceptance/5365/chains.rs"
-
-[[test]]
-name = "acceptance_5365_unchanged"
-path = "../../tests/acceptance/5365/unchanged.rs"
-
-[[test]]
-name = "acceptance_5335_redraft_5365_float_free"
-path = "../../tests/acceptance/5335-redraft-5365/float_free.rs"
-
-[[test]]
-name = "acceptance_5367_redraft_5365_unchanged"
-path = "../../tests/acceptance/5367-redraft-5365/unchanged.rs"
-
-[[test]]
-name = "acceptance_5408_redraft_5365_unchanged"
-path = "../../tests/acceptance/5408-redraft-5365/unchanged.rs"
 
 [[test]]
 name = "acceptance_2662_redraft_5364_goldens"

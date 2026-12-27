@@ -7,10 +7,12 @@
 //! Tube, follow_path, curve_deform, repeat along and the sweep read it through [`Curve`]; the
 //! polyline [`Sampled`] is its table's points, for readers that walk a polyline.
 
+use deep_canvas::camera::three;
 use deep_canvas::ops::{atan2, cos, pow, rad, sin, sqrt};
 use serde_json::Value;
 
 use crate::geom::{add, cross, dot, length, scale, sub, unit, V3};
+use crate::params::{num, pair, positive};
 
 /// A curve as a polyline: its points (a closed curve doesn't repeat its first), whether it
 /// closes, and a `curve@1`'s own frame normal at each point (none for bare points).
@@ -26,14 +28,9 @@ pub struct Sampled {
     pub tangents: Vec<V3>,
 }
 
-fn v3(v: &Value) -> Option<V3> {
-    let a = v.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-}
-
 /// A list of points, or `None` when it isn't one.
 pub fn points(v: &Value) -> Option<Vec<V3>> {
-    v.as_array()?.iter().map(v3).collect()
+    v.as_array()?.iter().map(three).collect()
 }
 
 /// The most points a `fn` curve samples (Curve `curve@1`'s `fn`).
@@ -47,22 +44,14 @@ const FN_PIECES: usize = 16;
 fn from_fn(f: &Value) -> Result<Vec<V3>, String> {
     let bad = |n: &str| format!("params/fn/{n}");
     let vars = crate::surface::vars(f).map_err(|p| p.replacen("params/", "params/fn/", 1))?;
-    let c = |n: &str| crate::surface::F::compile(f.get(n), &["s"], &vars, n).map_err(|_| bad(n));
+    let c = |n: &str| crate::surface::formula(f.get(n), &["s"], &vars, n).map_err(|_| bad(n));
     let xyz = [c("x")?, c("y")?, c("z")?];
     let over = f
         .get("over")
-        .and_then(Value::as_array)
-        .filter(|a| a.len() == 2)
-        .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-        .filter(|r| r[0].is_finite() && r[1].is_finite() && r[0] < r[1])
+        .and_then(pair)
+        .filter(|r| r[0] < r[1])
         .ok_or_else(|| bad("over"))?;
-    let tol = match f.get("tolerance") {
-        None => 0.001,
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite() && *x > 0.0)
-            .ok_or_else(|| bad("tolerance"))?,
-    };
+    let tol = positive(f, "tolerance", 0.001).map_err(|_| bad("tolerance"))?;
     let at = |s: f64| xyz.each_ref().map(|e| e.at(&[s]));
     let deviation = |lo: f64, hi: f64, p0: V3, p1: V3| -> f64 {
         let mut worst: f64 = 0.0;
@@ -310,16 +299,6 @@ fn column(p: &Value, name: &str, n: usize) -> Result<Option<Vec<V3>>, String> {
     }
 }
 
-fn number(p: &Value, name: &str, default: f64) -> Result<f64, String> {
-    match p.get(name) {
-        None => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite())
-            .ok_or_else(|| format!("params/{name}")),
-    }
-}
-
 impl Curve {
     /// A `curve@1` item's params made into a curve, or why not (the path of the bad field).
     pub fn new(params: &Value) -> Result<Curve, String> {
@@ -415,7 +394,7 @@ impl Curve {
                     .collect()
             }
             "catmull_rom" => {
-                let alpha = number(params, "alpha", 0.5)?;
+                let alpha = num(params, "alpha", 0.5)?;
                 if !(0.0..=1.0).contains(&alpha) {
                     return Err("params/alpha".into());
                 }
@@ -434,7 +413,7 @@ impl Curve {
         };
         let up = match params.get("up") {
             None => [0.0, 1.0, 0.0],
-            Some(v) => v3(v)
+            Some(v) => three(v)
                 .filter(|u| u.iter().all(|x| x.is_finite()) && length(*u) > 1e-9)
                 .map(unit)
                 .ok_or("params/up")?,

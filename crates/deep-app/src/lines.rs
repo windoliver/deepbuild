@@ -178,10 +178,6 @@ impl Element for Lines {
         Some("session-details".into())
     }
 
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
     fn request_layout(
         &mut self,
         global_id: Option<&GlobalElementId>,

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::expr::Expr;
 use serde_json::{json, Map, Value};
 
@@ -112,6 +113,13 @@ pub const VEHICLE_INPUTS: [&str; 7] = [
     "throttle",
     "shift",
 ];
+
+fn fields(kind: &str) -> &'static [(&'static str, Field)] {
+    KINDS
+        .iter()
+        .find(|(n, _)| *n == kind)
+        .map_or(&[][..], |k| k.1)
+}
 
 #[derive(Clone, Copy)]
 enum Field {
@@ -226,6 +234,42 @@ pub fn addressed(
     Ok(())
 }
 
+fn unfit(kind: &str, id: &str, n: &str, b: &Body) -> Option<String> {
+    let character = b.character.is_some();
+    Some(match (kind, &b.vehicle) {
+        ("place", None) if !character => {
+            format!("place moves a vehicle or character body, and {n} is neither")
+        }
+        (_, None) if kind != "place" && VEHICLE_INPUTS.contains(&kind) => {
+            format!("{kind} moves a vehicle body, and {n} isn't one")
+        }
+        _ if CHARACTER_INPUTS.contains(&kind) && !character => {
+            format!("{kind} moves a character body, and {n} isn't one")
+        }
+        ("drive", Some(v)) if v.engine.is_some() => {
+            format!("{n} has an engine, so throttle and shift drive it, not drive")
+        }
+        ("throttle" | "shift", Some(v)) if v.engine.is_none() => {
+            format!("{kind} turns a vehicle body's engine, and {n} has none")
+        }
+        ("lift", _) if !b.flies() => {
+            format!("{id} is a lift, which holds up a character body with fly, and {n} has no fly")
+        }
+        ("repair", _) if b.dents.is_none() => {
+            format!("{id} repairs a body's dents, and {n} has none to take")
+        }
+        ("thrust", _) if b.kind != BodyKind::Dynamic || character => {
+            let is = match b.kind {
+                BodyKind::Static => "static",
+                BodyKind::Kinematic => "kinematic",
+                _ => "a character body",
+            };
+            format!("{id} is a thrust, which pushes a dynamic or vehicle body, and {n} is {is}")
+        }
+        _ => return None,
+    })
+}
+
 fn anchor_of(address: &str) -> Option<(&str, &str)> {
     address
         .split_once('#')
@@ -251,10 +295,7 @@ pub fn number_fields(input: &Value) -> Vec<String> {
         && ["velocity", "to", "ray"]
             .iter()
             .any(|f| input.get(f).is_some());
-    KINDS
-        .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1)
+    fields(kind)
         .iter()
         .flat_map(|(n, f)| match f {
             Field::Num(..) => vec![n.to_string()],
@@ -266,10 +307,7 @@ pub fn number_fields(input: &Value) -> Vec<String> {
 }
 
 fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refusal>> {
-    let fields = KINDS
-        .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1);
+    let fields = fields(kind);
     let Some((_, f)) = fields.iter().find(|(n, _)| *n == key) else {
         let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
         return Err(Box::new(Refusal {
@@ -350,21 +388,13 @@ fn three(v: &Value) -> bool {
 /// Whether `kind` takes a data expression for `key`: one of its fields, or a launch's
 /// `from.pos` and `from.rot`.
 fn takes_expr(kind: &str, key: &str) -> bool {
-    let fields = KINDS
-        .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1);
-    fields.iter().any(|(n, _)| *n == key)
+    fields(kind).iter().any(|(n, _)| *n == key)
         || (kind == "launch" && matches!(key, "from.pos" | "from.rot"))
 }
 
 /// The kind's own defaults.
 fn own(kind: &str) -> Map<String, Value> {
-    let fields = KINDS
-        .iter()
-        .find(|(n, _)| *n == kind)
-        .map_or(&[][..], |k| k.1);
-    fields
+    fields(kind)
         .iter()
         // A poke's fields have no default: it takes the point or address, the impulse or push
         // and the radius it is written with.
@@ -401,11 +431,7 @@ impl Reader {
     /// `checkpoint: {every, budget}`: steps between deep checkpoints, 60 by default, and the
     /// ring's bytes, 16 MiB by default.
     pub(super) fn checkpoint(&mut self, m: &Map<String, Value>) -> (u64, u64) {
-        let cp = &self.obj(
-            m.get("checkpoint").unwrap_or(&Value::Null),
-            "checkpoint",
-            &["every", "budget"],
-        );
+        let (_, cp) = &self.part(m, "checkpoint", "", &["every", "budget"]);
         let every = self.num(cp, "every", "checkpoint", 60.0, 1.0, f64::from(u32::MAX)) as u64;
         let budget = self.num(
             cp,
@@ -477,10 +503,7 @@ impl Reader {
             let given: Vec<(String, Value, String)> = fields
                 .map(|(k, x)| (k.clone(), x.clone(), join(&p, k)))
                 .chain(
-                    o.get("data")
-                        .and_then(Value::as_object)
-                        .into_iter()
-                        .flatten()
+                    entries_in(o.get("data"))
                         .map(|(k, x)| (k.clone(), x.clone(), format!("{p}/data/{k}"))),
                 )
                 .collect();
@@ -529,110 +552,27 @@ impl Reader {
                 );
             }
             let mut targets = Vec::new();
-            for (i, t) in o
-                .get("targets")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                if kind == "set" {
-                    let field = defaults.get("path").and_then(Value::as_str);
-                    let field = field.unwrap_or_default();
-                    let named = |n: &&str| {
-                        forces
-                            .get(*n)
-                            .is_some_and(|f| f.set_from(field) == Some(id))
+            let set = defaults.get("path").and_then(Value::as_str);
+            let set = set.unwrap_or_default();
+            for (i, t) in elements_in(o.get("targets")).enumerate() {
+                let at = format!("{p}/targets/{i}");
+                let named = t.as_str().filter(|n| match kind {
+                    "set" => forces.get(*n).is_some_and(|f| f.set_from(set) == Some(id)),
+                    "start" => bodies.keys().any(|b| b.starts_with(&format!("{n}#"))),
+                    _ => bodies.contains_key(*n),
+                });
+                let Some(n) = named else {
+                    let what = match kind {
+                        "set" => format!("{t} names no force of this world whose {set} is {id}"),
+                        "start" => format!("{t} names no ragdoll of this world"),
+                        _ => format!("{t} names no body of this world"),
                     };
-                    match t.as_str().filter(named) {
-                        Some(n) => targets.push(n.to_string()),
-                        None => self.refuse(
-                            "ref_unresolved",
-                            format!("{p}/targets/{i}"),
-                            t,
-                            format!("{t} names no force of this world whose {field} is {id}"),
-                        ),
-                    }
+                    self.refuse("ref_unresolved", at, t, what);
                     continue;
-                }
-                if kind == "start" {
-                    let ragdoll = |n: &&str| bodies.keys().any(|b| b.starts_with(&format!("{n}#")));
-                    match t.as_str().filter(ragdoll) {
-                        Some(n) => targets.push(n.to_string()),
-                        None => self.refuse(
-                            "ref_unresolved",
-                            format!("{p}/targets/{i}"),
-                            t,
-                            format!("{t} names no ragdoll of this world"),
-                        ),
-                    }
-                    continue;
-                }
-                match t.as_str().filter(|n| bodies.contains_key(*n)) {
-                    Some(n)
-                        if VEHICLE_INPUTS.contains(&kind)
-                            && bodies[n].vehicle.is_none()
-                            && !(kind == "place" && bodies[n].character.is_some()) =>
-                    {
-                        let what = match kind {
-                            "place" => format!(
-                                "place moves a vehicle or character body, and {n} is neither"
-                            ),
-                            _ => format!("{kind} moves a vehicle body, and {n} isn't one"),
-                        };
-                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
-                    }
-                    Some(n)
-                        if CHARACTER_INPUTS.contains(&kind) && bodies[n].character.is_none() =>
-                    {
-                        let what = format!("{kind} moves a character body, and {n} isn't one");
-                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
-                    }
-                    Some(n) if kind == "lift" && !bodies[n].flies() => {
-                        let what = format!("{id} is a lift, which holds up a character body with fly, and {n} has no fly");
-                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
-                    }
-                    Some(n)
-                        if matches!(kind, "drive" | "throttle" | "shift")
-                            && bodies[n]
-                                .vehicle
-                                .as_ref()
-                                .is_some_and(|v| (kind == "drive") == v.engine.is_some()) =>
-                    {
-                        let what = match kind {
-                            "drive" => format!(
-                                "{n} has an engine, so throttle and shift drive it, not drive"
-                            ),
-                            _ => format!("{kind} turns a vehicle body's engine, and {n} has none"),
-                        };
-                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
-                    }
-                    Some(n) if kind == "repair" && bodies[n].dents.is_none() => {
-                        let what = format!("{id} repairs a body's dents, and {n} has none to take");
-                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
-                    }
-                    Some(n)
-                        if kind == "thrust"
-                            && (bodies[n].kind != BodyKind::Dynamic
-                                || bodies[n].character.is_some()) =>
-                    {
-                        let is = match bodies[n].kind {
-                            BodyKind::Static => "static",
-                            BodyKind::Kinematic => "kinematic",
-                            _ => "a character body",
-                        };
-                        let what = format!(
-                            "{id} is a thrust, which pushes a dynamic or vehicle body, and {n} is {is}"
-                        );
-                        self.refuse("out_of_range", format!("{p}/targets/{i}"), t, what);
-                    }
-                    Some(n) => targets.push(n.to_string()),
-                    None => self.refuse(
-                        "ref_unresolved",
-                        format!("{p}/targets/{i}"),
-                        t,
-                        format!("{t} names no body of this world"),
-                    ),
+                };
+                match bodies.get(n).and_then(|b| unfit(kind, id, n, b)) {
+                    Some(what) => self.refuse("out_of_range", at, t, what),
+                    None => targets.push(n.to_string()),
                 }
             }
             if targets.is_empty() {

@@ -8,7 +8,9 @@
 //! flat view only parts whose bounds meet the view count (#1487).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use deep_canvas::document::{entries_in, variants::class_of};
 use deep_canvas::scope::{self, Event, Phase, Scope, Texts};
 use deep_canvas::show::{Writer, WriterKind};
 use deep_canvas_marks::select::{self, TextBox};
@@ -19,6 +21,7 @@ use serde_json::{json, Value};
 
 use crate::hub::{Hub, Planted};
 use crate::placement::Grid;
+use crate::played::hold_visible;
 use crate::refused;
 use crate::scene3d::look::BACK_IN_HELD;
 use crate::shared::FLICKS;
@@ -30,6 +33,7 @@ mod axes;
 pub(crate) mod camera;
 pub(crate) mod device;
 pub(crate) mod follow;
+pub(crate) mod front;
 pub(crate) mod hands;
 pub(crate) mod lens;
 pub(crate) mod lock;
@@ -54,6 +58,8 @@ struct Seen {
 
 /// A panel's scope and what it drew after each input, by the time it arrived.
 pub struct PanelScope {
+    doc: String,
+    rev: u64,
     pub(crate) scope: Scope,
     seen: Vec<(i64, Seen)>,
     /// #501: the panel's film viewer, made when a film it shows first takes a key or is read.
@@ -70,9 +76,9 @@ pub struct PanelScope {
     pub(crate) fields: crate::fields::Viewer,
     /// #549: its Join prompt and the connections its match opened.
     pub(crate) join: crate::net::Join,
-    /// #1498: the text its document draws, shaped as drawn, for its text selection: by the document and revision
-    /// it was shaped from.
-    pub(crate) texts: Option<((String, u64), Vec<TextBox>)>,
+    /// #1498: the text its document draws, shaped as drawn, for its text selection: by the document, the revision
+    /// and the plays it was shaped from.
+    pub(crate) texts: Option<ShapedTexts>,
     /// #1217: its measure tool, session state.
     pub(crate) measure: measure::Viewer,
     pub(crate) actions: actions::Viewer,
@@ -82,6 +88,8 @@ pub struct PanelScope {
     pub(crate) devices: device::Viewer,
     pub(crate) ui: ui::Viewer,
 }
+
+type ShapedTexts = ((String, u64, [Value; 3]), Vec<TextBox>);
 
 /// #1498: a panel's text, as its scope reads it.
 pub(crate) struct PanelTexts<'a>(pub(crate) &'a [TextBox]);
@@ -110,12 +118,7 @@ pub fn event(v: &Value) -> Option<Event> {
         "end" => Some(Phase::End),
         _ => None,
     };
-    let mods = || -> Option<Vec<&str>> {
-        match v.get("mods") {
-            None => Some(Vec::new()),
-            Some(m) => m.as_array()?.iter().map(Value::as_str).collect(),
-        }
-    };
+    let mods = || -> Option<Vec<&str>> { crate::listed(v.get("mods"), Value::as_str) };
     Some(match v.get("type")?.as_str()? {
         "down" => Event::Down {
             pos: pos()?,
@@ -152,6 +155,7 @@ pub fn event(v: &Value) -> Option<Event> {
         }
         "motion" => actions::raw(v).motion.map(|_| Event::Motion)?,
         "device" => actions::raw(v).device.map(|_| Event::Device)?,
+        "behind" => Event::Behind,
         "control" => Event::Control {
             control: v.get("control")?.as_str()?.to_string(),
             value: v.get("value")?.clone(),
@@ -161,15 +165,6 @@ pub fn event(v: &Value) -> Option<Event> {
 }
 
 impl Hub<'_> {
-    /// The document a panel shows, by ID.
-    pub(crate) fn panel_doc(&self, panel: &str) -> Option<String> {
-        self.scenario
-            .docs
-            .iter()
-            .find(|(_, p)| *p == panel)
-            .map(|(d, _)| d.clone())
-    }
-
     /// A document's revision `rev`, as it was.
     pub(crate) fn revision(&self, doc: &str, rev: u64) -> Option<Value> {
         match self.shared.get(doc) {
@@ -185,13 +180,13 @@ impl Hub<'_> {
         }
     }
 
-    pub(crate) fn revision_held(&self, doc: &str, rev: u64) -> Option<std::sync::Arc<Value>> {
+    pub(crate) fn revision_held(&self, doc: &str, rev: u64) -> Option<Arc<Value>> {
         let Some(rows) = self
             .revisions
             .get(doc)
             .filter(|_| !self.shared.contains_key(doc))
         else {
-            return self.revision(doc, rev).map(std::sync::Arc::new);
+            return self.revision(doc, rev).map(Arc::new);
         };
         let row = rows.iter().find(|r| r.rev == rev)?;
         match row.back {
@@ -212,52 +207,39 @@ impl Hub<'_> {
     /// The revision a panel shows now: live, or as of the time its view is scrubbed to; and the
     /// one it compares against.
     pub(crate) fn panel_document(&self, panel: &str) -> Option<(Value, Option<Value>)> {
-        let doc = self.panel_doc(panel)?;
-        let s = self.scopes.get(panel).map(|s| &s.scope);
-        let t = s.and_then(Scope::time).unwrap_or(self.now);
-        let shown = self.revision(&doc, self.rev_at(&doc, t)?)?;
-        let before = s
-            .and_then(Scope::compare)
-            .and_then(|rev| self.revision(&doc, rev));
-        Some((shown, before))
+        self.shown_document(&self.panel_doc(panel)?)
     }
 
-    /// What the panel's scope draws now.
-    fn seen(&self, panel: &str) -> Option<Seen> {
-        let (doc, _) = self.panel_document(panel)?;
-        let s = &self.scopes.get(panel)?.scope;
-        let (pose, rect) = (s.pose(), s.rect());
-        let (w, h) = (pose.view_width, pose.view_width * rect[3] / rect[2]);
-        Some(Seen {
-            camera: pose.to_json(),
-            region: pose
-                .flat
-                .then(|| [pose.target[0] - w / 2.0, pose.target[1] - h / 2.0, w, h]),
-            time: s.time(),
-            compare: s.compare(),
-            hidden: s.hidden(&doc),
+    /// Where a panel draws, and its display's size: a view popped out fills its own window, in that window's px (#400).
+    fn place_of(&self, panel: &str) -> Option<([f64; 4], [f64; 2])> {
+        self.placed(panel).or_else(|| {
+            let rect = self.slot(panel)?;
+            let display = (self.scenario.display)
+                .or(self.main_display_size())
+                .or(self.scenario.window);
+            Some((
+                rect,
+                display.unwrap_or([rect[0] + rect[2], rect[1] + rect[3]]),
+            ))
         })
     }
 
     /// The panel's scope, made on first use from the revision it shows.
     pub(crate) fn panel_scope(&mut self, panel: &str) -> Result<&mut PanelScope, Value> {
+        let doc = self.panel_doc(panel);
+        if let Some(doc) = &doc {
+            self.bring_forward(panel, doc);
+            self.scope_revised(doc)?;
+        }
         if !self.scopes.contains_key(panel) {
-            let rect = self.slot(panel).ok_or_else(|| refused("unknown_panel"))?;
-            let (doc, _) = self
-                .panel_document(panel)
-                .ok_or_else(|| refused("not_presented"))?;
-            // A view popped out fills its own window, in that window's px (#400).
-            let (rect, display) = match self.placed(panel) {
-                Some(p) => p,
-                None => (
-                    rect,
-                    self.scenario
-                        .display
-                        .or(self.main_display_size())
-                        .or(self.scenario.window)
-                        .unwrap_or([rect[0] + rect[2], rect[1] + rect[3]]),
-                ),
-            };
+            let (rect, display) = self
+                .place_of(panel)
+                .ok_or_else(|| refused("unknown_panel"))?;
+            let shown = doc.and_then(|id| {
+                let (_, rev) = self.shown_rev(&id)?;
+                Some((self.shown_document(&id)?.0, id, rev))
+            });
+            let (doc, id, rev) = shown.ok_or_else(|| refused("not_presented"))?;
             let p = self.scenario.planted;
             let planted = scope::Planted {
                 line_scroll_pans: p == Some(Planted::LineScrollPans),
@@ -270,12 +252,18 @@ impl Hub<'_> {
                     == Some(crate::spatial::ROWS_STACKED_BY_KEY),
                 ..scope::Planted::default()
             };
-            let mut scope = Scope::new(&doc, rect, display, planted)
-                .map_err(|r| json!({"code": r.code, "path": r.path}))?;
+            let flat_page = !self.draws_3d(&doc);
+            let scope = Scope::new(&doc, rect, display, planted).and_then(|mut scope| {
+                scope.revised(&doc, flat_page)?;
+                Ok(scope)
+            });
+            let mut scope = scope.map_err(|r| json!({"code": r.code, "path": r.path}))?;
             scope.reduced_motion(self.scenario.keys.reduced_motion);
             self.scopes.insert(
                 panel.to_string(),
                 PanelScope {
+                    doc: id.clone(),
+                    rev,
                     scope,
                     seen: Vec::new(),
                     viewer: None,
@@ -295,10 +283,7 @@ impl Hub<'_> {
                     ui: Default::default(),
                 },
             );
-            let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
-            if let Some(s) = self.scopes.get_mut(panel) {
-                s.seen.push((0, first));
-            }
+            self.scope_seen(&id, 0);
         }
         Ok(self.scopes.get_mut(panel).expect("inserted above"))
     }
@@ -458,7 +443,7 @@ impl Hub<'_> {
                 .find(|e| e.control == c)
                 .map(|e| e.value.clone())
         });
-        let held = match crate::played::class_of(spec) {
+        let held = match class_of(spec) {
             "view" => self
                 .session_state
                 .get(id)
@@ -487,6 +472,12 @@ impl Hub<'_> {
             return refused("not_presented");
         };
         let doc = self.with_derived_controls(panel, doc);
+        let flat = self.scopes.get(panel).is_some_and(|s| s.scope.pose().flat);
+        if let Some(id) = self.panel_doc(panel).filter(|_| flat) {
+            if let Err(e) = self.shot_camera(panel, &id, g.frame) {
+                return e;
+            }
+        }
         if matches!(event, Event::Pad) && g.synthetic {
             return json!({"serial": null, "appended": []});
         }
@@ -554,7 +545,8 @@ impl Hub<'_> {
                 if let Some(s) = self.scopes.get_mut(panel) {
                     s.scope.nav_input(&doc, now);
                 }
-                return match self.enter(id, control, value.clone(), now, serial) {
+                let at = self.page_time(id, now);
+                return match self.enter(id, control, value.clone(), at, serial) {
                     Ok(entry) => json!({"serial": serial, "state": self.state(panel), "picks": 0,
                         "commits": [{"gesture": serial}], "appended": entry.into_iter().collect::<Vec<_>>()}),
                     Err(e) => e,
@@ -569,8 +561,7 @@ impl Hub<'_> {
         // area; a press off the field commits it before the scope takes the press.
         let mut fielded = match self.field_input(panel, &doc, event, g, serial) {
             Ok((true, appended)) => {
-                return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended});
+                return self.taken(panel, serial, appended);
             }
             Ok((false, appended)) => appended,
             Err(e) => return e,
@@ -614,7 +605,8 @@ impl Hub<'_> {
                     return self.reset_view(panel, serial);
                 }
                 let value = self.pressed_value(id, c, spec);
-                return match self.enter(id, c, value, now, serial) {
+                let at = self.page_time(id, now);
+                return match self.enter(id, c, value, at, serial) {
                     Ok(entry) => json!({"serial": serial, "state": self.state(panel), "picks": 0,
                         "commits": [{"gesture": serial}], "appended": entry.into_iter().collect::<Vec<_>>()}),
                     Err(e) => e,
@@ -645,12 +637,8 @@ impl Hub<'_> {
                 .scopes
                 .get(panel)
                 .and_then(|s| s.scope.playhead())
-                .unwrap_or(now);
-            let bound: Vec<(String, Value)> = doc
-                .get("controls")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+                .unwrap_or_else(|| self.page_time(id, now));
+            let bound: Vec<(String, Value)> = entries_in(doc.get("controls"))
                 .filter(|(_, c)| match c.get("kind").and_then(Value::as_str) {
                     Some("press") => true,
                     Some("choice") => !g.action.up,
@@ -676,15 +664,14 @@ impl Hub<'_> {
         // control's entries and never the scope's pan or turn.
         match self.point_pointer(panel, &doc, event, g, serial) {
             Ok(Some(appended)) => {
-                return json!({"serial": serial, "state": self.state(panel), "picks": 0,
-                    "commits": [], "appended": appended});
+                return self.taken(panel, serial, appended);
             }
             Ok(None) => {}
             Err(e) => return e,
         }
         // #539: a pointer event on a pick control's rows picks or hovers before the scope takes
         // it, whose press then meets none of the rows a pick control names.
-        let mut appended = match self.pick_pointer(panel, &doc, event, serial) {
+        let mut appended = match self.pick_pointer(panel, &doc, event, g.frame, serial) {
             Ok(a) => a,
             Err(e) => return e,
         };
@@ -697,17 +684,16 @@ impl Hub<'_> {
         // #535: a press meets the mark set rows the panel's document draws now, each a target
         // `<set>#<key>` with its box, stacked over its set.
         let mut doc = doc;
-        let aims = matches!(event, Event::Down { .. } | Event::Key { .. });
+        let aims = !flat && matches!(event, Event::Down { .. } | Event::Key { .. });
         if let Some(id) = doc_id.as_deref().filter(|_| aims) {
-            let shown = self.camera_time(panel, g.frame.unwrap_or(self.now));
-            if let Err(e) = self.shot_camera(panel, id, shown) {
+            if let Err(e) = self.shot_camera(panel, id, g.frame) {
                 return e;
             }
         }
         if matches!(event, Event::Down { .. }) {
             let drawn = self
                 .panel_doc(panel)
-                .and_then(|d| self.sessions.get(&d)?.document().cloned());
+                .and_then(|d| self.sessions.get(&d)?.document_held());
             let t = self
                 .scopes
                 .get(panel)
@@ -717,7 +703,7 @@ impl Hub<'_> {
             let quads =
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
             if let Some(id) = doc_id.as_deref() {
-                self.placed_where_drawn(id, t, &mut doc);
+                self.placed_where_drawn((panel, id), t, g.frame, &mut doc);
             }
             let placed = self.scenario.module_planted.as_deref()
                 != Some(crate::spatial::ROWS_WITHOUT_DRAW_PLACE);
@@ -727,7 +713,9 @@ impl Hub<'_> {
                 };
                 s.scope.page_point(*pos)
             });
-            let rows = drawn.map(|d| self.rows_at(&d, t, at)).unwrap_or_default();
+            let rows = (drawn.zip(at))
+                .map(|(d, at)| self.rows_at(&d, t, Some(at)))
+                .unwrap_or_default();
             for (place, (row, b, hull)) in rows {
                 let set = row.split('#').next().unwrap_or_default();
                 if picked.iter().any(|s| s == set) {
@@ -742,7 +730,7 @@ impl Hub<'_> {
                 }
             }
         }
-        self.shape_texts(panel);
+        self.shape_texts(panel, event);
         let done = match self.scopes.get_mut(panel) {
             Some(s) => {
                 if matches!(event, Event::Down { .. }) {
@@ -790,14 +778,13 @@ impl Hub<'_> {
                 Some("toggle" | "press") => self.pressed_value(id, &pick.control, spec.unwrap()),
                 _ => json!(pick.option),
             };
-            match self.enter(id, &pick.control, value, at, serial) {
+            match self.enter(id, &pick.control, value, self.page_time(id, at), serial) {
                 Ok(entry) => appended.extend(entry),
                 Err(e) => return e,
             }
         }
-        let seen = self.seen(panel);
-        if let (false, Some(seen), Some(s)) = (late, seen, self.scopes.get_mut(panel)) {
-            s.seen.push((now, seen));
+        if !late {
+            self.camera_seen(panel, now);
         }
         json!({
             "serial": serial,
@@ -809,38 +796,37 @@ impl Hub<'_> {
         })
     }
 
-    /// #1498: the text the panel's document draws, shaped once a revision as render-back draws it.
-    fn shape_texts(&mut self, panel: &str) {
+    /// #1498: the text the panel's document draws, shaped as its picture has it when you press.
+    fn shape_texts(&mut self, panel: &str, event: &Event) {
         let (Some(doc), Some((shown, _))) = (self.panel_doc(panel), self.panel_document(panel))
         else {
             return;
         };
-        let t = self
-            .scopes
-            .get(panel)
-            .and_then(|s| s.scope.time())
-            .unwrap_or(self.now);
-        let key = (doc.clone(), self.rev_at(&doc, t).unwrap_or(0));
-        if self
-            .scopes
-            .get(panel)
-            .and_then(|s| s.texts.as_ref())
-            .is_some_and(|(k, _)| *k == key)
-        {
+        let scrubbed = self.scopes.get(panel).and_then(|s| s.scope.time());
+        let rev = self.rev_at(&doc, scrubbed.unwrap_or(self.now)).unwrap_or(0);
+        let pressed = matches!(event, Event::Down { .. } | Event::Up { .. });
+        let kept = self.scopes.get(panel).and_then(|s| s.texts.as_ref());
+        let holds = |((of, at, plays), _): &ShapedTexts| {
+            *of == doc && *at == rev && !(pressed && *plays != self.plays(&doc))
+        };
+        if kept.is_some_and(holds) {
             return;
         }
-        // A renderer of its own, so the frames' renderer keeps only what they decoded.
-        let record = self.record();
-        let look = self.drawn_in(&shown);
-        let texts = match shown.as_object() {
-            Some(d) => crate::snapshot::Renderer::new()
-                .prepare(d, 0, &look, &record, &self.scenario.evidence)
-                .map(|drawn| select::texts(&drawn.frame, &mut deep_text::Shaper::new()))
-                .unwrap_or_default(),
-            None => Vec::new(),
+        let plays = self.plays(&doc);
+        let texts = match self.draws_3d(&shown) {
+            true => Vec::new(),
+            false => {
+                let look = self.drawn_in(&shown);
+                let (shown, t) = self.still(&doc, (rev, &shown), None, scrubbed.map(|_| 0));
+                let drawn = self.flat_drawn(shown, &look, t, Default::default());
+                drawn.map_or_else(
+                    |_| Vec::new(),
+                    |d| select::texts(&d.frame, &mut deep_text::Shaper::new()),
+                )
+            }
         };
         if let Some(s) = self.scopes.get_mut(panel) {
-            s.texts = Some((key, texts));
+            s.texts = Some(((doc, rev, plays), texts));
         }
     }
 
@@ -856,6 +842,10 @@ impl Hub<'_> {
             (&f.0, f.1),
             select::Planted::default(),
         ))
+    }
+
+    fn taken(&self, panel: &str, serial: u64, appended: Vec<Value>) -> Value {
+        json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended})
     }
 
     /// The panel's scope over the revisions it shows and compares against.
@@ -883,10 +873,12 @@ impl Hub<'_> {
     /// `view`: the panel's view drawn by render-back, as a PNG in the evidence store: the
     /// revision it shows with what it hides invisible and its lens's colors, never saved.
     pub fn view(&mut self, panel: &str) -> Value {
-        self.view_at(panel, 0)
+        let scope = self.scopes.get(panel).map(|s| &s.scope);
+        let held = scope.and_then(|scope| scope.time().or(scope.playhead()));
+        self.view_at(panel, 0, held.unwrap_or(i64::MAX))
     }
 
-    pub(crate) fn view_at(&mut self, panel: &str, t: i64) -> Value {
+    pub(crate) fn view_at(&mut self, panel: &str, t: i64, picked: i64) -> Value {
         if let Err(e) = self.panel_scope(panel) {
             return e;
         }
@@ -898,13 +890,15 @@ impl Hub<'_> {
         let live = s.scope.time().is_none();
         // #504: the revision played, so a view-class pick shows; never saved.
         let id = self.panel_doc(panel);
+        let held = live && id.as_ref().is_some_and(|id| self.forms.contains_key(id));
         let mut played = match &id {
             // #539: the current revision as its session draws it, its logic baked, unless the
             // view is scrubbed back to an older one.
-            Some(id) if live && self.forms.contains_key(id) => {
-                self.shown_at(id, &self.forms[id], t)
+            Some(id) if held => {
+                let shown = self.shown_at(id, &self.forms[id], picked);
+                self.arranged(id, &shown).into_owned()
             }
-            Some(id) => self.shown_at(id, &doc, t),
+            Some(id) => self.shown_at(id, &doc, picked).into_owned(),
             None => doc,
         };
         if let Some(id) = &id {
@@ -915,27 +909,34 @@ impl Hub<'_> {
         self.ui_into(panel, &mut played);
         let lens = self.lens_into(panel, &mut played, 0);
         // #548: and its logic items' previews of that state.
-        if let Some(id) = id.filter(|_| live) {
-            self.preview_into(&id, panel, 0, &mut played);
+        if let Some(id) = id.as_ref().filter(|_| live) {
+            self.preview_into(id, panel, 0, &mut played);
         }
         let Some(s) = self.scopes.get(panel) else {
             return refused("not_presented");
         };
+        let [_, _, wide, high] = s.scope.rect();
         let mut viewed = s.scope.view_document(&played, before.as_ref());
-        if deep_canvas_scene3d::scene::has_3d(&viewed) {
-            if let Some(pose) = self.turned_pose(panel, &viewed, 0) {
-                deep_canvas_scene3d::follow::posed(&mut viewed, &pose);
-            }
-        }
+        let hidden = s.scope.hidden(&played);
         if self.scenario.module_planted.as_deref() == Some(VIEW_SKIPS_INSTANCES) {
             if let Some(items) = viewed.get_mut("items").and_then(Value::as_object_mut) {
                 items.retain(|_, item| item["kind"] != "instance@1");
             }
         }
-        let shown = crate::shared::drawable(&viewed);
         // #506: a 3D panel draws its frame, its 2D items and its overlays on top, its materials
         // and lights read as the 3D frame reads them.
-        if deep_canvas_scene3d::scene::has_3d(&viewed) {
+        let three = deep_canvas_scene3d::scene::has_3d(&viewed);
+        let mut viewed = match id.as_ref().filter(|_| !held) {
+            Some(id) if three => self.with_own_outputs(id, &viewed),
+            Some(id) => self.own_form(id, &viewed),
+            None => viewed,
+        };
+        let hidden: Vec<&str> = hidden.iter().map(String::as_str).collect();
+        hold_visible(&mut viewed, &hidden, false);
+        if three {
+            if let Some(pose) = self.turned_pose(panel, &viewed, 0) {
+                deep_canvas_scene3d::follow::posed(&mut viewed, &pose);
+            }
             match self.view3d(&viewed, 0) {
                 Ok(Some((mut rgba, size))) => {
                     self.axes_onto(panel, &mut rgba, size);
@@ -952,35 +953,38 @@ impl Hub<'_> {
                 Err(e) => return e,
             }
         }
-        match self.snapshot(&shown, t, None) {
+        let seen = id.as_deref().map(|id| (id, [wide, high]));
+        match self.snapshot(Arc::new(viewed), t, None, seen) {
             Ok(snap) => json!({"snapshot": snap}),
             Err(e) => e,
         }
     }
 
     /// A document drawn by render-back at `t`, at `size` or its own, as a PNG in the evidence
-    /// store: `{sha256, w, h}`.
+    /// store: `{sha256, w, h}`; `seen` names whose panel it is seen in, and how large that is.
     pub(crate) fn snapshot(
         &mut self,
-        doc: &Value,
+        doc: Arc<Value>,
         t: i64,
         size: Option<[u16; 2]>,
+        seen: Option<(&str, [f64; 2])>,
     ) -> Result<Value, Value> {
-        self.renderer.videos = self.videos_at(doc, t, true).1;
-        let own = self.own_look(doc, BACK_IN_HELD);
+        let videos = self.videos_at(&doc, t, true).1;
+        let own = self.own_look(&doc, BACK_IN_HELD);
         let look = own.as_ref().map_or(&self.look, |(look, _)| look);
-        let drawn = self
-            .renderer
-            .prepare(
-                doc.as_object().expect("a document is an object"),
-                t,
-                look,
-                &self.record(),
-                &self.scenario.evidence,
-            )
-            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
-        let size = size.unwrap_or_else(|| crate::snapshot::px(drawn.frame.size));
-        let ground = look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = look.ground_of(&doc);
+        let drawn = (self.flat_drawn(Arc::clone(&doc), look, t, videos)).and_then(|mut drawn| {
+            if let Some((id, room)) = seen {
+                self.seen_in_panel(id, (&doc, t), room, &mut drawn)?;
+            }
+            Ok(drawn)
+        });
+        let drawn = drawn.map_err(|u| json!({"code": u.code, "path": u.path}))?;
+        let size = size.unwrap_or_else(|| {
+            let sides = drawn.frame.size;
+            let k = (8192.0 / sides[0].max(sides[1])).min(1.0);
+            crate::snapshot::px(sides.map(|side| side * k))
+        });
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         crate::evidence::put(&self.scenario.evidence, &png)
             .map(|sha| json!({"sha256": sha, "w": size[0], "h": size[1]}))
@@ -988,14 +992,14 @@ impl Hub<'_> {
     }
 
     /// `scope`: a panel's scope, with no input.
-    pub fn scope_reply(&mut self, panel: &str) -> Value {
+    pub fn scope_reply(&mut self, panel: &str, doc: Option<&str>) -> Value {
+        self.turn_to(panel, doc);
         match self.panel_scope(panel) {
             Ok(_) => {
                 self.settle_focus(panel);
                 self.ui_sync(panel);
                 if let Some(doc) = self.panel_doc(panel) {
-                    let shown = self.camera_time(panel, self.now);
-                    if let Err(e) = self.shot_camera(panel, &doc, shown) {
+                    if let Err(e) = self.shot_camera(panel, &doc, None) {
                         return e;
                     }
                 }

@@ -1,15 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, idleMark, idleSince, judgeCount, judgeLimit } from '../scripts/benchmark.mjs';
-import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
+import { judgeOrMeasure, judgeRelease, timeRelease } from './release-task.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const TASK = 'canvas-annotations';
 const BIN = 'deep-canvas-render';
-const RUNS = 5;
 const FLICKS = 705_600_000;
 const WARM = 10;
 const PLAY = Array.from({ length: 70 }, (_, k) => Math.round((k * FLICKS) / 60));
@@ -61,33 +59,4 @@ function once() {
   return { sixteen_ms: sixteen, one_ms: one, sixteen_over_one: sixteen / one, still_rebuilds: still, loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) };
 }
 
-function measure() {
-  const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', 'deep-marks-render', '--bin', BIN], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (built.status !== 0) throw Error(`cargo build --release -p deep-marks-render --bin ${BIN} exited ${built.status}`);
-  const toolchain = spawnSync('rustc', ['-V'], { cwd: root, encoding: 'utf8' }).stdout.trim();
-  once();
-  const runs = Array.from({ length: RUNS }, once);
-  console.log(JSON.stringify({ task: TASK, fingerprint: { ...fingerprint(), build: { profile: 'release', toolchain } }, runs }));
-}
-
-function judge(current) {
-  const profile = current?.fingerprint?.build?.profile ?? null;
-  if (profile !== 'release') return { task: TASK, status: 'INVALID', profile, targets: {}, reason: 'only a release build is timed' };
-  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
-  const runs = current.runs ?? [];
-  const judged = {
-    sixteen_over_one: judgeLimit({ limit: targets.sixteen_over_one, runs: runs.map((r) => r.sixteen_over_one), fingerprint: current.fingerprint, loads: runs.map((r) => ({ start: r.loadStart, end: r.loadEnd })), idle: runs.map((r) => r.idle) }),
-    still_rebuilds: judgeCount({ limit: targets.still_rebuilds, runs: runs.map((r) => r.still_rebuilds) }),
-  };
-  const statuses = Object.values(judged).map((v) => v.status);
-  const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => statuses.includes(s)) ?? 'PASS';
-  const reasons = Object.entries(judged).filter(([, v]) => v.reason).map(([name, v]) => `${name}: ${v.reason}`);
-  return { task: TASK, status, profile, targets: judged, ...(reasons.length ? { reason: reasons.join(' | ') } : {}) };
-}
-
-if (process.argv[2] === 'judge') {
-  try { console.log(JSON.stringify(judge(JSON.parse(readFileSync(0, 'utf8'))?.current))); }
-  catch (error) { console.log(JSON.stringify({ task: TASK, status: 'BLOCKED', targets: {}, reason: `invalid judge input: ${error.message}` })); }
-} else {
-  measure();
-}
+judgeOrMeasure(TASK, (current) => judgeRelease(TASK, current, ['still_rebuilds']), () => timeRelease(TASK, ['-p', 'deep-marks-render', '--bin', BIN], once));

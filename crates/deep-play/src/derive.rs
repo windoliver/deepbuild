@@ -142,10 +142,7 @@ pub fn kept(
 /// `logic_fires` (fires.rs), each at the world's first step at or after its logic step's time.
 fn logic_fired(form: &Value, world: &str, w: &World) -> Vec<Fired> {
     let h = step_flicks(w).max(1);
-    let fires = form.get("logic_fires").and_then(Value::as_array);
-    fires
-        .into_iter()
-        .flatten()
+    deep_canvas::document::elements_in(form.get("logic_fires"))
         .filter(|f| f["world"] == world)
         .filter_map(|f| {
             let input = f["input"].as_str()?;

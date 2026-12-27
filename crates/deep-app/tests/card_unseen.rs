@@ -89,8 +89,7 @@ impl Page {
     /// The window, on screen, with no card yet.
     fn open(ask: Value) -> Page {
         home();
-        let mut cx =
-            HeadlessAppContext::new(deep_shell::ui::platform::current_platform(true).text_system());
+        let mut cx = deep_shell::ui::headless_context_with(|| Ok(None));
         cx.update(|cx| {
             deep_app::init(cx);
         });

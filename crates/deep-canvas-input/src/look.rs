@@ -85,12 +85,9 @@ impl Motion {
 }
 
 fn written(spec: &Spec, sum: Sum) -> Option<Wrote> {
-    (sum.by != [0, 0]).then(|| Wrote {
-        t: sum.at,
-        control: spec.id.clone(),
-        value: json!({"dx": sum.by[0], "dy": sum.by[1], "raw": sum.raw}),
-        serial: sum.serial,
-        player: None,
+    (sum.by != [0, 0]).then(|| {
+        let value = json!({"dx": sum.by[0], "dy": sum.by[1], "raw": sum.raw});
+        Wrote::new(sum.at, &spec.id, value, sum.serial)
     })
 }
 

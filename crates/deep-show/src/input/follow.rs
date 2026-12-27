@@ -1,6 +1,11 @@
-use deep_canvas::camera::Pose;
+use std::borrow::Cow;
+
+use deep_canvas::camera::{three, Pose};
+use deep_canvas::document::hidden;
+use deep_canvas::document::variants::{reframes, shown_as};
+use deep_canvas::schedule::Session as DocSession;
 use deep_canvas::scope::follow::{Distance, Settings};
-use deep_canvas::scope::Event;
+use deep_canvas::scope::{pick_targets, Event};
 use deep_canvas_motion::eval::{written_with, Validity};
 use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shots::{camera_at, moves_camera};
@@ -9,14 +14,10 @@ use deep_canvas_scene3d::scene::has_3d;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Call, Hub};
+use crate::input::PanelScope;
 use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
-
-fn point(v: &Value) -> Option<[f64; 3]> {
-    let list = v.as_array().filter(|list| list.len() == 3)?;
-    Some([list[0].as_f64()?, list[1].as_f64()?, list[2].as_f64()?])
-}
 
 pub(crate) fn presented_call(name: &str, c: &Map<String, Value>) -> Option<Call> {
     let panel = c.get("panel")?.as_str()?.to_string();
@@ -24,6 +25,31 @@ pub(crate) fn presented_call(name: &str, c: &Map<String, Value>) -> Option<Call>
         "camera_paths" => Call::CameraPaths(panel),
         _ => Call::Presented(panel),
     })
+}
+
+pub(super) fn moved_to(form: &Value, t: i64) -> Option<Map<String, Value>> {
+    let map = form.as_object().filter(|_| moves_camera(form))?;
+    camera_at(form, t, &Program::compile(map).ok()?)
+}
+
+pub(crate) fn left_in_view(held: &mut Map<String, Value>, items: &Map<String, Value>) {
+    held.retain(|id, held| {
+        let shown = items.get(id).map(|item| !hidden(items, item));
+        if let (Some(true), Some(held)) = (shown, held.as_object_mut()) {
+            held.remove("visible");
+        }
+        shown != Some(false)
+    });
+}
+
+pub(crate) fn as_played(into: &mut Value, played: &Value, t: i64) {
+    let shown = match shown_as(into, played, t) {
+        Cow::Owned(shown) => Some(shown),
+        Cow::Borrowed(_) => None,
+    };
+    if let Some(shown) = shown {
+        *into = shown;
+    }
 }
 
 impl Hub<'_> {
@@ -45,37 +71,49 @@ impl Hub<'_> {
         }
     }
 
-    pub(crate) fn shot_camera(&mut self, panel: &str, doc: &str, t: i64) -> Result<(), Value> {
-        let Some(form) = self.forms.get(doc) else {
+    pub(crate) fn shot_camera(
+        &mut self,
+        panel: &str,
+        doc: &str,
+        frame: Option<i64>,
+    ) -> Result<(), Value> {
+        let rev = self.shown_rev(doc).map(|(_, rev)| rev);
+        let held = rev.and_then(|rev| self.held_form(doc, rev).cloned());
+        let form = held.or_else(|| self.revision_held(doc, rev?));
+        let Some(form) = form.filter(|form| moves_camera(form) || reframes(form)) else {
             return Ok(());
         };
-        if !moves_camera(form) {
-            return Ok(());
-        }
-        self.camera_of(panel, &self.played(doc, form), t)
+        let t = self.camera_time(panel, doc, &form, frame);
+        let shown = match self.pictured_as_written(doc) {
+            true => Cow::Borrowed(&*form),
+            false => self.shown_at(doc, &form, t),
+        };
+        self.camera_of(panel, &shown, t)
     }
 
-    pub(crate) fn camera_of(&mut self, panel: &str, form: &Value, t: i64) -> Result<(), Value> {
-        let moves = form.as_object().filter(|_| moves_camera(form));
-        let program = moves.and_then(|map| Program::compile(map).ok());
-        let params = program.and_then(|program| camera_at(form, t, &program));
+    pub(crate) fn camera_of(&mut self, panel: &str, shown: &Value, t: i64) -> Result<(), Value> {
+        let params = moved_to(shown, t);
         let Some(scope) = self.scopes.get_mut(panel).map(|s| &mut s.scope) else {
             return Ok(());
         };
-        let read = scope.shot_camera(params.as_ref());
+        let read = scope.shot_camera(shown, params.as_ref());
         read.map_err(|r| json!({"code": r.code, "path": r.path}))
     }
 
-    pub(crate) fn camera_time(&self, panel: &str, at: i64) -> i64 {
+    fn camera_time(&self, panel: &str, doc: &str, form: &Value, frame: Option<i64>) -> i64 {
         let scope = self.scopes.get(panel).map(|s| &s.scope);
         let held = scope.and_then(|scope| scope.time().or(scope.playhead()));
-        held.unwrap_or(at)
+        held.or(frame)
+            .unwrap_or_else(|| match scope.is_some_and(|scope| scope.pose().flat) {
+                true => self.still_time(doc, form),
+                false => self.now,
+            })
     }
 
-    pub(super) fn turned_camera(&mut self, panel: &str, at: i64) {
+    pub(super) fn turned_camera(&mut self, panel: &str, frame: Option<i64>) {
         let turned = self.scopes.get(panel).is_some_and(|s| s.scope.moved());
         if let Some(doc) = self.panel_doc(panel).filter(|_| turned) {
-            let _ = self.shot_camera(panel, &doc, self.camera_time(panel, at));
+            let _ = self.shot_camera(panel, &doc, frame);
         }
     }
 
@@ -85,12 +123,30 @@ impl Hub<'_> {
         scope.filter(|scope| scope.moved()).map(|s| s.pose())
     }
 
-    pub(crate) fn placed_where_drawn(&self, doc: &str, t: i64, into: &mut Value) {
-        let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
+    pub(crate) fn placed_where_drawn(
+        &self,
+        (panel, doc): (&str, &str),
+        t: i64,
+        frame: Option<i64>,
+        into: &mut Value,
+    ) {
+        let Some(rev) = (self.sessions.get(doc)).and_then(DocSession::document_held) else {
             return;
         };
-        let shown = self.arranged(doc, &self.shown_at(doc, &self.with_outputs(doc, &rev), t));
-        let Some(map) = shown.as_object().filter(|_| has_3d(&shown)) else {
+        let scene = has_3d(&rev).then(|| self.frame_3d(doc, Cow::Borrowed(&rev), t));
+        let Some(shown) = scene.filter(|shown| has_3d(shown)) else {
+            let live = |s: &PanelScope| s.scope.time().is_none();
+            if self.scopes.get(panel).is_some_and(live) {
+                self.placed_where_pictured(doc, frame, into);
+            }
+            return;
+        };
+        as_played(into, &shown, t);
+        let aimed = pick_targets(into, &[]);
+        let Some(held) = into.get_mut("items").and_then(Value::as_object_mut) else {
+            return;
+        };
+        let Some(map) = shown.as_object() else {
             return;
         };
         let Ok(program) = Program::compile(map) else {
@@ -98,12 +154,19 @@ impl Hub<'_> {
         };
         let mut state = program.state();
         program.evaluate_local(t, Validity::Full, &mut state);
-        for (id, item) in written_with(map, &program, &state, |_| true) {
-            let at = into.pointer_mut(&format!("/items/{id}/at"));
-            if let (Some(pos), Some(at)) = (item.pointer("/at/pos"), at) {
-                at["pos"] = pos.clone();
+        let items = written_with(map, &program, &state, |_| true);
+        left_in_view(held, &items);
+        for (id, item) in &items {
+            let (Some(pos), Some(held)) = (item.pointer("/at/pos"), held.get_mut(id)) else {
+                continue;
+            };
+            let unplaced = held.get("at").is_none().then_some([0.0; 3]);
+            let written = held.pointer("/at/pos").and_then(three).or(unplaced);
+            if written != three(pos) {
+                held["at"]["pos"] = pos.clone();
             }
         }
+        self.placed_over_scene(shown, t, &aimed, held);
     }
 
     fn following(&self, panel: &str) -> bool {
@@ -127,17 +190,19 @@ impl Hub<'_> {
         self.camera_seen(panel, at);
     }
 
+    pub(crate) fn display_grid(&self, panel: &str) -> Option<Grid> {
+        if let Some((_, display)) = self.placement.pacing(panel) {
+            return Some(display.grid());
+        }
+        let hz = self.scenario.clock?.refresh_hz?;
+        Some(Grid {
+            next_vsync: FLICKS / hz,
+            period: FLICKS / hz,
+        })
+    }
+
     pub(super) fn latches(&self, panel: &str) -> Option<(Grid, i64)> {
-        let clock = self.scenario.clock?;
-        let grid = match (self.placement.pacing(panel), clock.refresh_hz) {
-            (Some((_, display)), _) => display.grid(),
-            (None, Some(hz)) => Grid {
-                next_vsync: FLICKS / hz,
-                period: FLICKS / hz,
-            },
-            (None, None) => return None,
-        };
-        Some((grid, clock.lead))
+        Some((self.display_grid(panel)?, self.scenario.clock?.lead))
     }
 
     pub(crate) fn follow_until(&mut self, panel: &str, at: i64) {
@@ -210,9 +275,7 @@ impl Hub<'_> {
             }
             self.follow_step(panel, now, now);
         }
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),
-        )
+        Some(self.taken(panel, serial, Vec::new()))
     }
 
     fn camera_paths(&mut self, panel: &str) -> Value {
@@ -222,7 +285,7 @@ impl Hub<'_> {
         };
         let mut paths = Vec::new();
         for f in &frames {
-            let (Some(t), Some(p)) = (f["t"].as_i64(), point(&f["camera"]["position"])) else {
+            let (Some(t), Some(p)) = (f["t"].as_i64(), three(&f["camera"]["position"])) else {
                 continue;
             };
             let bounds = self.mesh_bounds(panel, t);

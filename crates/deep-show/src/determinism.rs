@@ -15,6 +15,7 @@ use vello_cpu::{Level, RasterizerSettings, RenderMode, RenderSettings};
 use crate::evidence;
 use crate::export::hex;
 use crate::hub::{Hub, Planted};
+use crate::snapshot::{self, Unfit};
 
 /// A SIMD level as a request names it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -96,6 +97,9 @@ impl Hub<'_> {
                 return json!({"outcome": "refused", "code": "bad_frame", "asset": sha, "size": size});
             }
             let h = pass.hash(&dev.device, &dev.queue, &bytes, *size, *format);
+            if let Err(u) = self.work_unfailed() {
+                return snapshot::refused(&u);
+            }
             let cpu = pixel_hash::cpu(&h.readback, *size, *format, planted);
             let Ok(readback) = evidence::put(&self.scenario.evidence, &h.readback) else {
                 return json!({"outcome": "refused", "code": "evidence_unwritable"});
@@ -108,20 +112,20 @@ impl Hub<'_> {
 
     /// A canonical render's GPU pixel hash: its RGBA8 rows hashed on the GPU, only the 16 bytes
     /// read back.
-    pub(crate) fn render_hash(&mut self, rgba: &[u8], size: [u16; 2]) -> Result<String, String> {
+    pub(crate) fn render_hash(&mut self, rgba: &[u8], size: [u16; 2]) -> Result<String, Unfit> {
         let planted = self.hash_planted();
-        let dev = self
-            .gpu3()
-            .map(|g| g.device().clone())
-            .ok_or_else(|| "gpu_unavailable".to_string())?;
+        let unfit = |code| Unfit {
+            code,
+            path: "snapshots".into(),
+        };
+        let gpu = self.gpu3().ok_or_else(|| unfit("gpu_unavailable"))?;
+        let dev = gpu.device().clone();
         let size = [u32::from(size[0]), u32::from(size[1])];
         if size[0] * size[1] == 0 {
-            return Err("no_drawing".into());
+            return Err(unfit("no_drawing"));
         }
         // One pipeline for every render the hub hashes, so hashing adds only its pass (#405).
-        let pass = self
-            .hash_pass
-            .get_or_insert_with(|| PixelHash::new(&dev.device, planted));
+        let pass = (gpu.hash_pass).get_or_insert_with(|| PixelHash::new(&dev.device, planted));
         Ok(hex(pass.sums(
             &dev.device,
             &dev.queue,
@@ -142,7 +146,7 @@ impl Hub<'_> {
     ) -> Value {
         let mine = match self.machine_record(document, at_times, raster) {
             Ok(r) => r,
-            Err(code) => return json!({"outcome": "refused", "code": code}),
+            Err(u) => return snapshot::refused(&u),
         };
         let Some(other) = against else {
             return json!({"outcome": "recorded", "record": mine});
@@ -215,10 +219,13 @@ impl Hub<'_> {
         document: &Value,
         at_times: &[i64],
         raster: Raster2d,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, Unfit> {
         let level = match raster.simd {
             Simd::Scalar => deep_marks_vello::settings().level,
-            Simd::Neon => neon().ok_or("no_neon")?,
+            Simd::Neon => neon().ok_or_else(|| Unfit {
+                code: "no_neon",
+                path: "raster_2d/simd".into(),
+            })?,
             Simd::Detected => Level::new(),
         };
         let settings = (
@@ -242,7 +249,7 @@ impl Hub<'_> {
             let pinned = std::mem::replace(&mut self.renderer.raster_2d, settings);
             let drawn = self.canonical_rgba(&drawing, document, None, true);
             self.renderer.raster_2d = pinned;
-            let (rgba, _, _) = drawn.map_err(|u| u.code.to_string())?;
+            let (rgba, _, _) = drawn?;
             frames.push(json!({"t": t,
                 "raster_2d": {"raw": evidence::sha256_hex(&rgba), "renderer": {"name": "vello_cpu",
                     "version": VELLO_CPU, "pipeline": if raster.u8 { "u8" } else { "f32" }, "simd": level_name(level)}},

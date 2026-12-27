@@ -1,33 +1,7 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dataText, digestOf, json, libraryPack, offsets } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/racelib-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'racelib-1.0.0');
-for (const d of ['objects', 'fixtures']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  if (!assets.some((a) => a.path === path)) assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'racelib-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 const INTERFACE = 'race.lib@1';
 const REF = 'race.line@1.0.0';
@@ -37,26 +11,8 @@ const PLANTS = [
   'race_ignores_skill', 'race_ignores_catch_up', 'race_reports_on_line',
 ];
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
-function library(name, plant) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'race', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', '--check-cfg', `cfg(${PLANTS.join(',')})`,
-      ...(plant ? ['--cfg', plant] : []), '-o', out, join(OUT, 'src', 'race.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('race_line', null);
+const { OUT, assets, fixture, library, program, write } = libraryPack('racelib-1.0.0', 'race', assembler, { known: PLANTS });
+const reference = library('race_line');
 const plants = Object.fromEntries(PLANTS.map((p) => [p, library(p, p)]));
 
 const PAGES = 256, WRITES_AT = 65_536, STATE_AT = 1 << 20, TABLE_AT = 2 << 20, QUERY_AT = 3 << 20, CARS_AT = 4 << 20;
@@ -64,18 +20,6 @@ const FUEL = 10_000_000, HZ = 60, G = 9.81, MAX_CARS = 16;
 const HEAD = 40, CAR = 64, READ = 40;
 const STATES = { racing: 0, passing: 1, following: 2, waiting: 3 };
 
-function program(name, text) {
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
-}
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
-const dataText = (b) => Array.from(b, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('');
 const dataAt = (at, bytes) => `(data (i32.const ${at}) "${dataText(bytes)}")`;
 
 const R = 20, STRAIGHT = 50, LAP = 2 * STRAIGHT + 2 * Math.PI * R;
@@ -132,16 +76,9 @@ function carsTrack(steps, cars, at) {
 }
 
 const OUT_ARRAYS = { drive: { type: 'f64', count: MAX_CARS }, steer: { type: 'f64', count: MAX_CARS }, brake: { type: 'f64', count: MAX_CARS }, lane: { type: 'f64', count: MAX_CARS }, along: { type: 'f64', count: MAX_CARS }, state: { type: 'i32', count: MAX_CARS } };
-const SIZE = { i32: 4, f64: 8 };
-function offsets(writes) {
-  const at = {};
-  let off = 0;
-  for (const [name, w] of Object.entries(writes)) { at[name] = WRITES_AT + off; off = (off + SIZE[w.type] * w.count + 7) & ~7; }
-  return at;
-}
 function race(name, module, { points = OVAL, width = 8, cars, q = {}, steps, at, extra = {}, after = () => '' }) {
   const writes = { ...OUT_ARRAYS, answer: { type: 'i32', count: 1 }, ...extra };
-  const where = offsets(writes);
+  const where = offsets(writes, WRITES_AT);
   const prog = program(name, `
 (module
   (import "env" "__linear_memory" (memory ${PAGES} ${PAGES}))
@@ -276,11 +213,11 @@ const manifest = {
   interfaces: {
     [INTERFACE]: {
       exports: EXPORTS, fixtures, planted: PLANTS.map((p) => plants[p]), plants,
-      digest: sha256(canonical({ exports: EXPORTS, layout: null, fixtures })),
+      digest: digestOf({ exports: EXPORTS, layout: null, fixtures }),
     },
   },
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: [INTERFACE] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; ${INTERFACE} digest ${manifest.interfaces[INTERFACE].digest}`);

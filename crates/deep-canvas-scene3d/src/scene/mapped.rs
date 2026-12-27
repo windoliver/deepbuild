@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::camera::{cross, dot};
 use deep_canvas::color::srgb_decode;
 use deep_canvas::heights::Heights;
 use deep_canvas::ops;
@@ -24,11 +25,13 @@ use crate::pointer::Ray;
 
 mod furnished;
 mod heated;
+mod surveyed;
 #[cfg(test)]
 mod tests;
 
 pub use furnished::furnished;
 pub use heated::grouped;
+pub use surveyed::{surveyed, surveys, Surveyed};
 
 const SAG_PX: f64 = 0.25;
 const PROUD_PX: f64 = 0.5;
@@ -746,18 +749,6 @@ fn spikes(
     Ok(())
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 fn legible(solid: Solid) -> Solid {
     Solid {
         color: [0; 3],
@@ -774,35 +765,15 @@ fn filled(
     (color, alpha): ([u8; 3], f64),
 ) -> Solid {
     Solid {
-        maps: None,
         id: name.to_string(),
         shape: Shape::Built(key),
         model: ground.model,
         color,
-        stroke: None,
-        lod: None,
         mesh: Some(mesh),
-        mask: None,
-        cast_only: false,
-        receiver_sets: 0,
-        caster_sets: 0,
-        inset: Default::default(),
         cast_shadow: casts(item, &None),
         receive_shadow: shadows(item, "receive_shadow"),
-        material: None,
-        sort_bias: 0.0,
         alpha,
-        emission: [0.0; 3],
-        op: None,
-        cut: false,
-        per_pixel: false,
-        adjust: None,
-        batch: 0,
-        row: 0,
-        sway: None,
-        skin: None,
-        strands: None,
-        dent: None,
+        ..Default::default()
     }
 }
 

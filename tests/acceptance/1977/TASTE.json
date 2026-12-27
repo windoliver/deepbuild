@@ -2,22 +2,25 @@
   "issue": 1977,
   "criterion": "#1977.88a5aeb9",
   "verdict": "looks_right",
-  "who": "The owner, in the #1977 session, in their words: \"look right\", after merging PR #5789 whose body shows these stills and links these recordings; recorded by the #1977 session as their stated call. The session cannot confirm which of the pictures or films were opened",
-  "when": "2026-12-15T20:29:28Z",
+  "who": "Claude (claude-opus-5-6), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-25T15:39:00Z",
   "maker": {
-    "person": "the owner"
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
   },
   "screenshots": {
     "motion_01_hop.png": "666d43aa9184d54a0d0d737ce23d0ce481c72b4401e5e130a94481bd6dc11b15",
     "motion_02_lanterns.png": "6472c25c31e1eae1e629f952886dfe74ff1c3de13cf1cfb65d1ec6501bdfe5e3",
-    "motion_03_crane.png": "672ca05e91891d7fc457ecfa1f06c259d512730f8c50fc11a82fdcdf97d95eb7",
+    "motion_03_crane.png": "5824b62347f94e215d1d237d103c4604337ff7854408da1b0431de196b264dee",
     "motion_04_bloom.png": "418cbe95cba7ba03d1c9f02152afb7e1b6a51c60d4d0c6fca4fffbbc59bfca6e"
   },
   "recordings": {
     "motion_01_hop.mp4": "86b5b1a8f7b603c4f64002902e5b5a133c87493b907ab7f30fcebe176d88fccd",
     "motion_02_lanterns.mp4": "1e2d30b9280de0cd60f914c46a7976e694265f2130c73a1ad0c14cd40c04a8cd",
-    "motion_03_crane.mp4": "debd47ab1b5c14fee2c9a23d1aa2b215798de36465ba4d64d458603af4bbe638",
+    "motion_03_crane.mp4": "f7449580c667421077bf4f6daa763bc25addbfc1c101bcd96a049da7ae956c51",
     "motion_04_bloom.mp4": "102d7c64dfad3e0cb40232477ee2236155ac7d449acafc8612163f99401f073b"
   },
-  "note": "The stills and films of check run mac1977x (refs/evidence/1977 a2deeecede), byte-identical to mac1977y's at 79ab29406a, shown in PR #5789's body. The time is when the session recorded the call on 2026-12-15, just after the owner gave it."
+  "note": "Judged again beside the pictures the owner called on 2026-12-15 in the #1977 session (\"look right\"), because one still of the four moved: under a flat camera faces that share a plane are now kept apart by 1/64 of a pixel and no longer by a share of the depth (#6311). The stills of motion_01_hop, motion_02_lanterns and motion_04_bloom are the same files, and on one Mac main and this change encode the same three films. In motion_03_crane 1,594 of 57,600 pixels moved. The back wall is a box 0.2 deep seen from 12 degrees above, and it now shows the top edge it lacked. The shelf at the right stands on the dock with its whole foot, where the dock used to cover it. The other pixels sit on edges where two boxes meet. Read at three times its size, and from twelve frames of the film, one second apart, beside main's: beam, hook, crates, pallet and barrel stand and move where they did. The film's hash is of the file a Mac17,10 encodes; the three others are those of the check run of 2026-12-15."
 }

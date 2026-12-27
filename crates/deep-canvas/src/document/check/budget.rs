@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use crate::budget::{Class, CLASSES};
-use crate::document::{kind_text, member, Issue};
+use crate::document::{entries_in, kind_text, member, Issue};
 use crate::registry::Sealed;
 
 const CORE: &[&str] = &["class", "frame_gpu_ms", "frame_cpu_ms", "gpu_mb", "lights"];
@@ -115,10 +115,7 @@ pub(super) fn lights_check(lowered: &Value, issues: &mut Vec<Issue>) {
     let Some(cap) = given.as_u64() else {
         return;
     };
-    let lights: Vec<String> = member(lowered, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let lights: Vec<String> = entries_in(member(lowered, "items"))
         .filter(|(_, item)| {
             kind_text(item)
                 .is_some_and(|k| k.starts_with("light.") && !k.starts_with("light.probe@"))
@@ -141,10 +138,7 @@ pub(super) fn fill_check(lowered: &Value, issues: &mut Vec<Issue>) {
     let Some((class, _)) = crate::budget::of(lowered) else {
         return;
     };
-    let fill: Vec<String> = member(lowered, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let fill: Vec<String> = entries_in(member(lowered, "items"))
         .filter(|(_, item)| {
             kind_text(item).is_some_and(|k| k.starts_with("light."))
                 && item.pointer("/params/fill") == Some(&Value::Bool(true))

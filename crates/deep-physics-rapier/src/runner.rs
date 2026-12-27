@@ -32,6 +32,15 @@ use deep_canvas_physics::track::{self, Entry};
 use probe::spatial;
 use serde_json::{json, Map, Value};
 
+macro_rules! or_answer {
+    ($read:expr) => {
+        match $read {
+            Ok(x) => x,
+            Err(refusal) => return Some(refusal),
+        }
+    };
+}
+
 mod agree;
 mod audit;
 mod bits;
@@ -66,7 +75,6 @@ mod validate_warnings;
 pub mod vehicle;
 pub mod walk;
 
-pub use crate::planted::PLANTED;
 use rows::{posed, series};
 
 /// The reply to a line that isn't a call.
@@ -329,7 +337,6 @@ impl Track {
 }
 
 /// What one run steps and takes besides its hashes.
-#[derive(Clone)]
 struct Plan<'a> {
     steps: u64,
     /// The scene whose paths each step reads at its own time (#1918).
@@ -344,6 +351,20 @@ struct Plan<'a> {
     shift: Option<(u64, String, usize, i64)>,
     /// The input track it applies (#522).
     track: &'a Track,
+}
+
+impl<'a> Plan<'a> {
+    fn of(steps: u64, track: &'a Track) -> Plan<'a> {
+        Plan {
+            steps,
+            scene: None,
+            every: 1,
+            guard: false,
+            ftz_at: None,
+            shift: None,
+            track,
+        }
+    }
 }
 
 /// What a run took.
@@ -421,6 +442,17 @@ enum Stop {
     Register(u64, String),
 }
 
+#[derive(Debug)]
+pub struct PlantedNames;
+
+impl PlantedNames {
+    pub fn contains(&self, name: &&str) -> bool {
+        Run::new(Some(*name)).is_some()
+    }
+}
+
+pub const PLANTED: PlantedNames = PlantedNames;
+
 impl Run {
     /// The runner, or with `planted` one criterion's wrong program; `None` for a name it doesn't plant.
     pub fn new(planted: Option<&str>) -> Option<Self> {
@@ -469,7 +501,6 @@ impl Run {
             None => {}
             Some("caps_allow_restitution_threshold") => run.caps.restitution_threshold = true,
             Some("caps_allow_rolling_resistance") => run.caps.rolling_resistance = true,
-            Some("caps_allow_dynamic_gear") => run.twin = Twin::EveryGearAdmitted,
             Some("hash_rounds_1e6") => run.round_hashes = true,
             Some("key_omits_frame_rate") => run.key_without_rate = true,
             Some("key_omits_runtime_digest") => run.key_without_carried = true,
@@ -483,19 +514,13 @@ impl Run {
             Some("query_machines_any") => run.machines_any = true,
             Some("checkpoint_poses_only") => run.restore = Restore::PosesOnly,
             Some("restore_without_warm_start") => run.restore = Restore::NoWarmStart,
+            Some("checkpoint_drops_joint_coordinates") => run.restore = Restore::NoCoordinates,
+            Some("checkpoint_drops_couplings") => run.restore = Restore::NoCouplings,
             Some("fork_on_scrub") => run.fork_on_scrub = true,
             Some("restore_keeps_replaced_occurrences") => run.keeps_replaced = true,
             Some("late_entry_forks") => run.late_forks = true,
             Some("ring_drops_oldest") => run.ring_drops_oldest = true,
             Some("simulate_runs_all_steps") => run.all_steps = true,
-            Some("hinge_coordinate_wraps") => run.twin = Twin::CoordinateWraps,
-            Some("checkpoint_drops_turns") => run.twin = Twin::CheckpointDropsTurns,
-            Some("thrust_world_axes") => run.twin = Twin::ThrustWorldAxes,
-            Some("thrust_at_centre") => run.twin = Twin::ThrustAtCentre,
-            Some("checkpoint_drops_thrust") => run.twin = Twin::CheckpointDropsThrust,
-            Some("speed_cap_silent") => run.twin = Twin::SpeedCapSilent,
-            Some("joint_force_per_step") => run.twin = Twin::ForcePerStep,
-            Some("solve_cap_reports_success") => run.twin = Twin::SolveCapSuccess,
             Some("mass_ratio_declared_only") => run.declared_masses_only = true,
             Some("inertia_scale_above_zero_only") => {
                 run.inertia_scale = deep_canvas_physics::scale::Planted::AboveZeroOnly
@@ -505,32 +530,38 @@ impl Run {
             }
             Some("volume_without_constraint") => run.no_volume = true,
             Some("set_applies_both") => run.set_applies_both = true,
-            Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
-            Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
             Some("occurrences_rebuild_uses") => run.rebuild_uses = true,
             Some("take_reads_twice") => run.reads_twice = true,
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
             Some("nav_reach_drop_both_ways") => run.drops_both_ways = true,
-            Some(name)
-                if !speed_planted(name, &mut run)
-                    && !kit::planted(name, &mut run)
-                    && !vehicle::planted(name, &mut run)
-                    && !walk::planted(name, &mut run)
-                    && !contact::planted(name, &mut run)
-                    && !centre::planted(name, &mut run)
-                    && !fast::planted(name, &mut run)
-                    && !dims::planted(name, &mut run)
-                    && !links::planted(name, &mut run)
-                    && !through::planted(name, &mut run)
-                    && !breaking::planted(name, &mut run)
-                    && !dents::planted(name, &mut run)
-                    && !laws::planted(name, &mut run)
-                    && !crate::ragdoll::plant(name) =>
-            {
-                return None
+            Some("acceleration_over_frame") => {
+                run.acceleration = deep_canvas_physics::reading::Planted::OverFrame
             }
-            Some(_) => {}
+            Some("acceleration_across_launch") => {
+                run.acceleration = deep_canvas_physics::reading::Planted::AcrossInputs
+            }
+            Some("check_accepts_centre_outside") => run.centre = centre::Plant::CheckAcceptsOutside,
+            Some("pose_reads_centre_of_mass") => run.centre = centre::Plant::PoseReadsCentre,
+            Some("bond_load_carried") => {
+                run.twin = Twin::Breaks(crate::breakable::Plant::CarriesLoad)
+            }
+            Some(name) => {
+                if let Some(twin) = Twin::planted(name) {
+                    run.twin = twin;
+                } else if let Some(plant) = crate::VehiclePlant::named(name) {
+                    run.vehicle = plant;
+                } else if let Some(seam) = crate::seam::Seam::named(name) {
+                    crate::seam::plant(seam);
+                } else if !speed_planted(name, &mut run)
+                    && !kit::planted(name, &mut run)
+                    && !fast::planted(name, &mut run)
+                    && !through::planted(name, &mut run)
+                    && !crate::ragdoll::plant(name)
+                {
+                    return None;
+                }
+            }
         }
         Some(run)
     }
@@ -944,10 +975,7 @@ impl Run {
                 let state = call.get("state")?.get("step")?.as_u64()?;
                 let b64 = &base64::engine::general_purpose::STANDARD;
                 let requests = b64.decode(call.get("requests")?.as_str()?).ok()?;
-                let mut l = match self.live(call) {
-                    Ok(l) => l,
-                    Err(e) => return Some(e),
-                };
+                let mut l = or_answer!(self.live(call));
                 while l.steps < state {
                     if let Err(e) = l.step() {
                         return Some(e);
@@ -958,30 +986,16 @@ impl Run {
                 Some(json!({"ok": true, "results": b64.encode(results)}))
             }
             "restore" => {
-                let (world, scene) = match self.subject(call)? {
-                    Ok(x) => x,
-                    Err(e) => return Some(e),
-                };
+                let (world, scene) = or_answer!(self.subject(call)?);
                 let cp = checkpoint_of(call.get("checkpoint")?)?;
                 let with_checkpoints = call
                     .get("checkpoints")
                     .map_or(Some(false), Value::as_bool)?;
-                let (w, mut b) = match self.build(&world) {
-                    Ok(x) => x,
-                    Err(e) => return Some(e),
-                };
-                let track = match self.track(&w, call) {
-                    Ok(t) => t,
-                    Err(e) => return Some(e),
-                };
+                let (w, mut b) = or_answer!(self.build(&world));
+                let track = or_answer!(self.track(&w, call));
                 let plan = Plan {
-                    steps: steps()?,
                     scene: scene.as_ref(),
-                    every: 1,
-                    guard: false,
-                    ftz_at: None,
-                    shift: None,
-                    track: &track,
+                    ..Plan::of(steps()?, &track)
                 };
                 let built = b.checkpoint();
                 if let Err(r) = b.restore(&cp) {
@@ -1022,10 +1036,7 @@ impl Run {
             "play" => {
                 let world = call.get("world")?;
                 let (steps, dir) = (steps()?, call.get("store")?.as_str()?);
-                let (rate, _) = match rate(call) {
-                    Ok(r) => r,
-                    Err(e) => return Some(e),
-                };
+                let (rate, _) = or_answer!(rate(call));
                 if let Err(e) = self.build(world) {
                     return Some(e);
                 }
@@ -1048,10 +1059,7 @@ impl Run {
                 })
             }
             "golden" => {
-                let (world, scene) = match self.subject(call)? {
-                    Ok(x) => x,
-                    Err(e) => return Some(e),
-                };
+                let (world, scene) = or_answer!(self.subject(call)?);
                 let world = &world;
                 call.get("store")?.as_str()?;
                 let verify_on: Vec<&str> = call
@@ -1060,23 +1068,13 @@ impl Run {
                     .iter()
                     .map(Value::as_str)
                     .collect::<Option<_>>()?;
-                let track = match self.build(world).and_then(|(w, _)| self.track(&w, call)) {
-                    Ok(t) => t,
-                    Err(e) => return Some(e),
-                };
+                let track = or_answer!(self.build(world).and_then(|(w, _)| self.track(&w, call)));
                 let plan = Plan {
-                    steps: steps()?,
                     scene: scene.as_ref(),
-                    every: 1,
                     guard: true,
-                    ftz_at: None,
-                    shift: None,
-                    track: &track,
+                    ..Plan::of(steps()?, &track)
                 };
-                let (rate, _) = match rate(call) {
-                    Ok(r) => r,
-                    Err(e) => return Some(e),
-                };
+                let (rate, _) = or_answer!(rate(call));
                 let reads = reads(&plan, plan.steps);
                 done(self.bake(call, world, &plan).map(|(_, t, record)| {
                     let hashes: Vec<Value> = record["checkpoints"]
@@ -1163,14 +1161,8 @@ impl Run {
             call.get("expect")?,
         );
         let tolerance = call.get("tolerance").map_or(Some(0.0), Value::as_f64)?;
-        let (rate, _) = match rate(call) {
-            Ok(r) => r,
-            Err(e) => return Some(e),
-        };
-        let (w, mut b) = match self.build(world).and_then(dims::solid("physics.query")) {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
+        let (rate, _) = or_answer!(rate(call));
+        let (w, mut b) = or_answer!(self.build(world).and_then(dims::solid("physics.query")));
         let key = self.key(
             world,
             &json!([]),
@@ -1186,26 +1178,22 @@ impl Run {
             );
         };
         let refuse = |path: &str, what: String| Some(probe::refused(path, what));
-        let never = |what: String| {
-            Some(json!({"ok": true, "verdict": "FAIL", "key": key, "result": null, "what": what}))
-        };
+        let never = |what: String| json!({"ok": true, "verdict": "FAIL", "key": key, "result": null, "what": what});
         let h = occurrence::step_flicks(&w);
         let columns = probe::Columns::of(&bake, h, steps);
         let (kind, p) = probe.as_object()?.iter().next()?;
         let reading = match kind.as_str() {
-            "output" | "occurrences" => match columns.read(kind, p)? {
-                Ok(r) => r,
-                Err(probe::Miss::Never(what)) => return never(what),
-                Err(probe::Miss::Refused(reply)) => return Some(reply),
-            },
+            "output" | "occurrences" => {
+                or_answer!(columns.read(kind, p)?.map_err(|miss| match miss {
+                    probe::Miss::Never(what) => never(what),
+                    probe::Miss::Refused(reply) => reply,
+                }))
+            }
             _ => {
                 let step = match call.get("state") {
                     None => 0,
                     Some(s) if s.get("occurrence").is_some() => {
-                        match columns.anchor(&s["occurrence"]) {
-                            Ok(k) => k,
-                            Err(what) => return never(what),
-                        }
+                        or_answer!(columns.anchor(&s["occurrence"]).map_err(never))
                     }
                     Some(s) => s
                         .get("step")
@@ -1215,17 +1203,9 @@ impl Run {
                 if step > steps {
                     return refuse("state", format!("step {step} is past the bake's {steps} steps, which physics.query never steps past"));
                 }
-                let q = match spatial(kind, p) {
-                    Ok(q) => q,
-                    Err(e) => return Some(refused(&e)),
-                };
+                let q = or_answer!(spatial(kind, p).map_err(|e| refused(&e)));
                 let mut groups = 0u32;
-                for g in p
-                    .get("groups")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
+                for g in deep_canvas::document::elements_in(p.get("groups")) {
                     match w.groups.iter().position(|n| g == n) {
                         Some(bit) => groups |= 1 << bit,
                         None => {
@@ -1240,25 +1220,13 @@ impl Run {
                     groups = u32::MAX;
                 }
                 // The state at `step`: the nearest checkpoint at or before it restored, then stepped to it.
-                let cp = bake["checkpoints"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .rev()
-                    .find(|c| c["step"].as_u64().is_some_and(|c| c <= step))
-                    .and_then(checkpoint_of);
-                if let Some(cp) = cp {
+                if let Some(cp) = timeline::nearest(&bake, step) {
                     b.restore(&cp).ok()?;
                 }
                 let rest = step - b.read().step;
                 let plan = Plan {
-                    steps: rest,
-                    scene: None,
                     every: rest.max(1),
-                    guard: false,
-                    ftz_at: None,
-                    shift: None,
-                    track: &NO_TRACK,
+                    ..Plan::of(rest, &NO_TRACK)
                 };
                 if let Err(Stop::Refused(v)) = self.run(&mut b, &w, &plan, &mut Trace::default()) {
                     return Some(v);

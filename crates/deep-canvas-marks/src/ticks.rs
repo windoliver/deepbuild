@@ -48,9 +48,12 @@ pub fn tick_box(id: &str, items: &Map<String, Value>, part: &str) -> Option<[f64
 /// measures by its ends (#233).
 pub(crate) fn line(item: String, a: [f64; 2], b: [f64; 2], width: f64, color: [u8; 3]) -> Mark {
     let d = format!("M {} {} L {} {}", a[0], a[1], b[0], b[1]);
-    let verbs = path::parse(&d).unwrap_or_default();
+    stroked(item, d, width, color)
+}
+
+pub(crate) fn stroked(item: String, d: String, width: f64, color: [u8; 3]) -> Mark {
     let geometry = Geometry {
-        verbs,
+        verbs: path::parse(&d).unwrap_or_default(),
         stroke: Some(width),
         fill: false,
     };

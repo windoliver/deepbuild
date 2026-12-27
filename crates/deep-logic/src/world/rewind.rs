@@ -76,9 +76,7 @@ pub(crate) fn fits(piece: &Piece, e: &Entry) -> Result<(), Failed> {
         return Ok(());
     };
     let Some(r) = &piece.rewind else {
-        return Err(
-            json!({"ok": false, "code": "bad_input", "what": "a rewind on a piece that declares no rewind"}),
-        );
+        return Err(crate::bad("a rewind on a piece that declares no rewind"));
     };
     match to {
         To::Stop(n) if n > u32::from(r.depth) => {

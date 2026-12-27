@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use deep_canvas::camera::leading_three;
 use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::geom::{dot, sub, V3};
 use deep_canvas_scene3d::look::Look3;
@@ -111,15 +112,6 @@ fn covered(camera: &Camera, plane: &Plane, [x, y]: [u32; 2]) -> [V3; 4] {
     })
 }
 
-fn vec3(v: &Value) -> Option<V3> {
-    let a = v.as_array()?;
-    Some([
-        a.first()?.as_f64()?,
-        a.get(1)?.as_f64()?,
-        a.get(2)?.as_f64()?,
-    ])
-}
-
 fn evaluated(doc: &Value, call: &Value) -> Result<Scene, Value> {
     let read = |sha: &str| {
         call["assets"][sha]
@@ -132,13 +124,7 @@ fn evaluated(doc: &Value, call: &Value) -> Result<Scene, Value> {
     crate::particles::evaluate_sourced(doc, 0, &look, &mut Labels::new(), &read, fills)
 }
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let text = std::fs::read(
         call["doc"]
@@ -157,14 +143,14 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         .as_str()
         .ok_or_else(|| bad("receiver.item names an item"))?;
     let (Some(point), Some(normal)) = (
-        vec3(&call["receiver"]["point"]),
-        vec3(&call["receiver"]["normal"]),
+        leading_three(&call["receiver"]["point"]),
+        leading_three(&call["receiver"]["normal"]),
     ) else {
         return Err(bad("receiver.point and receiver.normal are vec3"));
     };
     let within = call["within"]
         .as_array()
-        .map(|w| w.iter().filter_map(vec3).collect::<Vec<_>>());
+        .map(|w| w.iter().filter_map(leading_three).collect::<Vec<_>>());
     let Some([lo, hi]) = within.and_then(|w| <[V3; 2]>::try_from(w).ok()) else {
         return Err(bad("within is [min vec3, max vec3]"));
     };

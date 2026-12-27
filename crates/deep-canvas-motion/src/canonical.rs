@@ -672,5 +672,8 @@ impl deep_canvas::schedule::Canonical for Program {
         if !self.assemblies.is_empty() {
             (&self.assemblies, &self.members).encode(out);
         }
+        if let Some(read) = &self.other_times {
+            (serde_json::to_vec(&read.document).unwrap_or_default()).encode(out);
+        }
     }
 }

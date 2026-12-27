@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use deep_shell::ui::dock::{
-    DockArea, PanelBuildContext, PanelInfo, PanelRegistry, PanelState, PanelView,
-};
+use deep_shell::ui::dock::{PanelRegistry, PanelView};
 use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use super::{Kind, Layout, Shipped, Slot};
@@ -11,25 +9,16 @@ pub struct Regions {
     list: Option<Arc<dyn PanelView>>,
     pages: Vec<Arc<dyn PanelView>>,
     shown: usize,
-    active: Option<Arc<dyn PanelView>>,
     list_width: Option<Pixels>,
-}
-
-pub(crate) fn build(name: &str, window: &mut Window, cx: &mut App) -> Option<Arc<dyn PanelView>> {
-    cx.try_global::<PanelRegistry>()?;
-    let state = PanelState::new(name);
-    let info = PanelInfo::panel(serde_json::Value::Null);
-    let context = PanelBuildContext::new(WeakEntity::<DockArea>::new_invalid(), &state, &info);
-    PanelRegistry::build_panel(name, context, window, cx)
 }
 
 impl Regions {
     pub fn new(layout: &Layout, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let list = build(&layout.sidebar, window, cx);
+        let list = PanelRegistry::build_panel(&layout.sidebar, window, cx);
         let mut pages = Vec::new();
         let mut shown = 0;
         for (at, name) in layout.center.iter().enumerate() {
-            if let Some(page) = build(name, window, cx) {
+            if let Some(page) = PanelRegistry::build_panel(name, window, cx) {
                 if at == layout.active {
                     shown = pages.len();
                 }
@@ -40,7 +29,6 @@ impl Regions {
             list,
             pages,
             shown,
-            active: None,
             list_width: None,
         }
     }
@@ -130,27 +118,6 @@ impl Regions {
             .is_some_and(|(_, page)| page.entity_id() == slot.entity_id())
     }
 
-    fn activate(
-        &mut self,
-        page: Option<Arc<dyn PanelView>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let id = |page: &Option<Arc<dyn PanelView>>| page.as_ref().map(|page| page.panel_id(cx));
-        if id(&page) == id(&self.active) {
-            return;
-        }
-        let left = std::mem::replace(&mut self.active, page.clone());
-        window.defer(cx, move |window, cx| {
-            if let Some(left) = left {
-                left.set_active(false, window, cx);
-            }
-            if let Some(page) = page {
-                page.set_active(true, window, cx);
-            }
-        });
-    }
-
     fn shown_page(&self, cx: &App) -> Option<Arc<dyn PanelView>> {
         match self.pages.get(self.shown) {
             Some(page) if page.visible(cx) => Some(page.clone()),
@@ -160,10 +127,9 @@ impl Regions {
 }
 
 impl Render for Regions {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = self.list.clone().zip(self.list_width);
         let page = self.shown_page(cx);
-        self.activate(page.clone(), window, cx);
         div()
             .size_full()
             .flex()

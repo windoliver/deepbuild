@@ -93,11 +93,7 @@ const GH_API_VALUED: &[&str] = &[
 ];
 
 fn gh_api(run: &Run) -> Option<Request<'_>> {
-    let words: Vec<&str> = run
-        .args
-        .iter()
-        .map(|a| a.text.as_deref().unwrap_or(""))
-        .collect();
+    let words = run.words();
     let at = words.iter().position(|w| !w.starts_with('-'))?;
     if words[at] != "api" {
         return None;
@@ -453,7 +449,7 @@ fn remote(urls: &[&str]) -> bool {
     urls.is_empty() || urls.iter().any(|u| u.is_empty() || !loopback(host_of(u)))
 }
 
-fn host_of(url: &str) -> &str {
+pub(super) fn host_of(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let rest = rest.split(['/', '?', '#']).next().unwrap_or("");
     let rest = rest.rsplit_once('@').map_or(rest, |(_, h)| h);

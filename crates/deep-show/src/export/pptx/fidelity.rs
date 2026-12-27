@@ -283,7 +283,7 @@ impl Hub<'_> {
             let (p, ssim, compared) =
                 super::lottie::compare(&st.frame, img.as_raw(), o.slide, ground, &skip);
             worst = worst.min(p);
-            rows_read.push(json!({"slide": n, "stage": st.marker, "psnr_y": if p.is_finite() { json!(p) } else { Value::Null }, "ssim": ssim, "pixels": compared}));
+            rows_read.push(json!({"slide": n, "stage": st.marker, "psnr_y": p, "ssim": ssim, "pixels": compared}));
             let meets = p >= floor || (floor <= 40.0 && ssim >= 0.98);
             if !meets && issues.is_empty() {
                 issues.push(json!({"code": "export.fidelity", "slide": n, "stage": st.marker,
@@ -295,7 +295,7 @@ impl Hub<'_> {
         }
         Ok(
             json!({"check": "export.fidelity", "reader": {"ooxml": "deep-pptx-reader (roxmltree 0.21.1, zune-inflate 0.2.54)", "render": office.version},
-                  "slides": rows_read, "floor": {"psnr_y": floor}, "psnr_y": if worst.is_finite() { json!(worst) } else { Value::Null }}),
+                  "slides": rows_read, "floor": {"psnr_y": floor}, "psnr_y": worst}),
         )
     }
 }

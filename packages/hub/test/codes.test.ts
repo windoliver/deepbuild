@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@deepbuild/contracts';
 import { CODES, type CodeCall } from '../src/codes.js';
 import { ulid } from '../src/wire.js';
-import { hookLine, mcp, send, withHub } from './hub.js';
+import { mcp, withHub } from './hub.js';
+import { typedSession } from './typed-session.js';
 
 type Obj = Record<string, any>;
 
@@ -36,13 +37,7 @@ describe('deep://codes/<code>', () => {
       writeFileSync(join(work, '.deepbuild', 'done.yaml'), 'checks:\n  unit: { type: command, run: "true" }\n');
       writeFileSync(join(work, 'real.txt'), 'real');
       const session = '5b0c2f1e-7a51-4c3e-9d5e-0f6a8b2c4d10';
-      const transcript = join(home, '.claude', 'projects', 'work', `${session}.jsonl`);
-      mkdirSync(join(home, '.claude', 'projects', 'work'), { recursive: true });
-      writeFileSync(transcript, '');
-      for (const event of ['SessionStart', 'UserPromptSubmit']) {
-        const payload = { session_id: session, transcript_path: transcript, cwd: work, hook_event_name: event, ...(event === 'UserPromptSubmit' ? { prompt: 'fix it' } : {}) };
-        expect(await send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload, { ppid: process.pid }))).toContain('"ack"');
-      }
+      await typedSession(root, home, session, work);
       const own = mcp(home, work, false);
       const hand = mcp(home, work, true);
       const nowhere = realpathSync(mkdtempSync('/tmp/codes-26-down-'));
