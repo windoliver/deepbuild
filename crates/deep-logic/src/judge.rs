@@ -10,8 +10,8 @@ use crate::piece::{Item, Piece};
 use crate::seeded::Seeded;
 use crate::world::{track_of, Record, World};
 use crate::{
-    bad, bake, behave, circuit, first_party, lanes, process, roads, separation, story, team, tiles,
-    world, Logic,
+    bad, bake, behave, circuit, first_party, lanes, life, process, roads, separation, story, team,
+    tiles, world, Logic,
 };
 
 const SHOWN: usize = 16;
@@ -169,6 +169,7 @@ impl Logic {
                 planted: self.planted,
                 steps,
             };
+            life::judge(&seeded, rules, &mut out)?;
             story::judge(&seeded, rules, &mut out)?;
             team::judge(&seeded, rules, &mut out)?;
         }
