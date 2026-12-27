@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { appendFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { readPlan } from '../scripts/spark-run/plan.mjs';
+import { Run } from '../scripts/spark-run/run.mjs';
 import { judge, worst } from '../scripts/spark-run/verdict.mjs';
 import { ask, builds, go, notes, ownLines, over, plan, queue, repository, result, runThrough, shown, states, testStep, until, wait, words } from './acceptance/6405/helpers.mjs';
 
@@ -29,7 +34,8 @@ const expected = [
   ['a failure with no assertion', 'vitest', 1, 'Error: Test timed out in 5000ms.\n Tests  1 failed (1)\n', 'INCONCLUSIVE'],
   ['a failure on a full disk', 'vitest', 1, 'AssertionError: x\nError: ENOSPC\n Tests  1 failed (1)\n', 'INCONCLUSIVE'],
   ['passed tests beside a nonzero exit', 'vitest', 1, passed, 'INCONCLUSIVE'],
-  ['a passed cargo test', 'cargo', 0, cargoLine('ok', '3 passed; 0 failed; 1 ignored'), 'PASS'],
+  ['a passed cargo test', 'cargo', 0, cargoLine('ok', '3 passed; 0 failed; 0 ignored'), 'PASS'],
+  ['a cargo test left ignored', 'cargo', 0, cargoLine('ok', '3 passed; 0 failed; 1 ignored'), 'INCONCLUSIVE'],
   ['a cargo filter that matches nothing', 'cargo', 0, cargoLine('ok', '0 passed; 0 failed; 0 ignored'), 'INCONCLUSIVE'],
   ['a panicked cargo test', 'cargo', 101, `thread a panicked at x.rs:1\n${cargoLine('FAILED', '1 passed; 1 failed; 0 ignored')}`, 'FAIL'],
   ['a compile under a test grant', 'cargo', 0, `   Compiling deep-show v0.1.0\n${cargoLine('ok', '3 passed; 0 failed; 0 ignored')}`, 'INVALID'],
@@ -42,7 +48,7 @@ const expected = [
   ['a command that is not there', 'script', 127, '', 'BLOCKED'],
 ];
 for (const [what, step, code, text, state] of expected) {
-  test(`${what} reads ${state}`, () => assert.equal(judge(steps[step], { began: 1, code }, text)[0], state));
+  test(`${what} reads ${state}`, () => assert.equal(judge(steps[step], { began: 1, code, outer: code }, text)[0], state));
 }
 
 test('a stop, a bound, a kill for memory and a missed grant read INCONCLUSIVE over passed tests', () => {
@@ -50,15 +56,36 @@ test('a stop, a bound, a kill for memory and a missed grant read INCONCLUSIVE ov
   assert.equal(judge(steps.vitest, { outer: 3 }, 'INCONCLUSIVE no grant: waited 30 min\n')[0], 'INCONCLUSIVE');
 });
 
+test('an exit recorded inside a step that is not the exit it ended with reads INCONCLUSIVE', () => {
+  assert.equal(judge(steps.vitest, { began: 1, code: 0, outer: 1 }, passed)[0], 'INCONCLUSIVE');
+});
+
+const planOf = (...run) => JSON.stringify({
+  pr: null, issue: 6405, branch: 'claude/small', head: 'a'.repeat(40), main: 'b'.repeat(40), session: 'a session', landing: false, diskGB: 1,
+  steps: [{ name: 'deps', kind: 'build', bound: 60, run: ['npm', 'ci'] }, { name: 'reads', kind: 'test', bound: 60, needs: ['deps'], noHelpers: 'it reads only files of its own', run: ['node', ...run] }],
+});
+const vitest = ['node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose'];
+for (const [what, taken, refused] of [
+  ['a reporter that is not node\'s spec', ['--test', '--test-reporter=spec', 'tests/x.test.mjs'], ['--test', '--test-reporter=tap', 'tests/x.test.mjs']],
+  ['a reporter of the tree', ['--test', 'tests/x.test.mjs'], ['--test', '--test-reporter=./tests/own.mjs', 'tests/x.test.mjs']],
+  ['a vitest pool of the tree', [...vitest, '--pool=forks', 'tests/x.test.ts'], [...vitest, '--pool=./tests/own.mjs', 'tests/x.test.ts']],
+  ['a script run as a test file', ['--test', 'scripts/x.test.mjs'], ['--test', 'scripts/release.mjs']],
+]) {
+  test(`a plan with ${what} is refused`, () => {
+    assert.deepEqual(readPlan(planOf(...taken)).errors, []);
+    assert.equal(readPlan(planOf(...refused)).errors.length, 1, `${refused.join(' ')} was taken`);
+  });
+}
+
 test('the run reads its worst step', () => {
   assert.deepEqual([worst([]), worst(['PASS', 'RED']), worst(['RED', 'INCONCLUSIVE']), worst(['BLOCKED', 'FAIL', 'PASS'])], ['PASS', 'RED', 'INCONCLUSIVE', 'FAIL']);
 });
 
 const linux = { skip: process.platform !== 'linux' && 'spark-run.mjs wait runs on Linux', timeout: 300_000 };
-async function closes(t, run, change, why) {
+async function closes(t, run, change, why, named = () => '') {
   const box = repository(t, {});
-  plan(box, run, [builds]);
-  queue(box, ask(run, 60));
+  const folder = plan(box, run, [builds]);
+  queue(box, ask(run, 60) + named(box, folder));
   const child = wait(box, run);
   assert.ok(await until(box, () => child.output().includes('WAITING'), 60_000), `it never began to wait${shown(box, child)}`);
   change(box);
@@ -78,6 +105,53 @@ test('wait closes at its GO when a script of its checkout has been edited', linu
   queue(box, go('edited', 1));
 }, /checkout .* changed/));
 
+test('wait closes when a newer ASK names another runner', linux, (t) => closes(t, 'another', (box) => {
+  queue(box, `${ask('another', 2)} runner 0123456789`, go('another', 1));
+}, /newest ASK/));
+
+test('wait closes when a newer ASK leaves out the plan and the runner that the ASK before it named', linux, (t) => closes(t, 'unnamed', (box) => {
+  queue(box, ask('unnamed', 2), go('unnamed', 1));
+}, /newest ASK/, (box, folder) => ` plan ${createHash('md5').update(readFileSync(join(folder, 'plan'))).digest('hex').slice(0, 8)} runner ${box.git('rev-parse', '--short=10', 'HEAD')}`));
+
+test('wait on a plan it refuses writes END', linux, async (t) => {
+  const box = repository(t, {});
+  writeFileSync(join(plan(box, 'refused', [builds]), 'plan'), '{}');
+  const child = wait(box, 'refused');
+  await until(box, () => over(child), 60_000);
+  assert.match(readFileSync(box.queue, 'utf8'), /^END refused \S+Z \(spark-run\.mjs\) exit 2; refused: .*\n$/, `a unit ended with no END${shown(box, child)}`);
+});
+
+test('a run whose checkout changes after its START runs no further step and reads INVALID', linux, async (t) => {
+  const box = repository(t, { 'tests/later.test.mjs': "import test from 'node:test';\nimport { note } from '../tools/note.mjs';\ntest('runs', () => note('later'));\n" });
+  plan(box, 'changes', [builds, testStep('later')]);
+  queue(box, ask('changes', 60), go('changes', 30));
+  const child = wait(box, 'changes');
+  assert.ok(await until(box, () => notes(box, 'built').length, 120_000), `its first step never ran${shown(box, child)}`);
+  box.git('commit', '-q', '--allow-empty', '-m', 'the checkout moves on');
+  await until(box, () => over(child), 120_000);
+  assert.deepEqual(notes(box, 'later'), [], `a step ran by another runner than the one that was read${shown(box, child)}`);
+  assert.match(result(box, 'changes'), /^INVALID,/);
+});
+
+test('the logs a run leaves hold no home folder', linux, async (t) => {
+  const box = repository(t, {});
+  await runThrough(box, 'logs', [{ name: 'breaks', kind: 'build', run: ['npm', 'run', 'broken'], bound: 240 }]);
+  const out = join(box.runs, 'logs/out'), logs = readdirSync(out).filter((file) => file.endsWith('.log')).map((file) => [file, readFileSync(join(out, file), 'utf8')]);
+  assert.match(Object.fromEntries(logs)['breaks.log'], /no compiler at ~\/bin\/compiler/, 'a log holds the home folder as it is');
+  assert.deepEqual(logs.filter(([, text]) => text.includes(box.home)).map(([file]) => file), []);
+});
+
+test('a process that left the unit is found by its TMPDIR, the run\'s or one beneath it', linux, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'deep-spark-run-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, 'cgroup.procs'), '');
+  const run = Object.assign(new Run({ folder, plan: {} }), { cgroup: folder, env: { TMPDIR: folder } });
+  const left = ['', 'beneath'].map((name) => spawn('sleep', ['60'], { env: { ...process.env, TMPDIR: join(folder, name) }, stdio: 'ignore' }));
+  t.after(() => left.forEach((child) => child.kill()));
+  await Promise.all(left.map((child) => once(child, 'spawn')));
+  assert.deepEqual(run.running().sort(), left.map(({ pid }) => pid).sort(), 'a process outside the unit was not found');
+});
+
 test('wait writes END when it can no longer read the queue file', linux, (t) => closes(t, 'unread', (box) => rmSync(box.queue), /wait for its GO failed/));
 
 const crate = {
@@ -85,18 +159,32 @@ const crate = {
   'Cargo.lock': '# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\nversion = 4\n\n[[package]]\nname = "small"\nversion = "0.1.0"\n',
   'src/lib.rs': 'pub fn one() -> u8 {\n    1\n}\n',
 };
-const quietBuild = (bin) => `import { execFileSync } from 'node:child_process';
+const toolchain = () => dirname(execFileSync('rustup', ['which', 'cargo'], { encoding: 'utf8' }).trim());
+const quietBuild = (bin, args, env) => `import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { root } from '../tools/note.mjs';
 test('builds the crate and keeps what cargo prints', () => {
-  execFileSync('${bin}/cargo', ['build', '--locked', '--offline'], { cwd: root, env: { ...process.env, PATH: '${bin}:' + process.env.PATH, RUSTC_WRAPPER: '' }, stdio: 'pipe' });
+  execFileSync('${bin}/cargo', ['build', '--locked', '--offline', ${args}], { cwd: root, env: { ...process.env, PATH: '${bin}:' + process.env.PATH, ${env} }, stdio: 'pipe' });
 });
 `;
 
 test('a test that compiles in its tree reads INVALID though it prints none of it, and PASS once there is nothing left to compile', linux, async (t) => {
-  const box = repository(t, { ...crate, 'tests/quiet.test.mjs': quietBuild(dirname(execFileSync('rustup', ['which', 'cargo'], { encoding: 'utf8' }).trim())) });
+  const box = repository(t, { ...crate, 'tests/quiet.test.mjs': quietBuild(toolchain(), '', "RUSTC_WRAPPER: ''") });
   const steps = [builds, testStep('quiet'), testStep('again', { run: ['node', '--test', 'tests/quiet.test.mjs'] })];
   const child = await runThrough(box, 'compiles', steps);
   assert.deepEqual(states(box, 'compiles', steps), { builds: 'PASS', quiet: 'INVALID', again: 'PASS' }, `a build hidden in a test step was not told from none${shown(box, child)}`);
   assert.match(result(box, 'compiles'), /compiled 1 crates? outside a build step: small/);
+});
+
+test('a test that compiles in a target folder of its own reads INVALID, and the test after it PASS', linux, async (t) => {
+  const box = repository(t, { ...crate, 'tests/apart.test.mjs': quietBuild(toolchain(), "'--target-dir', mkdtempSync(join(tmpdir(), 'apart-'))", ''), 'tests/plain.test.mjs': "import test from 'node:test';\ntest('compiles nothing', () => {});\n" });
+  const sccache = join(box.home, '.cargo/bin/sccache'), steps = [builds, testStep('apart'), testStep('plain')];
+  mkdirSync(dirname(sccache), { recursive: true });
+  symlinkSync(join(homedir(), '.cargo/bin/sccache'), sccache);
+  const child = await runThrough(box, 'apart', steps);
+  spawnSync(sccache, ['--stop-server'], { env: { ...box.env, SCCACHE_SERVER_UDS: join(box.runs, 'apart/out/_sccache.sock') } });
+  assert.deepEqual(states(box, 'apart', steps), { builds: 'PASS', apart: 'INVALID', plain: 'PASS' }, `a build outside the tree was not told from none${shown(box, child)}`);
 });
