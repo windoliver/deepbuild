@@ -60,3 +60,27 @@ pub(crate) fn scene_source(rays: bool) -> String {
     ]
     .concat()
 }
+
+#[cfg(test)]
+mod tests {
+    fn validate(source: &str) {
+        let module = naga::front::wgsl::parse_str(source)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+    }
+
+    #[test]
+    fn the_scene_shader_with_traced_rays_parses_and_validates() {
+        validate(&super::scene_source(true));
+    }
+
+    #[test]
+    fn the_scene_shader_without_traced_rays_parses_and_validates() {
+        validate(&super::scene_source(false));
+    }
+}
