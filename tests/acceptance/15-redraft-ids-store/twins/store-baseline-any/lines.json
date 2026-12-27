@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "      if (record.intake === 'truncated') throw new EvidenceError('refused', `evidence ${sha} is truncated (missing ${record.missing}), so it can't be a baseline`, sha);"
+      ],
+      "wrong": [
+        "      void record.missing;"
+      ]
+    }
+  ]
+}

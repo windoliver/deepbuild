@@ -1,0 +1,8 @@
+{
+  "packages/verdicts/src/contract.ts": [
+    {
+      "find": ["  const twin = compare(contract, implementations.reference(contract.twin.accumulate), expected);"],
+      "wrong": ["  const twin: ContractSide = { outcome: 'failed', failed_at: contract.assert, compared: {}, largest_error: {} };"]
+    }
+  ]
+}

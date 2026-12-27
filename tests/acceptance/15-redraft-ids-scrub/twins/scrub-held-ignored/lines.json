@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/scrub.ts": [
+    {
+      "find": [
+        "  const values = [...(run?.held ?? [])];"
+      ],
+      "wrong": [
+        "  const values: string[] = [];"
+      ]
+    }
+  ]
+}
