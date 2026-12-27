@@ -11,7 +11,7 @@ const HOME = homedir(), { username, uid, homedir: LOGIN_HOME } = userInfo();
 const SCCACHE = join(HOME, '.cargo/bin/sccache');
 const ADAPTER = '/usr/share/vulkan/icd.d/nvidia_icd.json';
 const GIT = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'];
-const NO_GIT_CONFIG = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const PLAIN_GIT = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_NO_REPLACE_OBJECTS: '1' };
 const RUNNER = ['scripts/spark-run.mjs', 'scripts/spark-run', 'scripts/throttle.mjs'];
 const CARGO_CONFIGS = ['.cargo/config', '.cargo/config.toml'];
 const RUSTC_QUESTIONS = ['-', 'missing input'];
@@ -53,7 +53,7 @@ const blobNow = (file) => orElse(() => {
   return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 }, null);
 export const runnerNow = () => {
-  const [commit, files] = [['rev-parse', '--short=10', 'HEAD'], ['ls-tree', '-r', 'HEAD', '--', ...RUNNER]].map((args) => gitIn(CHECKOUT, args, { ...process.env, ...NO_GIT_CONFIG }));
+  const [commit, files] = [['rev-parse', '--short=10', 'HEAD'], ['ls-tree', '-r', 'HEAD', '--', ...RUNNER]].map((args) => gitIn(CHECKOUT, args, { ...process.env, ...PLAIN_GIT }));
   const edited = files.text.split('\n').map((line) => line.split(/\s/)).filter(([, , blob, file]) => blobNow(file) !== blob).map(([, , , file]) => file);
   return commit.ok && files.ok ? [commit.text, ...edited].join(' ') : '';
 };
@@ -130,7 +130,7 @@ export class Run {
   }
 
   gitEnv() {
-    const own = { ...this.env, ...NO_GIT_CONFIG, GIT_TERMINAL_PROMPT: '0' };
+    const own = { ...this.env, ...PLAIN_GIT, GIT_TERMINAL_PROMPT: '0' };
     for (const role of ['AUTHOR', 'COMMITTER']) Object.assign(own, { [`GIT_${role}_NAME`]: this.name, [`GIT_${role}_EMAIL`]: `${this.name}@example.invalid` });
     return own;
   }
