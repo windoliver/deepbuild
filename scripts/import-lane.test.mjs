@@ -21,8 +21,12 @@ createInterface({ input: process.stdin })
   .on('close', () => process.exit(0));
 `;
 
-function endByPid(file) {
-  try { process.kill(Number(readFileSync(file, 'utf8')), 'SIGKILL'); } catch { return; }
+function pidIn(file) {
+  try { return Number(readFileSync(file, 'utf8')) || 0; } catch { return 0; }
+}
+
+function alive(pid) {
+  try { return pid > 0 && process.kill(pid, 0); } catch { return false; }
 }
 
 test('a process the importer left on its output does not hold the lane after the importer exits', async (t) => {
@@ -36,7 +40,7 @@ test('a process the importer left on its output does not hold the lane after the
   const lane = spawn(process.execPath, [LANE], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, LEFT_PID: leftPid } });
   t.after(() => {
     lane.kill('SIGKILL');
-    endByPid(leftPid);
+    if (alive(pidIn(leftPid))) process.kill(pidIn(leftPid), 'SIGKILL');
     rmSync(folder, { recursive: true, force: true });
   });
   let printed = '';
@@ -44,5 +48,6 @@ test('a process the importer left on its output does not hold the lane after the
   lane.stdin.end(`${JSON.stringify({ suite, store: join(folder, 'store'), fixture: 'f' })}\n`);
   const exit = await once(lane, 'close', { signal: AbortSignal.timeout(30_000) }).then(([code]) => code, () => null);
   assert.equal(exit, 0, 'the lane is still running 30 s after its only request, though its importer exited when its input closed');
+  assert.ok(alive(pidIn(leftPid)), 'the importer left no live process on its output, so nothing could have held the lane');
   assert.equal(JSON.parse(printed.split('\n')[0]).verdict, 'BLOCKED');
 });
