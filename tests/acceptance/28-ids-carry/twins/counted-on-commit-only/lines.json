@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "    runs: { clean: decider?.result.clean ?? 0, needed: decider?.result.needed ?? 0, counted: sorted(counted.map((r) => r.run)) },"
+      ],
+      "wrong": [
+        "    runs: { clean: decider?.result.clean ?? 0, needed: decider?.result.needed ?? 0, counted: sorted(counted.filter((r) => r.commit === claim.commit).map((r) => r.run)) },"
+      ]
+    }
+  ]
+}
