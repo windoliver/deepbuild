@@ -10,7 +10,9 @@ export const CHECKOUT = join(import.meta.dirname, '../..');
 const HOME = homedir(), { username, uid, homedir: LOGIN_HOME } = userInfo();
 const SCCACHE = join(HOME, '.cargo/bin/sccache');
 const ADAPTER = '/usr/share/vulkan/icd.d/nvidia_icd.json';
-const GIT = ['-c', 'core.hooksPath=/dev/null', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'];
+const GIT = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'];
+const NO_GIT_CONFIG = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const RUNNER = ['scripts/spark-run.mjs', 'scripts/spark-run', 'scripts/throttle.mjs'];
 const CARGO_CONFIGS = ['.cargo/config', '.cargo/config.toml'];
 const RUSTC_QUESTIONS = ['-', 'missing input'];
 const PROOF_LEFTOVER = /^(sh -c while kill -0 |rm -rf .*\/deep-proof-run-|sleep 1$)/;
@@ -46,9 +48,14 @@ export function gitIn(cwd, args, env = process.env) {
   const { status, stdout, stderr } = spawnSync('git', [...GIT, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 });
   return { ok: status === 0, status, text: (stdout ?? '').trimEnd(), says: (stderr ?? '').trim() };
 }
+const blobNow = (file) => orElse(() => {
+  const bytes = readFileSync(join(CHECKOUT, file));
+  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+}, null);
 export const runnerNow = () => {
-  const read = [['rev-parse', '--short=10', 'HEAD'], ['status', '--porcelain', '--', 'scripts']].map((args) => gitIn(CHECKOUT, args));
-  return read.every(({ ok }) => ok) ? read.map(({ text }) => text).join('') : '';
+  const [commit, files] = [['rev-parse', '--short=10', 'HEAD'], ['ls-tree', '-r', 'HEAD', '--', ...RUNNER]].map((args) => gitIn(CHECKOUT, args, { ...process.env, ...NO_GIT_CONFIG }));
+  const edited = files.text.split('\n').map((line) => line.split(/\s/)).filter(([, , blob, file]) => blobNow(file) !== blob).map(([, , , file]) => file);
+  return commit.ok && files.ok ? [commit.text, ...edited].join(' ') : '';
 };
 const email = gitIn(CHECKOUT, ['config', 'user.email']).text;
 export const redact = (text) => {
@@ -73,7 +80,8 @@ export class Run {
   }
 
   caveats() {
-    return [!this.cgroup && 'it has no unit of its own, so no cap on its memory, CPUs or time', this.unnamed && 'its ASK does not name this plan and runner'].filter(Boolean).join(', and ');
+    const capped = this.cgroup && orElse(() => readFileSync(join(this.cgroup, 'memory.max'), 'utf8').trim(), 'max') !== 'max';
+    return [!capped && (this.cgroup ? 'its unit has no memory cap' : 'it has no unit of its own, so no cap on its memory, CPUs or time'), this.unnamed && 'its ASK does not name this plan and runner'].filter(Boolean).join(', and ');
   }
 
   say(word, text) {
@@ -122,7 +130,7 @@ export class Run {
   }
 
   gitEnv() {
-    const own = { ...this.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+    const own = { ...this.env, ...NO_GIT_CONFIG, GIT_TERMINAL_PROMPT: '0' };
     for (const role of ['AUTHOR', 'COMMITTER']) Object.assign(own, { [`GIT_${role}_NAME`]: this.name, [`GIT_${role}_EMAIL`]: `${this.name}@example.invalid` });
     return own;
   }
@@ -313,7 +321,7 @@ export class Run {
     }, 20_000);
     try {
       const { plan } = this;
-      this.say('START', `runner ${short(gitIn(CHECKOUT, ['rev-parse', 'HEAD']).text)}, plan ${this.planMd5.slice(0, 8)}: ${plan.steps.length} steps, head ${short(plan.head)}, main ${short(plan.main)} or later; node ${process.version}, free ${orElse(freeGB, '?')}G, load ${loadavg()[0].toFixed(1)}${this.caveats() && `; ${this.caveats()}`}`);
+      this.say('START', `runner ${short(this.runner)}, plan ${this.planMd5.slice(0, 8)}: ${plan.steps.length} steps, head ${short(plan.head)}, main ${short(plan.main)} or later; node ${process.version}, free ${orElse(freeGB, '?')}G, load ${loadavg()[0].toFixed(1)}${this.caveats() && `; ${this.caveats()}`}`);
       this.environment();
       const refused = this.unfit() ?? await this.prepare();
       if (refused) return this.finish(this.halted ? 'INCONCLUSIVE' : 'BLOCKED', this.halted ?? refused);
