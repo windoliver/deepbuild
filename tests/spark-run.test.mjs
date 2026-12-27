@@ -156,9 +156,16 @@ test('meddles', () => {
 });
 ` });
 
-for (const [file, flag] of [['scripts/spark-run/inside.mjs', '--skip-worktree'], ['scripts/throttle.mjs', '--assume-unchanged']]) {
-  test(`a run whose step edits ${file} and hides it from git status runs no further step and reads INVALID`, linux, async (t) => {
-    const box = repository(t, meddles(`git(checkout, 'update-index', '${flag}', '${file}');\n  appendFileSync(join(checkout, '${file}'), '\\n');`));
+const replaced = `git(checkout, 'add', 'scripts');
+  const tree = String(git(checkout, 'write-tree')).trim(), other = String(git(checkout, 'commit-tree', tree, '-m', 'other')).trim();
+  git(checkout, 'replace', 'HEAD', other);`;
+for (const [how, file, hidden] of [
+  ['--skip-worktree', 'scripts/spark-run/inside.mjs', "git(checkout, 'update-index', '--skip-worktree', 'scripts/spark-run/inside.mjs');"],
+  ['--assume-unchanged', 'scripts/throttle.mjs', "git(checkout, 'update-index', '--assume-unchanged', 'scripts/throttle.mjs');"],
+  ['git replace', 'scripts/spark-run/inside.mjs', replaced],
+]) {
+  test(`a run whose step edits ${file} and hides it by ${how} runs no further step and reads INVALID`, linux, async (t) => {
+    const box = repository(t, meddles(`appendFileSync(join(checkout, '${file}'), '\\n');\n  ${hidden}`));
     const child = await runThrough(box, 'hides', [builds, testStep('meddles'), testStep('later')]);
     assert.deepEqual(notes(box, 'later'), [], `a step ran by a runner that is not its commit's${shown(box, child)}`);
     assert.match(result(box, 'hides'), /^INVALID,/);
