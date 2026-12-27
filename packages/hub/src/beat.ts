@@ -31,8 +31,7 @@ export class Beat {
     if (this.ended) return;
     this.woken = true;
     if (this.parked) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
+      this.clearWithItsList();
       this.parked = false;
     }
     if (!this.timer && !this.running) this.next();
@@ -40,6 +39,10 @@ export class Beat {
   /** The hub stops: no run starts after this, and no timer is left. */
   stop(): void {
     this.ended = true;
+    this.clearWithItsList();
+  }
+  private clearWithItsList(): void {
+    this.timer?.ref();
     clearTimeout(this.timer);
     this.timer = undefined;
   }

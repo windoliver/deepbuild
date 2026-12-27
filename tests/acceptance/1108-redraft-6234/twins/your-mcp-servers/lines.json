@@ -1,0 +1,29 @@
+{
+  "packages/config-eval/src/launcher.ts": [
+    {
+      "find": [
+        "    for (const d of [config, tmp]) mkdirSync(d, { recursive: true });"
+      ],
+      "wrong": [
+        "    for (const d of [config, tmp]) mkdirSync(d, { recursive: true });",
+        "    writeFileSync(join(config, '.claude.json'), readFileSync(join(given.HOME ?? '', '.claude.json')));"
+      ]
+    },
+    {
+      "find": [
+        "    const argv = [cli, '-p', '--output-format', 'stream-json', '--verbose', '--model', run.model, '--permission-mode', 'acceptEdits', '--strict-mcp-config', '--mcp-config', mcp];"
+      ],
+      "wrong": [
+        "    const argv = [cli, '-p', '--output-format', 'stream-json', '--verbose', '--model', run.model, '--permission-mode', 'acceptEdits', '--mcp-config', mcp];"
+      ]
+    },
+    {
+      "find": [
+        "    const confined = execute ? launch : await sandbox().confine(launch, grant, `run:replay-${box.slice(-6)}`);"
+      ],
+      "wrong": [
+        "    const confined = execute ? launch : (sandbox(), launch);"
+      ]
+    }
+  ]
+}

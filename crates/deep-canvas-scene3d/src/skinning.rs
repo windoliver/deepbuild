@@ -5,29 +5,37 @@ use serde_json::{json, Map, Value};
 
 use deep_canvas_motion::asset_plays::AssetPlay;
 
+use crate::geom::{column_major, Mesh};
 use crate::gltf::skinned::{self, Play, Skeleton, M34};
-use crate::scene::Assets;
+use crate::scene::{Assets, Shape};
 
 #[derive(Clone, Debug)]
 pub struct SolidSkin {
     pub item: String,
+    pub shape: Shape,
+    pub mesh: Arc<Mesh>,
     pub skeleton: Arc<Skeleton>,
     pub node: usize,
     pub primitive: usize,
     pub palette: Arc<Vec<[[f64; 4]; 3]>>,
     pub weights: Arc<Vec<f64>>,
     pub bounds: [deep_canvas::camera::Vec3; 2],
+    pub bones: Arc<Vec<M34>>,
+    pub reach: f64,
 }
 
 impl PartialEq for SolidSkin {
     fn eq(&self, o: &SolidSkin) -> bool {
         self.item == o.item
+            && self.shape == o.shape
             && Arc::ptr_eq(&self.skeleton, &o.skeleton)
             && self.node == o.node
             && self.primitive == o.primitive
             && self.palette == o.palette
             && self.weights == o.weights
             && self.bounds == o.bounds
+            && self.bones == o.bones
+            && self.reach == o.reach
     }
 }
 
@@ -35,8 +43,15 @@ impl SolidSkin {
     pub fn influences(&self) -> &skinned::SkinnedPrimitive {
         &self.skeleton.skinned[self.node].primitives[self.primitive]
     }
+
+    pub fn scale(&self) -> f64 {
+        let column = |m: &M34, c: usize| m.iter().map(|r| r[c] * r[c]).sum::<f64>();
+        let columns = (self.palette.iter()).flat_map(|m| (0..3).map(|c| column(m, c)));
+        deep_canvas::ops::sqrt(columns.fold(0.0, f64::max))
+    }
 }
 
+pub mod bind;
 pub mod bone_channels;
 pub mod borrowed;
 pub mod faces;
@@ -53,10 +68,7 @@ pub mod tracks;
 pub struct Around<'a, 'd> {
     pub doc: &'d Map<String, Value>,
     pub items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
-    pub memo: Option<&'a std::cell::RefCell<crate::contributed::Memo>>,
-    pub clock_ms: Option<crate::shore::ClockMs<'a>>,
-    pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
-    pub bake: Option<&'a deep_canvas::columns::baked::Arrays>,
+    pub host: crate::contributed::Fills<'a>,
 }
 
 impl<'a, 'd> Around<'a, 'd> {
@@ -65,15 +77,7 @@ impl<'a, 'd> Around<'a, 'd> {
         items: &'a dyn Fn(&str) -> Option<(M34, &'d Value)>,
         host: crate::contributed::Fills<'a>,
     ) -> Self {
-        let (memo, clock_ms, logic, bake) = (host.memo, host.clock_ms, host.logic, host.bake);
-        Around {
-            doc,
-            items,
-            memo,
-            clock_ms,
-            logic,
-            bake,
-        }
+        Around { doc, items, host }
     }
 }
 
@@ -170,6 +174,12 @@ fn asset_sha<'a>(doc: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
 }
 
 pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
+    let layered = deep_canvas_motion::doc::layers_expanded(doc.as_object()?);
+    let layered = layered.ok().flatten().map(Value::Object);
+    let doc = layered.as_ref().unwrap_or(doc);
+    let mixed = deep_canvas_motion::blend2::expanded_with(doc.as_object()?, weighting());
+    let expanded = mixed.ok().flatten().map(Value::Object);
+    let doc = expanded.as_ref().unwrap_or(doc);
     let map = doc.as_object()?;
     let clips = map.get("clips")?.as_object()?;
     let speed_of = |sha: &str, animation: &str| {
@@ -188,7 +198,7 @@ pub fn with_spans(doc: &Value, read: Assets<'_>) -> Option<Value> {
         })
         .collect();
     if unread.is_empty() && rates.is_empty() {
-        return None;
+        return expanded.or(layered);
     }
     let mut out = doc.clone();
     for (id, span) in unread {
@@ -218,6 +228,7 @@ pub struct Posed {
     pub held: Vec<(String, M34)>,
     pub at: Option<[f64; 3]>,
     pub clips: Vec<Value>,
+    pub reach: f64,
 }
 
 impl PartialEq for Posed {
@@ -239,7 +250,7 @@ pub fn posed(
     model: &M34,
     (program, t): (&Program, i64),
 ) -> Result<Option<Posed>, String> {
-    let (assets, clock_ms) = (around.doc.get("assets"), around.clock_ms);
+    let (assets, clock_ms) = (around.doc.get("assets"), around.host.clock_ms);
     let skeleton = mapped_skeleton(read, sha, bone_map_of(assets, sha))?;
     bone_channels::resolved(program, item, &skeleton)?;
     sources_agree(read, program, item, (sha, assets, &skeleton))?;
@@ -273,8 +284,8 @@ pub fn posed(
     };
     let host = (
         around.doc,
-        around.bake.or(around.logic),
-        around.logic.is_some(),
+        around.host.bake.or(around.host.logic),
+        around.host.logic.is_some(),
     );
     let posing = (item, params);
     let applied = match crate::gltf::planted("clip_after_pose") {
@@ -329,7 +340,7 @@ pub fn posed(
         worlds,
         palettes,
         weights: match crate::gltf::planted("morph_weights_kept_between_frames") {
-            true => faces::kept(around.memo, item, stack.weights),
+            true => faces::kept(around.host.memo, item, stack.weights),
             false => stack.weights,
         }
         .into_iter()
@@ -346,6 +357,7 @@ pub fn posed(
         held,
         at: moved.map(|m| m.at),
         clips,
+        reach: 0.0,
     }))
 }
 
@@ -427,9 +439,9 @@ pub fn plays_of(
         let Some(clip) = clips.iter().position(|c| c.name == p.animation) else {
             continue;
         };
-        let placed = placed::placed(around.doc, &p.placement)?;
-        let only = placed.only.as_deref();
-        let mask = masks::compiled(skeleton, only, &placed.except, placed.with_descendants)
+        let span = clips[clip].seconds;
+        let placed = placed::placed(around.doc, &p.placement, item)?;
+        let mask = masks::compiled(skeleton, &placed)
             .map_err(|bone| format!("ref_unresolved: {bone}"))?
             .map(
                 |bits| match crate::gltf::planted("mask_bits_by_joint_index") {
@@ -441,7 +453,7 @@ pub fn plays_of(
             true => Some(Arc::new(mirror::pairs(skeleton)?)),
             false => None,
         };
-        let play = Play {
+        let mut play = Play {
             clip,
             seconds: p.local as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64,
             weight: p.weight,
@@ -449,17 +461,69 @@ pub fn plays_of(
             from,
             mask: mask.map(Arc::new),
             mirror,
+            lap: None,
+            mix: p.mix,
         };
+        if let Some(phase) = p.phase {
+            let flicks = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
+            let own = program.timeline(program.position(t).0) as f64 / flicks / span;
+            let own_clock = p.mix && crate::gltf::planted(BLEND2_OWN_PHASES);
+            let phase = match own_clock || crate::gltf::planted(T_BASED_LOCAL_TIME) {
+                true => own,
+                false => phase,
+            };
+            phased(
+                skeleton,
+                &mut play,
+                phase,
+                placed.root == placed::Root::Keep,
+            );
+        }
         out.push((p, placed, play));
+    }
+    let unread = |(p, _, play): &(AssetPlay, placed::Placed, Play)| {
+        !(p.weight.is_finite() && play.seconds.is_finite())
+    };
+    if out.iter().any(unread) {
+        return Ok(Vec::new());
     }
     Ok(out)
 }
 
-fn column_major(m: &M34) -> Value {
-    json!([
-        m[0][0], m[1][0], m[2][0], 0.0, m[0][1], m[1][1], m[2][1], 0.0, m[0][2], m[1][2], m[2][2],
-        0.0, m[0][3], m[1][3], m[2][3], 1.0
-    ])
+pub const T_BASED_LOCAL_TIME: &str = "t_based_local_time";
+
+pub const BLEND2_OWN_PHASES: &str = "blend2_own_phases";
+
+pub const CONTACTS_PLANTED: [&str; 2] = [T_BASED_LOCAL_TIME, BLEND2_OWN_PHASES];
+
+fn weighting() -> deep_canvas_motion::blend2::Weighting {
+    use deep_canvas_motion::blend2::Weighting;
+    match () {
+        _ if crate::gltf::planted("blend2_inverse_distance") => Weighting::InverseDistance,
+        _ if crate::gltf::planted("blend2_extrapolates") => Weighting::Extrapolates,
+        _ => Weighting::Barycentric,
+    }
+}
+
+fn phased(skeleton: &Skeleton, play: &mut Play, phase: f64, keep: bool) {
+    let clips = play
+        .from
+        .as_ref()
+        .map_or(&skeleton.clips, |b| &b.skeleton.clips);
+    let span = clips.get(play.clip).map_or(0.0, |c| c.seconds);
+    play.seconds = phase.rem_euclid(1.0) * span;
+    if !phase.is_finite() {
+        play.seconds = f64::NAN;
+    }
+    let Some(root) = root::root_bone(skeleton).filter(|_| keep && phase.is_finite()) else {
+        return;
+    };
+    let (a, b) = (
+        root::root_at(skeleton, play, 0.0, root),
+        root::root_at(skeleton, play, span, root),
+    );
+    let laps = phase.div_euclid(1.0);
+    play.lap = Some((root, [(b[0] - a[0]) * laps, 0.0, (b[2] - a[2]) * laps]));
 }
 
 impl Posed {
@@ -486,24 +550,37 @@ impl Posed {
     pub fn bounds(&self) -> Option<[[f64; 3]; 2]> {
         let weights = self.weight_lists();
         self.skeleton
-            .bounds((&self.worlds, &weights), &self.model, None)
+            .bounds((&self.worlds, &weights), &self.model, (None, self.reach))
     }
 
-    pub fn solid_skin(&self, k: usize, primitive: usize) -> Arc<SolidSkin> {
+    pub fn solid_skin(
+        &self,
+        (k, primitive): (usize, usize),
+        (bones, reach): (Vec<M34>, f64),
+        (shape, mesh): (Shape, &Arc<Mesh>),
+    ) -> Arc<SolidSkin> {
         let skin = self.skeleton.skinned[k].skin;
         let weights = self.weight_lists();
         let bounds = self
             .skeleton
-            .bounds((&self.worlds, &weights), &skinned::IDENTITY, Some(skin))
+            .bounds(
+                (&self.worlds, &weights),
+                &skinned::IDENTITY,
+                (Some(skin), reach),
+            )
             .unwrap_or([[0.0; 3]; 2]);
         Arc::new(SolidSkin {
             item: self.item.clone(),
+            shape,
+            mesh: mesh.clone(),
             skeleton: self.skeleton.clone(),
             node: k,
             primitive,
             palette: self.palettes[k].clone(),
             weights: self.weights[k].clone(),
             bounds,
+            bones: Arc::new(bones),
+            reach,
         })
     }
 
@@ -583,6 +660,29 @@ pub fn reading(scene: &crate::scene::Scene, id: &str, field: &str) -> Option<Val
             .find(|p| p.item == item)
             .and_then(|p| p.reading(bone, field)),
     }
+}
+
+pub fn deforms(read: Assets<'_>, item: &Value) -> bool {
+    let params = &item["params"];
+    let Some(sha) = params.get("sha256").and_then(Value::as_str) else {
+        return false;
+    };
+    let Some(bytes) = read(sha) else {
+        return false;
+    };
+    let its_own = || crate::gltf::node_materials(&bytes, &Value::from(0));
+    let scene = match params.get("node").map(|n| n.get("scene")) {
+        Some(Some(scene)) => scene.as_u64().unwrap_or(0),
+        None if item.get("material").is_none() && its_own() => 0,
+        _ => return skinned_node(read, params),
+    };
+    let Ok(sk) = skeleton(read, sha) else {
+        return false;
+    };
+    crate::gltf::import(&bytes, sha, scene as usize, read).is_ok_and(|file| {
+        let mut drawn = file.nodes.iter();
+        drawn.any(|n| sk.skinned.iter().any(|s| s.node == n.index))
+    })
 }
 
 pub fn skinned_node(read: Assets<'_>, params: &Value) -> bool {

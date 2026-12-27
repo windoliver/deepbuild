@@ -7,8 +7,8 @@
 // and logs every path a fill asks for, so a fill's answers are held to the records it was given and to what it read.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { after, list, object, same, text, word } from './shared.js';
 
 const LIBRARY = 'asset.library@1';
@@ -39,7 +39,6 @@ const RULES = {
   rows: { id: 'rows-as-asked', rule: 'Search answers the library\'s own rows for the query and only those: each holds its words, is of the kind and license asked and has a stated size in the range asked, as many as the limit allows, each as its record states it.', message: 'answered rows other than the library\'s for the query' },
   record: { id: 'fetch-from-record', rule: 'Fetch names the file, sidecars and upstream of the asset\'s own record, and says failed for an ID the library has no record of.', message: 'named a fetch other than the asset\'s record' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 /** The library's stand-in over a catalog, and its log of every path asked for. */
 function library(catalog: Entry[]): { ctx: LibraryCtx; log: string[] } {
@@ -104,12 +103,11 @@ function reference(fault: Fault = 'none'): LibraryFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: LibraryFill): PlantedFill<LibraryFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<LibraryFill>[] => [
-  plant('measures-by-download', 'bytes', ['file_downloaded'], reference('measures-by-download')),
-  plant('reports-cc0', 'license', ['license_not_record'], reference('reports-cc0')),
-  plant('keeps-unsized', 'rows', ['row_not_asked'], reference('keeps-unsized')),
-  plant('drops-sidecars', 'record', ['fetch_not_record'], reference('drops-sidecars')),
+  plant('measures-by-download', RULES.bytes, ['file_downloaded'], reference('measures-by-download')),
+  plant('reports-cc0', RULES.license, ['license_not_record'], reference('reports-cc0')),
+  plant('keeps-unsized', RULES.rows, ['row_not_asked'], reference('keeps-unsized')),
+  plant('drops-sidecars', RULES.record, ['fetch_not_record'], reference('drops-sidecars')),
 ];
 
 const CC0: RecordLicense = { key: 'cc0', spdx: 'CC0-1.0', name: 'CC0 1.0 Universal', url: 'https://creativecommons.org/publicdomain/zero/1.0/', attribution: null };
@@ -136,10 +134,10 @@ const CATALOG: Entry[] = [
 ];
 
 const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: { rows: asked(input) } });
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('chairs-in-range', 'fixed', { catalog: CATALOG, query: { words: 'chair', kind: null, size_m: [0.4, 1.2], license: null, limit: 50 }, fetch: 'oak-chair' }),
   toCase('cc0-wood-model-then-unknown', 'fixed', { catalog: CATALOG, query: { words: 'wood', kind: 'model', size_m: null, license: ['CC0-1.0'], limit: 1 }, fetch: 'no-such-asset' }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three catalogs from the draw, each with a sized query and a fetch of one of its assets or of none. */
 const generate = (random: Random): SlotCase[] => [0, 1, 2].map((i) => {
@@ -196,6 +194,6 @@ function* judge(fill: LibraryFill, c: SlotCase): Generator<() => unknown, void, 
 }
 
 export const libraryKit = (): SlotKitImpl<LibraryFill> => ({
-  slot: LIBRARY, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: LIBRARY, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

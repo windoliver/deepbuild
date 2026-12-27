@@ -1,10 +1,10 @@
 {
  "fixture": "art.cel_light.3d",
  "fingerprint": {
-  "os": "27.2 (26B8119)",
-  "gpu": "Apple M5 Max",
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
   "driver": "Metal",
   "wgpu": "30.0.1"
  },
- "pixels": "780e2f8c053084c923f2405caf36509dc2d0b9cd334b218747ffc3870f33f031"
+ "pixels": "b12a205a188083368e5bf7366762d0dbcb7d7d04c8bc6724c15de2aab9b857ba"
 }

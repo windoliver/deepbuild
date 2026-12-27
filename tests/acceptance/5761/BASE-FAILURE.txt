@@ -1,0 +1,41 @@
+Base 629e6c0c76 ("#5761: the design names relay-datagram@1, its negotiation and its fallback"):
+the design text and no code.
+
+THE SUITE WAS NOT RUN AT THE BASE. ac2-loss, ac3-browser and ac3-relay-suite need surfaces that plainly don't exist
+there, so their entries below are read from the base's code, not from a run. ac1-design was queued behind the test
+throttle for 8 minutes and got no turn, so Vitest didn't run it either: its judge, datagramDesignFindings, ran alone in
+a scratch script on the same texts.
+
+ac1-design
+  Both tests are expected to PASS at this base, because this base is the commit that writes the design lines criterion 1
+  asks for. The judge's findings:
+    the design at 629e6c0c76                 []
+    the design at its parent, 82944da9d0     ["Relay protocol names no datagram transport"]
+    planted, relay-datagram@1 as relay@2     ["Relay protocol names its datagram transport relay@2, a relay protocol's
+                                               own name"]
+    planted, no fallback                     ["Relay protocol gives relay-datagram@1 no fallback to the WebSocket"]
+    planted, no transport named              ["Relay protocol names no datagram transport"]
+
+ac2-loss
+  The first test must fail: neither net.feel's profile.transport nor its depth.p95 exists.
+  crates/deep-net/src/copy/feel.rs:213 writes each copy's reading as "depth": {"p50": …, "p99": …, "count": …}, with no
+  p95, which readingFailures needs as a number.
+  crates/deep-net/src/feel.rs:159 lists the readings as depth: {p50, p99}, and the profile it reads is latency, jitter,
+  spikes and loss: nothing there names a transport, so both matches would play one network and the p95 cut would be 0%.
+  The planted test is expected to pass at the base, as it should: it only shows that the judges catch a cut of 0% and the
+  planted net_resends_from_newest, which the base has (crates/deep-net/src/copy/planted.rs:59).
+
+ac3-browser
+  Both tests must fail at the relay's first line, before any browser starts.
+  crates/deep-relay/src/bin/deep-relay.rs:89 prints {"listening", "profile"} with no "datagram", so it reads undefined,
+  not true or false.
+  Past that line, the web player opens a WebSocket alone (crates/deep-player/web/element.js:1291), and no file under
+  crates/, packages/, scripts/ or benchmarks/ holds WebTransport or relay-datagram (git grep at the base finds none).
+
+ac3-relay-suite
+  Both tests must fail.
+  The shipped relay's first line has no "datagram" (deep-relay.rs:89, as above).
+  deep-relay-suite reads --relay and --ca alone (crates/deep-relay/src/bin/deep-relay-suite.rs:11 and :15), so
+  --transport datagram is ignored there and the suite would run over the WebSocket.
+  deep-relay --planted datagram_frames_on_stream exits before it listens: crates/deep-relay/src/relay.rs:70 knows no
+  such planted relay.

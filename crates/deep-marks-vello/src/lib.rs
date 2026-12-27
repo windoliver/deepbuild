@@ -26,9 +26,10 @@ use std::sync::Arc;
 
 use deep_canvas::color::srgb_decode;
 use deep_canvas_marks::atlas::Part;
-use deep_canvas_marks::grid_image::Drawn;
+use deep_canvas_marks::grid_image::{Drawn, Planted as GridPlanted, Sample};
 use deep_canvas_marks::paint::{self, Adjust, Extend, Geometry, Ramp};
 use deep_canvas_marks::path::Verb;
+use deep_canvas_marks::places::heat::{Cells, Heat};
 use deep_canvas_marks::scene::{Blend, Fill, ImageSampling, Line, Mark, Rgb, Scope};
 use vello_cpu::color::{AlphaColor, DynamicColor, Srgb};
 use vello_cpu::kurbo::{Affine, BezPath, Cap, Join, PathEl, Point, Rect, Stroke};
@@ -71,13 +72,61 @@ pub trait Canvas {
     fn grid_source(&mut self, _item: &str, _grid: &Drawn, _size: [u16; 2]) -> Option<ImageSource> {
         None
     }
+    fn heat_source(&mut self, _item: &str, _heat: &Heat, _cells: &Cells) -> Option<ImageSource> {
+        None
+    }
+}
+
+fn heat(ctx: &mut impl Canvas, item: &str, heat: &Heat, bounds: [f64; 4], zoom: f64) {
+    let onto = ctx.transform();
+    if onto.determinant() == 0.0 {
+        return;
+    }
+    let canvas = Rect::new(0.0, 0.0, f64::from(ctx.width()), f64::from(ctx.height()));
+    let seen = onto.inverse().transform_rect_bbox(canvas);
+    let shown = seen.intersect(rect(bounds));
+    if shown.width() <= 0.0 || shown.height() <= 0.0 {
+        return;
+    }
+    let corner = [shown.x0, shown.y0, shown.width(), shown.height()];
+    let cells = Cells::aligned(corner, heat.cell_px / zoom);
+    let [Ok(w), Ok(h)] = cells.size.map(u16::try_from) else {
+        return;
+    };
+    let image = ctx.heat_source(item, heat, &cells).unwrap_or_else(|| {
+        let meta = PixelMetadata {
+            may_have_transparency: true,
+            alpha_type: ImageAlphaType::AlphaPremultiplied,
+        };
+        ImageSource::Pixmap(Arc::new(Pixmap::from_parts(
+            heat.pixels(&cells),
+            w,
+            h,
+            meta,
+        )))
+    });
+    let sampler = sampler(ImageSampling::Linear);
+    ctx.set_paint(Image { image, sampler }.into());
+    ctx.set_paint_transform(
+        Affine::translate((cells.from[0], cells.from[1]))
+            * Affine::scale_non_uniform(cells.side[0], cells.side[1]),
+    );
+    ctx.fill_rect(&shown);
+    ctx.reset_paint_transform();
 }
 
 /// #269: grid image `item`'s grid drawn over `bounds` (u), one image px a device px at `zoom`:
 /// rebuilt by the canvas where it rebuilds grids, else by the CPU.
 pub fn grid(ctx: &mut impl Canvas, item: &str, grid: &Drawn, bounds: [f64; 4], zoom: f64) {
+    if let Some((held, _)) = grid.heat.as_deref() {
+        return heat(ctx, item, held, bounds, zoom);
+    }
     let px = |u: f64| (u * zoom).round().clamp(1.0, f64::from(u16::MAX)) as u16;
-    let size = [px(bounds[2]), px(bounds[3])];
+    let cells = |n: usize| n.clamp(1, usize::from(u16::MAX)) as u16;
+    let size = match grid.sample {
+        Sample::Cells => [cells(grid.cols), cells(grid.rows)],
+        _ => [px(bounds[2]), px(bounds[3])],
+    };
     let image = match ctx.grid_source(item, grid, size) {
         Some(source) => source,
         None => {
@@ -89,7 +138,10 @@ pub fn grid(ctx: &mut impl Canvas, item: &str, grid: &Drawn, bounds: [f64; 4], z
             ImageSource::Pixmap(Arc::new(Pixmap::from_parts(pixels, size[0], size[1], meta)))
         }
     };
-    let sampler = sampler(ImageSampling::Nearest);
+    let sampler = sampler(match (grid.sample, grid.planted) {
+        (Sample::Cells, GridPlanted::Bilinear) => ImageSampling::Linear,
+        _ => ImageSampling::Nearest,
+    });
     ctx.set_paint(Image { image, sampler }.into());
     let k = [
         bounds[2] / f64::from(size[0]),

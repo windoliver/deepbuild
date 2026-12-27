@@ -3,19 +3,14 @@
 //! item on and `distribute` projects onto, so the contact one of them makes is the contact the
 //! audit finds.
 
+use deep_canvas::camera::{leading_three, length, sub};
+use deep_canvas::document::elements_in;
 use deep_canvas::geometry_audit::{Joint, Shape, V3};
-use deep_canvas::ops::sqrt;
+use deep_canvas_motion::assembly::turn;
 use serde_json::Value;
 
+use crate::geom::column;
 use crate::scene::{apply, Affine3};
-
-fn column(m: &Affine3, j: usize) -> V3 {
-    [m[0][j], m[1][j], m[2][j]]
-}
-
-fn norm(v: V3) -> f64 {
-    sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-}
 
 /// The box `[lo, hi]` in a part's own space, placed by `m`.
 pub fn placed_box(m: &Affine3, lo: V3, hi: V3) -> Shape {
@@ -31,7 +26,7 @@ pub fn placed_box(m: &Affine3, lo: V3, hi: V3) -> Shape {
     let mut half = [0.0; 3];
     for j in 0..3 {
         let col = column(m, j);
-        let l = norm(col);
+        let l = length(col);
         half[j] = l * (hi[j] - lo[j]).abs() / 2.0;
         axes[j] = if l > 0.0 {
             [col[0] / l, col[1] / l, col[2] / l]
@@ -45,26 +40,17 @@ pub fn placed_box(m: &Affine3, lo: V3, hi: V3) -> Shape {
     Shape::Obb { c, axes, half }
 }
 
-fn v3(v: &Value) -> Option<V3> {
-    let a = v.as_array()?;
-    Some([
-        a.first()?.as_f64()?,
-        a.get(1)?.as_f64()?,
-        a.get(2)?.as_f64()?,
-    ])
-}
-
 /// #2014: a terrain plate's true shape, the surface its samples make split as they are drawn,
 /// moved by `m`'s translation (a plate is ground: nothing turns or scales it); none for another
 /// item.
-fn terrain(item: &Value, m: &Affine3) -> Result<Option<Shape>, String> {
+fn terrain(doc: &Value, id: &str, item: &Value, m: &Affine3) -> Result<Option<Shape>, String> {
     let Some(params) = item
         .get("params")
         .filter(|p| crate::terrain::of_params(p).is_some())
     else {
         return Ok(None);
     };
-    let t = crate::terrain::build(params, false)?;
+    let t = crate::terrain::of_item(&crate::road::items_of(doc), id, params, None)?;
     Ok(Some(Shape::Heights(std::sync::Arc::new(
         t.heights(apply(m, [0.0; 3])),
     ))))
@@ -77,7 +63,7 @@ fn chain(c: &Value, m: &Affine3, scale: f64) -> Option<Vec<Shape>> {
         .get("points")?
         .as_array()?
         .iter()
-        .map(v3)
+        .map(leading_three)
         .collect::<Option<_>>()?;
     let radii = c.get("radii")?.as_array()?;
     if points.len() < 2 || radii.len() + 1 != points.len() {
@@ -111,7 +97,16 @@ pub fn pieces(
     mesh: &crate::geom::Mesh,
     m: &Affine3,
 ) -> Vec<(String, Vec<Shape>, Vec<Joint>)> {
-    let scale = (0..3).map(|j| norm(column(m, j))).fold(0.0, f64::max);
+    if crate::road::row(mesh).is_some() {
+        return crate::road::prisms(mesh)
+            .into_iter()
+            .map(|(part, own)| {
+                let own = own.iter().map(|p| placed(p, m)).collect();
+                (format!("{id}#{part}"), own, Vec::new())
+            })
+            .collect();
+    }
+    let scale = (0..3).map(|j| length(column(m, j))).fold(0.0, f64::max);
     let mut out: Vec<(String, Vec<Shape>, Vec<Joint>)> = mesh
         .true_shape
         .iter()
@@ -141,11 +136,7 @@ pub fn pieces(
             .collect::<Option<_>>()?;
         let n = ring.len() as f64;
         let c: V3 = std::array::from_fn(|k| ring.iter().map(|p| p[k]).sum::<f64>() / n);
-        let r = ring
-            .iter()
-            .map(|p| norm([p[0] - c[0], p[1] - c[1], p[2] - c[2]]))
-            .sum::<f64>()
-            / n;
+        let r = ring.iter().map(|p| length(sub(*p, c))).sum::<f64>() / n;
         Some((c, r))
     };
     let forks = mesh.outputs.get("forks").and_then(Value::as_array);
@@ -157,13 +148,7 @@ pub fn pieces(
             continue;
         };
         let kin: Vec<String> = std::iter::once(parent)
-            .chain(
-                fork.get("children")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str),
-            )
+            .chain(elements_in(fork.get("children")).filter_map(Value::as_str))
             .map(|b| format!("{id}#{b}"))
             .collect();
         let at = apply(m, c);
@@ -183,20 +168,25 @@ pub fn pieces(
 /// the chain it carries, or the box around its mesh where nothing simpler is exact.
 pub fn built(
     doc: &Value,
+    id: &str,
     item: &Value,
     mesh: &crate::geom::Mesh,
     m: &Affine3,
 ) -> (Vec<Shape>, Vec<V3>) {
-    if let Ok(Some(surface)) = terrain(item, m) {
+    if let Ok(Some(surface)) = terrain(doc, id, item, m) {
         return (vec![surface], Vec::new());
     }
     let [lo, hi] = mesh.bounds();
-    let scale = (0..3).map(|j| norm(column(m, j))).fold(0.0, f64::max);
+    let scale = (0..3).map(|j| length(column(m, j))).fold(0.0, f64::max);
+    if crate::road::row(mesh).is_some() {
+        let prisms = crate::road::prisms(mesh).into_values().flatten();
+        return (prisms.map(|p| placed(&p, m)).collect(), Vec::new());
+    }
     let mut ends = Vec::new();
     let mut shapes = Vec::new();
     for piece in &mesh.true_shape {
         if let Some(b) = piece.get("sphere") {
-            let c = b.get("centre").and_then(v3).unwrap_or([0.0; 3]);
+            let c = b.get("centre").and_then(leading_three).unwrap_or([0.0; 3]);
             let r = b.get("radius").and_then(Value::as_f64).unwrap_or(0.0);
             shapes.push(Shape::Ball {
                 c: apply(m, c),
@@ -226,8 +216,8 @@ pub fn built(
         }
         let (blo, bhi) = match piece.get("box") {
             Some(b) => (
-                b.get("min").and_then(v3).unwrap_or(lo),
-                b.get("max").and_then(v3).unwrap_or(hi),
+                b.get("min").and_then(leading_three).unwrap_or(lo),
+                b.get("max").and_then(leading_three).unwrap_or(hi),
             ),
             None => (lo, hi),
         };
@@ -254,7 +244,7 @@ pub fn of(
     let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
     let size = item
         .pointer("/params/size")
-        .and_then(v3)
+        .and_then(leading_three)
         .unwrap_or([1.0; 3]);
     let half = [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0];
     Ok(Some(match kind {
@@ -264,7 +254,7 @@ pub fn of(
         ),
         "mark.sphere@1" => {
             let r = (0..3)
-                .map(|j| norm(column(m, j)) * half[j])
+                .map(|j| length(column(m, j)) * half[j])
                 .fold(0.0, f64::max);
             (
                 vec![Shape::Ball {
@@ -282,7 +272,7 @@ pub fn of(
                 .is_some() =>
         {
             let surface =
-                terrain(item, m).map_err(|p| format!("out_of_range at items/{id}/{p}"))?;
+                terrain(doc, id, item, m).map_err(|p| format!("out_of_range at items/{id}/{p}"))?;
             (surface.into_iter().collect(), Vec::new())
         }
         k if crate::builders::KINDS.contains(&k) => {
@@ -292,7 +282,7 @@ pub fn of(
             let Some(mesh) = made.mesh.filter(|m| m.triangles() > 0) else {
                 return Ok(None);
             };
-            built(doc, item, &mesh, m)
+            built(doc, id, item, &mesh, m)
         }
         _ => return Ok(None),
     }))
@@ -301,14 +291,13 @@ pub fn of(
 /// `shape`, given in a prototype's own space, placed by `m` (a turn, one scale and a move): an
 /// instancer's element (#2013).
 pub fn placed(shape: &Shape, m: &Affine3) -> Shape {
-    let dir = |v: V3| [0, 1, 2].map(|i| m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]);
-    let scale = (0..3).map(|j| norm(column(m, j))).fold(0.0, f64::max);
+    let scale = (0..3).map(|j| length(column(m, j))).fold(0.0, f64::max);
     match shape {
         Shape::Obb { c, axes, half } => {
             let mut out = (*axes, *half);
             for k in 0..3 {
-                let d = dir(axes[k]);
-                let l = norm(d);
+                let d = turn(m, axes[k]);
+                let l = length(d);
                 out.1[k] = half[k] * l;
                 if l > 0.0 {
                     out.0[k] = [d[0] / l, d[1] / l, d[2] / l];
@@ -333,6 +322,10 @@ pub fn placed(shape: &Shape, m: &Affine3) -> Shape {
         Shape::Plate { corners, half } => Shape::Plate {
             corners: corners.iter().map(|p| apply(m, *p)).collect(),
             half: half * scale,
+        },
+        Shape::Prism { top, drop } => Shape::Prism {
+            top: top.iter().map(|p| apply(m, *p)).collect(),
+            drop: turn(m, *drop),
         },
     }
 }

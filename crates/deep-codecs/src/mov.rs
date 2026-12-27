@@ -171,6 +171,58 @@ fn matrix() -> Vec<u8> {
         .collect()
 }
 
+pub(crate) fn mvhd(timescale: u32, duration: u32, next: u32) -> Vec<u8> {
+    full_box(
+        b"mvhd",
+        0,
+        &[
+            &be(0)[..],
+            &be(0),
+            &be(timescale),
+            &be(duration),
+            &be(0x10000),
+            &[1, 0],
+            &[0; 10],
+            &matrix(),
+            &[0; 24],
+            &be(next),
+        ]
+        .concat(),
+    )
+}
+
+pub(crate) fn tkhd(id: u32, duration: u32, volume: u16, size: [u32; 2]) -> Vec<u8> {
+    full_box(
+        b"tkhd",
+        3,
+        &[
+            &be(0)[..],
+            &be(0),
+            &be(id),
+            &be(0),
+            &be(duration),
+            &[0; 12],
+            &be16(volume),
+            &[0; 2],
+            &matrix(),
+            &be(size[0] << 16),
+            &be(size[1] << 16),
+        ]
+        .concat(),
+    )
+}
+
+pub(crate) fn mdhd(timescale: u32, duration: u32) -> Vec<u8> {
+    let language = [0x55, 0xc4, 0, 0];
+    let body = [be(0), be(0), be(timescale), be(duration), language].concat();
+    full_box(b"mdhd", 0, &body)
+}
+
+pub(crate) fn dref() -> Vec<u8> {
+    let url = full_box(b"url ", 1, &[]);
+    full_box(b"dref", 0, &[&be(1)[..], &url].concat())
+}
+
 /// One track as its boxes need it.
 struct Trak {
     handler: [u8; 4],
@@ -312,24 +364,7 @@ fn timecode_entry(t: &Tmcd, v: &Layout) -> Vec<u8> {
 
 fn trak(brand: Brand, t: &Trak, id: u32, movie: u32, at: u64, wide: bool) -> Vec<u8> {
     let shown = (t.shown() * movie as u64 / t.timescale.max(1) as u64) as u32;
-    let tkhd = full_box(
-        b"tkhd",
-        3,
-        &[
-            &be(0)[..],
-            &be(0),
-            &be(id),
-            &be(0),
-            &be(shown),
-            &[0; 12],
-            &be16(t.volume),
-            &[0; 2],
-            &matrix(),
-            &be(t.size[0] << 16),
-            &be(t.size[1] << 16),
-        ]
-        .concat(),
-    );
+    let tkhd = tkhd(id, shown, t.volume, t.size);
     let tref = t
         .tref
         .map(|to| mp4_box(b"tref", &mp4_box(b"tmcd", &be(to))))
@@ -341,18 +376,7 @@ fn trak(brand: Brand, t: &Trak, id: u32, movie: u32, at: u64, wide: bool) -> Vec
             mp4_box(b"edts", &full_box(b"elst", 0, &elst))
         })
         .unwrap_or_default();
-    let mdhd = full_box(
-        b"mdhd",
-        0,
-        &[
-            &be(0)[..],
-            &be(0),
-            &be(t.timescale),
-            &be(t.duration() as u32),
-            &[0x55, 0xc4, 0, 0],
-        ]
-        .concat(),
-    );
+    let mdhd = mdhd(t.timescale, t.duration() as u32);
     let stsd = full_box(b"stsd", 0, &[&be(1)[..], &t.entry].concat());
     let runs: Vec<[u32; 2]> = match t.held.filter(|h| *h < t.count) {
         None => vec![[t.count, t.delta]],
@@ -391,18 +415,13 @@ fn trak(brand: Brand, t: &Trak, id: u32, movie: u32, at: u64, wide: bool) -> Vec
         b"stbl",
         &[stsd, stts, ctts, stss, stsc, stsz, stco].concat(),
     );
-    let dref = full_box(
-        b"dref",
-        0,
-        &[&be(1)[..], &full_box(b"url ", 1, &[])].concat(),
-    );
     let data = match brand {
         Brand::Mov => hdlr(brand, b"dhlr", b"alis"),
         Brand::Mp4 => Vec::new(),
     };
     let minf = mp4_box(
         b"minf",
-        &[&t.header[..], &data, &mp4_box(b"dinf", &dref), &stbl].concat(),
+        &[&t.header[..], &data, &mp4_box(b"dinf", &dref()), &stbl].concat(),
     );
     let mdia = mp4_box(
         b"mdia",
@@ -537,23 +556,7 @@ fn moov_of(brand: Brand, tracks: &[Trak], movie: u32, mut at: u64, wide: bool) -
         .map(|t| t.shown() * movie as u64 / t.timescale.max(1) as u64)
         .max()
         .unwrap_or(0);
-    let mut body = full_box(
-        b"mvhd",
-        0,
-        &[
-            &be(0)[..],
-            &be(0),
-            &be(movie),
-            &be(span as u32),
-            &be(0x10000),
-            &[1, 0],
-            &[0; 10],
-            &matrix(),
-            &[0; 24],
-            &be(tracks.len() as u32 + 1),
-        ]
-        .concat(),
-    );
+    let mut body = mvhd(movie, span as u32, tracks.len() as u32 + 1);
     for (i, t) in tracks.iter().enumerate() {
         body.extend(trak(brand, t, i as u32 + 1, movie, at, wide));
         at += t.bytes;

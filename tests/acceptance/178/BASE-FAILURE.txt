@@ -1,0 +1,15 @@
+#178 acceptance suite at the base a98f272d5d, attempted once on the reference Mac (Mac17,10, macOS 27.2), node v26.14.0.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178/tsconfig.json
+(no output: the type check passes)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/178 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Not run: the throttle gave no test grant within its 60-minute wait, so no file ran at the base and no test result is
+recorded here. This is INCONCLUSIVE, not a pass. AGENTS.md caps testing at an hour and says not to rerun to finish.
+At the base no deep-gpu call named in README.md's Assumed surfaces exists (no `export.frames: path_traced` final, no
+`final_sampler`, no `final_lobe`, no planted program of the table), so every GPU test is expected to fail there on its
+first final; only the AC16 judge's own test, which calls no binary, would pass.

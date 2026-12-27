@@ -145,24 +145,7 @@ fn quat(m: &M3) -> [f64; 4] {
 }
 
 pub fn tensor(p: &Principal) -> [f64; 6] {
-    let [x, y, z, w] = p.frame;
-    let r = [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ];
+    let r = deep_canvas::camera::rotation(p.frame);
     let d = [0, 1, 2].map(|i| [0, 1, 2].map(|k| if i == k { p.moments[i] } else { 0.0 }));
     let m = mul(&r, &mul(&d, &transpose(&r)));
     [m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]]

@@ -12,7 +12,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
-use deep_sandbox_wasmtime::Import;
+use deep_canvas::columns::baked::Arrays;
+use deep_sandbox_wasmtime::{Import, Runner};
 
 use serde_json::{json, Map, Value};
 
@@ -21,6 +22,14 @@ use crate::piece::{align8, clash, h64, refusal, Item, PAGE};
 /// A service's answers to `requests` (each `request` bytes) for the step at `t` flicks: each
 /// request's result, `result` bytes, in order; Err names why it couldn't answer.
 pub type Answer = Rc<dyn Fn(i64, &[u8]) -> Result<Vec<u8>, String>>;
+
+pub type Seeing = Rc<dyn Fn(i64, &[u8], &Arrays) -> Result<Vec<u8>, String>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Kind {
+    pub fuel: i64,
+    pub most: u32,
+}
 
 pub trait Frozen: Send + Sync {
     fn freeze(&self, t: i64);
@@ -38,6 +47,8 @@ pub struct Service {
     pub fuel_per_request: i64,
     pub answer: Answer,
     pub frozen: Option<Arc<dyn Frozen>>,
+    pub seeing: Option<Seeing>,
+    pub kinds: &'static [Kind],
 }
 
 impl fmt::Debug for Service {
@@ -244,11 +255,26 @@ fn u32_at(memory: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(memory[at..at + 4].try_into().expect("4 bytes"))
 }
 
-/// The first service whose request count passes the item's `max_per_step`, and the count.
+/// The first service whose request count, or a kind's, passes its cap, and the count.
 pub(crate) fn over(item: &Item, memory: &[u8]) -> Option<(String, u32)> {
     item.services.iter().find_map(|a| {
-        let n = u32_at(memory, (item.services_at + a.requests()) as usize);
-        (n > a.max).then(|| (a.service.name.clone(), n))
+        let at = (item.services_at + a.requests()) as usize;
+        let n = u32_at(memory, at);
+        if n > a.max {
+            return Some((a.service.name.clone(), n));
+        }
+        let mut counts = vec![0u32; a.service.kinds.len()];
+        for i in 0..n as usize {
+            let kind = u32_at(memory, at + 8 + i * a.service.request as usize);
+            if let Some(c) = counts.get_mut(kind as usize) {
+                *c += 1;
+            }
+        }
+        let kinds = a.service.kinds.iter().zip(counts);
+        kinds
+            .filter(|(k, c)| *c > k.most)
+            .map(|(_, c)| (a.service.name.clone(), c))
+            .next()
     })
 }
 
@@ -259,7 +285,17 @@ pub(crate) fn debt(item: &Item, memory: &[u8]) -> i64 {
         .iter()
         .map(|a| {
             let n = u32_at(memory, (item.services_at + a.results()) as usize);
-            i64::from(n) * a.service.fuel_per_request
+            if a.service.kinds.is_empty() {
+                return i64::from(n) * a.service.fuel_per_request;
+            }
+            let from = (item.services_at + a.requests()) as usize + 8;
+            (0..n as usize)
+                .map(|i| {
+                    let kind = u32_at(memory, from + i * a.service.request as usize);
+                    let k = a.service.kinds.get(kind as usize);
+                    k.map_or(a.service.fuel_per_request, |k| k.fuel)
+                })
+                .sum::<i64>()
         })
         .sum()
 }
@@ -275,18 +311,24 @@ pub(crate) fn results_hash(item: &Item, memory: &[u8]) -> u64 {
     h64(&b)
 }
 
+pub(crate) fn sees(item: &Item) -> bool {
+    item.services.iter().any(|a| a.service.seeing.is_some())
+}
+
 /// Each service's answers to the requests step `k` wrote, against the state that step read (its
 /// time, `k` steps of the item's length), written into its result region: the pages written and
 /// the requests answered, or the service that couldn't answer and why.
 pub(crate) fn serve(
     item: &Item,
     k: i64,
-    memory: &mut [u8],
+    runner: &mut Runner,
+    seen: &Arrays,
 ) -> Result<(Vec<u64>, u32), (String, String)> {
     let mut pages = Vec::new();
     let mut answered = 0;
     for a in &item.services {
         let base = item.services_at as usize;
+        let memory = runner.memory("memory").expect("a memory");
         let n = u32_at(memory, base + a.requests() as usize).min(a.max);
         let out = base + a.results() as usize;
         if n == 0 && u32_at(memory, out) == 0 {
@@ -294,8 +336,11 @@ pub(crate) fn serve(
         }
         let from = base + a.requests() as usize + 8;
         let asked = memory[from..from + n as usize * a.service.request as usize].to_vec();
-        let results =
-            (a.service.answer)(k * item.step, &asked).map_err(|e| (a.service.name.clone(), e))?;
+        let results = match &a.service.seeing {
+            Some(seeing) => seeing(k * item.step, &asked, seen),
+            None => (a.service.answer)(k * item.step, &asked),
+        }
+        .map_err(|e| (a.service.name.clone(), e))?;
         if results.len() != n as usize * a.service.result as usize {
             let what = format!(
                 "it answered {} bytes for {n} requests of {} result bytes each",
@@ -304,8 +349,9 @@ pub(crate) fn serve(
             );
             return Err((a.service.name.clone(), what));
         }
-        memory[out..out + 4].copy_from_slice(&n.to_le_bytes());
-        memory[out + 8..out + 8 + results.len()].copy_from_slice(&results);
+        let answer = (runner.span_mut("memory", out..out + 8 + results.len())).expect("a memory");
+        answer[..4].copy_from_slice(&n.to_le_bytes());
+        answer[8..].copy_from_slice(&results);
         let last = out + 8 + results.len() - 1;
         pages.extend(out as u64 / PAGE..=last as u64 / PAGE);
         answered += n;

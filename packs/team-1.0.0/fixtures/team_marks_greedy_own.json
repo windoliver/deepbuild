@@ -1,0 +1,111 @@
+{
+  "name": "team_marks_greedy_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "608c6a485d79bdd76d7ec19b22d671e555c12c5cb6ea34e5e4bb9f0ce9711d91",
+      "writes": {
+        "targets": {
+          "type": "f64",
+          "count": 44
+        },
+        "total": {
+          "type": "f64"
+        },
+        "presser": {
+          "type": "i32"
+        },
+        "marks": {
+          "type": "i32",
+          "count": 22
+        },
+        "best": {
+          "type": "i32"
+        },
+        "shot": {
+          "type": "i32"
+        },
+        "open": {
+          "type": "i32",
+          "count": 22
+        },
+        "holder": {
+          "type": "i32",
+          "count": 1
+        },
+        "call": {
+          "type": "i32",
+          "count": 1
+        },
+        "to": {
+          "type": "i32",
+          "count": 1
+        },
+        "score": {
+          "type": "i32",
+          "count": 2
+        },
+        "moved": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+        "8bcf42a29b29bbe7ef7b8f503698616be95744c412c39b9dadfd9d133e701537"
+      ],
+      "step_rate": 10,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "team_marks_greedy@1.0.0",
+          "asset": "844ea78bda55e5858ac57dc2d32be6730c92a0f3dfcfb3480bca609a826326d9"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 3,
+  "expect": {
+    "arrays": {
+      "0": {
+        "holder": [
+          0
+        ],
+        "call": [
+          0
+        ],
+        "to": [
+          1
+        ]
+      },
+      "1": {
+        "holder": [
+          -1
+        ],
+        "call": [
+          0
+        ]
+      },
+      "2": {
+        "holder": [
+          -1
+        ],
+        "call": [
+          2
+        ],
+        "to": [
+          2
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "team_marks_greedy by its own name: side 1 restarts at step 0, plays the ball away at step 1, and it leaves the side of the pitch at step 2, a throw-in for side 2."
+}

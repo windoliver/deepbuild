@@ -7,7 +7,7 @@ import {
 } from './helpers.ts';
 
 const PACKAGES = [UNWRAP, BAKE, ENGINE, ASSET_TOOLS] as const;
-const MESHOPT = 'meshoptimizer@1.3.0';
+const MESHOPT = 'meshoptimizer@1.3.1';
 const SECOND = 'second-simplify@1.0.0';
 const OFF = 'off-by-one-simplify@1.0.0';
 const LOCAL_CONVERT = 'local-converter@1.0.0';

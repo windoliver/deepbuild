@@ -1,8 +1,10 @@
 mod fold;
+mod page;
 mod pdf;
 mod svg;
 
 pub use fold::{refold, Refolded};
+pub use page::{page_of_pdf, page_of_png, page_of_svg, Pictured, Printed};
 pub use pdf::sheets_of_pdf;
 pub use svg::sheet_of_svg;
 

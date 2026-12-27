@@ -1,0 +1,30 @@
+The suite at base a98f272d5d: NOT RUN.
+
+The one base run asked the throttle for a test grant and got none in 60 minutes (2026-12-20 05:32 to 06:32 UTC; two
+test grants held by other sessions, two more requests queued, no timed grant held). AGENTS.md caps the wait at an
+hour and says no grant means not run, so it was not run again and never run bare. Its whole output:
+
+$ CARGO_TARGET_DIR=<this worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1371 --no-file-parallelism --testTimeout=3600000
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+What the base answers instead, read with no test run: a node probe sent the suite's own import requests (fixtures.ts)
+to the base import tool, packages/jobs/import/geo/geo.mjs, one process each. The base reads role data as a height
+import and refuses every u8 file, so:
+
+- AC1, AC2, AC5, AC8, AC9 fail at their first import ("imports, not refused: geo.tiff_type: …"), before any picture,
+  count or binary: the base has no data-grid import, grid asset or grid mark.
+- AC3 is refused for the sample type, not for the scale, so its refusal does not name 42112: it fails on
+  "the refusal names the tag by its number".
+- AC4 fails at the report ("imports, not refused: geo.tiff_type: …"): the base has no reprojection receipt.
+- AC6 and AC7 need a deep-show build, which needs a grant; their base outcome is not shown.
+
+The probe's output:
+
+AC1, AC2, AC5, AC9: the 3 × 4 cover: exit 0; refused: geo.tiff_type: its samples are 8-bit unsigned; a height import reads i16, i32 or f32
+AC2: the 3 × 4 cover (DEEP_1371_PLANT=fills_outside): exit 0; refused: geo.tiff_type: its samples are 8-bit unsigned; a height import reads i16, i32 or f32
+AC3: the cover with scale 0.1 in tag 42112: exit 0; refused: geo.tiff_type: its samples are 8-bit unsigned; a height import reads i16, i32 or f32
+AC4: the grid rotated 2°, reprojected: exit 0; refused: geo.tiff_type: its samples are 8-bit unsigned; a height import reads i16, i32 or f32
+AC8: the 4,096 × 4,096 grid: exit 0; refused: geo.tiff_type: its samples are 8-bit unsigned; a height import reads i16, i32 or f32

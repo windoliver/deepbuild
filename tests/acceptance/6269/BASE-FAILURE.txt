@@ -1,0 +1,33 @@
+Base: be0e43ff02 (main with #6295), December 22, 2026, arm64 Mac.
+
+Result at the base: FAIL, 4 of 9. No grant came on December 22, so the suite was run on December 24, 2026 at 19:57 PST on main's
+fa2746682c with this folder added (macOS 27.2 arm64, Node v26.14.0, load about 60).
+  AC1  the standing car fails on all four wheels. The twin, the base commit's own runner, is caught, and that test passes.
+  AC2  the car in the air passes. Its twin's test fails: on main a standing car reads its rest length at step 0 too, so nothing tells
+       the two apart.
+  AC3  the pose test fails on step 0's hubs. The hash test and the planted spring_on_whole_mass pass.
+  AC4  the players main ships fail in headless Chrome. The twin, the base commit's game2d, is caught, and that test passes.
+
+Below is what node scripts outside vitest printed on December 22, calling this folder's own helpers.ts, cars.ts and
+player-document.ts as the tests do.
+
+The base's runner as its wasm32 build (packages/jobs/game/check/game.wasm at the base commit), 240 steps a car:
+AC1 #6269.a9975739  the standing car fails the judge on all four wheels:
+  fl: the hub is at 287.877 mm at step 0 and 350.000 mm at step 1, 62.122 mm apart
+  fl: the hub is at 287.877 mm at step 0, not at the wheel's radius 350.000 mm above the road
+  fl: contact_count is 0 at step 0, not 1
+  The twin is this same runner, so it is caught, with a rise of 62 mm on each wheel.
+AC2 #6269.7e307fa8  the car in the air passes: its hubs are at 1287.877 mm at step 0 and touch nothing.
+  The twin's test is expected to fail at the base, where a standing car also reads its rest length at step 0.
+AC3 #6269.3ccdcce5  base-hashes.json is this run's step hashes of the four cars, so the hash test passes at the base.
+  Its judge names step 60 when that hash is changed, and a step between the named ones when step 90's is.
+  The seeks weren't called: the wasm32 build keeps no store. The pose test is expected to fail at the base on its last
+  clause, step 0's hubs 62.122 mm below the springs' place. The planted name spring_on_whole_mass wasn't run.
+
+The base's two players:
+AC4 #6269.3d25c24d  game2d in headless Chrome, through #172's Server and Chrome and the page script of the test, in
+  1.5 s: each hub at 287.877 mm at frame 0 and 350.000 mm at frame 1, contact_count 0 at frame 0. full in Node, by the
+  same calls (Player, add_file, load, frame, probe) on a car with the same numbers: the same heights and contacts. So
+  both sets fail the judge, and the twin, the same game2d taken from git, is caught with a rise of 62 mm.
+
+tsc -p tests/acceptance/6269/tsconfig.json: no diagnostic.

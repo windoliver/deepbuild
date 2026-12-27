@@ -3,12 +3,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::geom::{Mesh, V3};
-use deep_canvas_scene3d::lod::{bands_at, Mask, Show, OF};
+use deep_canvas_scene3d::lod::{bands_at, largest_scale, Inset, Mask, Show, OF};
 use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
 use serde_json::{json, Value};
 
 use crate::merge::{content_key, place};
 use crate::refusal::Refusal;
+
+pub type Bands = (Vec<Show>, Option<u32>);
 
 struct Proxy {
     mesh: Arc<Mesh>,
@@ -87,37 +89,63 @@ impl Collections {
         })
     }
 
-    pub fn apply(&self, scene: &mut Scene) -> Vec<Value> {
-        self.list.iter().map(|c| self.draw(c, scene)).collect()
+    pub fn apply(&self, scene: &mut Scene) -> Vec<Bands> {
+        (self.list.iter())
+            .map(|c| {
+                let bands = self.choose(c, scene);
+                draw(scene, c, &bands);
+                bands
+            })
+            .collect()
     }
 
-    fn draw(&self, c: &Collection, scene: &mut Scene) -> Value {
-        let stale = match &c.proxy {
+    pub fn follow(&self, scene: &mut Scene, chosen: &[Bands]) {
+        for (c, bands) in self.list.iter().zip(chosen) {
+            draw(scene, c, bands);
+        }
+    }
+
+    pub fn rows(&self, chosen: &[Bands]) -> Vec<Value> {
+        (self.list.iter().zip(chosen))
+            .map(|(c, (bands, blend))| {
+                json!({
+                    "collection": c.name,
+                    "bands": bands.iter().map(|b| b.name()).collect::<Vec<_>>(),
+                    "blend": blend.map(|l| json!({"level": l, "of": OF})),
+                    "stale": self.stale(c),
+                })
+            })
+            .collect()
+    }
+
+    fn stale(&self, c: &Collection) -> bool {
+        match &c.proxy {
             None => true,
             Some(_) if self.ignores_edits => false,
             Some(p) => p.keys != c.keys,
-        };
-        let (bands, blend) = match (&c.proxy, bounds(scene, &c.members)) {
-            (Some(p), Some([lo, hi])) if !stale => {
+        }
+    }
+
+    fn choose(&self, c: &Collection, scene: &Scene) -> Bands {
+        let drawn = c.members.iter().all(|m| scene.camera.draws(m));
+        match bounds(scene, &c.members) {
+            Some([lo, hi]) if !self.stale(c) && drawn => {
                 let centre = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
                 let side = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max);
                 let camera = &scene.camera;
                 let size = side * camera.px_per_m(camera.to_view(centre)[2]);
                 let (bands, blend) = bands_at(&[(c.below_px, Show::Proxy)], c.margin, size);
                 let blend = blend.filter(|_| bands.len() == 2);
-                if bands.contains(&Show::Proxy) {
-                    swap(scene, c, p, blend);
-                }
                 (bands, blend)
             }
             _ => (vec![Show::Full], None),
-        };
-        json!({
-            "collection": c.name,
-            "bands": bands.iter().map(|b| b.name()).collect::<Vec<_>>(),
-            "blend": blend.map(|l| json!({"level": l, "of": OF})),
-            "stale": stale,
-        })
+        }
+    }
+}
+
+fn draw(scene: &mut Scene, c: &Collection, (bands, blend): &Bands) {
+    if let Some(p) = c.proxy.as_ref().filter(|_| bands.contains(&Show::Proxy)) {
+        swap(scene, c, p, *blend);
     }
 }
 
@@ -177,6 +205,11 @@ fn swap(scene: &mut Scene, c: &Collection, p: &Proxy, blend: Option<u32>) {
             pair: true,
         })
     };
+    let members = (scene.layers.iter().flat_map(|l| &l.solids))
+        .filter(|s| c.members.contains(&s.id) && !s.cast_only && blend.is_some());
+    let farthest_off = members
+        .map(|s| s.inset.m * largest_scale(&s.model))
+        .fold(0.0, f64::max);
     let mut proxy: Option<Solid> = None;
     for layer in &mut scene.layers {
         let mut at = None;
@@ -198,12 +231,16 @@ fn swap(scene: &mut Scene, c: &Collection, p: &Proxy, blend: Option<u32>) {
                 d.maps = None;
                 d.stroke = None;
                 d.cast_only = false;
-                d.inset = 0.0;
+                d.inset = Inset {
+                    m: farthest_off,
+                    beside_another_level: blend.is_some(),
+                };
                 d.mask = mask(true);
                 proxy = Some(d);
                 at = Some(k);
             }
             s.mask = mask(false);
+            s.inset.beside_another_level = blend.is_some();
         }
         if blend.is_none() {
             layer.solids.retain(|s| !c.members.contains(&s.id));
@@ -211,5 +248,56 @@ fn swap(scene: &mut Scene, c: &Collection, p: &Proxy, blend: Option<u32>) {
         if let (Some(d), Some(_)) = (&proxy, at) {
             layer.solids.push(d.clone());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::{evaluate, Labels};
+
+    fn two_balls_seen_from(distance: f64) -> Scene {
+        let item = |kind: &str, params: Value| json!({"kind": kind, "layer": "main", "order": "a1", "params": params});
+        let cam = json!({"projection": "perspective", "position": [0, 0, distance], "target": [0, 0, 0], "fov": 40});
+        let ball = || item("ball@1", json!({"radius": 1}));
+        let doc = json!({"profile": "scene", "size": [320, 240], "camera": "cam", "layers": {"main": {"writer": "a", "order": "a0"}},
+                         "items": {"cam": item("camera@1", cam), "left": ball(), "right": ball()}});
+        let look = Look3::read(&json!({"roles": {"ink": "#202020", "muted": "#808080"}}))
+            .expect("the look reads");
+        evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates")
+    }
+
+    fn names(scene: &Scene) -> Vec<&str> {
+        let solids = scene.layers.iter().flat_map(|l| &l.solids);
+        solids.map(|s| s.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_moment_draws_a_collection_the_way_its_frame_does() {
+        let mut near = two_balls_seen_from(9.0);
+        let mesh = near.layers[0].solids[0].mesh.clone();
+        let pair = Collection {
+            name: "pair".to_string(),
+            members: ["left", "right"].map(str::to_string).into(),
+            below_px: 60.0,
+            margin: 0.0,
+            keys: BTreeMap::new(),
+            proxy: Some(Proxy {
+                mesh: mesh.expect("a ball's mesh"),
+                hash: 1,
+                keys: BTreeMap::new(),
+            }),
+        };
+        let collections = Collections {
+            list: vec![pair],
+            ..Collections::default()
+        };
+        let chosen = collections.apply(&mut near);
+        let [mut alone, mut moment] = [30.0, 30.0].map(two_balls_seen_from);
+        collections.apply(&mut alone);
+        collections.follow(&mut moment, &chosen);
+        assert_eq!(names(&alone), ["pair"]);
+        assert_eq!(names(&moment), ["left", "right"]);
     }
 }

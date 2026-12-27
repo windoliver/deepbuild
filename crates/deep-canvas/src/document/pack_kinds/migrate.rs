@@ -23,6 +23,8 @@ use super::super::packs::{
 };
 use super::super::{kind_text, Issue, Notice};
 use super::PackKind;
+use crate::canon::number;
+use crate::document::{elements_in, entries_in};
 use crate::expr::Expr;
 use crate::registry::Sealed;
 use crate::show::{stamp, Writer, WriterKind};
@@ -115,22 +117,14 @@ pub(in crate::document) fn read(
     for from in (1..major).rev() {
         let mut was = names[&(from + 1)].clone();
         if let Some(step) = raw.get(&from) {
-            for (old, new) in step
-                .get("rename")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (old, new) in entries_in(step.get("rename")) {
                 if let Some(new) = new.as_str() {
                     was.remove(new);
                 }
                 was.insert(old.clone());
             }
-            let drops = step.get("drop").and_then(Value::as_array);
             was.extend(
-                drops
-                    .into_iter()
-                    .flatten()
+                elements_in(step.get("drop"))
                     .filter_map(Value::as_str)
                     .map(str::to_string),
             );
@@ -150,12 +144,7 @@ pub(in crate::document) fn read(
                 format!("`{kind}`'s step from major {from} {why}"),
             )
         };
-        for (o, n) in spec
-            .get("rename")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (o, n) in entries_in(spec.get("rename")) {
             match n.as_str() {
                 Some(n) if new.contains(n) => step.rename.push((o.clone(), n.to_string())),
                 Some(n) => faults.push(why(
@@ -166,12 +155,7 @@ pub(in crate::document) fn read(
                 None => faults.push(why("rename", o, format!("renames `{o}` to no name"))),
             }
         }
-        for (param, text) in spec
-            .get("set")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (param, text) in entries_in(spec.get("set")) {
             let mut good = new.contains(param);
             if !good {
                 faults.push(why(
@@ -210,12 +194,7 @@ pub(in crate::document) fn read(
                 )),
             }
         }
-        for p in spec
-            .get("drop")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for p in elements_in(spec.get("drop")) {
             match p.as_str() {
                 Some(p) => step.drop.push(p.to_string()),
                 None => faults.push(why("drop", "", format!("drops `{p}`, which is no name"))),
@@ -280,15 +259,6 @@ fn compile(text: &str, sealed: &Sealed) -> Result<(Expr, Vec<String>), String> {
         }
     }
     Ok((expr, reads))
-}
-
-/// A number as a param holds it: a whole one as an integer.
-fn number(v: f64) -> Value {
-    if v.fract() == 0.0 && v.abs() < 9.0e15 {
-        json!(v as i64)
-    } else {
-        json!(v)
-    }
 }
 
 /// One step on an instance's params: rename, then set from the old params, then drop. A renamed
@@ -539,11 +509,7 @@ fn items_of<'a>(
     major: u64,
 ) -> impl Iterator<Item = (&'a String, &'a Value)> + 'a {
     let kind = format!("{full}@{major}");
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(move |(_, item)| kind_text(item) == Some(kind.as_str()))
+    entries_in(doc.get("items")).filter(move |(_, item)| kind_text(item) == Some(kind.as_str()))
 }
 
 /// Each corpus item of `kind` saved at an earlier major, run through `steps` to `major`: a fault

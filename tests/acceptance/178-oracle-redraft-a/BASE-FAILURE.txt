@@ -1,0 +1,32 @@
+#178 Oracle-lane redraft a (criteria 8 and 9) at the base 5d95d0cd90 (a98f272d5d plus tests/acceptance/178/), attempted
+once on the reference Mac (Mac17,10, macOS 27.2), node v26.14.0. The shared sccache server had stalled, so builds ran with
+RUSTC_WRAPPER= (empty).
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178-oracle-redraft-a/tsconfig.json
+(no output: the type check passes)
+
+$ RUSTC_WRAPPER= CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 PATH=/opt/homebrew/opt/rustup/bin:$PATH \
+  scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam` runs under the throttle's grant with no lease
+    Finished `dev` profile [unoptimized] target(s) in 6m 28s
+exit 0
+
+$ RUSTC_WRAPPER= PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/178-oracle-redraft-a \
+  --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Not run: the throttle gave no test grant within its 60-minute wait, so neither file ran at the base and no test result is
+recorded here. This is INCONCLUSIVE, not a pass. AGENTS.md caps testing at an hour and says not to rerun to finish.
+
+What did run outside the suite: the private runner's scene-read/run read both pinned upstream scenes (exit 0), and the
+documents helpers.ts builds from their facts came out as README.md describes: the metallic furnace's nine white metal
+spheres at roughness 0, 0.1, 0.125, 0.25, 0.3, 0.4, 0.5, 0.75 and 0.95 under a 33.4° camera at (0, 0, 12), the roughness 1
+sphere alone at the origin, and the glass furnace's nine ior 1.5 spheres (clear, dispersion 1, iridescence weight 1, at
+roughness 0.1, 0.25 and 0.75) under a 22.6° camera at (0, 0, 20), all 128 × 128.
+
+Expected at the base, not observed: every test fails on its first final. The base's crates/ name no `path_traced` and
+neither planted program (`specular_without_ms_compensation`, `thin_film_outside_refraction`), so no final frame can come
+back for the furnace checks to read.

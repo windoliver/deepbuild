@@ -1,0 +1,26 @@
+[
+  {
+    "name": "focus.png",
+    "bytes": 67515,
+    "sha256": "e9365c680ee5d321fba2c358c45719e1034538c69a8e23ea8a85f55fb60b7d15",
+    "commit": "0b7d60488a1dc60a5c7980a58a68a80e1784cf4f"
+  },
+  {
+    "name": "hover.png",
+    "bytes": 67785,
+    "sha256": "fcff8b0875709c97dbe08a4a7981a394dd80349a24ecf3c2219e437c25828943",
+    "commit": "0b7d60488a1dc60a5c7980a58a68a80e1784cf4f"
+  },
+  {
+    "name": "pick-focus-hover.apng",
+    "bytes": 209171,
+    "sha256": "74a8fe0a3a0fc43ce17afaae7fa3ec6606425d37af4a4104bf6153a6544e8bcf",
+    "commit": "0b7d60488a1dc60a5c7980a58a68a80e1784cf4f"
+  },
+  {
+    "name": "pick.png",
+    "bytes": 66889,
+    "sha256": "7fb87d18e175e73492721abd55f904fc5790cced6bb8f91c651cadf7bb2400db",
+    "commit": "0b7d60488a1dc60a5c7980a58a68a80e1784cf4f"
+  }
+]

@@ -103,10 +103,8 @@ pub fn entry(w: &World, v: &Value, path: &str) -> Result<Entry, Box<Refusal>> {
     })
 }
 
-/// #2371, #5987: drops from `entries` the one `e`, written after it, replaces: a `set` of `e`'s
-/// step, target and path, or a `thrust` of its step and target (Input track entries).
 fn replace<T>(entries: &mut Vec<T>, e: &Entry, entry: impl Fn(&T) -> &Entry) {
-    if e.kind != "set" && e.kind != "thrust" {
+    if !["set", "thrust", "lift"].contains(&e.kind.as_str()) {
         return;
     }
     let of = |x: &Entry| x.kind == e.kind && x.step == e.step && x.target == e.target;

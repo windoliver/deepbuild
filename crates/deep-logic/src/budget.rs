@@ -78,32 +78,27 @@ fn item(p: &Value) -> Item {
         .remove(0)
 }
 
-/// The fuel one step of `item` uses.
-fn fuel_of(item: &Item) -> i64 {
-    let mut rec = Record::default();
-    let p = Rc::new(Piece {
+fn calibrating(items: Vec<Item>) -> Rc<Piece> {
+    Rc::new(Piece {
         seed: 0,
         class: Class::Figure,
         controls: Default::default(),
         limits: Default::default(),
         sources: Default::default(),
         tour: None,
-        items: vec![item.clone()],
+        items,
         machine: Vec::new(),
         document: String::new(),
         rewind: None,
         pictures: None,
-    });
-    World::new(
-        p,
-        BTreeMap::new(),
-        false,
-        Planted::default(),
-        &mut rec,
-        None,
-    )
-    .expect("a calibration program instantiates")
-    .run(1, &mut rec, &mut |_, _| {});
+    })
+}
+
+/// The fuel one step of `item` uses.
+fn fuel_of(item: &Item) -> i64 {
+    let piece = calibrating(vec![item.clone()]);
+    let (_, rec) = World::ran(&piece, &[], 1, false, Planted::default())
+        .expect("a calibration program instantiates");
     rec.fuel.get(&0).and_then(|f| f.first()).map_or(0, |x| x.1)
 }
 
@@ -138,29 +133,10 @@ fn frame_ns(base: &Item, n: usize, frames: i64) -> f64 {
             ..base.clone()
         })
         .collect();
-    let p = Rc::new(Piece {
-        seed: 0,
-        class: Class::Figure,
-        controls: Default::default(),
-        limits: Default::default(),
-        sources: Default::default(),
-        tour: None,
-        items,
-        machine: Vec::new(),
-        document: String::new(),
-        rewind: None,
-        pictures: None,
-    });
+    let p = calibrating(items);
     let mut rec = Record::default();
-    let mut w = World::new(
-        p,
-        BTreeMap::new(),
-        false,
-        Planted::default(),
-        &mut rec,
-        None,
-    )
-    .expect("calibration items instantiate");
+    let mut w = World::fresh(&p, &[], false, Planted::default(), &mut rec)
+        .expect("calibration items instantiate");
     let mut best = u64::MAX;
     for k in 0..frames {
         let t = cpu_ns();

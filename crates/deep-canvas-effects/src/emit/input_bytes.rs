@@ -16,9 +16,7 @@ pub fn input_bytes(
         }
     };
     for (name, input) in &c.op.inputs {
-        if matches!(input.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
-            || matches!(input.from, From::Time | From::Seed)
-        {
+        if !input.in_uniform() {
             continue;
         }
         let v = values.get(name);

@@ -1,8 +1,11 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_scene3d::cut::inverse;
 use deep_canvas_scene3d::gltf::decoded::{self, File};
+use deep_canvas_scene3d::memo::Files;
 use serde_json::{json, Value};
 
 use super::plan::{
@@ -26,11 +29,11 @@ const POSE_TWINS: [&str; 3] = [
 ];
 
 fn each<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
-    v.get(key).and_then(Value::as_array).into_iter().flatten()
+    elements_in(v.get(key))
 }
 
 fn fields<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = (&'a String, &'a Value)> {
-    v.get(key).and_then(Value::as_object).into_iter().flatten()
+    entries_in(v.get(key))
 }
 
 fn animation<'a>(doc: &'a Value, name: &str) -> Option<&'a Value> {
@@ -191,12 +194,12 @@ fn moved(a: [f64; 3], b: [f64; 3]) -> bool {
 impl Hub<'_> {
     fn joint_worlds(
         &self,
-        doc: &Value,
+        (doc, files): (&Value, &Arc<Files>),
         item: &str,
         sources: &[usize],
         t: i64,
     ) -> Result<Vec<Rows>, Value> {
-        let scene = self.scene_with_assets(doc, t)?;
+        let scene = self.scene_with_assets(doc, t, files)?;
         let posed = (scene.posed.iter().find(|p| p.item == item))
             .ok_or_else(|| super::refused(format!("{item} has no evaluated pose at {t} flicks")))?;
         Ok((sources.iter())
@@ -256,13 +259,14 @@ impl Hub<'_> {
         let parent = parents(plan);
         let mut truth = vec![Vec::new(); joints.len()];
         let mut locals = vec![Vec::new(); joints.len()];
+        let files = Arc::default();
         for k in &keys {
             let at = i128::from(*k) * i128::from(ask.den) * i128::from(FLICKS_PER_SECOND);
             let t = (super::flicks(ask.from) + (at / i128::from(ask.num)) as i64)
                 .min(super::flicks(ask.to) - 1);
-            let real = self.joint_worlds(doc, &item, &sources, t)?;
+            let real = self.joint_worlds((doc, &files), &item, &sources, t)?;
             let written = match &twin {
-                Some(d) => self.joint_worlds(d, &item, &sources, t)?,
+                Some(d) => self.joint_worlds((d, &files), &item, &sources, t)?,
                 None => real.clone(),
             };
             for (j, node) in joints.iter().enumerate() {

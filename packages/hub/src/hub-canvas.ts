@@ -19,16 +19,21 @@ import { Canvas, nameOf, renderStill, showCall, waitForApp, WorldFile, type Canv
 
 import { type Plant } from './plant.js';
 
-import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind } from './libraries.js';
+import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind, type FetchReply } from './libraries.js';
 
 import { refuse, ulid } from './wire.js';
 
 import { overQuota, PatchRate } from './writer-quota.js';
 
-import type { Session, CallContext } from './session-types.js';
+import type { CallContext, KnownSession } from './session-types.js';
 type Obj = Record<string, unknown>;
 /** A handle's ID, as the record's tables keep it. */
 const bare = (handle: string): string => handle.replace(/^[a-z_]+:/, '');
+const notFetched = (r: Exclude<FetchReply, { status: 'fetched' }>): string =>
+  r.status === 'held' ? `BLOCKED: its first download waits for the person's yes${r.ask ? ` at ${r.ask}` : ''}; go on with the rest, then call again.`
+    : r.status === 'refused' ? `BLOCKED: ${r.reason}`
+      : r.status === 'pending' ? `BLOCKED: ${r.cause}; call again after ${new Date(r.until).toISOString()}.`
+        : `BLOCKED: ${r.cause}; the person has the step to clear it at ${r.ask}.`;
 /** Whether a document pins a pack, the only way it reaches what a pack fills. */
 const pinsPacks = (document: unknown): boolean => isObj(document) && Array.isArray(document.packs) && document.packs.length > 0;
 interface HubCanvasOptions {
@@ -37,10 +42,11 @@ interface HubCanvasOptions {
   record: () => RecordStore; store: () => EvidenceStore; libraries: () => Libraries | undefined;
   /** The plug-ins' host, whose check kinds deep_kinds lists as the hub slot check.kind@1's fills (#1415). */
   extensions: () => ExtensionHost | undefined;
-  sessions: () => ReadonlyMap<string, Session>;
+  sessions: () => ReadonlyMap<string, KnownSession>;
   evidence: { stored(put: PutResult, what: string): Promise<Evidence> };
   events: { append(connection: Connection, input: EventInput): Promise<void>; connection(writer: string, extra?: Partial<Connection>): Connection; agentConnection(session: string): Connection };
   agentAbove(peer: CallContext['peer']): Promise<string | undefined>;
+  hear(session: string, text: string): void;
 }
 /** How many app connections' places are kept: one let go takes each document's newest revision again. */
 const APPS_KEPT = 16;
@@ -374,12 +380,12 @@ export class HubCanvas {
       let kept = this.options.libraries()?.asset(sha, pinned?.pack);
       if (pinned && (!kept || !await this.options.store().verify(sha))) {
         const fetched = await this.options.libraries()!.fetchPack(pinned.pack, pinned.asset.path);
-        if (fetched.status !== 'fetched') return { call, assets, refused: { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [id], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] } };
+        if (fetched.status !== 'fetched') return { call, assets, refused: { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [id], message: notFetched(fetched) }], snapshots: [] } };
         kept = fetched.asset;
       }
       if (kept?.pack && (!pinned || pinned.pack !== kept.pack)) kept = undefined;
       if (!kept) {
-        issues.push({ severity: 'error', code: 'asset.unlicensed', ids: [id], path: `/items/${key}/from/asset`, message: `BLOCKED: ${id} names asset ${sha}, which no fetch kept with a license; fetch it from a library first` });
+        issues.push({ severity: 'error', code: 'asset.unlicensed', ids: [id], path: `/items/${key}/from/asset`, message: `BLOCKED: ${id} names asset ${sha}, which no fetch kept with a license; fetch it from a library first, with deep_job` });
         continue;
       }
       assets.push({ item: id, asset: sha, license: kept.license, upstream: kept.upstream, ...(kept.pack ? { pack: kept.pack } : { library: kept.library }) });
@@ -538,7 +544,7 @@ export class HubCanvas {
     if (pinsPacks(document)) await libraries.packs.shipped(this.canvas(), pins);
     for (const { pack, asset } of libraries.packs.used(document)) {
       const fetched = await libraries.fetchPack(pack, asset.path);
-      if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: `BLOCKED: ${JSON.stringify(fetched)}` }], snapshots: [] };
+      if (fetched.status !== 'fetched') return { ...fetched, outcome: 'refused', code: 'asset_blocked', issues: [{ severity: 'error', code: 'asset.blocked', ids: [asset.path], message: notFetched(fetched) }], snapshots: [] };
     }
     return undefined;
   }
@@ -579,7 +585,19 @@ export class HubCanvas {
     if (context.role !== 'app') throw refuse('role', '/method', 'Only the app plays your input on the canvas.', 'canvas.user');
     const call = isObj(params.call) ? params.call : {};
     if (call.call === 'live_tick' || call.call === 'live_run') throw refuse('role', '/params/call', 'Only the hub delivers live pictures.', call.call);
-    return this.canvasCall(call);
+    const reply = await this.canvasCall({ scale: this.appScale, ...call });
+    this.redrawn(reply.presented);
+    return reply;
+  }
+
+  private redrawn(by: unknown): void {
+    const doc = isObj(by) ? String(by.doc) : '';
+    const held = this.presented.get(doc);
+    if (!isObj(by) || !held || held.revision.rev !== by.rev) return;
+    const revision = { ...held.revision, rect: by.rect, scale: by.scale, layers: by.layers };
+    this.presented.delete(doc);
+    this.presented.set(doc, { ...held, revision, atScale: new Map([[Number(by.scale), revision]]) });
+    this.untaken = this.untaken.map((untaken) => (untaken === held.revision ? revision : untaken));
   }
 
   async presentAgain(doc: string): Promise<void> {
@@ -652,8 +670,13 @@ export class HubCanvas {
         v: 1, id: ulid(ts), kind: 'layer.refused', ts, subject: `doc:${r.doc}`,
         data: { doc: `doc:${r.doc}`, rev: Number(r.rev), layer: r.layer, reason: r.reason } as JsonValue,
       });
+      if (![...this.refusedLayers].some((k) => k.startsWith(`${String(r.doc)}@`) && k.endsWith(`: ${String(r.reason)}`))) this.tellUndrawn(r.doc, Number(r.rev), r.reason);
       this.refusedLayers.add(key);
     }
+  }
+  private tellUndrawn(doc: string, rev: number, reason: string): void {
+    const shower = this.presented.get(doc)?.revision.session;
+    if (shower) this.options.hear(String(shower), `DeepBuild: the app can't draw doc:${doc} rev ${rev} (${reason}), so the person sees "Can't draw" in its place. Don't tell them it is on screen: give them a still from deep_show, or draw it without what the reason names.`);
   }
   close(): void { this.canvasCore?.close(); }
 }

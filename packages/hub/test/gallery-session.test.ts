@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 import { agentWorld, callTool, cleanup, events, rootOf, valueOf, type Line } from '../../../tests/acceptance/26/helpers.ts';
+import { mcp } from './hub.js';
 
 afterAll(cleanup, 30_000);
 
@@ -29,4 +30,14 @@ it('a fresh session can discover, preview and revise a built-in book without ins
   const hash = saved!.hash;
   const document = JSON.parse(readFileSync(join(rootOf(home), 'evidence', hash.slice(0, 2), hash.slice(2)), 'utf8'));
   expect(document.items.cp_q.params.text).toBe(question);
+}, 240_000);
+
+it('Claude Code gets the whole gallery in one reply', async () => {
+  const { home, wt } = await agentWorld({ prompt: 'Make a fun pop-up book about energy for kids.' });
+  const tools = mcp(home, wt.path, false);
+  await tools.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: '2.1.332' } });
+  const { value } = await tools.call('deep_kinds', { op: 'gallery' });
+  tools.close();
+  expect(value.examples.length).toBeGreaterThan(50);
+  expect(value.next, 'a second page').toBeUndefined();
 }, 240_000);

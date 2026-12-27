@@ -15,6 +15,8 @@ use deep_canvas_scene3d::light::{InsetMap, Maps, Texels, Wrap};
 use deep_canvas_scene3d::terrain::Normals;
 use deep_gpu::counted::CountedView as _;
 
+use crate::MAPS_INDEX;
+
 /// The maps in the order the shader numbers them: base color, metallic-roughness, normal,
 /// occlusion, emission.
 pub const SLOTS: usize = 5;
@@ -190,7 +192,12 @@ pub struct Store {
     next: u32,
 }
 
-fn sampler(d: &deep_gpu::counted::Wgpu, wrap: [Wrap; 2], taps: u8, nearest: bool) -> wgpu::Sampler {
+pub(crate) fn sampler(
+    d: &deep_gpu::counted::Wgpu,
+    wrap: [Wrap; 2],
+    taps: u8,
+    nearest: bool,
+) -> wgpu::Sampler {
     let mode = |w: Wrap| match w {
         Wrap::Repeat => wgpu::AddressMode::Repeat,
         Wrap::Clamp => wgpu::AddressMode::ClampToEdge,
@@ -375,7 +382,7 @@ impl Store {
 
     /// The bind group of maps with key `n`, or the stand-in.
     pub fn by_index(&self, n: u32) -> &wgpu::BindGroup {
-        self.indexed.get(&n).unwrap_or(&self.none)
+        self.indexed.get(&(n & MAPS_INDEX)).unwrap_or(&self.none)
     }
 
     fn texture(

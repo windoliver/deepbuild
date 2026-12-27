@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exported } from './show-run.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB294B000000000000000001';
@@ -48,15 +49,7 @@ function measured() {
       strips: { song: { track: 1, src: { asset: sha }, start: 0, in: 0, out: SECONDS * 705_600_000 } },
       assets: { song: { sha256: sha, license: { id: 'CC0-1.0', terms: 'Public domain dedication.', shareable: true, credit: 'Made by benchmarks/web-sound.mjs.' } } },
     };
-    const peer = { pid: 3002, start: 3_000 };
-    const processes = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 3002, ppid: 3001, start: 3_000 }];
-    const calls = [{ call: 'deep show', peer, doc: DOC, document }, { call: 'export', doc: DOC, out: join(evidence, 'web'), video: { codec: 'web' } }];
-    const sc = { evidence, sessions: {}, processes, panels: { main: { rect: [0, 0, 1280, 720] } }, docs: { [DOC]: { panel: 'main' } }, calls };
-    const run = spawnSync(show, ['run'], { input: `${JSON.stringify(sc)}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
-    if (run.status !== 0) throw Error(`deep-show run exited ${run.status}: ${run.stderr}`);
-    const reply = JSON.parse(run.stdout.trim()).replies?.[1];
-    if (reply?.outcome !== 'exported') throw Error(`the bundle wasn't exported: ${JSON.stringify(reply).slice(0, 2000)}`);
-    const audio = reply.receipt.audio;
+    const { audio } = exported(show, 'bundle', evidence, DOC, document, { out: join(evidence, 'web'), video: { codec: 'web' } });
     return { opus_bundle_bytes: audio.bytes, opus_held_bytes: audio.decoded_bytes, opus_per_mille_of_16_bit: Math.ceil((1000 * audio.bytes) / DECODED_16_BIT) };
   } finally {
     rmSync(evidence, { recursive: true, force: true });

@@ -1,0 +1,234 @@
+{
+  "title": "dead_end.recorded@1",
+  "description": "A dead end on a work run's issue (#5167; design: Attempt and plan, The learned layer): an attempt that ended replaced, or whose landed change was reverted, leaves one entry per approach it tried, with the verdict lines and evidence handles that ended it; a later attempt's PASS that used the approach marks the entry wrong. The approach is the agent's own words, from its plan steps, and sets no verdict or requirement. Only the core appends it.",
+  "x-since": "R6",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "dead_end.recorded"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^(task|ask|claim|verdict|run|req|decision|plan|lease|reading|notice|doc|ev|session):[0-9A-Za-z]+(#[A-Za-z0-9][A-Za-z0-9._-]*)?$",
+      "description": "The record object this event is about."
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "string",
+          "pattern": "^ask:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The run's approval: the start.approve ask it was raised as."
+        },
+        "step": {
+          "type": "string",
+          "enum": [
+            "recorded",
+            "marked wrong"
+          ],
+          "description": "recorded when its attempt ended, or marked wrong by a later PASS that used its approach.",
+          "x-closure": {
+            "closed": "a dead end's two steps",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "entry": {
+          "type": "string",
+          "format": "ulid",
+          "description": "The entry's ID: the event that recorded it."
+        },
+        "issue": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The issue."
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "recorded: the attempt that tried it; marked wrong: the later attempt whose PASS used it."
+        },
+        "run": {
+          "type": "string",
+          "pattern": "^run:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "That attempt's session start (#1330)."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "That attempt's agent: whose words the approach is."
+        },
+        "approach": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The approach in a line, from the agent's own plan steps: its words, never evidence. Null when its plan named no step it tried."
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 1000,
+          "description": "recorded: the verdict lines that ended it, each with its evidence handles; marked wrong: the lines that passed.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "req": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "The requirement's handle."
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "INVALID",
+                  "BLOCKED",
+                  "INCONCLUSIVE",
+                  "pending"
+                ],
+                "description": "The requirement's outcome in that verdict.",
+                "x-closure": {
+                  "closed": "a requirement's results",
+                  "reopens": "a new major of this schema",
+                  "mark": "exhaustive"
+                }
+              },
+              "line": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192,
+                "description": "The verdict line: the requirement, its outcome and its smallest case."
+              },
+              "evidence": {
+                "type": "array",
+                "maxItems": 1000,
+                "items": {
+                  "type": "string",
+                  "pattern": "^ev:[0-9a-f]{64}$",
+                  "maxLength": 8192
+                },
+                "description": "The evidence handles of the runs that decided it."
+              },
+              "runs": {
+                "type": "array",
+                "maxItems": 1000,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8192,
+                  "description": "A counted run."
+                },
+                "description": "The check runs counted for it: none when no check result is behind it."
+              }
+            },
+            "required": [
+              "req",
+              "outcome",
+              "line",
+              "evidence",
+              "runs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "check": {
+          "type": "boolean",
+          "description": "Whether a check result is behind it. One with none stays a note on the task: no wiki page and no start slice holds it."
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "marked wrong: the verdict whose PASS used the approach; null when recorded."
+        }
+      },
+      "required": [
+        "ask",
+        "step",
+        "entry",
+        "issue",
+        "attempt",
+        "run",
+        "agent",
+        "approach",
+        "lines",
+        "check",
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

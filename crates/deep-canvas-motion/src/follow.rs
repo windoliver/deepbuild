@@ -7,6 +7,7 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::interval::Iv;
 
 use crate::curve::Bezier;
+use crate::eval::Validity;
 use crate::spring::Spring;
 use deep_canvas::ease::Named;
 
@@ -88,6 +89,9 @@ pub struct Follow {
     pub model: Model,
     pub segments: Vec<Segment>,
 }
+
+const SEEN: f64 = 1e-6;
+const LEFT: f64 = f64::EPSILON * f64::EPSILON;
 
 fn seconds(flicks: i64) -> f64 {
     flicks as f64 / FLICKS_PER_SECOND as f64
@@ -171,6 +175,33 @@ impl Follow {
             return Some(t + 1);
         }
         self.segments.get(i + 1).map(|s| s.t)
+    }
+
+    pub fn lands(&self) -> Option<i64> {
+        self.nears(|_| LEFT)
+    }
+
+    fn nears(&self, left: impl Fn(f64) -> f64) -> Option<i64> {
+        let last = self.segments.last().filter(|s| s.t != i64::MIN)?;
+        let gap = (last.start.value - last.target).abs();
+        let taus = -deep_canvas::ops::log(left(gap + last.start.rate.abs()));
+        let takes = match self.model {
+            Model::Transition { span, .. } => return Some(last.t.saturating_add(span)),
+            Model::RateLimit { max } => gap / max,
+            Model::FirstOrder { tau_up, tau_down } => taus * tau_up.max(tau_down),
+            Model::Spring(spring) => taus / spring.slowest(),
+        };
+        let takes = (takes * FLICKS_PER_SECOND as f64).ceil();
+        (takes.is_finite()).then(|| last.t.saturating_add(takes as i64))
+    }
+
+    pub(crate) fn next_seen(&self, t: i64, validity: Validity) -> Option<i64> {
+        let next = self.next_change(t)?;
+        let near = |swing: f64| SEEN / swing.max(1.0);
+        match validity == Validity::Landed && self.nears(near).is_some_and(|at| at <= t) {
+            true => self.lands().filter(|at| *at > t),
+            false => Some(next),
+        }
     }
 
     /// #504: the value's bound over the flicks `[a, b]`, given its values there: the hull of the
@@ -307,5 +338,24 @@ mod tests {
         assert_eq!(f.segments[2].start.value, 43.25);
         assert_eq!(f.at(S + S / 5).value, 20.28125);
         assert_eq!(f.at(S + 3 * S / 10).value, 17.0);
+    }
+
+    #[test]
+    fn a_value_that_nears_its_target_for_ever_is_drawn_last_on_the_target() {
+        let first = Model::FirstOrder {
+            tau_up: 0.3,
+            tau_down: 0.3,
+        };
+        let spring = Model::Spring(Spring::from_freq(2.0, 1.0));
+        for model in [first, spring] {
+            let f = Follow::new(model, 0.0, &[(S, 12345.0)]);
+            let (mut t, mut drawn) = (S, 0);
+            while let Some(next) = f.next_seen(t, Validity::Landed) {
+                t = next.max(t + S / 60);
+                drawn += 1;
+                assert!(drawn < 60 * 20, "it asks for frames without end");
+            }
+            assert_eq!(f.at(t).value, 12345.0);
+        }
     }
 }

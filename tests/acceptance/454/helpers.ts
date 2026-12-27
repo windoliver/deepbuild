@@ -20,7 +20,7 @@ export const TIMEOUT = 3_600_000;
 export const AC = {
   1: 'AC1 #454.12d715ec', 2: 'AC2 #454.0d928a98', 3: 'AC3 #454.34933367', 4: 'AC4 #454.7a6842b9', 5: 'AC5 #454.feed9023', 6: 'AC6 #454.72e20380',
 } as const;
-export const TOOL = { simplify: 'meshoptimizer@1.3.0', compress: 'gltfpack@1.3.0', boolean: 'manifold-boolean@3.5.5' } as const;
+export const TOOL = { simplify: 'meshoptimizer@1.3.1', compress: 'gltfpack@1.3.0', boolean: 'manifold-boolean@3.6.0' } as const;
 export const BOOLEAN_DEFAULTS = { solver: 'manifold', weld: 0.00001, parts: 'keep' };
 export const DEFECTS = ['non_manifold_edges', 'non_manifold_vertices', 'inconsistent_edges', 'flipped_faces', 'degenerate_faces', 'boundary_edges'] as const;
 

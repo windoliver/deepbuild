@@ -5,7 +5,8 @@ export type Outcome = 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE';
 /** A verdict, or pending while results still come. Precedence: FAIL > INVALID > BLOCKED > INCONCLUSIVE > pending > PASS. */
 export type Result = Outcome | 'pending';
 /** How a run ended: the closed set a check runner returns. */
-export type RunOutcome = 'passed' | 'failed' | 'ran_nothing' | 'missing' | 'overran' | 'stopped' | 'uncounted';
+export const RUN_OUTCOMES = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 /** Proof depth, shallowest first; a deeper check satisfies a shallower requirement, never the reverse. */
 export type Depth = 'unit' | 'integration' | 'journey' | 'live';
 export type Oracle = 'code' | 'model' | 'person';
@@ -28,6 +29,7 @@ export interface Requirement {
   answer?: 'PASS' | 'FAIL' | 'unanswered';
   /** About what real users get (#30): a check whose setup seeds a stand-in can't pass it. */
   real_users?: boolean;
+  score?: { unit: string; better: 'lower' | 'higher'; honest_bound: number | null };
 }
 
 /** How a check ran on the merge base. */
@@ -120,6 +122,7 @@ export interface Run {
   crash?: string;
   /** A timing check's report (#87): the speed a claim states, re-run against its named baseline. */
   timing?: TimingReport;
+  score?: number | null;
   /** Every attempt the tool's report lists (#30): a test that failed and passed within one run is a pass and a fail on the commit. */
   attempts?: { test: string; outcome: 'passed' | 'failed' }[];
   /** Tables the run's setup wrote that nothing outside the repo's test, fixture and script folders writes (#30). */

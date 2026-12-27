@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "162ab672354d82142382da04b0cdc699c9598f20d305a5be468ac818667accc9",
+  "set_digest": "58a7c50539a295cd7d98a594d89cef9026afa142b7e84d9308da45516b40d83c",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -66,7 +66,7 @@
       }
     },
     "effects@1": {
-      "digest": "c2e7de12ea5a966f6f25f3df4c5d162b580772c642432d883a38574601cb7214",
+      "digest": "03be9e6f55c7fcd4ea3fa59ee1a278924009bfe789dface864b9d4e099bd53ac",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -186,7 +186,7 @@
       }
     },
     "motion@1": {
-      "digest": "d51df447285c319c59a86fb717e0f72a8c4f5f60843a29478188539bea4d39f5",
+      "digest": "cc62e0f2adedede4045606965e26d09db58ecb64b2ca26263bb14abf03f5cc50",
       "reference": "motion",
       "kit": [
         "fixtures",
@@ -246,7 +246,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "4cc57e96fca5267b1ab4373298032521b221d8a4793416c6868088974f3ee33b",
+      "digest": "35bf23ab5d4c2045ecbb34bc527fbc444bf4400c8658abe9c27f6d3343413d1c",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -306,7 +306,7 @@
       }
     },
     "text@1": {
-      "digest": "99d7fa9d2b19eb54c6aa6e5386c05bed652703ec2b08008dbad34248a1acf51e",
+      "digest": "1502d7ab23bc96adf289759c6f4b4440c1b42227fbc091f570a24dac6a9ec910",
       "reference": "text",
       "kit": [
         "fixtures",
@@ -493,7 +493,8 @@
         "version": "1.0.0",
         "reads": [
           "self",
-          "t"
+          "t",
+          "refs"
         ],
         "writes": [
           "data.columns",

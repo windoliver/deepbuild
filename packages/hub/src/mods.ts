@@ -2,12 +2,12 @@
 // the facts' overriding event (tool.check) answers after the PreToolUse hooks, so it can approve a call deep-hook
 // denied, unless one of the facts' cases holds the deny. A home's mods are read from Claude Code's plugin list and
 // each plugin's `claude plugin validate` lines, never by loading a mod's code.
-import { execFile } from 'node:child_process';
 import { accessSync, constants, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { readFacts } from '@deepbuild/adapters';
 import { isRecord as isObj } from '@deepbuild/contracts';
+import { ran as runProgram, type Ran } from './run-program.js';
 
 type Obj = Record<string, unknown>;
 
@@ -82,14 +82,7 @@ export function homeOfTranscript(transcript: string): string | undefined {
  * Runs claude with no traffic of its own: plugin list, validate and auth status each reach its API host otherwise, and
  * DeepBuild sends nothing anywhere by default.
  */
-function run(claude: string, args: string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<{ code: number | null; out: string; err: string } | null> {
-  return new Promise((done) => {
-    execFile(claude, args, { timeout: 10_000, encoding: 'utf8', env: { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }, maxBuffer: 16 << 20, ...(cwd ? { cwd } : {}) }, (error, out, err) => {
-      if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') return done(null);
-      done({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, out: String(out), err: String(err) });
-    });
-  });
-}
+const run = (claude: string, args: string[], env: NodeJS.ProcessEnv, cwd?: string): Promise<Ran | null> => runProgram(claude, args, { timeout: 10_000, env: { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }, maxBuffer: 16 << 20, ...(cwd ? { cwd } : {}) });
 /**
  * What each of a plugin's hooks modules lists after `prefix`, as `❯ ./register.ts hooks: tool.check`, joined; a bare
  * line that starts with it counts too, but no `❯` line without a module, which is a manifest finding such as
@@ -102,12 +95,20 @@ const listed = (out: string, prefix: string): string[] => out.split('\n').flatMa
 });
 
 interface Plugin { plugin: string; folder: string }
+const shipsInside = (p: Obj): boolean => String(p.id).endsWith('@builtin') && p.readFromFolder === undefined && p.installPath === undefined;
 /**
  * The plugins a home loads, as `claude plugin list --json` reports them (installed, skills-dir and project ones, each
  * with the folder its code is read from); where that can't be read, the registry and the skills folder, each turned off
  * only by `enabledPlugins` saying false. A registry that isn't JSON is unread, whatever the list says.
  */
-export async function plugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
+export function plugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
+  const of = JSON.stringify([home, claude, cwd]);
+  const read = listing.get(of) ?? readPlugins(home, claude, env, cwd).finally(() => listing.delete(of));
+  listing.set(of, read);
+  return read;
+}
+const listing = new Map<string, Promise<Plugin[] | string>>();
+async function readPlugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
   // Claude Code lists nothing from a registry it can't parse, so what it would load from there can't be known.
   const registry = join(home, 'plugins', 'installed_plugins.json');
   let installed: Obj = {};
@@ -123,7 +124,7 @@ export async function plugins(home: string, claude: string, env: NodeJS.ProcessE
   try {
     const list = JSON.parse(ran?.code === 0 ? ran.out : '') as unknown;
     if (Array.isArray(list)) {
-      const on = list.filter((p): p is Obj => isObj(p) && p.enabled !== false);
+      const on = list.filter((p): p is Obj => isObj(p) && p.enabled !== false && !shipsInside(p));
       const placed = on.map((p) => ({ plugin: String(p.id), folder: typeof p.readFromFolder === 'string' ? p.readFromFolder : p.installPath }));
       const lost = placed.find((p) => typeof p.folder !== 'string');
       return lost ? `claude plugin list names no folder for ${lost.plugin}` : placed as Plugin[];

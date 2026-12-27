@@ -1,0 +1,38 @@
+Base: ee0024e7c9 (main), December 20, 2026, arm64 Mac.
+
+The suite itself was not run at the base: INCONCLUSIVE.
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5985/engine ...
+  INCONCLUSIVE no grant: no test grant came within 60 min
+
+No test here has been seen to fail at its own assertion. Below is what a probe outside vitest read from the base's
+deep-physics (the debug build, cargo build --locked -p deep-physics-rapier --bin deep-physics), sending worlds written
+again by hand to match helpers.ts. After -> is the assertion each test is expected to fail at, a prediction.
+Probed: the gear 1 bake, the open differential's bake, the lap's bake with its first two entries, the handbrake turn's
+world without its scene, the five planted names, behavior_fixtures, and check on the lap's car.
+Not probed, expected to be refused the same way: gear 2, the locked differential, the golden call, the three scenes.
+behavior_kit was not run.
+
+AC5 #5985.8f6b84e1
+  the run (gear 1 and gear 2): the bake answers ok false; it refuses bodies/kart/vehicle/engine, /gearbox and
+    /differential, each wheel's /tyre and /contact_material, the rear wheels' /handbrake (unknown_field), the inputs
+    throttle, shift and handbrake (out_of_range .../kind) and outputs/engine_speed/read (physics.missing_field)
+    -> none(): "throttle 1 in gear 1 from 4 m/s isn't baked: ..."
+  twin engine_without_inertia: deep-physics --planted engine_without_inertia prints {"ok":false,"code":"bad_input"}
+    and exits 2 -> expect(problem).toBe('')
+  twin engine_without_redline: the same, exit 2 -> expect(problem).toBe('')
+AC6 #5985.ecd8b03b
+  open, locked: the bake answers ok false with the same refusals but outputs/engine_speed -> none(): "the open
+    differential on the circle isn't baked: ..."
+  twin open_differential_held_equal: exit 2 -> expect(problem).toBe('')
+AC7 #5985.782a9e86
+  hashes: the 13 recorded worlds were recorded by this binary (base-hashes.json; two recordings byte-identical), so
+    the hash clause alone should pass at the base, and only the admission clause fails it: check refuses the lap's car as above -> none(): "the fixture car with tyre, contact_material,
+    handbrake, engine, gearbox and differential is refused: ..."
+  seek: the lap's bake answers ok false as above -> none(): "the lap isn't baked: ..."
+  golden: not probed -> expect(ok).toBe(true)
+  twins checkpoint_drops_spin_rate, checkpoint_drops_engine_speed: exit 2 -> the failure names no step and field
+  kit: behavior_fixtures holds 171 fixtures and none of the twelve -> none(): "tyre_lockup: the kit's data holds it 0
+    times, not once", ...
+AC8 #5985.6ed24aab
+  taste: the handbrake turn's world is refused (each wheel's /tyre and /contact_material, the rear wheels' /handbrake, the
+    input handbrake) -> expect(refusal).toBe('')

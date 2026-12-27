@@ -2,12 +2,17 @@
   "issue": 485,
   "criterion": "#485.977f4f15",
   "verdict": "looks_right",
-  "who": "Claude (claude-opus-5-5), on the owner's delegation in session on 2026-11-10 (\"validate scrernshot for me\")",
-  "when": "2026-11-11T03:16:31Z",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-25T01:40:23Z",
   "screenshots": {
-    "cel-sphere.png": "e12a89531e913c22205c804738c8d34a2f15502cbb07acce6a73aef02df66232",
+    "cel-sphere.png": "0ece2cd21d459f63b4f37e87d37ef9dd382e7cc9e45d459a1e39bc53f728113f",
     "room-32-lights.png": "552c8179e84125f1021c6620e6e992712da49f263bfb89999a8dd267fab7dca3"
   },
-  "note": "Cel sphere: flat cel bands, lit toward the sun up and to the right; the post's shadow cuts the lit side with a hard edge and a thin lit sliver past it at the limb; the unlit side is black against the black sky, as an ambient of 0 makes it. The picture holds 7 colours: black and two band values, with 4 antialiased edge mixes on under 0.05% of pixels. Room: right but over-bright at the suite's EV 5 (median luma 242, 13% at 250 or above, p5 205), so the pools read faintly; the same render at EV 9 shows each shaded lamp's banded pool on the back wall and the lamp grid as banded ellipses on the ceiling, with no stray black, non-finite or coloured pixels.",
-  "maker": {"agent":{"model":"claude-opus-5-5","session":null}}
+  "note": "Called again for PR #6299, which moves the edges of shadows. Only the sphere moved: 176 pixels from main's drawing and 211 from the approved one, all on the edge of the post's shadow and on the thin lit sliver past it. The flat bands, the hard edge of the post's shadow and the black unlit side are as they were. The picture holds 9 colors: black, two band values, and six edge mixes on 0.06% of the pixels. The room is the same file. I compared both edges, enlarged five and six times, in the approved picture, in main's and in this one. All three show the sliver as a broken line of bright pixels. A viewer without captions, though with this project's notes loaded, took it for the lit part of a ball, in two tones on black, and called it wrong for that broken line, which touches nothing. It also named one loose dot off the left edge and single brown pixels along the upper rim. The line and the dot are in all three drawings. The brown pixels are new and right: that edge is the edge of the post's shadow, not the ball's rim, and it is smoothed now where main draws bare stairs. Against the same view drawn at four times the size, 57 pixels here are off by more than a quarter of the full light, and 80 in main's. What follows is the call of November 11. It stands, but for the count of colors.\n\nCel sphere: flat cel bands, lit toward the sun up and to the right; the post's shadow cuts the lit side with a hard edge and a thin lit sliver past it at the limb; the unlit side is black against the black sky, as an ambient of 0 makes it. The picture holds 7 colours: black and two band values, with 4 antialiased edge mixes on under 0.05% of pixels. Room: right but over-bright at the suite's EV 5 (median luma 242, 13% at 250 or above, p5 205), so the pools read faintly; the same render at EV 9 shows each shaded lamp's banded pool on the back wall and the lamp grid as banded ellipses on the ceiling, with no stray black, non-finite or coloured pixels.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
 }

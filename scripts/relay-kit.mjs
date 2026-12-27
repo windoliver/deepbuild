@@ -7,10 +7,11 @@
 // shipped relay alone. Prints PASS or FAIL lines, then `{"relay_kit": {...}}`; exits 0 only on PASS. Never on push or
 // pull request.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeRelayCertificate } from './relay-certificate.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
@@ -37,22 +38,6 @@ const dir = mkdtempSync(join(tmpdir(), 'deep-relay-kit-'));
 const at = (f) => join(dir, f);
 const children = new Set();
 
-/** A throwaway certificate authority and a relay certificate for 127.0.0.1 it signed. */
-function certificates() {
-  writeFileSync(at('ca.cnf'), '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = deep relay kit throwaway authority\n[ca]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n');
-  writeFileSync(at('relay.cnf'), '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = 127.0.0.1\n');
-  writeFileSync(at('relay.ext'), 'subjectAltName = IP:127.0.0.1\nbasicConstraints = critical,CA:FALSE\nkeyUsage = critical,digitalSignature\nextendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid\n');
-  for (const step of [
-    ['ecparam', '-name', 'prime256v1', '-param_enc', 'named_curve', '-out', at('p256.pem')],
-    ['req', '-x509', '-new', '-newkey', `ec:${at('p256.pem')}`, '-nodes', '-keyout', at('ca.key'), '-out', at('ca.pem'), '-days', '1', '-config', at('ca.cnf'), '-extensions', 'ca'],
-    ['req', '-new', '-newkey', `ec:${at('p256.pem')}`, '-nodes', '-keyout', at('relay.key'), '-out', at('relay.csr'), '-config', at('relay.cnf')],
-    ['x509', '-req', '-in', at('relay.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-set_serial', '1', '-out', at('relay.pem'), '-days', '1', '-sha256', '-extfile', at('relay.ext')],
-  ]) {
-    const r = spawnSync('openssl', step, { cwd: dir, encoding: 'utf8' });
-    if (r.status !== 0) throw Error(`openssl ${step[0]} failed: ${r.error?.message ?? r.stderr}`);
-  }
-}
-
 /** The shipped relay on a port it picks: its URL and how to stop it. */
 function startRelay() {
   const child = spawn(bin('deep-relay'), ['--listen', '127.0.0.1:0', '--cert', at('relay.pem'), '--key', at('relay.key')], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -60,8 +45,8 @@ function startRelay() {
   return new Promise((resolve, reject) => {
     child.once('exit', (code) => reject(Error(`deep-relay exited ${code} before listening`)));
     child.stdout.setEncoding('utf8').once('data', (line) => {
-      const host = JSON.parse(line.split('\n')[0]).listening;
-      resolve({ url: `https://${host}`, stop: () => { child.kill('SIGTERM'); children.delete(child); } });
+      const { listening: host, datagram } = JSON.parse(line.split('\n')[0]);
+      resolve({ url: `https://${host}`, datagram, stop: () => { child.kill('SIGTERM'); children.delete(child); } });
     });
   });
 }
@@ -112,16 +97,20 @@ function protocolChanged(contract) {
 }
 
 const lines = [];
-const report = { status: 'FAIL', suite: 'FAIL', protocol_changed: false, implementations: Object.keys(IMPLEMENTATIONS), interop: [], left_out: [] };
+const report = { status: 'FAIL', suite: 'FAIL', suites: {}, protocol_changed: false, implementations: Object.keys(IMPLEMENTATIONS), interop: [], left_out: [] };
 try {
-  certificates();
-  const relay = await startRelay();
-  const suite = await run([bin('deep-relay-suite'), '--relay', relay.url, '--ca', at('ca.pem')]);
-  relay.stop();
-  const verdict = lastJson(suite.stdout);
-  report.suite = verdict?.status === 'PASS' && suite.status === 0 ? 'PASS' : 'FAIL';
-  const failing = Object.entries(verdict?.checks ?? {}).filter(([, c]) => c.status !== 'PASS');
-  lines.push(`${report.suite} relay suite on deep-relay${failing.map(([n, c]) => `\n  ${n}: ${c.failures.slice(0, 3).join('; ')}`).join('')}`);
+  makeRelayCertificate(dir, 'deep relay kit throwaway authority');
+  for (const transport of ['websocket', 'datagram']) {
+    const relay = await startRelay();
+    const suite = relay.datagram || transport === 'websocket' ? await run([bin('deep-relay-suite'), '--relay', relay.url, '--ca', at('ca.pem'), '--transport', transport]) : { status: 1, stdout: '' };
+    relay.stop();
+    const verdict = lastJson(suite.stdout);
+    report.suites[transport] = verdict?.status === 'PASS' && suite.status === 0 ? 'PASS' : 'FAIL';
+    const failing = Object.entries(verdict?.checks ?? {}).filter(([, c]) => c.status !== 'PASS');
+    const unopened = verdict ? '' : `\n  ${relay.datagram ? 'the suite gave no report' : 'the relay opened no UDP port'}`;
+    lines.push(`${report.suites[transport]} relay suite on deep-relay over ${transport}${unopened}${failing.map(([n, c]) => `\n  ${n}: ${c.failures.slice(0, 3).join('; ')}`).join('')}`);
+  }
+  report.suite = Object.values(report.suites).every((s) => s === 'PASS') ? 'PASS' : 'FAIL';
 
   let contract = JSON.parse(readFileSync(CONTRACT, 'utf8'));
   if (planted) contract = { ...contract, properties: { ...contract.properties, planted: { type: 'string' } } };

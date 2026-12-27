@@ -2,16 +2,16 @@
   "issue": 428,
   "criterion": "#428.8c47edc1",
   "verdict": "looks_right",
-  "who": "Claude (claude-opus-5-5), judging at the owner's request in the session (\"close whatever gaps\"); not the owner's own call",
-  "when": "2026-11-05T09:05:45-08:00",
+  "who": "Claude (Opus 5.6), on the owner's delegation under AGENTS.md (a taste criterion is delegated; the owner overrules by reopening); not the owner's own call",
+  "when": "2026-12-22T23:30:10-08:00",
   "screenshots": {
-    "khronos-sheen-chair.png": "bc0c0c89fb7c8388254049b9b120534be3317dcd609624441b0c6e92a5c7754e",
-    "khronos-anisotropy-strength.png": "0e9631369f668382039b0ae294e94c8f4c64c664fbb144411cfe7a98cbc58b9f",
-    "khronos-dispersion.png": "4421b15ca0dd0473a7817c371410fd79df29782f2dd084227df553d5fa7a892a",
-    "khronos-iridescence-spheres.png": "9c7cc4e71ef47022c604746439fc501ce6d7e341878898c21e3b4d8920bb7a5a",
-    "flake-panel.png": "4f83002fa409d1abbc5ad1b40e743d5c6a6cd9011fb45dbecfb8d46982e2396a",
-    "flake-dolly.apng": "24015feadd083a88393a8bd46c5dfdf30da33efad1d373f748d257387229c455"
+    "khronos-sheen-chair.png": "bf8525097c3580a2651993453bb91eae42c8621a8201f668aa38c2772f3b20c9",
+    "khronos-anisotropy-strength.png": "1b7767c467a6776c042899de55befe8bfa835296382ba1ec103ccb46105a4f36",
+    "khronos-dispersion.png": "b18175ff13369f16b8037efa131bba2d1c9098e804b772a30123b37717be0282",
+    "khronos-iridescence-spheres.png": "c6113a7e2aad0df04ad3d23bde976c97c94ef6c9f08d82ee6ab22cbcdc248994",
+    "flake-panel.png": "2a0952bb15a2357ab260d35a836c71a9e86c2d03d8d2bf720184e9b49440d3bd",
+    "flake-dolly.apng": "801d4709e93f67307857524e440cf74a218fe522310bed0397831d6a1ded37b4"
   },
-  "note": "The velvet chair reads as soft cloth with its tufting and wooden legs; anisotropic highlights stretch into arcs that grow with strength and flatten at roughness 1; the prisms show the checkerboard through them with colour fringes growing at dispersion 2 and 5; the thin films tint the spheres pink, green and cyan; the flakes stay put on the panel through the dolly. Weak points: the anisotropy spheres' shaded halves blend into the grey background, the iridescent tints are faint on the near-white base, and the 1 cm flakes under a 0.3 coat read as coarse static rather than glinting paint. The chair and dispersion frames vary slightly from run to run (#1316), so a later run may not reproduce these hashes.",
-  "maker": {"agent":{"model":"claude-opus-5-5","session":null}}
+  "note": "Made again for #6306, which gives brushed parts back the light a stretched highlight loses. That changes the anisotropy spheres. The other five hold no brushed part and had already moved on main since the call of 2026-11-05. All six still look right. The spheres' highlights stretch into arcs that grow with strength and spread out as roughness rises, with no dark or bright ring where they fade. The velvet chair reads as soft cloth with its tufting and wooden legs. The prisms show the checkerboard with color fringes that grow at dispersion 2 and 5. The thin films tint the spheres pink, green and cyan. The flakes stay put on the panel through the dolly. Weak points, the same as before: the spheres' shaded halves blend into the gray background, the film's tints are faint on the near-white base, and the 1 cm flakes read as coarse static. The chair and dispersion frames vary slightly from run to run (#1316), so a later run may not reproduce these hashes.",
+  "maker": {"agent":{"model":"claude-opus-5-6","session":null}}
 }

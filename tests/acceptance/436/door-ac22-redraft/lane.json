@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show with cargo into the checkout's target folder or $CARGO_TARGET_DIR and drives its exports through deep-show run", "timed": [], "slow": ["ac22-receipt-axes.test.ts"] }

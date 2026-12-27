@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::certainty;
-use deep_canvas_scene3d::disclosure::part;
+use deep_canvas_scene3d::disclosure::{part, paved};
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Claim, Hub};
@@ -153,7 +153,13 @@ impl Hub<'_> {
             .map(|i| i.to_json())
             .collect();
         let runs = read.get(REFERENCE_CHAMFER).and_then(|r| r.get(doc));
+        let planted = self.scenario.module_planted.as_deref();
         for (id, item) in form["items"].as_object().into_iter().flatten() {
+            for (part, kind) in paved(form, id, planted) {
+                let from = format!("items/{id}");
+                out.record
+                    .push(json!({"item": format!("{id}#{part}"), "kind": kind, "from": from}));
+            }
             let Some(m) = item["kind"]
                 .as_str()
                 .filter(|k| part(k))

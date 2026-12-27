@@ -52,7 +52,9 @@ pub(crate) fn skin(
 fn shape_bytes(shape: &Shape) -> usize {
     std::mem::size_of::<Shape>()
         + match shape {
-            Shape::Plate { corners, .. } => std::mem::size_of_val(&**corners),
+            Shape::Plate { corners, .. } | Shape::Prism { top: corners, .. } => {
+                std::mem::size_of_val(&**corners)
+            }
             _ => 0,
         }
 }

@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: every file builds deep-drive with env-plants, deep-logic and #533's assembler with cargo, starts replicas and opens an in-process extension host",
+  "timed": [],
+  "slow": ["ac1-request.test.ts", "ac2-picture-alone.test.ts", "ac3-evidence.test.ts", "ac4-side-by-side.test.ts", "ac5-refused.test.ts"]
+}

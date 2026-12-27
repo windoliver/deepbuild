@@ -1,0 +1,23 @@
+#1371 AC9 (#1371.5b3f5aee), fresh draft: the one base run
+Commit: 9e5abaf5f3 (base a98f272d5d plus tests/acceptance/1371/, no implementation)
+
+1. The run got no test grant. The test did not run, so its base outcome is not shown.
+
+$ CARGO_TARGET_DIR=<tmp>/deep-1371-redraft-target node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1371-redraft-ac9b --testTimeout=3600000
+started 2026-12-20 16:02:29 PST, ended 2026-12-20 17:02:29 PST
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+2. What the base says to the test's first request, read by a probe outside any test: the 3 x 4 land-cover GeoTIFF of
+tests/acceptance/1371/fixtures.ts (coverTiff, dataImport), sent to packages/jobs/import/geo/geo.mjs.
+
+params: {"from":"geotiff","role":"data","file":"9edc2ca07af1b1e4d9f65afe614d82833d2be32bb347cc679a5dd03e153cdd0a","unit":"class"}
+exit: 0
+stdout: {"refused":"geo.tiff_type: its samples are 8-bit unsigned; a height import reads i16, i32 or f32"}
+
+The test's first step after its platform check is this import, and it expects a grid, so from this answer it would fail
+there, before it builds or draws anything: the base has no data-grid import. Whether the base lacks the grid mark and
+the spikes too was not probed.

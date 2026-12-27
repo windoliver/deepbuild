@@ -1,0 +1,116 @@
+[
+  {
+    "name": "a-draped-plate.png",
+    "bytes": 118796,
+    "sha256": "c630d3a5af6acf4182022978429b3237a2e17212cc619404b0ec28372542acdd",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "a-spike-map.png",
+    "bytes": 56929,
+    "sha256": "b531f2228750b5061a7820b609dd353d3c70cca6ba5ceb6b70cbf32b5a962e99",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "a-thematic-grid.png",
+    "bytes": 34808,
+    "sha256": "1f847f33e430f6b263ccdcc77818f0584529c5497af088bc48633874533a8ebc",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "app-after-grid.png",
+    "bytes": 270957,
+    "sha256": "1b4111f1740e750f8147f249d8c8eace66429959867a0c68689215a62ae31fd8",
+    "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
+  },
+  {
+    "name": "app-before-grid.png",
+    "bytes": 251778,
+    "sha256": "b4cba0653c8a7f7fedc5a530d2ffd8fc7e2befd5c164f6125996b1f84a3907bf",
+    "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
+  },
+  {
+    "name": "app-grid-retina.png",
+    "bytes": 10770,
+    "sha256": "e0d4efd724580a9bac1a02b21eb3bc79acf6c0a52daa0d70effa5640b22d6413",
+    "commit": "90dc5c895ae819d3277fd6afe5c37e6b7e37073c"
+  },
+  {
+    "name": "app-window-turn.mp4",
+    "bytes": 948395,
+    "sha256": "9f8d01459a1d92f08a284b08484ace1280988d1fbdf3ba1522f2dd64abed46cf",
+    "commit": "90dc5c895ae819d3277fd6afe5c37e6b7e37073c"
+  },
+  {
+    "name": "app-window.png",
+    "bytes": 85549,
+    "sha256": "945436dc54d2c7a0418c7c188c6fcd0c8051c0ba4ba5d7269bbb980e32943ece",
+    "commit": "90dc5c895ae819d3277fd6afe5c37e6b7e37073c"
+  },
+  {
+    "name": "b-draped-plate.png",
+    "bytes": 85518,
+    "sha256": "6d997bd9daef7341d633de33076d5302db83bebd7bb80ab695ae1493bd1c5eae",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "b-spike-map.png",
+    "bytes": 42914,
+    "sha256": "6643f9d50da0762140a28f8052869f4b267da47a800186283f463063c6c07b89",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "b-thematic-grid.png",
+    "bytes": 33926,
+    "sha256": "400bbfdfbcb32c67ea345a1b4c294fb950853dbe916dc97897ffc958ea458014",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "canvas-turn.mp4",
+    "bytes": 1009948,
+    "sha256": "f4dab33bb1f59be1b3fdfc7ec3feb8ee425cef6c5d110ca05ef00a79805334b3",
+    "commit": "db1b610c140020465d8f2df7b554203d51fc381e"
+  },
+  {
+    "name": "drape-turned-right.png",
+    "bytes": 119743,
+    "sha256": "bbd40b17b8b49dc19097041f05aab41630a61a8bbec8a319dd450a1c76e97799",
+    "commit": "db1b610c140020465d8f2df7b554203d51fc381e"
+  },
+  {
+    "name": "first-draped-plate-stray-key.png",
+    "bytes": 66280,
+    "sha256": "f3585622aec43a03d7de6879807e3016e75db5cf0fd662d735f5cd7094f1000d",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "first-draped-plate.png",
+    "bytes": 65335,
+    "sha256": "e614a5675443c983ad14d8ff3dc206714663d500601f5e8e7b89e00c7b7adbcd",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "first-spike-map.png",
+    "bytes": 21010,
+    "sha256": "cfef5fb68f4f78e4e49c52c99a9bb187369db9de7e48a91f6e20404bd541cec9",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "first-thematic-grid.png",
+    "bytes": 25712,
+    "sha256": "e203dab6c3f38166e5a7fdf884e97b6d7c9fbb1dd740ea16548ac32c6a0876ac",
+    "commit": "639ac49aff260b0bb439bf0c5f89cc06976bc721"
+  },
+  {
+    "name": "scene-map-text-after.png",
+    "bytes": 37631,
+    "sha256": "029021b98755996632a5b6c591754114b8dc95c554b9ffa590abb3b8e2730598",
+    "commit": "c3abd8ffa5682c5befa27752f402a16932bbe0f2"
+  },
+  {
+    "name": "spikes-turned-left.png",
+    "bytes": 62739,
+    "sha256": "063fd5b02435e7c81e54e5f8b3bd71764d8d3ed8fb7227b2375c5d0cf64ead09",
+    "commit": "db1b610c140020465d8f2df7b554203d51fc381e"
+  }
+]

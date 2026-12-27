@@ -1,0 +1,222 @@
+{
+  "name": "racelib",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "race.lib@1 (#5990): rival cars along a racing line as a linked library, outside any genre kit. step(s, t, q, c, o) reads each car's position, heading and speed at c and writes its drive, steer and brake, its lane, its distance along the line and what it is doing at o; t is the course, race.table@1, built at check from the line and the cars' bodies, q the race's settings and s the state it keeps. It steers by pure pursuit, slows for each bend by the car's skill and grip, passes a slower car on the side with more room or waits behind it, and keeps a rival within a lead of the player when asked. Its fixtures' expected values are worked here from first principles (pure pursuit, the bend's speed, the lane's rate, the catch-up's scaling); its six planted libraries each fail one. Written by scripts/racelib-pack.mjs; the library is src/race.rs and each program's text is in src/. The layouts are in LAYOUT.md.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "race.lib@1": {
+      "exports": [
+        {
+          "name": "step",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        }
+      ],
+      "fixtures": [
+        "087e2fe8f4103c103ee83bad279a408ac0dbbbac046cdb779f1a272496d331bd",
+        "d494afbd682674dae7275a0a8c1ac8749ec86a13fcd955814451282e24c6ea41",
+        "e63a2b22e4d8f5d9a4c94d27f9946c348dfc7c6c1725d95381f29ee497ee1c44",
+        "760a6fff816c03d50218546a4cb34bb5c21a960f059ba0c5cbded3b1597d68ee",
+        "d7dfb544e3943706c5e554f5b3bb46e7b69cc4cd2b94aabf1111e7bdecf9cc4e",
+        "9af7122258e8a9e8279ead76f6887e023b5db09c43e4965d6cb1403f2db19738",
+        "2794960849d2785dc6287d9a9c198a90c6201a016447aaa800e3f4b3e8bdd85a",
+        "d4a4e29085a5a9d76d2534c71a8c5cd6d8e67aee3f0823685dede299ec4c0167",
+        "ff09526108aa63fe4154736028cc717c1b1cc2ecddad2d0e02a383625fe3d143",
+        "6ea54039bf127d6fb218405d4f19044e792ff901b841419eef764fbea0be7637"
+      ],
+      "planted": [
+        "0ddb65e9c8f3573ec7c7a7f1c8faa97e95e09478677a3f1c076c9b37cab9e12c",
+        "713d998fd23422e5f52522cffa39ae9995f688bcee7bb9f22b8b5169a58ac8ab",
+        "ae614a3ec0c6441f5df42ad3a28047645e5c351bd2ba1cfa353444c59b44b284",
+        "0b47fc4ef0ecf191fb91779129b1446f0cfd2f87f90937155ce29dda5d931548",
+        "de00bb17aa77b9f558051e5c84bd2a0ab5941fc56336148b1482e757784e6f3f",
+        "a776ba2fb7995e9dbbb49f92fee39671c080f5f04e69b758d8cbdf0d3570e96e"
+      ],
+      "plants": {
+        "race_ignores_curvature": "0ddb65e9c8f3573ec7c7a7f1c8faa97e95e09478677a3f1c076c9b37cab9e12c",
+        "race_never_passes": "713d998fd23422e5f52522cffa39ae9995f688bcee7bb9f22b8b5169a58ac8ab",
+        "race_ignores_cars_ahead": "ae614a3ec0c6441f5df42ad3a28047645e5c351bd2ba1cfa353444c59b44b284",
+        "race_ignores_skill": "0b47fc4ef0ecf191fb91779129b1446f0cfd2f87f90937155ce29dda5d931548",
+        "race_ignores_catch_up": "de00bb17aa77b9f558051e5c84bd2a0ab5941fc56336148b1482e757784e6f3f",
+        "race_reports_on_line": "a776ba2fb7995e9dbbb49f92fee39671c080f5f04e69b758d8cbdf0d3570e96e"
+      },
+      "digest": "544af80a347b2aa2426563885f490b66e026553e7507fee5892257276589a107"
+    }
+  },
+  "libs": {
+    "race.line@1.0.0": {
+      "asset": "8131df0ff4e60a7f9787e84ebdb6e05e0c0683bb73ebd44512fe7c4673b0f2e6",
+      "exports": [
+        "step"
+      ],
+      "fixtures": [
+        "0f0fab75a242f35836b25d259a004c5ba80a68dd4763e4f2a1b0fdd95524fcc3"
+      ],
+      "implements": [
+        "race.lib@1"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/race_line.wasm",
+      "sha256": "8131df0ff4e60a7f9787e84ebdb6e05e0c0683bb73ebd44512fe7c4673b0f2e6",
+      "size": 18673
+    },
+    {
+      "path": "objects/race_ignores_curvature.wasm",
+      "sha256": "0ddb65e9c8f3573ec7c7a7f1c8faa97e95e09478677a3f1c076c9b37cab9e12c",
+      "size": 16183
+    },
+    {
+      "path": "objects/race_never_passes.wasm",
+      "sha256": "713d998fd23422e5f52522cffa39ae9995f688bcee7bb9f22b8b5169a58ac8ab",
+      "size": 16787
+    },
+    {
+      "path": "objects/race_ignores_cars_ahead.wasm",
+      "sha256": "ae614a3ec0c6441f5df42ad3a28047645e5c351bd2ba1cfa353444c59b44b284",
+      "size": 13495
+    },
+    {
+      "path": "objects/race_ignores_skill.wasm",
+      "sha256": "0b47fc4ef0ecf191fb91779129b1446f0cfd2f87f90937155ce29dda5d931548",
+      "size": 18637
+    },
+    {
+      "path": "objects/race_ignores_catch_up.wasm",
+      "sha256": "de00bb17aa77b9f558051e5c84bd2a0ab5941fc56336148b1482e757784e6f3f",
+      "size": 17671
+    },
+    {
+      "path": "objects/race_reports_on_line.wasm",
+      "sha256": "a776ba2fb7995e9dbbb49f92fee39671c080f5f04e69b758d8cbdf0d3570e96e",
+      "size": 18673
+    },
+    {
+      "path": "objects/line.wasm",
+      "sha256": "18e82270e61da87989a07cecaf27c594b27edc96d83902fe781e981be4944614",
+      "size": 10200
+    },
+    {
+      "path": "fixtures/line.json",
+      "sha256": "087e2fe8f4103c103ee83bad279a408ac0dbbbac046cdb779f1a272496d331bd",
+      "size": 46897
+    },
+    {
+      "path": "objects/bend.wasm",
+      "sha256": "6966b81f16a7b1bae1fa713ff51678b2c70af6cdb999abe75eef60c023910c3a",
+      "size": 8120
+    },
+    {
+      "path": "fixtures/bend.json",
+      "sha256": "d494afbd682674dae7275a0a8c1ac8749ec86a13fcd955814451282e24c6ea41",
+      "size": 3193
+    },
+    {
+      "path": "objects/bend_own.wasm",
+      "sha256": "18568831567f738bee2cb93e700ef3dd98ac3a4f429a5153dc566dca70eaaebc",
+      "size": 8119
+    },
+    {
+      "path": "fixtures/bend_own.json",
+      "sha256": "0f0fab75a242f35836b25d259a004c5ba80a68dd4763e4f2a1b0fdd95524fcc3",
+      "size": 3366
+    },
+    {
+      "path": "objects/skill.wasm",
+      "sha256": "c4a066cd4d5c51fbf23ba1e99c438e4c1e872a3f5e8db219a3e2db084eb66b73",
+      "size": 8120
+    },
+    {
+      "path": "fixtures/skill.json",
+      "sha256": "e63a2b22e4d8f5d9a4c94d27f9946c348dfc7c6c1725d95381f29ee497ee1c44",
+      "size": 3184
+    },
+    {
+      "path": "objects/pass.wasm",
+      "sha256": "6710ee95777bdae21b814bd2543c6883bd1d14b1a7d86591b49374dd8c4ac18e",
+      "size": 10200
+    },
+    {
+      "path": "fixtures/pass.json",
+      "sha256": "760a6fff816c03d50218546a4cb34bb5c21a960f059ba0c5cbded3b1597d68ee",
+      "size": 16329
+    },
+    {
+      "path": "objects/pass_right.wasm",
+      "sha256": "e02f357e1fa6ef00ac1e1efd424e995016717950e3311174132e321fdea76e6a",
+      "size": 9400
+    },
+    {
+      "path": "fixtures/pass_right.json",
+      "sha256": "d7dfb544e3943706c5e554f5b3bb46e7b69cc4cd2b94aabf1111e7bdecf9cc4e",
+      "size": 6454
+    },
+    {
+      "path": "objects/wait.wasm",
+      "sha256": "a0560dc93bf3cf8a27780e0bb6752fd1c816c1b15e2b4b9e6740072f04a7642e",
+      "size": 9400
+    },
+    {
+      "path": "fixtures/wait.json",
+      "sha256": "9af7122258e8a9e8279ead76f6887e023b5db09c43e4965d6cb1403f2db19738",
+      "size": 15933
+    },
+    {
+      "path": "objects/laps.wasm",
+      "sha256": "d1cc77985baf63dda5975bc335836660e67afbe5fa85bc4112cc07e5e6603b5a",
+      "size": 9754
+    },
+    {
+      "path": "fixtures/laps.json",
+      "sha256": "2794960849d2785dc6287d9a9c198a90c6201a016447aaa800e3f4b3e8bdd85a",
+      "size": 1452
+    },
+    {
+      "path": "objects/push.wasm",
+      "sha256": "9d03629a9a8e1d1ba3081aeabd5da03c255df466c781d2c04b95e7f9b25cc32d",
+      "size": 8120
+    },
+    {
+      "path": "fixtures/push.json",
+      "sha256": "d4a4e29085a5a9d76d2534c71a8c5cd6d8e67aee3f0823685dede299ec4c0167",
+      "size": 3223
+    },
+    {
+      "path": "objects/refuse.wasm",
+      "sha256": "79924abdc86ab299a813e613aa6acbb8427d7a942268df3e04274caf791b6f3e",
+      "size": 590
+    },
+    {
+      "path": "fixtures/refuse.json",
+      "sha256": "ff09526108aa63fe4154736028cc717c1b1cc2ecddad2d0e02a383625fe3d143",
+      "size": 1128
+    },
+    {
+      "path": "objects/fuel.wasm",
+      "sha256": "6ef14da1e6e5be13741e4ed3bbafec024af374b2406f0eb0049c72ceb55c18c0",
+      "size": 11384
+    },
+    {
+      "path": "fixtures/fuel.json",
+      "sha256": "6ea54039bf127d6fb218405d4f19044e792ff901b841419eef764fbea0be7637",
+      "size": 1737
+    }
+  ]
+}

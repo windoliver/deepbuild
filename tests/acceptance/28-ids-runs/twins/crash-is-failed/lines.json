@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/conduct.ts": [
+    {"find": ["    return { outcome: 'stopped', conforms: true, reason: `the runner crashed: ${shown}` };"], "wrong": ["    return { outcome: 'failed', conforms: true, reason: `the runner crashed: ${shown}` };"]}
+  ]
+}

@@ -1,11 +1,11 @@
 // Where a hub keeps its files, and the one setting every client reads the hub's address from.
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+const { existsSync, readFileSync, realpathSync, statSync } = process.getBuiltinModule('node:fs');
 
+const sha256 = (text: string): string => process.getBuiltinModule('node:crypto').createHash('sha256').update(text).digest('hex');
 const repos = new Map<string, string | undefined>();
 /** The workspaces the record holds, by real path (#67): a project id the core gave, never one a folder's files claim. */
 const workspaces = new Map<string, string>();
@@ -24,7 +24,7 @@ export function shareProjects(forges: Iterable<string>): void {
   repos.clear();
 }
 /** A shared project's ID, from its forge identity: its name and a digest of `host/owner/name`, so every clone reads as one. */
-export const projectIdOf = (forge: string): string => `${basename(forge).replace(/[^0-9A-Za-z]/g, '')}${createHash('sha256').update(forge).digest('hex').slice(0, 8)}`;
+export const projectIdOf = (forge: string): string => `${basename(forge).replace(/[^0-9A-Za-z]/g, '')}${sha256(forge).slice(0, 8)}`;
 /** A remote's URL as `host/owner/name`, lowercase and without `.git`: the same for its HTTPS and SSH spellings. */
 export function forgeIdentity(url: string): string | undefined {
   const m = /^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?[:/]+(.+?)(?:\.git)?\/*$/i.exec(url.trim());
@@ -78,7 +78,7 @@ export function repoOf(cwd: string): string | undefined {
     let real = found;
     try { real = realpathSync(found); } catch { /* as found */ }
     const forge = shared.size ? forgeOf(found) : undefined;
-    id = workspaces.get(real) ?? (forge && shared.has(forge) ? projectIdOf(forge) : undefined) ?? `${basename(real).replace(/[^0-9A-Za-z]/g, '')}${createHash('sha256').update(real).digest('hex').slice(0, 8)}`;
+    id = workspaces.get(real) ?? (forge && shared.has(forge) ? projectIdOf(forge) : undefined) ?? `${basename(real).replace(/[^0-9A-Za-z]/g, '')}${sha256(real).slice(0, 8)}`;
   }
   repos.set(cwd, id);
   return id;
@@ -91,7 +91,7 @@ export const onPath = (name: string): string | undefined => (process.env.PATH ??
 const underLocalAppData = (home: string, local?: string): string => join(local || join(home, 'AppData', 'Local'), 'DeepBuild');
 /** The installed hub's root: ~/.deepbuild, or DeepBuild under %LOCALAPPDATA% on Windows. A dev hub's is the folder given to --root. */
 export const installedRoot = (): string => (process.platform === 'win32' ? underLocalAppData(homedir(), process.env.LOCALAPPDATA) : join(homedir(), '.deepbuild'));
-export const endpoint = (socket: string): string => (process.platform === 'win32' ? ['', '', '.', 'pipe', `deepbuild-${createHash('sha256').update(resolve(socket).toLowerCase()).digest('hex').slice(0, 32)}`].join(sep) : socket);
+export const endpoint = (socket: string): string => (process.platform === 'win32' ? ['', '', '.', 'pipe', `deepbuild-${sha256(resolve(socket).toLowerCase()).slice(0, 32)}`].join(sep) : socket);
 /**
  * Drops every test's setting on a process that acts on your own record at `root`, by your account's home, which a
  * variable can't move: a service's environment is anyone's to set (`systemctl --user set-environment`), and a planted

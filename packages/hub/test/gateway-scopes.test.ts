@@ -95,6 +95,7 @@ it('a propose token\'s proposal waits in the owner\'s inbox as an ask it cannot 
   const raised = inbox.asks.find((a) => a.ask === ask);
   expect(raised, JSON.stringify(inbox.asks.map((a) => a.ask))).toBeDefined();
   expect(raised!.question).toContain('outside agent proposed through the MCP gateway');
+  expect(raised!.question, 'the change is the owner\'s to make').toMatch(/Did you make it\?$/);
   expect(succeeded(await proposer.post('ask.answer', { ask, option: 'apply' }))).toBe(false);
 
   const opened = await proposer.call('deep_open_item', { task: g.task, text: 'The cart has no refund field yet.' });

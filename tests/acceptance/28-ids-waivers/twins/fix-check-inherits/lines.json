@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "  !isFix(claim, c) && c.base?.outcome === 'failed' ? new Set(c.base.failed_tests) : null;"
+      ],
+      "wrong": [
+        "  c.base?.outcome === 'failed' && claim.checks.length > 0 ? new Set(c.base.failed_tests) : null;"
+      ]
+    }
+  ]
+}

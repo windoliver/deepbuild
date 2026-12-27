@@ -1,0 +1,30 @@
+Base: be0e43ff02 (main with #6295), December 22, 2026, arm64 Mac.
+
+Result at the base: FAIL, 4 of 7. No grant came on December 22, so the suite was run on December 24, 2026 at 19:19 PST on main's
+fa2746682c with this folder added (macOS 27.2 arm64, Node v26.14.0, load 35).
+  ac1-tyres.test.ts: the first test fails, expected [ 'deep-train@1.0.0' ] to deeply equal [ 'deep-train@1.1.0' ]. The twin, the tool
+  as it was at be0e43ff02, is refused with unknown_field at the car's tyre, and that test passes.
+  ac2-behind.test.ts: all three fail. There is no crates/deep-train/built.json, and the lint lane's list holds no scripts/train-tool.mjs.
+  ac3-car-hashes.test.ts: both pass. Main rebuilt its tool on December 24 (#6318), so it knows tyres since then. At be0e43ff02 it
+  didn't, as the twin of AC1 shows.
+
+Below is what node scripts outside vitest printed at be0e43ff02 on December 22, calling this folder's own helpers.ts and car.ts as the
+tests do.
+
+AC1 #6276.ae007a59  the base's tool, its five files taken from git into a folder of their own, on the test's own piece:
+  refused, unknown_field, path bodies/car/vehicle/wheels/fl/tyre: "bodies/car/vehicle/wheels/fl/tyre is not a field
+  here; the fields are at, radius, suspension, grip, steers, drives, brakes"
+  So the test fails at the base and the twin, the same five files, is caught. With `tyre` and `contact_material` taken
+  off the wheels the same tool trains the piece: 400 steps in 17 episodes. The base registers deep-train@1.0.0.
+AC2 #6276.1b0db470  the base has no scripts/train-tool.mjs, no crates/deep-train/built.json and no such command in the
+  lint lane, so every test fails there: the first and the twin at the missing record, the second at the lane's list.
+  The judges were tried on a record of the five crates' 537 files and two throwaway checks, all removed since: a check
+  that compares hashes passed the checkout and the copy and was judged right on each crate's change, and one that only
+  prints PASS was caught.
+AC3 #6276.51466673  the yard with the car wasn't sent to the tool or the replica: the yard's program needs deep-logic
+  and the assembler, and no build grant came. The base's tool refuses the car as in AC1, so both tests are expected to
+  fail there at "the yard with a car is trained on". The base's physics runner (its wasm32 build) steps the yard's floor,
+  crate and bay with this car for 1,200 steps: it rolls from z = -15 to 5 m on the floor, every wheel turning at
+  2.728 rad/s.
+
+tsc -p tests/acceptance/6276/tsconfig.json: no diagnostic.

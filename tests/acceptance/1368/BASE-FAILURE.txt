@@ -1,0 +1,116 @@
+Base run at 3c7d3b1d7329fdeac30fe60261a56f9f51b8289c (origin/main), the five files that only run the contour tool, once, before any implementation:
+NO_COLOR=1 node <main checkout>/node_modules/vitest/vitest.mjs run --root tests/acceptance/1368 --no-file-parallelism ac01-cone.test.ts ac02-seeded.test.ts ac03-saddle.test.ts ac04-independent.test.ts ac05-hole.test.ts
+(vitest from the main checkout's node_modules.)
+
+Every test fails at its assertion for the expected reason: the contour tool's entry packages/jobs/import/geo/contour.mjs does not exist at the base, so no
+heights are contoured. The fixture checks that come before the tool passed there: AC3's saddle field has more than 100 four-crossing cells, and AC4's
+regenerated heights hash to the SHA-256 contourpy read (reference.json). ac06-taste.test.ts was not run: it builds deep-canvas-render and deep-gpu. It
+starts by contouring the bumps through the same entry, so at the base it fails at that same assertion before anything is built.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1368
+
+ ❯ ac04-independent.test.ts (1 test | 1 failed) 12ms
+   ❯ AC4 #1368.217878ef the contours match a pinned independent run (1)
+     × AC4 #1368.217878ef on the bumps fixture, ring count and total length match contourpy 1.3.3's reading (reference.json) within 0.5% 11ms
+ ❯ ac01-cone.test.ts (1 test | 1 failed) 11ms
+   ❯ AC1 #1368.ddbc74b3 the contours of a cone (1)
+     × AC1 #1368.ddbc74b3 on a cone of apex 2,000 m falling 10 m per km, the 1,000 m contour is one closed ring around the apex whose every vertex lies within one cell (1.112 km) of 100 km from it 10ms
+ ❯ ac05-hole.test.ts (1 test | 1 failed) 16ms
+   ❯ AC5 #1368.09ac55b1 a hole in the heights breaks a line (1)
+     × AC5 #1368.09ac55b1 on the cone with a nodata hole across its 1,000 m contour and a NaN hole across its 1,500 m one, each of those contours is one open line ending at its hole, and no vertex or segment lies inside a hole 15ms
+ ❯ ac02-seeded.test.ts (1 test | 1 failed) 8ms
+   ❯ AC2 #1368.9e2ab4ed contour vertices lie on their level on the declared surface (1)
+     × AC2 #1368.9e2ab4ed at 200 vertices drawn with seed 1368, each lies within 0.05 m of its line's elevation on the bilinear surface of the heights it was given; a build shifted one cell fails, naming a vertex 8ms
+ ❯ ac03-saddle.test.ts (1 test | 1 failed) 7ms
+   ❯ AC3 #1368.0c9c583b saddles are resolved, never skipped (1)
+     × AC3 #1368.0c9c583b on a field of saddles every contour closes or ends at the grid's edge, and every four-crossing cell holds its level's contour; a build that skips four-crossing cells leaves an open end and fails, naming the cell 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-cone.test.ts > AC1 #1368.ddbc74b3 the contours of a cone > AC1 #1368.ddbc74b3 on a cone of apex 2,000 m falling 10 m per km, the 1,000 m contour is one closed ring around the apex whose every vertex lies within one cell (1.112 km) of 100 km from it
+AssertionError: the contour tool's entry packages/jobs/import/geo/contour.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runContourTool helpers.ts:40:72
+
+ ❯ contourBuild helpers.ts:56:18
+ ❯ ac01-cone.test.ts:11:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  ac02-seeded.test.ts > AC2 #1368.9e2ab4ed contour vertices lie on their level on the declared surface > AC2 #1368.9e2ab4ed at 200 vertices drawn with seed 1368, each lies within 0.05 m of its line's elevation on the bilinear surface of the heights it was given; a build shifted one cell fails, naming a vertex
+AssertionError: the contour tool's entry packages/jobs/import/geo/contour.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runContourTool helpers.ts:40:72
+
+ ❯ contourBuild helpers.ts:56:18
+ ❯ ac02-seeded.test.ts:25:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  ac03-saddle.test.ts > AC3 #1368.0c9c583b saddles are resolved, never skipped > AC3 #1368.0c9c583b on a field of saddles every contour closes or ends at the grid's edge, and every four-crossing cell holds its level's contour; a build that skips four-crossing cells leaves an open end and fails, naming the cell
+AssertionError: the contour tool's entry packages/jobs/import/geo/contour.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runContourTool helpers.ts:40:72
+
+ ❯ contourBuild helpers.ts:56:18
+ ❯ ac03-saddle.test.ts:17:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  ac04-independent.test.ts > AC4 #1368.217878ef the contours match a pinned independent run > AC4 #1368.217878ef on the bumps fixture, ring count and total length match contourpy 1.3.3's reading (reference.json) within 0.5%
+AssertionError: the contour tool's entry packages/jobs/import/geo/contour.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runContourTool helpers.ts:40:72
+
+ ❯ contourBuild helpers.ts:56:18
+ ❯ ac04-independent.test.ts:14:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  ac05-hole.test.ts > AC5 #1368.09ac55b1 a hole in the heights breaks a line > AC5 #1368.09ac55b1 on the cone with a nodata hole across its 1,000 m contour and a NaN hole across its 1,500 m one, each of those contours is one open line ending at its hole, and no vertex or segment lies inside a hole
+AssertionError: the contour tool's entry packages/jobs/import/geo/contour.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runContourTool helpers.ts:40:72
+
+ ❯ contourBuild helpers.ts:56:18
+ ❯ ac05-hole.test.ts:15:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  5 failed (5)
+   Start at  01:35:57
+   Duration  330ms (tests 43%, transform 31%, import 22%, worker 5%)
+

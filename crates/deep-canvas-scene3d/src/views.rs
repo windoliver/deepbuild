@@ -7,10 +7,12 @@
 use std::collections::BTreeSet;
 
 use deep_canvas::camera::Vec3;
+use deep_canvas::document::entries_in;
+use deep_canvas_motion::assembly::turn;
 
 use serde_json::Value;
 
-use crate::scene::{Affine3, Camera, Refused, Scene};
+use crate::scene::{apply, bad, refused, Affine3, Camera, Refused, Scene};
 
 /// The view overlay's kind: this document from another camera in a rect of the frame.
 pub const KIND: &str = "overlay.view@1";
@@ -29,6 +31,7 @@ pub struct View {
     /// `map: eye`: its camera follows the viewing camera's eye and its picture is drawn at the
     /// frame's own pixels; the face's outward normal and offset, moved through `through`.
     pub eye: Option<Eye>,
+    pub held: Vec<crate::held::Held>,
 }
 
 /// An eye inset's moving parts: the transform taking the inset's face to `through` (identity
@@ -47,6 +50,33 @@ pub struct Placed {
     pub camera: String,
     pub rect: [u32; 4],
     pub border: [u8; 3],
+    pub player: Option<u8>,
+}
+
+const LOCAL_PLAYERS: std::ops::RangeInclusive<u64> = 1..=4;
+
+fn split(doc: &Value) -> bool {
+    doc.pointer("/local/views").and_then(Value::as_str) != Some("shared")
+}
+
+pub fn counted(doc: &Value) -> Vec<deep_canvas::registry::FurtherView> {
+    let size = doc.get("size").and_then(Value::as_array);
+    let side = |k: usize| size.and_then(|s| s.get(k)?.as_f64()).unwrap_or(0.0) as u32;
+    let map = doc.as_object().cloned().unwrap_or_default();
+    let placed = placed(doc, [side(0), side(1)], None).unwrap_or_default();
+    (placed.into_iter())
+        .map(|p| {
+            let params = doc.pointer(&format!("/items/{}/params", p.id));
+            let size = [f64::from(p.rect[2]), f64::from(p.rect[3])];
+            let px = size[0] * size[1];
+            deep_canvas::registry::FurtherView {
+                px,
+                flat_px: px * crate::mapped_lens::flat_view_px(doc, &p.camera, size),
+                keep: crate::inset::kept_view(&map, params.unwrap_or(&Value::Null)),
+                id: p.id,
+            }
+        })
+        .collect()
 }
 
 /// Each view overlay of `doc` in a frame of `size` px: `size` a share of the safe frame's width
@@ -62,40 +92,22 @@ pub fn placed(
         .unwrap_or(24.0)
         .max(0.0);
     let mut out = Vec::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         if item.get("kind").and_then(Value::as_str) != Some(KIND) {
             continue;
         }
         let path = format!("items/{id}/params");
         let p = item.get("params").cloned().unwrap_or(Value::Null);
         let Some(camera) = p.get("camera").and_then(Value::as_str) else {
-            return Err(Refused {
-                code: "bad_input",
-                path: format!("{path}/camera"),
-            });
+            return refused("bad_input", format!("{path}/camera"));
         };
         let share = match p.get("size").and_then(Value::as_array).map(Vec::as_slice) {
             None => [0.3, 0.3],
             Some([w, h]) => match (w.as_f64(), h.as_f64()) {
                 (Some(w), Some(h)) if w > 0.0 && w <= 1.0 && h > 0.0 && h <= 1.0 => [w, h],
-                _ => {
-                    return Err(Refused {
-                        code: "out_of_range",
-                        path: format!("{path}/size"),
-                    })
-                }
+                _ => return refused("out_of_range", format!("{path}/size")),
             },
-            _ => {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: format!("{path}/size"),
-                })
-            }
+            _ => return refused("out_of_range", format!("{path}/size")),
         };
         let (fw, fh) = (
             f64::from(size[0]) - 2.0 * safe,
@@ -103,10 +115,7 @@ pub fn placed(
         );
         let w = (share[0] * fw).round().max(1.0);
         let h = (share[1] * fh).round().max(1.0);
-        let out_of_range = |field: &str| Refused {
-            code: "out_of_range",
-            path: format!("{path}/{field}"),
-        };
+        let out_of_range = |field: &str| bad("out_of_range", format!("{path}/{field}"));
         let margin = match p.get("margin") {
             None => safe,
             Some(m) => (m.as_f64().filter(|m| m.is_finite() && *m >= 0.0))
@@ -120,12 +129,23 @@ pub fn placed(
         let [x, y] = crate::placing::against(side, frame, [w, h], margin)
             .ok_or_else(|| out_of_range("anchor"))?
             .map(|v| v.max(0.0));
+        let player = match p.get("player") {
+            None => None,
+            Some(n) => {
+                let n = n.as_u64().filter(|n| LOCAL_PLAYERS.contains(n));
+                Some(n.ok_or_else(|| out_of_range("player"))? as u8)
+            }
+        };
+        if player.is_some() && !split(doc) {
+            continue;
+        }
         let role = p.get("border").and_then(Value::as_str).unwrap_or("ink");
         out.push(Placed {
             id: id.clone(),
             camera: camera.to_string(),
             rect: [x as u32, y as u32, w as u32, h as u32],
             border: look.and_then(|l| l.role(role)).unwrap_or([0, 0, 0]),
+            player,
         });
     }
     Ok(out)
@@ -198,7 +218,15 @@ pub fn document(doc: &Value, view: &Placed) -> Value {
                 if parent.is_some_and(|p| views.contains(p)) {
                     item.remove("parent");
                 }
+                let seen = item.get_mut("params").and_then(|p| p.get_mut("seen"));
+                let baked = seen.and_then(|seen| seen.get_mut("me"));
+                if let (Some(me), Some(player)) = (baked, view.player) {
+                    *me = player.into();
+                }
             }
+        }
+        if let Some(player) = view.player {
+            o.insert("match.me".into(), player.into());
         }
     }
     out
@@ -260,25 +288,20 @@ pub fn framed(doc: &Value) -> Vec<Framed> {
     out
 }
 
-fn owner(id: &str) -> &str {
+pub(crate) fn owner(id: &str) -> &str {
     id.split_once('#').map_or(id, |(o, _)| o)
 }
 
 /// The viewing camera moved rigidly by `by`: its eye and axes carried, its lens, size and
 /// planes kept, so a ray through any frame px is the same ray in the moved place.
 pub fn moved(camera: &Camera, by: &Affine3) -> Camera {
-    let apply = |p: Vec3| -> Vec3 {
-        std::array::from_fn(|r| by[r][0] * p[0] + by[r][1] * p[1] + by[r][2] * p[2] + by[r][3])
-    };
-    let turn = |v: Vec3| -> Vec3 {
-        std::array::from_fn(|r| by[r][0] * v[0] + by[r][1] * v[1] + by[r][2] * v[2])
-    };
     Camera {
-        eye: apply(camera.eye),
-        target: apply(camera.target),
-        right: turn(camera.right),
-        up: turn(camera.up),
-        forward: turn(camera.forward),
+        eye: apply(by, camera.eye),
+        target: apply(by, camera.target),
+        right: turn(by, camera.right),
+        up: turn(by, camera.up),
+        forward: turn(by, camera.forward),
+        leaves_out: (camera.leaves_out.clone()).filter(|_| apply(by, camera.eye) == camera.eye),
         ..camera.clone()
     }
 }
@@ -332,6 +355,7 @@ pub fn seen_into(s: &mut Scene, scene: &Scene, v: &View) {
     };
     let layers = scene.sources.as_deref().unwrap_or(&scene.layers);
     crate::refresh::layers(&mut s.layers, layers, &keeps);
+    crate::refresh::same(&mut s.held, &v.held);
     s.sources = None;
     // An eye inset's view follows the viewing camera as it is now, at the frame's own size.
     let (camera, size) = match &v.eye {
@@ -382,6 +406,8 @@ mod tests {
             roll: [1.0, 0.0],
             near: 0.1,
             far: 100.0,
+            mapping: Default::default(),
+            leaves_out: None,
         }
     }
 
@@ -404,5 +430,21 @@ mod tests {
             let b = m.project(q).unwrap();
             assert!((0..3).all(|k| (a[k] - b[k]).abs() < 1e-9), "{a:?} {b:?}");
         }
+    }
+
+    #[test]
+    fn an_eye_inset_leaves_out_what_its_viewer_does_only_from_the_viewers_own_eye() {
+        let viewer = Camera {
+            leaves_out: Some(std::sync::Arc::new(["body".to_string()].into())),
+            ..camera()
+        };
+        let shifted = |x: f64| {
+            let mut by = [[0.0; 4]; 3];
+            (0..3).for_each(|k| by[k][k] = 1.0);
+            by[0][3] = x;
+            moved(&viewer, &by)
+        };
+        assert!(!shifted(0.0).draws("body"));
+        assert!(shifted(0.5).draws("body"));
     }
 }

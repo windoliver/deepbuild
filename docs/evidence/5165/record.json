@@ -1,0 +1,1139 @@
+[
+ {
+  "test": "program.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs",
+    "runs": "node slug.mjs",
+    "file": "slug.mjs"
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with node ~/legacy/slug.mjs, a program it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "program.test.ts",
+  "what": "the pass of ask:01MAEV00PJGZWEC59H4C0QBBX4",
+  "value": {
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "d75f4680c12ffcb92d737cb7267c48ef2a051bc2",
+    "requests": 2,
+    "more": 0,
+    "refused": null,
+    "job": "run:01MAEV09WN5GW1E9QK8Q0YMF98",
+    "run": "run:01MAEV0ADFWMGK1SMFA8GCSKBD",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV0BET48HPDFZ8Z1TPVY85",
+      "row": 1,
+      "result": "run:01MAEV0ATR2DWRTKTXJ4C5BGXA",
+      "reference": "run:01MAEV0ATZBA6AP7P7DZAXN9Z3"
+     }
+    ],
+    "dropped": [
+     {
+      "request": "Hello World",
+      "why": "its check passes on both",
+      "result": "run:01MAEV0ATB95DMZHK6PTQVHWTC",
+      "reference": "run:01MAEV0ATH98P50HDD1BREYCTX"
+     }
+    ],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "program.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs",
+    "runs": "node slug.mjs",
+    "file": "slug.mjs"
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with node ~/legacy/slug.mjs, a program it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "program.test.ts",
+  "what": "the pass of ask:01MAEV0FWBZXQEY53CBDDKR775",
+  "value": {
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "33c674b9fdc816a8d86cec41cbf38050e0022f3f",
+    "requests": 2,
+    "more": 0,
+    "refused": null,
+    "job": "run:01MAEV0S25H5ZE3TQ7B340RAWP",
+    "run": "run:01MAEV0SMT01QAGXCV42G5XD12",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV0TQKZPQDPGTTEVJ2PPNE",
+      "row": 1,
+      "result": "run:01MAEV0T0FPZY99P9ADK9M5SN6",
+      "reference": "run:01MAEV0T0Q4R5BKN087SS5FKR9"
+     },
+     {
+      "request": "Hello World",
+      "answer": "hello-world",
+      "check": ".deepbuild/goal/009523809de4.test.mjs",
+      "sha256": "f46d5ea6328468bfd35544b4889ee3c58a7b2d7491ac293bad8b1a0cc8861347",
+      "ask": "ask:01MAEV0TQKZPQDPGTTEVJ2PPNE",
+      "row": 2,
+      "result": "run:01MAEV0T00TDF0W9XC1QWAJ7HK",
+      "reference": "run:01MAEV0T0755HGW8K5GY9FXZE8"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "unapproved.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:d47bd32a960fef93525d32313c1df60067e29446a03d2a0ab7a2077b14f6e4eb",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "unapproved.test.ts",
+  "what": "the pass of ask:01MAEV1ZWP8SMZHMKEVBGDZC2P",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:d47bd32a960fef93525d32313c1df60067e29446a03d2a0ab7a2077b14f6e4eb",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "1f9555bcc29e60449b3ed5d601d060874ae1ab38",
+    "requests": 2,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV28V49M633Z41WZYGVQXC",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV29ZEXTC32GG4FMPCJY6Q",
+      "row": 1,
+      "result": "run:01MAEV29A324D92WFSK803XMNP",
+      "reference": "run:01MAEV29AHA6GGY9GWY72YFA84"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "unapproved.test.ts",
+  "what": "the goal definition",
+  "value": {
+   "subject": "ask:01MAEV1ZWP8SMZHMKEVBGDZC2P",
+   "ask": "ask:01MAEV1ZWP8SMZHMKEVBGDZC2P",
+   "by": "ask:01MAEV29ZEXTC32GG4FMPCJY6Q",
+   "version": 2,
+   "checks": [
+    {
+     "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+     "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+     "request": "Crème Brûlée",
+     "task": "acme/shop#101"
+    }
+   ]
+  }
+ },
+ {
+  "test": "unapproved.test.ts",
+  "what": "the approved check, its task and its attempt",
+  "value": {
+   "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+   "task": 101,
+   "attempt": "deep/issue-101-c3zj7s"
+  }
+ },
+ {
+  "test": "unapproved.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:d47bd32a960fef93525d32313c1df60067e29446a03d2a0ab7a2077b14f6e4eb",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "unapproved.test.ts",
+  "what": "the pass of ask:01MAEV4GC915PPC8P912MNJDYY",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:d47bd32a960fef93525d32313c1df60067e29446a03d2a0ab7a2077b14f6e4eb",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 2,
+    "checks": [
+     {
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "request": "Crème Brûlée",
+      "task": "acme/shop#101"
+     }
+    ]
+   },
+   "differences": {
+    "commit": "5349c556a52f7301cf6931343b8092c6ef1aaf56",
+    "requests": 2,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV4SJ02HJ9JVAYK6CXR4AC",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV4TET7DAPHD8DJ6M2GW3T",
+      "row": 1,
+      "result": "run:01MAEV4SXDJFS31DM12FBW94EC",
+      "reference": "run:01MAEV4SXMPHB26CPT34EKC0TK"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the pass of ask:01MAEV1YWKWFB8BPRX0Y6XD6WE",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "4ab2d6d31c9278a7b381d9215df5c616ec2bf29e",
+    "requests": 3,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV27XEZV2TRHKZANKTF6H7",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV290H828BWKX9C8GGCHYB",
+      "row": 1,
+      "result": "run:01MAEV289GQM3BSZX4K71THYGD",
+      "reference": "run:01MAEV289R3RSN9B5C0CDGJFTY"
+     },
+     {
+      "request": "Salt & Pepper",
+      "answer": "salt-and-pepper",
+      "check": ".deepbuild/goal/b85bc624f4a8.test.mjs",
+      "sha256": "55f1283ef3f9b969fcbcf2f8c9dce0184dd8b9eeeaa03ddc0d33d9b1f61c4d4a",
+      "ask": "ask:01MAEV290H828BWKX9C8GGCHYB",
+      "row": 2,
+      "result": "run:01MAEV28A27WFXBCA5FJFM4SWP",
+      "reference": "run:01MAEV28ACFCN4MT1EREVVY5Y7"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the saved decision",
+  "value": {
+   "decision": "decision:01MAEV2BP3GCS5M67DSWF7VBDF",
+   "key": "da33d1371f11ef99a75dd95e8be56ced9648347de5b0253254097b36cb2b578e",
+   "scope": "repo:checkout49393cd7",
+   "answer": "keep",
+   "ask": "ask:01MAEV290H828BWKX9C8GGCHYB"
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the goal definition",
+  "value": {
+   "subject": "ask:01MAEV1YWKWFB8BPRX0Y6XD6WE",
+   "ask": "ask:01MAEV1YWKWFB8BPRX0Y6XD6WE",
+   "by": "ask:01MAEV2BPANMJQVA5XHNMXTA2V",
+   "version": 2,
+   "checks": [
+    {
+     "check": ".deepbuild/goal/b85bc624f4a8.test.mjs",
+     "sha256": "55f1283ef3f9b969fcbcf2f8c9dce0184dd8b9eeeaa03ddc0d33d9b1f61c4d4a",
+     "request": "Salt & Pepper",
+     "task": "acme/shop#102"
+    }
+   ]
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the pass of ask:01MAEV1YWKWFB8BPRX0Y6XD6WE",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 2,
+    "checks": [
+     {
+      "check": ".deepbuild/goal/b85bc624f4a8.test.mjs",
+      "sha256": "55f1283ef3f9b969fcbcf2f8c9dce0184dd8b9eeeaa03ddc0d33d9b1f61c4d4a",
+      "request": "Salt & Pepper",
+      "task": "acme/shop#102"
+     }
+    ]
+   },
+   "differences": {
+    "commit": "b05970c3a33d8d21b6ec677b0b8eee26fa8c8535",
+    "requests": 3,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV2R3G3YA69FQ34YAREY4K",
+    "proposed": [],
+    "dropped": [],
+    "left_out": [],
+    "kept": [
+     {
+      "request": "Crème Brûlée",
+      "decision": "decision:01MAEV2BP3GCS5M67DSWF7VBDF"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 101? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the pass of ask:01MAEV2T2HA2GCF3NWBRT7G7ZP",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "c5d0ea1b523d34d86ebec114122ba4946e8ca41a",
+    "requests": 3,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV301JN0RW035T1NB2TB0M",
+    "proposed": [],
+    "dropped": [],
+    "left_out": [],
+    "kept": [
+     {
+      "request": "Crème Brûlée",
+      "decision": "decision:01MAEV2BP3GCS5M67DSWF7VBDF"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the pass of ask:01MAEV34QF483721NJPK2BNS63",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "4305029ffa009b4d4469613154ae37fcbf6e1808",
+    "requests": 3,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV3DZ6XW64H1B4TSYF8BED",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV3F0JXGCRH11CS82RFFB0",
+      "row": 1,
+      "result": "run:01MAEV3EAFV62TA32A54J8NRP5",
+      "reference": "run:01MAEV3EASCXN12D4G3RF0X10S"
+     },
+     {
+      "request": "Salt & Pepper",
+      "answer": "salt-and-pepper",
+      "check": ".deepbuild/goal/b85bc624f4a8.test.mjs",
+      "sha256": "55f1283ef3f9b969fcbcf2f8c9dce0184dd8b9eeeaa03ddc0d33d9b1f61c4d4a",
+      "ask": "ask:01MAEV3F0JXGCRH11CS82RFFB0",
+      "row": 2,
+      "result": "run:01MAEV3EB26S0D0PP1K9MPND3X",
+      "reference": "run:01MAEV3EBBBFY4YJZPFTGGSECD"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the saved decision",
+  "value": {
+   "decision": "decision:01MAEV3HPRZPD52ZJJG5P513ND",
+   "key": "da33d1371f11ef99a75dd95e8be56ced9648347de5b0253254097b36cb2b578e",
+   "scope": "repo:checkout6a99cfe3",
+   "answer": "keep",
+   "ask": "ask:01MAEV3F0JXGCRH11CS82RFFB0"
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 101? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "kept.test.ts",
+  "what": "the pass of ask:01MAEV3JZAVGAD30W43NQFMHA9",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c0cd64dde36b9073b8521f6bfa32207e2f374038ad0711597a0832aa78e873b1",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "0cd90e1817be9e452a8e69dd0c07da1fb3c1c6eb",
+    "requests": 3,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV3R6TQ4TWN98KH2ANMVDJ",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV3SAJZJ3P5HK7VH4AFMHX",
+      "row": 1,
+      "result": "run:01MAEV3RK5N5EAWD412FC4C2ZA",
+      "reference": "run:01MAEV3RJX0NTYERWBZNGJNZNX"
+     },
+     {
+      "request": "Salt & Pepper",
+      "answer": "salt-and-pepper",
+      "check": ".deepbuild/goal/b85bc624f4a8.test.mjs",
+      "sha256": "55f1283ef3f9b969fcbcf2f8c9dce0184dd8b9eeeaa03ddc0d33d9b1f61c4d4a",
+      "ask": "ask:01MAEV3SAJZJ3P5HK7VH4AFMHX",
+      "row": 2,
+      "result": "run:01MAEV3RKFF59V4K3DKVRA30KA",
+      "reference": "run:01MAEV3RKQWDKRB235YS5P86NC"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "inputs.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs",
+    "runs": "node slug.mjs",
+    "file": "slug.mjs"
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with node ~/legacy/slug.mjs, a program it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "inputs.test.ts",
+  "what": "the pass of ask:01MAEV10NG8T3FZG2Q86762Q4F",
+  "value": {
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "dabd7bf7609ad2e57d926eb33df264e843a2ddc7",
+    "requests": 2,
+    "more": 0,
+    "refused": null,
+    "job": "run:01MAEV19KY85N22VX4Z310PDB0",
+    "run": "run:01MAEV1A65RMSY0D7BV0H2DKZ8",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV1B9CZ6DM75Y4E6D052X0",
+      "row": 1,
+      "result": "run:01MAEV1AK6VYD4PQVV7E718YM9",
+      "reference": "run:01MAEV1AJR73VAEPQ3ZYMC2XSK"
+     }
+    ],
+    "dropped": [
+     {
+      "request": "Hello World",
+      "why": "its check passes on both",
+      "result": "run:01MAEV1AJFYYSVQTMZ6BAZ1D5F",
+      "reference": "run:01MAEV1AJZK023Y3MM8K8621WE"
+     }
+    ],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "inputs.test.ts",
+  "what": "the recorded jobs",
+  "value": [
+   {
+    "v": 2,
+    "job": "run:01MAEV19KY85N22VX4Z310PDB0",
+    "kind": "difference",
+    "agent": "claude-code",
+    "account": "51650a0a-5165-4165-8165-516551655165",
+    "folder": "<world>/h/.deepbuild/jobs/01MAEV19KY85N22VX4Z310PDB0",
+    "prompt": "f21292c6f8abfdd45431ec52e2bfb0ac205ae4decda6ffc6b8dec7cb4c54eadb",
+    "waiting": [],
+    "inputs": [
+     {
+      "kind": "result",
+      "ref": "dabd7bf7609ad2e57d926eb33df264e843a2ddc7"
+     },
+     {
+      "kind": "reference",
+      "ref": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "test": "inputs.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs",
+    "runs": "node slug.mjs",
+    "file": "slug.mjs"
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with node ~/legacy/slug.mjs, a program it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "inputs.test.ts",
+  "what": "the pass of ask:01MAEV1FJ3CK771M99Y0WNSP27",
+  "value": {
+   "reference": {
+    "kind": "program",
+    "handle": "ev:20e6ad65ca12b2704921d441c37571839340fbdf944ebe0865fd78566a751272",
+    "name": "node ~/legacy/slug.mjs",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "ea6356268f019ca0e55a0f84b008cb0f2d2bb783",
+    "requests": 0,
+    "more": 0,
+    "refused": "a difference job reads only the result and the reference, not transcript session:05a6fde661a042419f3a71ae9c5fe8fc",
+    "job": null,
+    "run": null,
+    "proposed": [],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "ten.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c65ef5cf6f1cc234eb645717f4659f63240a7e4f27bb0d42a83ddc48ab191f41",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "ten.test.ts",
+  "what": "the pass of ask:01MAEV0S72VGXRMMK56BCTVQPF",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c65ef5cf6f1cc234eb645717f4659f63240a7e4f27bb0d42a83ddc48ab191f41",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "8a5ad1dc16b7d0416b4b40ac46ba87a20269dab5",
+    "requests": 11,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV128GFAJSWTBNH4XDT0DE",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 1,
+      "result": "run:01MAEV12TEWBY0R1RMGQ7ZZ047",
+      "reference": "run:01MAEV12TQNFFD4302JXASRRD8"
+     },
+     {
+      "request": "Café au Lait",
+      "answer": "cafe-au-lait",
+      "check": ".deepbuild/goal/4ddb196ae937.test.mjs",
+      "sha256": "b45c288a23cf1ebb2b3ac53644c4cb26810a9bb5b5749e57f6276efc8b98dcce",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 2,
+      "result": "run:01MAEV12SWWG7CDSSBTHKB0E28",
+      "reference": "run:01MAEV12T5FPC3VEMN361P7RVY"
+     },
+     {
+      "request": "Jalapeño Popper",
+      "answer": "jalapeno-popper",
+      "check": ".deepbuild/goal/da12c1233a5d.test.mjs",
+      "sha256": "8cc8b83c429feb92821d91cca99c5adc9dc4c06dc614240fd2e1feebadc34636",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 3,
+      "result": "run:01MAEV12TYMQ46ZA9GGHCBWZVB",
+      "reference": "run:01MAEV12V618ATVAMY122SRJZ9"
+     },
+     {
+      "request": "Piñata Party",
+      "answer": "pinata-party",
+      "check": ".deepbuild/goal/7487d54919a9.test.mjs",
+      "sha256": "289da09b3a78dcd67f92073e87dfa8d9d76ee4b8d3abac1870108fbd5cd66f94",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 4,
+      "result": "run:01MAEV12Y55QH01PJYZMY0AT6Z",
+      "reference": "run:01MAEV12YEYC132JEX996AZKK9"
+     },
+     {
+      "request": "Smörgåsbord Board",
+      "answer": "smorgasbord-board",
+      "check": ".deepbuild/goal/529f12c70883.test.mjs",
+      "sha256": "0d5d8721a6706f0ed9f59bfa641ba2c3e47cd4ddddd0e20030806f5a6e183cb0",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 5,
+      "result": "run:01MAEV12WH63RANFQ9C9T204RJ",
+      "reference": "run:01MAEV12VZM1MEEVQPXNZTAJAH"
+     },
+     {
+      "request": "Façade Paint",
+      "answer": "facade-paint",
+      "check": ".deepbuild/goal/a6f825461460.test.mjs",
+      "sha256": "b9601c8f15e0b15b57bf1b192b061d7a5666dfe96ead5bd977d1bf399eb11bdf",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 6,
+      "result": "run:01MAEV12W8M7PEWX6A6FDM0B49",
+      "reference": "run:01MAEV12WSJAEAJ4JWFEYG0Q7B"
+     },
+     {
+      "request": "Naïve Guess",
+      "answer": "naive-guess",
+      "check": ".deepbuild/goal/c696fbd2e7c5.test.mjs",
+      "sha256": "66a75c26c1fff6d706b865c2dee49f8d9f542d22942c1f72f4c9a3a88308d86f",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 7,
+      "result": "run:01MAEV12VFGJHVWQCHDQPBHAC0",
+      "reference": "run:01MAEV12VPFWTZGN6B0AQ1XSR4"
+     },
+     {
+      "request": "Señor Taco",
+      "answer": "senor-taco",
+      "check": ".deepbuild/goal/102ae1608042.test.mjs",
+      "sha256": "3c7358b6df8d53a3b8480e863f59ec44160b5cd36df8da26be4225087a6dceab",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 8,
+      "result": "run:01MAEV12X2CN4GK0N088B0CXGA",
+      "reference": "run:01MAEV12XBCRBF4K692HRWGTKA"
+     },
+     {
+      "request": "Voilà Soup",
+      "answer": "voila-soup",
+      "check": ".deepbuild/goal/5510f048b342.test.mjs",
+      "sha256": "afb8869dce1a30667fe0b6f996f732e79d83e1ae8cd33e7515f2652cd30ece26",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 9,
+      "result": "run:01MAEV12XWMQP11GCYH7GQP8ZQ",
+      "reference": "run:01MAEV12XKTPTZN1EV2K62TS3B"
+     },
+     {
+      "request": "Noël Tree",
+      "answer": "noel-tree",
+      "check": ".deepbuild/goal/252aea2781cc.test.mjs",
+      "sha256": "eb62abd21ce6cf610170db8c883b55d8ad70f1d9b38d49385c83a4071f4a4422",
+      "ask": "ask:01MAEV15JV4W30N9K7X7DQ7VT2",
+      "row": 10,
+      "result": "run:01MAEV12YQWD7W40WN82CHF8B5",
+      "reference": "run:01MAEV12Z08XJCAP8M2G2V7M54"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "ten.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c65ef5cf6f1cc234eb645717f4659f63240a7e4f27bb0d42a83ddc48ab191f41",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "ten.test.ts",
+  "what": "the pass of ask:01MAEV1A26074MYP04RP5N7ZDS",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:c65ef5cf6f1cc234eb645717f4659f63240a7e4f27bb0d42a83ddc48ab191f41",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "c4bc7977c01dca328612466c66192d4b57b7aed2",
+    "requests": 11,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV1KBVFT8JHAZBFYBSCJMC",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV1PYHX4THQPDJXW61DHKZ",
+      "row": 1,
+      "result": "run:01MAEV1KXPN9Z8NC59YM15SABZ",
+      "reference": "run:01MAEV1KY0NS8CYTACT6B6WEH3"
+     },
+     {
+      "request": "Café au Lait",
+      "answer": "cafe-au-lait",
+      "check": ".deepbuild/goal/4ddb196ae937.test.mjs",
+      "sha256": "b45c288a23cf1ebb2b3ac53644c4cb26810a9bb5b5749e57f6276efc8b98dcce",
+      "ask": "ask:01MAEV1PYSCJRGW4TAFMHVECCE",
+      "row": 1,
+      "result": "run:01MAEV1M1PZWKD1CPT93RKHEZ7",
+      "reference": "run:01MAEV1M16RBSSHCTDJ3N6N648"
+     },
+     {
+      "request": "Jalapeño Popper",
+      "answer": "jalapeno-popper",
+      "check": ".deepbuild/goal/da12c1233a5d.test.mjs",
+      "sha256": "8cc8b83c429feb92821d91cca99c5adc9dc4c06dc614240fd2e1feebadc34636",
+      "ask": "ask:01MAEV1PZ3ARA8037E0FZY1KT1",
+      "row": 1,
+      "result": "run:01MAEV1M0BKW7N9T855H56ND76",
+      "reference": "run:01MAEV1M0M0D4GTEWGK42NCP59"
+     },
+     {
+      "request": "Piñata Party",
+      "answer": "pinata-party",
+      "check": ".deepbuild/goal/7487d54919a9.test.mjs",
+      "sha256": "289da09b3a78dcd67f92073e87dfa8d9d76ee4b8d3abac1870108fbd5cd66f94",
+      "ask": "ask:01MAEV1PZCB2ENKBEHR9BDYC6G",
+      "row": 1,
+      "result": "run:01MAEV1KY7HFHSCYYEF27VXB64",
+      "reference": "run:01MAEV1KYCGH56DQN7CNYRZR3W"
+     },
+     {
+      "request": "Smörgåsbord Board",
+      "answer": "smorgasbord-board",
+      "check": ".deepbuild/goal/529f12c70883.test.mjs",
+      "sha256": "0d5d8721a6706f0ed9f59bfa641ba2c3e47cd4ddddd0e20030806f5a6e183cb0",
+      "ask": "ask:01MAEV1PZPYK24M8B05BHFV27N",
+      "row": 1,
+      "result": "run:01MAEV1KYZZPN12XCFD79WC3DV",
+      "reference": "run:01MAEV1KZS5478PJNT9VQJH9YQ"
+     },
+     {
+      "request": "Façade Paint",
+      "answer": "facade-paint",
+      "check": ".deepbuild/goal/a6f825461460.test.mjs",
+      "sha256": "b9601c8f15e0b15b57bf1b192b061d7a5666dfe96ead5bd977d1bf399eb11bdf",
+      "ask": "ask:01MAEV1Q00428C77PVWQVZER0Y",
+      "row": 1,
+      "result": "run:01MAEV1KZ8MRPPRB4FCAWZC9KB",
+      "reference": "run:01MAEV1KZHQG79Y9B59EFSC9D5"
+     },
+     {
+      "request": "Naïve Guess",
+      "answer": "naive-guess",
+      "check": ".deepbuild/goal/c696fbd2e7c5.test.mjs",
+      "sha256": "66a75c26c1fff6d706b865c2dee49f8d9f542d22942c1f72f4c9a3a88308d86f",
+      "ask": "ask:01MAEV1Q0ADWCW1R7GD3Y33NSV",
+      "row": 1,
+      "result": "run:01MAEV1M02CH8XZSCXMP7H3EPZ",
+      "reference": "run:01MAEV1KYN96CQF3AJMGBM4FTB"
+     },
+     {
+      "request": "Señor Taco",
+      "answer": "senor-taco",
+      "check": ".deepbuild/goal/102ae1608042.test.mjs",
+      "sha256": "3c7358b6df8d53a3b8480e863f59ec44160b5cd36df8da26be4225087a6dceab",
+      "ask": "ask:01MAEV1Q0NCVCT1PN14RTEYSJ0",
+      "row": 1,
+      "result": "run:01MAEV1M0XR8CF3GMSVY6ZE2GZ",
+      "reference": "run:01MAEV1M1FATQHVST6N25CCXPN"
+     },
+     {
+      "request": "Voilà Soup",
+      "answer": "voila-soup",
+      "check": ".deepbuild/goal/5510f048b342.test.mjs",
+      "sha256": "afb8869dce1a30667fe0b6f996f732e79d83e1ae8cd33e7515f2652cd30ece26",
+      "ask": "ask:01MAEV1Q0ZCH1CWSJRAY17792F",
+      "row": 1,
+      "result": "run:01MAEV1M2WGWNC588NNCBS3K7J",
+      "reference": "run:01MAEV1M1ZXGCF1XM774B4JZQD"
+     },
+     {
+      "request": "Noël Tree",
+      "answer": "noel-tree",
+      "check": ".deepbuild/goal/252aea2781cc.test.mjs",
+      "sha256": "eb62abd21ce6cf610170db8c883b55d8ad70f1d9b38d49385c83a4071f4a4422",
+      "ask": "ask:01MAEV1Q171EEEB4PNBVHVYS8E",
+      "row": 1,
+      "result": "run:01MAEV1M28ZPKNMJ3021HKPS59",
+      "reference": "run:01MAEV1M2H4GPDZMCD0PFHX90A"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "thousand.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:9ab337380f23a888e54538b044fb260340bdc4ee3b1bdd4583cc61b1c7be69f6",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "thousand.test.ts",
+  "what": "the pass of ask:01MAEV512XP0E1B7EHZBXAKV4Q",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:9ab337380f23a888e54538b044fb260340bdc4ee3b1bdd4583cc61b1c7be69f6",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "22b8f642f5dae87fd23a52f91b6c8b7d985a5cc4",
+    "requests": 1000,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV5AHD6TWS7R9TPEP9KSJH",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV5XXNB7W28VKE5JQXJ692",
+      "row": 1,
+      "result": "run:01MAEV5XD1C1PTKC84EP9FRQ5K",
+      "reference": "run:01MAEV5XDAMF1V901ETJDNS01X"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ },
+ {
+  "test": "thousand.test.ts",
+  "what": "the comparison",
+  "value": {
+   "ms": 19273,
+   "load": 36.638671875,
+   "cores": 18,
+   "status": "PASS"
+  }
+ },
+ {
+  "test": "thousand.test.ts",
+  "what": "the approval",
+  "value": {
+   "v": 5,
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:9ab337380f23a888e54538b044fb260340bdc4ee3b1bdd4583cc61b1c7be69f6",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs",
+    "runs": null,
+    "file": null
+   },
+   "question": "Let DeepBuild start sessions without your Send on <world>/checkout, for issue 100? claude-code in default, its mode that asks before acting, in ~/.claude. At most 1 at once, up to 100% of each plan window, with no end. No new attempt starts while a claim has waited more than 5 min for its checks. Once every issue lands, the answers of `node bin/slug.mjs` on the result are compared with ~/legacy/slug.jsonl, a recording it keeps as it is now; each difference that reproduces as a failing check waits for your answer as a row of one ask. Each in its own worktree from the default branch; commands reach no host beside the agent's own API. claude-code 2.1.332's own sandbox holds writes, credentials, network. Each session pushes its own branch and opens a pull request for its issue, which lands only on its own PASS."
+  }
+ },
+ {
+  "test": "thousand.test.ts",
+  "what": "the pass of ask:01MAEV62D3P85QNWY62CCEWQ7Y",
+  "value": {
+   "reference": {
+    "kind": "recording",
+    "handle": "ev:9ab337380f23a888e54538b044fb260340bdc4ee3b1bdd4583cc61b1c7be69f6",
+    "name": "~/legacy/slug.jsonl",
+    "command": "node bin/slug.mjs"
+   },
+   "goal": {
+    "version": 1,
+    "checks": []
+   },
+   "differences": {
+    "commit": "078f3246b73efa335ef682e708fabf302772520d",
+    "requests": 1000,
+    "more": 0,
+    "refused": null,
+    "job": null,
+    "run": "run:01MAEV6CKWNZRMCXQAB4WV6KP4",
+    "proposed": [
+     {
+      "request": "Crème Brûlée",
+      "answer": "creme-brulee",
+      "check": ".deepbuild/goal/da33d1371f11.test.mjs",
+      "sha256": "c144f6484938b3de8b671b42a14d65c6c6667c595f4dfcc012a8949c64d3641a",
+      "ask": "ask:01MAEV74E1T488MRTH6HV3JSDH",
+      "row": 1,
+      "result": "run:01MAEV73WHPG7MBWYASZP7NB83",
+      "reference": "run:01MAEV73WSR74KVZQW8ZXAVVG4"
+     }
+    ],
+    "dropped": [],
+    "left_out": [],
+    "kept": []
+   }
+  }
+ }
+]

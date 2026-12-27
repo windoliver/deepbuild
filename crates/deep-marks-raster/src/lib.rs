@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use deep_canvas_marks::animated;
+use deep_canvas_marks::drawn::{read_look, View};
+use deep_canvas_marks::hand;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::modules::{self as modules, Run, StatusDrawing};
 use deep_canvas_marks::noise_fill::{self, NoiseFill};
@@ -71,6 +73,7 @@ pub struct Drawn {
     /// #1938: each item's noise fill as evaluated at t, which its rect draws in place of the
     /// fill's first stop.
     noise: BTreeMap<String, Arc<NoiseFill>>,
+    pub page: Option<scene::Layer>,
 }
 
 impl Drawn {
@@ -112,6 +115,7 @@ impl Drawn {
                     size: self.frame.size,
                     ground: self.frame.ground,
                     layers: Vec::new(),
+                    grouped: Vec::new(),
                 }
             },
             boxes: if marks {
@@ -130,6 +134,7 @@ impl Drawn {
             animated: self.animated.clone(),
             view,
             noise: self.noise.clone(),
+            page: self.page.clone(),
         }
     }
 
@@ -164,6 +169,38 @@ impl Drawn {
         out
     }
 
+    pub fn turn(&mut self, target: [f64; 2], view_width: f64) {
+        let [w, h] = self.frame.size;
+        self.view = Some(affine_of(&View {
+            target,
+            k: w / view_width,
+            center: [w / 2.0, h / 2.0],
+        }));
+    }
+
+    pub fn widen(&mut self, room: [f64; 2]) {
+        let page = self.frame.size;
+        let scales = [room[0] / page[0], room[1] / page[1]];
+        let k = scales[0].min(scales[1]);
+        let size = [0, 1].map(|i| if scales[i] == k { page[i] } else { room[i] / k });
+        let [aside, below] = [0, 1].map(|i| size[i] - page[i]);
+        let centred = Affine::translate((aside / 2.0, below / 2.0));
+        self.view = Some(centred * self.view.unwrap_or(Affine::IDENTITY));
+        self.frame.size = size;
+        for entry in &mut Arc::make_mut(&mut self.status).legend {
+            entry.swatch[1] += below;
+            entry.label[1] += below;
+        }
+    }
+
+    fn viewed(&self, [x, y, w, h]: [f64; 4]) -> [f64; 4] {
+        let Some(view) = self.view else {
+            return [x, y, w, h];
+        };
+        let seen = view.transform_rect_bbox(Rect::new(x, y, x + w, y + h));
+        [seen.x0, seen.y0, seen.width(), seen.height()]
+    }
+
     /// #464: the same draw list with only the marks whose item `keep` takes: a print look's base
     /// frame without its inks, or one ink's coverage.
     pub fn only(&self, keep: impl Fn(&str) -> bool) -> Drawn {
@@ -185,10 +222,11 @@ impl Drawn {
             animated: self.animated.clone(),
             view: self.view,
             noise: self.noise.clone(),
+            page: self.page.clone(),
         }
     }
 
-    /// Each item's box in the document's units, from its marks, in draw order.
+    /// Each item's box in the frame's units, where the picture shows it, in draw order.
     pub fn boxes(&self) -> Vec<(String, [f64; 4])> {
         let mut out: Vec<(String, [f64; 4])> = Vec::new();
         for drawn in self.frame.layers.iter().flat_map(|l| &l.marks) {
@@ -237,6 +275,9 @@ impl Drawn {
                 None => out.push((id, b)),
             }
         }
+        for (_, b) in &mut out {
+            *b = self.viewed(*b);
+        }
         out
     }
 
@@ -244,6 +285,25 @@ impl Drawn {
     pub fn scale(&self, size: [u16; 2]) -> f64 {
         let [dw, dh] = self.frame.size;
         (f64::from(size[0]) / dw).min(f64::from(size[1]) / dh)
+    }
+
+    pub fn over(&self, under: scene::Layer) -> Drawn {
+        let mut drawn = self.part(self.view, true, true);
+        drawn.frame.layers.insert(0, under);
+        drawn
+    }
+
+    pub fn lay_on_page(&mut self) {
+        self.frame.layers.splice(0..0, self.page.take());
+    }
+
+    pub fn camera(&self) -> Option<View> {
+        let [k, _, _, _, x, y] = self.view?.as_coeffs();
+        Some(View {
+            target: [0.0, 0.0],
+            k,
+            center: [x, y],
+        })
     }
 }
 
@@ -438,7 +498,7 @@ impl Source for Arc<deep_images::Store> {
     }
 }
 
-fn affine_of(v: &deep_canvas_marks::drawn::View) -> Affine {
+fn affine_of(v: &View) -> Affine {
     Affine::translate((v.center[0], v.center[1]))
         * Affine::scale(v.k)
         * Affine::translate((-v.target[0], -v.target[1]))
@@ -453,6 +513,7 @@ pub struct Painted {
     pub size: [f64; 2],
     pub camera: Option<deep_canvas_marks::drawn::View>,
     pub evaluated: Option<(Arc<deep_canvas_motion::program::Program>, i64)>,
+    pub noise: BTreeMap<String, Arc<NoiseFill>>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
@@ -657,14 +718,22 @@ impl Renderer {
         let theme = deep_canvas_marks::look::document_theme(doc);
         let palette = &look.palette(theme);
         let ty = look.type_of(theme);
-        self.prepare_typed(
+        let mut drawn = self.prepare_typed(
             doc,
             t,
             (palette, ty),
             look.status.as_ref(),
             record,
             evidence,
-        )
+        )?;
+        let named = doc.get("look").and_then(|l| l.get("asset")).is_some();
+        let size = drawn.frame.size;
+        let hand = look.drawing.as_deref().filter(|_| named);
+        if let Some(hand) = hand.and_then(|def| read_look(def, size).ok()?) {
+            hand::draw_at(&mut drawn.frame, &hand, doc, t);
+        }
+        drawn.page = hand::page(look, doc, None, size).or_else(|r| unfit(r.code, r.path))?;
+        Ok(drawn)
     }
 
     pub fn prepare_typed(
@@ -689,6 +758,7 @@ impl Renderer {
         let items = deep_canvas_marks::atlas::apply(doc, &items, t)
             .or_else(|r| unfit(r.code, r.path))?
             .unwrap_or(items);
+        let items = deep_canvas_marks::copy::apply(doc, &items, t).unwrap_or(items);
         let frame = scene::frame_planted(
             doc,
             &items,
@@ -734,6 +804,7 @@ impl Renderer {
             animated: Arc::default(),
             view: None,
             noise,
+            page: None,
         })
     }
 
@@ -751,6 +822,7 @@ impl Renderer {
                     size: painted.size,
                     ground: [255; 3],
                     layers: Vec::new(),
+                    grouped: Vec::new(),
                 },
                 boxes: painted.boxes.iter().map(|b| (b.rect, b.color)).collect(),
                 status,
@@ -760,6 +832,7 @@ impl Renderer {
                 animated: Arc::default(),
                 view: painted.camera.as_ref().map(affine_of),
                 noise: BTreeMap::new(),
+                page: None,
             });
         };
         let (images, pictures) = decode_all(&drawing.frame, evidence, &self.videos)?;
@@ -773,7 +846,8 @@ impl Renderer {
             runs: drawing.runs.clone(),
             animated: drawing.animated.clone(),
             view: painted.camera.as_ref().map(affine_of),
-            noise: BTreeMap::new(),
+            noise: painted.noise.clone(),
+            page: None,
         })
     }
 
@@ -805,10 +879,9 @@ impl Renderer {
         let at = screen * drawn.view.unwrap_or(Affine::IDENTITY);
         // The scopes each mark draws inside (#373): scissors, soft masks and group opacity.
         let mut scopes = Scopes::new(false);
-        let marks: Vec<&scene::Drawn> = drawn
-            .frame
-            .layers
-            .iter()
+        let page = drawn.page.iter().filter(|_| ground.is_some());
+        let marks: Vec<&scene::Drawn> = page
+            .chain(&drawn.frame.layers)
             .flat_map(|l| l.marks.iter().map(|m| &**m))
             .filter(|d| !d.unseen())
             .collect();
@@ -1371,12 +1444,7 @@ impl Renderer {
 pub fn entry(sha: &str, drawn: &Drawn, size: [u16; 2]) -> Value {
     let scale = drawn.scale(size);
     let px = |b: [f64; 4]| json!(b.map(|v| v * scale));
-    // A mark's box through the film's camera (#493), as it draws.
-    let viewed = |b: [f64; 4]| {
-        let Some(v) = drawn.view else { return px(b) };
-        let r = v.transform_rect_bbox(Rect::new(b[0], b[1], b[0] + b[2], b[1] + b[3]));
-        px([r.x0, r.y0, r.width(), r.height()])
-    };
+    let viewed = |b: [f64; 4]| px(drawn.viewed(b));
     let text = |t: &str| (!t.is_empty()).then(|| t.to_string());
     let marks: Vec<Value> = drawn
         .status

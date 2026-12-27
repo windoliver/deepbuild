@@ -1,4 +1,5 @@
 use bytemuck::{Pod, Zeroable};
+use deep_canvas_scene3d::medium::Medium;
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::sky::Fog;
 use deep_canvas_scene3d::volume::{Cloud, Froxels, Kind, Shape, Volume, MOST};
@@ -9,20 +10,24 @@ use deep_gpu::encode::Job;
 
 pub use deep_canvas_scene3d::module::{FROXEL_PASS, VOLUME_PASS};
 
+use crate::module::Clocked;
+use crate::shafts::SHAFTS_PASS;
 use crate::{pipeline, target, texture2d, LINEAR};
 
+pub(crate) const SMOKE_MARCH: &str = "scene3d.smoke_march";
 const NAMES: [&str; 4] = [
     FROXEL_PASS,
     "scene3d.froxel_sum",
     "scene3d.cloud_march",
     VOLUME_PASS,
 ];
-pub const PLANTED: [&str; 5] = [
+pub const PLANTED: [&str; 6] = [
     "froxel_jitter_by_frame_count",
     "froxel_nearest_cell",
     "froxel_nearest_slice",
     "data_fallback_draws_nothing",
     "data_key_leaves_out_slices",
+    "medium_removed",
 ];
 // wide-target: the lookup takes a slice's spread as m.y / m.z - centre²; a half float rounds m.x, m.y
 // and m.z by up to 4.9e-4 each, so near a slice's far edge that difference moves by up to 2.9e-3, twice one
@@ -40,6 +45,7 @@ pub struct Planted {
     pub nearest_slice: bool,
     pub slices_draw_nothing: bool,
     pub key_leaves_out_slices: bool,
+    pub removed: bool,
 }
 
 impl Planted {
@@ -50,6 +56,7 @@ impl Planted {
             nearest_slice: name == PLANTED[2],
             slices_draw_nothing: name == PLANTED[3],
             key_leaves_out_slices: name == PLANTED[4],
+            removed: name == PLANTED[5],
         }
     }
 
@@ -69,6 +76,7 @@ pub struct FogUniform {
     albedo: [f32; 4],
     emission: [f32; 4],
     noise: [f32; 4],
+    phase: [f32; 4],
 }
 }
 
@@ -80,7 +88,7 @@ pub struct VolumesUniform {
     opts: [u32; 4],
     sky: [f32; 4],
     fogs: [FogUniform; MOST],
-    cloud: [[f32; 4]; 3],
+    cloud: [[f32; 4]; 4],
     origin: [f32; 4],
 }
 }
@@ -97,7 +105,8 @@ pub(crate) struct Plan<'a> {
     pub on: bool,
     pub grid: Option<Froxels>,
     pub fogs: Vec<&'a Volume>,
-    pub cloud: Option<&'a Cloud>,
+    pub cloud: Option<(&'a Volume, &'a Cloud)>,
+    pub smokes: bool,
     pub hidden: Vec<String>,
 }
 
@@ -109,42 +118,57 @@ fn sky_fog(scene: &Scene) -> bool {
     })
 }
 
-fn plan(scene: &Scene, off: bool) -> Plan<'_> {
-    let froxels = scene.sky.as_ref().and_then(|s| s.froxels);
-    let on = !off && scene.media.drawn && (froxels.is_some() || !scene.media.items.is_empty());
+fn holds_sky(scene: &Scene) -> bool {
+    scene.sky.as_ref().is_some_and(|s| s.froxels.is_some())
+}
+
+fn plan(scene: &Scene, off: bool, traced: bool, planted: Planted) -> Plan<'_> {
+    let froxels = scene.fog_grid().map(|g| g.froxels);
+    let seen = || {
+        scene
+            .media
+            .items
+            .iter()
+            .filter(|v| scene.camera.draws(&v.id))
+    };
+    let on = !off && scene.media.drawn && (froxels.is_some() || seen().next().is_some());
     let grid = froxels.filter(|_| on);
-    let fogs: Vec<&Volume> = scene
-        .media
-        .items
-        .iter()
-        .filter(|v| grid.is_some() && matches!(v.kind, Kind::Fog(_)))
+    let fogs: Vec<&Volume> = seen()
+        .filter(|v| grid.is_some() && !planted.removed && matches!(v.kind, Kind::Fog(_)))
         .take(MOST)
         .collect();
-    let cloud = scene
-        .media
-        .items
-        .iter()
-        .filter(|_| on)
+    let cloud = seen()
+        .filter(|_| on && !planted.removed)
         .find_map(|v| match &v.kind {
             Kind::Cloud(c) => Some((v, c)),
             _ => None,
         });
-    let drawn =
-        |v: &Volume| fogs.iter().any(|f| f.id == v.id) || cloud.is_some_and(|(c, _)| c.id == v.id);
+    let smokes = on && !planted.removed;
+    let drawn = |v: &Volume| {
+        (traced && scene.media.drawn && v.record().is_some())
+            || fogs.iter().any(|f| f.id == v.id)
+            || cloud.is_some_and(|(c, _)| c.id == v.id)
+            || (smokes && smoked(v))
+    };
     let hidden = scene
         .media
         .stand_ins
         .iter()
-        .filter(|(_, v)| scene.media.items.iter().any(|x| &x.id == *v && drawn(x)))
+        .filter(|(_, v)| !scene.camera.draws(v) || seen().any(|x| &x.id == *v && drawn(x)))
         .map(|(p, _)| p.clone())
         .collect();
     Plan {
         on,
         grid,
         fogs,
-        cloud: cloud.map(|(_, c)| c),
+        cloud,
+        smokes,
         hidden,
     }
+}
+
+fn smoked(v: &Volume) -> bool {
+    matches!(&v.kind, Kind::Smoke(s) if s.values.is_some())
 }
 
 fn sliced(v: &Volume) -> bool {
@@ -152,7 +176,8 @@ fn sliced(v: &Volume) -> bool {
 }
 
 fn key(scene: &Scene, plan: &Plan, march: bool, planted: Planted) -> Key {
-    let fog = if plan.grid.is_some() {
+    let mist = sky_fog(scene) && !holds_sky(scene);
+    let fog = if plan.grid.is_some() && !mist {
         "froxels"
     } else if sky_fog(scene) {
         "mist"
@@ -166,10 +191,11 @@ fn key(scene: &Scene, plan: &Plan, march: bool, planted: Planted) -> Key {
         .filter_map(|v| {
             let drawn = plan.fogs.iter().any(|f| f.id == v.id)
                 || (plan.on && matches!(&v.kind, Kind::Data(d) if d.values.is_some()))
-                || plan
-                    .cloud
-                    .is_some_and(|c| matches!(&v.kind, Kind::Cloud(x) if std::ptr::eq(x, c)));
-            let shown = if drawn {
+                || (plan.smokes && smoked(v))
+                || plan.cloud.is_some_and(|(c, _)| c.id == v.id);
+            let shown = if !scene.camera.draws(&v.id) {
+                "none".to_string()
+            } else if drawn {
                 "volume".to_string()
             } else if sliced(v) {
                 if planted.key_leaves_out_slices {
@@ -194,6 +220,12 @@ fn v4(v: [f64; 3], w: f64) -> [f32; 4] {
     [v[0] as f32, v[1] as f32, v[2] as f32, w as f32]
 }
 
+pub(crate) fn lit_by(m: &Medium) -> ([f64; 3], f64) {
+    let mean = m.mean();
+    let share = |s: f64| if mean > 0.0 { s / mean } else { 0.0 };
+    (m.sigma_s.map(share), mean)
+}
+
 fn fog_uniform(v: &Volume) -> Option<FogUniform> {
     let Kind::Fog(f) = &v.kind else {
         return None;
@@ -206,15 +238,28 @@ fn fog_uniform(v: &Volume) -> Option<FogUniform> {
     let (scale, amount, seed, drift) = f.noise.map_or((1.0, 0.0, 0.0, 0.0), |n| {
         (n.scale, n.amount, f64::from(n.seed % 65_536), n.drift)
     });
+    let m = v.record()?;
+    let (albedo, mean) = lit_by(&m);
+    let whole = m.extinction();
+    let glow = std::array::from_fn(|k| match mean > 0.0 {
+        true => m.emission[k] * whole[k] / mean,
+        false => 0.0,
+    });
     Some(FogUniform {
         center: v4(v.center, shape),
         ax: v4(v.axes[0], f.size[0] / 2.0),
         ay: v4(v.axes[1], f.size[1] / 2.0),
         az: v4(v.axes[2], f.size[2] / 2.0),
-        albedo: v4(f.albedo, f.density),
-        emission: v4(f.emission, f.edge),
+        albedo: v4(albedo, mean),
+        emission: v4(glow, f.edge),
         noise: [scale as f32, amount as f32, seed as f32, drift as f32],
+        phase: [m.g as f32, 0.0, 0.0, 0.0],
     })
+}
+
+pub(crate) fn grid_bytes(g: Froxels) -> u64 {
+    let [w, h] = layout(g).0.map(u64::from);
+    w * h * 2 * 16
 }
 
 pub(crate) fn layout(g: Froxels) -> ([u32; 2], u32) {
@@ -255,20 +300,18 @@ fn uniform(scene: &Scene, plan: &Plan, salt: u32, origin: [f64; 3]) -> VolumesUn
         let g = sky.shafts.as_ref().map_or(0.0, |s| s.phase);
         u.sky = v4(albedo, g);
     }
-    if let Some(c) = plan.cloud {
+    if let Some((m, c)) = (plan.cloud).and_then(|(v, c)| Some((v.record()?, c))) {
+        let (albedo, mean) = lit_by(&m);
+        let coverage = c.noise.map_or(1.0, |_| c.coverage);
         u.opts[3] = 1;
         let (scale, seed, drift, noisy) = c.noise.map_or((1.0, 0.0, 0.0, 0.0), |n| {
             (n.scale, f64::from(n.seed % 65_536), n.drift, 1.0)
         });
         u.cloud = [
-            [
-                c.bottom as f32,
-                c.top as f32,
-                c.coverage as f32,
-                c.density as f32,
-            ],
+            [c.bottom as f32, c.top as f32, coverage as f32, mean as f32],
             [scale as f32, seed as f32, drift as f32, noisy as f32],
-            [c.steps as f32, 1.0, 0.0, 0.0],
+            [c.steps as f32, m.g as f32, 0.0, 0.0],
+            v4(albedo, 0.0),
         ];
     }
     u
@@ -276,6 +319,8 @@ fn uniform(scene: &Scene, plan: &Plan, salt: u32, origin: [f64; 3]) -> VolumesUn
 
 struct Targets {
     size: [u32; 2],
+    cloud: bool,
+    read_back: bool,
     depth: wgpu::TextureView,
     half: wgpu::TextureView,
     shafts: wgpu::Texture,
@@ -311,6 +356,7 @@ pub struct Pass {
     cells: Option<Cells>,
     pub region: Option<([u32; 2], u32)>,
     pub cloud: bool,
+    smoke: Option<Box<crate::data_volume::Pass>>,
 }
 
 impl Pass {
@@ -470,6 +516,7 @@ impl Pass {
             cells: None,
             region: None,
             cloud: false,
+            smoke: None,
         }
     }
 
@@ -557,8 +604,7 @@ impl Pass {
         atlas: &wgpu::TextureView,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
-        profiler: &Option<crate::Profiler>,
-    ) -> Option<Job> {
+    ) -> Option<Clocked> {
         let (size, _) = self.region?;
         let own = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(FROXEL_PASS),
@@ -577,15 +623,10 @@ impl Pass {
         let (light, sum) = (self.light.clone(), self.sum.clone());
         let c = self.cells(device, size);
         let (cells, moments, sum_bind) = (c.view.clone(), c.moments.clone(), c.sum_bind.clone());
-        let (atlas, frame, lights, profiler) = (
-            atlas.clone(),
-            frame.clone(),
-            lights.clone(),
-            profiler.clone(),
-        );
+        let (atlas, frame, lights) = (atlas.clone(), frame.clone(), lights.clone());
         let y0 = crate::air::ATLAS[1];
-        Some(Box::new(move |encoder| {
-            crate::timed(&profiler, FROXEL_PASS, encoder, |encoder, timestamps| {
+        Some(Box::new(move |clock, encoder| {
+            clock.timed(FROXEL_PASS, encoder, &mut |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(FROXEL_PASS),
                     color_attachments: &[Some(attach(&cells, true)), Some(attach(&moments, true))],
@@ -618,8 +659,22 @@ impl Pass {
         }))
     }
 
-    fn targets(&mut self, device: &Device, size: [u32; 2], depth: &wgpu::TextureView) -> &Targets {
-        let kept = (self.targets.as_ref()).is_some_and(|t| t.size == size && t.depth == *depth);
+    pub(crate) fn rest(&mut self) {
+        self.targets = None;
+        self.smoke.iter_mut().for_each(|s| s.rest());
+    }
+
+    fn targets(
+        &mut self,
+        device: &Device,
+        size: [u32; 2],
+        depth: &wgpu::TextureView,
+        read_back: bool,
+    ) -> &Targets {
+        let cloud = self.cloud;
+        let kept = (self.targets.as_ref()).is_some_and(|t| {
+            (t.size, t.cloud, t.read_back) == (size, cloud, read_back) && t.depth == *depth
+        });
         if !kept {
             let d = &device.device;
             let read =
@@ -627,18 +682,25 @@ impl Pass {
             let half = texture2d(
                 d,
                 NAMES[2],
-                [size[0].div_ceil(2), size[1].div_ceil(2)],
+                match cloud {
+                    true => [size[0].div_ceil(2), size[1].div_ceil(2)],
+                    false => [1, 1],
+                },
                 CELLS,
                 read,
             )
             .counted_view(&Default::default());
+            let beside = match read_back {
+                true => wgpu::TextureUsages::COPY_SRC,
+                false => wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
+            };
             let out_texture = |format| {
                 let t = texture2d(
                     d,
                     VOLUME_PASS,
                     size,
                     format,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | beside,
                 );
                 let v = t.counted_view(&Default::default());
                 (t, v)
@@ -665,6 +727,8 @@ impl Pass {
             });
             self.targets = Some(Targets {
                 size,
+                cloud,
+                read_back,
                 depth: depth.clone(),
                 half,
                 shafts,
@@ -687,10 +751,10 @@ impl Pass {
         into: &wgpu::TextureView,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
-        profiler: &Option<crate::Profiler>,
-    ) -> Job {
+        read_back: bool,
+    ) -> Clocked {
         let (march, out, cloud) = (self.march.clone(), self.out.clone(), self.cloud);
-        let t = self.targets(device, size, depth);
+        let t = self.targets(device, size, depth, read_back);
         let (half, shafts, fog, march_bind, out_bind) = (
             t.half.clone(),
             t.shafts_view.clone(),
@@ -698,13 +762,8 @@ impl Pass {
             t.march_bind.clone(),
             t.out_bind.clone(),
         );
-        let (into, frame, lights, profiler) = (
-            into.clone(),
-            frame.clone(),
-            lights.clone(),
-            profiler.clone(),
-        );
-        Box::new(move |encoder| {
+        let (into, frame, lights) = (into.clone(), frame.clone(), lights.clone());
+        Box::new(move |clock, encoder| {
             if cloud {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(NAMES[2]),
@@ -717,12 +776,12 @@ impl Pass {
                 pass.set_bind_group(2, &march_bind, &[]);
                 pass.draw(0..3, 0..1);
             }
-            crate::timed(&profiler, VOLUME_PASS, encoder, |encoder, timestamps| {
+            clock.timed(VOLUME_PASS, encoder, &mut |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(VOLUME_PASS),
                     color_attachments: &[
-                        Some(attach(&shafts, true)),
-                        Some(attach(&fog, true)),
+                        Some(beside(&shafts, read_back)),
+                        Some(beside(&fog, read_back)),
                         Some(attach(&into, false)),
                     ],
                     timestamp_writes: timestamps,
@@ -790,6 +849,14 @@ fn attach(view: &wgpu::TextureView, clear: bool) -> wgpu::RenderPassColorAttachm
     }
 }
 
+fn beside(view: &wgpu::TextureView, kept: bool) -> wgpu::RenderPassColorAttachment<'_> {
+    let mut to = attach(view, true);
+    if !kept {
+        to.ops.store = wgpu::StoreOp::Discard;
+    }
+    to
+}
+
 impl crate::Renderer {
     pub fn set_volumes(&mut self, on: bool) {
         self.volumes_off = !on;
@@ -802,21 +869,25 @@ impl crate::Renderer {
         read.unwrap_or_else(|| vec![[0.0, 0.0, 0.0, 1.0]; at.len()])
     }
 
-    pub(crate) fn shafts_kept(&self, shafts: [f32; 4]) -> [f32; 4] {
-        match self.froxel_region {
+    pub(crate) fn shafts_kept(&mut self, scene: &Scene, shafts: [f32; 4]) -> [f32; 4] {
+        let kept = match self.froxel_region.filter(|_| holds_sky(scene)) {
             Some(_) => [0.0; 4],
             None => shafts,
-        }
+        };
+        self.shafting = kept[2] > 0.0;
+        kept
     }
 
     pub(crate) fn plan_volumes<'s>(&mut self, scene: &'s Scene) -> Plan<'s> {
-        let plan = plan(scene, self.volumes_off);
+        let traced = self.paths.asked.is_some();
+        let plan = plan(scene, self.volumes_off, traced, self.planted.volumes);
         self.froxel_region = plan.grid.map(layout);
         self.hidden_puffs.clone_from(&plan.hidden);
         plan
     }
 
     pub(crate) fn prepare_volumes(&mut self, device: &Device, scene: &Scene, plan: &Plan) {
+        self.prepare_fog_behind(device);
         if plan.on && self.volumer.is_none() {
             self.volumer = Some(Box::new(Pass::new(
                 device,
@@ -829,6 +900,24 @@ impl crate::Renderer {
         }
         if let (true, Some(v)) = (plan.on, self.volumer.as_mut()) {
             v.prepare(device, scene, plan, self.planted.volumes, self.origin);
+            let smokes = match plan.smokes {
+                true => crate::data_volume::smoke::drawn(scene),
+                false => Vec::new(),
+            };
+            if !smokes.is_empty() && v.smoke.is_none() {
+                v.smoke = Some(Box::new(crate::data_volume::Pass::new(
+                    &crate::data_volume::smoke::SMOKE,
+                    device,
+                    &self.scene_module,
+                    &self.frame_layout,
+                    &self.lights_layout,
+                )));
+                self.compiled += 1;
+                self.names.push(SMOKE_MARCH);
+            }
+            if let Some(smoke) = v.smoke.as_mut() {
+                smoke.prepare(device, &smokes);
+            }
         }
         let planted = self.planted.volumes;
         let data: Vec<_> = (crate::data_volume::drawn(scene).into_iter())
@@ -836,6 +925,7 @@ impl crate::Renderer {
             .collect();
         if !data.is_empty() && self.data_volumer.is_none() {
             self.data_volumer = Some(Box::new(crate::data_volume::Pass::new(
+                &crate::data_volume::DATA,
                 device,
                 &self.scene_module,
                 &self.frame_layout,
@@ -845,12 +935,16 @@ impl crate::Renderer {
             self.names.push(crate::data_volume::DATA_PASS);
         }
         if let Some(v) = self.data_volumer.as_mut() {
-            v.prepare(device, &data, !plan.on, self.planted.data_volume);
+            let slices_alone = !plan.on;
+            v.prepare(
+                device,
+                &crate::data_volume::marched(&data, slices_alone, self.planted.data_volume),
+            );
         }
         self.counts.volumes = key(scene, plan, self.shafting, planted);
     }
 
-    pub(crate) fn froxel_job(&mut self, device: &Device) -> Option<(String, Job)> {
+    pub(crate) fn froxel_job(&mut self, device: &Device) -> Option<(String, Clocked)> {
         let atlas = self.env.air.target()?;
         let band =
             (self.froxel_region.zip(self.env.air.texture())).and_then(|((cells, _), (t, _))| {
@@ -859,25 +953,19 @@ impl crate::Renderer {
                 self.colored.band_job(t, [top, size[1] - top], size[0])
             });
         let v = self.volumer.as_mut().filter(|_| self.counts.volumes.on)?;
-        let job = v.froxel_job(
-            device,
-            &atlas,
-            &self.frame_bind,
-            &self.lights_bind,
-            &self.profiler,
-        )?;
+        let job = v.froxel_job(device, &atlas, &self.frame_bind, &self.lights_bind)?;
         let Some(band) = band else {
             return Some((FROXEL_PASS.into(), job));
         };
-        let both: Job = Box::new(move |encoder: &mut wgpu::CommandEncoder| {
-            job(encoder);
+        let both: Clocked = Box::new(move |clock, encoder| {
+            job(clock, encoder);
             band(encoder);
         });
         Some((FROXEL_PASS.into(), both))
     }
 
     pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
-        if self.froxel_region.is_some() {
+        if self.froxel_region.is_some() && !self.shafting {
             return self.volumer.as_ref()?.read_shafts(device);
         }
         self.shafter
@@ -899,7 +987,26 @@ impl crate::Renderer {
         Some((crate::data_volume::DATA_PASS.into(), job))
     }
 
-    pub(crate) fn volume_job(&mut self, device: &Device) -> Option<(String, Job)> {
+    pub(crate) fn shafts_job(&mut self, device: &Device) -> Option<(String, Clocked)> {
+        let t = self.targets.as_ref()?;
+        let s = self.shafter.as_mut().filter(|_| self.shafting)?;
+        let job = s.job(
+            device,
+            t.size,
+            &t.depth_view,
+            &t.linear_view,
+            &self.frame_bind,
+            &self.lights_bind,
+        );
+        Some((SHAFTS_PASS.into(), job))
+    }
+
+    pub(crate) fn profiled(&self, (name, job): (String, Clocked)) -> (String, Job) {
+        let mut profiler = self.profiler.clone();
+        (name, Box::new(move |encoder| job(&mut profiler, encoder)))
+    }
+
+    pub(crate) fn volume_job(&mut self, device: &Device) -> Option<(String, Clocked)> {
         let t = self.targets.as_ref()?;
         let v = self.volumer.as_mut().filter(|_| self.counts.volumes.on)?;
         let job = v.job(
@@ -909,8 +1016,24 @@ impl crate::Renderer {
             &t.linear_view,
             &self.frame_bind,
             &self.lights_bind,
-            &self.profiler,
+            self.recorded.has(crate::PassSet::READ_BACK),
         );
-        Some((VOLUME_PASS.into(), job))
+        let smoke = v.smoke.as_mut().and_then(|s| {
+            s.job(
+                device,
+                &t.depth_view,
+                &t.linear_view,
+                &self.frame_bind,
+                &self.lights_bind,
+            )
+        });
+        let Some(smoke) = smoke else {
+            return Some((VOLUME_PASS.into(), job));
+        };
+        let both: Clocked = Box::new(move |clock, encoder| {
+            job(clock, encoder);
+            smoke(encoder);
+        });
+        Some((VOLUME_PASS.into(), both))
     }
 }

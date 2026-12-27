@@ -1,0 +1,19 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    const names = new Map<string, string>();",
+        "    const one = (path: string): string => { const held = names.get(path); if (held !== undefined) return held; names.set(path, path); return path; };"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "      const key = { ...r.key, paths: r.key.paths.map(one) };"
+      ],
+      "wrong": [
+        "      const key = { ...r.key };"
+      ]
+    }
+  ]
+}

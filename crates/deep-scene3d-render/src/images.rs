@@ -6,7 +6,6 @@ use deep_canvas_scene3d::scene::{Facing, Image};
 use crate::records::TextRecord;
 
 const WHOLE_QUAD_PICK: u32 = 1 << 3;
-const MASK_SHIFT: u32 = 10;
 
 pub(crate) type Bind = (wgpu::BindGroup, String, bool);
 
@@ -38,12 +37,12 @@ pub(crate) fn record(i: &Image, picks: &BTreeMap<String, u32>) -> TextRecord {
             | (facing << 1)
             | whole
             | (u32::from(i.fog) << 9)
-            | (crate::mask_code(i.mask) << MASK_SHIFT),
+            | crate::mask_code(i.mask, &i.id),
         pad: 0,
     }
 }
 
-pub(crate) fn stale(held: &[Bind], images: &[Image], ready: impl Fn(&str) -> bool) -> bool {
+pub(crate) fn stale(held: &[Bind], images: &[&Image], ready: impl Fn(&str) -> bool) -> bool {
     held.len() != images.len()
         || held
             .iter()
@@ -73,7 +72,7 @@ pub(crate) fn bind(
     })
 }
 
-pub(crate) fn binds(images: &[Image], mut made: impl FnMut(&Image) -> Bind) -> Vec<Bind> {
+pub(crate) fn binds(images: &[&Image], mut made: impl FnMut(&Image) -> Bind) -> Vec<Bind> {
     let mut by_asset: BTreeMap<&str, Bind> = BTreeMap::new();
     images
         .iter()

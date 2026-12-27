@@ -60,19 +60,19 @@ function plan(params, inputs, { given, plant }) {
     const uv0 = glb?.json.meshes?.some((m) => m.primitives.some((p) => p.attributes.TEXCOORD_0 !== undefined)) ? ['uv0'] : [];
     if (plant !== 'game-skips-remesh' && count > budget.triangles[0]) {
       baked = textured;
-      mesh = job('remesh', 'deep-remesh@1.0.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: textured ? [] : uv0 }, [named('mesh', mesh)], 'mesh');
+      mesh = job('remesh', 'deep-remesh@1.1.0', { mode: 'isotropic', faces: Math.floor(budget.triangles[0] * 0.45), keep: textured ? [] : uv0 }, [named('mesh', mesh)], 'mesh');
       if (!given.lod0) uncut = undefined;
     }
     source = mesh;
     if (params.class === 'character') out.push(named('rigged', (source = job('rig', GEN, { prompt: params.prompt }, [named('mesh', mesh)], 'mesh'))));
   }
   const area = surface?.length ? areaOf(triangles(readGlb(surface, 'the mesh'))) : 1;
-  let lod0 = job('unwrap', 'xatlas@1.0.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
-  if (params.bake === 'atlas' || baked) lod0 = job('atlas', 'game-atlas@1.0.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
+  let lod0 = job('unwrap', 'xatlas@1.1.0', { uv: 'uv1', ...layout(area, budget), padding: 4, ...(params.unwrap ?? {}) }, [named('mesh', source)], 'mesh');
+  if (params.bake === 'atlas' || baked) lod0 = job('atlas', 'game-atlas@1.2.0', { size: budget.texture }, [named('mesh', lod0), ...(textured ? [named('source', textured)] : [])], 'mesh');
   if (!given.lod0) out.push(named('lod0', lod0));
   const count0 = uncut?.length ? faceCount(readGlb(uncut, 'lod0')) : 0;
   const levels = budget.triangles.slice(1).map((t) => (count0 ? { ratio: Math.min(1, t / count0) } : { ratio: 1, max_triangles: t }));
-  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.0', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'] }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
+  if (!given.lods) out.push(named('lods', job('simplify', 'meshoptimizer@1.3.1', { levels, error: 1, lock_border: true, keep: ['TEXCOORD_1'], weld: true }, [named('mesh', given.lod0 ?? lod0)], 'lods')));
   return out;
 }
 
@@ -166,12 +166,19 @@ function withImagesOf(source, glb) {
   return into;
 }
 
+function levelsAlone(lods) {
+  if (!lods.json.skins) return lods;
+  const { skins: _skins, animations: _animations, ...json } = lods.json;
+  const nodes = json.nodes.filter((n) => n.mesh !== undefined).map(({ skin: _skin, ...n }) => n);
+  return { json: { ...json, nodes, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }] }, bin: lods.bin };
+}
+
 function assemble(params, inputs, plant) {
   const budget = budgetOf(params);
   const forward = params.forward ?? '+z';
   const source = readGlb(inputs.rigged?.[0] ?? inputs.mesh?.[0] ?? inputs.lod0, 'the generation mesh');
   let lod0 = withImagesOf(source, readGlb(inputs.lod0, 'lod0'));
-  const lods = readGlb(inputs.lods, 'lods');
+  const lods = levelsAlone(readGlb(inputs.lods, 'lods'));
   let rotation = TURNS[forward];
   if (plant === 'game-rotates-vertices') [lod0, rotation] = [turnVertices(lod0, rotation), TURNS['+z']];
   const items = placed(lod0);

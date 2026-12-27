@@ -136,13 +136,14 @@ pub fn occurrences(doc: &Map<String, Value>, item: &str) -> Vec<(i64, String)> {
 }
 
 pub fn muted(placed: &Placed, mouth: &[String]) -> impl Fn(&str) -> bool {
-    let (only, except, mouth) = (placed.only.clone(), placed.except.clone(), mouth.to_vec());
+    let kept = [placed.only.clone(), placed.mask.clone()];
+    let (except, mouth) = (placed.except.clone(), mouth.to_vec());
     let whole = !planted("except_mouth_ignored");
     move |t: &str| {
         let named = |list: &[String]| {
             (list.iter()).any(|n| n == t || (whole && n == "mouth" && mouth.iter().any(|m| m == t)))
         };
-        only.as_deref().is_some_and(|o| !named(o)) || named(&except)
+        kept.iter().flatten().any(|names| !named(names)) || named(&except)
     }
 }
 
@@ -164,8 +165,12 @@ fn clip_weights(
                 .collect()
         })
         .collect();
+    let mut unmixed: Option<Vec<Vec<f64>>> = None;
     for (placed, play) in plays {
         let off = muted(placed, mouth);
+        if play.mix && unmixed.is_none() {
+            unmixed = Some(out.clone());
+        }
         let (clips, nodes) = match &play.from {
             Some(b) => (&b.skeleton.clips, Some(&b.nodes)),
             None => (&skeleton.clips, None),
@@ -197,9 +202,10 @@ fn clip_weights(
                         continue;
                     }
                     let w = &mut out[k][i];
+                    let under = (unmixed.as_ref().filter(|_| play.mix)).map_or(*w, |u| u[k][i]);
                     *w = match play.add {
                         true => *w + (v[i] - first.get(i).copied().unwrap_or(v[i])) * play.weight,
-                        false => *w + (v[i] - *w) * play.weight,
+                        false => *w + (v[i] - under) * play.weight,
                     };
                 }
             }
@@ -309,3 +315,6 @@ pub fn kept(
         .map(|w| w.iter().map(|x| at.next().unwrap_or(*x)).collect())
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

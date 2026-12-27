@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::camera::{cross, dot};
+use deep_canvas::color::srgb_decode;
 use deep_canvas::heights::Heights;
 use deep_canvas::ops;
 use deep_canvas_geo::layer::inside;
@@ -10,6 +12,7 @@ use deep_canvas_geo::projection::{Projection, RADIUS_KM};
 use deep_canvas_geo::{bucket, px_in_u, Atlas, Placement};
 use deep_canvas_marks::data::{self, geo};
 use deep_canvas_marks::path::Verb;
+use deep_canvas_marks::places::{Facing, View};
 use deep_canvas_marks::scene::{Fill, Mark};
 use serde_json::{json, Map, Value};
 
@@ -17,17 +20,27 @@ use super::rest::{label, origin};
 use super::scattered::items_at;
 use super::*;
 use crate::geom::{triangulate, Mesh, V2};
+use crate::inset::Picture;
 use crate::pointer::Ray;
 
 mod furnished;
+mod heated;
+mod surveyed;
+#[cfg(test)]
+mod tests;
 
 pub use furnished::furnished;
+pub use heated::grouped;
+pub use surveyed::{surveyed, surveys, Surveyed};
 
 const SAG_PX: f64 = 0.25;
 const PROUD_PX: f64 = 0.5;
+const HALVINGS: u32 = 40;
 const COARSEST: f64 = 0.35;
 const FINEST: f64 = std::f64::consts::PI / 1024.0;
 const MESHES: usize = 12;
+const KEY_TEXT: f64 = 12.0;
+const LABEL_INK: &str = "ink";
 
 type Run = (Vec<V2>, bool);
 type Given<'f, 'a> = &'f dyn Fn(&str) -> Option<&'a Value>;
@@ -48,7 +61,9 @@ struct Ground {
     lift: Lift,
     flat: Atlas,
     bucket: i32,
+    view: View,
     step: f64,
+    camera: Option<Camera>,
 }
 
 pub(super) fn draws(item: &Value, doc: &Map<String, Value>) -> bool {
@@ -84,19 +99,25 @@ fn seen(
     camera(
         params,
         size.map(f64::from),
-        (&[], &[]),
+        (&[], &[], &[]),
         &format!("items/{id}/params"),
     )
     .map(Some)
 }
 
-fn held(params: &Value, path: &str) -> Result<Arc<Heights>, Refused> {
-    let key = params.to_string();
+fn held(
+    items: &Items<'_>,
+    plate: &str,
+    params: &Value,
+    path: &str,
+) -> Result<Arc<Heights>, Refused> {
+    let get = |id: &str| items.get(id);
+    let key = crate::road::meets::keyed(&get, plate, params);
     let mut kept = PLATES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, heights)) = kept.iter().find(|(k, _)| *k == key) {
         return Ok(heights.clone());
     }
-    let built = crate::terrain::build(params, false).map_err(|_| Refused {
+    let built = crate::terrain::of_item(&get, plate, params, None).map_err(|_| Refused {
         code: "ref_unresolved",
         path: format!("{path}/placement/plate/plate"),
     })?;
@@ -139,7 +160,7 @@ impl Ground {
                 exaggerate,
             } => {
                 let params = items.get(plate).and_then(|p| p.get("params"));
-                let heights = held(params.unwrap_or(&Value::Null), &path)?;
+                let heights = held(items, plate, params.unwrap_or(&Value::Null), &path)?;
                 model = world(items, plate);
                 let flat = Projection::named(&p.name, p.center, p.parallels, *scale);
                 (Lift::Plate(heights, *exaggerate), flat)
@@ -151,8 +172,21 @@ impl Ground {
         let wide = [0, 1, 2].map(|r| model[r][0] * model[r][0]);
         let scale = ops::sqrt(wide.iter().sum()).max(f64::MIN_POSITIVE);
         let camera = seen(doc, items, size)?;
-        let density = camera.map_or(1.0, |c| density(&c, &model, &lift, scale));
+        let density = (camera.as_ref()).map_or(1.0, |c| density(c, &model, &lift, scale));
         let bucket = bucket(density * scale);
+        let facing = match (&lift, &camera) {
+            (Lift::Sphere(radius), Some(camera)) => Some(facing(camera, &model, *radius)),
+            (Lift::Sphere(radius), None) => Some(Facing {
+                radius: *radius,
+                toward: [0.0; 3],
+                least: f64::NEG_INFINITY,
+            }),
+            _ => None,
+        };
+        let view = View {
+            facing,
+            ..View::seen(density * scale)
+        };
         let step = match &lift {
             Lift::Plane => f64::INFINITY,
             Lift::Sphere(radius) => {
@@ -173,8 +207,19 @@ impl Ground {
                 item: map.to_string(),
             },
             bucket,
+            view,
             step,
+            camera,
         })
+    }
+
+    fn how(&self) -> geo::How<'_> {
+        geo::How {
+            bucket: self.bucket,
+            wrong: None,
+            sheet: Some(&self.flat),
+            view: self.view,
+        }
     }
 
     fn up(&self, p: V2) -> Vec3 {
@@ -201,6 +246,40 @@ impl Ground {
 
     fn world(&self, p: V2) -> Option<Vec3> {
         self.at(p, 0.0).map(|p| apply(&self.model, p))
+    }
+
+    fn clear(&self, place: Vec3, r: f64) -> Vec3 {
+        let (Lift::Sphere(radius), Some(camera)) = (&self.lift, &self.camera) else {
+            return place;
+        };
+        let Some([x, y, depth]) = camera.project(place) else {
+            return place;
+        };
+        let wide = [0, 1, 2].map(|i| self.model[i][0]);
+        let radius = radius * ops::sqrt(dot(wide, wide));
+        let centre = origin(&self.model);
+        let middle = camera.to_view(centre)[2];
+        let meets = |at: f64| {
+            let level = [0, 1, 2].map(|i| centre[i] + camera.forward[i] * (at - middle));
+            camera.project(level).is_some_and(|[cx, cy, _]| {
+                let off = middle - at;
+                let round = ops::sqrt((radius * radius - off * off).max(0.0));
+                ops::hypot(x - cx, y - cy) <= r + round * camera.px_per_m(at)
+            })
+        };
+        let (mut free, mut held) = ((middle - radius).max(camera.near), depth);
+        if !meets(free) {
+            for _ in 0..HALVINGS {
+                let half = (free + held) / 2.0;
+                if meets(half) {
+                    held = half;
+                } else {
+                    free = half;
+                }
+            }
+        }
+        let proud = 2.0 * PROUD_PX / camera.px_per_m(free);
+        camera.unproject(x, y, (free - proud).max(camera.near))
     }
 
     fn met(&self, ray: &Ray) -> Option<V2> {
@@ -285,10 +364,10 @@ impl Ground {
 
     fn mesh(&self, contours: &[Run]) -> (u64, Arc<Mesh>) {
         let key = self.key(contours);
-        let held = || TESSELLATED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, mesh)) = held().iter().find(|(k, _)| *k == key) {
-            return (key, mesh.clone());
-        }
+        (key, tessellated(key, || self.tessellate(contours)))
+    }
+
+    fn tessellate(&self, contours: &[Run]) -> Mesh {
         let mut mesh = Mesh::default();
         let fine = 1.0 / px_in_u(self.bucket);
         for (outer, holes) in polygons(contours) {
@@ -313,12 +392,20 @@ impl Ground {
                 mesh.tri(from + a, from + b, from + c, 0);
             }
         }
-        let mesh = Arc::new(mesh);
-        let mut kept = held();
-        kept.insert(0, (key, mesh.clone()));
-        kept.truncate(MESHES);
-        (key, mesh)
+        mesh
     }
+}
+
+fn tessellated(key: u64, make: impl FnOnce() -> Mesh) -> Arc<Mesh> {
+    let held = || TESSELLATED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, mesh)) = held().iter().find(|(k, _)| *k == key) {
+        return mesh.clone();
+    }
+    let mesh = Arc::new(make());
+    let mut kept = held();
+    kept.insert(0, (key, mesh.clone()));
+    kept.truncate(MESHES);
+    mesh
 }
 
 fn density(camera: &Camera, model: &Affine3, lift: &Lift, scale: f64) -> f64 {
@@ -338,6 +425,26 @@ fn density(camera: &Camera, model: &Affine3, lift: &Lift, scale: f64) -> f64 {
         }
     };
     camera.px_per_m(near)
+}
+
+fn facing(camera: &Camera, model: &Affine3, radius: f64) -> Facing {
+    let back = crate::cut::inverse(model);
+    let eye = apply(&back, camera.eye);
+    let (toward, least) = if camera.perspective {
+        let far = ops::sqrt(dot(eye, eye));
+        (eye.map(|v| v / far), radius / far)
+    } else {
+        let ahead = [0, 1, 2].map(|i| camera.eye[i] + camera.forward[i]);
+        let ahead = apply(&back, ahead);
+        let toward = [0, 1, 2].map(|i| eye[i] - ahead[i]);
+        let long = ops::sqrt(dot(toward, toward));
+        (toward.map(|v| v / long), 0.0)
+    };
+    Facing {
+        radius,
+        toward,
+        least,
+    }
 }
 
 fn apart(a: V2, b: V2) -> f64 {
@@ -422,7 +529,7 @@ pub(super) fn draw(
     size: [u32; 2],
     look: &Look3,
     labels: &mut Labels,
-    (bounds, layer): (&mut Vec<Vec3>, &mut Layer3),
+    (bounds, layer, pictures): (&mut Vec<Vec3>, &mut Layer3, &mut Vec<Picture>),
 ) -> Result<(), Refused> {
     let path = format!("items/{id}/params");
     let empty = Map::new();
@@ -441,13 +548,26 @@ pub(super) fn draw(
     if geo::is_regions(item) && matches!(ground.lift, Lift::Plate(..)) {
         return refused("out_of_range", format!("{path}/shapes"));
     }
-    let how = geo::How {
-        bucket: ground.bucket,
-        wrong: None,
-        sheet: Some(&ground.flat),
-    };
+    if geo::grid::is_grid(item) {
+        return refused("out_of_range", format!("{path}/mark"));
+    }
+    if geo::spikes::is_spikes(item) {
+        let spiked = geo::spikes::spiked((id, item, own), &ground.flat, &look.roles);
+        let spiked = spiked.map_err(|r| Refused {
+            code: r.code,
+            path: r.path,
+        })?;
+        return spikes(
+            &ground,
+            item,
+            &spiked,
+            (&path, look, labels),
+            (bounds, layer),
+        );
+    }
+    let gathered = data::grouped::is_grouped(item);
     let bound = data::BoundRows::new();
-    let drawing = data::mapped_set((id, item, own), &look.roles, [0.0; 2], &bound, how);
+    let drawing = data::mapped_set((id, item, own), &look.roles, [0.0; 2], &bound, ground.how());
     let drawing = drawing.map_err(|r| Refused {
         code: r.code,
         path: r.path,
@@ -481,6 +601,11 @@ pub(super) fn draw(
                     continue;
                 };
                 bounds.push(pos);
+                let pos = match gathered {
+                    true => ground.clear(pos, r + 1.0),
+                    false => pos,
+                };
+                bounds.push(pos);
                 layer.points.push(Point {
                     id: name,
                     pos,
@@ -502,7 +627,11 @@ pub(super) fn draw(
                 let Some(pos) = ground.world(origin) else {
                     continue;
                 };
-                let written = json!({"text": spec.text, "size": spec.size});
+                let written = json!({
+                    "text": spec.text,
+                    "size": spec.size,
+                    "paint": {"fill": {"role": LABEL_INK}},
+                });
                 let mut at = ground.model;
                 for (row, v) in at.iter_mut().zip(pos) {
                     row[3] = v;
@@ -539,11 +668,25 @@ pub(super) fn draw(
                     if mesh.indices.is_empty() {
                         continue;
                     }
-                    layer
-                        .solids
-                        .push(filled(&ground, &name, item, (key, mesh), (color, alpha)));
-                    bounds.extend(layer.solids.last().map(corners_of).into_iter().flatten());
+                    let solid = filled(&ground, &name, item, (key, mesh), (color, alpha));
+                    bounds.extend(corners_of(&solid));
+                    layer.solids.push(match gathered {
+                        true => legible(solid),
+                        false => solid,
+                    });
                 }
+            }
+            Mark::Image { grid, .. } => {
+                let heat = grid.as_ref().and_then(|g| g.heat.as_deref());
+                let shell = match (heat, &ground.lift) {
+                    (Some((heat, _)), Lift::Sphere(radius)) => {
+                        heated::shell(&ground, (id, item, own), (heat, *radius), look)?
+                    }
+                    _ => return refused("out_of_range", format!("{path}/mark")),
+                };
+                bounds.extend(corners_of(&shell.0));
+                layer.solids.push(shell.0);
+                pictures.push(shell.1);
             }
             _ => return refused("out_of_range", format!("{path}/mark")),
         }
@@ -554,6 +697,66 @@ pub(super) fn draw(
     Ok(())
 }
 
+fn spikes(
+    ground: &Ground,
+    item: &Value,
+    spiked: &geo::spikes::Spiked,
+    (path, look, labels): (&str, &Look3, &mut Labels),
+    (bounds, layer): (&mut Vec<Vec3>, &mut Layer3),
+) -> Result<(), Refused> {
+    let w = spiked.width;
+    let keyed = spiked.key.iter().map(|(s, v)| (s, Some(*v)));
+    for (spike, value) in spiked.spikes.iter().map(|s| (s, None)).chain(keyed) {
+        let Some(base) = ground.at(spike.at, 0.0) else {
+            continue;
+        };
+        let up = ground.up(spike.at);
+        let side = cross([0.0, 0.0, 1.0], up);
+        let along = match ops::sqrt(dot(side, side)) {
+            n if n > 1e-9 => side.map(|v| v / n),
+            _ => [1.0, 0.0, 0.0],
+        };
+        let across = cross(along, up);
+        let h = spike.height;
+        let center = [0, 1, 2].map(|k| base[k] + up[k] * h / 2.0);
+        let local = [0, 1, 2].map(|r| [along[r] * w, up[r] * h, across[r] * w, center[r]]);
+        let model = matmul(&ground.model, &local);
+        bounds.extend(corners(&model));
+        let mut solid = filled(
+            ground,
+            &spike.row,
+            item,
+            (0, Arc::new(Mesh::default())),
+            (spiked.color, 1.0),
+        );
+        (solid.shape, solid.model, solid.mesh) = (Shape::Box, model, None);
+        layer.solids.push(solid);
+        let Some(value) = value else { continue };
+        let top = apply(&ground.model, [0, 1, 2].map(|k| base[k] + up[k] * (h + w)));
+        let mut at = ground.model;
+        for (row, v) in at.iter_mut().zip(top) {
+            row[3] = v;
+        }
+        let written = json!({
+            "text": format!("{value}"),
+            "size": KEY_TEXT,
+            "paint": {"fill": {"role": LABEL_INK}},
+        });
+        layer
+            .labels
+            .push(label(&spike.row, &written, path, &at, look, labels)?);
+    }
+    Ok(())
+}
+
+fn legible(solid: Solid) -> Solid {
+    Solid {
+        color: [0; 3],
+        emission: solid.color.map(|c| srgb_decode(f64::from(c) / 255.0)),
+        ..solid
+    }
+}
+
 fn filled(
     ground: &Ground,
     name: &str,
@@ -562,34 +765,15 @@ fn filled(
     (color, alpha): ([u8; 3], f64),
 ) -> Solid {
     Solid {
-        maps: None,
         id: name.to_string(),
         shape: Shape::Built(key),
         model: ground.model,
         color,
-        stroke: None,
-        lod: None,
         mesh: Some(mesh),
-        mask: None,
-        cast_only: false,
-        receiver_sets: 0,
-        caster_sets: 0,
-        inset: 0.0,
         cast_shadow: casts(item, &None),
         receive_shadow: shadows(item, "receive_shadow"),
-        material: None,
-        sort_bias: 0.0,
         alpha,
-        emission: [0.0; 3],
-        op: None,
-        cut: false,
-        per_pixel: false,
-        adjust: None,
-        batch: 0,
-        row: 0,
-        sway: None,
-        skin: None,
-        strands: None,
+        ..Default::default()
     }
 }
 
@@ -629,10 +813,20 @@ pub(crate) fn inset_content<'a>(
     let channels = content
         .values()
         .filter_map(|item| item.pointer("/params/encode")?.as_object());
-    for scale in channels.flat_map(Map::values) {
+    let gridded = content.values().filter(|item| geo::grid::is_grid(item));
+    let unseen = gridded.map(|item| (&item["params"], false));
+    for (scale, seen) in channels
+        .flat_map(Map::values)
+        .map(|e| (e, true))
+        .chain(unseen)
+    {
         let named = scale.get("scale").and_then(Value::as_str);
         if let Some((id, item)) = named.and_then(|id| Some((id, get(id)?))) {
-            out.entry(id).or_insert_with(|| item.clone());
+            let mut copied = item.clone();
+            if !seen {
+                copied["visible"] = json!(false);
+            }
+            out.entry(id).or_insert(copied);
         }
     }
     Some(out)
@@ -673,11 +867,7 @@ pub fn region_under(doc: &Value, set: &str, t: i64, ray: &Ray) -> Option<String>
     let own = doc.get("items").and_then(Value::as_object)?;
     let map = geo::map_of(own.get(set)?, own)?;
     grounded(doc, map, t, |ground, items| {
-        let how = geo::How {
-            bucket: ground.bucket,
-            wrong: None,
-            sheet: Some(&ground.flat),
-        };
+        let how = ground.how();
         geo::picked((set, items.get(set)?, own), ground.met(ray)?, how).ok()?
     })
 }

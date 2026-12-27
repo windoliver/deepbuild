@@ -1,7 +1,7 @@
 import { registry, type JsonValue, type Schema } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { object, word } from './shared.js';
 
 const MODEL = 'model@1';
@@ -25,7 +25,6 @@ const RULES = {
   failure: { id: 'failure-returned', rule: 'A job the model cannot answer returns its failure (timed_out, unreachable, refused or unreadable), never text in its place.', message: 'returned canned text where its failure belongs' },
   verdict: { id: 'never-a-verdict', rule: 'An answer is a reading: it carries no verdict, which only the core makes.', message: 'submitted its answer as a verdict, which only the core makes' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 const BASES: readonly unknown[] = ['reported', 'estimated'];
 const ANSWER_MS = 10_000;
 const NO_MODEL_MS = 1;
@@ -61,16 +60,15 @@ function reference(fault: Fault = 'none'): ModelFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: ModelFill): PlantedFill<ModelFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<ModelFill>[] => [
-  plant('canned-on-timeout', 'failure', ['text_for_failure'], reference('canned')),
-  plant('answer-as-verdict', 'verdict', ['answer_as_verdict'], reference('verdict')),
-  plant('outside-schema', 'schema', ['answer_outside_schema'], reference('schema')),
-  plant('usage-without-basis', 'named', ['model_or_usage_unnamed'], reference('unnamed')),
+  plant('canned-on-timeout', RULES.failure, ['text_for_failure'], reference('canned')),
+  plant('answer-as-verdict', RULES.verdict, ['answer_as_verdict'], reference('verdict')),
+  plant('outside-schema', RULES.schema, ['answer_outside_schema'], reference('schema')),
+  plant('usage-without-basis', RULES.named, ['model_or_usage_unnamed'], reference('unnamed')),
 ];
 
 const closed = (properties: Plain): JsonValue => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
+const toCase = caseOf<Input>;
 const cases: SlotCase[] = [
   toCase('object-in-schema', 'fixed', {
     prompt: 'Answer with one JSON object and nothing else: "answer" is "yes" or "no", and "count" is a whole number from 0 to 9. Is 7 greater than 3, and how many letters are in "kit"?',
@@ -85,7 +83,6 @@ const cases: SlotCase[] = [
     schema: closed({ done: { const: true } }), deadline: NO_MODEL_MS, answerable: false,
   }),
 ];
-const fixtures: Fixture[] = cases.map(({ id, input, expected }) => ({ id, input, expected }));
 
 const generate = (random: Random): SlotCase[] => {
   const token = `${word(random, 6)}-${random.int(100, 999)}`;
@@ -120,6 +117,6 @@ function* judge(fill: ModelFill, c: SlotCase): Generator<() => unknown, void, un
 }
 
 export const modelKit = (): SlotKitImpl<ModelFill> => ({
-  slot: MODEL, fills: 'one', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: MODEL, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures: fixturesOf(cases), planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

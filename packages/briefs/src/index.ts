@@ -295,7 +295,7 @@ const KIND_WORDS: Record<Kind, string> = {
 const EVERY: Record<Cadence, string> = { hour: 'every hour', day: 'every day', week: 'every week', month: 'every month', year: 'every year' };
 const usd = (n: number): string => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 /** A held step in plain words: what it does, its price and when it's due. */
-export const heldWords = (h: Held): string => `${h.does}${h.usd ? `, for ${usd(h.usd)}` : ''}${h.at ? ` at ${h.at}` : ''}${h.due ? `, due ${h.due}` : ''}`;
+export const heldWords = (h: Held): string => `${h.does}${h.usd ? `, for ${usd(h.usd)}` : ''}${h.at ? ` at ${h.at}` : ''}${h.due ? `, due ${h.due.slice(0, 16).replace('T', ' ')} UTC` : ''}`;
 
 /** The one page, in plain words: the same bytes on the card and in the project. `names` gives each source's name. */
 export function pageOf(brief: Brief, heading: string): string {

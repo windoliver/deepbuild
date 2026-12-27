@@ -22,8 +22,10 @@ export interface WikiBuildOptions {
   learning?: { live(): ReadonlySet<string>; settings(): { after: number; everyMs: number } } | undefined;
 }
 export interface WikiBuilt { changed: string[]; reading: { jobs: number; waiting: boolean } }
+export interface WikiClaim { page: string; id: string; text: string; sources: { at: string; quote: string }[]; scope: string; supersedes?: string }
 export interface WikiBuild {
   build(): Promise<WikiBuilt>;
+  learn(claims: WikiClaim[]): Promise<void>;
   forget(claim: string): Promise<string>;
   writeRules(): Promise<void>;
   ended(): Promise<void>;

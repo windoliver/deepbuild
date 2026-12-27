@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 use crate::doc::World;
 
 /// The physics kinds, each's `kind: u8` its index here (Occurrence list: Physics kinds).
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 18] = [
     "contact_begin",
     "contact_end",
     "hit",
@@ -26,6 +26,12 @@ pub const KINDS: [&str; 12] = [
     "wake",
     "crossing",
     "fault",
+    "board",
+    "leave",
+    "board_refused",
+    "leave_refused",
+    "knocked",
+    "give",
 ];
 
 /// A kind's `u8`, or `None` for a name that isn't a physics kind.
@@ -55,6 +61,9 @@ pub enum Payload {
         force: f32,
         torque: f32,
     },
+    Give {
+        torque: f32,
+    },
     Bond {
         stress: f32,
         strength: f32,
@@ -67,6 +76,15 @@ pub enum Payload {
     /// #523: `fault {kind}`, one of [`FAULTS`].
     Fault {
         kind: &'static str,
+    },
+    Refused {
+        why: &'static str,
+    },
+    Knocked {
+        vehicle: String,
+        character: String,
+        speed: f32,
+        point: [f32; 3],
     },
     /// #523: `crossing {t: flick, output, level, direction: ±1}`: an output's reading passing a
     /// level it watches, at a time interpolated between steps and floored to a flick.
@@ -81,6 +99,8 @@ pub enum Payload {
 /// A fault's kinds, each's byte its index here (Occurrence list: `fault`); #523 adds `jam`, a
 /// kinematic solve that ended its iteration cap past its tolerance (Kinematic solve).
 pub const FAULTS: [&str; 5] = ["nan", "capacity", "speed_cap", "penetration", "jam"];
+
+pub const WHYS: [&str; 5] = ["far", "taken", "no_seat", "moving", "blocked"];
 
 /// One occurrence as a backend reports it: `kind` an index of [`KINDS`], `a` and `b` stable IDs
 /// with the shape-use index on each body where a contact names one, in the engine's own order.
@@ -154,9 +174,12 @@ fn canonical(mut raw: Raw, rank: &BTreeMap<String, u32>) -> Raw {
         Payload::Contact { normal, .. } | Payload::Hit { normal, .. } => *normal = flip(*normal),
         Payload::None
         | Payload::Break { .. }
+        | Payload::Give { .. }
         | Payload::Bond { .. }
         | Payload::Tear { .. }
         | Payload::Fault { .. }
+        | Payload::Refused { .. }
+        | Payload::Knocked { .. }
         | Payload::Crossing { .. } => {}
     }
     raw
@@ -226,6 +249,7 @@ pub fn bytes(rows: &[Row], rank: &BTreeMap<String, u32>) -> Vec<u8> {
                 }
             }
             Payload::Break { force, torque } => f32s(&mut out, &[*force, *torque]),
+            Payload::Give { torque } => f32s(&mut out, &[*torque]),
             Payload::Bond { stress, strength } => f32s(&mut out, &[*stress, *strength]),
             Payload::Tear { edges } => {
                 out.extend_from_slice(&(edges.len() as u32).to_le_bytes());
@@ -236,6 +260,13 @@ pub fn bytes(rows: &[Row], rank: &BTreeMap<String, u32>) -> Vec<u8> {
             }
             Payload::Fault { kind } => {
                 out.push(FAULTS.iter().position(|f| f == kind).unwrap_or(0) as u8)
+            }
+            Payload::Refused { why } => {
+                out.push(WHYS.iter().position(|w| w == why).unwrap_or(0) as u8)
+            }
+            Payload::Knocked { speed, point, .. } => {
+                f32s(&mut out, &[*speed]);
+                f32s(&mut out, point);
             }
             Payload::Crossing {
                 t,
@@ -305,6 +336,9 @@ pub fn json(row: &Row) -> Value {
             m.insert("force".into(), json!(f64::from(*force)));
             m.insert("torque".into(), json!(f64::from(*torque)));
         }
+        Payload::Give { torque } => {
+            m.insert("torque".into(), json!(f64::from(*torque)));
+        }
         Payload::Bond { stress, strength } => {
             m.insert("stress".into(), json!(f64::from(*stress)));
             m.insert("strength".into(), json!(f64::from(*strength)));
@@ -314,6 +348,20 @@ pub fn json(row: &Row) -> Value {
         }
         Payload::Fault { kind } => {
             m.insert("fault".into(), json!({ "kind": kind }));
+        }
+        Payload::Refused { why } => {
+            m.insert("why".into(), json!(why));
+        }
+        Payload::Knocked {
+            vehicle,
+            character,
+            speed,
+            point,
+        } => {
+            m.insert("vehicle".into(), json!(vehicle));
+            m.insert("character".into(), json!(character));
+            m.insert("speed".into(), json!(f64::from(*speed)));
+            m.insert("point".into(), v3(*point));
         }
         Payload::Crossing {
             t,
@@ -343,7 +391,15 @@ pub fn row(v: &Value) -> Option<Row> {
         ])
     };
     let index = |k: &str| v.get(k).and_then(Value::as_u64).map(|x| x as u32);
-    let payload = if v.get("speed").is_some() {
+    let named = |k: &str| v.get(k).and_then(Value::as_str).map(String::from);
+    let payload = if let Some(vehicle) = named("vehicle") {
+        Payload::Knocked {
+            vehicle,
+            character: named("character")?,
+            speed: f("speed")?,
+            point: f3("point")?,
+        }
+    } else if v.get("speed").is_some() {
         Payload::Hit {
             point: f3("point")?,
             normal: f3("normal")?,
@@ -365,6 +421,10 @@ pub fn row(v: &Value) -> Option<Row> {
             force: f("force")?,
             torque: f("torque")?,
         }
+    } else if v.get("torque").is_some() {
+        Payload::Give {
+            torque: f("torque")?,
+        }
     } else if v.get("stress").is_some() {
         Payload::Bond {
             stress: f("stress")?,
@@ -381,6 +441,10 @@ pub fn row(v: &Value) -> Option<Row> {
     } else if let Some(k) = v.pointer("/fault/kind").and_then(Value::as_str) {
         Payload::Fault {
             kind: FAULTS.iter().find(|f| **f == k)?,
+        }
+    } else if let Some(w) = v.get("why").and_then(Value::as_str) {
+        Payload::Refused {
+            why: WHYS.iter().find(|x| **x == w)?,
         }
     } else {
         Payload::None

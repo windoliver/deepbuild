@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/scrub.ts": [
+    {
+      "find": [
+        "    const longWord = /^\\S{16,}$/.test(value) && !value.split(':').every((part) => part.includes('/'));"
+      ],
+      "wrong": [
+        "    const longWord = false && /^\\S{16,}$/.test(value) && !value.split(':').every((part) => part.includes('/'));"
+      ]
+    }
+  ]
+}

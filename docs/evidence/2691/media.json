@@ -1,9 +1,9 @@
 [
   {
     "name": "lake-change.png",
-    "bytes": 971284,
-    "sha256": "fe8cd32e4ee72d1f64b71f527073ac4c713f50e8ddc41b47d85791adbaf6c6db",
-    "commit": "d10bebbabced6a8ad240fd9b61cb13903dd58a35"
+    "bytes": 971814,
+    "sha256": "3660ff4d2fad1be94115ee3df8385c285ad2b4773c43827a74ece92cc2223213",
+    "commit": "cb699000030e6ad6612c90a47f08c49327e904b2"
   },
   {
     "name": "lake-merge-base.png",

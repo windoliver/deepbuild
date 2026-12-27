@@ -1,0 +1,50 @@
+[
+  {
+    "name": "1-work-run.png",
+    "bytes": 337057,
+    "sha256": "5403ef0475b5f79c8cdb1bf263a53873735c23f1b53fc3440df0e19f7cd3e4e8",
+    "commit": "7a75dd5bafa462be483ffef666c509bce77c3040"
+  },
+  {
+    "name": "2-someone-elses-pr.png",
+    "bytes": 341661,
+    "sha256": "ea3eacf1797831c36a36550f0e4aab017c44666ddadecddbaac22fb04df0f6e0",
+    "commit": "7a75dd5bafa462be483ffef666c509bce77c3040"
+  },
+  {
+    "name": "3-worktree.png",
+    "bytes": 263491,
+    "sha256": "81c56e51a4c89070446403147dbe0a100500618919d7273bd585f2c2eb333596",
+    "commit": "7a75dd5bafa462be483ffef666c509bce77c3040"
+  },
+  {
+    "name": "4-an-agents-page.png",
+    "bytes": 424115,
+    "sha256": "d4aca0b4c22db085fb12b4cd2db82f48f236a7eddb4f027386954b9a36902a76",
+    "commit": "7a75dd5bafa462be483ffef666c509bce77c3040"
+  },
+  {
+    "name": "5-an-offer.png",
+    "bytes": 275351,
+    "sha256": "eae508ce42886457ab947fbc85daa8e632b0b094a19f73c841e7584a1731084a",
+    "commit": "8ab7794dc21151abfa1bbc29200ba2d6f62a7d06"
+  },
+  {
+    "name": "6-hub-memory.png",
+    "bytes": 119982,
+    "sha256": "942e24083e7d9d2e546c5a8fc01eaa29780254f4ec9de34dc9ab259efaa71ba8",
+    "commit": "cc473b024081f86827d05a3da91c1b041efbbbea"
+  },
+  {
+    "name": "before-after.mp4",
+    "bytes": 4803150,
+    "sha256": "f1fa7c37ac54380413bebb54697abd27419a749a0288ca6a8536baaddc2a1939",
+    "commit": "7a75dd5bafa462be483ffef666c509bce77c3040"
+  },
+  {
+    "name": "offers-and-memory.mp4",
+    "bytes": 2173725,
+    "sha256": "1585b52fe5c45300c8c502ae998b4b1d4d9d644f5c8559fec4c12663f3d9804b",
+    "commit": "8ab7794dc21151abfa1bbc29200ba2d6f62a7d06"
+  }
+]

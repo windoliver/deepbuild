@@ -1,0 +1,389 @@
+{
+ "node": "v26.14.0",
+ "zlib": "1.2.12",
+ "main": "688ae8c4f2",
+ "head": "ffb8201f83",
+ "before": {
+  "install": {
+   "code": 1,
+   "said": "REFUSED: deepbuild/import's tool tilemap-import@1.1.0 fails import's qualification at the fixture stagger-odd.tmx: its fragment differs from the fixture's at /items/ground/params/atlas/asset: it wrote 0a700b5c…, where the fixture expects 694a8434…; and at the fixture tall-iso.tmx: its fragment differs from the fixture's at /items/walls/params/atlas/asset: it wrote e156ebbf…, where the fixture expects fd757f65…; and at the fixture flame.tmx: its fragment differs from the fixture's at /items/hearth/params/atlas/asset: it wrote 430438df…, where the fixture expects 4ececad7…, and it doesn't join import, so deepbuild/import@1.0.0 isn't installed"
+  },
+  "jobs": [
+   {
+    "name": "forms.tmx",
+    "answer": "{\"status\":\"refused\",\"reason\":\"no installed package registers the job kind import\"}"
+   }
+  ],
+  "show": null,
+  "frames": 3,
+  "seconds": 9.1
+ },
+ "after": {
+  "install": {
+   "code": 0,
+   "said": "Installed deepbuild/import@1.0.0"
+  },
+  "jobs": [
+   {
+    "name": "forms.tmx",
+    "receipt": {
+     "kind": "import",
+     "tool": "tilemap-import@1.2.0",
+     "key": "0bb51376c922ce49edd9f6b907abd54551c9d640cbba892a61cc754aa810d4fd",
+     "build": "d1:721e8636e646c8d7fcb23903b111070b411d89048bbbca450a8b55fa14c2f3fa",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "1963980d132e0a8de12a8e9e35494bde3eda28228295cde24712d1971965f475"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "9c5eaa93fd5c2b1b001cbf13a3660aa33f99acb8e48136b1ba16bc2c5a472dfd"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 0,
+      "cpu_s": 0.098
+     }
+    },
+    "outputs": {
+     "table": "e0476fdab4d358c357c7a8185511eafde4fcdf00c35145f887fee7eb9b0c4061",
+     "tables": "01d44f5e64cc4ac0487b5f3c8834b8400b6985e6a5766056b17ab1f21aa803a2",
+     "atlas": "2bb673819059352014c4a8fa20d77c529ecc950b413933a3c9993e87bdc64784",
+     "fragment": "861a6697486879608993120e225b6ecf46a5eb7e3d27c678dc3f74f1e7270263",
+     "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+     "report": "e99051763bca2dab88c836e49b4daddf28166b890575bb21bd3be8384a6899cc"
+    }
+   },
+   {
+    "name": "chunks.tmx",
+    "receipt": {
+     "kind": "import",
+     "tool": "tilemap-import@1.2.0",
+     "key": "c4453ad9456e1542a41fd6c5ed9e24cc03426c2587239b1d11d3028df5d9bc72",
+     "build": "d1:721e8636e646c8d7fcb23903b111070b411d89048bbbca450a8b55fa14c2f3fa",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "1963980d132e0a8de12a8e9e35494bde3eda28228295cde24712d1971965f475"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "f53a8f2a4c4989c4840fb33587773eeb7fb8f2bcea1d2407d44b4b51d193415b"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 0,
+      "cpu_s": 0.08
+     }
+    },
+    "outputs": {
+     "table": "9cb14339739ed9db6f0a4160accd49e35057873db25eb6b5583d0d83237f3c22",
+     "tables": "b58fc0f64d875b80ecbe05ea059e521799cd3d067df62dea5edd72ae7ff957a3",
+     "atlas": "2bb673819059352014c4a8fa20d77c529ecc950b413933a3c9993e87bdc64784",
+     "fragment": "3a2cae568c882cb6a37d4226916af2f6f94b13429e34848cd8aa2ec183d5c1ec",
+     "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+     "report": "a05c7aa8b510a1263bea0db802e22f583b84045668a401434457b9cba9994fe1"
+    }
+   },
+   {
+    "name": "order-stone-first.tmx",
+    "receipt": {
+     "kind": "import",
+     "tool": "tilemap-import@1.2.0",
+     "key": "dc3136113fa69a6a42489a51420fea03d235f578768bcd798f98611e0437b3ef",
+     "build": "d1:721e8636e646c8d7fcb23903b111070b411d89048bbbca450a8b55fa14c2f3fa",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "c6e46b46f2d763f15e12eea4472341c19d141f34df5e36fe56747f590da8238d",
+       "0dc078cc151e42718ee855133c49ef753c6455ac98b997e9460fbeb407121335"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "5323118607db14101512cd8144271e5e27979aac5a2369c22d9f779af6b2fe00"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 0,
+      "cpu_s": 0.067
+     }
+    },
+    "outputs": {
+     "table": "ed2fcc336d25d4a3d72046d18d89ff30023b7d844d5ae9444d68e8e68a51b7f6",
+     "tables": "96189e3aef0a9002f2ec06a2ecfa42664e7424f00fff36d70a79f33f2cf6c343",
+     "atlas": "0bf0e2c9a1e74a01b7cff68bfa045d29a1d03e9f62554e004bcaf58577c51564",
+     "fragment": "c05fc13d56907c7ad1182921511b3209b550f1b796ea2fc1266d700f74155c04",
+     "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+     "report": "44d02bde05b9907d2b7753e9a548f7265d9e6610f1c899fedab9028639453756"
+    }
+   },
+   {
+    "name": "stagger-odd.tmx",
+    "receipt": {
+     "kind": "import",
+     "tool": "tilemap-import@1.2.0",
+     "key": "3643f066382af141724ca936566f92a0badc2fc85acfba66b8c0131372a58bf4",
+     "build": "d1:721e8636e646c8d7fcb23903b111070b411d89048bbbca450a8b55fa14c2f3fa",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "20784534cbeddca3ca25dd3e36aeb5185d22a7db946233522e71a00b554bb2c0"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "650d44d82908d71df21d6e31b63147fcd5d6e5889ab02fb4b2e8b1379f05b341"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 16,
+      "cpu_s": 0.135
+     }
+    },
+    "outputs": {
+     "table": "c8dbafab2ec053a8e5334865f69e650888b14d9bd68a722d83e71ff8a054a074",
+     "tables": "ae06ad97c2261aab8795ee40119458265518b597b24cbb0342b280c2b17e8cd7",
+     "atlas": "e94c6170da5d06387d0eb09f617fb43b4a6a6b641e76de4756bf0cd029dd164d",
+     "fragment": "b02493b6e3d6c335c09b44fbb365da7a96cc297a8af821b65eaf3ab9035edcd8",
+     "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+     "report": "dea16da6b12bdea9ed3a7ecd0a5ae36c3c84c2cd081494cc38dc3f6e5e8a7790"
+    }
+   },
+   {
+    "name": "hex-pointy.tmx",
+    "receipt": {
+     "kind": "import",
+     "tool": "tilemap-import@1.2.0",
+     "key": "999d86350a1d899853eaae0d2e50db2e8cb00fb7cc70213eb94e10b0011834d2",
+     "build": "d1:721e8636e646c8d7fcb23903b111070b411d89048bbbca450a8b55fa14c2f3fa",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "e540d7f52c99eb1d2a77c563bf2a0cbb253f5e7ed81bda45fb533013ee2ebc74"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "2c660a34b70da7b005939f520c14a7a61ef7e6d931db9da7ec8d09afc400ffeb"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 0,
+      "cpu_s": 0.069
+     }
+    },
+    "outputs": {
+     "table": "a1d9f1ec486c9a43222371ecaeb551b6ccf929d12f7861c7c0ff50effa2b5c92",
+     "tables": "15abac5dada1f3260c12d0ec0c744b412037f25a28df6616474495c2bf6e4c82",
+     "atlas": "dab0c9ccffcac7af153df316efb9e0016ab6f2b1587dee52cb9604a0ae8618c5",
+     "fragment": "30f032f10496e62f7159c79b39680c1918698ee420264865ba28dd813645be0a",
+     "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+     "report": "34dd7817a5b787824414397e0f1dab6d947f4f3597ea324794b9934ea3927fe8"
+    }
+   },
+   {
+    "name": "tall-iso.tmx",
+    "receipt": {
+     "kind": "import",
+     "tool": "tilemap-import@1.2.0",
+     "key": "36c48f12164c0061d0ac07e2670ee3df7ec4ab9a23baa4fb136085137b1b7333",
+     "build": "d1:721e8636e646c8d7fcb23903b111070b411d89048bbbca450a8b55fa14c2f3fa",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "466278883b8ff98dd654861751b84c35ea33464ede4b702eafb051717510f3a7"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "07be36cae997f23df5b978fdc5f2b01e192ba2ccc3465dcbf5e80bceef98c3a8"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 7,
+      "cpu_s": 0.114
+     }
+    },
+    "outputs": {
+     "table": "18cb05f99bf2d263225d30c4c4dd45b765926aec2d97c500110d2732d3e0fb83",
+     "tables": "57f036b925ddafcd92fd086f33db27411355438af1d2e7b23a749c0c21a6ebcc",
+     "atlas": "5806004360f5808b25e3a7abac7e9b820b4f0d589ed24d67367860faba2fb068",
+     "fragment": "112efac4e38f8206e660de41c83133019c55a21a7b707e947d06bbbf879038e4",
+     "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+     "report": "bbe6e7c9419dce906876de13ceadf1739b5b001263b89e527ee247aab8fdbc98"
+    }
+   },
+   {
+    "name": "flame.tmx",
+    "receipt": {
+     "kind": "import",
+     "tool": "tilemap-import@1.2.0",
+     "key": "12189de12f7a35c959681b248c8d7fbc10223949a99622cee5eb368b2e8c80c2",
+     "build": "d1:721e8636e646c8d7fcb23903b111070b411d89048bbbca450a8b55fa14c2f3fa",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "1963980d132e0a8de12a8e9e35494bde3eda28228295cde24712d1971965f475"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "d357fe779a7bb74dfd3be8becfb84651a8e0f6c1f531ddbb3deaa2a6790065d4"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 0,
+      "cpu_s": 0.074
+     }
+    },
+    "outputs": {
+     "table": "e267b5359ae733866de086c44e6c020015cf8f2469751f4e0f5f57f58500a5cd",
+     "tables": "1bcb793ecad3e40d9641e83a7ee27c5370a9019f03102b7b00375c7a8908fe9d",
+     "atlas": "d1eac60c2d15da8452496003a3b005ea2f24d32d3f34c9de796c46800bef3ed3",
+     "fragment": "660b36f438197823db671155611e1546b55f0065901d9016b24db11bee243d9e",
+     "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+     "report": "9687631b26da7d0d0b43adfd0a515ad33523dccc26e6041d56006f289ba905b0"
+    }
+   },
+   {
+    "name": "sheet.json",
+    "receipt": {
+     "kind": "import",
+     "tool": "sprites-import@1.2.0",
+     "key": "534619eeb11425800a7a0541d6ced7530dc56dc6e1c3b72f2cd0fc1a32e0cc46",
+     "build": "d1:4c843a87c2eafce6322e38ae61d93818841a7098305474c9afaef547ba5bc100",
+     "cache": "miss",
+     "inputs": {
+      "look": [],
+      "tileset": [],
+      "image": [
+       "c35879d590dd4fb9d10b8b7974c8225019e2ed2bf411afe37aa80c9387967129"
+      ],
+      "palette": [],
+      "period": [],
+      "document": [],
+      "file": "862fa64d709290a0eefadca918a3d2cc394af25c4fd074acd12300bc379b7723"
+     },
+     "triple": "arm64-darwin",
+     "same_bytes": false,
+     "used": {
+      "memory_peak_mb": 0,
+      "cpu_s": 0.053
+     }
+    },
+    "outputs": {
+     "clips": "5cdbcfadf9c1de6b1006af51c2dbbfafeec064969eb709066b11ff5c12234af8",
+     "plays": "30a99797f939ab5cc8fe3493477a6b11385dc158534a73b5258c6b74dfedce68",
+     "slices": "f9fc30dbebf5ae37f9fb20bc4c0675d3a224b9c651dcf3de9e51253188f7caee",
+     "anchors": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+     "ground": "7bcc2aba6679914aa908f5f406ed5c62cdefe1aabd1ebd35cc52d0eb5c9e132e",
+     "atlas": "2bf08624f14c140845e3287ab7e88d85f8b87174ddf2e4278f76aaec71dc003a",
+     "fragment": "a1be8b95647a0efeff7d0544cc9f8513b610f35c5327f416222644967bb3a424",
+     "dropped": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "frame.0": "fcb6dcadc69927e8b365d9db2639d1d76ab9a712c3b7f1b4ba7001e0e0489ace",
+     "frame.1": "827345f0fb8076976b4d2b9fcda07e5f21eb68b624fdd2099dae4d08d36b26d3",
+     "frame.10": "43279f139d3c37adc0ddbd942e2cdff8e5e1e3753d8381c5e853131df481124e",
+     "frame.11": "16ccc8918c065d576d248b74b4e7c266660f4e61d3e66ff7b0d0c9cb22481af8",
+     "frame.2": "7011af79a1583a3d2125bb59bf0b5dbb244ef48fbd23ac8f9629ab804eda2a98",
+     "frame.3": "5a66716a8186f3cf3b17efabe02bbd99af2a6862697548e7bd521db764869174",
+     "frame.4": "2779ed81099c1e66a0897ade1f2ec028862cb5f944359f48dec75bb5cf17259d",
+     "frame.5": "a8987c8c7384137383052fac2b2e0f4522868e903da995fb3b727da78bfd2d96",
+     "frame.6": "fd8de5c32c8dfd3973ccf1602ed540ec54f7171a225ce8a8a8a2ccd3d6c1d426",
+     "frame.7": "d47a1b4a328b90dfac74dc52929fea570af7601baadbc07eec13c914c219fe15",
+     "frame.8": "d5842f18908d8a3df3e4bec6e9066656d0c738606007a1b4b663fb6b1b615e4e",
+     "frame.9": "d8aec7c9b297b25f853bf9a58ab1694ccb849d5ca1923e23af6ccf86e54d39e0"
+    }
+   }
+  ],
+  "show": {
+   "outcome": "presented",
+   "rev": 8,
+   "issues": [],
+   "batches": [
+    {
+     "batch": "atlas:2bb673819059352014c4a8fa20d77c529ecc950b413933a3c9993e87bdc64784",
+     "items": [
+      "m0-zstd",
+      "m1-field"
+     ],
+     "instances": 1032
+    },
+    {
+     "batch": "atlas:0bf0e2c9a1e74a01b7cff68bfa045d29a1d03e9f62554e004bcaf58577c51564",
+     "items": [
+      "m2-floor"
+     ],
+     "instances": 31
+    },
+    {
+     "batch": "atlas:e94c6170da5d06387d0eb09f617fb43b4a6a6b641e76de4756bf0cd029dd164d",
+     "items": [
+      "m3-ground"
+     ],
+     "instances": 4
+    },
+    {
+     "batch": "atlas:dab0c9ccffcac7af153df316efb9e0016ab6f2b1587dee52cb9604a0ae8618c5",
+     "items": [
+      "m4-board"
+     ],
+     "instances": 9
+    },
+    {
+     "batch": "atlas:5806004360f5808b25e3a7abac7e9b820b4f0d589ed24d67367860faba2fb068",
+     "items": [
+      "m5-walls"
+     ],
+     "instances": 8
+    },
+    {
+     "batch": "atlas:d1eac60c2d15da8452496003a3b005ea2f24d32d3f34c9de796c46800bef3ed3",
+     "items": [
+      "m6-hearth"
+     ],
+     "instances": 2
+    },
+    {
+     "batch": "atlas:2bf08624f14c140845e3287ab7e88d85f8b87174ddf2e4278f76aaec71dc003a",
+     "items": [
+      "m7-hit",
+      "m7-idle",
+      "m7-walk"
+     ],
+     "instances": 3
+    }
+   ]
+  },
+  "frames": 84,
+  "seconds": 41.6
+ },
+ "load_1m": [
+  12.8,
+  15.6
+ ]
+}

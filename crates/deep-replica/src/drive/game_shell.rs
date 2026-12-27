@@ -13,12 +13,11 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::scene::Rgb;
-use deep_logic::shell::run::{plants_of, Screens};
-use deep_play::shell::{clean_look, Painter, Picture};
+use deep_logic::shell::run::{plants_of, Posed, Screens};
+use deep_play::shell::{Painter, Picture};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
-use super::Plant;
+use super::{play::Stored, sha256, Plant};
 
 pub(super) struct Canvas {
     painter: Painter<'static, PathBuf>,
@@ -44,7 +43,7 @@ impl Canvas {
     }
 
     fn keep(&self, png: &[u8]) -> Option<String> {
-        let sha = format!("{:x}", Sha256::digest(png));
+        let sha = sha256(png);
         std::fs::create_dir_all(&self.frames).ok()?;
         std::fs::write(self.frames.join(format!("{sha}.png")), png).ok()?;
         Some(sha)
@@ -89,6 +88,14 @@ impl Screens for Canvas {
         let apng = super::animated_png::animated_png(&paths, 60).ok()?;
         self.keep(&apng)
     }
+
+    fn replay(&mut self, level: &Value) -> Result<(), Value> {
+        self.painter.replay(level)
+    }
+
+    fn posed(&mut self, t: i64, paths: &[String]) -> Posed {
+        self.painter.posed(t, paths)
+    }
 }
 
 /// The play: the shell document, its documents and programs, the journey, and the planted shell when one is chosen.
@@ -96,12 +103,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
     let document = call.get("document").ok_or_else(
         || json!({"ok": false, "code": "bad_input", "what": "a shell's play takes its document"}),
     )?;
-    if call.pointer("/shell/journey").and_then(Value::as_str) == Some("replay") {
+    if call.pointer("/shell/of").is_some() {
         return replay(document, call, out);
     }
     let mut call = call.clone();
     if let Some(store) = call.pointer("/shell/store").and_then(Value::as_str) {
-        let name = format!("{:x}", Sha256::digest(store.as_bytes()));
+        let name = sha256(store.as_bytes());
         let dir = out.join("profiles").join(name);
         std::fs::create_dir_all(&dir).map_err(
             |e| json!({"ok": false, "code": "blocked", "what": format!("{}: {e}", dir.display())}),
@@ -109,24 +116,13 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         call["saves_dir"] = json!(dir);
     }
     let call = &call;
-    let inline = call.get("assets").cloned().unwrap_or(json!({}));
-    let evidence = call
-        .get("evidence")
-        .and_then(Value::as_str)
-        .map(PathBuf::from);
-    let stored = |sha: &str| -> Option<Vec<u8>> {
-        if let Some(b) = inline.get(sha).and_then(Value::as_str) {
-            return B64.decode(b).ok();
-        }
-        let root = evidence
-            .as_ref()
-            .filter(|_| sha.len() == 64 && sha.is_ascii())?;
-        std::fs::read(root.join(&sha[..2]).join(&sha[2..])).ok()
-    };
+    let assets = Stored::new(call, Value::Null);
+    let stored = |sha: &str| assets.get(sha);
+    let evidence = assets.evidence.clone();
     let mut canvas = Canvas::in_look(
         out,
-        evidence.clone().unwrap_or_else(|| out.join("evidence")),
-        clean_look(),
+        evidence.unwrap_or_else(|| out.join("evidence")),
+        deep_canvas_marks::modules::clean(),
     );
     let name = match plant {
         Some(Plant::ShellPauseRunsClock) => Some("pause-runs-level-clock"),
@@ -138,6 +134,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Valu
         Some(Plant::ShellFocusResetsOnBack) => Some("focus-resets-on-back"),
         Some(Plant::ShellFocusEscapesModal) => Some("focus-escapes-modal"),
         Some(Plant::ShellControlsByKeyOrder) => Some("controls-by-key-order"),
+        Some(Plant::ShellReplayStepsLevel) => Some("replay-steps-level"),
+        Some(Plant::ShellReplayKeysReachLevel) => Some("replay-keys-reach-level"),
+        Some(Plant::ShellReplayIgnoresSkip) => Some("replay-ignores-skip"),
+        Some(Plant::ShellReplayDrawsHeldState) => Some("replay-draws-held-state"),
+        Some(Plant::ShellReplayFramedAtHeldStep) => Some("replay-framed-at-held-step"),
         _ => None,
     };
     // A screen's or a level's document by hash: the call's own, or one the evidence store holds.

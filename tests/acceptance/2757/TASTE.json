@@ -1,0 +1,22 @@
+{
+  "issue": 2757,
+  "criterion": "#2757.4ff20276",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": null
+    }
+  },
+  "when": "2026-12-27T00:48:41Z",
+  "screenshots": {
+    "castle-flat-realtime.png": "c2337682c8bb763f47bd7d02e4d811b8da6c2e57d839e50de0314cb5f249affe",
+    "castle-stereographic-realtime.png": "27379532ded7bd0f3375bcc50c08d8ff87b491f4ee39fdccc8cbc9aad22d9806",
+    "castle-equidistant-realtime.png": "3462e6250cf249a40608b869a937569d6dd8b3cc5b5cbcd3d71a79beff39a1fc",
+    "castle-flat-final.png": "3605ce9ba6ca8514f6ea3e5d258594bd160ee9c999e8c5ff1c57f2b22e71bf4e",
+    "castle-stereographic-final.png": "8fd081e7a3bd05b65c92089d1d3f16af172b8246fdc40d1782537051dbc26bb4",
+    "castle-equidistant-final.png": "65a3fa7c0c7d2879917425b1fbbc55e685784c56da91d85c7c6055bd47e3d659"
+  },
+  "note": "Called again for PR #6366, on its merge with main at 84bb8e7709. The three real-time pictures differ from the judged ones by at most 1 of 255. The three finals differ in at most 244 of 1,024,000 pixels, in at most 7 by more than 4 and in one by more than 12, which is their sampling grain. Side by side they look the same. What follows is the call before. It stands.\n\nAn agent that saw no captions read all six as a low-poly castle on a floating rock at sunset with a small tower on its own island. It found the small tower squat and stretched sideways in the flat view and natural through both lenses, with straight lines bowing outward, and saw no seams, holes, doubled edges or smeared corners. It also named grain and bright specks in the finals, no clouds in the finals, a pale wedge on the rock where a cloud meets it in real time, and flat brown shade in the courtyard. Each of those is in the flat view's picture as well, so the lens doesn't bring them. The finals trace 512 samples a pixel with no denoiser. The lens pass then went from eight color taps to two, which changed the two real-time lens pictures and no other. The agent read the pictures from before that. I compared the new two with those, whole and at six times: no pixel moved by more than 9 of 255 steps, and I saw no new seam, doubled edge or loss of sharpness."
+}

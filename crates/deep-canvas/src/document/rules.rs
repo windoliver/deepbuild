@@ -23,11 +23,24 @@ use std::collections::BTreeSet;
 use serde_json::{json, Map, Value};
 
 use super::{kind_text, member, Issue};
+use crate::document::elements_in;
 use crate::grammar::{Handle, Path, Scheme, Section};
 use crate::template::{self, Part};
 
 /// The prefix of every status role; only a status binding reaches one.
 pub const STATUS_ROLE: &str = "status.";
+
+pub const STATUS_STATES: [&str; 9] = [
+    "pass",
+    "fail",
+    "invalid",
+    "blocked",
+    "inconclusive",
+    "running",
+    "needs_you",
+    "stale",
+    "idle",
+];
 
 /// What a status binding may read: a verdict, a run, an open ask or a session (Status binding).
 const STATUS_SOURCES: &[Scheme] = &[Scheme::Verdict, Scheme::Run, Scheme::Ask, Scheme::Session];
@@ -39,40 +52,38 @@ const STATUS_FIELDS: &[&str] = &["target", "source", "as_of", "legend"];
 const PAINT_SLOTS: &[&str] = &["fill", "stroke", "badge"];
 
 /// Number words count as numbers ("one taste call", Honest numbers).
-const NUMBER_WORDS: &[&str] = &[
-    "zero",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-    "seventeen",
-    "eighteen",
-    "nineteen",
-    "twenty",
-    "thirty",
-    "forty",
-    "fifty",
-    "sixty",
-    "seventy",
-    "eighty",
-    "ninety",
-    "hundred",
-    "thousand",
-    "million",
-    "billion",
-    "dozen",
+pub(crate) const NUMBER_WORDS: [(&str, f64); 31] = [
+    ("zero", 0.0),
+    ("one", 1.0),
+    ("two", 2.0),
+    ("three", 3.0),
+    ("four", 4.0),
+    ("five", 5.0),
+    ("six", 6.0),
+    ("seven", 7.0),
+    ("eight", 8.0),
+    ("nine", 9.0),
+    ("ten", 10.0),
+    ("eleven", 11.0),
+    ("twelve", 12.0),
+    ("thirteen", 13.0),
+    ("fourteen", 14.0),
+    ("fifteen", 15.0),
+    ("sixteen", 16.0),
+    ("seventeen", 17.0),
+    ("eighteen", 18.0),
+    ("nineteen", 19.0),
+    ("twenty", 20.0),
+    ("thirty", 30.0),
+    ("forty", 40.0),
+    ("fifty", 50.0),
+    ("sixty", 60.0),
+    ("seventy", 70.0),
+    ("eighty", 80.0),
+    ("ninety", 90.0),
+    ("hundred", 100.0),
+    ("thousand", 1000.0),
+    ("dozen", 12.0),
 ];
 
 /// An item as its own rules read it: its ID and itself.
@@ -162,10 +173,7 @@ impl<'d> Texts<'d> {
                 .is_some_and(|m| !m.is_empty())
         };
         // The document's own `honest_numbers` check inputs (Check input; Honest numbers).
-        let inputs: Vec<&Value> = member(doc, "checks")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let inputs: Vec<&Value> = elements_in(member(doc, "checks"))
             .filter(|c| member(c, "kind").and_then(Value::as_str) == Some("honest_numbers"))
             .collect();
         Texts {
@@ -196,7 +204,11 @@ impl<'d> Texts<'d> {
             || (self.number_words
                 && text
                     .split(|c: char| !c.is_alphabetic())
-                    .any(|word| NUMBER_WORDS.contains(&word.to_lowercase().as_str())))
+                    .map(str::to_lowercase)
+                    .any(|word| {
+                        matches!(word.as_str(), "million" | "billion")
+                            || NUMBER_WORDS.iter().any(|(w, _)| *w == word)
+                    }))
     }
 }
 
@@ -281,6 +293,15 @@ fn numbers_of(doc: &Value, texts: &Texts<'_>, id: &String, item: &Value, issues:
     }
 }
 
+fn before_a_ratio<'t>(words: &'t str, next: Option<&Part<'t>>) -> &'t str {
+    match next {
+        Some(Part::Slot(slot, _)) if template::ratio_of(slot).is_some() => {
+            words.strip_suffix("1:").unwrap_or(words)
+        }
+        _ => words,
+    }
+}
+
 /// A template's words and slots: words that show a number are unsourced, and a slot names a value
 /// its path resolves to.
 fn template_numbers(doc: &Value, texts: &Texts<'_>, id: &str, t: &str, issues: &mut Vec<Issue>) {
@@ -295,9 +316,10 @@ fn template_numbers(doc: &Value, texts: &Texts<'_>, id: &str, t: &str, issues: &
         ));
         return;
     };
-    for part in parts {
+    for (k, part) in parts.iter().enumerate() {
+        let next = parts.get(k + 1);
         match part {
-            Part::Words(words) if texts.shows_number(words) => issues.push(Issue::error(
+            Part::Words(words) if texts.shows_number(before_a_ratio(words, next)) => issues.push(Issue::error(
                 "number_unsourced",
                 id,
                 path.clone(),
@@ -731,5 +753,28 @@ mod tests {
         let read = crate::base64::encode(b"caf\xe9\n");
         d["items"]["c"]["params"]["raw"] = json!({"asset": "0".repeat(64), "base64": read});
         assert_eq!(unsourced(&d), Vec::<Vec<String>>::new());
+    }
+
+    #[test]
+    fn the_one_of_a_ratio_is_no_typed_number_and_the_rest_of_it_is() {
+        let shown = |template: &str| -> Vec<&'static str> {
+            let mut d = doc("");
+            d.as_object_mut().unwrap().remove("bound_values");
+            d["items"]["sheet"] = json!({"id": "sheet", "kind": "frame@1", "layer": "main", "name": "Sheet", "order": "a1",
+                "params": {"box": [0, 0, 400, 200], "page": {"size": [100, 50]}}});
+            d["items"]["map"] = json!({"id": "map", "kind": "projection@1", "layer": "main", "name": "Map", "order": "a2",
+                "parent": "sheet", "params": {"kind": "equirectangular", "scale": 4}});
+            d["items"]["n"]["params"] = json!({"template": template, "font": "body", "size": 13});
+            let issues = check(&d).issues.into_iter();
+            let texts = issues.filter(|i| i.ids == ["n".to_string()]);
+            texts.map(|i| i.code).collect()
+        };
+        assert_eq!(shown("Scale 1:{items/map#map_ratio:.0}"), [""; 0]);
+        assert_eq!(
+            shown("Sheet 21:{items/map#map_ratio:.0}"),
+            ["number_unsourced"]
+        );
+        assert_eq!(shown("Scale 1:250000"), ["number_unsourced"]);
+        assert_eq!(shown("Scale 1:{items/n#map_ratio:.0}"), ["ref_unresolved"]);
     }
 }

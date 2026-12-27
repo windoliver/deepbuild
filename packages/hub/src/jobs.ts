@@ -36,6 +36,7 @@ import { kept, type ExtensionHost } from '@deepbuild/extension-host';
 import { ulid } from '@deepbuild/record';
 import type { Used } from '@deepbuild/supervisor';
 import type { RunningJob } from './rows.js';
+import { authorityAsk } from './authority-ask.js';
 import { tableRecord } from './table-record.js';
 
 type Obj = Record<string, unknown>;
@@ -54,6 +55,7 @@ type CheckSpec = Parameters<Host['runCheck']>[1];
 /** Each input's hash by name, a list input's as a list in its order (#154). */
 const hashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
   Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map(sha256Hex) : sha256Hex(b)]));
+const madeWith = (tool: string, bytes: Record<string, Uint8Array | Uint8Array[]>): { tool: string; version: string; input: Record<string, string | string[]> } => ({ tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) });
 const givenHashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
   Object.fromEntries(Object.entries(hashes(bytes)).filter(([, h]) => !Array.isArray(h) || h.length > 0));
 const JOB_OUTPUT: License = { name: 'job output', allows: [] };
@@ -109,7 +111,8 @@ interface BytesDiffer { code: 'bytes_differ'; kind: string; tool: string; key: s
 type Tool = ReturnType<Host['jobs']>[number]['tools'][number];
 /** A job running for its key (#1923): what it will answer, the requests waiting on it, and its stop. */
 interface Running { result: Promise<Obj>; callers: Set<string>; stop: AbortController }
-interface Saved { cache: Record<string, Cached>; rules: Record<string, number>; qualified?: Record<string, Record<string, Qualification>>; made?: Record<string, Obj> }
+interface Paid { decision: 'allow' | 'deny' | null; kind: string; key: string; usd: number; issue: string }
+interface Saved { cache: Record<string, Cached>; rules: Record<string, number>; qualified?: Record<string, Record<string, Qualification>>; made?: Record<string, Obj>; paid?: Record<string, Paid> }
 const digest = (v: JsonValue): string => sha256Hex(canonicalize(v));
 const base64Of = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> => Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map((x) => Buffer.from(x).toString('base64')) : Buffer.from(b).toString('base64')]));
 const sameOutputs = (a: Record<string, string>, b: Record<string, string>): boolean => digest(a) === digest(b);
@@ -120,11 +123,8 @@ function claimed(t: Tool): string[] {
 
 export class Jobs {
   private saved: Saved;
-  /** The authority ask each paid call waits on, by the call's key, and the key each ask is for. */
+  /** The authority ask each paid call waits on, by the call's key. */
   private readonly asked = new Map<string, string>();
-  private readonly held = new Map<string, string>();
-  /** The keys your yes allows, each once. */
-  private readonly allowed = new Set<string>();
   /** The ask each file waits on to leave for a tool's host, by its file and destination, and the pair each ask is for. */
   private readonly sendAsks = new Map<string, string>();
   private readonly sendHeld = new Map<string, string>();
@@ -142,8 +142,6 @@ export class Jobs {
    * raise ask it waits on until you answer it, so a retry asks nothing again.
    */
   private readonly spending = new Map<string, { run: string; ask?: string; budget?: string }>();
-  /** Each paid ask's tool and price, and the budget your yes to it is approving, by key, until the run reserves. */
-  private readonly paidAsks = new Map<string, { kind: string; tool: string; usd: number; issue: string }>();
   private readonly approving = new Map<string, Promise<unknown>>();
   private readonly reencodeAsks = new Map<string, string>();
   private readonly reencodeHeld = new Map<string, string>();
@@ -256,6 +254,7 @@ export class Jobs {
   }
   /** Your answer to a paid call's authority ask: true when it was one. A yes lets that call run once. */
   answered(ask: string, decision: string, option: string | null = null): boolean {
+    if (option === 'done') for (const [cause, open] of this.unblocks) if (open === ask) this.unblocks.delete(cause);
     const picking = Object.values(this.saved.cache).find((c) => c.candidates && c.pick === ask);
     if (picking) {
       const outputs = option === null ? undefined : picking.candidates![option]?.outputs;
@@ -292,15 +291,13 @@ export class Jobs {
       delete raised.ask;
       return true;
     }
-    const key = this.held.get(ask);
-    if (key === undefined) return false;
-    this.held.delete(ask);
-    this.asked.delete(key);
-    if (decision === 'allow') this.allowed.add(key);
+    const paid = this.saved.paid?.[ask];
+    if (!paid) return false;
+    const { key } = paid;
+    paid.decision = decision === 'allow' ? 'allow' : 'deny';
+    this.save();
     // #509: your yes to a paid run approves a budget of its price for that run's key alone, which its reserve then holds.
-    const paid = this.paidAsks.get(ask);
-    this.paidAsks.delete(ask);
-    if (paid && decision === 'allow' && paid.issue === paidIssue(paid.kind, key)) {
+    if (decision === 'allow' && paid.issue === paidIssue(paid.kind, key)) {
       this.approving.set(key, this.d.approve(ask, { scope: { kind: 'issue', ref: paidIssue(paid.kind, key) }, runs: 1, cap_usd: paid.usd, ends: this.d.now() + DAY }).catch(() => undefined));
     }
     return true;
@@ -439,7 +436,7 @@ export class Jobs {
       kind, tool, key, build, cache, inputs: hashes(bytes), triple: this.d.triple, same_bytes: same,
       ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }), ...(data && { data }), ...(held.descriptor.expand && { chain }),
     });
-    const madeBy = { tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
+    const madeBy = madeWith(tool, bytes);
     const license = await this.inheritedLicense(bytes, pinned.descriptor.license);
     const done = (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings: Record<string, number> = {}, made: Obj = {}, pick?: string): Obj => ({ status: 'done', outputs: Object.fromEntries(Object.entries(outputs).map(([n, sha]) => [n, { sha256: sha, made_by: { ...made, ...madeBy }, license: { name: license.name, allows: [...license.allows] } }])), receipt: { ...readings, ...receipt(build, cache) }, ...(pick && { pick }) });
 
@@ -457,7 +454,7 @@ export class Jobs {
     const generated = declared.filter((n) => held.descriptor.schema.inputs[n]?.reencode).flatMap((n) => [bytes[n]!].flat().map((b) => ({ name: n, sha: sha256Hex(b) })))
       .map((f) => ({ ...f, by: this.generatedUnderTerms(f.sha) })).find((f) => f.by !== undefined);
     if (generated && this.d.plant !== 'job-reencode-no-ask') {
-      if (this.reencodeNo.delete(key)) return refused(`you declined re-encoding ${generated.sha}, which ${generated.by} generated under terms that forbid altering identifiers it embeds; nothing ran`);
+      if (this.reencodeNo.delete(key)) return refused(`re-encoding ${generated.sha} closed without a yes: ${generated.by} generated it under terms that forbid altering identifiers it embeds; nothing ran`);
       if (!this.reencodeYes.has(key)) return { status: 'held', ask: this.reencodeAsks.get(key) ?? (await this.askReencode(generated.sha, generated.by!, kind, tool, key)) };
     }
 
@@ -549,15 +546,20 @@ export class Jobs {
     const issue = task && this.d.plant !== 'gen-skips-issue-budget' ? task : paidIssue(kind, key);
     if (usd > 0) {
       const ruled = (this.saved.rules[tool] ?? -1) >= usd;
-      if (!ruled && !this.allowed.has(key)) {
+      const [ask, paid] = Object.entries(this.saved.paid ?? {}).findLast(([, p]) => p.key === key && p.usd === usd) ?? [];
+      if (!ruled && paid?.decision === 'deny') return refused(`${ask} closed without a yes, so ${tool} didn't run; go on without it`);
+      if (!ruled && paid?.decision !== 'allow') {
         if (this.d.plant === 'gen-calls-while-held' && pinned.provider) void host.runJobTool(tool, kind, params, bytes, { key, journal: join(this.dir(), 'calls', 'planted', key, 'journal.jsonl') }).catch(() => undefined);
-        return { status: 'held', ask: this.asked.get(key) ?? (await this.ask(kind, tool, usd, key, issue)) };
+        return { status: 'held', ask: ask && this.asked.get(key) === ask ? ask : await this.ask(kind, tool, usd, key, issue) };
       }
       await this.approving.get(key);
       this.approving.delete(key);
       const reserved = await this.reserve(kind, tool, usd, key, issue);
       if ('reply' in reserved) return reserved.reply;
-      if (!ruled) this.allowed.delete(key);
+      if (!ruled) {
+        delete this.saved.paid![ask!];
+        this.save();
+      }
       // A run no budget covers has nothing reserved, so nothing to charge.
       if (reserved.reserved) spend = { run: reserved.run, usd };
     }
@@ -639,11 +641,8 @@ export class Jobs {
     return Object.values(this.saved.cache).find((c) => c.identifiers === 'keep' && Object.values(c.outputs).includes(sha))?.tool;
   }
   private async askReencode(sha: string, by: string, kind: string, tool: string, key: string): Promise<string> {
-    const ask = await this.d.raise('job.reencode', {
-      kind: 'authority', may_answer: 'trusted_path', question: `Re-encode the texture ${sha}, which ${by} generated under terms that forbid altering identifiers it embeds, with ${tool} for ${kind}?`,
-      options: [{ id: 'reencode', label: 'Re-encode it', decision: 'allow' }, { id: 'decline', label: "Don't re-encode it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: sha },
-    }, { steps: [{ does: `Re-encode the generated texture ${sha} with ${tool} for ${kind}, which may alter identifiers its provider's terms keep`, changes: [], undo: null, public: false, cost: 0 }], diff: key });
+    const question = `Re-encode the texture ${sha}, which ${by} generated under terms that forbid altering identifiers it embeds, with ${tool} for ${kind}?`;
+    const ask = await this.d.raise('job.reencode', authorityAsk(question, ['reencode', 'Re-encode it'], ['decline', "Don't re-encode it"], this.d.now() + DAY, key, sha), { steps: [{ does: `Re-encode the generated texture ${sha} with ${tool} for ${kind}, which may alter identifiers its provider's terms keep`, changes: [], undo: null, public: false, cost: 0 }], diff: key });
     this.reencodeAsks.set(key, ask);
     this.reencodeHeld.set(ask, key);
     return ask;
@@ -737,7 +736,7 @@ export class Jobs {
     const made = this.recordedMadeBy(wrote.record);
     const kept: Record<string, string> = {};
     for (const n of outputs) kept[n] = await this.d.keep(wrote[n]!, `job:${kind}/${tool}#${n}`, license);
-    const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
+    const madeBy = { ...made, ...madeWith(tool, bytes) };
     for (const sha of Object.values(kept)) (this.saved.made ??= {})[sha] = madeBy;
     const pick = await this.pick(held, params, kept, tool, kind, key, bytes);
     if (tables !== undefined && isObj(record)) {
@@ -807,7 +806,7 @@ export class Jobs {
       const made = this.recordedMadeBy(group.record);
       const kept: Record<string, string> = {};
       for (const n of judged[c]!.outputs) kept[n] = await this.d.keep(group[n]!, `job:${kind}/${tool}#${c}/${n}`, license);
-      const madeBy = { ...made, tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) };
+      const madeBy = { ...made, ...madeWith(tool, bytes) };
       for (const sha of Object.values(kept)) (this.saved.made ??= {})[sha] = madeBy;
       candidates[c] = { outputs: kept, made, readings: judged[c]!.readings };
     }
@@ -879,18 +878,15 @@ export class Jobs {
       },
       deliver: async (file) => { sent.push({ sha256: file.sha256, host: where }); },
     });
-    if (no) return { reply: { status: 'refused', reason: `you declined sending ${no} to ${where}, where ${tool} runs; nothing was sent` } };
+    if (no) return { reply: { status: 'refused', reason: `sending ${no} to ${where}, where ${tool} runs, closed without a yes; nothing was sent` } };
     if (ask) return { reply: { status: 'held', ask } };
     if (receipt.withheld.length) return { reply: { status: 'refused', reason: `${receipt.withheld.map((w) => `${w.sha256}: ${w.reason}`).join('; ')}; nothing was sent` } };
     return { sent };
   }
   private async askSend(sha: string, where: string, tool: string, kind: string, pair: string): Promise<string> {
     const ref = sha256Hex(new TextEncoder().encode(pair));
-    const ask = await this.d.raise('job.send', {
-      kind: 'authority', may_answer: 'trusted_path', question: `Send the file ${sha}, which an agent put in the evidence store, to ${where} for ${tool} (${kind})?`,
-      options: [{ id: 'send', label: 'Send it', decision: 'allow' }, { id: 'decline', label: "Don't send it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref: sha },
-    }, { steps: [{ does: `Send the file ${sha}, which an agent put in the evidence store, to ${where}, where ${tool} runs, for this and every later job there`, changes: [], undo: null, public: false, cost: 0 }], diff: ref });
+    const question = `Send the file ${sha}, which an agent put in the evidence store, to ${where} for ${tool} (${kind})?`;
+    const ask = await this.d.raise('job.send', authorityAsk(question, ['send', 'Send it'], ['decline', "Don't send it"], this.d.now() + DAY, ref, sha), { steps: [{ does: `Send the file ${sha}, which an agent put in the evidence store, to ${where}, where ${tool} runs, for this and every later job there`, changes: [], undo: null, public: false, cost: 0 }], diff: ref });
     this.sendAsks.set(pair, ask);
     this.sendHeld.set(ask, pair);
     return ask;
@@ -901,7 +897,7 @@ export class Jobs {
     if (!ask) {
       const ref = sha256Hex(new TextEncoder().encode(id));
       ask = await this.d.raise('job.unblock', {
-        kind: 'unblock', may_answer: 'verified_channel', question: a.question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', deadline: this.d.now() + DAY,
+        kind: 'unblock', may_answer: 'verified_channel', question: a.question, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait', deadline: this.d.now() + DAY,
         steps: a.steps, where: a.where, why: a.why, unblocks: [`req:${ref.slice(0, 16)}`], proves: a.proves,
         fallback: 'you', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref },
       });
@@ -950,14 +946,10 @@ export class Jobs {
     });
   }
   private async ask(kind: string, tool: string, usd: number, key: string, issue: string): Promise<string> {
-    const ask = await this.d.raise('job.paid', {
-      kind: 'authority', may_answer: 'trusted_path', question: `Run ${tool} for ${kind} once, at $${usd} a run?`,
-      options: [{ id: 'run', label: 'Run it once', decision: 'allow' }, { id: 'decline', label: "Don't run it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
-    }, { steps: [{ does: `Run the paid tool ${tool} once for ${kind}, at $${usd}`, changes: [], undo: null, public: false, cost: usd }], diff: key });
+    const ask = await this.d.raise('job.paid', authorityAsk(`Run ${tool} for ${kind} once, at $${usd} a run?`, ['run', 'Run it once'], ['decline', "Don't run it"], this.d.now() + DAY, key), { steps: [{ does: `Run the paid tool ${tool} once for ${kind}, at $${usd}`, changes: [], undo: null, public: false, cost: usd }], diff: key });
     this.asked.set(key, ask);
-    this.held.set(ask, key);
-    this.paidAsks.set(ask, { kind, tool, usd, issue });
+    (this.saved.paid ??= {})[ask] ??= { decision: null, kind, key, usd, issue };
+    this.save();
     return ask;
   }
   /** The folder a job's output checks run in: the hub's jobs folder, which holds none of the outputs' bytes. */

@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection, RecordStore } from '@deepbuild/record';
 import type { Ext } from './host-types.js';
-import { CORE, isPlain, message, trustedPath, type HostFiles } from './host-shared.js';
+import { CORE, isPlain, message, texts, trustedPath, type HostFiles } from './host-shared.js';
 import type { HostSources } from './sources.js';
 import type { SendRow } from './send-types.js';
 import type { ScheduleDecl, ScheduleRun, ScheduleRow, Ended, RunEvent, Cadence, RunCtx } from './schedule-types.js';
@@ -176,7 +176,6 @@ const CAP_MS = 6 * 3_600_000;
 /** FAILs in a row that pause a schedule. */
 const PAUSE_AFTER = 5;
 const NAME = /^ext\.[a-z0-9][a-z0-9_-]*\.[a-z][a-z0-9_]*$/;
-const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /** A cron line's five fields, each the values it allows. */
 interface Cron { minute: Set<number>; hour: Set<number>; dom: Set<number>; month: Set<number>; dow: Set<number>; anyDom: boolean; anyDow: boolean }

@@ -1,4 +1,5 @@
 import { inflateSync } from 'node:zlib';
+import { unblosc } from './blosc.mjs';
 
 export class Refused extends Error {
   constructor(code, reason) {
@@ -35,6 +36,7 @@ class Reader {
   i32() { this.need(4); const v = this.b.readInt32LE(this.at); this.at += 4; return v; }
   u32() { this.need(4); const v = this.b.readUInt32LE(this.at); this.at += 4; return v; }
   i64() { this.need(8); const v = this.b.readBigInt64LE(this.at); this.at += 8; return v; }
+  f32() { this.need(4); const v = this.b.readFloatLE(this.at); this.at += 4; return v; }
   f64() { this.need(8); const v = this.b.readDoubleLE(this.at); this.at += 8; return v; }
   bytes(n) { this.need(n); const v = this.b.subarray(this.at, this.at + n); this.at += n; return v; }
   str() { return this.bytes(this.u32()).toString('latin1'); }
@@ -91,15 +93,22 @@ function transformOf(r) {
   throw new Refused('vdb_transform', `the grid's transform is a ${JSON.stringify(type)}, which the convert doesn't read`);
 }
 
+function unbloscOr(packed, due) {
+  try {
+    return unblosc(packed, due);
+  } catch (e) {
+    throw new Refused('vdb_blosc', e.message);
+  }
+}
+
 function readValues(r, ctx, count, valueMask) {
   let metadata = NO_MASK_AND_ALL_VALS;
   if (ctx.version >= MASK_COMPRESSION) metadata = r.u8();
-  const value = () => (ctx.half ? halfToFloat(r.bytes(2).readUInt16LE(0)) : r.bytes(4).readFloatLE(0));
   let inactive1 = ctx.background;
   let inactive0 = metadata === NO_MASK_OR_INACTIVE_VALS ? ctx.background : -ctx.background;
   if ([NO_MASK_AND_ONE_INACTIVE_VAL, MASK_AND_ONE_INACTIVE_VAL, MASK_AND_TWO_INACTIVE_VALS].includes(metadata)) {
-    inactive0 = value();
-    if (metadata === MASK_AND_TWO_INACTIVE_VALS) inactive1 = value();
+    inactive0 = r.f32();
+    if (metadata === MASK_AND_TWO_INACTIVE_VALS) inactive1 = r.f32();
   }
   let selection = () => 0;
   if ([MASK_AND_NO_INACTIVE_VALS, MASK_AND_ONE_INACTIVE_VAL, MASK_AND_TWO_INACTIVE_VALS].includes(metadata)) selection = r.mask(count);
@@ -111,10 +120,13 @@ function readValues(r, ctx, count, valueMask) {
   }
   const width = ctx.half ? 2 : 4;
   let data;
-  if (ctx.compression & COMPRESS_BLOSC) throw new Refused('vdb_blosc', 'the grid is Blosc-compressed; the convert reads uncompressed and zip grids');
-  if (ctx.compression & COMPRESS_ZIP) {
+  if (ctx.half && stored === 0) {
+    data = r.bytes(0);
+  } else if (ctx.compression & (COMPRESS_BLOSC | COMPRESS_ZIP)) {
     const n = r.i64();
-    data = n <= 0n ? r.bytes(Number(-n)) : inflateSync(r.bytes(Number(n)));
+    const packed = r.bytes(Number(n < 0n ? -n : n));
+    if (n <= 0n) data = packed;
+    else data = ctx.compression & COMPRESS_BLOSC ? unbloscOr(packed, stored * width) : inflateSync(packed);
   } else {
     data = r.bytes(stored * width);
   }
@@ -181,19 +193,38 @@ function readBuffers(r, ctx, nodes) {
   }
 }
 
-function denseOf(ctx, nodes, transform, plant) {
+export function boundsOf({ name, nodes }) {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  const grow = (p, span) => p.forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x + span - 1); });
-  for (const t of nodes.tiles) grow(t.origin, t.span);
-  for (const leaf of nodes.leaves) {
-    for (let n = 0; n < 512; n++) if (leaf.mask(n)) grow([leaf.origin[0] + (n >> 6), leaf.origin[1] + ((n >> 3) & 7), leaf.origin[2] + (n & 7)], 1);
+  const grow = (k, x) => { if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; };
+  for (const { origin, span } of nodes.tiles) for (let k = 0; k < 3; k++) { grow(k, origin[k]); grow(k, origin[k] + span - 1); }
+  for (const { origin, mask } of nodes.leaves) {
+    for (let n = 0; n < 512; n++) {
+      if (!mask(n)) continue;
+      grow(0, origin[0] + (n >> 6));
+      grow(1, origin[1] + ((n >> 3) & 7));
+      grow(2, origin[2] + (n & 7));
+    }
   }
-  if (!Number.isFinite(lo[0])) throw new Refused('vdb_empty', `the grid ${JSON.stringify(ctx.name)} has no active voxel`);
+  if (!Number.isFinite(lo[0])) throw new Refused('vdb_empty', `the grid ${JSON.stringify(name)} has no active voxel`);
+  return { lo, hi };
+}
+
+export function placeOf({ transform }, { lo, hi }, plant) {
+  const middle = lo.map((l, k) => (l + hi[k]) / 2);
+  if (plant === 'vdb_ignores_transform') return { center: middle, spacing: [1, 1, 1] };
+  return { center: transform.toWorld(middle), spacing: transform.voxel };
+}
+
+export function denseOf(tree, plant) {
+  const { name, background, nodes } = tree;
+  tree.fill();
+  const box = boundsOf(tree);
+  const { lo, hi } = box;
   const dims = hi.map((h, k) => h - lo[k] + 1);
   const over = dims.findIndex((d) => d > MOST);
-  if (over >= 0) throw new Refused('vdb_axis_over', `the grid ${JSON.stringify(ctx.name)}'s active bounds hold ${dims[over]} voxels along axis ${over}, over the ${MOST} a volume's axis holds`);
-  const grid = new Float32Array(dims[0] * dims[1] * dims[2]).fill(ctx.background);
+  if (over >= 0) throw new Refused('vdb_axis_over', `the grid ${JSON.stringify(name)}'s active bounds hold ${dims[over]} voxels along axis ${over}, over the ${MOST} a volume's axis holds`);
+  const grid = new Float32Array(dims[0] * dims[1] * dims[2]).fill(background);
   const put = (p, v) => {
     const q = p.map((x, k) => x - lo[k]);
     if (q.some((x, k) => x < 0 || x >= dims[k])) return;
@@ -205,13 +236,10 @@ function denseOf(ctx, nodes, transform, plant) {
   for (const leaf of nodes.leaves) {
     for (let n = 0; n < 512; n++) put([leaf.origin[0] + (n >> 6), leaf.origin[1] + ((n >> 3) & 7), leaf.origin[2] + (n & 7)], leaf.values[n]);
   }
-  const middle = lo.map((l, k) => (l + hi[k]) / 2);
-  const center = plant === 'vdb_ignores_transform' ? middle : transform.toWorld(middle);
-  const spacing = plant === 'vdb_ignores_transform' ? [1, 1, 1] : transform.voxel;
-  return { name: ctx.name, dims, dtype: 'f32', spacing, center, background: ctx.background, grid: Buffer.from(grid.buffer) };
+  return { name, dims, dtype: 'f32', ...placeOf(tree, box, plant), grid: Buffer.from(grid.buffer) };
 }
 
-export function readVdb(bytes, wanted, plant) {
+export function openVdb(bytes, wanted) {
   const r = new Reader(bytes);
   if (r.i64() !== MAGIC) throw new Refused('vdb_magic', 'the file has no OpenVDB magic number');
   const version = r.u32();
@@ -231,6 +259,8 @@ export function readVdb(bytes, wanted, plant) {
     const parent = r.str();
     const [at, blocks, end] = [r.i64(), r.i64(), r.i64()];
     grids.push({ name, type, parent, at: Number(at), blocks: Number(blocks), end: Number(end) });
+    if (Number(end) < r.at) throw new Refused('vdb_offsets', `the grid ${JSON.stringify(name)} ends at byte ${end}, before its own data`);
+    r.at = Number(end);
   }
   const floats = grids.filter((g) => /^Tree_float_5_4_3(_HalfFloat)?$/.test(g.type) && g.parent === '');
   const g = wanted === undefined ? floats[0] : floats.find((f) => f.name === wanted);
@@ -244,7 +274,9 @@ export function readVdb(bytes, wanted, plant) {
   skipMeta(r);
   const transform = transformOf(r);
   const nodes = readTree(r, ctx);
-  r.at = g.blocks;
-  readBuffers(r, ctx, nodes);
-  return denseOf(ctx, nodes, transform, plant);
+  const fill = () => {
+    r.at = g.blocks;
+    readBuffers(r, ctx, nodes);
+  };
+  return { name: ctx.name, background: ctx.background, transform, nodes, fill };
 }

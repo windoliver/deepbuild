@@ -1,0 +1,111 @@
+{
+  "name": "team_ref_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "6ffe6e9f6c97851ce962d8ea20776eeca03e7c14c0751bb0544abfc021fbbe47",
+      "writes": {
+        "targets": {
+          "type": "f64",
+          "count": 44
+        },
+        "total": {
+          "type": "f64"
+        },
+        "presser": {
+          "type": "i32"
+        },
+        "marks": {
+          "type": "i32",
+          "count": 22
+        },
+        "best": {
+          "type": "i32"
+        },
+        "shot": {
+          "type": "i32"
+        },
+        "open": {
+          "type": "i32",
+          "count": 22
+        },
+        "holder": {
+          "type": "i32",
+          "count": 1
+        },
+        "call": {
+          "type": "i32",
+          "count": 1
+        },
+        "to": {
+          "type": "i32",
+          "count": 1
+        },
+        "score": {
+          "type": "i32",
+          "count": 2
+        },
+        "moved": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+        "8bcf42a29b29bbe7ef7b8f503698616be95744c412c39b9dadfd9d133e701537"
+      ],
+      "step_rate": 10,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "team.ref@1.0.0",
+          "asset": "296a10a73a72a951c89a4187a869bc00b7f5e1040b25fa24e97f51eefe9c5a27"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 3,
+  "expect": {
+    "arrays": {
+      "0": {
+        "holder": [
+          0
+        ],
+        "call": [
+          0
+        ],
+        "to": [
+          1
+        ]
+      },
+      "1": {
+        "holder": [
+          -1
+        ],
+        "call": [
+          0
+        ]
+      },
+      "2": {
+        "holder": [
+          -1
+        ],
+        "call": [
+          2
+        ],
+        "to": [
+          2
+        ],
+        "score": [
+          0,
+          0
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "team.ref by its own name: side 1 restarts at step 0, plays the ball away at step 1, and it leaves the side of the pitch at step 2, a throw-in for side 2."
+}

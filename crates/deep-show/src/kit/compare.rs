@@ -35,13 +35,12 @@ impl Tolerance {
         let within = u8::try_from(v.get("within")?.as_u64()?).ok()?;
         let on = v.get("on")?.as_f64()?;
         let ceiling = optional(v.get("ceiling"), |c| u8::try_from(c.as_u64()?).ok())?;
-        let window = match v.get("window") {
-            None => None,
-            Some(w) => Some((
+        let window = optional(v.get("window"), |w| {
+            Some((
                 u32::try_from(w.get("size")?.as_u64()?).ok()?,
                 u32::try_from(w.get("off")?.as_u64()?).ok()?,
-            )),
-        };
+            ))
+        })?;
         Some(Tolerance {
             within,
             on,

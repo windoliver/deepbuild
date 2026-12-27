@@ -119,6 +119,10 @@ impl Session {
         Ok(texels)
     }
 
+    pub fn plays(&self, app: &App, doc: &Value, scene: &Scene, between: [i64; 2]) -> bool {
+        plays(&app.made.videos.streams, doc, &named(scene), between)
+    }
+
     /// The scene's point sets from a depth video (#503): each dispatched by the effects'
     /// `points.video@1` over its frame in the scene's texels, on the session's device, and handed
     /// to the renderer for the frame it draws next, which draws their records with the point
@@ -129,7 +133,7 @@ impl Session {
         fx: &Arc<Mutex<Effects>>,
         scene: &Scene,
     ) -> Result<(), Value> {
-        let jobs: Vec<CloudJob> = (scene.layers.iter().flat_map(|l| &l.points))
+        let jobs: Vec<CloudJob> = (scene.every_layer().flat_map(|l| &l.points))
             .filter_map(|p| cloud_job(p, scene.texels.get(&format!("video:{}", p.id))?))
             .collect();
         if jobs.is_empty() && !self.fed {
@@ -196,7 +200,7 @@ fn named(scene: &Scene) -> Vec<Named> {
             });
         }
     }
-    for p in scene.layers.iter().flat_map(|l| &l.points) {
+    for p in scene.every_layer().flat_map(|l| &l.points) {
         if let Some(c) = &p.cloud {
             out.push(Named {
                 id: p.id.clone(),
@@ -212,7 +216,7 @@ fn named(scene: &Scene) -> Vec<Named> {
 
 /// Each point set's world transform by item, which its points are read back through (#503).
 pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
-    let points = scene.layers.iter().flat_map(|l| &l.points);
+    let points = scene.every_layer().flat_map(|l| &l.points);
     (points.filter_map(|p| Some((p.id.clone(), p.cloud.as_ref()?.model)))).collect()
 }
 
@@ -253,24 +257,13 @@ fn read_words(device: &deep_gpu::device::Device, buffer: &wgpu::Buffer, n: u64) 
     });
     let mut enc = d.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buffer, 0, &back, 0, n * 4);
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "video::read_words");
-    let words = (back.slice(..).get_mapped_range())
-        .map(|v| {
-            v.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u32::from_le_bytes(*b))
-                .collect()
-        })
-        .unwrap_or_default();
-    back.unmap();
-    words
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    deep_gpu::readback::mapped(d, &back, "video::read_words")
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect()
 }
 
 /// The inverse of an affine transform's 3 × 3 part, rows.
@@ -300,6 +293,20 @@ fn refuses(class: Option<Class>, export: bool, points: u64) -> bool {
 /// The frame `frames` shows at `t` (flicks), of a stream whose frames present at `pts` ticks.
 fn index(doc: &Value, frames_v: &Value, t: i64, pts: &[i64], timescale: i64) -> usize {
     frames::frame_at(pts, timescale, media_doc::source_time(doc, frames_v, t))
+}
+
+fn plays(
+    streams: &BTreeMap<String, Stream>,
+    doc: &Value,
+    shown: &[Named],
+    between: [i64; 2],
+) -> bool {
+    (shown.iter()).any(|v| {
+        streams.get(&v.sha).is_some_and(|s| {
+            let [from, to] = between.map(|t| index(doc, &v.frames, t, &s.pts, s.timescale));
+            from != to
+        })
+    })
 }
 
 /// A worker's reply as a refusal naming `at`: its own refusal's code, else `unreadable`.

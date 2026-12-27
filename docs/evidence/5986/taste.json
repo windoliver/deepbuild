@@ -1,0 +1,26 @@
+{
+  "criterion": "#5986.d182e3ea",
+  "verdict": "looks_right",
+  "who": "The #5986 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-26T14:06:39.711Z",
+  "why": "The bike leans into each bend smoothly and stays on the line, up to 41°, and is upright on the straights. Its wheels roll the way it goes. Under power it pivots on its rear wheel, and the front wheel comes back down. At rest without a stand it tips over ever faster and comes to rest on the end of its handlebar and its wheels.",
+  "left_as_seen": [
+    "The wheelie is short, 0.66 s, since the drive is let go 0.2 s after it reaches its peak.",
+    "The handlebar is part of the body, so it does not flop to one side as the bike falls.",
+    "There is no rider: the issue leaves one out.",
+    "The agent that makes this call also wrote the change.",
+    "A first call, on December 25, 2026, passed recordings whose wheels turned backwards, and missed it. Main has since fixed which way a wheel is drawn turning (#5994), and these recordings were made with that fix. The wheels' marks are the only visible change."
+  ],
+  "outsider": "On the first call's recordings, shown stills without being told the issue, a second agent called all three right, the fall only just, for its stiff bars and a front wheel that seemed to hover a moment after landing. The scenes before those were not called right: they were redrawn because the handlebar ended under the floor.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "the #5986 session"
+    }
+  },
+  "recordings": {
+    "bends.apng": "1734dab57b673ffc1200ea76f5ed28a6975696967dcf17db5225e30a04e0bf74",
+    "wheelie.apng": "45aa06db40f8a2b8c2dcb8002c8115b2dd2b368deb1d364690362ddcdd7ffefa",
+    "fall-at-rest.apng": "69ab3d68d6e74e27d8ac92fdb1f6b4e8cdc130bbdcbc77e708de5f8ac59b31d1"
+  }
+}

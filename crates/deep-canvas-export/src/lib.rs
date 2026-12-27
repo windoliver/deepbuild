@@ -8,4 +8,5 @@ pub mod lottie;
 pub mod module;
 pub mod page;
 pub mod pptx;
+pub mod printed;
 pub mod sheet;

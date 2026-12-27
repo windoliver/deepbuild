@@ -1,0 +1,32 @@
+INCONCLUSIVE: this suite was NOT RUN at the base, 688ae8c4f2. Nothing below is a pass or a failure of it.
+
+2026-12-20. A fresh worktree has no node_modules, and `scripts/lease npm ci` got no build grant in its 30 minutes
+(about 17:25 to 17:55 PST; 1-minute load about 45 at 17:43):
+
+  INCONCLUSIVE no grant: no build grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Without the install neither Vitest nor the type checker is there, so the suite's own test grant was never asked for, and
+nothing was run bare. deep-physics wasn't built here either: its build, queued behind the install, was withdrawn with no grant.
+
+Not run, and still owed before this suite is relied on (run each once, in order):
+
+  scripts/lease npm ci
+  node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5979-redraft-a/tsconfig.json
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTC_WRAPPER= \
+    node scripts/throttle.mjs test --wait 30 -- \
+    npx vitest run --root tests/acceptance/5979-redraft-a --testTimeout=600000 --no-file-parallelism
+
+What the base's source says that run will show (read, not observed): all three tests fail for want of a board.
+- The seated drive and the refused boards: crates/deep-canvas-physics/src/doc/character.rs lists the fields `character`
+  takes, and `board` isn't one, so the world is refused with `unknown_field` and the test stops at "is baked, not refused".
+- The planted twin: `board_keeps_capsule` is in no list of planted names, so deep-physics exits 2.
+A failure for any other reason is a fault in this suite.
+
+What was checked without the program, in plain Node with a stand-in for Vitest's `expect`, on made-up poses and rows:
+- The pose judge passes a body held at the seat, and fails one held a step late, one not turned with the car and one at
+  the car's origin.
+- The row judge passes a ride whose only row naming `hero` is the ground's `contact_end`; it fails a `contact_begin` with
+  the car (naming the step and 0.450 m of overlap) and one with the beam.
+- The bodies stand 1.0000, 1.0000 and 3.0000 m from `exit_left`, and over 2 m from the seat.
+The numbers of the drive are worked out, not measured: 1,000 N on 1,000 kg for 1,860 steps is about 120 m with no losses.

@@ -66,16 +66,8 @@ impl Host {
                 for l in links {
                     let name = l["name"].as_str().unwrap_or_default();
                     let lib = l["asset"].as_str().and_then(|a| asset(manifest, a));
-                    let exports: Vec<String> = manifest
-                        .pointer(&format!("/libs/{name}/exports"))
-                        .and_then(Value::as_array)
-                        .map(|e| {
-                            e.iter()
-                                .filter_map(Value::as_str)
-                                .map(String::from)
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                    let exports =
+                        crate::strings_in(manifest.pointer(&format!("/libs/{name}/exports")));
                     match lib {
                         Some(b) => libs.push((
                             name.split_once('@').map_or(name, |(n, _)| n).to_string(),

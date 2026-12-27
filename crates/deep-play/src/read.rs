@@ -3,7 +3,9 @@
 
 use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{Key, Scheduler, Session};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+
+use crate::drawing::program_of;
 
 /// `items/<id>/<field…>` split at the item.
 pub fn item_path(path: &str) -> Option<(&str, &str)> {
@@ -77,7 +79,6 @@ pub fn values(
     s: &Session,
     paths: &[String],
     planted: Option<&str>,
-    rows_shown: &mut deep_canvas_motion::rows::Shown,
 ) -> Value {
     #[cfg(not(feature = "physics"))]
     let _ = planted;
@@ -87,7 +88,7 @@ pub fn values(
             .get_or_init(|| driven_values(sched, s, s.document()?))
             .as_ref()
     };
-    let mut read = |p: &String| {
+    let read = |p: &String| {
         #[cfg(feature = "physics")]
         if planted == Some("replay_reads_world_at_parent_time") {
             if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
@@ -104,6 +105,15 @@ pub fn values(
         {
             return assembly_value(sched, s, id);
         }
+        if let Some(map) = deep_canvas::template::ratio_of(p) {
+            return map_ratio(shown().or_else(|| s.document())?, map).map(|n| json!(n));
+        }
+        if let Some(id) = p
+            .strip_prefix("time_remaps/")
+            .and_then(|r| r.strip_suffix("/child"))
+        {
+            return remap_children(sched, s, s.t()).remove(id);
+        }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
         // as the frame's document holds it, an instancer's columns a world writes included.
@@ -119,20 +129,11 @@ pub fn values(
             let doc = s.document()?;
             let template = doc.get("items")?.get(id)?.pointer("/params/template")?;
             let doc = shown().unwrap_or(doc);
-            let text = deep_canvas::template::expand_in(doc, id, template.as_str()?);
-            text.ok().map(Value::String)
-        };
-        let rows = || {
-            let held = s.value(sched, "motion.program", None)?;
-            let program =
-                held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
-            let params = deep_canvas_motion::rows::shown_params(&program, id, s.t(), rows_shown)?;
-            at_field(&params, field.strip_prefix("params/")?).cloned()
+            readout_text(doc, id, template.as_str()?).map(Value::String)
         };
         #[cfg(feature = "vector")]
         let formula_parts = || {
-            let (fields, _) = s.read(sched, "core.fields", Some(id))?;
-            let fields = fields.as_typed::<Fields>()?.to_json();
+            let fields = crate::drawing::fields_of(sched, s, id)?;
             let (boxes, _) = s.read(sched, "vector.glyphs", Some(id))?;
             let (at, _) = item_value(sched, s, id, "at/pos")?;
             let at = [at.get(0)?.as_f64()?, at.get(1)?.as_f64()?];
@@ -145,7 +146,6 @@ pub fn values(
             .map(|(v, _)| v)
             .or_else(|| (field == "parts").then(formula_parts).flatten())
             .or_else(drawn)
-            .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())
             .or_else(|| (field == "params/text").then(readout).flatten())
     };
@@ -155,6 +155,33 @@ pub fn values(
             .map(|p| (p.clone(), read(p).unwrap_or(Value::Null)))
             .collect(),
     )
+}
+
+pub fn map_ratio(doc: &Value, map: &str) -> Option<f64> {
+    let items = doc.get("items")?.as_object()?;
+    let ratio = deep_canvas_marks::data::geo::map_ratio(map, items)?;
+    let plant = |p: String| p == "ratio_from_px";
+    if cfg!(debug_assertions) && std::env::var("DEEP_1372_PLANT").is_ok_and(plant) {
+        return Some(ratio * 96.0 / (25.4 * deep_canvas::page::scale_at(items, map)?));
+    }
+    Some(ratio)
+}
+
+pub fn readout_text(doc: &Value, id: &str, template: &str) -> Option<String> {
+    use deep_canvas_marks::scene;
+    let item = doc.get("items")?.get(id)?;
+    if !scene::reads_anchor(item) {
+        return deep_canvas::template::expand_in(doc, id, template).ok();
+    }
+    let locale = doc.get("locale").and_then(Value::as_str).unwrap_or("en");
+    let shown = scene::bound_text(
+        doc.as_object()?,
+        id,
+        item,
+        &scene::Record::default(),
+        locale,
+    );
+    Some(shown.ok()??.text)
 }
 
 #[cfg(feature = "physics")]
@@ -172,18 +199,27 @@ fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
 /// #5604: assembly `id`'s value as the frame moves it, held to its range; None for no assembly.
 fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value> {
     use deep_canvas_motion::eval::Validity;
-    let held = s.value(sched, "motion.program", None)?;
-    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let program = program_of(sched, s)?;
     let a = program.assemblies.iter().find(|a| a.id == id)?;
     let mut state = program.state();
     program.evaluate(s.t(), Validity::Full, &mut state);
     Some(json!(a.held(state.slots[a.slot])))
 }
 
+pub fn remap_children(sched: &Scheduler<'_>, s: &Session, t: i64) -> Map<String, Value> {
+    let Some(program) = program_of(sched, s) else {
+        return Map::new();
+    };
+    let motion = &program.motion;
+    let start = motion.transport.start;
+    let child =
+        |r: &deep_canvas_motion::remap::Remap| (r.id.clone(), json!(start + r.child(t - start)));
+    motion.remaps.iter().map(child).collect()
+}
+
 fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {
     use deep_canvas_motion::eval::{shown_doc, Validity};
-    let held = s.value(sched, "motion.program", None)?;
-    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let program = program_of(sched, s)?;
     let mut state = program.state();
     program.evaluate(s.t(), Validity::Full, &mut state);
     Some(shown_doc(doc.as_object()?, &program, &state))
@@ -215,7 +251,8 @@ pub fn array(sched: &Scheduler<'_>, s: &Session, name: &str, t: i64) -> Value {
     let logic = || None;
     let bands = || {
         s.document()
-            .and_then(|d| deep_canvas::columns::map(d.get("arrays")?.get(name)?, t, None, false))
+            .and_then(|d| d.get("arrays")?.get(name))
+            .and_then(|a| deep_canvas::columns::map(a, a, t, None, false))
             .map(|m| json!(m.values))
     };
     n.or(x).or_else(logic).or_else(bands).unwrap_or(Value::Null)

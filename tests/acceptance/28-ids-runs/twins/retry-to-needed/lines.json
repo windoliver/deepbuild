@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  if (fails) return Math.max(0, Math.min(3, need.needed) - fails);"], "wrong": ["  if (fails) return Math.max(0, need.needed - fails);"]}
+  ]
+}

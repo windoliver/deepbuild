@@ -15,12 +15,14 @@ pub fn root_bone(skeleton: &Skeleton) -> Option<usize> {
         .or_else(|| skeleton.order.iter().copied().find(joint))
 }
 
-fn root_at(skeleton: &Skeleton, play: &Play, seconds: f64, root: usize) -> V3 {
+pub fn root_at(skeleton: &Skeleton, play: &Play, seconds: f64, root: usize) -> V3 {
     let at = Play {
         seconds,
         weight: 1.0,
         add: false,
         mask: None,
+        lap: None,
+        mix: false,
         ..play.clone()
     };
     match skeleton.locals(std::slice::from_ref(&at))[root] {
@@ -60,6 +62,8 @@ pub fn clip_speed(skeleton: &Skeleton, animation: &str) -> Option<f64> {
         from: None,
         mask: None,
         mirror: None,
+        lap: None,
+        mix: false,
     };
     let cycle = travel(skeleton, &play, seconds, root_bone(skeleton)?);
     (seconds > 0.0 && cycle > 0.0).then(|| cycle / seconds)
@@ -99,7 +103,7 @@ pub fn moved(
         if !mp.bindings.iter().any(|b| b.item == item) {
             continue;
         }
-        if let Root::Along { curve, speed, from } = placed(around.doc, &mp.id)?.root {
+        if let Root::Along { curve, speed, from } = placed(around.doc, &mp.id, item)?.root {
             along.push((mp, curve, speed, from));
         }
     }
@@ -117,7 +121,7 @@ pub fn moved(
         let active = mp.active_span(motion);
         let clip = motion.clip(&mp.clip).and_then(|c| c.asset.as_ref());
         let index = clip.and_then(|(_, a)| skeleton.clips.iter().position(|c| c.name == *a));
-        let mirrored = placed(around.doc, &mp.id)?.mirror;
+        let mirrored = placed(around.doc, &mp.id, item)?.mirror;
         let play = Play {
             clip: index.unwrap_or(0),
             seconds: 0.0,
@@ -129,6 +133,8 @@ pub fn moved(
                 .then(|| super::mirror::pairs(skeleton))
                 .transpose()?
                 .map(std::sync::Arc::new),
+            lap: None,
+            mix: false,
         };
         let span = index.map_or(0.0, |k| skeleton.clips[k].seconds);
         let cycle = index.map_or(0.0, |_| travel(skeleton, &play, span, root));

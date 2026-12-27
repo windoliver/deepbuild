@@ -4,15 +4,13 @@
 // the invite, and keeps the credential the hub binds to that key, in ~/.deepbuild/hubs/<hub ID>.json. No hub address
 // lives in the repo. From then on every clone of the project's repo here reaches that hub, by its forge identity:
 // deep-hook's hooks, and the CLI's reads through remoteCall.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type tls from 'node:tls';
 import { refusedGeneration } from './generations.js';
-import { identityAt, idOf } from './identity.js';
 import { forgeIdentity, forgeOf, installedRoot } from './paths.js';
-import { inviteOf } from './people.js';
 import type { Reply } from './client.js';
 import type { Refusal } from './wire.js';
+const { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } = process.getBuiltinModule('node:fs');
 
 type Obj = Record<string, unknown>;
 /** A hub this machine joined: where it is reached, its ID, the person and project, and the credential bound to this machine's key. */
@@ -42,6 +40,7 @@ export function joinedFor(cwd: string): Joined | undefined {
 export async function dial(address: string, hub: string, timeoutMs: number): Promise<tls.TLSSocket> {
   const m = /^(.*):(\d{1,5})$/.exec(address);
   if (!m) throw Error(`${address} isn't <host>:<port>`);
+  const { identityAt, idOf } = await import('./identity.js');
   const key = identityAt(keyFile(hub), 'deep-client');
   const { connect } = await import('node:tls');
   return new Promise((resolve, reject) => {
@@ -123,6 +122,7 @@ export async function joinCommand(args: readonly string[]): Promise<number> {
     process.stderr.write('Usage: deep join <repo link> --invite <invite>, in a clone of that repo\n');
     return 2;
   }
+  const { inviteOf } = await import('./people.js');
   const invite = inviteOf(text);
   if (typeof invite === 'string') {
     process.stderr.write(`deep join: ${invite}.\n`);

@@ -1,0 +1,12 @@
+{
+  "crates/deep-evidence/src/scrub.rs": [
+    {
+      "find": [
+        "    for lead in 0..3usize {"
+      ],
+      "wrong": [
+        "    for lead in 0..1usize {"
+      ]
+    }
+  ]
+}

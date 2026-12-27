@@ -147,12 +147,13 @@ pub struct Media {
     /// read none of them.
     pub(crate) readings: Vec<Value>,
     pub(crate) readings_until: Option<i64>,
+    pub(crate) frame: Option<i64>,
     /// #231: whether this process has begun an export: its first one's `wall` counts from the
     /// process's start.
     pub(crate) exported: bool,
     pub(crate) receipts: std::collections::BTreeMap<String, Value>,
     pub(crate) handed: Option<Vec<Value>>,
-    pub(crate) sent: Vec<(i64, u64)>,
+    pub(crate) sent: Option<Vec<(i64, u64)>>,
 }
 
 /// #231: the asset a decode worker's job reads: its SHA-256 when its path is the evidence
@@ -282,7 +283,7 @@ impl Hub<'_> {
                 ));
                 continue;
             }
-            let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
+            let file = evidence::file_of(&self.scenario.evidence, &sha);
             let handle = format!("terminal:{sha}");
             let kept_conversion = (self.media.recordings.get(&handle))
                 .and_then(|c| c.downcast_ref::<deep_canvas_cells::recording::Converted>());
@@ -575,7 +576,7 @@ impl Hub<'_> {
         let Ok(sha) = evidence::put(&root, &bytes) else {
             return json!({"code": "evidence_unwritable", "path": "evidence"});
         };
-        let file = root.join(&sha[..2]).join(&sha[2..]);
+        let file = evidence::file_of(&root, &sha);
         let job = json!({"op": "table", "path": file.to_string_lossy(), "key": key});
         let (reply, _) = self.media_job(DECODE_WORKER, job);
         let Some(probe) = reply.get("probe") else {
@@ -637,7 +638,7 @@ impl Hub<'_> {
             let Ok(sha) = evidence::put(&root, &bytes) else {
                 return json!({"code": "evidence_unwritable", "path": "evidence"});
             };
-            let file = root.join(&sha[..2]).join(&sha[2..]);
+            let file = evidence::file_of(&root, &sha);
             job_tables.insert(
                 name.clone(),
                 json!({"path": file.to_string_lossy(), "format": &format[1..]}),

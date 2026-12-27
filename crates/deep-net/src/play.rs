@@ -6,12 +6,14 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::grammar::Seeded;
 use deep_relay::wire::{self, Frame, Limits};
 use serde_json::{json, Value};
 
 use crate::card::Card;
 use crate::copy::{Copy, Defect, Planted, Stepper};
 use crate::kind::{Config, FLICKS};
+use crate::link::{Link, Transport};
 
 /// What a player does: an entry on `control` made when match step `step` is the first its copy
 /// hasn't run.
@@ -221,6 +223,62 @@ pub struct Profile {
     pub spikes: Option<Spikes>,
     /// Each delivery's chance of being lost, and the loss's own seed.
     pub loss: Option<(f64, u64)>,
+    pub transport: Option<Transport>,
+}
+
+#[derive(Clone)]
+struct Crossing {
+    from: usize,
+    nth: u64,
+    sent: i64,
+    frame: Vec<u8>,
+}
+
+struct Network {
+    up: Vec<Link<Crossing>>,
+    down: Vec<Link<Crossing>>,
+    sent: Vec<u64>,
+    jitter: i64,
+}
+
+impl Network {
+    fn of(profile: &Profile, players: usize) -> Option<Network> {
+        let transport = profile.transport?;
+        let (rate, seed) = profile.loss.unwrap_or_default();
+        let each = 1.0 - (1.0 - rate).sqrt();
+        let link = |player: usize, down: u64| {
+            let latency = profile.latency.get(player).copied().unwrap_or(0);
+            let seed = seed ^ Seeded::new(2 * player as u64 + down).next_u64();
+            Link::new(transport, latency / 2, each, seed)
+        };
+        Some(Network {
+            up: (0..players).map(|p| link(p, 0)).collect(),
+            down: (0..players).map(|p| link(p, 1)).collect(),
+            sent: vec![0; players],
+            jitter: profile.jitter,
+        })
+    }
+}
+
+impl Crossing {
+    fn key(&self) -> u64 {
+        self.nth << 8 | self.from as u64
+    }
+
+    fn carried(&self, to: usize, delivered: Option<i64>, log: bool) -> Carried {
+        let read = Frame::decode(&self.frame).ok();
+        Carried {
+            player: self.from as u8 + 1,
+            first: read.as_ref().map_or(0, |f| f.first as i64),
+            count: read.as_ref().map_or(0, |f| f.steps.len() as i64),
+            confirmed: read.as_ref().map_or(0, |f| f.confirmed as i64),
+            at: self.sent,
+            delivered,
+            to: to as u8 + 1,
+            bytes: log.then(|| deep_relay::wire::hex(&self.frame)),
+            messages: log.then(|| crate::message::read_frame(&self.frame)),
+        }
+    }
 }
 
 /// Spikes that hold one player's messages for `hold` about every `every`; with `player` and
@@ -252,16 +310,16 @@ impl Profile {
                 .collect();
         }
         // About every `every`: each gap a seeded half to one and a half of it.
-        let mut rng = Rng(seed ^ 0x7370_696b_6573_3238);
+        let mut rng = Seeded::new(seed ^ 0x7370_696b_6573_3238);
         let (mut at, mut out) = (0, Vec::new());
         loop {
-            at += s.every / 2 + (rng.next() % (s.every as u64 + 1)) as i64;
+            at += s.every / 2 + (rng.next_u64() % (s.every as u64 + 1)) as i64;
             if at >= span {
                 return out;
             }
             let player = s
                 .player
-                .unwrap_or_else(|| 1 + (rng.next() % players.max(1) as u64) as u8);
+                .unwrap_or_else(|| 1 + (rng.next_u64() % players.max(1) as u64) as u8);
             out.push(hold(player, at));
         }
     }
@@ -361,6 +419,7 @@ impl<S> Played<S> {
 enum Event {
     Tick(usize),
     Deliver(usize, Vec<u8>),
+    Forward(Crossing),
     Show(usize),
     /// #277: a relay message to a copy; a fate befalls a copy; a hidden copy's span ends.
     Control(usize, Value),
@@ -380,19 +439,6 @@ enum Life {
     Hidden(Vec<Value>),
     /// #278: a seat below a taken one that nobody holds: it stands in the list and does nothing.
     Empty,
-}
-
-/// splitmix64: the relay's faults come from its seed alone.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
 }
 
 /// The relay's queue of what happens next, by time and then the order it was queued.
@@ -430,7 +476,8 @@ pub fn play<S: Stepper>(
     }
     let mut loss = profile
         .and_then(|p| p.loss)
-        .map(|(rate, seed)| (rate, Rng(seed ^ 0x006c_6f73_7332_3830)));
+        .map(|(rate, seed)| (rate, Seeded::new(seed ^ 0x006c_6f73_7332_3830)));
+    let mut network = profile.and_then(|p| Network::of(p, cfg.players as usize));
     let game = game_of(ask.nth);
     let limits = ask.faults.limits.unwrap_or(wire::SHIPPED);
     let mut metered = vec![Metered::default(); cfg.players as usize];
@@ -490,7 +537,8 @@ pub fn play<S: Stepper>(
     // on the third join by itself.
     let unclicked = ask.start.as_ref().is_some_and(|s| !s.click)
         && !(ask.planted == Planted::StartsOnThirdJoin && copies.len() >= 3);
-    let mut rng = Rng(ask.faults.seed ^ 0x006e_6574_4035_3439);
+    // The relay's faults come from its seed alone.
+    let mut rng = Seeded::new(ask.faults.seed ^ 0x006e_6574_4035_3439);
     let mut q = Queue {
         events: BTreeMap::new(),
         seq: 0,
@@ -573,6 +621,27 @@ pub fn play<S: Stepper>(
                     acted = Some(to);
                 }
             }
+            Event::Forward(crossing) => {
+                let Some(network) = &mut network else {
+                    continue;
+                };
+                for to in (0..life.len()).filter(|to| *to != crossing.from) {
+                    if life[to] == Life::Empty {
+                        continue;
+                    }
+                    let jitter = match network.jitter {
+                        0 => 0,
+                        most => (rng.next_u64() % (most as u64 + 1)) as i64,
+                    };
+                    let link = &mut network.down[to];
+                    for (at, one) in link.send(now, crossing.key(), jitter, crossing.clone()) {
+                        played.log.push(one.carried(to, at, ask.log));
+                        if let Some(at) = at {
+                            q.push(at, Event::Deliver(to, one.frame));
+                        }
+                    }
+                }
+            }
             Event::Control(to, m) => match &mut life[to] {
                 Life::Killed | Life::Frozen | Life::Empty => {}
                 Life::Hidden(controls) => controls.push(m),
@@ -644,6 +713,7 @@ pub fn play<S: Stepper>(
                         loss: &mut loss,
                         held_late: &mut held_late,
                         life: &life,
+                        network: &mut network,
                     };
                     carry(&mut played, &mut out, ask, &lat, i, now, frame);
                 }
@@ -734,6 +804,7 @@ pub fn play<S: Stepper>(
                                     loss: &mut loss,
                                     held_late: &mut held_late,
                                     life: &life,
+                                    network: &mut network,
                                 };
                                 carry(&mut played, &mut out, ask, &lat, i, now, frame);
                             }
@@ -855,7 +926,7 @@ type Kept = (i64, usize, usize, Vec<u8>, usize);
 /// What a frame the relay carries may join: its seeded faults, the frames `deliver` and `withhold`
 /// hold, the queue, and the messages it keeps for a catch-up.
 struct Out<'a> {
-    rng: &'a mut Rng,
+    rng: &'a mut Seeded,
     pending: &'a mut Vec<(usize, i64, Vec<u8>)>,
     kept: &'a mut Vec<Kept>,
     q: &'a mut Queue,
@@ -863,10 +934,11 @@ struct Out<'a> {
     latest: &'a mut Vec<Vec<i64>>,
     /// #280: every hold, spikes' too, net.feel's loss and the frames `late` holds.
     holds: &'a [Hold],
-    loss: &'a mut Option<(f64, Rng)>,
+    loss: &'a mut Option<(f64, Seeded)>,
     held_late: &'a mut Vec<(usize, i64, Vec<u8>)>,
     /// #278: a seat nobody holds gets no frame.
     life: &'a [Life],
+    network: &'a mut Option<Network>,
 }
 
 /// Copy `i`'s frame, carried to the match's other copies under the relay's faults.
@@ -890,7 +962,7 @@ fn carry<S: Stepper>(
                 .or_insert_with(|| m.clone());
         }
     }
-    let dropped = (out.rng.next() % 1_000_000) as f64 / 1_000_000.0 < ask.faults.drop;
+    let dropped = (out.rng.next_u64() % 1_000_000) as f64 / 1_000_000.0 < ask.faults.drop;
     let player = i as u8 + 1;
     let mut at = now;
     for h in out.holds.iter().filter(|h| h.player == player) {
@@ -899,14 +971,34 @@ fn carry<S: Stepper>(
         }
     }
     if ask.faults.back > 0 {
-        at += (out.rng.next() % (ask.faults.back as u64 + 1)) as i64;
+        at += (out.rng.next_u64() % (ask.faults.back as u64 + 1)) as i64;
     }
     match ask.faults.held {
-        Some(Held::UpTo(n)) => at += (out.rng.next() % (n.max(0) as u64 + 1)) as i64 * step,
+        Some(Held::UpTo(n)) => at += (out.rng.next_u64() % (n.max(0) as u64 + 1)) as i64 * step,
         Some(Held::Exactly(n)) => at += n * step,
         None => {}
     }
     let from = at;
+    if let Some(network) = out.network {
+        let crossing = Crossing {
+            from: i,
+            nth: network.sent[i],
+            sent: now,
+            frame,
+        };
+        network.sent[i] += 1;
+        for (at, crossing) in network.up[i].send(from, crossing.key(), 0, crossing.clone()) {
+            match at {
+                Some(at) => out.q.push(at, Event::Forward(crossing)),
+                None => played.log.extend(
+                    (0..out.life.len())
+                        .filter(|to| *to != i && out.life[*to] != Life::Empty)
+                        .map(|to| crossing.carried(to, None, ask.log)),
+                ),
+            }
+        }
+        return;
+    }
     let profile = ask.faults.profile.as_ref();
     for to in (0..played.copies.len()).filter(|to| *to != i && out.life[*to] != Life::Empty) {
         let mut at = from + lat(i) + lat(to);
@@ -914,13 +1006,13 @@ fn carry<S: Stepper>(
         if let Some(p) = profile {
             at += p.latency.get(i).copied().unwrap_or(0);
             if p.jitter > 0 {
-                at += (out.rng.next() % (p.jitter as u64 + 1)) as i64;
+                at += (out.rng.next_u64() % (p.jitter as u64 + 1)) as i64;
             }
         }
         let lost = out
             .loss
             .as_mut()
-            .is_some_and(|(rate, r)| ((r.next() % 1_000_000) as f64 / 1_000_000.0) < *rate);
+            .is_some_and(|(rate, r)| ((r.next_u64() % 1_000_000) as f64 / 1_000_000.0) < *rate);
         let dropped = dropped || lost;
         // Through the relay every copy gets the one frame; on a direct path each gets its own.
         let sent = match ask.faults.direct {
@@ -1101,29 +1193,13 @@ fn frame_of(game: deep_relay::wire::MatchId, p: usize, first: i64, steps: Vec<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::copy::tests::{cfg, Word};
+    use crate::copy::tests::{cfg, pushes, Word};
     use crate::copy::End;
-
-    fn plays(steps: i64, delay: i64) -> BTreeMap<u8, Vec<Play>> {
-        (1..=2u8)
-            .map(|p| {
-                let list = (0..steps - delay)
-                    .map(|g| Play {
-                        step: g,
-                        control: "push".into(),
-                        value: json!((g * 7 + p as i64 * 3) % 17 - 8),
-                        to: None,
-                    })
-                    .collect();
-                (p, list)
-            })
-            .collect()
-    }
 
     fn run(delay: i64, steps: i64, faults: Faults, planted: Planted) -> Played<Word> {
         let ask = Ask {
             steps,
-            plays: plays(steps, delay),
+            plays: pushes(2, steps - delay, 1),
             faults,
             planted,
             shows: vec![(1, 10 * FLICKS + FLICKS * 4 / 5)],
@@ -1148,7 +1224,7 @@ mod tests {
         };
         let mut ask = Ask {
             steps: 100,
-            plays: plays(100, 4),
+            plays: pushes(2, 96, 1),
             faults: tiny,
             ..Ask::default()
         };

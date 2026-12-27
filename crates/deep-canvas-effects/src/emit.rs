@@ -3,6 +3,7 @@
 //! graph is ever written, one `let` per step in evaluation order, so the text a GPU compiles
 //! never comes from a document. A pass is a full-screen triangle whose fragment runs the steps.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use serde_json::Value;
@@ -19,7 +20,7 @@ pub const FRAME: &str = "struct Frame {
     eye: vec4<f32>,
     // The output's width and height in px, and their reciprocals.
     size: vec4<f32>,
-    // x: t in seconds; the rest unused.
+    // x: t in seconds; y: the lens's mapping; zw: half the view over its focal length.
     time: vec4<f32>,
     // x: the item's seed.
     seed: vec4<u32>,
@@ -245,11 +246,21 @@ mod input_bytes;
 pub use input_bytes::*;
 mod options;
 pub use options::Options;
+mod bind_read;
 mod bindings;
 mod fbm;
+mod hit;
+mod lit;
 mod mat_outputs;
 mod procedural;
+mod words;
+pub use bind_read::{bind_index, BIND_STUBS};
 use bindings::bindings;
+pub use hit::{at_hit, shared_at_hits, storage_types, Hit};
+use lit::lit;
+pub use words::{declared, rename};
+mod unify;
+use unify::crate_unify;
 pub mod vertex;
 use mat_outputs::mat_output_ty;
 pub use mat_outputs::{MAT_OUT, MAT_OUTPUTS};
@@ -268,56 +279,8 @@ pub fn ident(name: &str) -> String {
     format!("s_{}", name.replace('.', "__"))
 }
 
-fn input_ident(name: &str) -> String {
+pub fn input_ident(name: &str) -> String {
     format!("in_{name}")
-}
-
-fn lit(v: &Value, t: &Ty) -> String {
-    let num = |x: &Value, sc: Sc| -> String {
-        match sc {
-            Sc::F32 => {
-                let f = x.as_f64().unwrap_or(0.0) as f32;
-                let s = format!("{f:?}");
-                if s.contains('e') && !s.contains('.') {
-                    s.replacen('e', ".0e", 1)
-                } else {
-                    s
-                }
-            }
-            Sc::U32 => format!("{}u", x.as_u64().unwrap_or(0) as u32),
-            Sc::I32 => format!("{}i", x.as_i64().unwrap_or(0) as i32),
-            Sc::Bool => format!("{}", x.as_bool().unwrap_or(false)),
-        }
-    };
-    match (t, v) {
-        (Ty::V(sc, 1), v) => num(v, *sc),
-        (Ty::V(sc, n), Value::Array(a)) => format!(
-            "vec{n}<{}>({})",
-            sc.wgsl(),
-            a.iter().map(|x| num(x, *sc)).collect::<Vec<_>>().join(", ")
-        ),
-        (Ty::V(sc, n), v) => format!("vec{n}<{}>({})", sc.wgsl(), num(v, *sc)),
-        (Ty::Int, v) => num(v, Sc::I32),
-        (Ty::Arr(sc, l, _), Value::Array(a)) => {
-            let elem = Ty::V(*sc, *l);
-            format!(
-                "{}({})",
-                t.wgsl(),
-                a.iter()
-                    .map(|x| lit(x, &elem))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        }
-        (Ty::Mat(n), Value::Array(a)) => format!(
-            "mat{n}x{n}<f32>({})",
-            a.iter()
-                .map(|x| num(x, Sc::F32))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        _ => "0".into(),
-    }
 }
 
 /// `expr` of type `from` as type `to`: a literal integer takes the scalar, an integer widens to
@@ -336,6 +299,13 @@ fn cast(expr: &str, from: &Ty, to: &Ty) -> String {
     }
 }
 
+fn step_named<'a>(steps: &'a BTreeMap<String, Step>, name: &str) -> Option<&'a Step> {
+    steps.get(name).or_else(|| {
+        let bodies = steps.values().filter_map(|s| s.body.as_deref());
+        bodies.filter_map(|b| step_named(&b.steps, name)).next()
+    })
+}
+
 struct W<'a> {
     c: &'a Checked,
     out: String,
@@ -345,6 +315,7 @@ struct W<'a> {
     /// The repeats around the step being written, innermost last, each with its accumulators.
     accs: Vec<(String, Vec<String>)>,
     options: Options,
+    lanes: Option<hit::Lanes>,
 }
 
 /// An accumulator's variable: named by its repeat too, so nested repeats never shadow one.
@@ -420,11 +391,25 @@ impl W<'_> {
         s.args.get(port).map(|a| self.arg(a).1).unwrap_or(Ty::F32)
     }
 
+    fn scales(&self, s: &Step) -> bool {
+        let v3 = Ty::V(Sc::F32, 3);
+        self.arg_ty(s, "a") == v3 && self.arg_ty(s, "b") == v3
+    }
+
     fn input_of(&self, s: &Step, port: &str) -> Option<&crate::graph::Input> {
         match s.args.get(port) {
             Some(Arg::Ref(name, None)) => self.c.op.inputs.get(name),
             _ => None,
         }
+    }
+
+    fn camera_matrix(&self, s: &Step, port: &str) -> Option<&str> {
+        let Some(Arg::Ref(name, None)) = s.args.get(port) else {
+            return None;
+        };
+        let camera = step_named(&self.c.op.steps, name).filter(|s| s.op.starts_with("camera@"))?;
+        let bends = self.c.op.kind == Kind::Pass && matches!(self.arg_ty(s, "b"), Ty::V(_, 4));
+        camera.fields.get("of")?.as_str().filter(|_| bends)
     }
 
     fn layer(&self, s: &Step) -> String {
@@ -441,7 +426,14 @@ impl W<'_> {
         }
     }
 
-    fn step(&mut self, id: &str, s: &Step) {
+    fn guarded(&mut self, s: &Step, store: &str) {
+        match &s.when {
+            Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
+            None => self.line(store),
+        }
+    }
+
+    fn written(&mut self, id: &str, s: &Step) {
         let name = s.op.split('@').next().unwrap_or("");
         if name == "repeat" {
             self.repeat(id, s);
@@ -465,10 +457,7 @@ impl W<'_> {
                 "atomic{f}(&out_{buf}[min({i}, {}u)], {v});",
                 out.count.max(1) - 1
             );
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if name == "store" {
@@ -490,10 +479,7 @@ impl W<'_> {
             let store = format!(
                 "textureStore(out_{tex}, min({at}, textureDimensions(out_{tex}) - {vt}<u32>(1u)), {v});"
             );
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if name == "write" {
@@ -514,10 +500,7 @@ impl W<'_> {
             } else {
                 format!("out_{buf}[min({i}, {last}u)] = {v};")
             };
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            self.guarded(s, &store);
             return;
         }
         if self.procedural(id, s, name) {
@@ -608,20 +591,8 @@ impl W<'_> {
                 format!("{ow}({})", parts.join(", "))
             }
             "split" => {
-                let pick: String = s
-                    .fields
-                    .get("pick")
-                    .and_then(Value::as_str)
-                    .unwrap_or("x")
-                    .chars()
-                    .map(|c| match c {
-                        'r' => 'x',
-                        'g' => 'y',
-                        'b' => 'z',
-                        'a' => 'w',
-                        c => c,
-                    })
-                    .collect();
+                let pick = s.fields.get("pick").and_then(Value::as_str);
+                let pick = crate::graph::pick_xyzw(pick.unwrap_or("x"));
                 let x = self.raw(s, "x");
                 let xt = self.arg_ty(s, "x");
                 if xt == Ty::Int {
@@ -638,12 +609,33 @@ impl W<'_> {
                     format!("({x}).{pick}")
                 }
             }
+            "mul" | "div" if self.options.uniform_scale && self.scales(s) => {
+                let op = if name == "mul" { "*" } else { "/" };
+                let (a, b) = (self.raw(s, "a"), self.raw(s, "b"));
+                format!("({a} {op} dot({b}, vec3<f32>(1.0 / 3.0)))")
+            }
             "add" => bin(self, "+"),
             "sub" => bin(self, "-"),
             "div" => bin(self, "/"),
             "rem" => bin(self, "%"),
             "mul" => match self.arg_ty(s, "a") {
-                Ty::Mat(_) => format!("{} * {}", self.raw(s, "a"), self.raw(s, "b")),
+                Ty::Mat(_) => {
+                    let (a, b) = (self.raw(s, "a"), self.raw(s, "b"));
+                    let through = match self.camera_matrix(s, "a") {
+                        Some("clip") => {
+                            format!("lens_clip({a} * {b}, frame.time.zw, frame.time.y)")
+                        }
+                        Some("inverse_clip") => {
+                            format!("{a} * lens_unclip({b}, frame.time.zw, frame.time.y)")
+                        }
+                        _ => format!("{a} * {b}"),
+                    };
+                    let bends = through.contains("lens_");
+                    if bends && !self.globals.contains(deep_canvas::lens::WGSL) {
+                        self.globals.push_str(deep_canvas::lens::WGSL);
+                    }
+                    through
+                }
                 _ => bin(self, "*"),
             },
             // WGSL's min and max as the spec defines them, "e2 if e2 < e1, else e1" (and the
@@ -1084,11 +1076,10 @@ impl W<'_> {
         for (name, ty, init) in &body.accumulate {
             let (e, t) = self.arg(init);
             let v = cast(&e, &t, ty);
-            self.line(&format!(
-                "var {}: {} = {v};",
-                acc_ident(id, name),
-                ty.wgsl()
-            ));
+            self.carry(
+                name,
+                &format!("var {}: {} = {v};", acc_ident(id, name), ty.wgsl()),
+            );
         }
         let count = match &body.count {
             crate::graph::Count::Const(c) => format!("{c}u"),
@@ -1135,7 +1126,7 @@ impl W<'_> {
             // Each accumulator takes the value of the body step named after it.
             for (name, ty, _) in &body.accumulate {
                 let next = cast(&ident(name), &self.ty(name), ty);
-                self.line(&format!("{} = {next};", acc_ident(id, name)));
+                self.carry(name, &format!("{} = {next};", acc_ident(id, name)));
             }
             if let Some(e) = stop {
                 self.line(&format!("if {e} {{ break; }}"));
@@ -1144,25 +1135,12 @@ impl W<'_> {
             self.line("}");
         }
         for (name, ty, _) in &body.accumulate {
-            self.line(&format!(
-                "let {}: {} = {};",
-                ident(&key(id, Some(name))),
-                ty.wgsl(),
-                acc_ident(id, name)
-            ));
+            let port = ident(&key(id, Some(name)));
+            self.carry(
+                name,
+                &format!("let {port}: {} = {};", ty.wgsl(), acc_ident(id, name)),
+            );
         }
-    }
-}
-
-fn crate_unify(a: &Ty, b: &Ty) -> Ty {
-    match (a, b) {
-        (Ty::Int, Ty::Int) => Ty::I32,
-        (Ty::Int, t) | (t, Ty::Int) => t.clone(),
-        (Ty::V(sa, na), Ty::V(sb, nb)) => {
-            let sc = if sa == sb { *sa } else { Sc::F32 };
-            Ty::V(sc, (*na).max(*nb))
-        }
-        (t, _) => t.clone(),
     }
 }
 
@@ -1196,6 +1174,19 @@ fn prologue(w: &mut W<'_>) {
             From::Seed => "frame.seed.x".to_string(),
             // A light response's port, from what the light loop hands it (#485).
             From::Port => format!("a.{n}"),
+            From::Bind(ref of) => match (of.as_str(), i.range, i.bind_range()) {
+                ("normal", None, _) | (_, _, None) => format!("g.bind_{of}"),
+                (_, _, Some([lo, hi])) => format!(
+                    "clamp(g.bind_{of}, vec3<f32>({:?}), vec3<f32>({:?}))",
+                    lo as f32, hi as f32
+                ),
+            },
+            From::Bone { .. } => format!("op_bone({}u)", bind_index(w.c, n)),
+            From::Attribute { lanes, .. } if i.bind_read() => format!(
+                "op_attribute({}u){}",
+                bind_index(w.c, n),
+                ["", ".x", ".xy", ".xyz", ""][lanes.min(4) as usize]
+            ),
             // Textures and storage bind as they are, and arrays are read in place.
             _ if matches!(
                 i.ty,
@@ -1206,7 +1197,9 @@ fn prologue(w: &mut W<'_>) {
             }
             _ => unslot(&format!("inputs.{n}"), &i.ty),
         };
+        let from = w.out.len();
         w.line(&format!("let {}: {} = {e};", input_ident(n), i.ty.wgsl()));
+        w.beside(from);
     }
     // Each texture's last texel, which every load clamps to, read once.
     for n in w.c.textures.clone() {
@@ -1234,6 +1227,7 @@ fn writer(c: &Checked, options: Options) -> W<'_> {
         globals: String::new(),
         indent: 1,
         accs: Vec::new(),
+        lanes: None,
     }
 }
 
@@ -1297,32 +1291,10 @@ pub const MAT_GEOM: &str = "struct MatGeom {
     tangent: vec4<f32>,
     curvature: f32,
     pointiness: f32,
+    bind_position: vec3<f32>,
+    bind_normal: vec3<f32>,
 };
 ";
-
-/// Renames whole identifiers in WGSL text: `map` is (from, to).
-pub fn rename(text: &str, map: &[(&str, &str)]) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut word = String::new();
-    let flush = |word: &mut String, out: &mut String| {
-        let w = map
-            .iter()
-            .find(|(f, _)| f == word)
-            .map_or(word.as_str(), |(_, t)| t);
-        out.push_str(w);
-        word.clear();
-    };
-    for ch in text.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' {
-            word.push(ch);
-        } else {
-            flush(&mut word, &mut out);
-            out.push(ch);
-        }
-    }
-    flush(&mut word, &mut out);
-    out
-}
 
 /// The WGSL for a checked material operator, to be added to a renderer's own module: its frame
 /// and inputs at bind groups `groups` (frame, inputs), every global it declares prefixed `op_`
@@ -1348,6 +1320,9 @@ pub fn material(c: &Checked, options: Options, groups: [u32; 2]) -> String {
     m.push_str(&w.globals);
     m.push_str(MAT_GEOM);
     m.push_str(MAT_OUT);
+    if c.op.inputs.values().any(|i| i.bind_read()) {
+        m.push_str(BIND_STUBS);
+    }
     m.push_str("fn material(g: MatGeom) -> MatOut {\n");
     m.push_str(&w.out);
     m.push_str("}\n");
@@ -1434,7 +1409,7 @@ fn fs(in: HOut) -> @location(0) vec4<f32> {
     let r2 = dot(uv * 2.0 - 1.0, uv * 2.0 - 1.0);
     let sq = sqrt(r2 + 1.0);
     let h = (r2 + 2.0) / (2.0 * sq * sq * sq);
-    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), h, clamp(0.5 + 0.25 * h, 0.0, 1.0)));
+    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), h, clamp(0.5 + 0.25 * h, 0.0, 1.0), vec3<f32>(uv * 2.0 - 1.0, 0.0), n));
     return vec4<f32>(o.base.xyz + o.emission.xyz, 1.0);
 }
 ",

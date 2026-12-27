@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub and runs its hooks through deep-hook, with deep-show, deep-evidence and deep-js-list from target/debug", "slow": ["commit-offer.test.ts"] }

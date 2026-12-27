@@ -1,0 +1,47 @@
+Base commit: 688ae8c4f2 (Merge pull request #6167), the brief's base; no implementation of #6171 exists there.
+Built first: npm ci --offline --ignore-scripts --no-audit --no-fund; DEEP_LEASE_WAIT=240 scripts/lease npm run build --workspaces;
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -p deep-hook
+Command: node scripts/throttle.mjs test --wait 240 -- env NO_COLOR=1 npx vitest run --root tests/acceptance/6171 --no-file-parallelism
+Date: 2026-12-20  Machine: macOS (Apple silicon)  Node: v26.14.0 (Homebrew, process.versions.zlib 1.2.12)  vitest 5.0.5
+The test grant came after about two hours in line; the run itself took 47.69 s. <repo> is the worktree, <tmp> a temp folder.
+Result: Test Files 1 failed | 2 passed (3); Tests 1 failed | 4 passed (5); exit 1.
+
+AC1, ac1-atlas-hash.test.ts: FAILS on the base, for the expected reason. Both runs of mesh/run-impostor.mjs at
+l-shape-4 drew the same pixels (the first assertion, same IHDR and same inflated image data, held); the atlas's
+SHA-256 moved with the deflate implementation:
+
+  FAIL  ac1-atlas-hash.test.ts > AC1 the impostor tool writes the same atlas bytes and receipt at l-shape-4 whichever
+        deflate implementation compresses its same pixels
+  AssertionError: the atlas hash moved with the deflate implementation while its pixels stayed: expected
+  '026517fdfb788ba70270b7680e3173814ed68…' to be 'a793a7b0465568677b047c57bd22939ff38af…' // Object.is equality
+  Expected: "a793a7b0465568677b047c57bd22939ff38af553f52f27005da0cce410c7212e"
+  Received: "026517fdfb788ba70270b7680e3173814ed68573475cacc1099810edbacb2e24"
+
+  On this Node the atlas is a793a7b0…, the hash the checked-in fixture l-shape-4.impostor.json holds; under the other
+  deflate it is 026517fd… (2362 bytes against 1382), with the same IHDR 00000100000001000806000000 and the same
+  inflated data (SHA-256 d1bc3b1b4aeaff22580a95b7d4b9c9abe5dc2bae8d7d5658c188d12c532e0710).
+
+AC2, ac2-install.test.ts, first test: HOLDS on the base on this Mac's Node, as the issue says (the fixture matches
+this Node's zlib): deep install packages/jobs/asset-tools in a fresh test hub exited 0 and deep_job's list named all
+16 job_tools of deepbuild/asset-tools. Its planted twin, the second test, PASSED, which is the criterion's test
+failing on the twin: the copy whose fixture l-shape-4.impostor.json holds the atlas hash another deflate writes for
+the same pixels (the IDAT re-deflated at level 1) was refused, exit not 0, the install's words naming impostor-ring@1.0.0
+and l-shape-4, and the list missing at least one of its tools; the criterion's judge (exit 0 and none missing) reads
+that install as failed. This is the refusal the issue predicts on a Node with another zlib.
+
+AC2, ac2-over-base.test.ts, first test: HOLDS on the base: in a hub that first installed the base commit's
+asset-tools (git archive of 688ae8c4f2), deep install packages/jobs/asset-tools, the same files, exited 0 with all 16
+tools listed. Its planted twin, the second test, PASSED, the criterion's test failing on the twin: the base's
+asset-tools with pixel/png.mjs's encoder in mesh/png.mjs, its impostor fixture re-recorded from that encoder and every
+version kept, installed over the base's, was refused, exit not 0, naming impostor-ring@1.0.0: a hub holds one
+name@version to the one build it qualified, and mesh/ changed under the same versions.
+
+Not kept in the suite, a throwaway probe of the AC1 harness on a right program (node, no hub, no grant needed): in a
+<tmp> copy of mesh/ and fixtures/ with pixel/png.mjs copied over mesh/png.mjs, the same two runs at l-shape-4 wrote
+the same atlas, b59720e4823a76f01439796b8a39c7c407f65f1275622af9c524aa543738225b on both deflates (5474 bytes), with
+the IHDR and inflated data above: the hash the issue gives for the pixel encoder, and the AC1 test's three assertions
+hold there. The base archive's packageDigest equals its manifest's digest
+(d1:ba40edb51dddfb5a8dd15b1bc8eed5fa20d91257a8af3ef08393656fd930a176), as the checkout's does.
+
+Not captured: the twins' refusal text word for word. Their tests passed, and vitest prints nothing of a passing test;
+what is recorded above is what their assertions checked.

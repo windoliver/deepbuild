@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac1 builds deep-physics with cargo into this checkout's target/ and copies it out, through #251's helpers" }

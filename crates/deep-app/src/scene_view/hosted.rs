@@ -3,34 +3,25 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas::camera::Offsets;
-use deep_canvas_motion::arrange::{is_arrangement, solve_doc, Arranged};
+use deep_canvas_motion::arrange::Arranged;
 use deep_canvas_scene3d::scene::{Assets, Labels};
 use deep_canvas_scene3d::views::{self, Placed};
 use deep_gpu::device::Gpu;
 use deep_gpu::view::Ui;
-use deep_shell::ui::{point, px, size, Bounds, Pixels, RenderImage};
+use deep_shell::ui::{point, px, size, Bounds, Pixels};
 use serde_json::{json, Value};
 
-use super::painter::Painter;
-use super::{evaluated, load, lock, maps, open, Held, Look, Opened, Reason};
+use super::painter::{Overlay, Painter};
+use super::{evaluated, lit, load, lock, maps, open, Held, Look, Opened, Reason};
 
 pub(super) fn arranged(mut doc: Value) -> Result<Value, Reason> {
-    let items = doc["items"].as_object().into_iter().flatten();
-    let sets: Vec<String> = (items.filter(|(_, item)| is_arrangement(item)))
-        .map(|(id, _)| id.clone())
-        .collect();
-    let mut all = Arranged::default();
-    for id in &sets {
-        let solved =
-            solve_doc(&doc, id, None).map_err(|(code, path, _)| format!("{code}: {path}"))?;
-        all.0.extend(solved.0);
-    }
-    all.apply(&mut doc);
+    let solved = Arranged::of(&doc, None).map_err(|(code, path, _)| format!("{code}: {path}"))?;
+    solved.apply(&mut doc);
     Ok(doc)
 }
 
 pub(super) fn placed(held: &Held, size: [u32; 2]) -> Result<Vec<Placed>, Reason> {
-    let look = held.drawn_in(super::OVERLAYS_IN_CLEAN);
+    let look = held.drawn_in(&held.look, super::OVERLAYS_IN_CLEAN);
     let placed = views::placed(&held.doc, size, Some(&look.look));
     placed.map_err(|r| format!("{}: {}", r.code, r.path).into())
 }
@@ -45,17 +36,22 @@ fn drawn_px(p: &Placed) -> [u16; 2] {
     [p.rect[2], p.rect[3]].map(|side| u16::try_from(side).unwrap_or(u16::MAX))
 }
 
-pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<Reason> {
+pub(super) fn refused(
+    held: &Held,
+    size: [u32; 2],
+    page: &Labels,
+    read: Assets<'_>,
+) -> Option<Reason> {
     let drawn = |p: &Placed| {
         let sub = viewed((&held.doc, held.session.as_ref()), p, read)?;
         let mut stored = maps::Stored(read);
         let none = Offsets::default();
         evaluated(
             &sub,
-            0,
+            (0, false),
             drawn_px(p),
             &none,
-            &mut Labels::new(),
+            &mut page.twin(),
             read,
             &mut stored,
         )
@@ -69,7 +65,7 @@ pub(super) fn refused(held: &Held, size: [u32; 2], read: Assets<'_>) -> Option<R
 pub(super) struct Laid {
     pub(super) ui: Ui,
     pub(super) rect: [u32; 4],
-    pub(super) items: Option<Arc<RenderImage>>,
+    pub(super) items: Option<Overlay>,
 }
 
 struct Sub {
@@ -100,6 +96,12 @@ impl Views {
         }
     }
 
+    pub(super) fn free_targets(&mut self) {
+        for sub in self.open.values_mut() {
+            super::free_targets(&sub.opened.1, &mut sub.opened.0);
+        }
+    }
+
     pub(super) fn hold(&mut self, held: &Held) {
         self.doc = held.doc.clone();
         let fresh = self.session != held.session;
@@ -115,8 +117,9 @@ impl Views {
     pub(super) fn draw(
         &mut self,
         placed: &[Placed],
-        t: i64,
+        (t, still): (i64, bool),
         frame: u64,
+        page: &Labels,
         read: Assets<'_>,
     ) -> Result<Vec<Laid>, Reason> {
         let gone = self
@@ -137,7 +140,7 @@ impl Views {
                     free.insert(Sub {
                         opened,
                         held: None,
-                        labels: Labels::new(),
+                        labels: page.twin(),
                         painter: Painter::default(),
                         maps: maps::Worker::new(self.evidence.clone()),
                     })
@@ -145,7 +148,7 @@ impl Views {
             };
             if sub.held.as_ref().is_none_or(|(rect, _)| *rect != p.rect) {
                 sub.held = Some((p.rect, viewed((&self.doc, self.session.as_ref()), p, read)?));
-                sub.labels = Labels::new();
+                sub.labels = page.twin();
             }
             let Some((_, held)) = sub.held.as_ref() else {
                 continue;
@@ -153,16 +156,17 @@ impl Views {
             let none = Offsets::default();
             let (labels, maps) = (&mut sub.labels, &mut sub.maps);
             let (mut staged, over, _, state) =
-                evaluated(held, t, drawn_px(p), &none, labels, read, maps)?;
+                evaluated(held, (t, still), drawn_px(p), &none, labels, read, maps)?;
             let size = [p.rect[2], p.rect[3]];
             let items = (sub.painter).paint(
                 held,
                 &mut staged.scene,
                 &state,
-                (t, size),
+                ((t, still), size),
                 &[],
                 &self.evidence,
             )?;
+            lit(held, t, &mut staged.scene, read)?;
             let (view, shared, fx, drawn) = &mut sub.opened;
             view.resize(size);
             lock(fx).stage(&staged);
