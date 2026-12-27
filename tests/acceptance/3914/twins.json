@@ -1,7 +1,6 @@
 {
   "#3914.61a2f700": [
-    "run-start-forwards",
-    "app-takes-control-token-and-run-start-forwards"
+    "run-start-forwards"
   ],
   "#3914.eed208c9": [
     "app-takes-control-token"
