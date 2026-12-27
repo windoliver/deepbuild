@@ -147,6 +147,7 @@ interface TranscriptReading {
    * recorded once.
    */
   queued?: { text: string; taken: boolean }[]; fromQueue?: string[]; prompted?: string[];
+  entriesBeforeHooks?: boolean;
   /**
    * The prompt hooks whose message the queue had shown, with the origin each mapped to and the queue's draft of the
    * message, which holds its task once appended: their event is the queue's, not their own (#83 reads both here).
