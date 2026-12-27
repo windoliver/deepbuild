@@ -68,11 +68,11 @@ state: () => Pick<SessionStatePort, "live">;
 
 export class HubReadings {
  constructor(private readonly options: HubReadingsOptions) {}
-  private token: { at: number; value: string } | undefined;
+  private token: { at: number; value: string | undefined } | undefined;
   private async tokenNow(): Promise<string | undefined> {
     if (this.token && Date.now() - this.token.at < TOKEN_MS) return this.token.value;
     const value = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken();
-    this.token = value ? { at: Date.now(), value } : undefined;
+    this.token = { at: Date.now(), value };
     return value;
   }
   private readonly ready = new Ready({

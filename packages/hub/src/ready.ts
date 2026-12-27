@@ -129,8 +129,9 @@ export class Ready {
 
   async first(asked: string, closes: readonly number[] = []): Promise<{ number: number; url: string } | null> {
     const repo = asked.toLowerCase();
+    const until = Date.now() + FIRST_MS;
     let timer: Parameters<typeof clearTimeout>[0];
-    const within = <T>(p: Promise<T> | undefined): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((done) => { timer = setTimeout(done, FIRST_MS); })]).finally(() => clearTimeout(timer));
+    const within = <T>(p: Promise<T> | undefined): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((done) => { timer = setTimeout(done, Math.max(0, until - Date.now())); })]).finally(() => clearTimeout(timer));
     const held = this.reading(repo) ?? await within(this.held.get(repo)?.pending);
     if (!held) return null;
     const counted = closes.filter((n) => held.open.some((t) => t.number === n));
