@@ -2,9 +2,8 @@
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
-import { hookLine, recorded, send, session, withHub } from './hub.js';
+import { hookLine, recorded, rows, send, session, withHub } from './hub.js';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -28,11 +27,8 @@ it('a rotated session ID in the held process reuses the process reads', async ()
     await send(join(root, 'hub.sock'), hookLine('01K74FKZVK8Q2X5R7M3N9P4T12', 'SessionStart', b.payload('SessionStart', { source: 'clear' })));
     expect(await recorded(root, rotated, 'session.start', 1)).toBe(1);
     await sleep(1500);
-    const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    try {
-      expect(db.prepare('SELECT thread_id FROM sessions WHERE id = ?').get(rotated)?.thread_id).toBe(first);
-      expect(readFileSync(log, 'utf8').trim(), 'a new ID in the same held process needs no ps').toBe('');
-    } finally { db.close(); }
+    expect(rows<{ thread_id: string }>(root, 'SELECT thread_id FROM sessions WHERE id = ?', rotated)[0]?.thread_id).toBe(first);
+    expect(readFileSync(log, 'utf8').trim(), 'a new ID in the same held process needs no ps').toBe('');
   });
 }, 60_000);
 
@@ -69,9 +65,7 @@ it('a failed parent-table read is retried, and a parent rotating its ID invalida
       expect(await recorded(root, c, 'session.start', 1)).toBe(1);
       await start(b, child!, 'compact');
       expect(await recorded(root, b, 'session.child_started', 2), 'a changed parent session is read again').toBe(2);
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try { expect(db.prepare('SELECT parent_id FROM sessions WHERE id = ?').get(b)?.parent_id).toBe(c); }
-      finally { db.close(); }
+      expect(rows<{ parent_id: string }>(root, 'SELECT parent_id FROM sessions WHERE id = ?', b)[0]?.parent_id).toBe(c);
     });
   } finally { parent.kill('SIGTERM'); }
 }, 60_000);

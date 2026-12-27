@@ -9,28 +9,19 @@
 //! 3D placement, `see`, the audit, render-back and export) replays the same entries.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use deep_canvas::document::variants;
+use deep_canvas::document::entries_in;
+use deep_canvas::document::variants::{self, class_of, picks_at, toggles_at};
 use deep_canvas::schedule::{with_whole_zeros, Scheduler, Session as DocSession};
 use deep_canvas_input::actions::write_prompts;
 use deep_canvas_input::track::{Entry, Writer};
+use deep_canvas_motion::arrange::Arranged;
+use deep_canvas_motion::program::Program;
 use serde_json::{json, Value};
 
-use crate::hub::Hub;
-
-/// A control's input class (Scope and input classes): its own `class`; a choice that names a
-/// variant set is `view` unless it says otherwise (Control: `variant`); any other `document`.
-pub(crate) fn class_of(control: &Value) -> &str {
-    match control.get("class").and_then(Value::as_str) {
-        Some(c) => c,
-        None if control.get("variant").is_some() => "view",
-        // #542: a scroll control is class view unless it says document (Control: scroll).
-        None if control.get("kind").and_then(Value::as_str) == Some("scroll") => "view",
-        None => "document",
-    }
-}
+use crate::hub::{presented::with_slots, Hub};
 
 /// Whether `form` reads `entry`: an entry on a control it no longer has, or naming an option it no
 /// longer offers, stays on the track and is left out of the form, so a revision that renames a
@@ -54,20 +45,65 @@ pub(crate) fn reads(form: &Value, entry: &Value) -> bool {
             .any(|o| Some(o.as_str()) == entry["value"].as_str())
 }
 
+pub(crate) use deep_canvas::document::variants::shown_at as at;
 pub(crate) use deep_play::form::with_track;
 
-/// What a frame at `t` draws of the played form: each variant set's pick and each toggle's value
-/// at `t` applied, the toggle's where it binds, or the form itself when it has neither.
-pub(crate) fn at(form: &Value, t: i64) -> Cow<'_, Value> {
-    let toggled = variants::toggles_at(form, t);
-    if form.get("variants").is_none() && toggled.is_empty() {
-        return Cow::Borrowed(form);
+fn through<'d>(
+    document: Cow<'d, Value>,
+    step: impl for<'f> Fn(&'f Value) -> Cow<'f, Value>,
+) -> Cow<'d, Value> {
+    match document {
+        Cow::Borrowed(document) => step(document),
+        Cow::Owned(document) => {
+            let changed = match step(&document) {
+                Cow::Owned(changed) => Some(changed),
+                Cow::Borrowed(_) => None,
+            };
+            Cow::Owned(changed.unwrap_or(document))
+        }
     }
-    let mut out = variants::applied(form, &variants::picks_at(form, t));
-    for (id, on) in toggled {
-        variants::bind_toggle(out.to_mut(), &form["controls"][&id], on);
+}
+
+pub(crate) fn changed(
+    form: Arc<Value>,
+    step: impl for<'f> FnOnce(&'f Value) -> Cow<'f, Value>,
+) -> Arc<Value> {
+    let changed = match step(&form) {
+        Cow::Owned(changed) => Some(changed),
+        Cow::Borrowed(_) => None,
+    };
+    changed.map_or(form, Arc::new)
+}
+
+pub(crate) fn hold_visible(doc: &mut Value, items: &[&str], visible: bool) {
+    if items.is_empty() {
+        return;
     }
-    out
+    let flag = |id: &str| format!("items/{id}/visible");
+    let flags: BTreeSet<String> = items.iter().map(|id| flag(id)).collect();
+    if let Some(drivers) = doc.get_mut("drivers").and_then(Value::as_object_mut) {
+        let target = |driver: &Value| driver["target"].as_str().unwrap_or("").to_string();
+        drivers.retain(|_, driver| !flags.contains(target(driver).trim_start_matches('/')));
+    }
+    let played = doc.as_object().and_then(|doc| Program::compile(doc).ok());
+    let timed = |id: &str| played.as_ref().is_some_and(|played| played.shows(id));
+    let switches = format!("{}{}", doc["controls"], doc["variants"]);
+    let switched = |id: &str| {
+        let item = format!("items/{id}");
+        switches.contains(&format!("{item}\"")) || switches.contains(&format!("{item}/visible\""))
+    };
+    for id in items {
+        let target = flag(id);
+        if timed(id) {
+            let expr = if visible { "1" } else { "0" };
+            doc["drivers"][&target] = json!({"target": target, "expr": expr});
+        } else if switched(id) {
+            let keys = json!({"a": {"t": 0, "value": visible, "interp": "hold"}});
+            doc["channels"][&target] = json!({"target": target, "type": "bool", "keys": keys});
+        } else if let Some(item) = doc["items"].get_mut(*id) {
+            item["visible"] = json!(visible);
+        }
+    }
 }
 
 /// Loads [`at`]`(form, t)` into `session` when it isn't what the session holds, so a pick
@@ -85,9 +121,7 @@ pub(crate) fn load_at(sched: &mut Scheduler<'_>, session: &mut DocSession, form:
 }
 
 fn arrays_lent(form: &Value) -> Option<&Value> {
-    let reads = bakes_on_track(form)
-        || deep_canvas_physics::written::writes(form)
-        || !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
+    let reads = bakes_on_track(form) || writes_columns(form);
     form.get("arrays").filter(|_| !reads)
 }
 
@@ -102,7 +136,6 @@ fn without_arrays(form: &Value) -> Value {
 
 #[derive(Default)]
 pub(crate) struct ShownBefore {
-    pub(crate) rows: deep_canvas_motion::rows::Shown,
     series: deep_canvas_physics::plot::Drawn,
     pub(crate) number_locales: std::collections::BTreeSet<String>,
     pub(crate) seeked: Option<i64>,
@@ -118,10 +151,11 @@ fn frame_loads(form: &Value) -> bool {
     let items = form.get("items").and_then(Value::as_object);
     let prompts = (items.into_iter().flatten())
         .any(|(_, i)| deep_canvas_input::actions::prompt_of(i).is_some());
-    prompts
-        || binds_toggles(form)
-        || form.get("variants").is_some()
-        || deep_canvas_physics::written::writes(form)
+    prompts || binds_toggles(form) || form.get("variants").is_some() || writes_columns(form)
+}
+
+fn writes_columns(form: &Value) -> bool {
+    deep_canvas_physics::written::writes(form)
         || !deep_canvas_scene3d::logic_mesh::skins(form).is_empty()
 }
 
@@ -145,33 +179,27 @@ fn load_columns(
     columns: i64,
     drawn: Option<&mut deep_canvas_physics::plot::Drawn>,
 ) {
-    let writes = deep_canvas_physics::written::writes(form);
-    let skins = !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
-    if form.get("variants").is_none() && !writes && !skins && !binds_toggles(form) {
+    if form.get("variants").is_none() && !binds_toggles(form) && !writes_columns(form) {
         return;
     }
-    let shown = written_at(form, [writes, skins], t, columns, drawn);
+    let shown = with_columns(at(form, t), t, columns, drawn);
     load_changed(sched, session, shown.as_ref(), lent);
 }
 
 pub(crate) fn frame_form(form: &Value, t: i64) -> Cow<'_, Value> {
-    let writes = deep_canvas_physics::written::writes(form);
-    let skins = !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
-    written_at(form, [writes, skins], t, t, None)
+    with_columns(at(form, t), t, t, None)
 }
 
-fn written_at<'f>(
-    form: &'f Value,
-    [writes, skins]: [bool; 2],
+pub(crate) fn with_columns<'f>(
+    mut shown: Cow<'f, Value>,
     t: i64,
     columns: i64,
     drawn: Option<&mut deep_canvas_physics::plot::Drawn>,
 ) -> Cow<'f, Value> {
-    let mut shown = at(form, t);
-    if writes {
+    if deep_canvas_physics::written::writes(&shown) {
         deep_canvas_physics::written::write(shown.to_mut(), columns, drawn);
     }
-    if skins {
+    if !deep_canvas_scene3d::logic_mesh::skins(&shown).is_empty() {
         deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), None, t);
     }
     shown
@@ -214,9 +242,18 @@ impl Hub<'_> {
             .unwrap_or_default()
     }
 
-    /// `form` played: its track inlined, and each view-class control's value from the
-    /// document's session state written as that control's default.
-    pub(crate) fn played(&self, doc: &str, form: &Value) -> Value {
+    pub(crate) fn view_state(&self, doc: &str) -> Value {
+        let view = self.session_state.get(doc).and_then(|s| s.get("view"));
+        view.cloned().unwrap_or_default()
+    }
+
+    pub(crate) fn plays(&self, doc: &str) -> [Value; 3] {
+        let present = self.present_field(doc).unwrap_or_default();
+        let track = Value::Array(self.track_json(doc));
+        [track, self.view_state(doc), present]
+    }
+
+    fn entries(&self, doc: &str, form: &Value) -> Vec<Value> {
         // #860: an entry a rewind closed stays on the track and draws nothing, so a frame folds the
         // current branch (the logic's run lists those under `branch.off`).
         let off = form.pointer("/branch/off").and_then(Value::as_array);
@@ -226,61 +263,172 @@ impl Hub<'_> {
                     .any(|o| o[0] == e["t"] && o[1] == e["control"] && o[2] == e["seq"])
             })
         };
-        let entries: Vec<Value> = self
-            .track_json(doc)
-            .into_iter()
-            .filter(|e| reads(form, e) && !closed(e))
-            .collect();
-        let mut out = with_track(form, &entries);
+        let entries = self.track_json(doc).into_iter();
+        entries.filter(|e| reads(form, e) && !closed(e)).collect()
+    }
+
+    pub(crate) fn still_time(&self, doc: &str, form: &Value) -> i64 {
+        let entries = self.entries(doc, form);
+        let times = entries.iter().filter_map(|e| e["t"].as_i64());
+        times.max().unwrap_or(0)
+    }
+
+    fn tracked<'f>(&self, doc: &str, form: &'f Value) -> Cow<'f, Value> {
+        let entries = self.entries(doc, form);
+        match entries.is_empty() {
+            true => Cow::Borrowed(form),
+            false => Cow::Owned(with_track(form, &entries)),
+        }
+    }
+
+    /// `form` played: its track inlined, and each view-class control's value from the
+    /// document's session state written as that control's default.
+    pub(crate) fn played<'f>(&self, doc: &str, form: &'f Value) -> Cow<'f, Value> {
+        let mut out = self.tracked(doc, form);
         // #903: where no one gives input, the document's tour plays.
-        crate::tour::inline(&mut out);
+        if out.get("tour").is_some() {
+            crate::tour::inline(out.to_mut());
+        }
         // #507: present mode's span, which a stage marker holds through.
         if let Some(present) = self.present_field(doc) {
-            out["present"] = present;
+            out.to_mut()["present"] = present;
         }
+        self.with_view(doc, out)
+    }
+
+    pub(crate) fn choices(&self, doc: &str, form: &Value) -> [Value; 3] {
+        let chooses = |c: &Value| c.get("variant").is_some() || c.get("binds").is_some();
+        if !entries_in(form.get("controls")).any(|(_, control)| chooses(control)) {
+            return Default::default();
+        }
+        let form = self.with_view(doc, self.tracked(doc, form));
+        let t = self.still_time(doc, &form);
+        [
+            json!(toggles_at(&form, t)),
+            json!(picks_at(&form, t)),
+            Value::Null,
+        ]
+    }
+
+    pub(crate) fn chosen<'f>(&self, doc: &str, form: &'f Value) -> Cow<'f, Value> {
+        let form = self.with_view(doc, self.tracked(doc, form));
+        through(form, |form| at(form, self.still_time(doc, form)))
+    }
+
+    fn with_view<'f>(&self, doc: &str, mut form: Cow<'f, Value>) -> Cow<'f, Value> {
         let view = self
             .session_state
             .get(doc)
             .and_then(|s| s.get("view"))
-            .and_then(Value::as_object);
-        if let (Some(view), Some(controls)) =
-            (view, out.get_mut("controls").and_then(Value::as_object_mut))
-        {
+            .and_then(Value::as_object)
+            .filter(|view| !view.is_empty());
+        let controls = view.and_then(|_| form.to_mut().get_mut("controls")?.as_object_mut());
+        if let (Some(view), Some(controls)) = (view, controls) {
             for (id, c) in controls.iter_mut() {
                 if let Some(v) = view.get(id).filter(|_| class_of(c) == "view") {
                     c["default"] = v.clone();
                 }
             }
         }
-        out
+        form
     }
 
-    /// `form` played and shown at `t`, owned: what a 3D frame of the document draws, with the
-    /// logic arrays its drawn form baked, which scene3d's readers fold (#537).
-    pub(crate) fn shown_at(&self, doc: &str, form: &Value, t: i64) -> Value {
-        let mut shown = at(&self.played(doc, form), t).into_owned();
-        let baked = self.forms.get(doc).and_then(|f| f.get("arrays"));
-        if let (Some(arrays), Some(o)) = (baked, shown.as_object_mut()) {
-            o.entry("arrays").or_insert_with(|| arrays.clone());
-        }
-        shown
+    pub(crate) fn frame_3d<'d>(
+        &self,
+        doc: &str,
+        document: Cow<'d, Value>,
+        t: i64,
+    ) -> Cow<'d, Value> {
+        let fed = through(document, |d| self.with_outputs(doc, d));
+        let shown = through(fed, |d| self.shown_at(doc, d, t));
+        through(shown, |d| self.arranged(doc, d))
+    }
+
+    /// `form` played and shown at `t`.
+    pub(crate) fn shown_at<'f>(&self, doc: &str, form: &'f Value, t: i64) -> Cow<'f, Value> {
+        through(self.played(doc, form), |played| at(played, t))
     }
 
     /// The played form of the document as its last `deep_show` loaded it, if any.
     pub(crate) fn played_form(&self, doc: &str) -> Option<Value> {
-        self.forms.get(doc).map(|f| self.played(doc, f))
+        Some(self.played(doc, self.forms.get(doc)?).into_owned())
+    }
+
+    pub(crate) fn held_form(&self, doc: &str, rev: u64) -> Option<&Arc<Value>> {
+        let current = self.rev_at(doc, i64::MAX) == Some(rev);
+        self.forms.get(doc).filter(|_| current)
+    }
+
+    pub(crate) fn checked(&self, doc: &str, rev: u64, document: &Value) -> Arc<Value> {
+        match self.held_form(doc, rev) {
+            Some(held) => Arc::clone(held),
+            None => Arc::new(self.own_form(doc, document)),
+        }
+    }
+
+    pub(crate) fn played_revision(&self, doc: &str, rev: u64, document: &Value) -> Arc<Value> {
+        let form = self.checked(doc, rev, document);
+        changed(form, |form| self.played(doc, form))
+    }
+
+    pub(crate) fn still(
+        &self,
+        doc: &str,
+        (rev, document): (u64, &Value),
+        slots: Option<&Value>,
+        t: Option<i64>,
+    ) -> (Arc<Value>, i64) {
+        let form = self.checked(doc, rev, document);
+        let lent = arrays_lent(&form);
+        let bare = lent.map(|_| without_arrays(&form));
+        let played = self.played(doc, bare.as_ref().unwrap_or(&form));
+        let played = through(played, |form| with_slots(form, slots));
+        let t = t.unwrap_or_else(|| self.still_time(doc, &played));
+        let shown = through(played, |form| at(form, t));
+        let alike = |held: &Arc<Value>| match lent {
+            Some(_) => alike_but_arrays(held, &shown),
+            None => std::ptr::eq(&**held, &*shown) || **held == *shown,
+        };
+        let session = self.held_form(doc, rev).and(self.sessions.get(doc));
+        let live = session.and_then(DocSession::document_held);
+        let mut held = [Some(Arc::clone(&form)), live].into_iter().flatten();
+        let shown = held.find(alike).unwrap_or_else(|| {
+            let mut shown = shown.into_owned();
+            if let Some(arrays) = lent {
+                shown["arrays"] = arrays.clone();
+            }
+            Arc::new(shown)
+        });
+        (shown, t)
+    }
+
+    pub(crate) fn frame_anew(&self, doc: &str, document: &Value, three: bool, t: i64) -> Value {
+        let own = match three {
+            true => self.with_own_outputs(doc, document),
+            false => self.own_form(doc, document),
+        };
+        self.shown_at(doc, &own, t).into_owned()
+    }
+
+    pub(crate) fn arranged_anew(&self, mut document: Value) -> Value {
+        let solved = Arranged::of(&document, self.scenario.module_planted.as_deref());
+        if let Ok(places) = solved {
+            places.apply(&mut document);
+        }
+        document
+    }
+
+    pub(crate) fn own_form(&self, doc: &str, document: &Value) -> Value {
+        let opened = self.opened_form(document).1;
+        let form = self.tracked(doc, &opened);
+        let mut form = self.baked_once(&form).unwrap_or(form.into_owned());
+        let _ = self.column_view(&mut form, 0);
+        form
     }
 
     fn played_held(&self, doc: &str) -> Option<Arc<Value>> {
-        let stored = self.forms.get(doc)?;
-        let mut played = self.played(doc, &without_arrays(stored));
-        if alike_but_arrays(&played, stored) {
-            return Some(Arc::clone(stored));
-        }
-        if let Some(arrays) = stored.get("arrays") {
-            played["arrays"] = arrays.clone();
-        }
-        Some(Arc::new(played))
+        let stored = Arc::clone(self.forms.get(doc)?);
+        Some(changed(stored, |form| self.played(doc, form)))
     }
 
     pub(crate) fn put_form(&mut self, doc: &str, form: Arc<Value>) -> Option<Arc<Value>> {
@@ -306,11 +454,11 @@ impl Hub<'_> {
         }
         let prompts = self.prompts_at(doc, &stored, t);
         let lent = arrays_lent(&stored);
-        let mut form = match lent {
-            Some(_) => self.played(doc, &without_arrays(&stored)),
-            None => self.played(doc, &stored),
-        };
-        write_prompts(&mut form, &prompts);
+        let bare = lent.map(|_| without_arrays(&stored));
+        let mut form = self.played(doc, bare.as_ref().unwrap_or(&stored));
+        if !prompts.is_empty() {
+            write_prompts(form.to_mut(), &prompts);
+        }
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
@@ -495,8 +643,8 @@ impl Hub<'_> {
         let form = self.prompted(doc, &form, t).map_or(form, Arc::new);
         let drawn = series_drawn(self.physics_planted(), &mut self.shown_before, doc);
         if let Some(session) = self.sessions.get_mut(doc) {
-            session.load_held(&mut self.sched, Arc::clone(&form));
-            load_columns(&mut self.sched, session, &form, None, t, t, drawn);
+            let shown = changed(form, |form| with_columns(at(form, t), t, t, drawn));
+            session.load_held(&mut self.sched, shown);
         }
     }
 }

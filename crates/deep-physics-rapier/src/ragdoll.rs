@@ -2,9 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use base64::Engine;
+use deep_canvas::camera::{add, cross, dot, length, rotation, scale as times, sub};
 use deep_canvas::ops;
 use deep_canvas_motion::program::Program;
 use deep_canvas_physics::backend::{Canonical, Input, Targets};
+use deep_canvas_physics::built::fit;
 use deep_canvas_physics::doc::Refusal;
 use deep_canvas_scene3d::gltf::skinned::{rotation_of, Local, Skeleton, M34};
 use deep_canvas_scene3d::scene::{matmul, placed_at, program_any};
@@ -13,6 +15,7 @@ use rapier3d::math::{Pose, Rotation, Vector};
 use rapier3d::prelude::{JointAxis, RigidBodyHandle};
 use serde_json::{json, Map, Value};
 
+use crate::bound::refusal;
 use crate::knock::Motion;
 use crate::Rapier;
 
@@ -56,32 +59,8 @@ type V3 = [f64; 3];
 type Q = [f64; 4];
 type R3 = [[f64; 3]; 3];
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn times(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-
-fn length(a: V3) -> f64 {
-    ops::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
-}
-
 fn unit(a: V3) -> V3 {
     times(a, 1.0 / length(a))
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 fn head(m: &M34) -> V3 {
@@ -109,72 +88,13 @@ fn conj(q: Q) -> Q {
 }
 
 fn quat_of(r: &R3) -> Q {
-    let trace = r[0][0] + r[1][1] + r[2][2];
-    let q = if trace > 0.0 {
-        let s = ops::sqrt(trace + 1.0) * 2.0;
-        [
-            (r[2][1] - r[1][2]) / s,
-            (r[0][2] - r[2][0]) / s,
-            (r[1][0] - r[0][1]) / s,
-            0.25 * s,
-        ]
-    } else if r[0][0] > r[1][1] && r[0][0] > r[2][2] {
-        let s = ops::sqrt(1.0 + r[0][0] - r[1][1] - r[2][2]) * 2.0;
-        [
-            0.25 * s,
-            (r[0][1] + r[1][0]) / s,
-            (r[0][2] + r[2][0]) / s,
-            (r[2][1] - r[1][2]) / s,
-        ]
-    } else if r[1][1] > r[2][2] {
-        let s = ops::sqrt(1.0 + r[1][1] - r[0][0] - r[2][2]) * 2.0;
-        [
-            (r[0][1] + r[1][0]) / s,
-            0.25 * s,
-            (r[1][2] + r[2][1]) / s,
-            (r[0][2] - r[2][0]) / s,
-        ]
-    } else {
-        let s = ops::sqrt(1.0 + r[2][2] - r[0][0] - r[1][1]) * 2.0;
-        [
-            (r[0][2] + r[2][0]) / s,
-            (r[1][2] + r[2][1]) / s,
-            0.25 * s,
-            (r[1][0] - r[0][1]) / s,
-        ]
-    };
+    let q = fit::quat_of(transposed(r));
     let n = ops::sqrt(q.iter().map(|x| x * x).sum::<f64>());
-    let q = q.map(|x| x / n);
-    if q[3] < 0.0 {
-        q.map(|x| -x)
-    } else {
-        q
-    }
-}
-
-fn mat_of(q: Q) -> R3 {
-    let [x, y, z, w] = q;
-    [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ]
+    q.map(|x| x / n)
 }
 
 fn arc(from: V3, to: V3) -> Q {
-    let d = from[0] * to[0] + from[1] * to[1] + from[2] * to[2];
+    let d = dot(from, to);
     if d < -1.0 + 1e-12 {
         let side = match from[0].abs() < 0.9 {
             true => [1.0, 0.0, 0.0],
@@ -211,7 +131,7 @@ fn columns(m: &M34) -> Value {
 
 fn matrix_of(p: Pose) -> M34 {
     let q = p.rotation;
-    let r = mat_of([q.x, q.y, q.z, q.w].map(f64::from));
+    let r = rotation([q.x, q.y, q.z, q.w].map(f64::from));
     let at = [p.translation.x, p.translation.y, p.translation.z].map(f64::from);
     [0, 1, 2].map(|i| [r[i][0], r[i][1], r[i][2], at[i]])
 }
@@ -223,15 +143,6 @@ fn matrix(v: &Value) -> Option<M34> {
         .map(Value::as_f64)
         .collect::<Option<_>>()?;
     (a.len() == 16).then(|| [0, 1, 2].map(|i| [a[i], a[4 + i], a[8 + i], a[12 + i]]))
-}
-
-fn refusal(code: &'static str, path: String, actual: &Value, what: String) -> Refusal {
-    Refusal {
-        code,
-        path,
-        actual: actual.clone(),
-        what,
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -369,7 +280,12 @@ struct Context {
 }
 
 impl Context {
-    fn of(scene: &Value) -> Result<Context, String> {
+    fn of(scene: &Value) -> Result<Context, Vec<Refusal>> {
+        let unread = |what| refusal("ref_unresolved", "ragdolls".into(), &Value::Null, what);
+        Context::parse(scene).map_err(|what| vec![unread(what)])
+    }
+
+    fn parse(scene: &Value) -> Result<Context, String> {
         let kept = scene.get(crate::source::KEPT).and_then(Value::as_object);
         let b64 = &base64::engine::general_purpose::STANDARD;
         let assets = kept
@@ -817,14 +733,7 @@ pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>>
         });
         return Err(refused.collect());
     };
-    let ctx = Context::of(scene).map_err(|what| {
-        vec![refusal(
-            "ref_unresolved",
-            "ragdolls".into(),
-            &Value::Null,
-            what,
-        )]
-    })?;
+    let ctx = Context::of(scene)?;
     let mut out = doc.as_object().cloned().unwrap_or_default();
     out.remove("ragdolls");
     let mut refused = Vec::new();
@@ -852,14 +761,7 @@ impl Ragdolls {
         let Some(ragdolls) = raw.and_then(Value::as_object).filter(|r| !r.is_empty()) else {
             return Ok(None);
         };
-        let ctx = Context::of(scene).map_err(|what| {
-            vec![refusal(
-                "ref_unresolved",
-                "ragdolls".into(),
-                &Value::Null,
-                what,
-            )]
-        })?;
+        let ctx = Context::of(scene)?;
         let mut rigs = Vec::new();
         for (id, r) in ragdolls {
             let mut rig = Rig::read(&ctx, scene, id, r)?;
@@ -1061,7 +963,7 @@ impl Ragdolls {
             let s = c.iter().find(|x| x.id == rig.body(b))?;
             let v = |i: usize| f64::from(s.values[i]);
             let pos = [v(0), v(1), v(2)];
-            let r = mat_of([v(3), v(4), v(5), v(6)]);
+            let r = rotation([v(3), v(4), v(5), v(6)]);
             let bind = &rig.bind[b.n];
             let linear = [0, 1, 2].map(|i| [bind[i][0], bind[i][1], bind[i][2]]);
             let l = rmul(&r, &linear);

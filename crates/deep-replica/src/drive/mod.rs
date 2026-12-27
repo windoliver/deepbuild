@@ -49,7 +49,7 @@ use std::{
 };
 
 use deep_app::{
-    events::{inbox, Fixture, Row},
+    events::{Fixture, Inbox},
     notify::{NotificationSetting, Notifier, NOTIFY_AFTER},
     views::{AppState, Kind, Layout, AGENTS, HOME, NEEDS_YOU, SESSION, WELCOME},
 };
@@ -59,7 +59,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::shell::open_shell_with;
-use crate::snapshot::{from_observed, Node};
+use crate::snapshot::{device_bounds, from_observed, Node};
 use glyphs::Glyphs;
 use ink::ink;
 use launch_flag::launch_flag;
@@ -88,6 +88,10 @@ fn fail(code: &str, message: impl Into<String>) -> Fail {
     error.insert("code".into(), json!(code));
     error.insert("message".into(), json!(message.into()));
     Fail(error)
+}
+
+fn refused<T>(why: impl Into<String>) -> Result<T, Fail> {
+    Err(fail("refused", why))
 }
 
 impl Fail {
@@ -135,12 +139,9 @@ impl Drive {
             ("footprint", _) => Ok(self.memory.footprint()),
             #[cfg(feature = "env-plants")]
             ("texture", _) => self.memory.texture(call),
-            ("launch", Some(replica)) => Err(fail(
-                "refused",
-                format!(
-                    "{} is running; close it before launching another",
-                    replica.id
-                ),
+            ("launch", Some(replica)) => refused(format!(
+                "{} is running; close it before launching another",
+                replica.id
             )),
             ("launch", None) => {
                 self.launches += 1;
@@ -156,11 +157,11 @@ impl Drive {
             ("motion_check", None) => motion::run(self, &call["motion_check"]),
             // #184: a piece played headless on the play mode's own clock, with or without a launched replica.
             ("play", _) => play::run(call, self.plant, &self.out),
-            (_, None) => Err(fail("refused", "no replica runs here: launch one first")),
+            (_, None) => refused("no replica runs here: launch one first"),
             (_, Some(replica)) if call["replica"].as_str().is_some_and(|r| r != replica.id) => {
-                Err(fail(
-                    "refused",
-                    format!("no replica {}; this one is {}", call["replica"], replica.id),
+                refused(format!(
+                    "no replica {}; this one is {}",
+                    call["replica"], replica.id
                 ))
             }
             (_, Some(replica)) => replica.call(&name, call),
@@ -274,10 +275,7 @@ impl Replica {
             match &args[key] {
                 Value::Null => Ok(default.into()),
                 Value::String(s) if allowed.contains(&s.as_str()) => Ok(s.clone()),
-                other => Err(fail(
-                    "refused",
-                    format!("launch.{key} is one of {allowed:?}, not {other}"),
-                )),
+                other => refused(format!("launch.{key} is one of {allowed:?}, not {other}")),
             }
         };
         let from = word("from", &["fixture", "record_copy", "empty"], "fixture")?;
@@ -303,24 +301,14 @@ impl Replica {
         let runtime = match &args["runtime"] {
             Value::Null => None,
             Value::String(folder) if Path::new(folder).is_absolute() => Some(PathBuf::from(folder)),
-            other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.runtime is an absolute folder, not {other}"),
-                ))
-            }
+            other => return refused(format!("launch.runtime is an absolute folder, not {other}")),
         };
         let area = match &args["area"] {
             Value::Null => None,
             Value::String(a) if ["sidebar", "home", "line"].contains(&a.as_str()) => {
                 Some(a.clone())
             }
-            other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.area is sidebar, home or line, not {other}"),
-                ))
-            }
+            other => return refused(format!("launch.area is sidebar, home or line, not {other}")),
         };
         let replaces = word("replaces", &["needs-you", ""], "")?;
         let focused = launch_flag(args, "focused")?;
@@ -336,32 +324,21 @@ impl Replica {
         let picture = match (&args["picture"], arm.as_str()) {
             (Value::String(path), "picture") => Some(PathBuf::from(path)),
             (Value::Null, "picture") => {
-                return Err(fail(
-                    "refused",
-                    "launch.arm \"picture\" names a picture by its path",
-                ))
+                return refused("launch.arm \"picture\" names a picture by its path")
             }
             (Value::Null, _) => None,
-            (_, _) => return Err(fail("refused", "launch.picture goes with arm \"picture\"")),
+            (_, _) => return refused("launch.picture goes with arm \"picture\""),
         };
         let read_back = word("read_back", &["tiles", "off"], "tiles")?;
         let accessibility = launch_flag(args, "accessibility")?;
         if !dirty && (arm != "app" || !args["read_back"].is_null() || accessibility) {
-            return Err(fail(
-                "refused",
-                "launch.arm, read_back and accessibility need frames: \"dirty\"",
-            ));
+            return refused("launch.arm, read_back and accessibility need frames: \"dirty\"");
         }
         let scale = match &args["scale"] {
             Value::Null => 2.,
             v if v == 2 => 2.,
             v if v == 1 => 1.,
-            other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.scale is 1 or 2, not {other}"),
-                ))
-            }
+            other => return refused(format!("launch.scale is 1 or 2, not {other}")),
         };
         let size = match &args["size"] {
             Value::Null => crate::WINDOW,
@@ -374,9 +351,8 @@ impl Replica {
                 )
             }
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.size is [width, height] in points, not {other}"),
+                return refused(format!(
+                    "launch.size is [width, height] in points, not {other}"
                 ))
             }
         };
@@ -398,9 +374,8 @@ impl Replica {
                 tag.clone()
             }
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.locale is a language tag such as en-US, not {other}"),
+                return refused(format!(
+                    "launch.locale is a language tag such as en-US, not {other}"
                 ))
             }
         };
@@ -432,19 +407,15 @@ impl Replica {
                 })
             }
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.device is {{system_bar, keyboard}} in points, not {other}"),
+                return refused(format!(
+                    "launch.device is {{system_bar, keyboard}} in points, not {other}"
                 ))
             }
         };
         if let Some(packs) = args["packs"].as_array().filter(|p| !p.is_empty()) {
-            return Err(fail(
-                "refused",
-                format!(
-                    "no pack is installed in a replica; asked for {}",
-                    Value::Array(packs.clone())
-                ),
+            return refused(format!(
+                "no pack is installed in a replica; asked for {}",
+                Value::Array(packs.clone())
             ));
         }
         let panel = match &args["panel"] {
@@ -453,9 +424,8 @@ impl Replica {
                 Some(PathBuf::from(dir))
             }
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.panel is a panel package's absolute folder, not {other}"),
+                return refused(format!(
+                    "launch.panel is a panel package's absolute folder, not {other}"
                 ))
             }
         };
@@ -467,10 +437,7 @@ impl Replica {
                     .map_err(|e| fail("refused", format!("launch.view: {e}")))?,
             ),
             (_, None) => {
-                return Err(fail(
-                    "refused",
-                    "launch.view registers the panel in launch.panel, so it needs one",
-                ))
+                return refused("launch.view registers the panel in launch.panel, so it needs one")
             }
         };
         std::fs::create_dir_all(&out)
@@ -486,11 +453,8 @@ impl Replica {
                     Value::Null => (crate::fixture_path(), Some(crate::HELD.to_owned())),
                     Value::String(path) if Path::new(path).is_absolute() => (path.into(), None),
                     other => {
-                        return Err(fail(
-                            "refused",
-                            format!(
-                                "launch.fixture is an events file's absolute path, not {other}"
-                            ),
+                        return refused(format!(
+                            "launch.fixture is an events file's absolute path, not {other}"
                         ))
                     }
                 };
@@ -522,20 +486,11 @@ impl Replica {
                 (events, now, None)
             }
         };
-        let fixture = Fixture {
-            rows: events
-                .iter()
-                .map(|event| Row {
-                    session_id: event["session"].as_str().unwrap_or_default().to_owned(),
-                    event: event.clone(),
-                })
-                .collect(),
-        };
         deep_app::record::install_local(events.clone());
         deep_app::views::set_state(AppState {
-            inbox: inbox(&fixture, fixture.last_log_pos()),
+            inbox: Inbox::default(),
             now,
-            sessions: fixture.sessions(),
+            sessions: Vec::new(),
             held,
         });
         if setup == "unfinished" {
@@ -558,11 +513,7 @@ impl Replica {
         }));
 
         let glyphs = Glyphs::watch();
-        let mut cx = HeadlessAppContext::with_platform(
-            deep_shell::ui::platform::current_platform(true).text_system(),
-            Arc::new(()),
-            deep_shell::ui::platform::current_headless_renderer,
-        );
+        let mut cx = deep_shell::ui::headless_context();
         type Mounted = Option<(Rc<deep_app::Runtime>, Entity<deep_app::hosted::Hosted>)>;
         let mounted: Rc<RefCell<Result<Mounted, String>>> = Rc::new(RefCell::new(Ok(None)));
         // Issue #1462: a registered view whose panel doesn't load launches anyway, as the app does, naming it in a notice.
@@ -826,8 +777,8 @@ impl Replica {
             shared_clock,
         };
         // #1482: an assistive client connects before the window draws, so its first frame builds the tree.
-        if accessibility && !deep_shell::ui::activate_accessibility() {
-            return Err(fail("blocked", "the window took no accessibility adapter"));
+        if accessibility {
+            deep_shell::ui::activate_accessibility();
         }
         #[cfg(feature = "env-plants")]
         deep_shell::ui::frame_counts::reuse_plainly(plant == Some(Plant::ReuseDropsAccessibility));
@@ -884,10 +835,7 @@ impl Replica {
             "clipboard" => Ok(self.clipboard(call)),
             "stored" => Ok(self.stored()),
             "close" => return Ok(self.close()),
-            other => Err(fail(
-                "refused",
-                format!("{other:?} is no call; the calls are launch, act, open, notification, wait_for, see, probe, screenshot, record, motion, expect, feed, resize, window, menus, show, terminal, clipboard, stored, close, ui_check and motion_check"),
-            )),
+            other => refused(format!("{other:?} is no call; the calls are launch, act, open, notification, wait_for, see, probe, screenshot, record, motion, expect, feed, resize, window, menus, show, terminal, clipboard, stored, close, ui_check and motion_check")),
         };
         let mut digested = call.clone();
         if let Some(fields) = digested.as_object_mut() {
@@ -937,6 +885,13 @@ impl Replica {
             window.render_frame(cx);
             glyphs.keep_scene(window);
         });
+    }
+
+    fn keep_scene(&mut self) {
+        let glyphs = self.glyphs.clone();
+        let _ = self
+            .cx
+            .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
     }
 
     /// One frame of the replica's clock: timers due run, the window draws, notifications come due and, while
@@ -1057,9 +1012,8 @@ impl Replica {
                     last = None;
                     seen = Some(target);
                 }
-                Err(Miss::Bad(why)) => return Err(fail("refused", why)),
-                Err(Miss::Ambiguous(all)) => return Err(ambiguous(locator, all)),
                 Err(Miss::None) => last = None,
+                Err(miss) => return Err(missed(locator, miss)),
             }
             if self.clock.t >= deadline {
                 return Err(match seen {
@@ -1118,9 +1072,8 @@ impl Replica {
                 .map_or(!v.is_null(), |o| o.values().any(|x| !x.is_null()))
         };
         if kind != "drag" && (given(&act["to"]) || given(&act["to_point"])) {
-            return Err(fail(
-                "refused",
-                format!("act {kind} takes its target in locator; to and to_point are where a drag drops"),
+            return refused(format!(
+                "act {kind} takes its target in locator; to and to_point are where a drag drops"
             ));
         }
         let timeout_ms = Self::timeout(call);
@@ -1132,10 +1085,7 @@ impl Replica {
             None | Some("synthetic") => None,
             Some("hid") => Some(Hid::on()),
             Some(other) => {
-                return Err(fail(
-                    "refused",
-                    format!("act.source is hid or synthetic, not {other:?}"),
-                ))
+                return refused(format!("act.source is hid or synthetic, not {other:?}"))
             }
         };
         let modifiers = modifiers(&act["mods"])?;
@@ -1152,20 +1102,12 @@ impl Replica {
                 match kind.as_str() {
                     "click" => self.click(at(p), 1, modifiers),
                     "double_click" => self.click(at(p), 2, modifiers),
-                    "hover" => self.input(
-                        MouseMoveEvent {
-                            position: at(p),
-                            pressed_button: None,
-                            modifiers,
-                        }
-                        .into(),
-                    ),
+                    "hover" => self.point_to(at(p), modifiers),
                     _ => {
                         let Some(to) = xy(&act["to_point"]) else {
-                            return Err(fail(
-                                "refused",
+                            return refused(
                                 "act drag from a point needs to_point ([x, y] in device pixels)",
-                            ));
+                            );
                         };
                         self.drag_points(at(p), at(to), modifiers);
                     }
@@ -1192,7 +1134,7 @@ impl Replica {
                     .items
                     .iter()
                     .find_map(|entry| match entry {
-                        OwnedMenuItem::Action { name, action, .. } if name == item => {
+                        MenuItem::Action { name, action, .. } if name.as_ref() == *item => {
                             Some(action.boxed_clone())
                         }
                         _ => None,
@@ -1217,7 +1159,7 @@ impl Replica {
                 Some(focus) => (focus, 0),
                 None => (self.whole_window(scale), 0),
             },
-            (_, true) => return Err(fail("refused", format!("act {kind} needs a locator"))),
+            (_, true) => return refused(format!("act {kind} needs a locator")),
             _ => self.actionable(locator, timeout_ms)?,
         };
         let center = target.center();
@@ -1231,14 +1173,7 @@ impl Replica {
             let position = at(center);
             self.input_at(self.clock.t);
             if self.pointer.get() != position {
-                self.input(
-                    MouseMoveEvent {
-                        position,
-                        pressed_button: None,
-                        modifiers: Modifiers::default(),
-                    }
-                    .into(),
-                );
+                self.point_to(position, Modifiers::default());
             }
             for _ in 0..events {
                 let delta = ScrollDelta::Pixels(point(px(0.), px(-dy)));
@@ -1284,17 +1219,17 @@ impl Replica {
                 let count = if kind == "click" { 1 } else { 2 };
                 self.click(at(center), count, modifiers);
             }
-            "hover" => self.input(MouseMoveEvent { position: at(center), pressed_button: None, modifiers: Modifiers::default() }.into()),
+            "hover" => self.point_to(at(center), Modifiers::default()),
             // A secondary click (#1462): the right button down and up where the locator is.
             "context_click" => {
                 let (position, modifiers, button) = (at(center), Modifiers::default(), MouseButton::Right);
-                self.input(MouseMoveEvent { position, pressed_button: None, modifiers }.into());
+                self.point_to(position, modifiers);
                 self.input(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }.into());
                 self.input(MouseUpEvent { button, position, modifiers, click_count: 1 }.into());
             }
             "type" => {
                 let Some(text) = act["text"].as_str() else {
-                    return Err(fail("refused", "act type needs its text"));
+                    return refused("act type needs its text");
                 };
                 if !locator.is_null() && self.focus.as_ref() != Some(&target) {
                     self.click(at(center), 1, Modifiers::default());
@@ -1305,10 +1240,10 @@ impl Replica {
             "press" => {
                 let keys: Vec<String> = act["keys"].as_str().unwrap_or_default().split_whitespace().map(str::to_owned).collect();
                 if keys.is_empty() {
-                    return Err(fail("refused", "act press needs its keys, as space-separated keystrokes"));
+                    return refused("act press needs its keys, as space-separated keystrokes");
                 }
                 if let Some(bad) = keys.iter().find(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_err()) {
-                    return Err(fail("refused", format!("{bad:?} is no keystroke")));
+                    return refused(format!("{bad:?} is no keystroke"));
                 }
                 for key in keys {
                     let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
@@ -1320,7 +1255,7 @@ impl Replica {
             "scroll" => {
                 let (dx, dy) = (act["dx"].as_f64().unwrap_or(0.) as f32, act["dy"].as_f64().unwrap_or(0.) as f32);
                 let position = at(center);
-                self.input(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() }.into());
+                self.point_to(position, Modifiers::default());
                 for _ in 0..SCROLL_FRAMES {
                     let delta = ScrollDelta::Pixels(point(px(-dx / SCROLL_FRAMES as f32), px(-dy / SCROLL_FRAMES as f32)));
                     self.input(ScrollEvent { position, delta, ..Default::default() }.into());
@@ -1330,7 +1265,7 @@ impl Replica {
             "drag" => {
                 let to = match (&act["to"], act["to_point"].as_array()) {
                     (Value::Null, Some(p)) if p.len() == 2 => [p[0].as_i64().unwrap_or(0), p[1].as_i64().unwrap_or(0)],
-                    (Value::Null, _) => return Err(fail("refused", "act drag needs to (a locator) or to_point ([x, y] in device pixels)")),
+                    (Value::Null, _) => return refused("act drag needs to (a locator) or to_point ([x, y] in device pixels)"),
                     (to, _) => self.actionable(to, timeout_ms)?.0.center(),
                 };
                 self.drag_points(at(center), at(to), modifiers);
@@ -1350,14 +1285,11 @@ impl Replica {
                             window.input(&value, cx);
                         });
                     }
-                    role => return Err(fail("refused", format!("act set takes a text input, a check box, a switch or a radio button, not a {role}"))),
+                    role => return refused(format!("act set takes a text input, a check box, a switch or a radio button, not a {role}")),
                 }
             }
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("{other:?} is no action; they are click, double_click, context_click, type, press, drag, scroll, hover and set"),
-                ))
+                return refused(format!("{other:?} is no action; they are click, double_click, context_click, type, press, drag, scroll, hover and set"))
             }
         }
         if !locator.is_null() {
@@ -1412,14 +1344,8 @@ impl Replica {
     /// no frame passes.
     fn probe(&mut self, call: &Value) -> Result<Value, Fail> {
         let locator = &call["locator"];
-        let target = match self.frame().one(locator) {
-            Ok(target) => target,
-            Err(Miss::Bad(why)) => return Err(fail("refused", why)),
-            Err(Miss::None) => {
-                return Err(fail("locate.none", format!("nothing matches {locator}")))
-            }
-            Err(Miss::Ambiguous(all)) => return Err(ambiguous(locator, all)),
-        };
+        let found = self.frame().one(locator);
+        let target = found.map_err(|miss| missed(locator, miss))?;
         let center = target.center();
         let receiver = self.receiver(&target, center);
         let clear = receiver.path == target.path && receiver.text == target.text;
@@ -1428,7 +1354,7 @@ impl Replica {
         )
     }
 
-    fn click(&mut self, position: Point<Pixels>, count: usize, modifiers: Modifiers) {
+    fn point_to(&mut self, position: Point<Pixels>, modifiers: Modifiers) {
         self.input(
             MouseMoveEvent {
                 position,
@@ -1437,6 +1363,10 @@ impl Replica {
             }
             .into(),
         );
+    }
+
+    fn click(&mut self, position: Point<Pixels>, count: usize, modifiers: Modifiers) {
+        self.point_to(position, modifiers);
         for click_count in 1..=count {
             let button = MouseButton::Left;
             self.input(
@@ -1476,14 +1406,7 @@ impl Replica {
         if modifiers != Modifiers::default() {
             self.input(held(modifiers));
         }
-        self.input(
-            MouseMoveEvent {
-                position: from,
-                pressed_button: None,
-                modifiers,
-            }
-            .into(),
-        );
+        self.point_to(from, modifiers);
         self.input(
             MouseDownEvent {
                 button,
@@ -1525,10 +1448,10 @@ impl Replica {
     fn show(&mut self, call: &Value) -> Result<Value, Fail> {
         let args = &call["show"];
         let Some(session) = args["session"].as_str() else {
-            return Err(fail("refused", "show needs its session"));
+            return refused("show needs its session");
         };
         if !args["document"].is_object() {
-            return Err(fail("refused", "show needs its document, an object"));
+            return refused("show needs its document, an object");
         }
         let shown = self
             .hub_copy
@@ -1550,7 +1473,7 @@ impl Replica {
     fn terminal(&mut self, call: &Value) -> Result<Value, Fail> {
         let args = &call["terminal"];
         let Some(session) = args["session"].as_str() else {
-            return Err(fail("refused", "terminal needs its session"));
+            return refused("terminal needs its session");
         };
         let size = args["size"].as_array().and_then(|s| {
             let n = |i: usize| u16::try_from(s.get(i)?.as_u64()?).ok();
@@ -1589,22 +1512,8 @@ impl Replica {
             .cx
             .update_window(self.window, |_, window, _| window.viewport_size())
             .unwrap_or_default();
-        Target {
-            role: "window".into(),
-            name: None,
-            value: None,
-            bounds: [
-                0,
-                0,
-                (f32::from(size.width) * scale) as i64,
-                (f32::from(size.height) * scale) as i64,
-            ],
-            visible: true,
-            enabled: true,
-            checked: None,
-            text: None,
-            path: Vec::new(),
-        }
+        let [w, h] = [size.width, size.height].map(|v| (f32::from(v) * scale) as i64);
+        Target::shown("window", None, [0, 0, w, h])
     }
 
     /// Where a planted replica lets an input through; a replica that isn't planted does nothing here.
@@ -1654,10 +1563,7 @@ impl Replica {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
         if !hubcopy::STATES.contains(&state) {
             let states = hubcopy::STATES.join(", ");
-            return Err(fail(
-                "refused",
-                format!("hub.state is one of {states}, not {state:?}"),
-            ));
+            return refused(format!("hub.state is one of {states}, not {state:?}"));
         }
         self.hub_state = state.to_owned();
         self.hub_copy.answers_as(state);
@@ -1730,19 +1636,17 @@ impl Replica {
             "panel" => panel_bounds(frame.scale)?,
             "locator" => match frame.one(&args["locator"]) {
                 Ok(t) => t.bounds,
-                Err(Miss::Bad(why)) => return Err(fail("refused", why)),
                 Err(Miss::None) => {
                     return Err(fail(
                         "locate.none",
                         "the screenshot's locator matches nothing",
                     ))
                 }
-                Err(Miss::Ambiguous(all)) => return Err(ambiguous(&args["locator"], all)),
+                Err(miss) => return Err(missed(&args["locator"], miss)),
             },
             other => {
-                return Err(fail(
-                    "refused",
-                    format!("screenshot.target is window, panel or locator, not {other:?}"),
+                return refused(format!(
+                    "screenshot.target is window, panel or locator, not {other:?}"
                 ))
             }
         };
@@ -1761,23 +1665,19 @@ impl Replica {
 
     fn record(&mut self, args: &Value) -> Result<Value, Fail> {
         match (args["action"].as_str(), self.recording.is_some()) {
-            (Some("start"), true) => Err(fail("refused", "this replica is already recording")),
+            (Some("start"), true) => refused("this replica is already recording"),
             (Some("start"), false) => {
                 let fps = args["fps"].as_u64().unwrap_or(30);
                 if !(1..=60).contains(&fps) || 60 % fps != 0 {
-                    return Err(fail(
-                        "refused",
-                        format!("record.fps divides 60, the replica's frame rate; not {fps}"),
+                    return refused(format!(
+                        "record.fps divides 60, the replica's frame rate; not {fps}"
                     ));
                 }
                 let blur = match args["mask_kind"].as_str() {
                     None | Some("fill") => false,
                     Some("blur") => true,
                     Some(other) => {
-                        return Err(fail(
-                            "refused",
-                            format!("record.mask_kind is fill or blur, not {other:?}"),
-                        ))
+                        return refused(format!("record.mask_kind is fill or blur, not {other:?}"))
                     }
                 };
                 self.recordings += 1;
@@ -1794,7 +1694,7 @@ impl Replica {
                 self.take_frames();
                 Ok(json!({}))
             }
-            (Some("stop"), false) => Err(fail("refused", "this replica isn't recording")),
+            (Some("stop"), false) => refused("this replica isn't recording"),
             (Some("stop"), true) => {
                 let recording = self.recording.take().expect("recording");
                 // The video plays the frames at the recording's rate, as an animated PNG built from the frames'
@@ -1816,26 +1716,17 @@ impl Replica {
                     json!({"sha256": hash, "path": path, "fill": ink(), "frames": recording.frames, "actions": recording.actions}),
                 )
             }
-            (other, _) => Err(fail(
-                "refused",
-                format!("record.action is start or stop, not {other:?}"),
-            )),
+            (other, _) => refused(format!("record.action is start or stop, not {other:?}")),
         }
     }
 
     /// While recording, the frames due by now: one at each `every` flicks since the start, masked as it is taken.
     fn take_frames(&mut self) {
-        let Some(due) = self
-            .recording
-            .as_ref()
-            .map(|r| (self.clock.t - r.start) / r.every + 1)
-        else {
+        let Some(r) = &self.recording else {
             return;
         };
-        let (mask, blur, taken) = {
-            let r = self.recording.as_ref().expect("recording");
-            (r.mask.clone(), r.blur, r.taken)
-        };
+        let due = (self.clock.t - r.start) / r.every + 1;
+        let (mask, blur, taken) = (r.mask.clone(), r.blur, r.taken);
         if taken >= due {
             return;
         }
@@ -1918,12 +1809,7 @@ fn modifiers(mods: &Value) -> Result<Modifiers, Fail> {
             Some("shift") => held.shift = true,
             Some("cmd") => held.platform = true,
             Some("ctrl") => held.control = true,
-            _ => {
-                return Err(fail(
-                    "refused",
-                    format!("act.mods holds alt, shift, cmd or ctrl, not {key}"),
-                ))
-            }
+            _ => return refused(format!("act.mods holds alt, shift, cmd or ctrl, not {key}")),
         }
     }
     Ok(held)
@@ -1941,13 +1827,7 @@ fn recency(plant: Option<Plant>) -> Vec<String> {
 fn panel_bounds(scale: f32) -> Result<[i64; 4], Fail> {
     let slot = deep_app::views::slot_bounds()
         .ok_or_else(|| fail("refused", "this replica has no panel"))?;
-    let d = |v: Pixels| (f32::from(v) * scale).round() as i64;
-    Ok([
-        d(slot.origin.x),
-        d(slot.origin.y),
-        d(slot.size.width),
-        d(slot.size.height),
-    ])
+    Ok(device_bounds(slot, scale))
 }
 
 /// The bounds of every match of each locator, in order.
@@ -1958,6 +1838,14 @@ fn bounds_of_all(frame: &Frame, locators: &[Value]) -> Result<Vec<[i64; 4]>, Fai
         boxes.extend(found.into_iter().map(|t| t.bounds));
     }
     Ok(boxes)
+}
+
+fn missed(locator: &Value, miss: Miss) -> Fail {
+    match miss {
+        Miss::Bad(why) => fail("refused", why),
+        Miss::None => fail("locate.none", format!("nothing matches {locator}")),
+        Miss::Ambiguous(all) => ambiguous(locator, all),
+    }
 }
 
 fn ambiguous(locator: &Value, all: Vec<Target>) -> Fail {

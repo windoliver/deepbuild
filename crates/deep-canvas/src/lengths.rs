@@ -7,7 +7,7 @@
 
 use serde_json::Value;
 
-use crate::document::{kind_text, member, Issue};
+use crate::document::{entries_in, kind_text, member, Issue};
 
 /// The sections whose entries may declare an exaggeration.
 pub const MAPPERS: [&str; 2] = ["drivers", "channels"];
@@ -69,11 +69,7 @@ fn exaggerations(doc: &Value) -> impl Iterator<Item = (&Value, f64, &str)> {
 
 fn disclosed_in_items(doc: &Value) -> Vec<(&str, &Value, &str)> {
     let mut out = Vec::new();
-    for (id, item) in member(doc, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(member(doc, "items")) {
         let mut open: Vec<&Value> = member(item, "params").into_iter().collect();
         while let Some(v) = open.pop() {
             let Some(fields) = v.as_object() else {
@@ -128,11 +124,7 @@ pub fn slot(doc: &Value, overlay: &str, name: &str) -> Option<f64> {
 /// The fields' shapes: an assembly's `shown_at` a number above 0; an `exaggerate` only a factor
 /// above 0 and not 1, and the overlay that discloses it, an item of an overlay kind.
 pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
-    for (id, a) in member(doc, "assemblies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, a) in entries_in(member(doc, "assemblies")) {
         if let Some(r) =
             member(a, "shown_at").filter(|r| !r.as_f64().is_some_and(|r| r.is_finite() && r > 0.0))
         {
@@ -148,11 +140,7 @@ pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
     }
     let items = member(doc, "items");
     for section in MAPPERS {
-        for (id, entry) in member(doc, section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, entry) in entries_in(member(doc, section)) {
             let Some(e) = member(entry, "exaggerate") else {
                 continue;
             };

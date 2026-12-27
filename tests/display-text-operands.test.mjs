@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
+import { scratch } from './scratch.mjs';
 
 const GUARD = fileURLToPath(new URL('../scripts/display-text-guard.mjs', import.meta.url));
 
@@ -23,11 +23,8 @@ const comparison = fc.tuple(operand, fc.constantFrom('==', '!='), operand, conte
 }));
 
 test('a comparison is flagged exactly when either whole operand calls for shown words, as 57252bd13 fixed (150 cases, seed 1456)', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'display-text-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, 'packages/hub/src'), { recursive: true });
+  const root = scratch(t, 'display-text-', { 'packages/hub/src/status.ts': '' });
   mkdirSync(join(root, 'crates/deep-app/src'), { recursive: true });
-  writeFileSync(join(root, 'packages/hub/src/status.ts'), '');
   fc.assert(fc.property(fc.array(comparison, { minLength: 1, maxLength: 6 }), (lines) => {
     const source = ['fn f() {', ...lines.map((l) => l.line), '}', ''].join('\n');
     writeFileSync(join(root, 'crates/deep-app/src/states.rs'), source);

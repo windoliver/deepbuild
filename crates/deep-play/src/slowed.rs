@@ -1,3 +1,4 @@
+use deep_canvas::document::entries_in;
 #[cfg(feature = "logic")]
 use deep_canvas::document::Issue;
 use deep_canvas::grammar::{Rational, FLICKS_PER_SECOND};
@@ -21,8 +22,7 @@ pub struct Slowed {
 }
 
 fn remaps(form: &Value) -> impl Iterator<Item = Remap> + '_ {
-    let remaps = form.get("time_remaps").and_then(Value::as_object);
-    remaps.into_iter().flatten().filter_map(move |(id, r)| {
+    entries_in(form.get("time_remaps")).filter_map(move |(id, r)| {
         let rate = r.pointer("/map/logic/rate")?.as_str()?;
         Some(Remap {
             id: id.clone(),
@@ -35,15 +35,13 @@ fn remaps(form: &Value) -> impl Iterator<Item = Remap> + '_ {
 }
 
 pub fn any(form: &Value) -> bool {
-    let remaps = form.get("time_remaps").and_then(Value::as_object);
-    let mut logic = remaps.into_iter().flatten();
+    let mut logic = entries_in(form.get("time_remaps"));
     logic.any(|(_, r)| r.pointer("/map/logic").is_some())
 }
 
 fn rates(form: &Value) -> Vec<String> {
     let worlds = form.get("worlds").and_then(Value::as_object);
-    let remaps = form.get("time_remaps").and_then(Value::as_object);
-    let slowing = remaps.into_iter().flatten().filter(|(_, r)| {
+    let slowing = entries_in(form.get("time_remaps")).filter(|(_, r)| {
         let target = r.get("target").and_then(Value::as_str).unwrap_or("");
         worlds.is_some_and(|w| w.contains_key(target))
     });
@@ -186,7 +184,7 @@ impl Slowed {
         }
         for part in ["outputs/series", "outputs/written", "values"] {
             let own = reply["document"].pointer(&format!("/{part}"));
-            for (id, rows) in own.and_then(Value::as_object).into_iter().flatten() {
+            for (id, rows) in entries_in(own) {
                 let all = part.split('/').fold(&mut out, |v, key| &mut v[key]);
                 all[id] = rows.clone();
             }

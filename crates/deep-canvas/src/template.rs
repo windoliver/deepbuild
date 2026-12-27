@@ -5,6 +5,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::document::entries_in;
+
 /// A piece of a template: words as written, or a slot's path and the decimals it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part<'a> {
@@ -231,13 +233,8 @@ pub fn reads_output(doc: &Value, item: &str, path: &str) -> bool {
         || part
             .strip_prefix('/')
             .is_some_and(|i| i.parse::<usize>().is_ok());
-    let worlds = doc.get("worlds").and_then(Value::as_object);
-    slot && worlds.into_iter().flatten().any(|(_, w)| {
-        let outputs = w.get("outputs").and_then(Value::as_object);
-        outputs
-            .into_iter()
-            .flatten()
-            .any(|(_, o)| o.get("to").and_then(Value::as_str) == Some(item))
+    slot && entries_in(doc.get("worlds")).any(|(_, w)| {
+        entries_in(w.get("outputs")).any(|(_, o)| o.get("to").and_then(Value::as_str) == Some(item))
     })
 }
 

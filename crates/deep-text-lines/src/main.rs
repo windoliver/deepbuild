@@ -23,22 +23,25 @@ fn number(input: &Map<String, Value>, key: &str, default: f32) -> Option<f32> {
     }
 }
 
+fn optional<'a, T>(
+    input: &'a Map<String, Value>,
+    key: &str,
+    read: impl FnOnce(&'a Value) -> Option<T>,
+) -> Result<Option<T>, Value> {
+    match input.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => read(value).map(Some).ok_or_else(bad_input),
+    }
+}
+
 fn read_spec(input: &Map<String, Value>) -> Result<(Spec<'_>, Option<f32>, Option<&str>), Value> {
     let Some(text) = input.get("text").and_then(Value::as_str) else {
         return Err(bad_input());
     };
-    let bound = match input.get("number") {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(bound)) => *bound,
-        Some(_) => return Err(bad_input()),
-    };
-    let role = match input.get("font") {
-        None | Some(Value::Null) => Role::Body,
-        Some(Value::String(name)) => match Role::parse(name) {
-            Some(role) => role,
-            None => return Err(refused("bad_font")),
-        },
-        Some(_) => return Err(bad_input()),
+    let bound = optional(input, "number", Value::as_bool)?.unwrap_or(false);
+    let role = match optional(input, "font", Value::as_str)? {
+        None => Role::Body,
+        Some(name) => Role::parse(name).ok_or_else(|| refused("bad_font"))?,
     };
     let (Some(size), Some(weight)) = (number(input, "size", 13.), number(input, "weight", 400.))
     else {
@@ -70,35 +73,19 @@ fn read_spec(input: &Map<String, Value>) -> Result<(Spec<'_>, Option<f32>, Optio
         }
         Some(_) => return Err(bad_input()),
     };
-    let max_lines = match input.get("max_lines") {
-        None | Some(Value::Null) => None,
-        Some(value) => match value.as_u64().and_then(|n| u16::try_from(n).ok()) {
-            Some(n) => Some(n),
-            None => return Err(bad_input()),
-        },
-    };
-    let mask = match input.get("overflow") {
-        None | Some(Value::Null) => false,
-        Some(Value::String(overflow)) if overflow == "ellipsis" => false,
-        Some(Value::String(overflow)) if overflow == "mask" => true,
-        Some(_) => return Err(bad_input()),
-    };
-    let widest = match input.get("widest") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(widest)) => Some(widest.as_str()),
-        Some(_) => return Err(bad_input()),
-    };
-    let line_height = match input.get("line_height") {
-        None | Some(Value::Null) => None,
-        Some(v) => match v
-            .as_f64()
+    let max_lines = optional(input, "max_lines", |v| u16::try_from(v.as_u64()?).ok())?;
+    let mask = optional(input, "overflow", |v| match v.as_str()? {
+        "ellipsis" => Some(false),
+        "mask" => Some(true),
+        _ => None,
+    })?
+    .unwrap_or(false);
+    let widest = optional(input, "widest", Value::as_str)?;
+    let line_height = optional(input, "line_height", |v| {
+        v.as_f64()
             .map(|h| h as f32)
             .filter(|h| h.is_finite() && *h > 0.)
-        {
-            Some(h) => Some(h),
-            None => return Err(bad_input()),
-        },
-    };
+    })?;
     let flow = match input.get("flow").map(Value::as_str) {
         None | Some(Some("horizontal")) => Flow::Horizontal,
         Some(Some(f @ ("vertical_rl" | "vertical_lr"))) => Flow::Vertical(Columns {

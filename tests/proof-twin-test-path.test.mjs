@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { realpathSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { scratch, write } from './scratch.mjs';
 
 const CHECKOUT = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const CRITERION = 'The sum tool adds its two numbers';
@@ -17,16 +17,8 @@ const RIGHT = tool('const value = a + b;');
 const WRONG = tool('const value = a + b + 1;');
 const SPAWNS = (path) => `import assert from 'node:assert/strict';\nimport { spawnSync } from 'node:child_process';\nimport test from 'node:test';\nimport { fileURLToPath } from 'node:url';\n\ntest(${JSON.stringify(`${TAG} two and three sum to five`)}, () => {\n  assert.equal(spawnSync(process.execPath, [fileURLToPath(new URL('../../../${path}', import.meta.url)), '2', '3'], { encoding: 'utf8' }).stdout, '5\\n');\n});\n`;
 
-const write = (root, files) => {
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
-};
-
 function lane(t, { base, links = {}, change, twin }) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-twin-test-path-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = realpathSync(scratch(t, 'deep-twin-test-path-'));
   const repo = join(dir, 'repo');
   const git = (...args) => execFileSync('git', [...GIT, ...args], { cwd: repo, stdio: 'ignore' });
   write(repo, base);

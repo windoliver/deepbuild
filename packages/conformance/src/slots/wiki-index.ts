@@ -5,8 +5,8 @@
 // rebuild, and leave the live index as it is on a rebuild.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { canonical, list, object, same, text, word } from './shared.js';
 
 const INDEX = 'index@1';
@@ -30,7 +30,6 @@ const RULES = {
   drops: { id: 'drops-source', rule: 'After a source is dropped, no query finds its claims.', message: 'kept hits from a dropped source' },
   rebuilds: { id: 'rebuild-equals-upserts', rule: 'An index rebuilt from the pages\' claims answers a query exactly as the incremental upserts did.', message: 'answered a query differently after a rebuild from the pages than after the upserts' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 const words = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const matches = (claim: Claim, query: string): boolean => { const have = new Set(words(claim.text)); return words(query).every((w) => have.has(w)); };
@@ -52,19 +51,18 @@ function reference(fault: 'none' | 'keeps-dropped' | 'sourceless' | 'stale-upser
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: IndexFill): PlantedFill<IndexFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<IndexFill>[] => [
-  plant('keeps-dropped-source', 'drops', ['dropped_source_hit'], reference('keeps-dropped')),
-  plant('sourceless-hit', 'cites', ['hit_uncited'], reference('sourceless')),
-  plant('stale-after-upsert', 'finds', ['hits_mismatch'], reference('stale-upsert')),
-  plant('rebuild-is-a-no-op', 'rebuilds', ['rebuild_mismatch'], reference('noop-rebuild')),
+  plant('keeps-dropped-source', RULES.drops, ['dropped_source_hit'], reference('keeps-dropped')),
+  plant('sourceless-hit', RULES.cites, ['hit_uncited'], reference('sourceless')),
+  plant('stale-after-upsert', RULES.finds, ['hits_mismatch'], reference('stale-upsert')),
+  plant('rebuild-is-a-no-op', RULES.rebuilds, ['rebuild_mismatch'], reference('noop-rebuild')),
 ];
 
 const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => {
   const expected: Expected = { hits: expectedHits(input.claims, input.query), afterDrop: expectedHits(input.claims.filter((c) => c.source !== input.drop), input.query) };
   return { id, part, input: input as unknown as JsonValue, expected: expected as unknown as JsonValue };
 };
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('cart-totals', 'fixed', {
     claims: [
       { id: 'c1', page: 'notes/cart', source: 'src/cart.ts', text: 'The cart total adds every price once.' },
@@ -82,7 +80,7 @@ const fixtures: Fixture[] = [
     ],
     query: 'manifest check', drop: 'issues/314',
   }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three claim sets from the draw, each with a key word on two claims from different sources, one of which is dropped. */
 function generate(random: Random): SlotCase[] {
@@ -130,6 +128,6 @@ function* judge(fill: IndexFill, c: SlotCase): Generator<() => unknown, void, un
 }
 
 export const indexKit = (): SlotKitImpl<IndexFill> => ({
-  slot: INDEX, fills: 'one', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: INDEX, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

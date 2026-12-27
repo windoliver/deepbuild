@@ -3,16 +3,15 @@
 // gates a session no answer is delivered; steer is a route into a running turn only; an answer whose delivery
 // failed stays waiting; a stuck runner can't hang an install; a sandboxed replacement of a shipped kind is BLOCKED
 // at install; and a session whose owner was unloaded has no owner. Each runs a real package through a real host.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
-import { openAsks, type Asks, type Delivery } from '@deepbuild/asks';
+import type { Asks, Delivery } from '@deepbuild/asks';
 import { fixtures } from '@deepbuild/contracts';
-import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, openTrust, packageDigest, type ExtensionHost, type ReleaseEntry } from '../src/index.js';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import type { Connection, RecordStore } from '@deepbuild/record';
+import { openExtensionHost, packageDigest, type ExtensionHost, type ReleaseEntry } from '../src/index.js';
+import { cleanup, closing, openCore, passing, pkgOf, temp } from './package.js';
 
 afterAll(cleanup);
 
@@ -23,14 +22,8 @@ const release = (...folders: string[]): ReleaseEntry[] => folders.map((folder) =
 /** The asks core and record a test host was opened on, for tests that raise an ask through it. */
 const worldOf = new WeakMap<ExtensionHost, { asks: Asks; record: RecordStore }>();
 async function host(release: ReleaseEntry[], ready = true): Promise<ExtensionHost> {
-  const dir = temp();
-  const record: RecordStore = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  mkdirSync(join(dir, 'home'));
-  const trust = await openTrust({ record, now: Date.now });
-  const h = await openExtensionHost({ record, asks, supervisor, trust, home: join(dir, 'home'), now: Date.now, release });
+  const { record, asks, supervisor, trust, home } = await openCore();
+  const h = await openExtensionHost({ record, asks, supervisor, trust, home, now: Date.now, release });
   closing.push(h);
   worldOf.set(h, { asks, record });
   if (ready) await h.ready();
@@ -289,8 +282,7 @@ describe('#349 a resolver registers only from the hub', () => {
     const flag = join(temp(), 'hang');
     const a = adapter('hanger', {}, REAL, '', `if (existsSync(${JSON.stringify(flag)})) await new Promise(() => undefined);`);
     const h = await host(release(a.folder));
-    const p = await h.install({ from: a.folder, builtBy: null });
-    expect((await h.check(p)).passed).toBe(true);
+    const p = await passing(h, { from: a.folder, builtBy: null });
     writeFileSync(flag, '');
     const loading = h.load(p);
     for (let i = 0; i < 500 && !(await h.adapters()).some((x) => x.name === 'hanger'); i++) await new Promise((r) => setTimeout(r, 10));

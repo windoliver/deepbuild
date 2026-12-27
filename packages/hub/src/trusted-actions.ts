@@ -136,10 +136,13 @@ export class TrustedActions {
 
   private readonly codes = new Map<string, number>();
 
+  private async noAgent(context: CallContext, unchanged: string, rule: string, value: string): Promise<void> {
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `${unchanged}: this deep command runs inside agent session ${agent}'s process tree, and ${rule}`, value));
+  }
   private async atTheConsole(context: CallContext, what: string): Promise<void> {
     if (process.platform !== 'linux') throw new Refused(refusal('unavailable', '/method', `${what}: a one-time pairing code is for a Linux host nobody sits at; here a device pairs once the OS confirms you.`, process.platform));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `${what}: this deep command runs inside agent session ${agent}'s process tree, and no agent pairs a device. Run deep pair at the host's console.`, 'device.code'));
+    await this.noAgent(context, what, "no agent pairs a device. Run deep pair at the host's console.", 'device.code');
     if (this.options.settings.plant === 'pairs-off-console') return;
     if (context.role === 'cli' && (await atConsole(context.peer, [...this.options.state().sessions.values()].filter((s) => !s.ended && s.pid > 1 && !this.options.state().sessionHosts.has(s.id))))) return;
     throw new Refused(refusal('role', '/method', `${what}: a device pairs only at this host's own console, a local login on its seat, never from an SSH session, a background service, a terminal an agent session runs on, or over the network. Run deep pair at the console, and pair the device there.`, context.role));
@@ -170,12 +173,10 @@ export class TrustedActions {
     if (params.code !== undefined) {
       await this.atTheConsole(context, 'Nothing was paired');
       this.spendCode(params.code);
-      const device = `device:${ulid(this.options.services.now())}`;
-      this.options.services.devices.pair(device, params.name, key, this.options.services.now());
-      return { device };
+    } else {
+      const why = await this.options.services.confirmer.you(`pair “${params.name.slice(0, 80)}” with DeepBuild, so what it signs answers for you`, { handle: `device:${params.name.slice(0, 80)}`, revision: key, process: context.peer });
+      if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was paired: the OS didn't confirm you (${why}).`, params.name, true));
     }
-    const why = await this.options.services.confirmer.you(`pair “${params.name.slice(0, 80)}” with DeepBuild, so what it signs answers for you`, { handle: `device:${params.name.slice(0, 80)}`, revision: key, process: context.peer });
-    if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was paired: the OS didn't confirm you (${why}).`, params.name, true));
     const device = `device:${ulid(this.options.services.now())}`;
     this.options.services.devices.pair(device, params.name, key, this.options.services.now());
     return { device };
@@ -216,8 +217,7 @@ export class TrustedActions {
     if (typeof repo !== 'string' || !isAbsolute(repo)) throw new Refused(refusal('type', '/params/repo', "Name a clone of the project's repo by its absolute path.", repo));
     const forge = forgeOf(repo);
     if (!forge) throw new Refused(refusal('not_found', '/params/repo', `${repo} is in no repo with an origin remote: a repo with no remote keeps its path scope, so it can't be shared.`, repo));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nobody was added: this deep command runs inside agent session ${agent}'s process tree, and no agent adds a person. Run it from your own terminal.`, 'person.add'));
+    await this.noAgent(context, 'Nobody was added', 'no agent adds a person. Run it from your own terminal.', 'person.add');
     const what = `add ${person} to ${forge}`;
     const why = await this.options.services.confirmer.you(what, { handle: `person:${person}`, revision: forge });
     if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, 'person.add', true));
@@ -268,11 +268,10 @@ export class TrustedActions {
     return { token_id: params.token_id };
   }
 
-  /** A change to who is on a project counts only from your own terminal, never an agent's, once the OS confirms you. */
+  /** `what` counts only from your own terminal, never an agent's, once the OS confirms you; each refusal names it. */
   private async asYou(context: CallContext, method: string, what: string, handle: string, revision: string): Promise<void> {
-    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'Who is on a project changes from your own terminal, once the OS confirms you.', method));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent changes who is on a project. Run it from your own terminal.`, method));
+    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', `${what} changed nothing: it counts only from your own terminal, once the OS confirms you.`, method));
+    await this.noAgent(context, `${what} changed nothing`, 'no agent does this for you. Run it from your own terminal.', method);
     const why = await this.options.services.confirmer.you(what, { handle, revision });
     if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, method, true));
   }
@@ -283,8 +282,7 @@ export class TrustedActions {
     if (!Number.isSafeInteger(issue) || issue < 1) throw refuse('type', '/params/issue', 'Name the issue by its number, such as 79.', params.issue);
     const what = `start a race on issue #${issue}`;
     if (context.role !== 'cli' || !context.peer) throw new Refused(refusal('unconfirmed', '/method', `No race started: ${what} counts only from your terminal, once the OS confirms you.`, 'race.start'));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `No race started: this deep command runs inside agent session ${agent}'s process tree, and only you start a race. Run it from your own terminal.`, 'race.start'));
+    await this.noAgent(context, 'No race started', 'only you start a race. Run it from your own terminal.', 'race.start');
     // A race keeps an ask from you, so it counts as your decision: once the OS confirms you.
     const why = await this.options.services.confirmer.you(what, { handle: `race:${issue}`, revision: what });
     if (why) throw new Refused(refusal('unconfirmed', '/params/issue', `No race started: the OS didn't confirm you (${why}). Run it again and confirm.`, String(issue), true));
@@ -316,8 +314,7 @@ export class TrustedActions {
     const from = params.from;
     if (typeof from !== 'string' || !isAbsolute(from)) throw new Refused(refusal('type', '/params/from', 'Give the package folder as an absolute path.', from));
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'An install counts from the CLI, once the OS confirms you.', 'extension.install'));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing was installed: this deep command runs inside agent session ${agent}'s process tree, and no agent installs a package. Install it from your own terminal.`, 'extension.install'));
+    await this.noAgent(context, 'Nothing was installed', 'no agent installs a package. Install it from your own terminal.', 'extension.install');
     if (!existsSync(join(from, 'deepbuild.json')) && existsSync(join(from, 'pack.json'))) {
       if (!this.options.services.libraries) throw refuse('unavailable', '', 'The hub is not ready to install packs.', from, true);
       const pack = readPack(from);
@@ -379,8 +376,7 @@ export class TrustedActions {
   async restartExtension(params: Obj, context: CallContext): Promise<Obj> {
     const { id } = params;
     if (typeof id !== 'string' || !id) throw new Refused(refusal('type', '/params/id', 'Name the extension by its ID, owner/name.', id));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing was restarted: this deep command runs inside agent session ${agent}'s process tree, and no agent restarts an extension. Restart it from your own terminal.`, 'extension.restart'));
+    await this.noAgent(context, 'Nothing was restarted', 'no agent restarts an extension. Restart it from your own terminal.', 'extension.restart');
     const extensions = this.options.services.extensions;
     if (!extensions) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', id, true));
     if (!(await extensions.loaded()).some((l) => l.id === id)) throw new Refused(refusal('not_found', '/params/id', `No extension ${id} is loaded, so there is nothing to restart.`, id));
@@ -391,8 +387,7 @@ export class TrustedActions {
 
   private async you(context: CallContext, method: string, unchanged: string, what: string, handle: string, revision: string): Promise<void> {
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', `${unchanged}: this counts from the CLI, once the OS confirms you.`, method));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `${unchanged}: this deep command runs inside agent session ${agent}'s process tree, and no agent does this. Run it from your own terminal.`, method));
+    await this.noAgent(context, unchanged, 'no agent does this. Run it from your own terminal.', method);
     const why = await this.options.services.confirmer.you(what, { handle, revision, process: context.peer });
     if (why) throw new Refused(refusal('unconfirmed', '', `${unchanged}: ${why}`, method, true));
   }
@@ -485,8 +480,7 @@ export class TrustedActions {
    */
   async addGuard(params: Obj, context: CallContext): Promise<Obj> {
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'A guard is added from the CLI, once the OS confirms you.', 'guard.add'));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing was added: this deep command runs inside agent session ${agent}'s process tree, and no agent changes your guard entries. Add it from your own terminal.`, 'guard.add'));
+    await this.noAgent(context, 'Nothing was added', 'no agent changes your guard entries. Add it from your own terminal.', 'guard.add');
     const names = isObj(params.guards) && isObj(params.guards.entries) ? Object.keys(params.guards.entries) : [];
     const why = await this.options.services.confirmer.you(`add the guard ${names.length === 1 ? 'entry' : 'entries'} ${names.join(', ')} to your guard entries`, { handle: 'command:guard add', revision: names.join(','), process: context.peer });
     if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was added: the OS didn't confirm you (${why}).`, names.join(', '), true));
@@ -519,8 +513,7 @@ export class TrustedActions {
     if (typeof tool !== 'string' || !/^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/.test(tool)) throw new Refused(refusal('type', '/params/tool', 'Name the tool by name@version, as deep_job lists it.', tool));
     if (typeof usd !== 'number' || !Number.isFinite(usd) || usd < 0) throw new Refused(refusal('type', '/params/usd', 'Give usd, the most a run of the tool may cost with no ask, in US dollars.', usd));
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'A paid tool\'s standing rule is set from your own terminal, once the OS confirms you.', 'job.rule'));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent sets a paid tool's rule. Run it from your own terminal.`, 'job.rule'));
+    await this.noAgent(context, 'Nothing changed', "no agent sets a paid tool's rule. Run it from your own terminal.", 'job.rule');
     const what = `let ${tool} run at up to $${usd} a run with no ask`;
     const why = await this.options.services.confirmer.you(what, { handle: `job:${tool}`, revision: what });
     if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, 'job.rule', true));
@@ -532,8 +525,7 @@ export class TrustedActions {
     const { folder } = params;
     if (typeof folder !== 'string' || !isAbsolute(folder)) throw new Refused(refusal('type', '/params/folder', 'Name the folder by its absolute path.', folder));
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'Job outputs are exported and imported from your own terminal.', method));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent moves job outputs between machines. Run it from your own terminal.`, method));
+    await this.noAgent(context, 'Nothing changed', 'no agent moves job outputs between machines. Run it from your own terminal.', method);
     if (method === 'job.import') {
       const what = `take the job outputs and qualification runs exported in ${folder}`;
       const why = await this.options.services.confirmer.you(what, { handle: `job-import:${folder}`, revision: what });
@@ -550,8 +542,7 @@ export class TrustedActions {
     if (typeof library !== 'string' || !library) throw new Refused(refusal('type', '/params/library', 'Name the library by its source name, as a search row\'s from names it.', library));
     if (method === 'library.rule' && (!Array.isArray(licenses) || !licenses.every((l) => typeof l === 'string' && l))) throw new Refused(refusal('type', '/params/licenses', 'List the licenses the rule allows, by SPDX ID.', licenses));
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'A library is turned on or off, and its rule set, from your own terminal, once the OS confirms you.', method));
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent changes a library. Run it from your own terminal.`, method));
+    await this.noAgent(context, 'Nothing changed', 'no agent changes a library. Run it from your own terminal.', method);
     const libraries = this.options.services.libraries;
     if (!libraries) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', method, true));
     const unchangeable = libraries.unchangeable(library, method === 'library.off');

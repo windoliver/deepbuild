@@ -119,13 +119,6 @@ fn sub(a: V2, b: V2) -> V2 {
     [a[0] - b[0], a[1] - b[1]]
 }
 
-fn end_of(plan: &Plan) -> V2 {
-    [
-        plan.a[0] + plan.d[0] * plan.len,
-        plan.a[1] + plan.d[1] * plan.len,
-    ]
-}
-
 fn height(doc: &Value, item: &Value) -> f64 {
     let own = item.pointer("/at/pos/1").and_then(Value::as_f64);
     let level = (item.get("parent").or_else(|| item.pointer("/params/floor")))
@@ -154,7 +147,7 @@ fn junction(plan: &Plan, other: &Plan, t: f64) -> Option<[f64; 2]> {
     if sin < 1e-6 {
         return None;
     }
-    let b = end_of(other);
+    let b = other.end();
     let side = |q: V2| cross(plan.d, sub(q, plan.a));
     let (sa, sb) = (side(other.a), side(b));
     let on = if sa.abs() < MEETS {
@@ -300,7 +293,7 @@ fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
             .map(|(_, w, _)| {
                 let (s, e) = (
                     dot(sub(w.a, edge.a), edge.d),
-                    dot(sub(end_of(w), edge.a), edge.d),
+                    dot(sub(w.end(), edge.a), edge.d),
                 );
                 [s.min(e).max(0.0), s.max(e).min(edge.len)]
             })

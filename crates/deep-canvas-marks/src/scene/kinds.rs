@@ -51,6 +51,11 @@ pub fn items_2d(doc: &serde_json::Value, keep: impl Fn(&str) -> bool) -> serde_j
             keep(id) && (KINDS.contains(&kind) || deep_canvas_geo::map::is_map(item))
         });
     }
+    if let Some(Value::Object(mut constraints)) = out.get("constraints").cloned() {
+        let kept = |id: &str| out["items"].get(id).is_some();
+        constraints.retain(|_, c| c["owner"].as_str().is_some_and(kept));
+        out["constraints"] = constraints.into();
+    }
     let stages = (out.get_mut("controls").and_then(Value::as_object_mut))
         .into_iter()
         .flat_map(|controls| controls.values_mut())

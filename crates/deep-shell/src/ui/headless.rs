@@ -8,7 +8,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::app::{App, AppContext, Entity};
-use super::assets::AssetSource;
 use super::color::transparent_black;
 use super::element::{AnyView, Render};
 use super::executor::Dispatcher;
@@ -23,34 +22,6 @@ use super::window::{
     WindowOptions,
 };
 
-pub trait PlatformTextSystem {
-    fn shaper(&self) -> deep_text::Shaper;
-}
-
-struct BundledFonts;
-
-impl PlatformTextSystem for BundledFonts {
-    fn shaper(&self) -> deep_text::Shaper {
-        deep_text::Shaper::new()
-    }
-}
-
-pub(crate) fn bundled_fonts() -> Arc<dyn PlatformTextSystem> {
-    Arc::new(BundledFonts)
-}
-
-pub struct HeadlessPlatform;
-
-impl HeadlessPlatform {
-    pub fn text_system(&self) -> Arc<dyn PlatformTextSystem> {
-        bundled_fonts()
-    }
-}
-
-pub fn current_platform(_: bool) -> HeadlessPlatform {
-    HeadlessPlatform
-}
-
 pub fn current_headless_renderer() -> Result<Option<Offscreen>, String> {
     Offscreen::new([1, 1]).map(Some)
 }
@@ -62,7 +33,16 @@ pub fn headless_context() -> HeadlessAppContext {
 pub fn headless_context_with(
     renderer: impl Fn() -> Result<Option<Offscreen>, String> + 'static,
 ) -> HeadlessAppContext {
-    HeadlessAppContext::with_platform(current_platform(true).text_system(), Arc::new(()), renderer)
+    let app = App::start(Dispatcher::test());
+    let text_system = app.borrow().text_system.clone();
+    HeadlessAppContext {
+        app,
+        text_system,
+        renderer_factory: Box::new(renderer),
+        renderer_epoch: Box::new(|| 0),
+        renderers: HashMap::new(),
+        draws_on_request: false,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,32 +95,6 @@ pub struct HeadlessAppContext {
 }
 
 impl HeadlessAppContext {
-    pub fn new(text_system: Arc<dyn PlatformTextSystem>) -> HeadlessAppContext {
-        HeadlessAppContext::with_platform(text_system, Arc::new(()), || Ok(None))
-    }
-
-    pub fn with_platform(
-        text_system: Arc<dyn PlatformTextSystem>,
-        asset_source: Arc<dyn AssetSource>,
-        renderer_factory: impl Fn() -> Result<Option<Offscreen>, String> + 'static,
-    ) -> HeadlessAppContext {
-        let app = App::start(Dispatcher::test());
-        let text_system = Arc::new(TextSystem::new(text_system));
-        {
-            let mut cx = app.borrow_mut();
-            cx.text_system = text_system.clone();
-            cx.set_asset_source(asset_source);
-        }
-        HeadlessAppContext {
-            app,
-            text_system,
-            renderer_factory: Box::new(renderer_factory),
-            renderer_epoch: Box::new(|| 0),
-            renderers: HashMap::new(),
-            draws_on_request: false,
-        }
-    }
-
     pub fn text_system(&self) -> &Arc<TextSystem> {
         &self.text_system
     }
@@ -261,10 +215,6 @@ impl HeadlessAppContext {
     pub fn simulate_scale_factor_change(&mut self, window: AnyWindowHandle, scale: f32) {
         let _ = self.update_window(window, |_, window, _| window.set_scale_factor(scale));
         self.run_until_parked();
-    }
-
-    pub fn simulate_window_scale_factor_change(&mut self, window: AnyWindowHandle, scale: f32) {
-        self.simulate_scale_factor_change(window, scale);
     }
 
     pub fn simulate_visibility_change(

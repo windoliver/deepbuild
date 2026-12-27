@@ -485,7 +485,7 @@ impl Renderer {
                     .map(|k| k.pixel_hash.clone()),
             });
         }
-        self.ies.upload(device, &scene.distributions);
+        self.ies.upload(device, &scene.distributions, &self.hairs);
         let current: BTreeSet<(&str, usize)> = wanted
             .iter()
             .flat_map(|p| (0..p.times.len().max(1)).map(|i| (p.id.as_str(), i)))

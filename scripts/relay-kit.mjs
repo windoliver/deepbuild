@@ -7,10 +7,11 @@
 // shipped relay alone. Prints PASS or FAIL lines, then `{"relay_kit": {...}}`; exits 0 only on PASS. Never on push or
 // pull request.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeRelayCertificate } from './relay-certificate.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
@@ -36,22 +37,6 @@ const { d1Digest } = await import('../packages/contracts/dist/index.js');
 const dir = mkdtempSync(join(tmpdir(), 'deep-relay-kit-'));
 const at = (f) => join(dir, f);
 const children = new Set();
-
-/** A throwaway certificate authority and a relay certificate for 127.0.0.1 it signed. */
-function certificates() {
-  writeFileSync(at('ca.cnf'), '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = deep relay kit throwaway authority\n[ca]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n');
-  writeFileSync(at('relay.cnf'), '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = 127.0.0.1\n');
-  writeFileSync(at('relay.ext'), 'subjectAltName = IP:127.0.0.1\nbasicConstraints = critical,CA:FALSE\nkeyUsage = critical,digitalSignature\nextendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid\n');
-  for (const step of [
-    ['ecparam', '-name', 'prime256v1', '-param_enc', 'named_curve', '-out', at('p256.pem')],
-    ['req', '-x509', '-new', '-newkey', `ec:${at('p256.pem')}`, '-nodes', '-keyout', at('ca.key'), '-out', at('ca.pem'), '-days', '1', '-config', at('ca.cnf'), '-extensions', 'ca'],
-    ['req', '-new', '-newkey', `ec:${at('p256.pem')}`, '-nodes', '-keyout', at('relay.key'), '-out', at('relay.csr'), '-config', at('relay.cnf')],
-    ['x509', '-req', '-in', at('relay.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-set_serial', '1', '-out', at('relay.pem'), '-days', '1', '-sha256', '-extfile', at('relay.ext')],
-  ]) {
-    const r = spawnSync('openssl', step, { cwd: dir, encoding: 'utf8' });
-    if (r.status !== 0) throw Error(`openssl ${step[0]} failed: ${r.error?.message ?? r.stderr}`);
-  }
-}
 
 /** The shipped relay on a port it picks: its URL and how to stop it. */
 function startRelay() {
@@ -114,7 +99,7 @@ function protocolChanged(contract) {
 const lines = [];
 const report = { status: 'FAIL', suite: 'FAIL', suites: {}, protocol_changed: false, implementations: Object.keys(IMPLEMENTATIONS), interop: [], left_out: [] };
 try {
-  certificates();
+  makeRelayCertificate(dir, 'deep relay kit throwaway authority');
   for (const transport of ['websocket', 'datagram']) {
     const relay = await startRelay();
     const suite = relay.datagram || transport === 'websocket' ? await run([bin('deep-relay-suite'), '--relay', relay.url, '--ca', at('ca.pem'), '--transport', transport]) : { status: 1, stdout: '' };

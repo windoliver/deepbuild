@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, relative } from 'node:path';
+import { basename, dirname, isAbsolute } from 'node:path';
 import { availableMb, CLASS_MB, type Admission } from './admission.js';
 import type { ChecksProvider, CommandRun } from './checks-port.js';
 import { isRecord as isObj, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -19,7 +19,7 @@ import type { Up } from './environment-port.js';
 import type { TimingReport } from '@deepbuild/verdicts';
 import { isRoot, type Declared, type Hosts } from './hosts.js';
 import { words } from './claude-settings.js';
-import { inCheckout } from './hub-shared.js';
+import { inCheckout, isUnder, letters, sql } from './hub-shared.js';
 import type { RunKey } from './gate-runner.js';
 import { FINDINGS, findingOf, type KeyFacts } from './shared-runs.js';
 import type { StackWant, Stacks } from './stacks.js';
@@ -69,12 +69,6 @@ export const RUN_AS_YOU: Grant = { run_as_you: true };
 const GRANT_LISTS = ['read', 'write', 'hosts', 'sockets'] as const;
 /** How long a run stopped at its deadline gets to end on SIGTERM before SIGKILL. */
 const RUN_KILL_GRACE_MS = 10_000;
-const sql = (text: string): string => text.replace(/'/g, "''");
-const letters = (session: string): string => session.replace(/[^0-9A-Za-z]/g, '');
-const isUnder = (path: string, dir: string) => {
-  const rel = relative(dir, path);
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
-};
 
 interface RunsOptions {
   command: ChecksProvider['command'];

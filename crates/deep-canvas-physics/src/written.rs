@@ -8,6 +8,8 @@
 //! that is moved or turned holds each pose in its own frame, taken back through the inverse of
 //! its world transform at t = 0, which the bake answers as its `frames`.
 
+use deep_canvas::columns::skins::placed;
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::backend::{product, rotate};
@@ -190,35 +192,29 @@ pub fn arrays(
     out
 }
 
-pub(crate) fn placed(array: &Value, t: i64) -> (i64, i64, i64) {
-    let spans = array["clock"].as_array().into_iter().flatten();
-    let span = spans.take_while(|s| s[0].as_i64().is_some_and(|from| from <= t));
-    let t = span.last().map_or(t, |s| {
-        let (child, rate) = (s[1].as_f64().unwrap_or(0.0), s[2].as_f64().unwrap_or(0.0));
-        (child + rate * (t - s[0].as_i64().unwrap_or(0)) as f64).floor() as i64
-    });
-    let every = array["every"].as_i64().unwrap_or(1).max(1);
-    (every, t.div_euclid(every), t.rem_euclid(every))
-}
-
-/// Each row of `array` after step `k`: every step at or before it applied in turn.
+/// Each row of `array` after step `k`: what the last step at or before it that changed it gave.
 fn fold(array: &Value, k: i64, width: usize) -> Vec<Vec<f64>> {
     let n = array["count"].as_u64().unwrap_or(0) as usize;
-    let mut rows = vec![vec![0.0; width]; n];
-    for s in array["steps"].as_array().into_iter().flatten() {
-        if s["step"].as_i64().is_none_or(|step| step > k) {
+    let (mut rows, mut left) = (vec![None; n], n);
+    let steps = array["steps"].as_array().map_or(&[][..], Vec::as_slice);
+    let after = |s: &Value| s["step"].as_i64().is_none_or(|step| step > k);
+    let taken = steps.iter().position(after).unwrap_or(steps.len());
+    for s in steps[..taken].iter().rev() {
+        if left == 0 {
             break;
         }
-        for run in s["values"].as_array().into_iter().flatten() {
+        for run in s["values"].as_array().into_iter().flatten().rev() {
             let start = run[0].as_u64().unwrap_or(0) as usize;
             for (j, v) in run[1].as_array().into_iter().flatten().enumerate() {
-                if let (Some(row), Some(v)) = (rows.get_mut(start + j), v.as_array()) {
-                    *row = v.iter().filter_map(Value::as_f64).collect();
+                if let (Some(row @ None), Some(v)) = (rows.get_mut(start + j), v.as_array()) {
+                    *row = Some(v.iter().filter_map(Value::as_f64).collect());
+                    left -= 1;
                 }
             }
         }
     }
-    rows
+    let rested = |row: Option<Vec<f64>>| row.unwrap_or_else(|| vec![0.0; width]);
+    rows.into_iter().map(rested).collect()
 }
 
 /// `array`'s rows as a frame at `t` (flicks) shows them: step k's where t is on it or the array
@@ -282,17 +278,9 @@ fn ragdolls(form: &Value, t: i64) -> Vec<(String, String, Value)> {
 /// Each output of `form`'s worlds that writes an item's params: its world's ID, its own and the
 /// item's, a `<body>#*` output's instancer (`true`) or (#2248) the readout its `to` names.
 fn outputs(form: &Value) -> impl Iterator<Item = (&str, &str, &str, bool)> {
-    let worlds = form
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let worlds = entries_in(form.get("worlds"));
     worlds.flat_map(move |(id, w)| {
-        let outputs = w
-            .get("outputs")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let outputs = entries_in(w.get("outputs"));
         outputs.filter_map(move |(oid, o)| {
             let to = o["to"].as_str()?;
             let each = o["from"].as_str().is_some_and(|f| f.ends_with("#*"));
@@ -332,50 +320,40 @@ fn value_at(array: &Value, t: i64) -> Value {
 /// shows, or `{value/<i>}` its part i.
 pub fn write(form: &mut Value, t: i64, drawn: Option<&mut crate::plot::Drawn>) {
     crate::skin::write(form, t);
-    for (item, field, pose) in ragdolls(form, t) {
-        if let Some(params) = form.pointer_mut(&format!("/items/{item}/params")) {
-            params[field] = pose;
-        }
-    }
     crate::plot::write(form, t, drawn);
-    readouts(form, t);
-    let mut cols = Vec::new();
+    let mut written = Map::new();
+    written_items(form, t, &mut written);
+    if let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) {
+        items.extend(written);
+    }
+}
+
+pub fn written_items(form: &Value, t: i64, written: &mut Map<String, Value>) {
+    let mut set = |item: &str, field: &str, value: Value| {
+        if !written.contains_key(item) {
+            let own = form.get("items").and_then(|items| items.get(item));
+            written.extend(own.map(|own| (item.to_string(), own.clone())));
+        }
+        if let Some(params) = written.get_mut(item).and_then(|i| i.get_mut("params")) {
+            params[field] = value;
+        }
+    };
+    for (item, field, pose) in ragdolls(form, t) {
+        set(&item, &field, pose);
+    }
     for (id, oid, item, each) in outputs(form) {
-        for (part, _, width) in COLUMNS.iter().filter(|_| each) {
-            if let Some(array) = form.pointer(&format!("/arrays/{id}.{oid}.{part}")) {
-                cols.push((item.to_string(), *part, Value::Array(at(array, t, *width))));
+        let array = |part: &str| form.pointer(&format!("/arrays/{id}.{oid}.{part}"));
+        if !each {
+            if let Some(array) = array("value") {
+                set(item, "value", value_at(array, t));
+            }
+            continue;
+        }
+        for (part, _, width) in COLUMNS {
+            if let Some(array) = array(part) {
+                set(item, part, Value::Array(at(array, t, width)));
             }
         }
-    }
-    for (item, part, rows) in cols {
-        if let Some(params) = form.pointer_mut(&format!("/items/{item}/params")) {
-            params[part] = rows;
-        }
-    }
-}
-
-/// #2248: `form` with each readout an output's `to` names holding the value it writes at `t`,
-/// alone: what a host that draws a scene's overlays from its form writes before it draws.
-pub fn readouts(form: &mut Value, t: i64) {
-    let mut drawn = Map::new();
-    readout_items(form, t, &mut drawn);
-    if let Some(items) = form.get_mut("items").and_then(Value::as_object_mut) {
-        items.extend(drawn);
-    }
-}
-
-pub fn readout_items(form: &Value, t: i64, drawn: &mut Map<String, Value>) {
-    let at = |(id, oid, item, each): (&str, &str, &str, bool)| {
-        let array = form.pointer(&format!("/arrays/{id}.{oid}.value"));
-        Some((item.to_string(), value_at(array.filter(|_| !each)?, t)))
-    };
-    for (item, value) in outputs(form).filter_map(at) {
-        let own = drawn.get(&item).or_else(|| form.get("items")?.get(&item));
-        let Some(mut readout) = own.filter(|i| i.get("params").is_some()).cloned() else {
-            continue;
-        };
-        readout["params"]["value"] = value;
-        drawn.insert(item, readout);
     }
 }
 

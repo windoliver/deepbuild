@@ -14,6 +14,8 @@ use crate::card::Card;
 use crate::copy::{Change, Defect, End, Stepper};
 use crate::kind::Config;
 use crate::play::{play, Ask, Fate, Faults, Join, Played, Start};
+pub use crate::window::budget;
+use crate::window::mix;
 
 /// The jitter net.rollback adds to the delay, in match steps.
 const JITTER: i64 = 2;
@@ -202,14 +204,6 @@ pub fn rollback<S: Stepper>(
     Ok((held, report("net.rollback", failures)))
 }
 
-/// splitmix64 of the check's seed: where its planted change lands.
-fn mix(seed: u64, n: u64) -> u64 {
-    let mut z = seed.wrapping_add(n.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
-}
-
 /// net.desync `{seed}`: the match with a one-ulp change planted, by the seed, in one field of one
 /// copy's state at one step, a byte for logic memory no step need read; it passes only when the
 /// match stops on every copy within one `hash_every` interval of it, each naming that step and
@@ -330,21 +324,6 @@ pub fn desync<S: Stepper>(
         .unwrap_or(Value::Null);
     r["copies"] = json!(named);
     Ok((played, r))
-}
-
-/// net.budget, as crate::window measures it: in lockstep the busiest single match step against the
-/// class's frame time `frame_ms`, with no rollback ring to count; with a window, the live step and
-/// the full window restored and stepped again each frame (#551).
-pub fn budget<S: Stepper>(
-    cfg: &Config,
-    card: &Card,
-    ask: &Ask,
-    make: &mut dyn FnMut(u8) -> Result<S, Value>,
-    frame_ms: f64,
-    on: &[String],
-    web: Option<crate::window::Web<'_>>,
-) -> Result<(Played<S>, Value), Value> {
-    crate::window::budget(cfg, card, ask, make, frame_ms, on, web)
 }
 
 #[cfg(test)]

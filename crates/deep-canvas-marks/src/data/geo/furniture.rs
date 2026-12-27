@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::data::{role, Drawing};
 use crate::path;
-use crate::scene::{object_or_empty, refuse, Align, Geometry, Mark, Palette, Refused, TextSpec};
+use crate::scene::{object_or_empty, refuse, Align, Mark, Palette, Refused, TextSpec};
 
 pub use deep_canvas_geo::furniture::is_furniture;
 
@@ -136,18 +136,7 @@ fn polyline(item: String, points: &[[f64; 2]], width: f64, color: [u8; 3]) -> Ma
         let verb = if k == 0 { "M" } else { "L" };
         d.push_str(&format!("{verb} {} {} ", p[0], p[1]));
     }
-    let d = d.trim_end().to_string();
-    Mark::Path {
-        item,
-        geometry: Geometry {
-            verbs: path::parse(&d).unwrap_or_default(),
-            stroke: Some(width),
-            fill: false,
-        },
-        d,
-        offset: [0.0, 0.0],
-        color,
-    }
+    crate::ticks::stroked(item, d.trim_end().to_string(), width, color)
 }
 
 fn extent_of(spec: &TextSpec) -> [f64; 2] {

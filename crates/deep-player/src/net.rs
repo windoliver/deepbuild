@@ -123,8 +123,7 @@ fn flicks(ms: f64) -> i64 {
 
 fn keyed(source: &Value, key: &str) -> Vec<(String, Value)> {
     let key = if key == " " { "Space" } else { key };
-    let controls = source.get("controls").and_then(Value::as_object);
-    (controls.into_iter().flatten())
+    deep_canvas::document::entries_in(source.get("controls"))
         .filter_map(|(id, c)| Some((id.clone(), c.get("keys")?.get(key)?.clone())))
         .collect()
 }
@@ -745,7 +744,8 @@ impl Match {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::play::{sha256_hex, Played};
+    use crate::play::Played;
+    use deep_canvas::canon::sha256_hex;
     use deep_net::Stepper;
 
     const BLOCK: &[u8] = include_bytes!("../../../packages/jobs/game/fixtures/block.glb");
@@ -809,9 +809,7 @@ mod tests {
         }
 
         fn played(&self) -> Played {
-            let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-            let clean = deep_canvas_marks::look::shipped("clean").expect("the clean look");
-            let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("it resolves");
+            let look = deep_canvas_marks::modules::clean();
             Played::new(self.sealed, &self.doc, &[], &self.read(), look).expect("it plays")
         }
 

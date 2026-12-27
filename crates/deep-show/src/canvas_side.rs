@@ -58,7 +58,8 @@ struct CanvasSide {
     calls: crate::hub::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     clock: i64,
-    lag: i64,
+    lag: BTreeMap<String, i64>,
+    framed: Option<String>,
     sessions_held: Map<String, Value>,
     bound: BTreeMap<String, BTreeSet<Option<String>>>,
     shown_at: BTreeMap<String, Shown>,
@@ -98,7 +99,7 @@ struct Beside {
     look: deep_canvas_marks::look::Look,
     look_def: Option<Value>,
     packs: deep_canvas::document::Packs,
-    light_cost: Arc<Mutex<[f64; 3]>>,
+    light_cost: Arc<Mutex<crate::scene3d::LightCost>>,
     now: i64,
     held: usize,
     played: Vec<Value>,
@@ -449,7 +450,8 @@ impl CanvasSide {
             recorded: Default::default(),
             calls: Default::default(),
             clock: 0,
-            lag: 0,
+            lag: BTreeMap::new(),
+            framed: None,
             sessions_held: Map::new(),
             bound: BTreeMap::new(),
             shown_at: BTreeMap::new(),
@@ -544,7 +546,9 @@ impl CanvasSide {
     }
 
     fn keep(&mut self, call: Map<String, Value>) {
-        let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
+        let draws = (call.get("call")).is_none_or(|name| name != "input" && name != "scope");
+        let doc = call.get("doc").and_then(Value::as_str).filter(|_| draws);
+        let doc = doc.map(str::to_string);
         let call = Value::Object(call);
         let text = call.to_string();
         for (handle, docs) in self.bound.iter_mut() {
@@ -598,23 +602,32 @@ impl CanvasSide {
 
     /// Stamps a call with its time, one spacing after the call before it, and gives what its own time gained.
     fn timed(&mut self, call: &mut Map<String, Value>) -> i64 {
-        let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
+        let name = call.get("call").and_then(Value::as_str);
+        let name = name.unwrap_or_default().to_owned();
         // deep_query's `at` is the times it reads, geometry's and fn's what they read at (#1718).
-        let key = match ["deep_query", "geometry", "fn", "deep_kinds"].contains(&name) {
+        let key = match ["deep_query", "geometry", "fn", "deep_kinds"].contains(&name.as_str()) {
             true => "arrives",
             false => "at",
         };
-        let framed = ["input", "scope", "pointer_lock"].contains(&name);
+        let framed = ["input", "scope", "pointer_lock"].contains(&name.as_str());
         let own = call.get("at").and_then(Value::as_i64).filter(|_| framed);
-        self.clock = match own {
-            Some(own) => {
-                self.lag = self.lag.max(self.clock + 1 - own);
-                own + self.lag
-            }
-            None => self.clock + CANVAS_SPACING,
-        };
+        let late = own.map(|own| {
+            let doc = call.get("doc").and_then(Value::as_str).unwrap_or_default();
+            let last = self.framed.replace(doc.to_owned());
+            let lag = self.lag.entry(doc.to_owned()).or_default();
+            let least = self.clock + 1 - own;
+            *lag = match last.is_some_and(|last| last != doc) {
+                true => least,
+                false => least.max(*lag),
+            };
+            *lag
+        });
+        self.clock = (own.zip(late)).map_or(self.clock + CANVAS_SPACING, |(own, late)| own + late);
         call.insert(key.into(), json!(self.clock));
-        own.map_or(0, |_| self.lag)
+        if let (Some(late), "input") = (late, name.as_str()) {
+            call.insert("late".into(), json!(late));
+        }
+        late.unwrap_or(0)
     }
 
     /// A line answered here (the world, a line that can't be read), or the call it holds. A world
@@ -758,6 +771,7 @@ impl CanvasSide {
         let scale = display_scale(&mut call);
         if call.get("call").and_then(Value::as_str) == Some("presented") {
             let doc = call.get("doc").and_then(Value::as_str);
+            doc.into_iter().for_each(|doc| hub.wake_panel(doc));
             let presented = doc.and_then(|doc| hub.presented_revision(doc, scale));
             let presented = presented.map(|p| self.answered_layers.only_changed(p));
             let held = self.calls.count();
@@ -788,7 +802,8 @@ impl CanvasSide {
             .and_then(Value::as_str)
             .map(str::to_string);
         let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
-        let read = READS.contains(&name)
+        let turns = matches!(&parsed, Call::Scope(panel, Some(doc)) if hub.turns_to(panel, doc));
+        let read = (READS.contains(&name) && !turns)
             || (name == "live_tick" && call["answers"].as_array().is_some_and(Vec::is_empty));
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
@@ -832,9 +847,13 @@ impl CanvasSide {
             call => hub.reply_or_back(call),
         };
         let mut reply = reply;
-        if let (Call::Input { panel, .. }, hub::Played::Answered(answered)) = (&parsed, &mut reply)
+        if let (Call::Input { panel, t, .. }, hub::Played::Answered(answered)) =
+            (&parsed, &mut reply)
         {
-            hub.present_entries(panel, answered, session.as_deref(), scale);
+            let named = |doc: &String| hub.panel_doc(panel).as_ref() == Some(doc);
+            if doc.as_ref().is_none_or(named) {
+                hub.present_entries((panel, t.is_some()), answered, session.as_deref(), scale);
+            }
         }
         query::set_room(None);
         let mut reply = match reply {
@@ -994,14 +1013,14 @@ impl hub::Hub<'_> {
             forms: self.forms,
             loads: BTreeMap::new(),
             compares: self.compares,
-            layer_pictures: self.layer_pictures,
+            pictures: self.pictures.on(&startup.sealed),
             programs: self.programs,
             sessions: self.sessions,
             clips: self.clips,
             panels_shown: self.panels_shown,
             gpu3: self.gpu3,
             looks3: self.looks3,
-            hash_pass: self.hash_pass,
+            reduced_motion: self.reduced_motion,
             pending3d: self.pending3d,
             pending_light: self.pending_light,
             scopes: self.scopes,

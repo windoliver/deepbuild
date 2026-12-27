@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use crate::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use super::{member, Form, Issue, Planted, Recipe, Template};
@@ -127,10 +128,6 @@ fn literal(value: Value) -> Template {
     }
 }
 
-fn is_hash(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
 pub fn resolve(
     pack: &str,
     fields: &Map<String, Value>,
@@ -143,11 +140,7 @@ pub fn resolve(
         return;
     }
     let programs = fields.get("programs").and_then(Value::as_object);
-    let carried: BTreeSet<&str> = fields
-        .get("assets")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let carried: BTreeSet<&str> = elements_in(fields.get("assets"))
         .filter_map(|a| member(a, "sha256").and_then(Value::as_str))
         .collect();
     let steps: BTreeSet<String> = recipe.steps.iter().map(|s| s.id.clone()).collect();
@@ -157,7 +150,7 @@ pub fn resolve(
         };
         let at = format!("{path}/steps/{}", step.id);
         let found = programs.into_iter().flatten().find(|(name, p)| {
-            if is_hash(&bound.named) {
+            if crate::refs::is_sha256(&bound.named) {
                 member(p, "asset").and_then(Value::as_str) == Some(bound.named.as_str())
             } else {
                 format!("{pack}.{name}") == bound.named

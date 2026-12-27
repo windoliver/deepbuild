@@ -474,10 +474,10 @@ pub fn marks(
     palette: &Palette,
     pos: [f64; 2],
 ) -> Result<Vec<Mark>, Refused> {
-    let color = palette.get("ink").copied().ok_or_else(|| Refused {
-        code: "role_unresolved",
-        path: format!("items/{id}: ink"),
-    })?;
+    let color = palette
+        .get("ink")
+        .copied()
+        .ok_or_else(|| Refused::new("role_unresolved", format!("items/{id}: ink")))?;
     let lines: Vec<String> = listing(doc, item).into_iter().map(|l| l.text).collect();
     if lines.is_empty() {
         return Ok(Vec::new());

@@ -6,7 +6,7 @@ use deep_canvas_scene3d::scene::{placed_at, program_any};
 use deep_canvas_scene3d::skinning::{self, tracks};
 use serde_json::{json, Value};
 
-use crate::animation::{item_of, placements, read};
+use crate::animation::{placed, read};
 use crate::scene::blocked;
 
 pub const KIND: &str = "animation.limits";
@@ -210,15 +210,8 @@ fn worst(sk: &Skeleton, map: &BoneMap, frames: &[(i64, f64, Vec<M34>)]) -> Vec<P
 
 pub fn report(lowered: &Value, input: &Value) -> Report {
     let mut out = Report::default();
-    let item = match item_of(input, KIND) {
-        Ok(i) => i,
-        Err(b) => {
-            out.blocked.push(b);
-            return out;
-        }
-    };
-    let ids = match placements(lowered, input, &item, KIND) {
-        Ok(ids) => ids,
+    let (item, ids) = match placed(lowered, input, KIND) {
+        Ok(found) => found,
         Err(b) => {
             out.blocked.push(b);
             return out;

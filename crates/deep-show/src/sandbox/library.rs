@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use deep_canvas_sandbox::rewrite::hash;
 use deep_sandbox_wasmtime::service::{refusals_json, Sandbox};
 use serde_json::{json, Value};
@@ -43,10 +44,7 @@ impl Host {
                 format!("provider `{gen}`'s program or library form is none of its pack's assets"),
             );
         };
-        let assets: Vec<Vec<u8>> = spec["assets"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let assets: Vec<Vec<u8>> = elements_in(spec.get("assets"))
             .filter_map(|a| asset(manifest, a.as_str()?))
             .collect();
         let run = |sandbox: &Sandbox, bytes: &[u8]| match sandbox

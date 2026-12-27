@@ -1,6 +1,6 @@
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
+
+use std::path::Path;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -8,21 +8,6 @@ use sha2::{Digest, Sha256};
 const SUB_P: &str = "01JB0687P0000000000000000A";
 const NO_GLYPH: &str = "01JB0687P0000000000000000B";
 const COUNTER: &[u8] = include_bytes!("../gallery/logic-counter.wasm");
-
-fn sha_of(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-fn put(root: &Path, bytes: &[u8]) -> String {
-    let sha = sha_of(bytes);
-    let dir = root.join(&sha[..2]);
-    std::fs::create_dir_all(&dir).expect("the store's folder");
-    std::fs::write(dir.join(&sha[2..]), bytes).expect("the file is kept");
-    sha
-}
 
 fn card(text: &str) -> Value {
     let item = |id: &str, kind: &str, order: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "order": order, "params": params});
@@ -76,40 +61,23 @@ fn card_under_a_sun() -> Value {
 
 fn in_the_look(look: &Value, mut document: Value, root: &Path) -> Value {
     if !look.is_null() {
-        let sha = put(root, look.to_string().as_bytes());
+        let sha = common::put(root, look.to_string().as_bytes());
         document["look"] = json!({"asset": "clean@1"});
         document["assets"]["clean"] = json!({"sha256": sha, "license": "Apache-2.0"});
     }
     document
 }
 
-fn folder(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("deep-show-{name}-{}", std::process::id()))
-}
-
 fn answer(command: &str, root: &Path, more: &Value) -> Value {
-    let mut scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}, "side": {"rect": [0, 0, 800, 600]}},
-        "docs": {SUB_P: {"panel": "main"}, NO_GLYPH: {"panel": "side"}},
-    });
+    let mut scenario = common::scenario(root, &[SUB_P, NO_GLYPH], json!([]));
     let fields = scenario.as_object_mut().expect("a scenario");
     fields.extend(more.as_object().expect("its fields").clone());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg(command)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    serde_json::from_slice(&out.stdout).expect("one JSON line")
+    common::answer(&mut common::deep_show(command), &scenario)
 }
 
 fn replies(name: &str, shows: &[(&str, &Value, Value)], calls: &[Value]) -> Vec<Value> {
-    let root = folder(name);
-    put(&root, COUNTER);
+    let root = common::temp(name);
+    common::put(&root, COUNTER);
     let show = |(doc, look, document): &(&str, &Value, Value)| {
         json!({"call": "deep_show", "session": "sess-alpha", "doc": doc, "include": ["issues", "pixels"],
                "document": in_the_look(look, document.clone(), &root)})
@@ -194,7 +162,7 @@ fn line_of_words() -> Value {
 }
 
 fn match_with_a_players_name() -> Value {
-    let program = sha_of(COUNTER);
+    let program = format!("{:x}", Sha256::digest(COUNTER));
     let item = |id: &str, kind: &str, order: &str, params: Value| json!({"id": id, "name": id, "kind": kind, "order": order, "params": params});
     let name = json!({"text": {"entry": "name", "player": 1, "widest": "WWWWWW"}, "size": 16, "at": [16, 40],
                       "box": {"w": 158, "h": 24}, "max_lines": 1, "overflow": "ellipsis"});
@@ -292,7 +260,7 @@ fn a_document_beside_one_in_another_look_keeps_its_own() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_window_draws_each_document_in_its_own_look() {
-    let root = folder("window");
+    let root = common::temp("window");
     let out = root.join("window.png");
     let board_of_two_writers = |look: &Value| {
         let layer =

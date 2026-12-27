@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use crate::fold::P2;
+use crate::fold::{centre, P2};
 use crate::model::{Book, Card};
 
 pub const MM_PER_INCH: f64 = 25.4;
@@ -53,22 +53,8 @@ pub fn options(given: &Value) -> Result<Options, String> {
 }
 
 pub fn bounds(outline: &[P2]) -> [f64; 4] {
-    outline.iter().fold(
-        [
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ],
-        |b, p| {
-            [
-                b[0].min(p[0]),
-                b[1].min(p[1]),
-                b[2].max(p[0]),
-                b[3].max(p[1]),
-            ]
-        },
-    )
+    let [[x0, y0], [x1, y1]] = deep_canvas::geometry_shape::bounds(outline);
+    [x0, y0, x1, y1]
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -206,23 +192,10 @@ pub fn glue_label(to: &str, line: &[P2; 2]) -> String {
     )
 }
 
-fn centre(polygon: &[P2]) -> P2 {
-    let n = polygon.len().max(1) as f64;
-    [
-        polygon.iter().map(|p| p[0]).sum::<f64>() / n,
-        polygon.iter().map(|p| p[1]).sum::<f64>() / n,
-    ]
-}
-
 fn name_spot(card: &Card) -> P2 {
     let in_a_tab = |p: P2| {
         card.flat.glue.iter().any(|g| {
-            let turns: Vec<f64> = (0..g.area.len())
-                .map(|k| {
-                    let (a, b) = (g.area[k], g.area[(k + 1) % g.area.len()]);
-                    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
-                })
-                .collect();
+            let turns = crate::fold::turns(p, &g.area);
             turns.iter().all(|t| *t >= 0.0) || turns.iter().all(|t| *t <= 0.0)
         })
     };
@@ -391,7 +364,7 @@ pub fn order_svg(layout: &Layout, options: &Options) -> String {
     out
 }
 
-fn pdf_text(text: &str) -> String {
+pub fn pdf_text(text: &str) -> String {
     let mut out = String::from("(");
     for c in text.chars() {
         match c {

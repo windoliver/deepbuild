@@ -3,30 +3,19 @@
 //! document's whole revision. These cover the other two ways a control goes: a sole writer's
 //! whole revision, and a patch that deletes it from a shared document. Drives `deep-show run` as
 //! the acceptance tests do.
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+mod common;
 
+use common::Store;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const DOC: &str = "01JC3379D00000000000000001";
 const PATCH: &str = "01JC3379P00000000000000001";
 const WRITER: &str = "agent:thread-alpha";
 
-/// crates/deep-logic/src/fixture.wat, as crates/deep-show/tests/logic_canvas.rs holds it.
-const COUNTER: &str = "0061736d0100000001050160017e0003030200000504010101010617047f004180080b7f004180100b7f0141000b7f0141000b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a290202000b2400230241016a240223034180082802006a2403418010230236020041881023033602000b0028046e616d65020e020001000473656564010100016b07110202057374657073030770726573736573";
-
 /// A fresh evidence store holding the counter's program; its SHA-256.
-fn store(name: &str) -> (PathBuf, String) {
-    let root = std::env::temp_dir().join(format!("deep-show-3379-{name}-{}", std::process::id()));
-    let bytes: Vec<u8> = (0..COUNTER.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&COUNTER[i..i + 2], 16).expect("hex"))
-        .collect();
-    let sha = format!("{:x}", Sha256::digest(&bytes));
-    std::fs::create_dir_all(root.join(&sha[..2])).expect("the store");
-    std::fs::write(root.join(&sha[..2]).join(&sha[2..]), &bytes).expect("the program");
+fn store(name: &str) -> (Store, String) {
+    let root = Store::new(&format!("3379-{name}"));
+    let sha = common::put(&root.0, &common::unhex(common::COUNTER));
     (root, sha)
 }
 
@@ -51,24 +40,20 @@ fn run(name: &str, doc: Value, calls: impl Fn(&str) -> Vec<Value>) -> Vec<Value>
         entry["document"] = seed.clone();
     }
     let scenario = json!({
-        "evidence": root,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "evidence": root.0,
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 3000, "ppid": 1, "start": 100}, {"pid": 4100, "ppid": 3000, "start": 1000}],
         "panels": {"main": {"rect": [0, 0, 1200, 800]}},
         "docs": {DOC: entry},
         "calls": calls(&sha),
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show runs");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show answers");
-    std::fs::remove_dir_all(&root).ok();
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    answer["replies"].as_array().expect("replies").clone()
+    common::replies(&scenario)
+}
+
+fn shared_board() -> Value {
+    json!({"document": {"format": 1, "profile": "board", "title": "Counter", "description": "A counter that reads a press.",
+        "size": [320, 200], "requires": {"modules": {"logic": "^1"}},
+        "layers": {"alpha-main": {"writer": WRITER, "title": "Alpha", "order": "a0"}}, "items": {}}})
 }
 
 fn show(document: Value) -> Value {
@@ -115,10 +100,7 @@ fn a_sole_writers_revision_removing_a_read_control_is_refused_listing_its_reader
 
 #[test]
 fn a_patch_deleting_a_read_control_from_a_shared_document_is_refused_listing_its_readers() {
-    let seed = json!({"format": 1, "profile": "board", "title": "Counter", "description": "A counter that reads a press.",
-        "size": [320, 200], "requires": {"modules": {"logic": "^1"}},
-        "layers": {"alpha-main": {"writer": WRITER, "title": "Alpha", "order": "a0"}}, "items": {}});
-    let replies = run("shared", json!({"document": seed}), |sha| {
+    let replies = run("shared", shared_board(), |sha| {
         vec![
             show(board(sha, press())),
             refs_to("press"),
@@ -173,9 +155,6 @@ fn removing_a_read_control_lists_its_readers_and_not_an_items_of_the_same_id() {
 
 #[test]
 fn a_shared_revision_removing_an_item_lists_its_readers_and_not_a_controls_of_the_same_id() {
-    let seed = json!({"format": 1, "profile": "board", "title": "Counter", "description": "A counter that reads a press.",
-        "size": [320, 200], "requires": {"modules": {"logic": "^1"}},
-        "layers": {"alpha-main": {"writer": WRITER, "title": "Alpha", "order": "a0"}}, "items": {}});
     let with_group = |sha: &str, group: bool| {
         let mut doc = board(sha, press());
         if group {
@@ -185,7 +164,7 @@ fn a_shared_revision_removing_an_item_lists_its_readers_and_not_a_controls_of_th
             "params": {"center": [40, 60], "r": 8, "paint": {"fill": {"role": "accent"}}}});
         doc
     };
-    let replies = run("shared-item", json!({"document": seed}), |sha| {
+    let replies = run("shared-item", shared_board(), |sha| {
         vec![
             show(with_group(sha, true)),
             json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": with_group(sha, false),

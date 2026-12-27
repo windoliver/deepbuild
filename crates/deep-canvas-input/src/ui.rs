@@ -1,4 +1,4 @@
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param, ParamType};
 use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
 use taffy::prelude::*;
@@ -167,45 +167,15 @@ pub fn label(id: String, order: &str, b: [f64; 4], text: &str) -> (String, Value
     (id, item)
 }
 
-fn field(name: &'static str, form: &'static str, default: Value) -> Param {
-    Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
-}
-
 fn length_field(name: &'static str, default: f64) -> Param {
     Param {
-        name,
-        ty: ParamType::F32,
-        unit: "u",
-        default: json!(default),
         min: Some(0.0),
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
+        ..Param::new(name, ParamType::F32, "u", json!(default))
     }
 }
 
 fn kind(name: &'static str, params: Vec<Param>) -> Entry {
-    Entry {
-        family: "ui",
-        name,
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: Vec::new(),
-    }
+    Entry::first("ui", name, params)
 }
 
 fn boxed(params: &Value) -> Value {
@@ -214,16 +184,16 @@ fn boxed(params: &Value) -> Value {
 
 pub fn register(r: &mut Registrar) {
     let modes = "off | auto | show";
-    let frame = || field("box", "[x: u, y: u, w: u, h: u]", Value::Null);
+    let frame = || Param::json("box", "[x: u, y: u, w: u, h: u]", Value::Null);
     r.kind(
         kind(
             "scroll",
             vec![
                 frame(),
-                field("rows", "{count: u32, height?: u, width?: u}", Value::Null),
-                field("follow_focus", "bool", json!(true)),
-                field("h_mode", modes, json!("auto")),
-                field("v_mode", modes, json!("auto")),
+                Param::json("rows", "{count: u32, height?: u, width?: u}", Value::Null),
+                Param::json("follow_focus", "bool", json!(true)),
+                Param::json("h_mode", modes, json!("auto")),
+                Param::json("v_mode", modes, json!("auto")),
             ],
         ),
         &[],
@@ -236,13 +206,13 @@ pub fn register(r: &mut Registrar) {
             "tree",
             vec![
                 frame(),
-                field(
+                Param::json(
                     "rows",
                     "[{id: ID, parent?: ID, label?: text, open?: bool}] ≤ 10000",
                     Value::Null,
                 ),
-                field("hide_root", "bool", json!(false)),
-                field("wrap", "bool", json!(true)),
+                Param::json("hide_root", "bool", json!(false)),
+                Param::json("wrap", "bool", json!(true)),
                 length_field("row", 24.0),
                 length_field("indent", 16.0),
             ],
@@ -257,8 +227,8 @@ pub fn register(r: &mut Registrar) {
             "tabs",
             vec![
                 frame(),
-                field("tabs", "[item ID] ≤ 64", Value::Null),
-                field("active", "i32 | <logic ID>.<array>", json!(0)),
+                Param::json("tabs", "[item ID] ≤ 64", Value::Null),
+                Param::json("active", "i32 | <logic ID>.<array>", json!(0)),
                 length_field("bar", 32.0),
             ],
         ),

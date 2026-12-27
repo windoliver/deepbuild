@@ -244,7 +244,7 @@ fn table(
     serde_json::to_vec(&rows).map_err(|e| refused("not_written", e.to_string()))
 }
 
-fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
+pub(crate) fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
     write_named(
         out,
         &png(image.as_raw(), [image.width(), image.height()])?,
@@ -332,9 +332,7 @@ fn fault(call: &Value) -> Result<Option<Duration>, Value> {
 /// the app's window, frames run until one reports settled, and that frame recorded; `{"settled":
 /// false, "reason"}` with nothing written when none settles within the timeout.
 pub fn live_frame(app: &mut App, out: &str, call: &Value) -> Value {
-    match live(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(live(app, out, call))
 }
 
 fn live(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
@@ -544,7 +542,5 @@ pub fn snapshot(worker: &Worker, backend: Backend, out: &str, call: &Value) -> V
         ]);
         Ok(json!({"record": record(&case, &ev, out, gpu, layers, backends)?}))
     };
-    match run() {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run())
 }

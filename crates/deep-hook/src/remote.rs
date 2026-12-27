@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::member;
 use deep_contracts::{parse, Value};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::pem::PemObject;
@@ -71,22 +72,16 @@ pub enum Stream {
     Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
 }
 impl Stream {
-    fn tcp(&self) -> Option<&TcpStream> {
-        match self {
-            Stream::Tls(s) => Some(s.get_ref()),
-            Stream::Local(_) => None,
-        }
-    }
     pub fn set_read_timeout(&self, t: Option<Duration>) -> io::Result<()> {
         match self {
             Stream::Local(s) => s.set_read_timeout(t),
-            _ => self.tcp().map_or(Ok(()), |s| s.set_read_timeout(t)),
+            Stream::Tls(s) => s.get_ref().set_read_timeout(t),
         }
     }
     pub fn set_write_timeout(&self, t: Option<Duration>) -> io::Result<()> {
         match self {
             Stream::Local(s) => s.set_write_timeout(t),
-            _ => self.tcp().map_or(Ok(()), |s| s.set_write_timeout(t)),
+            Stream::Tls(s) => s.get_ref().set_write_timeout(t),
         }
     }
 }
@@ -113,12 +108,6 @@ impl Write for Stream {
     }
 }
 
-fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
-    match value {
-        Value::Object(members) => members.iter().find(|(k, _)| k == key).map(|(_, v)| v),
-        _ => None,
-    }
-}
 fn text(value: &Value, key: &str) -> Option<String> {
     match member(value, key) {
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
@@ -189,14 +178,18 @@ fn forge_of(cwd: &Path) -> Option<String> {
     None
 }
 
+fn remote_in(v: &Value) -> Option<Remote> {
+    Some(Remote {
+        hub: text(v, "hub")?,
+        address: text(v, "address")?,
+        token: text(v, "token")?,
+    })
+}
+
 /// A joined hub by its ID (~/.deepbuild/hubs/<hub ID>.json).
 fn by_id(home: &Path, hub: &str) -> Option<Remote> {
     let v = parse(&fs::read_to_string(home.join("hubs").join(format!("{hub}.json"))).ok()?).ok()?;
-    Some(Remote {
-        hub: text(&v, "hub")?,
-        address: text(&v, "address")?,
-        token: text(&v, "token")?,
-    })
+    remote_in(&v)
 }
 
 /// The joined hub whose project is the forge identity of the repo holding `cwd` (~/.deepbuild/hubs/<hub ID>.json).
@@ -214,13 +207,7 @@ pub fn joined(home: &Path, cwd: &Path) -> Option<Remote> {
         .filter(|f| f.extension().is_some_and(|x| x == "json"))
         .filter_map(|f| parse(&fs::read_to_string(f).ok()?).ok())
         .find(|v| text(v, "project").as_deref() == Some(forge.as_str()))
-        .and_then(|v| {
-            Some(Remote {
-                hub: text(&v, "hub")?,
-                address: text(&v, "address")?,
-                token: text(&v, "token")?,
-            })
-        })
+        .and_then(|v| remote_in(&v))
 }
 
 /// Pins the hub's certificate by its ID; its handshake signature is checked against that certificate's key.

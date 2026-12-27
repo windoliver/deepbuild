@@ -16,11 +16,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     let loops = gpu::uniform(device, &gpu::bytes_of_u32(&[LOOPS, 0, 0, 0]));
     let mut d = Draw::full_screen(&source, "full", "spin", SIZE);
     d.groups = vec![vec![(0, loops.as_entire_binding())]];
-    let tex = gpu::draw(device, d)?;
-    Ok(Ran {
-        gpu: Out::from_bytes(SIZE, 4, &gpu::read_texture(device, &tex, 4)),
-        cpu: Out::from_unit(SIZE, 4, &cpu()),
-    })
+    gpu::ran(device, d, Out::from_unit(SIZE, 4, &cpu()))
 }
 
 fn cpu() -> Vec<f64> {

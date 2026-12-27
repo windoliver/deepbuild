@@ -724,17 +724,18 @@ mod tests {
         let waited = from.elapsed();
         let reply = GpuLease { held, asked: 0 }.reply();
         let _ = std::fs::remove_file(&socket);
+        no_lease_at_once(&reply, waited, "control token");
+    }
+
+    fn no_lease_at_once(reply: &Value, waited: Duration, why: &str) {
         assert_eq!(reply["gpu"], json!(false), "{reply}");
         assert!(
             waited < Duration::from_secs(2),
             "it waited {waited:?}: {reply}"
         );
         assert!(
-            reply["why"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("control token"),
-            "the reason doesn't give the hub's refusal: {reply}"
+            reply["why"].as_str().unwrap_or_default().contains(why),
+            "the reason doesn't name the {why}: {reply}"
         );
     }
 
@@ -748,18 +749,7 @@ mod tests {
         let waited = from.elapsed();
         let reply = GpuLease { held, asked: 0 }.reply();
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(reply["gpu"], json!(false), "{reply}");
-        assert!(
-            waited < Duration::from_secs(2),
-            "it waited {waited:?}: {reply}"
-        );
-        assert!(
-            reply["why"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("lease.lock"),
-            "the reason doesn't name the lock: {reply}"
-        );
+        no_lease_at_once(&reply, waited, "lease.lock");
     }
 
     #[cfg(unix)]

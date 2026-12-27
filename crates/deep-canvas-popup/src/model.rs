@@ -1,3 +1,4 @@
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::Value;
 
 use crate::fold::{pages, stands, Crease, Flat, Glue, Stand, P2};
@@ -70,19 +71,12 @@ fn kind_of(item: &Value) -> &str {
 }
 
 fn items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
 }
 
 pub fn spread(id: &str, item: &Value) -> Result<Spread, String> {
     let params = item.get("params").unwrap_or(&Value::Null);
-    let names: Vec<&str> = params
-        .get("pages")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let names: Vec<&str> = elements_in(params.get("pages"))
         .filter_map(Value::as_str)
         .collect();
     let [left, right] = names.as_slice() else {
@@ -125,12 +119,7 @@ pub fn card(doc: &Value, id: &str, item: &Value) -> Result<Card, String> {
         );
     };
     let mut creases = Vec::new();
-    for f in params
-        .get("folds")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for f in elements_in(params.get("folds")) {
         let valley = match f.get("kind").and_then(Value::as_str) {
             Some("valley") => true,
             Some("mountain") => false,
@@ -141,11 +130,7 @@ pub fn card(doc: &Value, id: &str, item: &Value) -> Result<Card, String> {
         };
         creases.push(Crease { line, valley });
     }
-    let glued: Vec<&Value> = doc
-        .get("constraints")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let glued: Vec<&Value> = entries_in(doc.get("constraints"))
         .map(|(_, c)| c)
         .filter(|c| {
             c.get("kind").and_then(Value::as_str) == Some(GLUED)
@@ -158,18 +143,8 @@ pub fn card(doc: &Value, id: &str, item: &Value) -> Result<Card, String> {
             glued.len()
         ));
     };
-    let tabs: Vec<&Value> = params
-        .get("tabs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .collect();
-    let lines: Vec<&Value> = glue
-        .get("tabs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .collect();
+    let tabs: Vec<&Value> = elements_in(params.get("tabs")).collect();
+    let lines: Vec<&Value> = elements_in(glue.get("tabs")).collect();
     if tabs.len() != lines.len() {
         return Err(format!(
             "it has {} tabs and its glued constraint {} glue lines, one for each tab in the card's order",

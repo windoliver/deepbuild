@@ -4,16 +4,23 @@ import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { transcriptReaders } from '@deepbuild/adapters';
 import { fixtures, type JsonValue } from '@deepbuild/contracts';
-import { openEvidenceStore } from '@deepbuild/evidence';
-import { openRecord, openRecordReader, ulid, type Connection, type RecordStore } from '@deepbuild/record';
+import { openEvidenceStore, type EvidenceStore } from '@deepbuild/evidence';
+import { openRecord, openRecordReader, ulid, type Connection, type RecordReader, type RecordStore } from '@deepbuild/record';
 import { lookup, referenceAddress } from '../src/lookup.ts';
 
 const dirs: string[] = [];
 const records: RecordStore[] = [];
+const opened: RecordReader[] = [];
 afterEach(async () => {
+  for (const r of opened.splice(0)) r.close();
   for (const r of records.splice(0)) await r.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
+const reading = (options: Parameters<typeof openRecordReader>[0]): RecordReader => {
+  const reader = openRecordReader(options);
+  opened.push(reader);
+  return reader;
+};
 let t = Date.now() - 3_600_000;
 const tick = () => (t += 1000);
 const SHA = 'a3f9c2e71b5d40c8e2f6a1b9d7c3e5f0a2b4c6d8';
@@ -23,7 +30,7 @@ const NEWER = '0199f7e6-d5c4-7b3a-9281-706f5e4d3c2b';
 const lettersOf = (id: string): string => id.replace(/-/g, '');
 const you = { actor: 'you', scope: 'you' } as const;
 
-async function recordIn(dir: string): Promise<{ record: RecordStore; put: (conn: Partial<Connection> & { writer: string }, kind: string, data: Record<string, JsonValue>, more?: { v?: number; subject?: string }) => Promise<string> }> {
+async function recordIn(dir: string): Promise<{ record: RecordStore; evidence: EvidenceStore; put: (conn: Partial<Connection> & { writer: string }, kind: string, data: Record<string, JsonValue>, more?: { v?: number; subject?: string }) => Promise<string> }> {
   const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: () => t });
   const record = await openRecord({ path: join(dir, 'ledger.db'), now: () => t, evidence, readers: transcriptReaders });
   records.push(record);
@@ -32,7 +39,7 @@ async function recordIn(dir: string): Promise<{ record: RecordStore; put: (conn:
     await record.append({ ...you, ...conn } as Connection, { v: more.v ?? 1, id, kind, ts: t, ...(more.subject ? { subject: more.subject } : {}), data });
     return id;
   };
-  return { record, put };
+  return { record, evidence, put };
 }
 const started = (put: Awaited<ReturnType<typeof recordIn>>['put'], dir: string, session: string, agent: string, branch: string): Promise<string> =>
   put({ writer: 'hook', session, project: 'shop', agent }, 'session.start', { agent, worktree: dir, branch, thread: `thread-${session.slice(0, 8)}` });
@@ -52,35 +59,31 @@ test('each kind of pasted reference names what the record ties to it, newest fir
   await started(put, dir, NEWER, 'claude-code', 'fix/totals');
   await put({ writer: 'core', session: NEWER }, 'session.reading', { reading: `Opened pull request ${PR}` }, { subject: `session:${lettersOf(NEWER)}` });
   await record.sync();
-  const reader = openRecordReader({ path: join(dir, 'ledger.db') });
-  try {
-    const named = async (query: string): Promise<string[]> => (await lookup(reader, query, { referencesOnly: true })).hits.map((h) => h.address ?? '');
-    expect(await named(SHA.slice(0, 7))).toEqual([`session/${OLDER}`]);
-    expect(await named(SHA)).toEqual([`session/${OLDER}`]);
-    expect(await named(PR)).toEqual([`session/${NEWER}`]);
-    expect(await named(`${PR}/files`)).toEqual([`session/${NEWER}`]);
-    expect(await named('#412')).toEqual([`session/${NEWER}`]);
-    expect(await named('https://github.com/acme/shop/pull/77')).toEqual([`session/${OLDER}`]);
-    expect(await named('https://github.com/acme/shop/issues/2024')).toEqual([`session/${OLDER}`]);
-    expect(await named('https://github.com/acme/shop/pull/78')).toEqual([`session/${OLDER}`]);
-    expect(await named('https://github.com/acme/shop/issues/7')).toEqual([`session/${OLDER}`]);
-    expect(await named('https://github.com/other/shop/issues/2024')).toEqual([]);
-    expect(await named('#2024')).toEqual([`session/${OLDER}`]);
-    expect(await named('fix/totals')).toEqual([`session/${NEWER}`, `session/${OLDER}`]);
-    expect(await named(NEWER)).toEqual([`session/${NEWER}`]);
-    expect(await named(NEWER.slice(0, 13))).toEqual([`session/${NEWER}`]);
-    expect(await named(lettersOf(OLDER))).toEqual([`session/${OLDER}`]);
-    expect(await named(`codex://threads/${OLDER}`)).toEqual([`session/${OLDER}`]);
-    expect(await named(`claude://resume?session=${NEWER}`)).toEqual([`session/${NEWER}`]);
-    expect(await named(`ask:${ask}`)).toEqual([`ask/${ask}`]);
-    expect(await named(ask)).toEqual([`ask/${ask}`]);
-    expect(await named('επανασύνδεση')).toEqual([]);
-    const none = await lookup(reader, 'b7e1d0c9f8');
-    expect(none.hits).toEqual([]);
-    for (const kind of [/PR/, /issue/, /#n/, /SHA/, /branch/, /session ID/, /link/, /ask/]) expect(none.none).toMatch(kind);
-  } finally {
-    reader.close();
-  }
+  const reader = reading({ path: join(dir, 'ledger.db') });
+  const named = async (query: string): Promise<string[]> => (await lookup(reader, query, { referencesOnly: true })).hits.map((h) => h.address ?? '');
+  expect(await named(SHA.slice(0, 7))).toEqual([`session/${OLDER}`]);
+  expect(await named(SHA)).toEqual([`session/${OLDER}`]);
+  expect(await named(PR)).toEqual([`session/${NEWER}`]);
+  expect(await named(`${PR}/files`)).toEqual([`session/${NEWER}`]);
+  expect(await named('#412')).toEqual([`session/${NEWER}`]);
+  expect(await named('https://github.com/acme/shop/pull/77')).toEqual([`session/${OLDER}`]);
+  expect(await named('https://github.com/acme/shop/issues/2024')).toEqual([`session/${OLDER}`]);
+  expect(await named('https://github.com/acme/shop/pull/78')).toEqual([`session/${OLDER}`]);
+  expect(await named('https://github.com/acme/shop/issues/7')).toEqual([`session/${OLDER}`]);
+  expect(await named('https://github.com/other/shop/issues/2024')).toEqual([]);
+  expect(await named('#2024')).toEqual([`session/${OLDER}`]);
+  expect(await named('fix/totals')).toEqual([`session/${NEWER}`, `session/${OLDER}`]);
+  expect(await named(NEWER)).toEqual([`session/${NEWER}`]);
+  expect(await named(NEWER.slice(0, 13))).toEqual([`session/${NEWER}`]);
+  expect(await named(lettersOf(OLDER))).toEqual([`session/${OLDER}`]);
+  expect(await named(`codex://threads/${OLDER}`)).toEqual([`session/${OLDER}`]);
+  expect(await named(`claude://resume?session=${NEWER}`)).toEqual([`session/${NEWER}`]);
+  expect(await named(`ask:${ask}`)).toEqual([`ask/${ask}`]);
+  expect(await named(ask)).toEqual([`ask/${ask}`]);
+  expect(await named('επανασύνδεση')).toEqual([]);
+  const none = await lookup(reader, 'b7e1d0c9f8');
+  expect(none.hits).toEqual([]);
+  for (const kind of [/PR/, /issue/, /#n/, /SHA/, /branch/, /session ID/, /link/, /ask/]) expect(none.none).toMatch(kind);
   expect(await referenceAddress('fix/totals', dir)).toEqual({ address: `session/${NEWER}` });
   expect(await referenceAddress('b7e1d0c9f8', dir)).toEqual({ none: expect.stringMatching(/Nothing names "b7e1d0c9f8"/) });
   expect(await referenceAddress('fix/totals', join(dir, 'no-hub-here'))).toEqual({ none: expect.stringMatching(/Nothing names "fix\/totals"/) });
@@ -105,37 +108,28 @@ test('words find your prompt, the agent\'s message, a call\'s command, a path it
   const decision = await put({ writer: 'core' }, 'decision.created', { key: 'a'.repeat(64), scope: 'all', answer: 'Keep the reconnect backoff under 30 seconds', ask: `ask:${ulid(t)}` });
   await record.indexTranscripts();
   await record.sync();
-  const reader = openRecordReader({ path: join(dir, 'ledger.db'), evidence: store, readers: transcriptReaders });
-  try {
-    const handles = async (query: string): Promise<string[]> => (await lookup(reader, query)).hits.map((h) => h.handle);
-    const message = (id: string): string => `session:${lettersOf(OLDER)}#${id}`;
-    expect(await handles('overnight')).toEqual([message('p1')]);
-    expect(await handles('npm soak')).toEqual([message('a1')]);
-    expect(await handles('jitterbudget')).toEqual([]);
-    expect(await handles('retry')).toEqual([`session:${lettersOf(OLDER)}`]);
-    expect(await handles('reconnect backoff')).toEqual([message('a1'), `decision:${decision}`]);
-    const [said] = (await lookup(reader, 'reconnect backoff')).hits;
-    expect(said).toEqual({ handle: message('a1'), address: `session/${OLDER}/a1`, by: 'words', context: expect.stringContaining('reconnect backoff now doubles'), session: OLDER, title: 'Pool retry tuning', agent: 'claude-code', repo: 'shop', word: 'working', ended: false });
-    const [touched] = (await lookup(reader, 'retry')).hits;
-    expect(touched).toMatchObject({ address: `session/${OLDER}`, context: expect.stringMatching(/^touched \/tmp\/shop\/(src\/pool\/retry\.ts|test\/retry\.test\.ts)$/), agent: 'claude-code', repo: 'shop', word: 'working' });
-  } finally {
-    reader.close();
-  }
+  const reader = reading({ path: join(dir, 'ledger.db'), evidence: store, readers: transcriptReaders });
+  const handles = async (query: string): Promise<string[]> => (await lookup(reader, query)).hits.map((h) => h.handle);
+  const message = (id: string): string => `session:${lettersOf(OLDER)}#${id}`;
+  expect(await handles('overnight')).toEqual([message('p1')]);
+  expect(await handles('npm soak')).toEqual([message('a1')]);
+  expect(await handles('jitterbudget')).toEqual([]);
+  expect(await handles('retry')).toEqual([`session:${lettersOf(OLDER)}`]);
+  expect(await handles('reconnect backoff')).toEqual([message('a1'), `decision:${decision}`]);
+  const [said] = (await lookup(reader, 'reconnect backoff')).hits;
+  expect(said).toEqual({ handle: message('a1'), address: `session/${OLDER}/a1`, by: 'words', context: expect.stringContaining('reconnect backoff now doubles'), session: OLDER, title: 'Pool retry tuning', agent: 'claude-code', repo: 'shop', word: 'working', ended: false });
+  const [touched] = (await lookup(reader, 'retry')).hits;
+  expect(touched).toMatchObject({ address: `session/${OLDER}`, context: expect.stringMatching(/^touched \/tmp\/shop\/(src\/pool\/retry\.ts|test\/retry\.test\.ts)$/), agent: 'claude-code', repo: 'shop', word: 'working' });
   await put({ writer: 'core', session: OLDER }, 'session.end', { reason: 'process_exited' }, { v: 2, subject: `session:${lettersOf(OLDER)}` });
   await record.sync();
-  const after = openRecordReader({ path: join(dir, 'ledger.db'), evidence: store, readers: transcriptReaders });
-  try {
-    expect((await lookup(after, 'overnight')).hits[0]?.ended).toBe(true);
-  } finally {
-    after.close();
-  }
+  const after = reading({ path: join(dir, 'ledger.db'), evidence: store, readers: transcriptReaders });
+  expect((await lookup(after, 'overnight')).hits[0]?.ended).toBe(true);
 });
 
 test('lookup stops reading transcripts at 50 eligible messages in newest session order, with or without the index', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'lookup-limit-'));
   dirs.push(dir);
-  const { record, put } = await recordIn(dir);
-  const evidence = await openEvidenceStore({ root: join(dir, 'evidence'), now: () => t });
+  const { record, evidence, put } = await recordIn(dir);
   const capture = evidence.connect({ role: 'deepbuild', via: 'capture' });
   for (const session of ['a1', 'b2', 'c3']) {
     await started(put, dir, session, 'claude-code', 'main');
@@ -152,13 +146,9 @@ test('lookup stops reading transcripts at 50 eligible messages in newest session
     await record.sync();
     let reads = 0;
     const readers = transcriptReaders.map((reader) => ({ start() { reads++; return reader.start(); } }));
-    const reader = openRecordReader({ path: join(dir, 'ledger.db'), evidence, readers });
-    try {
-      expect((await lookup(reader, 'retry')).hits.map((hit) => hit.handle)).toEqual(expected);
-      expect(reads / readers.length).toBe(2);
-      expect((await lookup(record, 'retry')).hits.map((hit) => hit.handle)).toEqual(expected);
-    } finally {
-      reader.close();
-    }
+    const reader = reading({ path: join(dir, 'ledger.db'), evidence, readers });
+    expect((await lookup(reader, 'retry')).hits.map((hit) => hit.handle)).toEqual(expected);
+    expect(reads / readers.length).toBe(2);
+    expect((await lookup(record, 'retry')).hits.map((hit) => hit.handle)).toEqual(expected);
   }
 });

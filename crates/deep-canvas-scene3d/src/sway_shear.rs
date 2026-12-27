@@ -8,10 +8,7 @@ use crate::scene::{Affine3, Solid, Swaying};
 pub(crate) fn swaying_shape(mesh: u64, id: &str) -> u64 {
     let mut h = deep_canvas::schedule::Hasher::new("scene3d.sway");
     h.text(&format!("{mesh}#{id}"));
-    let key = h.finish().0;
-    u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ])
+    crate::geom::first_word(h.finish().0)
 }
 
 pub(crate) fn rest_of(s: &Solid, h: u64) -> Option<(Arc<crate::geom::Mesh>, u64)> {

@@ -25,6 +25,7 @@ import { ulid } from '@deepbuild/record';
 import { bubblewrap, jobObjectWith, seatbelt, whatWindowsNeeds } from '@deepbuild/supervisor';
 import { authEnv } from './forge-port.js';
 import type { IntakeDeps, IntakeService } from './intake-port.js';
+import { authorityAsk } from './authority-ask.js';
 import { rootOf } from './paths.js';
 import { forgeFetch } from '@deepbuild/github';
 
@@ -663,12 +664,9 @@ export class Intake implements IntakeService {
   /** A held step that's due: one card of its own, in plain words, that your yes to the brief never answers. */
   private async hold(f: Fold, i: number, h: Held): Promise<void> {
     const step = { does: heldWords(h), changes: ['outside DeepBuild: money, a booking or a message'], undo: null, public: true, cost: h.usd };
-    const ask = await this.o.asks().raise(YOU, 'brief.held', {
-      kind: 'authority', may_answer: 'trusted_path', question: `${heldWords(h)}. It's due now for "${f.heading}", and your yes to its brief didn't cover it. DeepBuild never pays, books or sends it: you do.`,
-      options: [{ id: 'allow', label: "I'll do it", decision: 'allow' }, { id: 'deny', label: 'Skip it', decision: 'deny' }],
-      recommended: null, deadline: this.o.now() + 7 * DAY, fallback: 'you', default: 'deny', provisional: false, owner: 'you',
-      key: sha256(`held:${f.key}:${i}`), pinned_to: { kind: 'evidence', ref: f.key },
-    }, { steps: [step], diff: sha256(`held:${f.key}:${i}`) });
+    const question = `${heldWords(h)}. It's due now for "${f.heading}", and your yes to its brief didn't cover it. DeepBuild never pays, books or sends it: you do.`;
+    const key = sha256(`held:${f.key}:${i}`);
+    const ask = await this.o.asks().raise(YOU, 'brief.held', authorityAsk(question, ['allow', "I'll do it"], ['deny', 'Skip it'], this.o.now() + 7 * DAY, key, f.key), { steps: [step], diff: key });
     await this.o.appendCore('brief.made', { step: 'held', key: f.key, index: i, ask }, { subject: f.ask! });
   }
   /** Every brief on the record, folded by key. */
