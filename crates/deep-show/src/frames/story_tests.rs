@@ -1,4 +1,4 @@
-use deep_canvas::registry::{BuildSet, Registry};
+use deep_canvas::registry::BuildSet;
 use deep_canvas::schedule::{default_view, Options, Scheduler, Session};
 use deep_canvas_marks::modules::{tokens, Drawing};
 use deep_canvas_marks::scene::Mark;
@@ -67,11 +67,7 @@ fn story() -> Value {
 
 #[test]
 fn a_session_shows_what_the_rows_hold_at_t_in_every_reader() {
-    let mut registry = Registry::new(BuildSet::R2);
-    for m in crate::modules(BuildSet::R2) {
-        registry = registry.with(m);
-    }
-    let sealed = registry.seal().expect("seals");
+    let sealed = crate::tests::sealed(BuildSet::R2);
     let look = tokens(&crate::hub::shipped_look().light);
     let mut s = Scheduler::new(&sealed, Options::default());
     let doc = story();
@@ -120,11 +116,7 @@ fn a_session_shows_what_the_rows_hold_at_t_in_every_reader() {
 
 #[test]
 fn a_vector_writing_on_draws_its_outline_and_its_parts_in_the_frame() {
-    let mut registry = Registry::new(BuildSet::R2);
-    for m in crate::modules(BuildSet::R2) {
-        registry = registry.with(m);
-    }
-    let sealed = registry.seal().expect("seals");
+    let sealed = crate::tests::sealed(BuildSet::R2);
     let look = tokens(&crate::hub::shipped_look().light);
     let mut s = Scheduler::new(&sealed, Options::default());
     let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><path id="a" fill="currentColor" d="M10 10H130V90H10Z"/></svg>"#;

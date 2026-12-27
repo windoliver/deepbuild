@@ -465,16 +465,9 @@ mod tests {
         img.px[0] = [0.2, 0.4, 0.6, 1.0];
         img.px[1] = [0.9, 0.05, 0.3, 0.5];
         let params = BTreeMap::from([("m0_gain".to_string(), json!(2.0))]);
-        let env = Env {
-            t: 0.0,
-            seed: 7,
-            clip: [0.0; 16],
-            inverse_clip: [0.0; 16],
-            eye: [0.0; 4],
-            inputs: interp::inputs(&c, &params, &BTreeMap::new()),
-            textures: BTreeMap::from([("src".to_string(), &img)]),
-            normals: [[0.0; 3]; 3],
-        };
+        let textures = BTreeMap::from([("src".to_string(), &img)]);
+        let inputs = interp::inputs(&c, &params, &BTreeMap::new());
+        let env = Env::new(0.0, 7, inputs, textures);
         let out = interp::pass(&c, &env, [2, 1]).expect("runs");
         for (got, px) in out.px.iter().zip(&img.px) {
             for i in 0..3 {
@@ -542,16 +535,9 @@ mod tests {
             ("m0_gain".to_string(), json!(1.5)),
             ("m1_gain".to_string(), json!(1.5)),
         ]);
-        let env = Env {
-            t: 0.0,
-            seed: 7,
-            clip: [0.0; 16],
-            inverse_clip: [0.0; 16],
-            eye: [0.0; 4],
-            inputs: interp::inputs(&c, &params, &BTreeMap::new()),
-            textures: BTreeMap::from([("src".to_string(), img)]),
-            normals: [[0.0; 3]; 3],
-        };
+        let textures = BTreeMap::from([("src".to_string(), img)]);
+        let inputs = interp::inputs(&c, &params, &BTreeMap::new());
+        let env = Env::new(0.0, 7, inputs, textures);
         interp::pass(&c, &env, [img.w, img.h]).expect("runs")
     }
 
@@ -623,16 +609,9 @@ mod tests {
 
     fn run_seeded(g: &Value, img: &Image, seed: u32, params: &BTreeMap<String, Value>) -> Image {
         let c = read_and_check(g).unwrap_or_else(|e| panic!("{}: {e:?}", g["id"]));
-        let env = Env {
-            t: 0.0,
-            seed,
-            clip: [0.0; 16],
-            inverse_clip: [0.0; 16],
-            eye: [0.0; 4],
-            inputs: interp::inputs(&c, params, &BTreeMap::new()),
-            textures: BTreeMap::from([("src".to_string(), img)]),
-            normals: [[0.0; 3]; 3],
-        };
+        let textures = BTreeMap::from([("src".to_string(), img)]);
+        let inputs = interp::inputs(&c, params, &BTreeMap::new());
+        let env = Env::new(0.0, seed, inputs, textures);
         interp::pass(&c, &env, [img.w, img.h]).expect("runs")
     }
 

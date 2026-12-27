@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::ops;
 use serde_json::{Map, Value};
 
@@ -307,15 +308,11 @@ impl Reader {
                     "handbrake",
                 ],
             );
-            let sp = join(&p, "suspension");
-            let s = &self.obj(
-                w.get("suspension").unwrap_or(&Value::Null),
-                &sp,
-                &["rest", "travel", "hz", "damping_ratio"],
-            );
+            let keys = ["rest", "travel", "hz", "damping_ratio"];
+            let (sp, s) = &self.part(w, "suspension", &p, &keys);
             for (m, key, path) in [(w, "at", &p), (w, "radius", &p)]
                 .into_iter()
-                .chain(["rest", "travel", "hz"].map(|k| (s, k, &sp)))
+                .chain(["rest", "travel", "hz"].map(|k| (s, k, sp)))
             {
                 if !m.contains_key(key) {
                     let what = format!("wheel {name} needs {}", join(path, key));
@@ -327,10 +324,10 @@ impl Reader {
                 Wheel {
                     at: self.vec3(w, "at", &p, [0.0; 3]),
                     radius: self.num(w, "radius", &p, 0.1, f64::MIN_POSITIVE, f64::MAX),
-                    rest: self.num(s, "rest", &sp, 0.0, 0.0, f64::MAX),
-                    travel: self.num(s, "travel", &sp, 0.0, 0.0, f64::MAX),
-                    hz: self.num(s, "hz", &sp, 1.0, f64::MIN_POSITIVE, f64::MAX),
-                    damping_ratio: self.num(s, "damping_ratio", &sp, DAMPING_RATIO, 0.0, f64::MAX),
+                    rest: self.num(s, "rest", sp, 0.0, 0.0, f64::MAX),
+                    travel: self.num(s, "travel", sp, 0.0, 0.0, f64::MAX),
+                    hz: self.num(s, "hz", sp, 1.0, f64::MIN_POSITIVE, f64::MAX),
+                    damping_ratio: self.num(s, "damping_ratio", sp, DAMPING_RATIO, 0.0, f64::MAX),
                     grip: self.num(w, "grip", &p, GRIP, 0.0, f64::MAX),
                     steers: self.flag(w, "steers", &p, STEERS),
                     drives: self.flag(w, "drives", &p, DRIVES),
@@ -537,11 +534,7 @@ pub fn flat(doc: &Value) -> Vec<Refusal> {
     if d == 3.0 {
         return Vec::new();
     }
-    let bodies = doc
-        .get("bodies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let bodies = entries_in(doc.get("bodies"));
     bodies
         .filter(|(_, b)| b["kind"] == "vehicle")
         .map(|(id, _)| Refusal {

@@ -4,6 +4,7 @@
 //! contact the backend reused past the edge would hang it in the air; and ten dominoes that fall
 //! in order and end resting on each other, not in each other.
 
+use deep_canvas::camera::{cross, dot, length, sub};
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
@@ -47,25 +48,25 @@ fn stack() -> Fixture {
     fixture("small_stack", w, 1440, m, 0.0, Tolerance::M(0.02 * SIDE))
 }
 
-pub(super) fn stack_beside_still() -> Fixture {
+fn stack_beside(name: &str, grip: Value) -> Fixture {
     let mut f = stack();
-    f.name = "small_stack_beside_friction_static".into();
-    let mut grip = material(0.5, 0.0);
-    grip["friction_static"] = json!(0.6);
+    f.name = name.into();
     f.world["contact_materials"]["grip"] = grip;
     f.world["shapes"]["pad"] = json!({"kind": "box", "half": [0.05, 0.005, 0.05]});
     f.world["bodies"]["pad"] = json!({"kind": "static", "shapes": [{"shape": "pad", "contact_material": "grip"}], "pose": {"pos": [1, 0.005, 0]}});
     f
 }
 
+pub(super) fn stack_beside_still() -> Fixture {
+    let mut grip = material(0.5, 0.0);
+    grip["friction_static"] = json!(0.6);
+    stack_beside("small_stack_beside_friction_static", grip)
+}
+
 pub(super) fn stack_beside_rows() -> Fixture {
-    let mut f = stack();
-    f.name = "small_stack_beside_contact_pairs".into();
-    f.world["contact_materials"]["grip"] = material(0.5, 0.0);
+    let mut f = stack_beside("small_stack_beside_contact_pairs", material(0.5, 0.0));
     f.world["contact_materials"]["rubber"] = material(0.9, 0.0);
     f.world["contact_pairs"] = json!([{"between": ["grip", "rubber"], "friction": 1.2}, {"between": ["grip", "grip"], "restitution": 0.2}]);
-    f.world["shapes"]["pad"] = json!({"kind": "box", "half": [0.05, 0.005, 0.05]});
-    f.world["bodies"]["pad"] = json!({"kind": "static", "shapes": [{"shape": "pad", "contact_material": "grip"}], "pose": {"pos": [1, 0.005, 0]}});
     f
 }
 
@@ -200,18 +201,13 @@ fn inside(a: &BodyState, b: &BodyState, half: [f64; 3]) -> f64 {
         [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| rotate(s.rot, e))
     };
     let (fa, fb) = (frame(a), frame(b));
-    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    let between = [0, 1, 2].map(|i| b.pos[i] - a.pos[i]);
+    let between = sub(b.pos, a.pos);
     let mut axes = fa.to_vec();
     axes.extend(fb);
     for u in fa {
         for v in fb {
-            let n = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            let len = ops::sqrt(dot(n, n));
+            let n = cross(u, v);
+            let len = length(n);
             if len > 1e-9 {
                 axes.push(n.map(|x| x / len));
             }

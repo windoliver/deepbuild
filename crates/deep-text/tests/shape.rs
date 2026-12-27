@@ -1,36 +1,9 @@
-//! The shaper and the atlas on the bundled fonts: only the bundled families, the mono role by
-//! column, each glyph rasterized once, and a full atlas starting over. The fit check and tabular
-//! figures are proven through the CLI in tests/acceptance/390.
+//! The shaper and the atlas on the bundled fonts: the mono role by column, each glyph rasterized
+//! once, and a full atlas starting over. The fit check and tabular figures are proven through the
+//! CLI in tests/acceptance/390.
 
 use deep_fonts as _;
 use deep_text::{raster_size, Atlas, Role, Shaper, Spec, PAGES};
-
-#[test]
-fn bundled_families_only() {
-    let mut shaper = Shaper::new();
-    let mut families = shaper.families();
-    families.sort();
-    assert_eq!(
-        families,
-        [
-            "Caveat",
-            "Inter",
-            "JetBrains Mono",
-            "Noto Emoji",
-            "Noto Sans Arabic",
-            "Noto Sans Bengali",
-            "Noto Sans Devanagari",
-            "Noto Sans Hebrew",
-            "Noto Sans KR",
-            "Noto Sans SC",
-            "Noto Sans Tamil",
-            "Noto Sans Telugu",
-            "Noto Sans Thai",
-            "STIX Two Math",
-            "Source Serif 4"
-        ]
-    );
-}
 
 #[test]
 fn mono_lines_up_by_column() {

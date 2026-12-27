@@ -28,10 +28,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import type { PlanInput } from '@deepbuild/asks';
+import { authorityAsk } from './authority-ask.js';
 import { call, notAnswered, type Reply } from './client.js';
 import { deepHook, hubControl } from './paths.js';
 import { activePlant, contractOf, refusal, Refused, ulid, type Plant } from './wire.js';
-import { shellQuote as q } from './shell.js';
+import { fields, shellQuote as q } from './shell.js';
 import { HostSessions } from './host-sessions.js';
 import { HostServices } from './host-services.js';
 import { BEFORE_ANY_CHANGE, HostRelay, type Asked, type RelayPlan } from './host-relay.js';
@@ -381,7 +382,7 @@ export class Hosts {
     const r = await this.read(host, [], FACTS);
     if (r.code !== 0) throw new Refused(refusal('unavailable', '/params/host', `BLOCKED: ${host}'s facts couldn't be read over SSH: ${r.stderr.trim().slice(-400)}`, host, true));
     const as_of = this.o.now();
-    const lines = r.stdout.split('\n').map((l) => l.split('\t'));
+    const lines = fields(r.stdout);
     const one = (key: string) => lines.find((l) => l[0] === key)?.[1] ?? null;
     const all = (key: string) => lines.filter((l) => l[0] === key).map((l) => l.slice(1));
     const gpus = all('gpu').map(([g = '']) => { const [name, memory_mb, driver] = g.split(',').map((s) => s.trim()); return { name, memory_mb: Number(memory_mb), driver }; });
@@ -416,11 +417,8 @@ export class Hosts {
       open = { answer, done };
       this.asking.set(host, open);
       const os = await this.facts(host, false).then((f) => String(((f.facts as Record<string, Reading>).system?.value as Obj | undefined)?.os ?? ''), () => '');
-      await this.o.raise('host.change', {
-        kind: 'authority', may_answer: 'trusted_path', question: `Let DeepBuild start runs as you on ${host}, as user services under your user there?`,
-        options: [{ id: 'allow', label: `Allow on ${host}`, decision: 'allow' }, { id: 'decline', label: "Don't", decision: 'deny' }],
-        recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
-      }, { steps: [{ does: `Start runs on ${host} as you: user services under your user, their files under ~/.deepbuild/runs there, never as root`, changes: [`${host}: user services deep-<run token>`], undo: `Stop them with ${os.startsWith('macOS') ? 'launchctl bootout' : 'systemctl --user stop'} on ${host}`, public: false, cost: 0 }], diff: key })
+      const question = `Let DeepBuild start runs as you on ${host}, as user services under your user there?`;
+      await this.o.raise('host.change', authorityAsk(question, ['allow', `Allow on ${host}`], ['decline', "Don't"], this.o.now() + DAY, key), { steps: [{ does: `Start runs on ${host} as you: user services under your user, their files under ~/.deepbuild/runs there, never as root`, changes: [`${host}: user services deep-<run token>`], undo: `Stop them with ${os.startsWith('macOS') ? 'launchctl bootout' : 'systemctl --user stop'} on ${host}`, public: false, cost: 0 }], diff: key })
         .then((ask) => { if (this.grants().asked[host]?.ask !== ask) this.keepAsk(host, ask, null); })
         .catch((error: unknown) => { this.asking.delete(host); throw error; });
     }
@@ -557,12 +555,8 @@ export class Hosts {
     // The script itself is evidence, so the ask shows the exact bytes your yes locks.
     await this.o.put(bytes, 'root-plan.script', `${host}:${script}`);
     const question = own?.question ?? `Run this root plan on ${host} as root? ${steps.length} step${steps.length === 1 ? '' : 's'}, from the script ${script} (sha256 ${locked.slice(0, 12)}).`;
-    const ask = await this.o.raise('host.root_plan', {
-      kind: 'authority', may_answer: 'trusted_path', question: `${question} Your yes runs nothing: you then run it with deep host run in your own terminal.`,
-      options: [{ id: 'approve', label: "I'll run it", decision: 'allow' }, { id: 'decline', label: "Don't run it", decision: 'deny' }],
-      recommended: null, deadline: this.o.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you',
-      key: sha(`host.root_plan:${host}:${script}:${locked}`), pinned_to: { kind: 'evidence', ref: locked },
-    }, { steps: steps.map((s) => ({ does: s.does, changes: s.changes, undo: s.undo, public: false, cost: 0 })), diff: locked });
+    const key = sha(`host.root_plan:${host}:${script}:${locked}`);
+    const ask = await this.o.raise('host.root_plan', authorityAsk(`${question} Your yes runs nothing: you then run it with deep host run in your own terminal.`, ['approve', "I'll run it"], ['decline', "Don't run it"], this.o.now() + DAY, key, locked), { steps: steps.map((s) => ({ does: s.does, changes: s.changes, undo: s.undo, public: false, cost: 0 })), diff: locked });
     const plans = this.plans();
     plans[ask] = { host, script, sha256: locked, steps, approved: plans[ask]?.approved ?? false, ...(own?.linger ? { linger: own.linger } : {}), ...(rule ? { rule } : {}), ...(own?.remove ? { remove: own.remove } : {}), ...(own?.relay ? { relay: own.relay } : {}) };
     this.keep(plans);
@@ -571,7 +565,7 @@ export class Hosts {
   /** The step that says what a package's install scripts do can't be undone; none when it has no install scripts. */
   private async installScripts(host: string, file: string): Promise<RootStep | undefined> {
     const r = await this.read(host, [file], PACKAGE);
-    const lines = r.stdout.split('\n').map((l) => l.split('\t'));
+    const lines = fields(r.stdout);
     const name = lines.find((l) => l[0] === 'name')?.[1] || basename(file);
     const scripts = lines.filter((l) => l[0] === 'script').map((l) => l[1]!);
     const unknown = r.code !== 0 || lines.some((l) => l[0] === 'unknown');
@@ -604,7 +598,7 @@ export class Hosts {
     const dir = `${PLANS}/${run.slice(4)}`;
     const r = await this.read(p.host, [run.slice(4)], RAN);
     if (r.code !== 0) throw new Refused(refusal('unavailable', '/params/run', `BLOCKED: what ${run} left on ${p.host} couldn't be read: ${r.stderr.trim().slice(-400)}`, run, true));
-    const lines = r.stdout.split('\n').map((l) => l.split('\t'));
+    const lines = fields(r.stdout);
     const one = (key: string) => lines.find((l) => l[0] === key)?.[1];
     if (one('owner') !== '0' || one('sha') !== p.sha256 || one('out') === undefined) return { ran: false, why: `nothing of ${ask} ran as root on ${p.host} from ${dir}` };
     if (one('state') === 'running') return { ran: false, why: `${run}, ${ask} as root on ${p.host}, is still running there: run deep host run's reading again once it ends` };
@@ -717,7 +711,7 @@ export class Hosts {
   private async recordDeclared(host: string, run: string, declared: Declared[]): Promise<void> {
     const paths = [...new Set(declared.flatMap((d) => d.changes).filter((c) => isAbsolute(c)))];
     const r = paths.length ? await this.read(host, paths, PRINTS) : { stdout: '' };
-    const prints = new Map(r.stdout.split('\n').map((l) => l.split('\t')).filter((l) => l.length === 2).map(([h, p]) => [p!, h === '-' ? null : h!]));
+    const prints = new Map(fields(r.stdout).filter((l) => l.length === 2).map(([h, p]) => [p!, h === '-' ? null : h!]));
     for (const d of declared) {
       await this.o.append('host.changed', {
         host, change: d.does, changes: d.changes, undo: d.undo, grant: 'you',

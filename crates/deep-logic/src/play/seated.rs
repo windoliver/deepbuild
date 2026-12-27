@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use super::{gesture, refused, Bound, Plants};
 use crate::driver::{Act, Driver, Hold};
 use crate::fighter::Fighter;
-use crate::grid_bot::{Bot as GridBot, Iface};
+use crate::grid_bot::{Action, Bot as GridBot, Iface};
 use crate::jumper::Jumper;
 use crate::piece::Piece;
 use crate::pilot::Pilot;
@@ -61,14 +61,8 @@ pub(super) fn joins(piece: &Value, bots: &[(u32, &Value)], t: i64) -> Result<Vec
         return Err(refused("bad_input", json!(what)));
     }
     let joined = |(player, _): &(u32, &Value)| Entry {
-        t,
-        seq: 0,
-        control: SEAT.into(),
-        value: Given::Number(JOINED),
-        writer: "bot".into(),
         player: *player,
-        as_of: None,
-        arrived: 0,
+        ..Entry::by("bot", t, SEAT, JOINED)
     };
     Ok(bots.iter().map(joined).collect())
 }
@@ -151,40 +145,16 @@ impl Seated {
                 (n.len() == 4).then(|| (n[0], [n[1] as i32, n[2] as i32, n[3] as i32]))
             })
             .collect();
-        let named = iface.as_ref();
+        let seat = (bot, iface.as_ref(), play, piece, seed);
         Ok(Seated {
             player,
-            jumper: Jumper::of(bot, named, play, piece, seed, plants.jumper)?,
-            space_walker: Walker::of(bot, named, play, piece, seed, (&bound.rides, plants.walker))?,
-            fighter: Fighter::of(bot, named, play, piece, seed, plants.fighter)?,
-            roamer: Roamer::of(
-                bot,
-                named,
-                play,
-                piece,
-                seed,
-                call.get("roam"),
-                plants.roamer_writes_position,
-            )?,
-            driver: Driver::of(
-                bot,
-                named,
-                play,
-                piece,
-                seed,
-                bound.course.as_ref(),
-                plants.driver,
-            )?,
-            pilot: Pilot::of(
-                bot,
-                named,
-                play,
-                piece,
-                seed,
-                bound.path.as_ref(),
-                plants.pilot,
-            )?,
-            playmaker: Playmaker::of(bot, named, play, piece, seed, plants.playmaker)?,
+            jumper: Jumper::of(seat, plants.jumper)?,
+            space_walker: Walker::of(seat, (&bound.rides, plants.walker))?,
+            fighter: Fighter::of(seat, plants.fighter)?,
+            roamer: Roamer::of(seat, call.get("roam"), plants.roamer_writes_position)?,
+            driver: Driver::of(seat, bound.course.as_ref(), plants.driver)?,
+            pilot: Pilot::of(seat, bound.path.as_ref(), plants.pilot)?,
+            playmaker: Playmaker::of(seat, plants.playmaker)?,
             walker,
             trained,
             chosen,
@@ -204,6 +174,10 @@ impl Seated {
         let Some(iface) = self.iface.as_ref() else {
             return Ok(());
         };
+        let sent = |k: i64, action: &Action, value: Given| Entry {
+            player,
+            ..Entry::by("bot", (k + 1) * step, &action.control, value)
+        };
         if let Some(j) = self.jumper.as_mut().filter(|_| k + 1 < until) {
             let emit =
                 |w: &mut World, k: i64, acts: &[(usize, Option<[i32; 2]>)]| -> Result<(), Value> {
@@ -217,17 +191,7 @@ impl Seated {
                             }
                         };
                         for value in values {
-                            let seq = w.track.get(&action.control).map_or(0, Vec::len) as u32;
-                            w.append(Entry {
-                                t: (k + 1) * step,
-                                seq,
-                                control: action.control.clone(),
-                                value,
-                                writer: "bot".into(),
-                                player,
-                                as_of: None,
-                                arrived: 0,
-                            })?;
+                            w.push(sent(k, action, value))?;
                         }
                     }
                     Ok(())
@@ -285,17 +249,7 @@ impl Seated {
                 Some(value) => vec![value],
             };
             for value in values {
-                let seq = world.track.get(&action.control).map_or(0, Vec::len) as u32;
-                world.append(Entry {
-                    t: (k + 1) * step,
-                    seq,
-                    control: action.control.clone(),
-                    value,
-                    writer: "bot".into(),
-                    player,
-                    as_of: None,
-                    arrived: 0,
-                })?;
+                world.push(sent(k, action, value))?;
             }
         }
         let row = match (self.walker.as_mut(), self.trained.as_mut()) {
@@ -309,19 +263,9 @@ impl Seated {
         };
         if k + 1 < until {
             if let Some(row) = row {
-                for value in gesture(controls, &iface.actions[row[0] as usize], row, plants) {
-                    let control = iface.actions[row[0] as usize].control.clone();
-                    let seq = world.track.get(&control).map_or(0, Vec::len) as u32;
-                    world.append(Entry {
-                        t: (k + 1) * step,
-                        seq,
-                        control,
-                        value,
-                        writer: "bot".into(),
-                        player,
-                        as_of: None,
-                        arrived: 0,
-                    })?;
+                let action = &iface.actions[row[0] as usize];
+                for value in gesture(controls, action, row, plants) {
+                    world.push(sent(k, action, value))?;
                 }
             }
         }

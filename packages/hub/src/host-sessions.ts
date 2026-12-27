@@ -12,7 +12,7 @@ import { namedByConfig, OWN_BY_NAME, runnerConfig } from '@deepbuild/gate';
 import { scriptsOf, type Changes } from './claim-changes.js';
 import { claudeCommand, longestDeadline, ourGroups, withHooks } from './claude-settings.js';
 import { madeBy } from './session-facts.js';
-import { shellQuote as q } from './shell.js';
+import { fields, shellQuote as q } from './shell.js';
 import { syncPath, writeAtomic } from './vfs.js';
 import { refusal, Refused, ulid } from './wire.js';
 import { parseYaml } from './yaml.js';
@@ -168,7 +168,10 @@ export class HostSessions {
   constructor(private readonly o: HostSessionsOptions) {}
 
   private keep(host: string, added: AddedHost): void {
-    writeAtomic(join(this.o.root, 'host-sessions.json'), Buffer.from(JSON.stringify({ hosts: { ...addedHosts(this.o.root), [host]: added } })));
+    this.save({ ...addedHosts(this.o.root), [host]: added });
+  }
+  private save(hosts: Record<string, AddedHost>): void {
+    writeAtomic(join(this.o.root, 'host-sessions.json'), Buffer.from(JSON.stringify({ hosts })));
   }
   /** The home of a host that was added, where its agents keep their sessions. */
   home(host: string): string | undefined { return addedHosts(this.o.root)[host]?.home; }
@@ -183,7 +186,7 @@ export class HostSessions {
     await this.o.hosts.granted(host);
     const blocked = (why: string, retry: boolean) => new Refused(refusal('unavailable', '/params/host', `BLOCKED: ${why}`, host, retry));
     const looked = await this.o.hosts.read(host, [], LOOK);
-    const lines = looked.stdout.split('\n').map((l) => l.split('\t'));
+    const lines = fields(looked.stdout);
     const home = lines.find((l) => l[0] === 'home')?.[1];
     if (looked.code !== 0 || !home?.startsWith('/')) throw blocked(`${host} couldn't be read over SSH: ${looked.stderr.trim().slice(-400)}`, true);
     const machine = lines.find((l) => l[0] === 'machine')?.[1] ?? '';
@@ -241,7 +244,7 @@ export class HostSessions {
   }
   /** What the host's deep-hook says of itself now, beside what this hub is. */
   private async report(host: string): Promise<Pick<AddedHost, 'version' | 'contract' | 'hubVersion' | 'hubContract'>> {
-    const said = (await this.o.hosts.exec(host, [], REPORT)).stdout.split('\n').map((l) => l.split('\t'));
+    const said = fields((await this.o.hosts.exec(host, [], REPORT)).stdout);
     const one = (key: string) => said.find((l) => l[0] === key)?.[1] || null;
     return { version: one('version'), contract: one('contract'), hubVersion: HUB_VERSION, hubContract: this.o.contract };
   }
@@ -273,7 +276,7 @@ export class HostSessions {
   /** One pass over the host's spool: how many files it brought here and replayed. */
   private async take(host: string): Promise<number> {
     const taken = await this.o.hosts.exec(host, [ulid(Date.now())], TAKE);
-    const files = taken.code === 0 ? taken.stdout.split('\n').map((l) => l.split('\t')).filter((l) => l[0] === 'file' && /^taken-[0-9A-Z]{26}\.jsonl$/.test(l[1] ?? '')) : [];
+    const files = taken.code === 0 ? fields(taken.stdout).filter((l) => l[0] === 'file' && /^taken-[0-9A-Z]{26}\.jsonl$/.test(l[1] ?? '')) : [];
     if (!files.length) return 0;
     const dir = join(this.o.root, 'spool', 'hosts', hostKey(host));
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -310,7 +313,7 @@ export class HostSessions {
   async spec(host: string, cwd: string, base: string): Promise<{ text: string | undefined; oid: string | undefined; spec: unknown; parsed: boolean }> {
     if (!/^[0-9a-f]{40}$/.test(base) || /^0+$/.test(base)) return { text: undefined, oid: undefined, spec: undefined, parsed: true };
     const r = await this.o.hosts.read(host, [cwd, base], SPEC_AT);
-    const lines = r.stdout.split('\n').map((l) => l.split('\t'));
+    const lines = fields(r.stdout);
     const oid = lines.find((l) => l[0] === 'oid')?.[1];
     if (r.code !== 0 || (!oid && r.stdout.trim() !== 'none')) throw Error(`.deepbuild/done.yaml couldn't be read on ${host} at the claim's base commit ${base.slice(0, 12)}, so the revision you approved is unknown`);
     if (!oid) return { text: undefined, oid: undefined, spec: undefined, parsed: true };
@@ -322,7 +325,7 @@ export class HostSessions {
     const asked = paths.map((p) => normalize(p)).filter((p) => p && p !== '.' && !isAbsolute(p) && !p.startsWith('..'));
     const r = asked.length ? await this.o.hosts.read(host, [cwd, String(max), ...asked], FILES) : { code: 0, stdout: 'read\n', stderr: '' };
     if (r.code !== 0 || !r.stdout.endsWith('read\n')) throw Error(`the session's folder on ${host} couldn't be read over SSH: ${r.stderr.trim().slice(-300)}`);
-    return new Map(r.stdout.split('\n').map((l) => l.split('\t')).filter((l) => l[0] === 'file' && asked[Number(l[1])] !== undefined).map((l) => [asked[Number(l[1])]!, Buffer.from(l[2] ?? '', 'base64')]));
+    return new Map(fields(r.stdout).filter((l) => l[0] === 'file' && asked[Number(l[1])] !== undefined).map((l) => [asked[Number(l[1])]!, Buffer.from(l[2] ?? '', 'base64')]));
   }
   async changes(host: string, cwd: string, base: string, ms: number, top: string | undefined): Promise<Changes> {
     const unread = (why: string): Changes => ({ changed: [], configs: new Map(), scripts: false, unread: `on ${host}, ${why}` });
@@ -332,7 +335,7 @@ export class HostSessions {
     const once = async (re: string): Promise<{ changes: Changes; named: string[] }> => {
       const r = await this.o.hosts.read(host, [cwd, base, String(Math.max(1, Math.floor(ms / 1000))), re, top ?? ''], CHANGES);
       if (r.code !== 0 || !r.stdout.endsWith('read\n')) return { named: [], changes: unread(`the read of what the claim changed didn't end (ssh exit ${String(r.code)}: ${r.stderr.trim().slice(-200)})`) };
-      const lines = r.stdout.split('\n').map((l) => l.split('\t'));
+      const lines = fields(r.stdout);
       const text = (name: string): string[] => lines.filter((l) => l[0] === name).map((l) => Buffer.from(l[1] ?? '', 'base64').toString('utf8'));
       const list = (name: string): string[] => text(name).flatMap((t) => t.split('\n').filter(Boolean));
       const failed = text('unread');
@@ -386,7 +389,7 @@ export class HostSessions {
   /** A host whose changes were undone (`deep host remove`): its sessions record here no more, and its link isn't opened again. */
   forget(host: string): void {
     const { [host]: gone, ...hosts } = addedHosts(this.o.root);
-    if (gone) writeAtomic(join(this.o.root, 'host-sessions.json'), Buffer.from(JSON.stringify({ hosts })));
+    if (gone) this.save(hosts);
   }
   /** Whether Claude Code on the host trusts a folder there, by its own record: the trust its spec's commands run on. */
   async trusted(host: string, cwd: string): Promise<boolean> {

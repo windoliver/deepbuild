@@ -72,19 +72,11 @@ impl Mismatch {
 impl Card {
     /// The card of `form` in the build `sealed` holds, its document and recorded track by hash.
     pub fn of(sealed: &Sealed, form: &Value, document: String, track: String) -> Card {
-        let mut names: Vec<String> = form
-            .pointer("/requires/modules")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(name, _)| name.clone())
-            .collect();
-        for item in form
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        let mut names: Vec<String> =
+            deep_canvas::document::entries_in(form.pointer("/requires/modules"))
+                .map(|(name, _)| name.clone())
+                .collect();
+        for item in deep_canvas::document::entries_in(form.get("items")) {
             let kind = item.1.get("kind").and_then(Value::as_str).unwrap_or("");
             let module = sealed.module_of_kind(kind.split('@').next().unwrap_or(kind));
             names.extend(module.map(str::to_string));

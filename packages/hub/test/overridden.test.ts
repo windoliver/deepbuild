@@ -6,13 +6,9 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { hookLine, recorded, reply, send, session, withHub } from './hub.js';
+import { hookLine, readings, recorded, reply, send, session, withHub } from './hub.js';
 
 const PUSH = { tool_name: 'Bash', tool_input: { command: 'git push --force origin main' }, tool_use_id: 'toolu_01Push1033' };
-const readings = (root: string, id: string): string[] => {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try { return (db.prepare("SELECT json_extract(data, '$.reading') AS r FROM events WHERE kind = 'session.reading' AND session_id = ? ORDER BY log_pos").all(id) as { r: string }[]).map((x) => x.r); } finally { db.close(); }
-};
 
 describe('a deny that did not hold', () => {
   it('is recorded when the denied call\'s PostToolUse reaches a hub started after the deny', async () => {

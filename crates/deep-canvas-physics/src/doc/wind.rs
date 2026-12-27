@@ -118,25 +118,20 @@ impl Reader {
                 speed: self.needed(g, "speed", &gp, 0.0),
             }
         });
-        let cp = join(p, "coupling");
-        let c = &self.obj(
-            m.get("coupling").unwrap_or(&Value::Null),
-            &cp,
-            &["kind", "coefficient"],
-        );
+        let (cp, c) = &self.part(m, "coupling", p, &["kind", "coefficient"]);
         if c.get("kind").and_then(Value::as_str) != Some("aero_triangles") {
             let what = format!(
                 "{} must be aero_triangles, the one way a wind pushes a body",
-                join(&cp, "kind")
+                join(cp, "kind")
             );
             self.refuse(
                 "out_of_range",
-                join(&cp, "kind"),
+                join(cp, "kind"),
                 c.get("kind").unwrap_or(&Value::Null),
                 what,
             );
         }
-        let coefficient = self.needed(c, "coefficient", &cp, 0.0);
+        let coefficient = self.needed(c, "coefficient", cp, 0.0);
         let seed = match m.get("seed") {
             None => self.seed,
             Some(s) => s.as_u64().unwrap_or_else(|| {

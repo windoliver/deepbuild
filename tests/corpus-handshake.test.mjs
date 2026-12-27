@@ -2,40 +2,12 @@
 // (adapters/corpus/<agent>/<version>/mcp-initialize.json, from that version's client) and to one entry per version,
 // so a facts file can't claim a revision by citing another client's recording or by a second entry for a version.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { corpusFailures } from './corpus-failures.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-
-/**
- * The corpus check's handshake lines in a copy of the scripts, adapters and the handshake entry, `plant` applied to
- * Codex's handshake entries (and given the copy's root, to change a recording). The check must have run to its end.
- */
-function handshakeLines(plant) {
-  const dir = mkdtempSync(join(tmpdir(), 'corpus-handshake-'));
-  try {
-    for (const file of ['scripts/corpus.mjs', 'scripts/corpus-redact.mjs', 'packages/contracts/schemas/mcp.handshake@1.json']) {
-      mkdirSync(join(dir, file, '..'), { recursive: true });
-      cpSync(join(root, file), join(dir, file));
-    }
-    cpSync(join(root, 'adapters'), join(dir, 'adapters'), { recursive: true });
-    const file = join(dir, 'adapters/codex.facts.json');
-    const facts = JSON.parse(readFileSync(file, 'utf8'));
-    plant(facts.mcpHandshake.entries, dir);
-    writeFileSync(file, JSON.stringify(facts));
-    const run = spawnSync(process.execPath, ['scripts/corpus.mjs', 'check'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    assert.ok(run.status === 0 || run.status === 1, `corpus.mjs check exited ${run.status}: ${run.stderr.slice(-2000)}`);
-    assert.match(run.stdout, /^(PASS corpus|FAIL corpus: )/m, 'corpus.mjs check reported no verdict');
-    return run.stdout.split('\n').filter((line) => /^FAIL corpus: .*(MCP handshake|MCP client opens|initialize request)/.test(line));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
+const handshakeLines = (plant) => corpusFailures('adapters/codex.facts.json', /^FAIL corpus: .*(MCP handshake|MCP client opens|initialize request)/, (facts, dir) => plant(facts.mcpHandshake.entries, dir));
 const at = (entries, version) => entries.find((e) => e.versions.includes(version));
 
 test('the shipped facts give no handshake failure', () => {

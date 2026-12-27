@@ -6,18 +6,15 @@
 //! by its PID and deletes the profile it gave it. Nothing leaves this machine.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::Write;
+use std::net::TcpStream;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use deep_canvas::canon::sha256_hex;
 use serde_json::{json, Value};
 
 use crate::hub::Hub;
-use crate::processes::InGroup;
 
 /// How long the page may take to measure the piece before the part reads as not run.
 const DEADLINE: Duration = Duration::from_secs(3600);
@@ -29,6 +26,8 @@ pub struct Files {
     document: String,
     track: String,
 }
+
+type Routes = BTreeMap<String, (&'static str, Vec<u8>)>;
 
 const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>net.budget's web part</title><script type="module">
 const post = (body) => fetch('/results', { method: 'POST', body: JSON.stringify(body) });
@@ -97,9 +96,6 @@ impl Hub<'_> {
 /// The part the web player measured for `request` (`{track, steps, len, window, frame_ms,
 /// from_step}`), playing the piece in headless Chrome at `chrome`.
 pub fn measure(chrome: &Path, files: &Files, request: &Value) -> Result<Value, Value> {
-    if !chrome.exists() {
-        return Err(json!(format!("no Chrome at {}", chrome.display())));
-    }
     let (wasm, glue) = crate::export::full_player();
     let fonts: Vec<&str> = files
         .fonts
@@ -110,7 +106,7 @@ pub fn measure(chrome: &Path, files: &Files, request: &Value) -> Result<Value, V
         "document": files.document, "track": files.track, "request": request, "fonts": files.fonts,
         "files": files.by_sha.keys().filter(|s| !fonts.contains(&s.as_str())).collect::<Vec<_>>(),
     });
-    let mut routes: BTreeMap<String, (&str, Vec<u8>)> = BTreeMap::new();
+    let mut routes = Routes::new();
     routes.insert("/".into(), ("text/html", PAGE.as_bytes().to_vec()));
     routes.insert(
         "/ask.json".into(),
@@ -124,70 +120,20 @@ pub fn measure(chrome: &Path, files: &Files, request: &Value) -> Result<Value, V
             ("application/octet-stream", bytes.clone()),
         );
     }
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| json!(e.to_string()))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| json!(e.to_string()))?
-        .port();
-    listener
-        .set_nonblocking(true)
-        .map_err(|e| json!(e.to_string()))?;
-    let (posted, results) = mpsc::channel();
-    let stop = Arc::new(AtomicBool::new(false));
-    let server = {
-        let stop = stop.clone();
-        std::thread::spawn(move || {
-            while !stop.load(Ordering::Relaxed) {
-                match listener.accept() {
-                    Ok((stream, _)) => {
-                        if let Some(body) = serve(stream, &routes) {
-                            let _ = posted.send(body);
-                        }
-                    }
-                    Err(_) => std::thread::sleep(Duration::from_millis(20)),
-                }
-            }
-        })
-    };
-    let profile =
-        std::env::temp_dir().join(format!("deep-280-chrome-{}-{port}", std::process::id()));
-    let started = std::process::Command::new(chrome)
-        .args([
-            "--headless=new",
-            "--disable-gpu",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-extensions",
-            "--use-mock-keychain",
-            "--password-store=basic",
-            "--disable-background-networking",
-            "--disable-component-update",
-        ])
-        .arg(format!("--user-data-dir={}", profile.display()))
-        .arg(format!("http://127.0.0.1:{port}/"))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn_in_group();
-    let out = match started {
-        Ok(mut child) => {
-            let got = results.recv_timeout(DEADLINE);
-            crate::processes::stop(&child);
-            let _ = child.wait();
-            match got {
-                Ok(body) => read_post(&body),
-                Err(_) => Err(json!(format!(
-                    "the web player didn't post its part within {} s",
-                    DEADLINE.as_secs()
-                ))),
-            }
-        }
-        Err(e) => Err(json!(format!("Chrome didn't start: {e}"))),
-    };
-    stop.store(true, Ordering::Relaxed);
-    let _ = server.join();
-    let _ = std::fs::remove_dir_all(&profile);
-    out
+    let body = crate::chrome::posted(
+        chrome,
+        ("280", "/"),
+        &["--disable-gpu"],
+        (DEADLINE, Duration::ZERO),
+        move |method, path, out| serve(method, path, &routes, out),
+    )
+    .map_err(|why| json!(why))?;
+    read_post(&body.ok_or_else(|| {
+        json!(format!(
+            "the web player didn't post its part within {} s",
+            DEADLINE.as_secs()
+        ))
+    })?)
 }
 
 /// The page's post: the part, with the browser it ran in.
@@ -204,47 +150,14 @@ fn read_post(body: &[u8]) -> Result<Value, Value> {
     Ok(part)
 }
 
-/// One request: a GET answered from `routes`, or the page's POST, whose body it returns.
-fn serve(stream: TcpStream, routes: &BTreeMap<String, (&str, Vec<u8>)>) -> Option<Vec<u8>> {
-    let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
-    let mut reader = BufReader::new(stream.try_clone().ok()?);
-    let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
-    let mut parts = line.split_whitespace();
-    let (method, path) = (parts.next()?.to_string(), parts.next()?.to_string());
-    let mut length = 0usize;
-    loop {
-        let mut h = String::new();
-        if reader.read_line(&mut h).ok()? == 0 || h.trim().is_empty() {
-            break;
-        }
-        if let Some((k, v)) = h.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("content-length") {
-                length = v.trim().parse().unwrap_or(0);
-            }
-        }
-    }
-    let mut out = stream;
-    // Cross-origin isolated, so the page's clock keeps its finer resolution.
-    let head = |status: &str, kind: &str, len: usize| {
-        format!("HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {len}\r\ncache-control: no-store\r\ncross-origin-opener-policy: same-origin\r\ncross-origin-embedder-policy: require-corp\r\nconnection: close\r\n\r\n")
+fn serve(method: &str, path: &str, routes: &Routes, out: &mut TcpStream) {
+    let (status, kind, body) = match routes.get(path) {
+        _ if method == "POST" => ("200 OK", "text/plain", b"ok".as_slice()),
+        Some((kind, bytes)) => ("200 OK", *kind, bytes.as_slice()),
+        None => ("404 Not Found", "text/plain", b"".as_slice()),
     };
-    if method == "POST" {
-        let mut body = vec![0; length];
-        reader.read_exact(&mut body).ok()?;
-        let _ = out.write_all(head("200 OK", "text/plain", 2).as_bytes());
-        let _ = out.write_all(b"ok");
-        return Some(body);
-    }
-    match routes.get(path.as_str()) {
-        Some((kind, bytes)) => {
-            let _ = out.write_all(head("200 OK", kind, bytes.len()).as_bytes());
-            let _ = out.write_all(bytes);
-        }
-        None => {
-            let _ = out.write_all(head("404 Not Found", "text/plain", 0).as_bytes());
-        }
-    }
-    None
+    // Cross-origin isolated, so the page's clock keeps its finer resolution.
+    let head = format!("HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\ncache-control: no-store\r\ncross-origin-opener-policy: same-origin\r\ncross-origin-embedder-policy: require-corp\r\nconnection: close\r\n\r\n", body.len());
+    let _ = out.write_all(head.as_bytes());
+    let _ = out.write_all(body);
 }

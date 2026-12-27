@@ -162,3 +162,46 @@ fn a_label_that_fills_the_atlas_is_drawn_whole_and_so_are_its_neighbors() {
         "no frame draws from more pages than the atlas holds: {answer}"
     );
 }
+
+#[test]
+fn a_refused_frames_request_leaves_no_planted_upload_on_for_the_next_request() {
+    let dir = std::env::temp_dir().join(format!("deep-text-render-refused-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("card.png");
+    let no_folder = dir.join("none").join("card.png");
+    let card = r#""card":{"w":240,"h":120,"color":[20,20,20]}"#;
+    let accented: String = ('\u{1e00}'..='\u{1eff}').collect();
+    let white = [255, 255, 255];
+    let nearly_all_pages = [
+        tinted(&accented.repeat(8), 10, 64, white),
+        tinted(&accented.repeat(4), 10, 60, white),
+    ]
+    .join(",");
+    let next = [
+        label("Ready", 10),
+        label("xqzj", 70),
+        tinted(&accented.repeat(2), 10, 56, white),
+    ]
+    .join(",");
+    let uploads_after = |upload: &str| {
+        let answers = render(&format!(
+            "{{{card},\"upload\":\"{upload}\",\"frames\":[{{\"labels\":[{nearly_all_pages}],\"out\":[{:?}]}}]}}\n{{\"out\":{:?},{card},\"labels\":[{next}]}}\n",
+            no_folder.to_str().unwrap(),
+            out.to_str().unwrap(),
+        ));
+        assert_eq!(answers[0]["code"], "not_written", "{}", answers[0]);
+        assert_eq!(
+            answers[1]["pages"],
+            serde_json::json!([1, 0]),
+            "the next request starts the atlas over: {}",
+            answers[1]
+        );
+        answers[1]["uploads"].clone()
+    };
+    let (planted, plain) = (uploads_after("whole_page"), uploads_after("rect"));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        planted, plain,
+        "the most pages a frame uploads, after a refused request that planted whole-page uploads and after one that planted nothing"
+    );
+}

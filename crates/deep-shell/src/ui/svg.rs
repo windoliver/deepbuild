@@ -14,44 +14,24 @@ use tiny_skia::{
 
 use super::app::App;
 use super::color::Hsla;
-use super::element::{Element, ElementId, GlobalElementId, InspectorElementId};
+use super::element::{Element, GlobalElementId, InspectorElementId};
 use super::geometry::{Bounds, Corners, Pixels};
 use super::layout::LayoutId;
 use super::scene::{ImageFrame, RenderImage};
 use super::style::{Style, Styled};
 use super::window::Window;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
-pub struct Radians(pub f32);
-
-pub fn radians(value: f32) -> Radians {
-    Radians(value)
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Transformation {
-    rotate: Radians,
-}
-
-impl Transformation {
-    pub fn rotate(rotate: impl Into<Radians>) -> Self {
-        Transformation {
-            rotate: rotate.into(),
-        }
-    }
-}
-
 pub struct Svg {
     style: Style,
     data: Option<(u64, Arc<[u8]>)>,
-    transformation: Transformation,
+    radians: f32,
 }
 
 pub fn svg() -> Svg {
     Svg {
         style: Style::default(),
         data: None,
-        transformation: Transformation::default(),
+        radians: 0.,
     }
 }
 
@@ -63,8 +43,8 @@ impl Svg {
         self
     }
 
-    pub fn with_transformation(mut self, transformation: Transformation) -> Self {
-        self.transformation = transformation;
+    pub fn rotate(mut self, radians: f32) -> Self {
+        self.radians = radians;
         self
     }
 }
@@ -78,10 +58,6 @@ impl Styled for Svg {
 impl Element for Svg {
     type RequestLayoutState = ();
     type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
 
     fn request_layout(
         &mut self,
@@ -123,7 +99,7 @@ impl Element for Svg {
             size: [bounds.size.width.0, bounds.size.height.0]
                 .map(|side| (side * scale).round().max(0.) as u32),
             color: [color.h, color.s, color.l, color.a].map(f32::to_bits),
-            rotate: self.transformation.rotate.0.to_bits(),
+            rotate: self.radians.to_bits(),
         };
         let raster = RASTERS.with(|rasters| rasters.borrow_mut().get(key, data, color));
         if let Some(image) = raster {

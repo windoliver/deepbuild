@@ -88,8 +88,9 @@ fn revision(doc: &str, rev: u64, rect: [f32; 4], picture: String) -> Presented {
             name: None,
             items: vec!["box".to_owned()],
             picture: Some(picture),
-            scene: None,
-            look: None,
+            doc: None,
+            played: None,
+            seen: None,
         }],
         session: None,
         items: vec![Item {

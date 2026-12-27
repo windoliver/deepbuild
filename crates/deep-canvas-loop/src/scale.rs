@@ -2,6 +2,7 @@
 //! measured on its evaluated geometry against the real-world range its size names, within
 //! `tolerance`, its fix the nearest end of the range as a patch op.
 
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::{Raised, Report};
 use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Value};
@@ -50,11 +51,7 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
     let lowered = &scene::camera_free(lowered);
     // A brief may only tighten the design's ratio.
     let tol = crate::number(input, "/tolerance", 2.0).clamp(1.0, 2.0);
-    let sized: Vec<(&String, &'static str, [f64; 2])> = lowered
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let sized: Vec<(&String, &'static str, [f64; 2])> = entries_in(lowered.get("items"))
         .filter_map(|(id, item)| sized(item).map(|(n, r)| (id, n, r)))
         .collect();
     if sized.is_empty() {

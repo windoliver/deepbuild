@@ -6,40 +6,72 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { openRecord } from '@deepbuild/record';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, send, withHub } from './hub.js';
+import { hookLine, reply, rows, send, withHub } from './hub.js';
 
 const SESSION = '3b9f1c2e-1111-4222-8333-444455556666';
 
-/** Rows of the record, read while or after the hub runs. */
-function rows<T>(root: string, sql: string, ...params: string[]): T[] {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try { return db.prepare(sql).all(...params) as T[]; } finally { db.close(); }
-}
 async function until<T>(probe: () => T[], ms: number): Promise<T[]> {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) { const got = probe(); if (got.length) return got; }
   return probe();
 }
+function sessionIn(root: string, home: string, id: string, more: Record<string, unknown> = {}) {
+  const project = join(home, '.claude', 'projects', 'tmp');
+  mkdirSync(project, { recursive: true });
+  const transcript = join(project, `${id}.jsonl`);
+  writeFileSync(transcript, '');
+  let n = 0;
+  const line = (event: string, extra: Record<string, unknown>) => hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid });
+  const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), line(event, extra));
+  const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, ...more, promptSource: 'typed' })}\n`);
+  const prompted = async (prompt: string, promptId: string) => { typed(prompt, promptId); expect(await hook('UserPromptSubmit', { prompt, prompt_id: promptId })).toContain('"ack"'); };
+  const first = async (ms: number) => {
+    expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
+    await prompted('list the files', 'p1');
+    expect(await hook('Stop', { prompt_id: 'p1', stop_hook_active: false, last_assistant_message: 'Done.' })).toContain('"ack"');
+    await new Promise((r) => setTimeout(r, 300));
+    const woken = waiter(root, id, ms);
+    await new Promise((r) => setTimeout(r, 300));
+    return { woken };
+  };
+  const overloaded = async () => {
+    expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
+    await prompted('list the files', 'p1');
+    expect(await hook('StopFailure', { error: 'overloaded', prompt_id: 'p1' })).toContain('"ack"');
+  };
+  return { project, transcript, line, hook, typed, prompted, first, overloaded };
+}
+async function passed(root: string, session: string, check: string): Promise<void> {
+  const record = await openRecord({ path: join(root, 'ledger.db'), now: Date.now });
+  try {
+    const now = Date.now();
+    const commit = '0'.repeat(40);
+    const claim = `claim:${ulid(now)}`;
+    const id = ulid(now + 1);
+    await record.append({ writer: 'core', actor: 'you', scope: 'you', session }, { v: 1, id, kind: 'verdict.made', subject: claim, ts: now, data: {
+      outcome: 'PASS', verdict: `verdict:${id}`, claim, reasons: [], smallest: null, points_to: null, commit,
+      requirements: [{ req: 'req:01K74G0A1B2C3D4E5F6G7H8J9K#R1', outcome: 'PASS', check, depth: 'unit', oracle: 'code', runs: { clean: 1, needed: 1, counted: [] }, smallest: null, points_to: null, evidence: [], proof: 'test_run' }],
+      key: { commit, doc_revisions: [], check_digests: [], state_digests: [], environment: 'test', tools: [] },
+    } });
+  } finally {
+    await record.close();
+  }
+}
+const ASKS = JSON.stringify({ asks: {
+  deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '2d', definition: '4h' },
+  default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
+  fallback: ['change-owner'], fold: 5,
+} });
 
 describe('a continue recorded as the hub opens', () => {
   it('is carried into the session, not skipped as already carried', async () => {
     await withHub(async (root, home, { restart }) => {
       // Your settings, as setup drafts them: an unblock task's deadline and default come from here.
-      writeFileSync(join(root, 'config.json'), JSON.stringify({ asks: {
-        deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '2d', definition: '4h' },
-        default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
-        fallback: ['change-owner'], fold: 5,
-      } }));
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
+      writeFileSync(join(root, 'config.json'), ASKS);
+      const { hook, transcript } = sessionIn(root, home, SESSION);
       appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'turn-1', promptId: 'p1', message: { role: 'user', content: 'go' }, origin: { kind: 'human' } })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: SESSION, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
       expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
       expect(await hook('UserPromptSubmit', { prompt: 'go', prompt_id: 'p1' })).toContain('"ack"');
       // The session stops on a revoked sign-in: the hook records the cause and the core raises the block's task.
@@ -47,22 +79,7 @@ describe('a continue recorded as the hub opens', () => {
       const [task] = await until(() => rows<{ id: string; proves: string }>(root, "SELECT id, json_extract(data, '$.proves') AS proves FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.kind') = 'unblock' AND session_id = ?", SESSION), 10_000);
       expect(task, 'the stop raised one unblock task').toBeDefined();
       // While the hub is down, the task's check passes: the runner's verdict lands in the record.
-      await restart({}, async () => {
-        const record = await openRecord({ path: join(root, 'ledger.db'), now: Date.now });
-        try {
-          const now = Date.now();
-          const commit = '0'.repeat(40);
-          const claim = `claim:${ulid(now)}`;
-          const id = ulid(now + 1);
-          await record.append({ writer: 'core', actor: 'you', scope: 'you', session: SESSION }, { v: 1, id, kind: 'verdict.made', subject: claim, ts: now, data: {
-            outcome: 'PASS', verdict: `verdict:${id}`, claim, reasons: [], smallest: null, points_to: null, commit,
-            requirements: [{ req: 'req:01K74G0A1B2C3D4E5F6G7H8J9K#R1', outcome: 'PASS', check: task!.proves, depth: 'unit', oracle: 'code', runs: { clean: 1, needed: 1, counted: [] }, smallest: null, points_to: null, evidence: [], proof: 'test_run' }],
-            key: { commit, doc_revisions: [], check_digests: [], state_digests: [], environment: 'test', tools: [] },
-          } });
-        } finally {
-          await record.close();
-        }
-      });
+      await restart({}, () => passed(root, SESSION, task!.proves));
       // The hub, back up, settles the task closed and continues the session; with no route open, the record says the
       // continue goes with its next prompt.
       const continued = await until(() => rows<{ because: string }>(root, "SELECT json_extract(data, '$.because') AS because FROM events WHERE kind = 'session.continued' AND session_id = ?", SESSION), 10_000);
@@ -106,24 +123,10 @@ describe('a turn that ends in StopFailure', () => {
   it('ends the turn: the waiter its earlier stop started wakes the session with the automatic continue', async () => {
     await withHub(async (root, home) => {
       const id = '4c0a2d3f-2222-4333-8444-555566667777';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
-      expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
-      // Turn 1 you typed ends with a Stop, and Claude Code starts the waiter.
-      typed('list the files', 'p1');
-      expect(await hook('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' })).toContain('"ack"');
-      expect(await hook('Stop', { prompt_id: 'p1', stop_hook_active: false, last_assistant_message: 'Done.' })).toContain('"ack"');
-      await new Promise((r) => setTimeout(r, 300));
-      const woken = waiter(root, id, 15_000);
-      await new Promise((r) => setTimeout(r, 300));
+      const { hook, prompted, first } = sessionIn(root, home, id);
+      const { woken } = await first(15_000);
       // Turn 2 you typed ends on an overloaded service: Claude Code fires StopFailure instead of Stop, and no new waiter.
-      typed('now run the tests', 'p2');
-      expect(await hook('UserPromptSubmit', { prompt: 'now run the tests', prompt_id: 'p2' })).toContain('"ack"');
+      await prompted('now run the tests', 'p2');
       expect(await hook('StopFailure', { error: 'overloaded', prompt_id: 'p2' })).toContain('"ack"');
       const reply = await woken;
       expect(rows<{ because: string }>(root, "SELECT json_extract(data, '$.because') AS because FROM events WHERE kind = 'session.continued' AND session_id = ?", id).map((c) => c.because), 'the core continued the session once').toEqual(['transient']);
@@ -134,26 +137,12 @@ describe('a turn that ends in StopFailure', () => {
   it('of an older turn, arriving after the prompt you queued, does not wake the session while that prompt runs', async () => {
     await withHub(async (root, home) => {
       const id = '5d1b3e4a-3333-4444-8555-666677778888';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
-      expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
-      typed('list the files', 'p1');
-      expect(await hook('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' })).toContain('"ack"');
-      expect(await hook('Stop', { prompt_id: 'p1', stop_hook_active: false, last_assistant_message: 'Done.' })).toContain('"ack"');
-      await new Promise((r) => setTimeout(r, 300));
-      const woken = waiter(root, id, 6_000);
-      await new Promise((r) => setTimeout(r, 300));
+      const { hook, prompted, first } = sessionIn(root, home, id);
+      const { woken } = await first(6_000);
       // Turn 2 fails, and the prompt you queued meanwhile starts at once: its hook is stamped before turn 2's
       // StopFailure, so the StopFailure arrives while turn 3 runs.
-      typed('now run the tests', 'p2');
-      expect(await hook('UserPromptSubmit', { prompt: 'now run the tests', prompt_id: 'p2' })).toContain('"ack"');
-      typed('and fix what fails', 'p3');
-      expect(await hook('UserPromptSubmit', { prompt: 'and fix what fails', prompt_id: 'p3' })).toContain('"ack"');
+      await prompted('now run the tests', 'p2');
+      await prompted('and fix what fails', 'p3');
       expect(await hook('StopFailure', { error: 'overloaded', prompt_id: 'p2' })).toContain('"ack"');
       expect(await woken, 'no wake while turn 3 runs').toBeUndefined();
     });
@@ -164,41 +153,23 @@ describe('a continue parked for the next prompt', () => {
   it('outlives the session starting again: a resumed session gets it with its next prompt', async () => {
     await withHub(async (root, home) => {
       const id = '6e2c4f5b-4444-4555-8666-777788889999';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
-      expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
-      typed('list the files', 'p1');
-      expect(await hook('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' })).toContain('"ack"');
+      const { hook, line, typed, overloaded } = sessionIn(root, home, id);
       // The first turn ends on an overloaded service, with no waiter: the continue is parked for the next prompt.
-      expect(await hook('StopFailure', { error: 'overloaded', prompt_id: 'p1' })).toContain('"ack"');
+      await overloaded();
       expect(await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'session.reading' AND session_id = ? AND json_extract(data, '$.reading') LIKE 'DeepBuild continues this session%'", id), 10_000), 'parked for the next prompt').toHaveLength(1);
       // You quit Claude Code and resume the session later.
       expect(await hook('SessionEnd', { reason: 'prompt_input_exit' })).toContain('"ack"');
       expect(await hook('SessionStart', { source: 'resume' })).toContain('"ack"');
       typed('go on', 'p2');
-      const said = await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), 'UserPromptSubmit', { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'go on', prompt_id: 'p2' }, { ppid: process.pid }));
+      const said = await reply(join(root, 'hub.sock'), line('UserPromptSubmit', { prompt: 'go on', prompt_id: 'p2' }));
       expect(said.stdout, 'the next prompt of the resumed session carries the continue').toContain('one automatic continue');
     });
   }, 60_000);
   it('outlives the hub restarting: the next prompt after it gets the continue once, and the one after does not', async () => {
     await withHub(async (root, home, { restart }) => {
       const id = '7f3d5a6c-5555-4666-8777-88889999aaaa';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const line = (event: string, extra: Record<string, unknown>) => hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid });
-      expect(await send(join(root, 'hub.sock'), line('SessionStart', { source: 'startup' }))).toContain('"ack"');
-      typed('list the files', 'p1');
-      expect(await send(join(root, 'hub.sock'), line('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' }))).toContain('"ack"');
-      expect(await send(join(root, 'hub.sock'), line('StopFailure', { error: 'overloaded', prompt_id: 'p1' }))).toContain('"ack"');
+      const { line, typed, overloaded } = sessionIn(root, home, id);
+      await overloaded();
       expect(await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'session.reading' AND session_id = ? AND json_extract(data, '$.reading') LIKE 'DeepBuild continues this session%'", id), 10_000), 'parked for the next prompt').toHaveLength(1);
       // The hub restarts, an update say, before you type again.
       await restart({}, async () => undefined);
@@ -219,17 +190,8 @@ describe('a continue parked for the next prompt', () => {
   it('is not repeated to the prompt that already shows it: a wake the waiter took before the hub restarted', async () => {
     await withHub(async (root, home, { restart }) => {
       const id = '7f3d5a6c-5555-4666-8777-88889999aaab';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const line = (event: string, extra: Record<string, unknown>) => hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid });
-      expect(await send(join(root, 'hub.sock'), line('SessionStart', { source: 'startup' }))).toContain('"ack"');
-      typed('list the files', 'p1');
-      expect(await send(join(root, 'hub.sock'), line('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' }))).toContain('"ack"');
-      expect(await send(join(root, 'hub.sock'), line('StopFailure', { error: 'overloaded', prompt_id: 'p1' }))).toContain('"ack"');
+      const { line, typed, overloaded } = sessionIn(root, home, id);
+      await overloaded();
       expect(await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'session.continued' AND session_id = ?", id), 10_000)).toHaveLength(1);
       await restart({}, async () => undefined);
       const wake = '<task-notification> Stop hook blocking error: DeepBuild: this turn stopped on a dropped connection or an overloaded service. Continue where you left off; this is its one automatic continue.</task-notification>';
@@ -244,13 +206,8 @@ describe('a first turn that ends in StopFailure', () => {
   it('has the waiter its StopFailure started wake the session with the continue parked before it connected', async () => {
     await withHub(async (root, home) => {
       const id = '7f3d5a6c-5555-4666-8777-88889999aaaa';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'p1', promptId: 'p1', message: { role: 'user', content: 'list the files' }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
+      const { hook, line, typed } = sessionIn(root, home, id);
+      typed('list the files', 'p1');
       expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
       expect(await hook('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' })).toContain('"ack"');
       // The session's first turn ends on an overloaded service: no stop of it started a waiter yet, so the continue the
@@ -264,7 +221,7 @@ describe('a first turn that ends in StopFailure', () => {
       const wake = `<task-notification> <summary>Stop hook feedback</summary> </task-notification> <system-reminder> Stop hook blocking error from command "StopFailure:overloaded": ${String(woke?.text)} </system-reminder>`;
       expect(await hook('UserPromptSubmit', { prompt: wake, prompt_id: 'pw' })).toContain('"ack"');
       // Shown by the wake turn, it no longer waits for the next prompt.
-      const said = await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), 'UserPromptSubmit', { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'go on', prompt_id: 'p2' }, { ppid: process.pid }));
+      const said = await reply(join(root, 'hub.sock'), line('UserPromptSubmit', { prompt: 'go on', prompt_id: 'p2' }));
       expect(said.stdout, 'carried once').not.toContain('one automatic continue');
     });
   }, 60_000);
@@ -272,22 +229,13 @@ describe('a first turn that ends in StopFailure', () => {
   it('keeps the continue it handed a waiter that never woke the session: your next prompt carries it', async () => {
     await withHub(async (root, home) => {
       const id = '8a4e6b7d-6666-4777-8888-9999aaaabbbb';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
-      expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
-      typed('list the files', 'p1');
-      expect(await hook('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' })).toContain('"ack"');
-      expect(await hook('StopFailure', { error: 'overloaded', prompt_id: 'p1' })).toContain('"ack"');
+      const { line, typed, overloaded } = sessionIn(root, home, id);
+      await overloaded();
       await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'session.reading' AND session_id = ? AND json_extract(data, '$.reading') LIKE 'DeepBuild continues this session%'", id), 10_000);
       expect(await waiter(root, id, 10_000), 'handed to the waiter').toMatchObject({ text: expect.stringContaining('one automatic continue') });
       // Claude Code never started the wake turn; you type instead.
       typed('are you there?', 'p2');
-      const said = await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), 'UserPromptSubmit', { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'are you there?', prompt_id: 'p2' }, { ppid: process.pid }));
+      const said = await reply(join(root, 'hub.sock'), line('UserPromptSubmit', { prompt: 'are you there?', prompt_id: 'p2' }));
       expect(said.stdout, 'the prompt you typed carries the continue no wake showed').toContain('one automatic continue');
     });
   }, 60_000);
@@ -296,19 +244,10 @@ describe('a first turn that ends in StopFailure', () => {
 describe('a spend limit', () => {
   it('stops each session as a block only you can clear, and its sessions share one task', async () => {
     await withHub(async (root, home) => {
-      writeFileSync(join(root, 'config.json'), JSON.stringify({ asks: {
-        deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '2d', definition: '4h' },
-        default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
-        fallback: ['change-owner'], fold: 5,
-      } }));
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const sessions = ['9b5f7c8e-7777-4888-8999-aaaabbbbcccc', '9b5f7c8e-7777-4888-8999-aaaabbbbcccd'];
-      let n = 0;
-      for (const id of sessions) {
-        const transcript = join(project, `${id}.jsonl`);
-        writeFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'p1', promptId: 'p1', message: { role: 'user', content: 'go' }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-        const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
+      writeFileSync(join(root, 'config.json'), ASKS);
+      for (const id of ['9b5f7c8e-7777-4888-8999-aaaabbbbcccc', '9b5f7c8e-7777-4888-8999-aaaabbbbcccd']) {
+        const { hook, typed } = sessionIn(root, home, id);
+        typed('go', 'p1');
         expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
         expect(await hook('UserPromptSubmit', { prompt: 'go', prompt_id: 'p1' })).toContain('"ack"');
         // Claude Code ends the turn on the account's spend limit: its hooks reference names this error billing_error.
@@ -328,12 +267,8 @@ describe('a spend limit', () => {
   it('is yours to clear even from a StopFailure that names no prompt, so no turn is read', async () => {
     await withHub(async (root, home) => {
       const id = '9b5f7c8e-7777-4888-8999-aaaabbbbccce';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'p1', promptId: 'p1', message: { role: 'user', content: 'go' }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
+      const { hook, typed } = sessionIn(root, home, id);
+      typed('go', 'p1');
       expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
       expect(await hook('UserPromptSubmit', { prompt: 'go' })).toContain('"ack"');
       expect(await hook('StopFailure', { error: 'billing_error' })).toContain('"ack"');
@@ -353,15 +288,11 @@ describe('a dropped connection', () => {
       writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${(service.address() as net.AddressInfo).port}` } }));
       service.unref();
       const id = 'ab6f8d9f-8888-4999-8aaa-bbbbccccdddd';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'p1', promptId: 'p1', message: { role: 'user', content: 'go' }, origin: { kind: 'human' }, promptSource: 'typed' })}\n`);
+      const { hook, transcript, typed } = sessionIn(root, home, id);
+      typed('go', 'p1');
       // Claude Code 2.1.308 when the API can't be reached: StopFailure says server_error, and the turn's API error entry
       // says the same with its text (recorded live, a connection refused).
       appendFileSync(transcript, `${JSON.stringify({ type: 'assistant', uuid: 'a1', isApiErrorMessage: true, error: 'server_error', message: { role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: 'API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)' }] } })}\n`);
-      let n = 0;
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid }));
       expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
       expect(await hook('UserPromptSubmit', { prompt: 'go', prompt_id: 'p1' })).toContain('"ack"');
       expect(await hook('StopFailure', { error: 'server_error', prompt_id: 'p1', last_assistant_message: 'API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)' })).toContain('"ack"');
@@ -377,25 +308,11 @@ describe('the turn a stop cut off (#85)', () => {
   it('names each send call that started with no recorded end as outcome unknown in the continue, and denies the identical send at PreToolUse', async () => {
     await withHub(async (root, home) => {
       const id = '8a4e6b7d-6666-4777-8888-9999aaaabbbb';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, turnOrigin: 'human', promptSource: 'typed' })}\n`);
-      let n = 0;
-      const line = (event: string, extra: Record<string, unknown>) => hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid });
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), line(event, extra));
+      const { hook, line, prompted, first } = sessionIn(root, home, id, { turnOrigin: 'human' });
       const CMD = 'gh pr create --title "Tasks that close themselves" --body "Part of #85"';
-      expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
-      typed('list the files', 'p1');
-      expect(await hook('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' })).toContain('"ack"');
-      expect(await hook('Stop', { prompt_id: 'p1', stop_hook_active: false, last_assistant_message: 'Done.' })).toContain('"ack"');
-      await new Promise((r) => setTimeout(r, 300));
-      const woken = waiter(root, id, 15_000);
-      await new Promise((r) => setTimeout(r, 300));
+      const { woken } = await first(15_000);
       // Turn 2 opens the pull request, and the connection drops before the call's PostToolUse reaches the hub.
-      typed('open the PR', 'p2');
-      expect(await hook('UserPromptSubmit', { prompt: 'open the PR', prompt_id: 'p2' })).toContain('"ack"');
+      await prompted('open the PR', 'p2');
       expect(await hook('PreToolUse', { prompt_id: 'p2', tool_name: 'Bash', tool_input: { command: CMD }, tool_use_id: 'c1', permission_mode: 'default' })).toContain('"ack"');
       expect(await hook('StopFailure', { error: 'overloaded', prompt_id: 'p2' })).toContain('"ack"');
       const woke = await woken;
@@ -404,8 +321,7 @@ describe('the turn a stop cut off (#85)', () => {
       expect(text, 'the continue names the cut-off call, marked outcome unknown').toContain(`Bash \`${CMD}\` (outcome unknown)`);
       expect(rows(root, "SELECT 1 FROM events WHERE kind = 'session.reading' AND session_id = ? AND json_extract(data, '$.reading') LIKE '%outcome unknown%'", id), 'the record keeps the block the session heard').toHaveLength(1);
       // The wake's turn runs the identical send again: denied, with what the hub knows of the earlier one.
-      typed(text, 'p3');
-      expect(await hook('UserPromptSubmit', { prompt: text, prompt_id: 'p3' })).toContain('"ack"');
+      await prompted(text, 'p3');
       const denied = await reply(join(root, 'hub.sock'), line('PreToolUse', { prompt_id: 'p3', tool_name: 'Bash', tool_input: { command: CMD }, tool_use_id: 'c2', permission_mode: 'default' }));
       expect(denied.exit, 'the identical send is denied').toBe(2);
       expect(denied.stderr).toContain('DeepBuild denied this');
@@ -423,26 +339,12 @@ describe("a child's stop in the turn a stop cut off", () => {
   it("doesn't bound the cut-off turn: a send that started before a subagent finished is still named outcome unknown", async () => {
     await withHub(async (root, home) => {
       const id = '7d3c5a9b-5555-4666-8777-8888bbbbcccc';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, turnOrigin: 'human', promptSource: 'typed' })}\n`);
-      let n = 0;
-      const line = (event: string, extra: Record<string, unknown>) => hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid });
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), line(event, extra));
+      const { hook, project, prompted, first } = sessionIn(root, home, id, { turnOrigin: 'human' });
       const CMD = 'gh pr create --title "Mark subagent stops" --body "Part of #85"';
-      expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
-      typed('list the files', 'p1');
-      expect(await hook('UserPromptSubmit', { prompt: 'list the files', prompt_id: 'p1' })).toContain('"ack"');
-      expect(await hook('Stop', { prompt_id: 'p1', stop_hook_active: false, last_assistant_message: 'Done.' })).toContain('"ack"');
-      await new Promise((r) => setTimeout(r, 300));
-      const woken = waiter(root, id, 15_000);
-      await new Promise((r) => setTimeout(r, 300));
+      const { woken } = await first(15_000);
       // Turn 2 opens the pull request; a subagent the turn started finishes (SubagentStop, with the child's agent_id);
       // then the connection drops before the send's PostToolUse reaches the hub.
-      typed('open the PR', 'p2');
-      expect(await hook('UserPromptSubmit', { prompt: 'open the PR', prompt_id: 'p2' })).toContain('"ack"');
+      await prompted('open the PR', 'p2');
       expect(await hook('PreToolUse', { prompt_id: 'p2', tool_name: 'Bash', tool_input: { command: CMD }, tool_use_id: 'c1', permission_mode: 'default' })).toContain('"ack"');
       expect(await hook('SubagentStop', { prompt_id: 'p2', stop_hook_active: false, agent_id: 'a7c3e9f1', agent_type: 'Explore', agent_transcript_path: join(project, `${id}-a7c3e9f1.jsonl`), last_assistant_message: 'Found it.' })).toContain('"ack"');
       expect(await hook('StopFailure', { error: 'overloaded', prompt_id: 'p2' })).toContain('"ack"');
@@ -458,30 +360,17 @@ describe("a child's stop in the turn a stop cut off", () => {
 describe('a stop whose task is open (#85)', () => {
   it('holds the turns DeepBuild would start there: a promised check due wakes nothing until the task closes, then goes with the resume', async () => {
     await withHub(async (root, home, { restart }) => {
-      writeFileSync(join(root, 'config.json'), JSON.stringify({ asks: {
-        deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '2d', definition: '4h' },
-        default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
-        fallback: ['change-owner'], fold: 5,
-      } }));
+      writeFileSync(join(root, 'config.json'), ASKS);
       const id = '9b5f7c8e-7777-4888-8999-aaaabbbbcccc';
-      const project = join(home, '.claude', 'projects', 'tmp');
-      mkdirSync(project, { recursive: true });
-      const transcript = join(project, `${id}.jsonl`);
-      writeFileSync(transcript, '');
-      const typed = (prompt: string, promptId: string) => appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: promptId, promptId, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, turnOrigin: 'human', promptSource: 'typed' })}\n`);
-      let n = 0;
-      const line = (event: string, extra: Record<string, unknown>) => hookLine(ulid(Date.now() + ++n), event, { session_id: id, cwd: '/tmp', transcript_path: transcript, hook_event_name: event, ...extra }, { ppid: process.pid });
-      const hook = (event: string, extra: Record<string, unknown>) => send(join(root, 'hub.sock'), line(event, extra));
+      const { hook, line, typed, prompted } = sessionIn(root, home, id, { turnOrigin: 'human' });
       expect(await hook('SessionStart', { source: 'startup' })).toContain('"ack"');
       // Turn 1 ends with a promise: the check's wake-up is due in 20 s. Claude Code starts the waiter.
-      typed('push and watch CI', 'p1');
-      expect(await hook('UserPromptSubmit', { prompt: 'push and watch CI', prompt_id: 'p1' })).toContain('"ack"');
+      await prompted('push and watch CI', 'p1');
       expect(await hook('Stop', { prompt_id: 'p1', stop_hook_active: false, last_assistant_message: "Pushed. I'll check back in 20 seconds to see whether CI passed." })).toContain('"ack"');
       expect(await until(() => rows(root, "SELECT 1 FROM events WHERE kind = 'promise.set' AND session_id = ?", id), 5_000), 'the promise is set').toHaveLength(1);
       // Turn 2 stops on a revoked sign-in: its task is open, and the session's row carries the cause. Claude Code
       // starts the waiter at the StopFailure too, so the session is idle with a waiter when the check comes due.
-      typed('now the docs', 'p2');
-      expect(await hook('UserPromptSubmit', { prompt: 'now the docs', prompt_id: 'p2' })).toContain('"ack"');
+      await prompted('now the docs', 'p2');
       expect(await hook('StopFailure', { error: 'authentication_failed', prompt_id: 'p2' })).toContain('"ack"');
       await new Promise((r) => setTimeout(r, 300));
       const woken = waiter(root, id, 30_000);
@@ -492,22 +381,7 @@ describe('a stop whose task is open (#85)', () => {
       expect(due.map((d) => d.route), 'the due check waits on the row, not the waiter').toEqual(['next_hook']);
       expect(await Promise.race([woken, new Promise((r) => setTimeout(() => r('still waiting'), 2_000))]), 'no waiter fires while the sign-in task is open').toBe('still waiting');
       // The task's check passes (/login) while the hub is down; back up, the task closes and the session resumes.
-      await restart({}, async () => {
-        const record = await openRecord({ path: join(root, 'ledger.db'), now: Date.now });
-        try {
-          const now = Date.now();
-          const commit = '0'.repeat(40);
-          const claim = `claim:${ulid(now)}`;
-          const vid = ulid(now + 1);
-          await record.append({ writer: 'core', actor: 'you', scope: 'you', session: id }, { v: 1, id: vid, kind: 'verdict.made', subject: claim, ts: now, data: {
-            outcome: 'PASS', verdict: `verdict:${vid}`, claim, reasons: [], smallest: null, points_to: null, commit,
-            requirements: [{ req: 'req:01K74G0A1B2C3D4E5F6G7H8J9K#R1', outcome: 'PASS', check: task!.proves, depth: 'unit', oracle: 'code', runs: { clean: 1, needed: 1, counted: [] }, smallest: null, points_to: null, evidence: [], proof: 'test_run' }],
-            key: { commit, doc_revisions: [], check_digests: [], state_digests: [], environment: 'test', tools: [] },
-          } });
-        } finally {
-          await record.close();
-        }
-      });
+      await restart({}, () => passed(root, id, task!.proves));
       const continued = await until(() => rows<{ because: string }>(root, "SELECT json_extract(data, '$.because') AS because FROM events WHERE kind = 'session.continued' AND session_id = ?", id), 10_000);
       expect(continued.map((c) => c.because), 'the task closed on its check, so the session resumes').toEqual(['task_closed']);
       // Claude Code's waiter, back after the restart, is woken: the due check goes now, and the resume goes with the wake's prompt.

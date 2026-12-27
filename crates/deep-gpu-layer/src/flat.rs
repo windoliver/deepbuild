@@ -29,6 +29,7 @@ use deep_gpu::surface::FORMAT;
 use deep_groups_render::frame2;
 use deep_marks_render::gpu::{Options, Vello2d};
 use deep_scene3d_render::surface::{self, Low, Surface, Upscale, SHARPEN_PASS, UPSCALE_PASS};
+use deep_scene3d_render::{PassSet, Renderer};
 use serde_json::{json, Map, Value};
 
 use crate::drawn::Page;
@@ -243,6 +244,8 @@ pub struct CallLook {
     look: Look3,
     def: Value,
     assets: Map<String, Value>,
+    pub recorded: PassSet,
+    pub traces: bool,
 }
 
 impl CallLook {
@@ -252,6 +255,8 @@ impl CallLook {
             look,
             def: call["look"].clone(),
             assets: call["assets"].as_object().cloned().unwrap_or_default(),
+            recorded: Renderer::RECORDED_WITH_GEOMETRY,
+            traces: true,
         }
     }
 }

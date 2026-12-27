@@ -11,7 +11,7 @@ use deep_gpu::device::Gpu;
 use deep_scene3d_render::{draw_offscreen, Post, Renderer};
 use serde_json::Value;
 
-use crate::draw::{drawn_of, has_effects, look_asset, straight_over, Draw, Frame, Maps};
+use crate::draw::{drawn_of, has_effects, is_scene, look_asset, straight_over, Draw, Frame, Maps};
 use crate::play::Played;
 use crate::worn::{look_def, of_shots};
 
@@ -106,7 +106,7 @@ pub fn still(
     draw.look = Some(deep);
     draw.shots = of_shots(doc, read)?;
     let px = size.map(|v| v.clamp(1, 8192) as u16);
-    if !has_3d(played.document()) && !deep_play::popup::has_spreads(played.document()) {
+    if !is_scene(played.document()) {
         let rgba = (draw.layers(&played, px, Some(played.ground), None))
             .ok_or("the canvas refuses its 2D layers")?;
         return Ok(Still {
@@ -233,7 +233,7 @@ mod tests {
     fn a_still_and_the_view_laid_on_it_show_the_light_of_a_lamp_whose_picture_only_the_lamp_names()
     {
         let bright_right_half = include_bytes!("../fixtures/clear-right-half-4x4.png");
-        let picture = crate::play::sha256_hex(bright_right_half);
+        let picture = deep_canvas::canon::sha256_hex(bright_right_half);
         let lit_by = |shape: Value| {
             let mut lamp = json!({"power": 2, "size": [0.6, 0.6]});
             let fields = lamp.as_object_mut().expect("params");

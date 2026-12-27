@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
 import { encodeRgba } from '../packages/jobs/meshgen/tool/png.mjs';
 import { snapped } from '../packages/jobs/meshgen/tool/pixel.mjs';
-import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { fiveMedians, judgeInput, report } from './one-target.mjs';
 
-const RUNS = 5;
-const LIMITS = { snap_ms: 100 };
+const [TASK, TARGET, LIMIT] = ['pixel-snap-1024', 'snap_ms', 100];
 const [ASKED, BLOCK] = [64, 16];
 const SIDE = ASKED * BLOCK;
 const PALETTE = JSON.parse(readFileSync(new URL('../packages/jobs/meshgen/tool/pixel.json', import.meta.url), 'utf8')).palettes.dawn16;
@@ -28,13 +26,8 @@ function result() {
   return encodeRgba(SIDE, SIDE, rgba);
 }
 
-if (process.argv[2] === 'judge') {
-  const { current } = JSON.parse(readFileSync(0, 'utf8'));
-  const read = current?.targets?.snap_ms;
-  const targets = { snap_ms: judgeLimit({ limit: LIMITS.snap_ms, runs: read?.runs, loads: read?.loads, idle: read?.idle, fingerprint: current?.fingerprint }) };
-  const { status, reason } = targets.snap_ms;
-  console.log(JSON.stringify({ task: 'pixel-snap-1024', status, targets, ...(status === 'PASS' ? {} : { reason: `snap_ms ${status}: ${reason}` }) }));
-} else {
+if (process.argv[2] === 'judge') judgeInput(TASK, TARGET, LIMIT);
+else {
   const bytes = result();
   const snap = () => {
     const t = performance.now();
@@ -43,13 +36,5 @@ if (process.argv[2] === 'judge') {
     return performance.now() - t;
   };
   snap();
-  const readings = Array.from({ length: RUNS }, () => {
-    const mark = idleMark();
-    const load = loadavg()[0];
-    const times = [];
-    while (times.length < 5 || performance.now() - mark.at < 150) times.push(snap());
-    return { ms: times.sort((a, b) => a - b)[times.length >> 1], idle: idleSince(mark), load: { start: load, end: loadavg()[0] } };
-  });
-  const snap_ms = { runs: readings.map((r) => Math.round(r.ms)), idle: readings.map((r) => r.idle), loads: readings.map((r) => r.load) };
-  console.log(JSON.stringify({ task: 'pixel-snap-1024', fingerprint: fingerprint(), bytes: bytes.length, targets: { snap_ms } }));
+  report(TASK, TARGET, fiveMedians(snap), Math.round, { bytes: bytes.length });
 }

@@ -4,7 +4,12 @@
 //! another item; glass, blended and additive items, items in the check input's `except` and
 //! geometry the cutaway in effect hides never stop a ray.
 
+use deep_canvas::camera::{cross, dot, length as len, sub};
+use deep_canvas::document::fnv1a;
+use deep_canvas::grammar::Seeded;
+use deep_canvas::heights::meet;
 use deep_canvas::ops::sqrt;
+use deep_canvas_scene3d::cut::Cutaway;
 use deep_canvas_scene3d::light::AlphaMode;
 use deep_canvas_scene3d::scene::{Scene, Solid};
 
@@ -34,36 +39,8 @@ pub(crate) struct Share {
 /// A pattern seeded by `id` alone: the three offsets of a Kronecker sequence, from the ID's
 /// FNV-1a hash stirred by splitmix64.
 fn seed(id: &str) -> [f64; 3] {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in id.bytes() {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    std::array::from_fn(|_| {
-        h = h.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = h;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        (z >> 11) as f64 / (1u64 << 53) as f64
-    })
-}
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn len(a: V3) -> f64 {
-    sqrt(dot(a, a))
+    let mut draws = Seeded::new(fnv1a(id));
+    std::array::from_fn(|_| draws.unit())
 }
 
 /// The solids that draw `id` (its own or its parts), drawn in the frame passes.
@@ -130,7 +107,7 @@ struct Node {
 pub(crate) struct Occluders<'a> {
     stops: Vec<Stop<'a>>,
     nodes: Vec<Node>,
-    cut: Option<&'a deep_canvas_scene3d::cut::Cutaway>,
+    cut: Option<&'a Cutaway>,
 }
 
 /// Whether a solid stops rays: not glass, blended or additive (the planted program counts
@@ -165,13 +142,7 @@ impl<'a> Occluders<'a> {
             .filter(|s| keep(s))
             .filter_map(|s| {
                 let tris = deep_canvas_scene3d::shore::triangles(s);
-                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-                for p in tris.iter().flatten() {
-                    for k in 0..3 {
-                        lo[k] = lo[k].min(p[k]);
-                        hi[k] = hi[k].max(p[k]);
-                    }
-                }
+                let [lo, hi] = deep_canvas::geometry_shape::bounds(tris.iter().flatten());
                 lo[0].is_finite().then_some(Stop {
                     solid: s,
                     tris,
@@ -230,9 +201,12 @@ impl<'a> Occluders<'a> {
         at
     }
 
-    /// The first solid the ray from `o` along unit `d` meets before `max`, at a point the
-    /// cutaway keeps, with its distance; ties go to the lower ID.
-    pub(crate) fn first(&self, o: V3, d: V3, max: f64) -> Option<(&'a Solid, f64)> {
+    fn closest(
+        &self,
+        max: f64,
+        in_reach: impl Fn(V3, V3, f64) -> bool,
+        away: impl Fn(&[V3; 3], Option<&Cutaway>) -> Option<f64>,
+    ) -> Option<(&'a Solid, f64)> {
         let mut best: Option<(&'a Solid, f64)> = None;
         let mut stack = if self.nodes.is_empty() {
             vec![]
@@ -242,7 +216,7 @@ impl<'a> Occluders<'a> {
         while let Some(n) = stack.pop() {
             let node = &self.nodes[n];
             let reach = best.map_or(max, |b| b.1);
-            if !slab(node.lo, node.hi, o, d, reach) {
+            if !in_reach(node.lo, node.hi, reach) {
                 continue;
             }
             if !node.leaf {
@@ -252,22 +226,16 @@ impl<'a> Occluders<'a> {
             }
             for stop in &self.stops[node.start..node.end] {
                 let reach = best.map_or(max, |b| b.1);
-                if !slab(stop.lo, stop.hi, o, d, reach) {
+                if !in_reach(stop.lo, stop.hi, reach) {
                     continue;
                 }
                 let cut = self
                     .cut
                     .filter(|c| stop.solid.cut && c.reaches(&stop.solid.id));
                 for t in &stop.tris {
-                    let Some(k) = meet(o, d, t) else { continue };
-                    if k >= max {
+                    let Some(k) = away(t, cut) else {
                         continue;
-                    }
-                    if cut.is_some_and(|c| {
-                        c.hides([o[0] + d[0] * k, o[1] + d[1] * k, o[2] + d[2] * k])
-                    }) {
-                        continue;
-                    }
+                    };
                     let better = match best {
                         None => true,
                         Some((s, b)) => k < b || (k == b && stop.solid.id < s.id),
@@ -280,9 +248,25 @@ impl<'a> Occluders<'a> {
         }
         best
     }
-}
 
-impl<'a> Occluders<'a> {
+    /// The first solid the ray from `o` along unit `d` meets before `max`, at a point the
+    /// cutaway keeps, with its distance; ties go to the lower ID.
+    pub(crate) fn first(&self, o: V3, d: V3, max: f64) -> Option<(&'a Solid, f64)> {
+        self.closest(
+            max,
+            |lo, hi, reach| slab(lo, hi, o, d, reach),
+            |t, cut| {
+                let k = meet(o, d, t).filter(|k| *k > 0.0)?;
+                if k >= max {
+                    return None;
+                }
+                let hidden = cut
+                    .is_some_and(|c| c.hides([o[0] + d[0] * k, o[1] + d[1] * k, o[2] + d[2] * k]));
+                (!hidden).then_some(k)
+            },
+        )
+    }
+
     /// The diagonal of the box that holds every solid it indexes.
     pub(crate) fn extent(&self) -> f64 {
         self.nodes.first().map_or(0.0, |n| len(sub(n.hi, n.lo)))
@@ -291,47 +275,17 @@ impl<'a> Occluders<'a> {
     /// The solid nearest to `p` within `max`, and how far its surface is, measured to the part
     /// of its true shape the cutaway keeps; ties go to the lower ID.
     pub(crate) fn nearest(&self, p: V3, max: f64) -> Option<(&'a Solid, f64)> {
-        let mut best: Option<(&'a Solid, f64)> = None;
-        let mut stack = if self.nodes.is_empty() {
-            vec![]
-        } else {
-            vec![0]
-        };
-        while let Some(n) = stack.pop() {
-            let node = &self.nodes[n];
-            let reach = best.map_or(max, |b| b.1);
-            if box_dist(node.lo, node.hi, p) > reach {
-                continue;
-            }
-            if !node.leaf {
-                stack.push(node.start);
-                stack.push(node.end);
-                continue;
-            }
-            for stop in &self.stops[node.start..node.end] {
-                let reach = best.map_or(max, |b| b.1);
-                if box_dist(stop.lo, stop.hi, p) > reach {
-                    continue;
-                }
-                let cut = self
-                    .cut
-                    .filter(|c| stop.solid.cut && c.reaches(&stop.solid.id));
-                for t in &stop.tris {
-                    let d = match cut {
-                        None => tri_dist(p, t),
-                        Some(c) => kept_dist(p, t, c),
-                    };
-                    let better = match best {
-                        None => d <= max,
-                        Some((s, b)) => d < b || (d == b && stop.solid.id < s.id),
-                    };
-                    if better {
-                        best = Some((stop.solid, d));
-                    }
-                }
-            }
-        }
-        best
+        self.closest(
+            max,
+            |lo, hi, reach| box_dist(lo, hi, p) <= reach,
+            |t, cut| {
+                let d = match cut {
+                    None => tri_dist(p, t),
+                    Some(c) => kept_dist(p, t, c),
+                };
+                (d <= max).then_some(d)
+            },
+        )
     }
 }
 
@@ -344,7 +298,7 @@ fn box_dist(lo: V3, hi: V3, p: V3) -> f64 {
 /// How far `p` lies from the part of triangle `t` the cutaway keeps: the triangle clipped to the
 /// kept side of each plane. Where every plane must hide a point (`intersect`), the kept part is
 /// the union of the triangle's parts on the near side of each plane.
-fn kept_dist(p: V3, t: &[V3; 3], c: &deep_canvas_scene3d::cut::Cutaway) -> f64 {
+fn kept_dist(p: V3, t: &[V3; 3], c: &Cutaway) -> f64 {
     let clip = |poly: Vec<V3>, (n, o): &(V3, f64)| -> Vec<V3> {
         let mut out = Vec::new();
         for i in 0..poly.len() {
@@ -434,28 +388,6 @@ fn slab(lo: V3, hi: V3, o: V3, d: V3, max: f64) -> bool {
         }
     }
     true
-}
-
-/// How far along `d` the ray from `o` meets triangle `t`, either face, ahead of `o`.
-fn meet(o: V3, d: V3, t: &[V3; 3]) -> Option<f64> {
-    let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
-    let p = cross(d, e2);
-    let det = dot(e1, p);
-    if det == 0.0 {
-        return None;
-    }
-    let s = sub(o, t[0]);
-    let u = dot(s, p) / det;
-    if !(0.0..=1.0).contains(&u) {
-        return None;
-    }
-    let q = cross(s, e1);
-    let v = dot(d, q) / det;
-    if v < 0.0 || u + v > 1.0 {
-        return None;
-    }
-    let k = dot(e2, q) / det;
-    (k > 0.0).then_some(k)
 }
 
 /// The kept item `id`'s occluded share at the scene's time, from `n` sample points.

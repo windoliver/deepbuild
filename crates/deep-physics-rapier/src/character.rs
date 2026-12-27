@@ -1129,21 +1129,15 @@ impl Rapier {
             })
             .collect();
         let body = serde_json::to_vec(&all).expect("character state serializes");
-        let mut out = TAG.to_vec();
-        out.extend((body.len() as u64).to_le_bytes());
-        out.extend(body);
-        out
+        crate::frame::tagged(TAG, &body)
     }
 
     /// Loads the character bodies' state from `rest`, a checkpoint's bytes after the soft
     /// bodies', and returns what follows it.
     pub(crate) fn characters_of<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
-        let Some(after) = rest.strip_prefix(TAG) else {
+        let Some((body, rest)) = crate::frame::tagged_of(rest, TAG) else {
             return rest;
         };
-        let (len, after) = after.split_at(8.min(after.len()));
-        let n = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, rest) = after.split_at(n.min(after.len()));
         let all: Vec<Value> = serde_json::from_slice(body).unwrap_or_default();
         for v in all {
             let Some(i) = v["id"].as_str().and_then(|id| self.walker_of(id)) else {

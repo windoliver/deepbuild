@@ -573,7 +573,7 @@ fn base(step: &str, a: &[V], env: &Value, to: Option<&str>) -> Result<V, String>
                     .get("metric")
                     .and_then(Value::as_str)
                     .unwrap_or("euclidean");
-                let metric = Metric::parse(metric).ok_or("cells' metric")?;
+                let metric = Metric::named(metric).ok_or("cells' metric")?;
                 let c = cells(&p, seed, field("jitter", 1.0), metric, period);
                 match env.get("port").and_then(Value::as_str).unwrap_or("f1") {
                     "f2" => F(c.f2),
@@ -831,13 +831,19 @@ fn structural(name: &str, a: &[V], env: &Value, twin: &str) -> Result<V, String>
             let n = a.first().ok_or("iterate takes a count")?.f()? as u32;
             let mut prev = a.get(1).cloned().ok_or("iterate takes a first input")?;
             let body = env.get("body").ok_or("iterate's fixture names no body")?;
-            let first = run_body(body, &prev, env)?;
+            let run = |prev: &V| {
+                run_body(body, env, &|p| match p {
+                    "prev" => Ok(prev.clone()),
+                    _ => Err(format!("{} is no body node", Value::from(p))),
+                })
+            };
+            let first = run(&prev)?;
             for k in 0..n {
-                prev = if twin == "first_run" && k > 0 {
-                    run_body(body, &first, env)?
+                prev = run(if twin == "first_run" && k > 0 {
+                    &first
                 } else {
-                    run_body(body, &prev, env)?
-                };
+                    &prev
+                })?;
             }
             prev
         }
@@ -875,17 +881,16 @@ fn structural(name: &str, a: &[V], env: &Value, twin: &str) -> Result<V, String>
     })
 }
 
-/// A body node over `prev` (iterate's fixture), as an `impl.body` is over ports.
-fn run_body(e: &Value, prev: &V, env: &Value) -> Result<V, String> {
+fn run_body(e: &Value, env: &Value, port: &dyn Fn(&str) -> Result<V, String>) -> Result<V, String> {
     match e {
-        Value::String(p) if p == "prev" => Ok(prev.clone()),
+        Value::String(p) => port(p),
         Value::Number(n) => Ok(V::F(n.as_f64().unwrap_or(0.0))),
         Value::Array(list) => {
             let (op, rest) = list.split_first().ok_or("an empty body node")?;
             let op = op.as_str().ok_or("a body node names a step")?;
             let vals: Vec<V> = rest
                 .iter()
-                .map(|x| run_body(x, prev, env))
+                .map(|x| run_body(x, env, port))
                 .collect::<Result<_, _>>()?;
             base(&format!("{op}@1"), &vals, env, None)
         }
@@ -994,13 +999,13 @@ pub enum Metric {
 }
 
 impl Metric {
-    pub fn parse(name: &str) -> Option<Metric> {
-        match name {
-            "euclidean" => Some(Metric::Euclidean),
-            "manhattan" => Some(Metric::Manhattan),
-            "chebyshev" => Some(Metric::Chebyshev),
-            _ => None,
-        }
+    pub fn named(name: &str) -> Option<Metric> {
+        Some(match name {
+            "euclidean" => Metric::Euclidean,
+            "manhattan" => Metric::Manhattan,
+            "chebyshev" => Metric::Chebyshev,
+            _ => return None,
+        })
     }
 
     /// Its number in the WGSL the effects module writes.
@@ -1363,27 +1368,13 @@ pub fn eval(
         .and_then(Value::as_array)
         .map(|p| p.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    fn walk(e: &Value, ports: &[&str], args: &[V], env: &Value) -> Result<V, String> {
-        match e {
-            Value::String(p) => ports
-                .iter()
-                .position(|q| q == p)
-                .and_then(|i| args.get(i).cloned())
-                .ok_or_else(|| format!("the body reads `{p}`, which is no port")),
-            Value::Number(n) => Ok(V::F(n.as_f64().unwrap_or(0.0))),
-            Value::Array(list) => {
-                let (op, rest) = list.split_first().ok_or("an empty body node")?;
-                let op = op.as_str().ok_or("a body node names a step")?;
-                let vals: Vec<V> = rest
-                    .iter()
-                    .map(|x| walk(x, ports, args, env))
-                    .collect::<Result<_, _>>()?;
-                base(&format!("{op}@1"), &vals, env, None)
-            }
-            other => Err(format!("{other} is no body node")),
-        }
-    }
-    let out = walk(body, &ports, args, env)?;
+    let out = run_body(body, env, &|p| {
+        ports
+            .iter()
+            .position(|q| *q == p)
+            .and_then(|i| args.get(i).cloned())
+            .ok_or_else(|| format!("the body reads `{p}`, which is no port"))
+    })?;
     Ok(if perturb.is_empty() { out } else { bump(out) })
 }
 
@@ -1458,7 +1449,7 @@ fn twin_of(name: &str) -> &'static str {
 }
 
 /// The operator kinds a step may appear in, by name.
-fn kinds_of(mask: u8) -> Vec<&'static str> {
+pub fn kinds_of(mask: u8) -> Vec<&'static str> {
     [(MATERIAL, "material"), (PASS, "pass"), (COMPUTE, "compute")]
         .into_iter()
         .filter(|(bit, _)| mask & bit != 0)

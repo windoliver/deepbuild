@@ -14,12 +14,13 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { readFacts } from '@deepbuild/adapters';
 import type { Outcome } from '@deepbuild/budget';
-import type { JsonValue } from '@deepbuild/contracts';
+import { isRecord as isObj, type JsonValue } from '@deepbuild/contracts/json';
 import { readSince, ulid, type Connection, type Event, type EventInput } from '@deepbuild/record';
 import { after, alive as pidAlive, badDeadline, groupCpu, groupMembers, type Grant, type Launch } from '@deepbuild/supervisor';
 import { openForwarder, type Forwarder } from './egress.js';
 import { AGENTS, programRoot, shownVersion, type AgentParts } from './agents.js';
 import { callUtility } from './utility.js';
+import { INPUT_KINDS, JOB_KINDS } from './types.js';
 import type { Agent, Blocked, EvaluationWork, JobInput, JobRecord, JobSpec, Runner, RunnerOptions, StopCause, UtilityJob, UtilityResult, WindowReport } from './types.js';
 
 // Keep the existing internal test surface; the package's public entry still exposes only the runner.
@@ -46,9 +47,6 @@ const ENDED_KEPT = 64;
 const OUTPUT_BYTES = 8 * 1024 * 1024;
 /** The read cap of an event's text field: a result recorded past it is cut there. */
 const TEXT_CAP = 8192;
-const KINDS = new Set(['draft', 'review', 'read', 'smoke', 'acceptance', 'eval', 'work', 'difference']);
-/** All a blind job may read (#1328): nothing of a branch, a transcript or a session has a handle here. */
-const INPUTS = new Set(['issue', 'design', 'base', 'criterion']);
 /**
  * What refuses a kind's spec before anything of it is recorded: an acceptance job writes only its issue's folder, a
  * work job only its workspace, and every other kind is read-only.
@@ -65,7 +63,7 @@ function badWrites(spec: JobSpec): string | undefined {
   if (!spec.checkout) return 'acceptance job runs on a checkout of its base';
   if (!/^tests\/acceptance\/\d+$/.test(spec.writes ?? '')) return `acceptance job writes only tests/acceptance/<issue>, not ${String(spec.writes)}`;
   if (!spec.inputs?.length) return 'acceptance job lists its inputs';
-  const other = spec.inputs.find((i) => !INPUTS.has(i.kind));
+  const other = spec.inputs.find((i) => !(INPUT_KINDS as readonly string[]).includes(i.kind));
   if (other) return `acceptance job reads only the issue, the design and the base, not ${String(other.kind)} ${other.ref}`;
   const base = spec.inputs.find((i) => i.kind === 'base')?.ref;
   return base === spec.checkout.commit ? undefined : `acceptance job's checkout is its base, ${String(base)}, not ${spec.checkout.commit}`;
@@ -85,7 +83,6 @@ const ALLOWED_ENV = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_A
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 interface Facts { agent: string; versions: string[]; launch: { readOnlyJob: { args: string[] } }; billing: { apiKeyVariables: string[] }; errorTexts: { causes?: Record<string, string> }; stop: { cause: { errors: { field: string; values: Record<string, string> } } }; jobResult?: { field: string; versions: Record<string, { stops: Record<string, string> }> } }
 /** A binary as it was verified: where the PATH named it, the file it is, its bytes' digest, its version and its file's identity. */
@@ -305,7 +302,7 @@ class LocalRunner implements Runner {
 
   async submit(spec: JobSpec, evaluate?: EvaluationWork): Promise<JobRecord> {
     if (this.closed) throw Error('the runner is closed');
-    if (!isObj(spec) || !KINDS.has(spec.kind)) throw Error(`a job's kind is draft, review, read, smoke, acceptance, eval, work or difference, not ${String(isObj(spec) ? spec.kind : spec)}`);
+    if (!isObj(spec) || !JOB_KINDS.includes(spec.kind)) throw Error(`a job's kind is draft, review, read, smoke, acceptance, eval, work or difference, not ${String(isObj(spec) ? spec.kind : spec)}`);
     if ((spec.kind === 'eval') !== (typeof evaluate === 'function')) throw Error('an eval needs its trusted evaluator, never an agent prompt alone');
     if (typeof spec.prompt !== 'string') throw Error('a job has a prompt');
     const bad = badWrites(spec);

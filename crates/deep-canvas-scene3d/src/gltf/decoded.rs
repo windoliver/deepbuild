@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::canon::hex;
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -65,7 +67,7 @@ impl File {
 
     fn attributes(&self, of: Option<&Value>) -> Result<BTreeMap<String, Attribute>, Fault> {
         let mut out = BTreeMap::new();
-        for (name, i) in of.and_then(Value::as_object).into_iter().flatten() {
+        for (name, i) in entries_in(of) {
             let i = i
                 .as_u64()
                 .ok_or_else(|| bad(&format!("attribute {name}'s accessor")))?;
@@ -85,11 +87,7 @@ impl File {
             Some(i) => index_rows(&self.doc, &self.bin, &[], i as usize)?,
             None => (0..rows as u32).collect(),
         };
-        let targets = prim
-            .get("targets")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let targets = elements_in(prim.get("targets"))
             .map(|t| self.attributes(Some(t)))
             .collect::<Result<_, _>>()?;
         Ok(Decoded {
@@ -128,10 +126,6 @@ pub fn attribute_hash(a: &Attribute) -> String {
     let mut h = Sha256::new();
     components(&mut h, a);
     hex(&h.finalize())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn geometry_hash(d: &Decoded, hashed: Option<&BTreeSet<String>>) -> String {

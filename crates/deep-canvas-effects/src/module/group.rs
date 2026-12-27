@@ -1,10 +1,10 @@
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param};
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Module, Raised, Registrar, Services};
 use deep_canvas_scene3d::gpu::{grouped, GROUP_KIND};
 use serde_json::{json, Map, Value};
 
-use super::{box_figure, manifest, operator_of, raised, register_with, rule_with};
+use super::{box_figure, manifest, operator_of, register_with, rule_with};
 use crate::check;
 use crate::graph::{self, groups};
 use crate::source::FrontEnd;
@@ -45,27 +45,10 @@ fn top_steps_rule(doc: &Value, id: &str, item: &Value, services: &Services) -> V
 }
 
 fn entry() -> Entry {
-    let params = FIELDS.iter().map(|&(name, form)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    });
-    Entry {
-        family: "op",
-        name: "group",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: params.collect(),
-        }],
-        migrations: Vec::new(),
-    }
+    let params = FIELDS
+        .iter()
+        .map(|&(name, form)| Param::json(name, form, Value::Null));
+    Entry::first("op", "group", params.collect())
 }
 
 const CALLED: [Decl; 2] = [
@@ -136,7 +119,7 @@ fn rule(doc: &Value, id: &str, item: &Value, services: &Services) -> Vec<Raised>
                 Some(s) if !s.is_empty() => format!("{params}/steps/{s}"),
                 _ => format!("{params}/steps"),
             };
-            raised(i.code, path, i.message)
+            Raised::error(i.code, path, i.message)
         })
         .collect()
 }

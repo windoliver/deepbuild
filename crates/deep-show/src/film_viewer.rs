@@ -5,8 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::document::frame_rate_of;
-use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas::scope::Event;
 use deep_canvas::time::{film_time, frame_length};
 use deep_canvas_media::viewer::{Change, Film, Mods, Viewer, KEYS};
@@ -49,10 +47,7 @@ fn film_of(doc: &Value) -> Option<FilmOf> {
     if doc.get("profile")?.as_str()? != "film" {
         return None;
     }
-    let (p, q) = doc
-        .get("transport")
-        .and_then(frame_rate_of)
-        .unwrap_or((60, 1));
+    let (p, q) = crate::time::rate_of(doc);
     let motion = read_motion(doc.as_object()?).ok()?;
     Some(FilmOf {
         start: motion.transport.start,
@@ -182,9 +177,7 @@ impl Hub<'_> {
         doc: &Value,
         times: &[i64],
     ) -> Result<Vec<String>, Value> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         let gpu = self
             .gpu3()
             .map(|g| g.device().clone())
@@ -214,6 +207,8 @@ impl Hub<'_> {
         if let Some(f) = frames.as_mut() {
             out.extend(f.finish().map_err(|_| json!({"code": "device_lost"}))?);
         }
+        self.work_unfailed()
+            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         Ok(out.iter().map(hex).collect())
     }
 
@@ -228,10 +223,7 @@ impl Hub<'_> {
             if film_of(doc).is_none() {
                 continue;
             }
-            let rate = doc
-                .get("transport")
-                .and_then(frame_rate_of)
-                .unwrap_or((60, 1));
+            let rate = crate::time::rate_of(doc);
             let size = doc
                 .get("size")
                 .and_then(crate::input::point)
@@ -275,12 +267,7 @@ mod tests {
     /// the keymap check name each of those viewer keys, and no key a control doesn't hold.
     #[test]
     fn the_keymap_names_each_viewer_key_a_film_control_holds() {
-        // Sealed without `seal()`, whose runs another test counts.
-        let full = crate::BuildSet::Full;
-        let sealed = crate::assemble(full, crate::modules(full))
-            .seal()
-            .expect("the shipped set seals");
-        let startup = crate::tests::startup_of(sealed);
+        let startup = crate::tests::startup_of(crate::tests::shipped());
         let doc = "01JB501V00000000000000000A";
         let film = json!({
             "format": 1, "profile": "film", "title": "Viewer keys", "description": "A film whose controls hold viewer keys.",

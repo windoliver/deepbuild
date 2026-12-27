@@ -2,7 +2,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::light::FORMAT;
-use crate::{pipeline, target, texture2d, Renderer};
+use crate::{pipeline, target, texture2d, PassSet, Renderer};
 
 type Reading<'a> = (usize, &'a wgpu::Texture, u32, [u32; 2], Option<f64>);
 
@@ -17,7 +17,7 @@ const TEXEL_STRIDE: u64 = 256;
 
 struct Kit {
     layout: wgpu::BindGroupLayout,
-    filter: wgpu::RenderPipeline,
+    filters: [wgpu::RenderPipeline; 2],
     sum: wgpu::RenderPipeline,
     held: wgpu::RenderPipeline,
     store: wgpu::RenderPipeline,
@@ -75,11 +75,13 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
         alpha: add,
     };
     Kit {
-        filter: make(
-            FILTER_PASS,
-            "filter_fs",
-            &[target(FORMAT, None), target(FORMAT, None)],
-        ),
+        filters: ["across_fs", "down_fs"].map(|fs| {
+            make(
+                FILTER_PASS,
+                fs,
+                &[target(FORMAT, None), target(FORMAT, None)],
+            )
+        }),
         sum: make(SUM_PASS, "sum_fs", &[target(SUM, Some(added))]),
         held: make(HISTORY_PASS, "held_fs", &[target(FORMAT, None)]),
         store: make(HISTORY_PASS, "store_fs", &[target(FORMAT, None)]),
@@ -102,7 +104,7 @@ pub(crate) enum Readout {
 #[derive(Default)]
 pub(crate) struct Denoise {
     kit: Option<Kit>,
-    scratch: Option<[wgpu::Texture; 2]>,
+    scratch: [Option<wgpu::Texture>; 2],
     held: Option<wgpu::Texture>,
     sum: Option<wgpu::Texture>,
     layers: Option<wgpu::Texture>,
@@ -159,24 +161,20 @@ impl Pass {
 
 #[derive(Clone, Default)]
 pub(crate) struct Jobs {
-    filter: Option<Pass>,
+    filters: Option<[Pass; 2]>,
     history: Option<Pass>,
     sum: Option<Pass>,
 }
 
 impl Jobs {
-    pub(crate) fn record(
-        &self,
-        profiler: &Option<crate::Profiler>,
-        encoder: &mut wgpu::CommandEncoder,
-    ) {
-        if let Some(p) = &self.filter {
-            crate::timed(profiler, FILTER_PASS, encoder, |e, t| {
+    pub(crate) fn record(&self, clock: &mut dyn crate::Clock, encoder: &mut wgpu::CommandEncoder) {
+        for p in self.filters.iter().flatten() {
+            clock.timed(FILTER_PASS, encoder, &mut |e, t| {
                 p.record(e, FILTER_PASS, t)
             });
         }
         if let Some(p) = &self.history {
-            crate::timed(profiler, HISTORY_PASS, encoder, |e, t| {
+            clock.timed(HISTORY_PASS, encoder, &mut |e, t| {
                 p.record(e, HISTORY_PASS, t)
             });
         }
@@ -218,33 +216,37 @@ impl Renderer {
         };
         let size = [reflect.width, reflect.height];
         let (filtering, keeps, window, closes) = (lit.filtering, lit.keeps, lit.window, lit.closes);
-        let gi = lit.gathers();
+        let checked = self.recorded.has(PassSet::READ_BACK);
+        let gi = lit.gathers() && checked;
+        let lent = self.idle_until_geometry(size).map(|t| t.is_some());
         let d = &device.device;
         let den = &mut self.rays.lit.denoise;
         if den.kit.is_none() && (filtering || keeps.is_some() || gi) {
             den.kit = Some(kit(d));
-            self.compiled += 4;
-            self.names
-                .extend([FILTER_PASS, SUM_PASS, HISTORY_PASS, HISTORY_PASS]);
+            self.compiled += 5;
+            self.names.extend([
+                FILTER_PASS,
+                FILTER_PASS,
+                SUM_PASS,
+                HISTORY_PASS,
+                HISTORY_PASS,
+            ]);
         }
-        if (filtering || keeps.is_some())
-            && !den.scratch.as_ref().is_some_and(|[a, _]| {
-                let s = a.size();
-                [s.width, s.height] == size
-            })
-        {
-            den.scratch = Some(
-                [
-                    "scene3d rays filtered reflections",
-                    "scene3d rays filtered indirect",
-                ]
-                .map(|l| plain(d, l, size, FORMAT)),
-            );
+        let labels = [
+            "scene3d rays filtered reflections",
+            "scene3d rays filtered indirect",
+        ];
+        for (own, (lent, label)) in den.scratch.iter_mut().zip(lent.into_iter().zip(labels)) {
+            if lent {
+                *own = None;
+            } else if (filtering || keeps.is_some()) && !same(own, size, 1) {
+                *own = Some(plain(d, label, size, FORMAT));
+            }
         }
         if keeps == Some(Keeps::Held) && !same(&den.held, size, 1) {
             den.held = Some(plain(d, "scene3d gi held", size, FORMAT));
         }
-        if let (Some(Keeps::Window), Some(w)) = (keeps, window) {
+        if let (Some(Keeps::Window), Some(w), true) = (keeps, window, checked) {
             if !same(&den.layers, size, w.1) {
                 den.layers = Some(d.create_texture(&wgpu::TextureDescriptor {
                     label: Some(HISTORY_PASS),
@@ -265,7 +267,7 @@ impl Renderer {
             }
         }
         if !gi {
-            den.readout = None;
+            (den.readout, den.sum) = (None, None);
             return;
         }
         if !same(&den.sum, size, 1) {
@@ -285,6 +287,18 @@ impl Renderer {
         });
     }
 
+    fn idle_until_geometry(&self, size: [u32; 2]) -> [Option<&wgpu::Texture>; 2] {
+        if self.recorded.has(PassSet::READ_BACK) || self.rect.is_some() {
+            return [None; 2];
+        }
+        let linear = self.targets.as_ref().map(|t| &t.linear_view);
+        let share = self.subsurface.as_ref().map(|s| s.idle_until_shared()[0]);
+        [linear, share].map(|v| {
+            v.map(wgpu::TextureView::texture)
+                .filter(|t| [t.width(), t.height()] == size && t.format() == FORMAT)
+        })
+    }
+
     pub(crate) fn denoise_jobs(&self, device: &Device) -> Jobs {
         let lit = &self.rays.lit;
         let den = &lit.denoise;
@@ -302,25 +316,23 @@ impl Renderer {
                 [depth, normal, reflect, indirect, held].map(wgpu::BindingResource::TextureView),
             )
         };
-        let scratch = den
-            .scratch
-            .as_ref()
-            .map(|s| s.each_ref().map(|t| t.counted_view(&Default::default())));
+        let size = [reflect.texture().width(), reflect.texture().height()];
+        let [a, b] = self.idle_until_geometry(size);
+        let [own_a, own_b] = &den.scratch;
+        let scratch = a.or(own_a.as_ref()).zip(b.or(own_b.as_ref()));
         let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
-        let filter = (lit.filtering)
-            .then(|| scratch.clone())
-            .flatten()
-            .zip(den.scratch.as_ref())
-            .map(|(views, textures)| Pass {
-                pipeline: kit.filter.clone(),
+        let filters = (lit.filtering).then_some(scratch).flatten().map(|(a, b)| {
+            kit.filters.each_ref().map(|pipeline| Pass {
+                pipeline: pipeline.clone(),
                 group: group(indirect),
-                outputs: views.to_vec(),
+                outputs: [a, b].map(|t| t.counted_view(&Default::default())).to_vec(),
                 load: clear,
                 copies: vec![
-                    (textures[0].clone(), reflect.texture().clone()),
-                    (textures[1].clone(), indirect.texture().clone()),
+                    (a.clone(), reflect.texture().clone()),
+                    (b.clone(), indirect.texture().clone()),
                 ],
-            });
+            })
+        });
         let history = match (lit.keeps, lit.window) {
             (Some(Keeps::Window), Some((layer, ..))) => den.layers.as_ref().map(|layers| Pass {
                 pipeline: kit.store.clone(),
@@ -334,20 +346,16 @@ impl Renderer {
                 load: clear,
                 copies: Vec::new(),
             }),
-            (Some(Keeps::Held), _) => {
-                (den.held.as_ref())
-                    .zip(den.scratch.as_ref())
-                    .map(|(held, s)| Pass {
-                        pipeline: kit.held.clone(),
-                        group: group(&held.counted_view(&Default::default())),
-                        outputs: vec![s[1].counted_view(&Default::default())],
-                        load: clear,
-                        copies: vec![
-                            (s[1].clone(), indirect.texture().clone()),
-                            (indirect.texture().clone(), held.clone()),
-                        ],
-                    })
-            }
+            (Some(Keeps::Held), _) => (den.held.as_ref()).zip(scratch).map(|(held, (_, s))| Pass {
+                pipeline: kit.held.clone(),
+                group: group(&held.counted_view(&Default::default())),
+                outputs: vec![s.counted_view(&Default::default())],
+                load: clear,
+                copies: vec![
+                    (s.clone(), indirect.texture().clone()),
+                    (indirect.texture().clone(), held.clone()),
+                ],
+            }),
             _ => None,
         };
         let sum = (den.readout.is_some())
@@ -361,7 +369,7 @@ impl Renderer {
                 copies: Vec::new(),
             });
         Jobs {
-            filter,
+            filters,
             history,
             sum,
         }

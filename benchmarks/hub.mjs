@@ -7,6 +7,7 @@ import net from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { counterBuild } from '../scripts/benchmark.mjs';
+import { appHello, eachLine, exchange, hookRequest } from './hub-socket.mjs';
 import { readSinceStart, startReading, unread } from './process-reader.mjs';
 
 const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
@@ -27,37 +28,11 @@ function report(reading, pid, each = (process) => process) {
   return { spanMs: reading.spanMs, hub: each(own), children: children.map(each), ...unread(Object.fromEntries(named)) };
 }
 
-/** One connection: resolves with each line the hub writes, through `onLine`, until it closes. */
-function exchange(socket, request) {
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(socket);
-    let buffer = '';
-    let sent = 0;
-    sock.setEncoding('utf8');
-    sock.on('error', reject);
-    sock.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello && request) {
-          sent = performance.now();
-          sock.write(`${JSON.stringify(request)}\n`);
-        } else if ('exit' in line || 'error' in line || !request) {
-          sock.destroy();
-          resolve(performance.now() - sent);
-        }
-      }
-    });
-  });
-}
-
 /** A connection as the app, with the hub's control token: `call` resolves with a reply, `onFrame` gets each frame. */
 function asApp(home, socket) {
   return new Promise((resolve, reject) => {
     const sock = net.connect(socket);
     const waiting = new Map();
-    let buffer = '';
     let n = 0;
     const app = {
       onFrame: () => undefined,
@@ -68,27 +43,14 @@ function asApp(home, socket) {
       }),
       close: () => sock.destroy(),
     };
-    sock.setEncoding('utf8');
     sock.on('error', reject);
-    sock.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
-        else if (line.role) resolve(app);
-        else if (line.event) app.onFrame(line.event);
-        else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
-      }
+    eachLine(sock, (line) => {
+      if (line.hello) sock.write(appHello(home));
+      else if (line.role) resolve(app);
+      else if (line.event) app.onFrame(line.event);
+      else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
     });
   });
-}
-/** A PreToolUse request as deep-hook sends it. */
-function hookRequest(home, i) {
-  const session = '6f1c2b9e-1111-4222-8333-444455556666';
-  const cwd = join(home, 'work');
-  const payload = { session_id: session, transcript_path: join(home, '.claude', 'projects', 'work', `${session}.jsonl`), cwd, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `ls src/${i}` }, tool_use_id: `call_${i}` };
-  return { v: 1, agent: 'claude-code', event: 'PreToolUse', seq: `${1_760_013_451_000_000_000n + BigInt(i)}`, id: `01K74FKZVK8Q2X5R7M${String(i).padStart(8, '0')}`, pid: process.pid, ppid: process.ppid, matched: [], payload };
 }
 /** A UserPromptSubmit request as deep-hook sends it, for a prompt that asks for a change (#303). */
 function promptRequest(home, i) {

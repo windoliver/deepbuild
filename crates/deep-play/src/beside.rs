@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::entries_in;
 use deep_canvas_physics::backend::{BodyState, Checkpoint};
 use deep_canvas_physics::occurrence::{step_flicks, Raw};
 use deep_canvas_physics::track::read;
@@ -37,16 +38,11 @@ pub struct Beside {
 }
 
 fn fired_into(doc: &Value, id: &str) -> bool {
-    let items = doc.get("items").and_then(Value::as_object);
-    items
-        .into_iter()
-        .flatten()
-        .any(|(_, i)| i.pointer(&format!("/params/fires/{id}")).is_some())
+    entries_in(doc.get("items")).any(|(_, i)| i.pointer(&format!("/params/fires/{id}")).is_some())
 }
 
 pub(crate) fn read_by_logic(doc: &Value, list: &str) -> bool {
-    let items = doc.get("items").and_then(Value::as_object);
-    items.into_iter().flatten().any(|(_, i)| {
+    entries_in(doc.get("items")).any(|(_, i)| {
         let reads = i.pointer("/params/reads").and_then(Value::as_array);
         reads.is_some_and(|r| r.iter().any(|n| n == list))
     })
@@ -60,11 +56,7 @@ fn played_with(doc: &Value, id: &str) -> bool {
 
 impl Beside {
     pub fn of(doc: &Value, piece: &mut Value) -> Result<Option<Beside>, Value> {
-        let ids: Vec<&String> = doc
-            .get("worlds")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let ids: Vec<&String> = entries_in(doc.get("worlds"))
             .filter(|(id, w)| crate::fires::starts(w).next().is_some() || played_with(doc, id))
             .map(|(id, _)| id)
             .collect();
@@ -89,12 +81,8 @@ impl Beside {
             let live = run
                 .live(&json!({"scene": doc, "world": id}))
                 .map_err(|e| json!({"code": "physics_refused", "world": id, "what": e}))?;
-            let mut bodies: Vec<String> = doc["worlds"][id]["bodies"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(b, _)| b.clone())
-                .collect();
+            let bodies = entries_in(doc["worlds"][id].get("bodies"));
+            let mut bodies: Vec<String> = bodies.map(|(b, _)| b.clone()).collect();
             bodies.sort();
             worlds.push(One {
                 h: step_flicks(live.world()),

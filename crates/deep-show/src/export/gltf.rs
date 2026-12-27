@@ -23,14 +23,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::document::entries_in;
 use deep_canvas_scene3d::gltf::decoded;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::memo::Files;
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
-use super::{hex, mesh_files, name_of, temp_of, Guard, Job, Span};
+use super::{mesh_files, name_of, temp_of, Guard, Job, Span};
+use crate::evidence::sha256_hex as sha;
 use crate::hub::Hub;
 use plan::{ClipAsk, ClipOut, Plan, Plants};
 use trs::Rows;
@@ -166,12 +167,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
     };
     let mut clips = Vec::new();
     let mut passed = Vec::new();
-    for (name, c) in o
-        .get("clips")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, c) in entries_in(o.get("clips")) {
         if let Some(from) = c.get("from_asset") {
             let word = |k: &str| from.get(k).and_then(Value::as_str).map(str::to_string);
             let (Some(asset), Some(animation)) = (word("asset"), word("animation")) else {
@@ -242,12 +238,7 @@ fn asked(v: &Value) -> Result<Asked, Value> {
         });
     }
     let mut outputs = Vec::new();
-    for (name, out) in o
-        .get("outputs")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, out) in entries_in(o.get("outputs")) {
         let Some(file) = out.get("file").and_then(Value::as_str) else {
             return Err(refused(format!("gltf.outputs.{name} names its file")));
         };
@@ -301,10 +292,6 @@ fn asked(v: &Value) -> Result<Asked, Value> {
 
 fn flicks(seconds: f64) -> i64 {
     (seconds * FLICKS_PER_SECOND as f64).round() as i64
-}
-
-fn sha(bytes: &[u8]) -> String {
-    hex(Sha256::digest(bytes))
 }
 
 fn ids_at<'a>(plan: &'a Plan, json: &'a Value) -> impl Fn(&str) -> Vec<String> + 'a {
@@ -1203,17 +1190,9 @@ fn contents(doc: &Value, plan: &Plan, asked: &Asked, spans: &Map<String, Value>)
             false => json!({"path": ask.name, "kind": "clip", "state": "listed", "why": "nothing moves in its span, so no channel is written"}),
         });
     }
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     for (id, item) in items {
-        let attrs = item
-            .pointer("/params/attrs")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let attrs = entries_in(item.pointer("/params/attrs"));
         for (name, _) in attrs {
             let path = format!("{id}/{name}");
             let written = plan.attrs_written.contains(&(id.clone(), name.clone()));

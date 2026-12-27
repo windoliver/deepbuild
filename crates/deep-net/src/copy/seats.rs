@@ -38,13 +38,9 @@ pub enum Seat {
 
 impl Seat {
     pub fn named(name: &str) -> Option<Seat> {
-        Some(match name {
-            "left" => Seat::Left,
-            "absent" => Seat::Absent,
-            "back" => Seat::Back,
-            "joined" => Seat::Joined,
-            _ => return None,
-        })
+        [Seat::Left, Seat::Absent, Seat::Back, Seat::Joined]
+            .into_iter()
+            .find(|s| s.name() == name)
     }
 
     pub fn name(self) -> &'static str {
@@ -215,7 +211,7 @@ impl<S: Stepper> Copy<S> {
     /// Once every seated copy said what it holds and this copy holds it all, `left` at the step
     /// after the highest.
     fn try_stamp(&mut self, p: usize) {
-        let Some(l) = self.seats.leaving.get(&p) else {
+        let (Some(l), Some(cap)) = (self.seats.leaving.get(&p), self.cap(p)) else {
             return;
         };
         let told = (0..self.players as usize)
@@ -224,15 +220,8 @@ impl<S: Stepper> Copy<S> {
         if !told {
             return;
         }
-        let at = l
-            .holds
-            .values()
-            .copied()
-            .max()
-            .unwrap_or(self.through[p] - 1)
-            + 1;
-        if self.through[p] >= at {
-            self.stamp(p, at);
+        if self.through[p] > cap {
+            self.stamp(p, cap + 1);
         }
     }
 
@@ -304,12 +293,8 @@ impl<S: Stepper> Copy<S> {
     /// The planted catch-up applies the messages it missed in the order they arrived: each joins
     /// its step's entries after those that came before it, not in player order.
     pub(super) fn arrived(&mut self, p: usize, step: i64, m: &Message) -> bool {
-        let catching = self
-            .seats
-            .away
-            .as_ref()
-            .is_some_and(|a| a.returned.is_some());
-        if self.planted != Planted::CatchesUpInArrivalOrder || !catching || step < self.next {
+        let planted = self.planted == Planted::CatchesUpInArrivalOrder;
+        if !planted || !self.catching() || step < self.next {
             return false;
         }
         if !m.entries.is_empty() {
@@ -697,26 +682,13 @@ impl<S: Stepper> Copy<S> {
 mod tests {
     use super::*;
     use crate::card::Card;
-    use crate::copy::tests::{cfg, Word};
+    use crate::copy::tests::{cfg, pushes, seats, track, Word};
     use crate::kind::{Config, FLICKS};
-    use crate::play::{play, Ask, Fate, Faults, Play, Played, Withhold};
+    use crate::play::{play, Ask, Fate, Faults, Played, Withhold};
 
     /// Four copies of a piece whose rules play a left seat, 20 Hz, each player's entries seeded.
     fn four(window: i64, faults: Faults, planted: Planted) -> Played<Word> {
-        let plays = (1..=4u8)
-            .map(|p| {
-                let list = (0..590)
-                    .filter(|g| (g + p as i64) % 3 == 0)
-                    .map(|g| Play {
-                        step: g,
-                        control: "push".into(),
-                        value: json!((g * 7 + p as i64 * 3) % 17 - 8),
-                        to: None,
-                    })
-                    .collect();
-                (p, list)
-            })
-            .collect();
+        let plays = pushes(4, 590, 3);
         let c = Config {
             players: 4,
             window,
@@ -731,31 +703,6 @@ mod tests {
             ..Ask::default()
         };
         play(&c, &Card::default(), &ask, &mut |_| Ok(Word::default())).unwrap()
-    }
-
-    fn seats(c: &Copy<Word>) -> Vec<(i64, i64, String)> {
-        let r = c.report();
-        r["seats"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|s| {
-                (
-                    s["step"].as_i64().unwrap(),
-                    s["player"].as_i64().unwrap(),
-                    s["state"].as_str().unwrap().to_string(),
-                )
-            })
-            .collect()
-    }
-
-    /// A copy's record track, each entry's writer aside: a copy's own entries are its `you`.
-    fn track(c: &Copy<Word>) -> Vec<Value> {
-        let mut t = c.record()["track"].as_array().unwrap().clone();
-        for e in &mut t {
-            e.as_object_mut().unwrap().remove("writer");
-        }
-        t
     }
 
     fn kill(at: i64) -> Faults {

@@ -1,3 +1,4 @@
+pub use deep_canvas::camera::{add, cross, dot, length, scale as scaled, sub};
 use deep_canvas::ops;
 
 use crate::gltf::skinned::{quat_mul, slerp, M34};
@@ -6,34 +7,6 @@ pub type V3 = [f64; 3];
 pub type Q = [f64; 4];
 
 pub const IDENTITY_Q: Q = [0.0, 0.0, 0.0, 1.0];
-
-pub fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-pub fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-pub fn scaled(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-
-pub fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-pub fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-pub fn length(a: V3) -> f64 {
-    ops::sqrt(dot(a, a))
-}
 
 pub fn unit(a: V3) -> Option<V3> {
     let l = length(a);
@@ -53,31 +26,11 @@ pub fn point(m: &M34, v: V3) -> V3 {
 }
 
 pub fn inverse(m: &M34) -> Option<M34> {
-    let a = |r: usize, c: usize| m[r][c];
-    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
-        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
-        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
+    let det = crate::geom::det(m);
     if det.abs() < 1e-300 || !det.is_finite() {
         return None;
     }
-    let i = 1.0 / det;
-    let r = [
-        [
-            (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1)) * i,
-            (a(0, 2) * a(2, 1) - a(0, 1) * a(2, 2)) * i,
-            (a(0, 1) * a(1, 2) - a(0, 2) * a(1, 1)) * i,
-        ],
-        [
-            (a(1, 2) * a(2, 0) - a(1, 0) * a(2, 2)) * i,
-            (a(0, 0) * a(2, 2) - a(0, 2) * a(2, 0)) * i,
-            (a(0, 2) * a(1, 0) - a(0, 0) * a(1, 2)) * i,
-        ],
-        [
-            (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0)) * i,
-            (a(0, 1) * a(2, 0) - a(0, 0) * a(2, 1)) * i,
-            (a(0, 0) * a(1, 1) - a(0, 1) * a(1, 0)) * i,
-        ],
-    ];
+    let r = crate::geom::linear_inverse(m, 1.0 / det);
     let t = origin(m);
     let back = [0, 1, 2].map(|k| -(r[k][0] * t[0] + r[k][1] * t[1] + r[k][2] * t[2]));
     Some([0, 1, 2].map(|k| [r[k][0], r[k][1], r[k][2], back[k]]))

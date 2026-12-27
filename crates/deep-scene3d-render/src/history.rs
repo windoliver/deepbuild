@@ -164,7 +164,7 @@ pub struct Window {
     bind: Option<wgpu::BindGroup>,
     /// The display's depth the resolve writes, at its size, and the line passes' bind group over
     /// it: what line marks drawn after the resolve are tested against.
-    lines: Option<([u32; 2], wgpu::TextureView, wgpu::BindGroup)>,
+    lines: Option<([u32; 2], wgpu::TextureView, Option<wgpu::BindGroup>)>,
     held: Vec<Held>,
     /// Reused each frame: each pick's slot and flag, and each moving part's carries.
     pick_words: Vec<u32>,
@@ -181,6 +181,7 @@ fn texture(
     format: wgpu::TextureFormat,
     usage: wgpu::TextureUsages,
 ) -> wgpu::Texture {
+    let srgb = [format.add_srgb_suffix()];
     d.create_texture(&wgpu::TextureDescriptor {
         label: Some(RESOLVE_PASS),
         size: wgpu::Extent3d {
@@ -194,7 +195,10 @@ fn texture(
         format,
         usage,
         // The output pass writes encoded bytes; the resolve reads them decoded, in linear light.
-        view_formats: &[format.add_srgb_suffix()],
+        view_formats: match usage.contains(wgpu::TextureUsages::TRANSIENT_ATTACHMENT) {
+            true => &[],
+            false => &srgb,
+        },
     })
 }
 
@@ -515,28 +519,34 @@ impl Window {
                 ],
             ));
         }
-        if self.lines.as_ref().is_none_or(|l| l.0 != display) {
-            let usage =
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+        let tested = renderer.tests_display_depth();
+        if (self.lines.as_ref()).is_none_or(|l| (l.0, l.2.is_some()) != (display, tested)) {
+            let usage = wgpu::TextureUsages::RENDER_ATTACHMENT
+                | match tested {
+                    true => wgpu::TextureUsages::TEXTURE_BINDING,
+                    false => wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
+                };
             let (texture, bytes) =
                 deep_gpu::memory::across(device, || texture(d, display, 1, DEPTH, usage));
-            self.display_depth_bytes =
-                bytes.unwrap_or(u64::from(display[0]) * u64::from(display[1]) * 4);
+            let stored = u64::from(tested) * u64::from(display[0]) * u64::from(display[1]) * 4;
+            self.display_depth_bytes = bytes.unwrap_or(stored);
             let view = texture.counted_view(&wgpu::TextureViewDescriptor {
                 format: Some(DEPTH),
                 dimension: Some(wgpu::TextureViewDimension::D2),
                 ..Default::default()
             });
             let o = &renderer.outlines;
-            let bind = bind_group(
-                d,
-                crate::surface::OUTLINE_PASS,
-                &o.layout,
-                [
-                    o.display.as_entire_binding(),
-                    wgpu::BindingResource::TextureView(&view),
-                ],
-            );
+            let bind = tested.then(|| {
+                bind_group(
+                    d,
+                    crate::surface::OUTLINE_PASS,
+                    &o.layout,
+                    [
+                        o.display.as_entire_binding(),
+                        wgpu::BindingResource::TextureView(&view),
+                    ],
+                )
+            });
             self.lines = Some((display, view, bind));
         }
         let lines = self.lines.as_ref().expect("made above");
@@ -653,16 +663,16 @@ pub struct Resolve {
     pipeline: wgpu::RenderPipeline,
     bind: wgpu::BindGroup,
     depth: wgpu::TextureView,
-    lines: wgpu::BindGroup,
+    lines: Option<wgpu::BindGroup>,
 }
 
 impl Resolve {
     /// `draw` (the outlines' or the labels') tested against the display's depth this resolve
     /// writes, in place of the core's at the render size.
     pub fn lines(&self, draw: crate::OutlineDraw) -> crate::OutlineDraw {
-        crate::OutlineDraw {
-            frame: self.lines.clone(),
-            ..draw
+        match self.lines.clone() {
+            Some(frame) => crate::OutlineDraw { frame, ..draw },
+            None => draw,
         }
     }
 
@@ -670,7 +680,6 @@ impl Resolve {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         out: &wgpu::TextureView,
-        lines_follow: bool,
         timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) {
         deep_gpu::alloc::outside(|| {
@@ -689,7 +698,7 @@ impl Resolve {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.0),
-                        store: if lines_follow {
+                        store: if self.lines.is_some() {
                             wgpu::StoreOp::Store
                         } else {
                             wgpu::StoreOp::Discard

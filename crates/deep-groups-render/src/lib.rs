@@ -20,45 +20,47 @@ mod shader_layout;
 #[cfg(all(feature = "plant-3256-host-sizes", not(debug_assertions)))]
 compile_error!("the plant-3256-host-sizes feature is for test builds only, never a release build");
 
-/// The wrong programs the compositor and its passes plant, each reachable only through a
-/// binary's `--planted` (the acceptance READMEs of #430, #149, #467, #2031 and #2032: Planted
-/// programs).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    GroupPassAtLayerEnd,
-    GroupPassReadsEarlier,
-    GroupPassPastGrow,
-    BackdropReadsLaterItems,
-    BackdropPastCoverage,
-    BevelLitOpposite,
-    LightLinearFalloff,
-    LightEncodedSum,
-    LightDefaultAmbientZero,
-    LightEveryChild,
-    LightStaleList,
-    VividLightAsLinearLight,
-    PassLinearIn2d,
-    PassEncodedIn3d,
-    InkFillFlat,
-    RimKeepsFirst,
-    ShadowBoundingBoxes,
-    SunFarPointLight,
-    ShadowInsideOutline,
-    ShadowRemovesAmbient,
-    ShadowEdgeAliased,
-    NormalFlippedGreen,
-    NormalDotAlone,
-    NormalUnturned,
-    LightStaleHeight,
-    /// #161's wrong programs (tests/acceptance/161/README.md: Planted programs), each on one
-    /// operator a group's pass names.
-    InvertOnPremultiplied,
-    InvertWithoutAlphaGuard,
-    KeyKeepsColorAtAlpha0,
-    TwirlCenterFromFrameOrigin,
-    BlurRadiusInDevicePx,
-    SliceShiftSeededByFrame,
-    OffsetsMarksNotGroupBounds,
+deep_gpu::named! {
+    /// The wrong programs the compositor and its passes plant, each reachable only through a
+    /// binary's `--planted` (the acceptance READMEs of #430, #149, #467, #2031, #2032, #2053: Planted
+    /// programs).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        GroupPassAtLayerEnd = "group_pass_at_layer_end",
+        GroupPassReadsEarlier = "group_pass_reads_earlier",
+        GroupPassPastGrow = "group_pass_past_grow",
+        BackdropReadsLaterItems = "backdrop_reads_later_items",
+        BackdropPastCoverage = "backdrop_past_coverage",
+        BevelLitOpposite = "bevel_lit_opposite",
+        LightLinearFalloff = "light_linear_falloff",
+        LightEncodedSum = "light_encoded_sum",
+        LightDefaultAmbientZero = "light_default_ambient_zero",
+        LightEveryChild = "light_every_child",
+        LightStaleList = "light_stale_list",
+        VividLightAsLinearLight = "vivid_light_as_linear_light",
+        PassLinearIn2d = "pass_linear_in_2d",
+        PassEncodedIn3d = "pass_encoded_in_3d",
+        InkFillFlat = "ink_fill_flat",
+        RimKeepsFirst = "rim_keeps_first",
+        ShadowBoundingBoxes = "shadow_bounding_boxes",
+        SunFarPointLight = "sun_far_point_light",
+        ShadowInsideOutline = "shadow_inside_outline",
+        ShadowRemovesAmbient = "shadow_removes_ambient",
+        ShadowEdgeAliased = "shadow_edge_aliased",
+        NormalFlippedGreen = "normal_flipped_green",
+        NormalDotAlone = "normal_dot_alone",
+        NormalUnturned = "normal_unturned",
+        LightStaleHeight = "light_stale_height",
+        /// #161's wrong programs (tests/acceptance/161/README.md: Planted programs), each on one
+        /// operator a group's pass names.
+        InvertOnPremultiplied = "invert_on_premultiplied",
+        InvertWithoutAlphaGuard = "invert_without_alpha_guard",
+        KeyKeepsColorAtAlpha0 = "key_keeps_color_at_alpha_0",
+        TwirlCenterFromFrameOrigin = "twirl_center_from_frame_origin",
+        BlurRadiusInDevicePx = "blur_radius_in_device_px",
+        SliceShiftSeededByFrame = "slice_shift_seeded_by_frame",
+        OffsetsMarksNotGroupBounds,
+    }
 }
 
 /// A refusal as a call answers it.

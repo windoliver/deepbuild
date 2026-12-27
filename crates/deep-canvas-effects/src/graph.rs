@@ -238,6 +238,12 @@ pub struct Input {
 }
 
 impl Input {
+    pub(crate) fn in_uniform(&self) -> bool {
+        !matches!(self.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
+            && !matches!(self.from, From::Time | From::Seed)
+            && !self.bind_read()
+    }
+
     pub fn bind_read(&self) -> bool {
         match self.from {
             From::Bind(_) | From::Bone { .. } => true,
@@ -579,18 +585,16 @@ pub const LITERAL_FIELDS: &[&str] = &[
     "scale",
     groups::SOCKET,
 ];
-/// The look's status roles: no operator reads or writes one (Status guard).
-pub const STATUS_ROLES: &[&str] = &[
-    "pass",
-    "fail",
-    "invalid",
-    "blocked",
-    "inconclusive",
-    "running",
-    "needs_you",
-    "stale",
-    "idle",
-];
+
+pub(crate) fn pick_lane(c: char) -> Option<usize> {
+    "xyzw".find(c).or_else(|| "rgba".find(c))
+}
+
+pub(crate) fn pick_xyzw(pick: &str) -> String {
+    pick.chars()
+        .map(|c| pick_lane(c).map_or(c, |i| char::from(b"xyzw"[i])))
+        .collect()
+}
 
 /// The texture input a `backdrop@1` step reads (#431): the copy of the opaque scene that
 /// transmission samples, the core's target `backdrop`.
@@ -1227,11 +1231,8 @@ fn function<'a>(functions: &'a Functions, shipped: &'a Shipped, name: &str) -> O
 /// Whether `steps`, or a repeat's body among them, calls a shipped step function.
 fn calls_shipped(steps: &Value, shipped: &Shipped) -> bool {
     steps.as_object().into_iter().flatten().any(|(_, s)| {
-        (s["op"] == "use@1"
-            && s["args"]["name"]
-                .as_str()
-                .is_some_and(|n| shipped.get(n).is_some()))
-            || calls_shipped(&s["args"]["body"], shipped)
+        let called = || s["args"]["name"].as_str().and_then(|n| shipped.get(n));
+        (s["op"] == "use@1" && called().is_some()) || calls_shipped(&s["args"]["body"], shipped)
     })
 }
 

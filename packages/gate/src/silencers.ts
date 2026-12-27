@@ -21,7 +21,7 @@ const SILENCERS: { tools: string[]; exts: string[]; at: RegExp; enable?: RegExp;
 const WRAPPERS = ['make', 'just', 'turbo', 'nx', 'pre-commit', 'tox', 'nox', 'lefthook'];
 const REGEX_MAY_FOLLOW = /(?:^|[(,=:[!&|?{};+*%~^-]|\b(?:return|typeof|case|in|of|do|else|void|throw|new|delete|await|yield))\s*$/;
 
-export interface Directive { file: string; line: number; end: number; directive: string; tools: string[]; from: number; to: number; enables?: true }
+interface Directive { file: string; line: number; end: number; directive: string; tools: string[]; from: number; to: number; enables?: true }
 export interface Added extends Directive { base: string | null }
 
 function lex(text: string, ext: string): { comments: { from: number; to: number }[]; code: string } {

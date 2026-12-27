@@ -23,6 +23,7 @@ mod shapes;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use crate::colors::{Colors, Target};
@@ -158,21 +159,12 @@ fn map(root: &Map<String, Value>, target: Target) -> Result<(Out, Head), String>
         num(root.get("ip")).unwrap_or(0.0),
         num(root.get("op")).unwrap_or(0.0),
     );
-    let assets: BTreeMap<String, &Map<String, Value>> = root
-        .get("assets")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let assets: BTreeMap<String, &Map<String, Value>> = elements_in(root.get("assets"))
         .filter_map(|a| Some((a.get("id")?.as_str()?.to_string(), a.as_object()?)))
         .collect();
     // Every literal color the file writes takes a role, first seen on the layer that writes it.
-    let comps = std::iter::once(layers).chain(
-        root.get("assets")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|a| a.get("layers")?.as_array()),
-    );
+    let comps = std::iter::once(layers)
+        .chain(elements_in(root.get("assets")).filter_map(|a| a.get("layers")?.as_array()));
     for list in comps {
         for layer in list {
             let mut found = Vec::new();

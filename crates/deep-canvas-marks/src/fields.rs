@@ -1,9 +1,14 @@
 //! Issue #467: the 2D fields films need (canvas primitives: Frame and group: y sort; Frame and
 //! group: parallax). Each is closed form in t and the camera pose, so seeking equals playing.
 
+use std::collections::BTreeSet;
+use std::iter::successors;
+use std::sync::Arc;
+
 use serde_json::{Map, Value};
 
-use crate::scene::{num, Refused};
+use crate::place::Place;
+use crate::scene::{is_under, item_pos, num, pair, pair_or, Drawn, Frame, Mark, Refused, Scope};
 
 /// How far a looping parallax band may be from a whole number of repeats over the span, in u.
 pub const LOOP_TOLERANCE: f64 = 1e-3;
@@ -22,25 +27,18 @@ pub struct Parallax {
     pub origin: [f64; 2],
 }
 
-fn pair(v: Option<&Value>, default: [f64; 2], path: &str) -> Result<[f64; 2], Refused> {
-    match v {
-        None | Some(Value::Null) => Ok(default),
-        Some(Value::Array(l)) if l.len() == 2 => match (num(l.first()), num(l.get(1))) {
-            (Some(a), Some(b)) => Ok([a, b]),
-            _ => Err(bad(path)),
-        },
-        Some(_) => Err(bad(path)),
-    }
-}
-
 fn bad(path: &str) -> Refused {
-    Refused {
-        code: "bad_doc",
-        path: path.to_string(),
-    }
+    Refused::new("bad_doc", path)
 }
 
 impl Parallax {
+    pub fn of(id: &str, item: &Value) -> Result<Option<Parallax>, Refused> {
+        let group = item.get("kind").and_then(Value::as_str) == Some("group@1");
+        let params = item.get("params").and_then(Value::as_object);
+        let params = params.filter(|_| group);
+        params.map_or(Ok(None), |params| Parallax::read(id, params))
+    }
+
     /// A group's `params.parallax`, or `None`.
     pub fn read(id: &str, params: &Map<String, Value>) -> Result<Option<Parallax>, Refused> {
         let path = format!("items/{id}/params/parallax");
@@ -50,16 +48,14 @@ impl Parallax {
             Some(_) => return Err(bad(&path)),
         };
         let at = |f: &str| format!("{path}/{f}");
+        let pair = |f: &str, default| pair_or(p.get(f), default).ok_or_else(|| bad(&at(f)));
         let repeat = match p.get("repeat") {
             None | Some(Value::Null) => [None, None],
             Some(Value::String(s)) if s == "none" => [None, None],
-            v => {
-                let r = pair(v, [0.0, 0.0], &at("repeat"))?;
+            _ => {
+                let r = pair("repeat", [0.0, 0.0])?;
                 if r.iter().any(|v| *v < 0.0) {
-                    return Err(Refused {
-                        code: "out_of_range",
-                        path: at("repeat"),
-                    });
+                    return Err(Refused::new("out_of_range", at("repeat")));
                 }
                 r.map(|v| (v > 0.0).then_some(v))
             }
@@ -69,17 +65,14 @@ impl Parallax {
             Some(v) => v.as_u64().ok_or_else(|| bad(&at("repeat_count")))?,
         };
         if repeat_count == 0 || repeat_count > MAX_REPEAT_COUNT {
-            return Err(Refused {
-                code: "out_of_range",
-                path: at("repeat_count"),
-            });
+            return Err(Refused::new("out_of_range", at("repeat_count")));
         }
         Ok(Some(Parallax {
-            rate: pair(p.get("rate"), [1.0, 1.0], &at("rate"))?,
+            rate: pair("rate", [1.0, 1.0])?,
             repeat,
             repeat_count,
-            drift: pair(p.get("drift"), [0.0, 0.0], &at("drift"))?,
-            origin: pair(p.get("origin"), [0.0, 0.0], &at("origin"))?,
+            drift: pair("drift", [0.0, 0.0])?,
+            origin: pair("origin", [0.0, 0.0])?,
         }))
     }
 
@@ -91,7 +84,10 @@ impl Parallax {
 
     /// The group's offset at t: [`Parallax::unwrapped`] wrapped by repeat with a floored modulo.
     pub fn offset(&self, camera: [f64; 2], t_seconds: f64) -> [f64; 2] {
-        let o = self.unwrapped(camera, t_seconds);
+        self.wrapped(self.unwrapped(camera, t_seconds))
+    }
+
+    pub fn wrapped(&self, o: [f64; 2]) -> [f64; 2] {
         [0, 1].map(|i| match self.repeat[i] {
             Some(r) => o[i] - r * (o[i] / r).floor(),
             None => o[i],
@@ -139,103 +135,250 @@ pub fn group_offset(
     id: &str,
     t: i64,
 ) -> Result<Option<[f64; 2]>, Refused> {
-    let Some(item) = items.get(id) else {
-        return Ok(None);
-    };
-    if item.get("kind").and_then(Value::as_str) != Some("group@1") {
-        return Ok(None);
+    let band = items.get(id).map(|item| Parallax::of(id, item));
+    let offset = |p: Parallax| p.offset(camera_of(doc, items), t as f64 / FLICKS);
+    Ok(band.transpose()?.flatten().map(offset))
+}
+
+struct Band {
+    id: String,
+    parallax: Parallax,
+    turned_in: Option<Place>,
+}
+
+fn bands(items: &Map<String, Value>) -> Result<Vec<Band>, Refused> {
+    let mut out = Vec::new();
+    for (id, item) in items {
+        if let Some(parallax) = Parallax::of(id, item)? {
+            let parent = item.get("parent").and_then(Value::as_str);
+            let place = parent.and_then(|p| items.get(p)).map(Place::of);
+            out.push(Band {
+                id: id.clone(),
+                parallax,
+                turned_in: place.filter(|p| !p.moves()),
+            });
+        }
     }
-    let params = item.get("params").and_then(Value::as_object);
-    let Some(p) = params.map(|p| Parallax::read(id, p)).transpose()?.flatten() else {
-        return Ok(None);
+    let depth = |id: &str| {
+        let above = std::iter::successors(items.get(id), |i| items.get(i.get("parent")?.as_str()?));
+        above.take(items.len()).count()
     };
-    Ok(Some(p.offset(camera_of(doc, items), t as f64 / FLICKS)))
+    out.sort_by_key(|band| std::cmp::Reverse(depth(&band.id)));
+    Ok(out)
+}
+
+pub fn drifting(items: &Map<String, Value>) -> BTreeSet<String> {
+    let bands = bands(items).into_iter().flatten();
+    let drifting = bands.filter(|band| band.parallax.drift != [0.0, 0.0]);
+    drifting.flat_map(|band| band.under(items)).collect()
+}
+
+impl Band {
+    fn on_page(&self, by: [f64; 2]) -> [f64; 2] {
+        self.turned_in.map_or(by, |parent| {
+            let (to, from) = (parent.at(by), parent.at([0.0, 0.0]));
+            [to[0] - from[0], to[1] - from[1]]
+        })
+    }
+
+    fn under(&self, items: &Map<String, Value>) -> BTreeSet<String> {
+        let held = items.iter().filter(|(_, it)| descends(items, it, &self.id));
+        held.map(|(id, _)| id.clone()).collect()
+    }
+
+    fn ride(&self, items: &mut Map<String, Value>, offset: [f64; 2]) -> [f64; 2] {
+        let by = self.on_page(offset);
+        for id in self.under(items) {
+            shift(&mut items[&id], by);
+        }
+        by
+    }
+
+    fn repeat(&self, items: &mut Map<String, Value>) {
+        let p = &self.parallax;
+        let before = if p.repeat_count > 1 { 1.0 } else { 0.0 };
+        let steps = |axis: usize| -> Vec<f64> {
+            let step = |r: f64| (0..p.repeat_count).map(move |k| (k as f64 - before) * r);
+            p.repeat[axis].map_or_else(|| vec![0.0], |r| step(r).collect())
+        };
+        let (xs, ys, under) = (steps(0), steps(1), self.under(items));
+        for (i, dx) in xs.iter().enumerate() {
+            for (j, dy) in ys.iter().enumerate() {
+                if [*dx, *dy] != [0.0, 0.0] {
+                    self.copy(items, &under, &format!("{i}.{j}"), [*dx, *dy]);
+                }
+            }
+        }
+    }
+
+    fn copy(
+        &self,
+        items: &mut Map<String, Value>,
+        under: &BTreeSet<String>,
+        nth: &str,
+        by: [f64; 2],
+    ) {
+        let named = |id: &str| format!("{id}#~{}.{nth}", original(&self.id));
+        for id in under {
+            let mut copy = items[id].clone();
+            shift(&mut copy, self.on_page(by));
+            let parent = copy["parent"].as_str().filter(|of| under.contains(*of));
+            if let Some(parent) = parent.map(named) {
+                copy["parent"] = parent.into();
+            }
+            items.insert(named(id), copy);
+        }
+    }
+}
+
+pub fn copied(id: &str) -> Option<&str> {
+    let (of, nth) = id.rsplit_once('#')?;
+    let echo = nth.strip_prefix("echo");
+    let echoed = echo.is_some_and(|nth| nth.parse::<u8>().is_ok());
+    (echoed || nth.starts_with('~')).then_some(of)
+}
+
+pub fn original(id: &str) -> &str {
+    let copies = successors(Some(id), |id| copied(id));
+    copies.last().unwrap_or(id)
+}
+
+pub(crate) fn beside(items: &Map<String, Value>, of: &str, copy: &str) -> String {
+    let nths = copy[original(copy).len()..].split('#').skip(1);
+    nths.fold(of.to_string(), |at, nth| {
+        let next = format!("{at}#{nth}");
+        if items.contains_key(&next) {
+            next
+        } else {
+            at
+        }
+    })
+}
+
+pub fn own_marks(frame: &Frame) -> impl Iterator<Item = &Arc<Drawn>> {
+    let parts = |mark| successors(Some(mark), |id: &&str| Some(id.rsplit_once('#')?.0));
+    let marks = frame.layers.iter().flat_map(|layer| &layer.marks);
+    let marks = marks.filter(|drawn| !is_text_effect(drawn));
+    marks.filter(move |drawn| parts(drawn.mark.item()).all(|id| copied(id).is_none()))
+}
+
+fn is_text_effect(drawn: &Drawn) -> bool {
+    let built = |scope: &Scope| match scope {
+        Scope::Opacity { effect, .. } => effect.as_ref().is_some_and(|e| e.paint.is_some()),
+        _ => false,
+    };
+    let text = matches!(drawn.mark, Mark::Text { .. });
+    text && (drawn.mark.item().ends_with("#drop") || drawn.scopes.iter().any(built))
+}
+
+pub fn stack_key(id: &str) -> (String, i8) {
+    let (mut of, mut behind) = (id.to_string(), 0);
+    while let Some((group, nth, rest)) = echo_in(&of) {
+        behind += if nth > 50 { nth - 100 } else { nth };
+        of = format!("{group}{rest}");
+    }
+    (of, behind)
+}
+
+fn echo_in(id: &str) -> Option<(&str, i8, &str)> {
+    let (group, nth) = id.split_once("#echo")?;
+    let (nth, rest) = nth.split_at_checked(2)?;
+    Some((group, nth.parse().ok()?, rest))
+}
+
+fn shift(item: &mut Value, by: [f64; 2]) {
+    let pos = item.pointer("/at/pos").and_then(Value::as_array).cloned();
+    let mut at: Vec<Value> = pos.unwrap_or_else(|| vec![0.0.into(), 0.0.into()]);
+    while at.len() < 2 {
+        at.push(0.0.into());
+    }
+    for (k, s) in by.iter().enumerate() {
+        at[k] = (num(at.get(k)).unwrap_or(0.0) + s).into();
+    }
+    if !item.get("at").is_some_and(Value::is_object) {
+        item["at"] = Value::Object(Map::new());
+    }
+    item["at"]["pos"] = Value::Array(at);
 }
 
 /// `items` at `t` flicks with every parallax group's descendants moved by its offset, and with
-/// repeat, laid again one repeat apart per axis from one repeat before it, `repeat_count` copies
-/// in all, as `<id>~<i>.<j>`; `None` when no group has parallax.
+/// repeat, copied one repeat before it and then after it, `repeat_count` in all with itself, as
+/// `<id>#<group>.<i>.<j>`; `None` when no group has parallax.
 pub fn apply(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     t: i64,
 ) -> Result<Option<Map<String, Value>>, Refused> {
-    let mut groups = Vec::new();
-    for (id, item) in items {
-        if item.get("kind").and_then(Value::as_str) != Some("group@1") {
-            continue;
-        }
-        if let Some(p) = item
-            .get("params")
-            .and_then(Value::as_object)
-            .map(|params| Parallax::read(id, params))
-            .transpose()?
-            .flatten()
-        {
-            groups.push((id.clone(), p));
-        }
-    }
-    if groups.is_empty() {
+    let bands = bands(items)?;
+    if bands.is_empty() {
         return Ok(None);
     }
     let camera = camera_of(doc, items);
     let mut out = items.clone();
-    for (gid, p) in &groups {
-        let o = p.offset(camera, t as f64 / FLICKS);
-        let under: Vec<String> = items
-            .iter()
-            .filter(|(_, it)| descends(items, it, gid))
-            .map(|(id, _)| id.clone())
-            .collect();
-        let steps = |axis: usize| -> Vec<f64> {
-            match p.repeat[axis] {
-                Some(r) => (0..p.repeat_count).map(|k| (k as f64 - 1.0) * r).collect(),
-                None => vec![0.0],
-            }
-        };
-        let (xs, ys) = (steps(0), steps(1));
+    for band in &bands {
+        let offset = band.parallax.offset(camera, t as f64 / FLICKS);
         // #2031: a lit band's lights travel with its children (the first copy's place: a repeat's
         // copies share the one list).
-        let place = crate::place::Place::of(&items[gid]);
+        let (place, by) = (Place::of(&items[&band.id]), band.ride(&mut out, offset));
         let lights = out
-            .get_mut(gid)
+            .get_mut(&band.id)
             .and_then(|g| g.pointer_mut("/params/light/lights"))
             .and_then(Value::as_array_mut);
         for l in lights.into_iter().flatten() {
             let w = crate::scene::pair(l.get("at")).map(|a| place.at(a));
-            if let Some(a) = w.and_then(|w| place.back([w[0] + o[0], w[1] + o[1]])) {
+            if let Some(a) = w.and_then(|w| place.back([w[0] + by[0], w[1] + by[1]])) {
                 l["at"] = Value::from(a.to_vec());
             }
         }
-        for id in &under {
-            let item = out.remove(id).unwrap_or(Value::Null);
-            for (i, dx) in xs.iter().enumerate() {
-                for (j, dy) in ys.iter().enumerate() {
-                    let mut copy = item.clone();
-                    let pos = copy.pointer("/at/pos").and_then(Value::as_array).cloned();
-                    let mut at: Vec<Value> = pos.unwrap_or_else(|| vec![0.0.into(), 0.0.into()]);
-                    while at.len() < 2 {
-                        at.push(0.0.into());
-                    }
-                    let shift = [o[0] + dx, o[1] + dy];
-                    for (k, s) in shift.iter().enumerate() {
-                        at[k] = (num(at.get(k)).unwrap_or(0.0) + s).into();
-                    }
-                    if !copy.get("at").is_some_and(Value::is_object) {
-                        copy["at"] = Value::Object(Map::new());
-                    }
-                    copy["at"]["pos"] = Value::Array(at);
-                    let name = if xs.len() * ys.len() == 1 {
-                        id.clone()
-                    } else {
-                        format!("{id}~{i}.{j}")
-                    };
-                    out.insert(name, copy);
-                }
-            }
+    }
+    bands.iter().for_each(|band| band.repeat(&mut out));
+    Ok(Some(out))
+}
+
+pub fn ridden(
+    items: &mut Map<String, Value>,
+    offset: impl Fn(&Parallax) -> [f64; 2],
+) -> Result<(), Refused> {
+    for band in bands(items)? {
+        band.ride(items, offset(&band.parallax));
+    }
+    Ok(())
+}
+
+pub fn echoed(items: &mut Map<String, Value>) {
+    let mut echoes = Map::new();
+    for group in items.values_mut() {
+        let params = group.get_mut("params").and_then(Value::as_object_mut);
+        if let Some(Value::Object(copies)) = params.and_then(|p| p.remove("echoes")) {
+            echoes.extend(copies);
         }
     }
-    Ok(Some(out))
+    for (id, mut copy) in echoes {
+        let from = copy.as_object_mut().and_then(|copy| copy.remove("from"));
+        let (Some(now), Some(from)) = (items.get(original(&id)), pair(from.as_ref())) else {
+            continue;
+        };
+        let at = item_pos(now);
+        if copy["kind"] != now["kind"] {
+            let mut drawn = now.clone();
+            for field in ["at", "parent", "visible"] {
+                drawn[field] = copy[field].take();
+            }
+            copy = drawn;
+        }
+        if at != from {
+            shift(&mut copy, [at[0] - from[0], at[1] - from[1]]);
+        }
+        items.insert(id, copy);
+    }
+}
+
+pub(crate) fn spread(items: &mut Map<String, Value>) -> Result<(), Refused> {
+    echoed(items);
+    for band in bands(items)? {
+        band.repeat(items);
+    }
+    Ok(())
 }
 
 /// The transport's span in seconds when it loops with wrap.
@@ -270,11 +413,7 @@ pub fn loop_issues(doc: &Map<String, Value>, modulo: bool) -> Vec<deep_canvas::d
     let items = doc.get("items").and_then(Value::as_object);
     let mut out = Vec::new();
     for (id, item) in items.into_iter().flatten() {
-        if item.get("kind").and_then(Value::as_str) != Some("group@1") {
-            continue;
-        }
-        let params = item.get("params").and_then(Value::as_object);
-        let Some(Ok(Some(p))) = params.map(|params| Parallax::read(id, params)) else {
+        let Ok(Some(p)) = Parallax::of(id, item) else {
             continue;
         };
         let jumps: Vec<(usize, f64)> = if modulo {
@@ -368,20 +507,8 @@ pub fn status_issues(doc: &Map<String, Value>) -> Vec<deep_canvas::document::Iss
 
 /// Whether `item` sits under the group `gid`.
 fn descends(items: &Map<String, Value>, item: &Value, gid: &str) -> bool {
-    let mut at = item.get("parent").and_then(Value::as_str);
-    for _ in 0..=items.len() {
-        match at {
-            Some(p) if p == gid => return true,
-            Some(p) => {
-                at = items
-                    .get(p)
-                    .and_then(|i| i.get("parent"))
-                    .and_then(Value::as_str)
-            }
-            None => return false,
-        }
-    }
-    false
+    let parent = item.get("parent").and_then(Value::as_str);
+    parent.is_some_and(|p| is_under(items, p, gid))
 }
 
 #[cfg(test)]

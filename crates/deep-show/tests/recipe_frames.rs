@@ -3,9 +3,9 @@
 //! by hand, never the empty frame; and craft@1's caption_band, which reads the frames it plays,
 //! sees that rect in the band. Drives `deep-show run` as the acceptance tests do; exports draw on
 //! the GPU.
-use std::io::Write;
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
@@ -18,7 +18,7 @@ const DOCS: [&str; 3] = [
 /// A fresh folder holding the pack `acme/reel@1.0.0`, whose one recipe, `reel.block@1`, is a 60 u
 /// accent rect at the instance's position.
 fn root_with_pack(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("deep-show-{name}-{}", std::process::id()));
+    let root = common::temp(name);
     let dir = root.join("reel-1.0.0");
     std::fs::create_dir_all(&dir).expect("the pack's folder");
     let recipe = json!({
@@ -80,22 +80,14 @@ fn run(root: &Path, docs: &[Value], calls: Vec<Value>, claims: Value) -> Vec<Val
         .collect();
     let scenario = json!({
         "evidence": root.join("evidence"),
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": panels, "docs": placed, "claims": claims,
         "packs": [{"id": "acme/reel", "dir": root.join("reel-1.0.0")}],
         "calls": all,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
+    let answer = common::run(&scenario);
     let _ = std::fs::remove_dir_all(root);
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
     assert_eq!(answer["ok"], json!(true), "{answer}");
     let replies = answer["replies"].as_array().expect("replies");
     for r in &replies[..docs.len()] {
@@ -174,4 +166,27 @@ fn caption_band_sees_a_recipe_rect_in_the_band() {
         "the band's issue names the recipe's rect: {inside}"
     );
     assert_eq!(above["result"], json!("PASS"), "{above}");
+}
+
+#[test]
+fn the_app_is_sent_the_picture_a_recipes_rect_draws_as_the_written_one_does() {
+    let root = root_with_pack("recipe-picture");
+    let board = |item: Value| {
+        json!({"format": 1, "profile": "board", "title": "A recipe's rect", "description": "One rect.",
+            "size": [320, 180], "requires": {"modules": {"marks2d": "^1"}}, "packs": ["acme/reel@1.0.0"],
+            "items": {"r1": item}})
+    };
+    let mut written = instance(50.0).1;
+    written["kind"] = json!("rect@1");
+    written["params"] = json!({"box": [0, 0, 60, 60], "paint": {"fill": {"role": "accent"}}});
+    let picture = |document: Value| {
+        let mut world = common::world(&root.join("evidence"), DOCS[0]);
+        world["world"]["packs"] = json!([{"id": "acme/reel", "dir": root.join("reel-1.0.0")}]);
+        let show = json!({"call": {"call": "deep_show", "session": "s", "doc": DOCS[0], "document": document}});
+        common::canvas(&[world, show]).remove(1)["presented"]["layers"][0]["picture"].take()
+    };
+    let (recipe, written) = (picture(board(instance(50.0).1)), picture(board(written)));
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(written.is_string(), "the written rect has a picture");
+    assert_eq!(recipe, written);
 }

@@ -10,11 +10,11 @@ use std::f32::consts::PI;
 
 use deep_canvas_physics::backend::{hinge_angle, turn, BodyState, JointState, Push};
 use deep_canvas_physics::doc::{JointKind, Output, Read};
-use deep_canvas_physics::occurrence::{code, Payload, Raw};
+use deep_canvas_physics::occurrence::{Payload, Raw};
 use deep_canvas_physics::reading::pushed;
 use rapier3d::prelude::*;
 
-use crate::{Rapier, Twin};
+use crate::{occurrences::row, Rapier, Twin};
 
 /// Rapier's cap on a body's turn in one step (its solver's `MAX_ROTATION`), rad.
 const MAX_TURN: f32 = PI / 4.0;
@@ -49,14 +49,7 @@ pub(crate) struct Start {
 
 /// A `fault {kind}` row naming `id`.
 pub(crate) fn fault(id: &str, kind: &'static str) -> Raw {
-    Raw {
-        kind: code("fault").expect("a physics kind"),
-        a: id.to_string(),
-        a_use: None,
-        b: None,
-        b_use: None,
-        payload: Payload::Fault { kind },
-    }
+    row("fault", id, None, Payload::Fault { kind })
 }
 
 pub(crate) fn reads_pushes(o: &Output) -> bool {
@@ -307,19 +300,13 @@ impl Rapier {
                     true => h as f64,
                     false => (level - r0) / (r1 - r0) * h as f64,
                 };
-                out.push(Raw {
-                    kind: code("crossing").expect("a physics kind"),
-                    a: o.from.clone(),
-                    a_use: None,
-                    b: None,
-                    b_use: None,
-                    payload: Payload::Crossing {
-                        t: t0 + at.floor() as i64,
-                        output: output.clone(),
-                        level: *level,
-                        direction,
-                    },
-                });
+                let crossed = Payload::Crossing {
+                    t: t0 + at.floor() as i64,
+                    output: output.clone(),
+                    level: *level,
+                    direction,
+                };
+                out.push(row("crossing", &o.from, None, crossed));
             }
         }
         out

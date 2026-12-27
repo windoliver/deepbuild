@@ -19,7 +19,7 @@ pub use offset_map::{locate, offsets, Entry};
 
 use crate::check::SUBSET;
 use crate::operators::classify;
-use sha2::{Digest, Sha256};
+pub use deep_canvas::canon::sha256_hex as hash;
 use wasm_encoder::reencode::{Reencode, RoundtripReencoder};
 use wasm_encoder::{
     BlockType, CodeSection, ConstExpr, ExportKind, ExportSection, Function, GlobalSection,
@@ -127,15 +127,6 @@ pub struct Rewritten {
     pub blocks: Vec<Block>,
 }
 
-pub fn hash(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::new();
-    for b in digest {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
-}
-
 /// The canonical order of the sections a program may hold, custom sections after the one before.
 fn order(id: u8) -> u8 {
     match id {
@@ -158,6 +149,22 @@ fn order(id: u8) -> u8 {
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+fn counter(val_type: ValType) -> GlobalType {
+    GlobalType {
+        val_type,
+        mutable: true,
+        shared: false,
+    }
+}
+
+fn written(
+    re: &mut RoundtripReencoder,
+    types: &[wasmparser::ValType],
+) -> Result<Vec<ValType>, String> {
+    let types = types.iter().map(|t| re.val_type(*t));
+    types.collect::<Result<_, _>>().map_err(err)
 }
 
 /// Rewrites a program the subset check admitted.
@@ -301,12 +308,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     for (i, init) in &halves {
         split.insert(*i, (globals.len(), globals.len() + 1));
         for half in [*init as u64, (*init >> 64) as u64] {
-            let t = GlobalType {
-                val_type: ValType::I64,
-                mutable: true,
-                shared: false,
-            };
-            globals.global(t, &ConstExpr::i64_const(half as i64));
+            globals.global(counter(ValType::I64), &ConstExpr::i64_const(half as i64));
         }
     }
     // The counters, after the program's own globals.
@@ -318,14 +320,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         } else {
             ConstExpr::i32_const(0)
         };
-        globals.global(
-            GlobalType {
-                val_type: t,
-                mutable: true,
-                shared: false,
-            },
-            &init,
-        );
+        globals.global(counter(t), &init);
     }
     for (name, i) in [(FUEL, fuel), (STACK, stack), (STACK_CAP, cap), (TRAP, trap)] {
         exports.export(name, ExportKind::Global, i);
@@ -348,14 +343,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         0
     };
     for i in 0..words + blocks_total {
-        globals.global(
-            GlobalType {
-                val_type: ValType::I64,
-                mutable: true,
-                shared: false,
-            },
-            &ConstExpr::i64_const(0),
-        );
+        globals.global(counter(ValType::I64), &ConstExpr::i64_const(0));
         let name = if i < words {
             format!("{PAGES}{i}")
         } else {
@@ -364,14 +352,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         exports.export(&name, ExportKind::Global, bitmap + i);
     }
     let planted_last_marked_page = (faults.store_skips_page_marked_last && words == 1).then(|| {
-        globals.global(
-            GlobalType {
-                val_type: ValType::I32,
-                mutable: true,
-                shared: false,
-            },
-            &ConstExpr::i32_const(-1),
-        );
+        globals.global(counter(ValType::I32), &ConstExpr::i32_const(-1));
         globals.len() - 1
     });
     if logic {
@@ -398,14 +379,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
                 1 => ConstExpr::i64_const(-1),
                 _ => ConstExpr::i64_const(0),
             };
-            globals.global(
-                GlobalType {
-                    val_type: ValType::I64,
-                    mutable: true,
-                    shared: false,
-                },
-                &init,
-            );
+            globals.global(counter(ValType::I64), &init);
         }
         for i in 0..2 * SLICES_MOST {
             exports.export(&format!("{SLICE}{i}"), ExportKind::Global, first + i);
@@ -417,19 +391,11 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     // A block type for each function body's wrapper: a type of its own when it returns several.
     let mut type_section = TypeSection::new();
     for t in &types {
-        let params = t
-            .params()
-            .iter()
-            .map(|v| re.val_type(*v))
-            .collect::<Result<Vec<_>, _>>();
-        let results = t
-            .results()
-            .iter()
-            .map(|v| re.val_type(*v))
-            .collect::<Result<Vec<_>, _>>();
-        type_section
-            .ty()
-            .function(params.map_err(err)?, results.map_err(err)?);
+        let (params, results) = (
+            written(&mut re, t.params())?,
+            written(&mut re, t.results())?,
+        );
+        type_section.ty().function(params, results);
     }
     let mut code = CodeSection::new();
     let mut tags = Vec::new();
@@ -447,12 +413,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     let mut blocks = Vec::new();
     for (i, body) in bodies.iter().enumerate() {
         let t = &types[funcs[i] as usize];
-        let results: Vec<ValType> = t
-            .results()
-            .iter()
-            .map(|v| re.val_type(*v))
-            .collect::<Result<_, _>>()
-            .map_err(err)?;
+        let results = written(&mut re, t.results())?;
         let wrapper = match results.len() {
             0 => BlockType::Empty,
             1 => BlockType::Result(results[0]),

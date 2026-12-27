@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::camera::cross;
 use deep_canvas::ops;
 use serde_json::Value;
 
@@ -257,13 +258,6 @@ pub fn about_x(deg: f64) -> [f64; 4] {
 /// `v` turned by the quaternion `q` (`[x, y, z, w]`).
 pub fn rotate(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     let (u, w) = ([q[0], q[1], q[2]], q[3]);
-    let cross = |a: [f64; 3], b: [f64; 3]| {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    };
     let t = cross(u, v).map(|x| 2.0 * x);
     let c = cross(u, t);
     [0, 1, 2].map(|i| v[i] + w * t[i] + c[i])

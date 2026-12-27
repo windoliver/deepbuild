@@ -14,11 +14,12 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::expr::{Expr, Nothing};
 use deep_canvas::streams;
 use serde_json::{Map, Value};
 
-use crate::scene::Refused;
+use crate::scene::{num, refuse, Refused};
 
 pub const KIND: &str = "vector_field@1";
 /// The most arrows, and the most stream starts, a field takes.
@@ -35,17 +36,6 @@ pub const MAX_RAMP: usize = 8;
 const NODES: usize = 256;
 
 pub type P3 = [f64; 3];
-
-fn refused<T>(code: &'static str, path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code,
-        path: path.into(),
-    })
-}
-
-fn num(v: Option<&Value>) -> Option<f64> {
-    v.and_then(Value::as_f64).filter(|x| x.is_finite())
-}
 
 /// What a component's var reads: a coordinate or a var's number.
 #[derive(Clone, Copy, Debug)]
@@ -67,17 +57,17 @@ impl Comp {
         vars: &BTreeMap<String, f64>,
         path: &str,
     ) -> Result<Comp, Refused> {
-        let expr = Expr::compile(text, &Nothing, NODES).or_else(|_| refused("bad_doc", path))?;
+        let expr = Expr::compile(text, &Nothing, NODES).or_else(|_| refuse("bad_doc", path))?;
         let axes = ["x", "y", "z"];
         let slots = expr
             .vars
             .iter()
             .map(|n| match axes[..dim].iter().position(|a| a == n) {
                 Some(i) => Ok(Slot::Axis(i)),
-                None => vars.get(n).map(|v| Slot::Num(*v)).ok_or_else(|| Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}: {n}"),
-                }),
+                None => vars
+                    .get(n)
+                    .map(|v| Slot::Num(*v))
+                    .ok_or_else(|| Refused::new("ref_unresolved", format!("{path}: {n}"))),
             })
             .collect::<Result<_, _>>()?;
         Ok(Comp { expr, slots })
@@ -114,18 +104,18 @@ impl Field {
     /// `fn` (`{x, y}` or `{x, y, z}`) compiled with `vars`' values.
     pub fn compile(f: &Value, vars: &BTreeMap<String, f64>, path: &str) -> Result<Field, Refused> {
         let Some(f) = f.as_object() else {
-            return refused("bad_doc", path);
+            return refuse("bad_doc", path);
         };
         let dim = if f.contains_key("z") { 3 } else { 2 };
         if f.keys().any(|k| !["x", "y", "z"].contains(&k.as_str())) {
-            return refused("bad_doc", path);
+            return refuse("bad_doc", path);
         }
         let mut comps = Vec::new();
         let mut texts = Vec::new();
         for axis in &["x", "y", "z"][..dim] {
             let at = format!("{path}/{axis}");
             let Some(text) = f.get(*axis).and_then(Value::as_str) else {
-                return refused("bad_doc", at);
+                return refuse("bad_doc", at);
             };
             comps.push(Comp::compile(text, dim, vars, &at)?);
             texts.push(text.to_string());
@@ -252,13 +242,13 @@ impl Grid {
                 Some(Value::Array(a)) if a.len() == 3 => {
                     let v: Vec<f64> = a.iter().filter_map(|x| num(Some(x))).collect();
                     if v.len() != 3 || v[2].is_nan() || v[2] <= 0.0 || v[1] < v[0] {
-                        return refused("out_of_range", at);
+                        return refuse("out_of_range", at);
                     }
                     [v[0], v[1], v[2]]
                 }
                 // A 2D field's grid in 3D axes may leave z out: one plane at 0.
                 None if i == 2 => [0.0, 0.0, 1.0],
-                _ => return refused("bad_doc", at),
+                _ => return refuse("bad_doc", at),
             };
             axes.push(r);
         }
@@ -333,7 +323,9 @@ pub enum ColorBy {
 }
 
 mod arrows;
+mod next;
 pub use arrows::*;
+pub use next::next_flow;
 
 /// What keys an integration: the field's texts and vars, and the streams' starts and options.
 fn key_of(field: &Field, s: &Streams) -> Vec<u8> {
@@ -641,10 +633,10 @@ pub fn marks(
     let roles = |ramp: &[String], at: &str| -> Result<Vec<crate::scene::Rgb>, Refused> {
         ramp.iter()
             .map(|r| {
-                palette.get(r).copied().ok_or(Refused {
-                    code: "role_unresolved",
-                    path: format!("{path}/{at}: {r}"),
-                })
+                palette
+                    .get(r)
+                    .copied()
+                    .ok_or(Refused::new("role_unresolved", format!("{path}/{at}: {r}")))
             })
             .collect()
     };
@@ -660,11 +652,9 @@ pub fn marks(
         let q = place.at(p);
         [q[0], q[1]]
     };
-    let windows: Vec<f64> = params
-        .get("windows")
-        .and_then(Value::as_array)
-        .map(|w| w.iter().filter_map(Value::as_f64).collect())
-        .unwrap_or_default();
+    let windows: Vec<f64> = elements_in(params.get("windows"))
+        .filter_map(Value::as_f64)
+        .collect();
     for (i, s) in vf.streams().iter().enumerate() {
         let points: Vec<[f64; 2]> = s.iter().map(flat).collect();
         let shown = match windows.get(2 * i..2 * i + 2) {
@@ -896,10 +886,7 @@ fn is_field(_: &Value, _: &str, item: &Value) -> bool {
 
 /// Each `follow_stream` constraint of `doc`: its ID and fields.
 fn follows(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    doc.get("constraints")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("constraints"))
         .filter(|(_, c)| c.get("kind").and_then(Value::as_str) == Some(FOLLOW))
 }
 
@@ -983,22 +970,22 @@ fn follow_spec(id: &str, c: &Value) -> Result<FollowSpec, Refused> {
     let field = c
         .get("vector_field")
         .and_then(Value::as_str)
-        .map_or_else(|| refused("bad_doc", at("vector_field")), Ok)?
+        .map_or_else(|| refuse("bad_doc", at("vector_field")), Ok)?
         .to_string();
     let from = c
         .get("from")
         .and_then(vec3)
-        .map_or_else(|| refused("bad_doc", at("from")), Ok)?;
+        .map_or_else(|| refuse("bad_doc", at("from")), Ok)?;
     let speed = match c.get("speed") {
         None => 1.0,
-        v => num(v).map_or_else(|| refused("out_of_range", at("speed")), Ok)?,
+        v => num(v).map_or_else(|| refuse("out_of_range", at("speed")), Ok)?,
     };
     let offset = match c.get("time_offset") {
         None => 0.0,
         Some(Value::String(s)) => time_of(s, None)
             .map(seconds_of)
-            .map_or_else(|| refused("bad_doc", at("time_offset")), Ok)?,
-        v => num(v).map_or_else(|| refused("bad_doc", at("time_offset")), Ok)?,
+            .map_or_else(|| refuse("bad_doc", at("time_offset")), Ok)?,
+        v => num(v).map_or_else(|| refuse("bad_doc", at("time_offset")), Ok)?,
     };
     Ok(FollowSpec {
         field,
@@ -1077,6 +1064,19 @@ fn followed(
     method: Method,
     note: &mut dyn FnMut(&'static str),
 ) -> Result<(P3, u64), Refused> {
+    let table = table_of(doc, spec, seconds, path, method, note)?;
+    note("solve");
+    Ok(table.at((seconds - spec.offset) * spec.speed))
+}
+
+fn table_of(
+    doc: &Value,
+    spec: &FollowSpec,
+    seconds: f64,
+    path: &str,
+    method: Method,
+    note: &mut dyn FnMut(&'static str),
+) -> Result<Arc<Follow>, Refused> {
     note(FOLLOW_READS[0]);
     let items = doc.get("items").and_then(Value::as_object);
     let item = items
@@ -1084,7 +1084,7 @@ fn followed(
         .filter(|i| i.get("kind").and_then(Value::as_str) == Some(KIND))
         .map_or_else(
             || {
-                refused(
+                refuse(
                     "ref_unresolved",
                     format!("{path}/vector_field: {}", spec.field),
                 )
@@ -1100,9 +1100,7 @@ fn followed(
         .map_or(span_of(doc) * spec.speed.abs(), |s| s.how.time)
         .max(step);
     note(FOLLOW_READS[1]);
-    let table = table_for(&vf.field, spec.from, step, span, method);
-    note("solve");
-    Ok(table.at((seconds - spec.offset) * spec.speed))
+    Ok(table_for(&vf.field, spec.from, step, span, method))
 }
 
 fn follow_op(v: &mut View<'_>) -> Result<(), OpError> {
@@ -1134,11 +1132,7 @@ fn follow_op(v: &mut View<'_>) -> Result<(), OpError> {
         let placed = Place::of(&vf, &items, &format!("items/{}/params", spec.field))
             .map_err(err)?
             .at(&p);
-        edits.push(Edit {
-            add: false,
-            path: vec!["pos".into()],
-            value: Datum::Nums(placed.to_vec()),
-        });
+        edits.push(Edit::set(vec!["pos".into()], Datum::Nums(placed.to_vec())));
     }
     v.write("data.follow", Val::typed(Edits(edits)))
 }
@@ -1210,17 +1204,9 @@ pub fn cycles(doc: &Value) -> Vec<(String, Vec<String>)> {
 /// The check over a field: its params read (each var a path as 0), and each `follow_stream`
 /// through it that reads its own item back, a cycle naming the chain.
 fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
-    let raised = |code: &'static str, path: String, what: String| Raised {
-        code,
-        severity: "error",
-        path,
-        what,
-        fix_ops: None,
-        actual: None,
-    };
     let mut out = Vec::new();
     match read_item(id, item, &|_| Some(0.0), Method::Rk4) {
-        Err(r) => out.push(raised(r.code, r.path.clone(), r.path)),
+        Err(r) => out.push(Raised::error(r.code, r.path.clone(), r.path)),
         Ok(vf) => {
             let items = doc
                 .get("items")
@@ -1228,7 +1214,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
                 .cloned()
                 .unwrap_or_default();
             if let Err(r) = Place::of(&vf, &items, &format!("items/{id}/params")) {
-                out.push(raised(r.code, r.path.clone(), r.path));
+                out.push(Raised::error(r.code, r.path.clone(), r.path));
             }
             // The streams integrate here, at check, and are kept for the frames.
             vf.streams();
@@ -1236,7 +1222,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     }
     for (cid, chain) in cycles(doc) {
         if chain.get(1).map(String::as_str) == Some(id) {
-            out.push(raised(
+            out.push(Raised::error(
                 deep_canvas::registry::core_lists::CYCLE,
                 format!("constraints/{cid}"),
                 chain.join(" → "),
@@ -1262,10 +1248,10 @@ fn marks3d(
     let axes = match &vf.axes {
         Some(a) => {
             let item = (req.item)(a).ok_or_else(|| {
-                refusal(Refused {
-                    code: "ref_unresolved",
-                    path: format!("items/{}/params/axes: {a}", req.id),
-                })
+                refusal(Refused::new(
+                    "ref_unresolved",
+                    format!("items/{}/params/axes: {a}", req.id),
+                ))
             })?;
             Some(
                 crate::axes3d::read(a, item, req.item, req.channels, req.planted).map_err(|r| {

@@ -179,58 +179,48 @@ const loginHost = () => {
   } as unknown as Host;
   return { host, stack };
 };
-const withLogin = (argv: string[]): string => {
+const withKey = (source: string): string => {
   const dir = repo('http://127.0.0.1:${web}/health');
-  writeFileSync(join(dir, '.deepbuild', 'done.yaml'), `environment:\n  up: "true"\n  ports: [web]\n  ready: { http: "http://127.0.0.1:\${web}/health", within: 1 }\n  credentials:\n    SHOP_KEY: { cli: ${JSON.stringify(argv)} }\n`);
+  writeFileSync(join(dir, '.deepbuild', 'done.yaml'), `environment:\n  up: "true"\n  ports: [web]\n  ready: { http: "http://127.0.0.1:\${web}/health", within: 1 }\n  credentials:\n    SHOP_KEY: { ${source} }\n`);
   return dir;
+};
+const withLogin = (...argv: string[]): string => withKey(`cli: ${JSON.stringify(argv)}`);
+const blockedOver = async (folder: string, cause: RegExp): Promise<unknown> => {
+  const { host, stack } = loginHost();
+  const up = await upStack(host, { run: 'run:TEST', folder });
+  expect(up).toMatchObject({ status: 'BLOCKED', cause: expect.stringMatching(cause) });
+  expect(stack).toEqual([]);
+  return up;
 };
 test('a credential from a login command reaches the stack under its variable, without its trailing newline', async () => {
   const { host, stack } = loginHost();
-  await upStack(host, { run: 'run:TEST', folder: withLogin(['/bin/sh', '-c', 'printf "sk_test_from_login\\n"']) });
+  await upStack(host, { run: 'run:TEST', folder: withLogin('/bin/sh', '-c', 'printf "sk_test_from_login\\n"') });
   expect(stack.map((env) => env.SHOP_KEY)).toEqual(['sk_test_from_login']);
 });
 test('a login command that fails is BLOCKED naming the variable and the command, never what it printed, and nothing starts', async () => {
-  const { host, stack } = loginHost();
-  const up = await upStack(host, { run: 'run:TEST', folder: withLogin(['/bin/sh', '-c', 'echo sk_test_leaked; exit 7']) });
-  expect(up).toMatchObject({ status: 'BLOCKED', cause: expect.stringMatching(/SHOP_KEY.*\/bin\/sh.*exit 7/) });
+  const up = await blockedOver(withLogin('/bin/sh', '-c', 'echo sk_test_leaked; exit 7'), /SHOP_KEY.*\/bin\/sh.*exit 7/);
   expect(JSON.stringify(up)).not.toContain('sk_test_leaked');
-  expect(stack).toEqual([]);
 });
 test('a credential dotfile inside the worktree is BLOCKED, naming the variable, and nothing starts', async () => {
-  const { host, stack } = loginHost();
-  const dir = repo('http://127.0.0.1:${web}/health');
+  const dir = withKey('dotfile: .env');
   writeFileSync(join(dir, '.env'), 'SHOP_KEY=sk_test_in_checkout\n');
-  writeFileSync(join(dir, '.deepbuild', 'done.yaml'), 'environment:\n  up: "true"\n  ports: [web]\n  ready: { http: "http://127.0.0.1:${web}/health", within: 1 }\n  credentials:\n    SHOP_KEY: { dotfile: .env }\n');
-  const up = await upStack(host, { run: 'run:TEST', folder: dir });
-  expect(up).toMatchObject({ status: 'BLOCKED', cause: expect.stringMatching(/SHOP_KEY.*inside the worktree/) });
-  expect(stack).toEqual([]);
+  await blockedOver(dir, /SHOP_KEY.*inside the worktree/);
 });
 test('a credential too short to scrub by value without mangling the record is BLOCKED, naming the variable, and nothing starts', async () => {
-  const { host, stack } = loginHost();
-  const up = await upStack(host, { run: 'run:TEST', folder: withLogin(['/bin/sh', '-c', 'printf test']) });
-  expect(up).toMatchObject({ status: 'BLOCKED', cause: expect.stringMatching(/SHOP_KEY.*too short/) });
-  expect(stack).toEqual([]);
+  await blockedOver(withLogin('/bin/sh', '-c', 'printf test'), /SHOP_KEY.*too short/);
 });
 test('a credential dotfile inside the worktree whose name starts with two dots is BLOCKED too', async () => {
-  const { host, stack } = loginHost();
-  const dir = repo('http://127.0.0.1:${web}/health');
+  const dir = withKey('dotfile: ..env');
   writeFileSync(join(dir, '..env'), 'SHOP_KEY=sk_test_in_checkout\n');
-  writeFileSync(join(dir, '.deepbuild', 'done.yaml'), 'environment:\n  up: "true"\n  ports: [web]\n  ready: { http: "http://127.0.0.1:${web}/health", within: 1 }\n  credentials:\n    SHOP_KEY: { dotfile: ..env }\n');
-  const up = await upStack(host, { run: 'run:TEST', folder: dir });
-  expect(up).toMatchObject({ status: 'BLOCKED', cause: expect.stringMatching(/SHOP_KEY.*inside the worktree/) });
-  expect(stack).toEqual([]);
+  await blockedOver(dir, /SHOP_KEY.*inside the worktree/);
 });
 test('a credential dotfile linked into the worktree from outside it is BLOCKED, since the agent reads it through the link', async () => {
-  const { host, stack } = loginHost();
-  const dir = repo('http://127.0.0.1:${web}/health');
+  const dir = withKey('dotfile: .env');
   const outside = mkdtempSync(join(tmpdir(), 'dh332-outside-'));
+  dirs.push(outside);
   writeFileSync(join(outside, 'shop.env'), 'SHOP_KEY=sk_test_linked_in\n');
   symlinkSync(join(outside, 'shop.env'), join(dir, '.env'));
-  writeFileSync(join(dir, '.deepbuild', 'done.yaml'), 'environment:\n  up: "true"\n  ports: [web]\n  ready: { http: "http://127.0.0.1:${web}/health", within: 1 }\n  credentials:\n    SHOP_KEY: { dotfile: .env }\n');
-  const up = await upStack(host, { run: 'run:TEST', folder: dir });
-  rmSync(outside, { recursive: true, force: true });
-  expect(up).toMatchObject({ status: 'BLOCKED', cause: expect.stringMatching(/SHOP_KEY.*inside the worktree/) });
-  expect(stack).toEqual([]);
+  await blockedOver(dir, /SHOP_KEY.*inside the worktree/);
 });
 
 test('a warm stack that could not open leaves neither of its folders once it is taken down', async () => {
