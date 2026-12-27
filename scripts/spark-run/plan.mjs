@@ -162,7 +162,7 @@ function orderErrors(steps) {
   const trees = new Map();
   for (const step of steps) {
     const at = step.at ?? 'head', where = `step ${step.name}`;
-    const earlier = trees.get('any') ?? trees.set('any', []).get('any');
+    const earlier = trees.get(at) ?? trees.set(at, []).get(at);
     const needed = (step.needs ?? []).map((name) => earlier.find((other) => other.name === name && other.kind === 'build'));
     if (needed.includes(undefined)) errors.push(`${where} needs a step that is not a build before it at the same tree`);
     const builds = needed.filter(Boolean), counter = counterOf(step);
