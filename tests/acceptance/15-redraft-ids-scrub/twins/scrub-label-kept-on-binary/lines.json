@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "              const redaction = utf8 || request.redaction !== 'complete' ? request.redaction : 'incomplete';"
+      ],
+      "wrong": [
+        "              const redaction = utf8 || true ? request.redaction : 'incomplete';"
+      ]
+    }
+  ]
+}
