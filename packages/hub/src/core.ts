@@ -1262,13 +1262,22 @@ export class Core {
     // The wrong program assumes a person now, without waiting for the transcript's origin evidence.
     if (this.options.plant === 'unplaced-is-person') return false;
     const session = this.state.sessions.get(meta.session);
-    const written = session?.prompts.has(id) || await this.entryWritten(meta.transcript, id);
+    const written = session?.prompts.has(id) || await this.entryLine(meta.transcript, id) !== undefined;
     if (written && fresh && session) session.entriesBeforeHooks = true;
     return !written;
   }
-  private async entryWritten(transcript: string, id: string): Promise<boolean> {
+  private async entryLine(transcript: string, id: string): Promise<string | undefined> {
     const tail = await this.transcriptReader.tail(transcript, 4 << 20).catch(() => '');
-    return tail.split('\n').some((l) => l.includes(id) && l.includes('"promptId"'));
+    return tail.split('\n').find((l) => l.includes(id) && l.includes('"promptId"'));
+  }
+  private async entryBeforeReplayedHook(meta: HookMeta): Promise<void> {
+    const id = meta.fields?.prompt_id;
+    const session = this.state.sessions.get(meta.session);
+    if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || !meta.seq || !session || !originJoined(meta.agent)) return;
+    const line = await this.entryLine(meta.transcript, id);
+    try {
+      if (Date.parse(String((JSON.parse(line ?? '') as Obj).timestamp)) <= Number(BigInt(meta.seq) / 1_000_000n)) session.entriesBeforeHooks = true;
+    } catch { return; }
   }
   /** Handles the session's prompt set aside for its entry, if any, with whatever the transcript now shows. */
   private async placeHeld(session: string): Promise<void> {
@@ -1346,6 +1355,7 @@ export class Core {
     if (held?.meta.id === meta.id) return { settled: Promise.resolve() };
     // A prompt set aside for its entry goes first: the session's own next hook, not a subagent's, means its turn has begun (#567).
     if (held && !placing && !meta.fields?.agent_id && !(replayed && meta.id < held.meta.id)) await this.placeHeld(meta.session);
+    if (!placing && replayed) await this.entryBeforeReplayedHook(meta);
     if (!placing && !replayed && await this.entryLater(meta, true)) return { settled: this.setAside(drafts, meta, writer, false) };
     // The planted wrong program answers the first PostToolUse it reads and appends nothing for it.
     if (this.options.plant === 'drops-post-tool-use' && meta.event === 'PostToolUse' && !this.dropped) {
