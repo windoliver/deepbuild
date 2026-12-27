@@ -27,22 +27,24 @@ function reported({ report, step }) {
     lost: [...lost, ...absent.map(([path]) => `no test of ${path} ran`)].join(', '), says: `${passed.length} passed, ${failed.length} failed, ${left.length} skipped or todo`,
   };
 }
+const linesOf = (text, pattern) => text.match(pattern) ?? [], resultsOf = (text) => linesOf(text, /^test result: .*$/gm);
+const countOf = (line, what) => Number(line.match(new RegExp(`(\\d+) ${what}`))?.[1] ?? 0);
 function cargoCount({ text, step }) {
-  const lines = [...text.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; (\d+) filtered out/gm)];
+  const binaries = text.split(/^ +(?:Running .+\(.+\)|Doc-tests .+)$/m).filter((part, at) => at || resultsOf(part).length), lines = binaries.flatMap(resultsOf);
   if (!lines.length) return null;
-  const [passed, failed, ignored, filtered] = [1, 2, 3, 4].map((at) => lines.reduce((sum, line) => sum + Number(line[at]), 0));
+  const [passed, failed, ignored, filtered] = ['passed', 'failed', 'ignored', 'filtered out'].map((what) => lines.reduce((sum, line) => sum + countOf(line, what), 0));
+  const uncounted = binaries.filter((part) => !resultsOf(part).length || linesOf(part, /^running \d+ tests?$/gm).length > resultsOf(part).length || resultsOf(part).some((line) => !/ \d+ passed; \d+ failed/.test(line))).length;
+  const unheld = lines.some((line) => countOf(line, 'failed') && !/ \d+ measured; /.test(line));
   const listed = [...text.matchAll(/^failures:\n((?: {4}.+\n)+)/gm)].flatMap(([, names]) => names.trim().split(/\n */));
   const names = [...new Set([...listed, ...[...text.matchAll(/^test (.+?)(?: - should panic)? \.\.\. FAILED$/gm)].map(([, name]) => name)])];
   const blocks = text.split(/^---- (.+) stdout ----$/m), held = blocks.slice(1).filter((_, at) => at % 2 && names.includes(blocks[at])).map((block) => block.split(/^failures:$/m)[0]);
   const own = blocks.length > 1 || step.fails !== undefined ? held : [text];
-  const without = (pattern) => [...text.matchAll(pattern)].length - lines.length, cut = without(/^running \d+ tests?$/gm), silent = without(/^ +(?:Running .+\(.+\)|Doc-tests .+)$/gm);
   return {
     passed, failed, unrun: ignored, names, threw: own.join('\n'), asserted: own.flatMap((block) => block.split(/^thread .* panicked at .*$/m).slice(1)).map((message) => message.split(/^note: /m)[0]),
-    lost: cut > 0 ? `${binaries(cut)} ended before its tests did` : failed && silent > 0 ? `${binaries(silent)} gave no result` : '',
-    says: [`${passed} passed, ${failed} failed, ${ignored} ignored`, filtered && `${filtered} filtered out`, silent > 0 && `${binaries(silent)} gave no result line`].filter(Boolean).join(', '),
+    lost: [uncounted && `${uncounted} of ${binaries.length} test binaries gave no count of all their tests`, unheld && 'a test binary with no harness failed, and cargo holds no output of its tests'].filter(Boolean).join(', '),
+    says: `${passed} passed, ${failed} failed, ${ignored} ignored${filtered ? `, ${filtered} filtered out` : ''}`,
   };
 }
-const binaries = (count) => `${count} test ${count === 1 ? 'binary' : 'binaries'}`;
 const COUNTERS = { vitest: reported, node: reported, cargo: cargoCount };
 const outside = (words) => (words.match(LOAD_ERROR) ?? words.match(ENVIRONMENT))?.[0];
 const namesOf = ({ names }) => (names.length ? `: ${names.slice(0, 6).map(brief).join(' | ')}${names.length > 6 ? ` | and ${names.length - 6} more in the log` : ''}` : '');
