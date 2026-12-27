@@ -1,0 +1,28 @@
+{
+  "#15.65bba2a3": [
+    "store-copy-per-put"
+  ],
+  "#15.409cc6eb": [
+    "store-keeps-cited-only"
+  ],
+  "#15.16394cf5": [
+    "store-label-defaulted"
+  ],
+  "#15.241ceb85": [
+    "store-intake-hash-size-only"
+  ],
+  "#15.630011e5": [
+    "store-declares-unchecked"
+  ],
+  "#15.6cf7ff5c": [
+    "store-baseline-any"
+  ],
+  "#15.78e1e153": [
+    "store-origin-from-call",
+    "store-job-output-deepbuild"
+  ],
+  "#15.910aee85": [
+    "store-read-trusts-name",
+    "store-skips-existing-write"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "          await (PACKED.has(request.kind) ? writeAtomic(packedOf(sha), await pack(data), there) : writeAtomic(fileOf(sha), data, there));"
+      ],
+      "wrong": [
+        "          await (PACKED.has(request.kind) ? writeAtomic(packedOf(sha), await pack(data), there) : writeAtomic(fileOf(sha), data, there));",
+        "          await writeAtomic(fileOf(sha) + '.copy', data);"
+      ]
+    }
+  ]
+}
