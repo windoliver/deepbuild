@@ -279,11 +279,11 @@ mod tests {
         let (mut doc, input) = stored_wheel_beside_a_body_of(20_000);
         let mut readings = |frames: usize| {
             doc["transport"]["frame_rate"] = json!([frames, 1]);
-            let before = crate::scene::READINGS.get();
+            let before = crate::scene::counted::READINGS.get();
             let out = report(&doc, &input);
             assert_eq!((&out.blocked, out.raised.len()), (&vec![], 0));
             assert_eq!(out.results[0]["frames"], frames);
-            crate::scene::READINGS.get() - before
+            crate::scene::counted::READINGS.get() - before
         };
         let (short, long) = (readings(10), readings(100));
         assert!(long < 10, "{long} readings for 100 frames, {short} for 10");
