@@ -15,6 +15,7 @@ export default class {
       const file = relative(process.cwd(), module.moduleId);
       files.push(file);
       for (const part of [module, ...module.children.allSuites()]) if (part.errors().length) lost.push(`${part === module ? '' : `${part.name} in `}${file} failed outside its tests`);
+      for (const suite of module.children.allSuites()) if (suite.state() === 'skipped' && ![...suite.children.allTests()].length) tests.push({ name: suite.fullName, state: 'left' });
       for (const test of module.children.allTests()) {
         const { state, errors } = test.result();
         tests.push({ name: test.fullName, state: STATES[state] ?? 'left', ...state === 'failed' ? failureOf(...errors) : {} });
