@@ -133,7 +133,8 @@ export class Ready {
     const within = <T>(p: Promise<T> | undefined): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((done) => { timer = setTimeout(done, FIRST_MS); })]).finally(() => clearTimeout(timer));
     const held = this.reading(repo) ?? await within(this.held.get(repo)?.pending);
     if (!held) return null;
-    const freed = closes.length && held.open.some((t) => t.openLinks) ? (await within(Promise.all(closes.map((n) => this.o.forge().then((f) => f.blocking(repo, n)))).catch(() => undefined)))?.flat() ?? [] : [];
+    const counted = closes.filter((n) => held.open.some((t) => t.number === n));
+    const freed = counted.length && held.open.some((t) => t.openLinks) ? (await within(Promise.all(counted.map((n) => this.o.forge().then((f) => f.blocking(repo, n)))).catch(() => undefined)))?.flat() ?? [] : [];
     const raw = closes.length ? { ...held, open: held.open.filter((t) => !closes.includes(t.number)).map((t) => ({
       ...t,
       openLinks: Math.max(0, t.openLinks - freed.filter((n) => n === t.number).length),

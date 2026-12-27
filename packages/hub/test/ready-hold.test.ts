@@ -224,3 +224,12 @@ it('the receipt, asked in the forge\'s casing before any hook, leaves out an iss
   const ready = new Ready({ forge: async () => ({ ready: async () => raw, blocking: async () => [], issueState: async () => 'open' }), live: () => [['s1', { cwd }]], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
   expect((await ready.first('acme/widgets'))?.number).toBe(43);
 });
+
+it('the receipt does not free an issue twice when the reading it holds already read the closed issue gone', async () => {
+  const cwd = checkout('main');
+  const m = { number: 1, title: 'MVP', due: 1 };
+  const raw: Raw = { open: [{ ...task(42), milestone: m, openLinks: 1, blocking: 2 }, { ...task(43), milestone: m }, { ...task(50), milestone: null }], linked: [] };
+  const ready = new Ready({ forge: async () => ({ ready: async () => raw, blocking: async (_r: string, n: number) => (n === 41 ? [42] : []), issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+  ready.warm(cwd);
+  expect((await ready.first('acme/widgets', [41]))?.number).toBe(43);
+});

@@ -34,7 +34,7 @@ export class Forge {
     const left = this.deadline - Date.now();
     if (left <= 0) throw Error('the receipt\'s forge budget is spent');
     const res = await (await import('@deepbuild/github')).forgeFetch(this.api, path, { token: this.token, signal: AbortSignal.timeout(left) });
-    if (res.status === 429 || res.status >= 500 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) throw Error(`the forge could not answer ${path} now (${res.status})`);
+    if (res.status === 429 || res.status >= 500 || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after')))) throw Error(`the forge could not answer ${path} now (${res.status})`);
     if (!res.ok) throw Error(`the forge answered ${res.status} for ${path}`);
     const next = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1];
     return { body: await res.json(), next };

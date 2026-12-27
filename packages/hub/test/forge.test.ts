@@ -267,8 +267,8 @@ describe('Forge.ready', () => {
     expect(asked.filter((p) => p === '/repos/acme/widgets/issues/901')).toEqual(['/repos/acme/widgets/issues/901']);
   });
 
-  for (const [status, headers] of [[429, {}], [503, {}], [403, { 'x-ratelimit-remaining': '0' }]] as const) {
-    it(`a forge that answers ${status}${status === 403 ? ' with its rate limit spent' : ''} mid-scan gives no reading, so the one held stands, rather than holding every issue back`, async () => {
+  for (const [status, headers] of [[429, {}], [503, {}], [403, { 'x-ratelimit-remaining': '0' }], [403, { 'retry-after': '60' }]] as const) {
+    it(`a forge that answers ${status}${'retry-after' in headers ? ' asking to retry later' : status === 403 ? ' with its rate limit spent' : ''} mid-scan gives no reading, so the one held stands, rather than holding every issue back`, async () => {
       globalThis.fetch = (async (input: string | URL | Request) => {
         const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
         if (url.pathname === '/repos/acme/widgets/issues') return new Response(JSON.stringify([issue(1, { body: '### Depends on\n\n- #900\n' }), issue(2)]), { status: 200 });
