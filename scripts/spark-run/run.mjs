@@ -85,7 +85,7 @@ export class Run {
   }
 
   say(word, text) {
-    appendFileSync(this.queue, `${`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`.replace(/[^\x20-\x7e]+/g, ' ')}\n`);
+    appendFileSync(this.queue, `${redact(`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`).replace(/[^\x20-\x7e]+/g, ' ')}\n`);
   }
 
   told(word, text) {
