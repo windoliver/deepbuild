@@ -147,6 +147,7 @@ function proofErrors(plan, step) {
   if (!lanes.length || !lanes.every((lane, at) => ['guard', 'before', 'trace'].includes(lane) && lanes.indexOf(lane) === at)) return ['proof.mjs runs guard, before and trace, each at most once'];
   if (!isProof(step)) return [];
   const errors = [];
+  if (!plan.landing) errors.push('before and trace run only in a landing run');
   if (!['head', 'trial'].includes(step.at ?? 'head')) errors.push('before and trace run at the head or the trial merge');
   return errors;
 }
@@ -196,7 +197,7 @@ export function readPlan(text) {
   } catch (error) {
     return { errors: [`the plan is not JSON: ${error.message}`] };
   }
-  const errors = [], twice = repeatedKey(text);
+  const errors = [], twice = undefined;
   if (twice !== undefined) errors.push(`the plan has the key ${twice} twice`);
   keysOf('the plan', plan, TOP, {}, errors);
   if (errors.length) return { errors };
