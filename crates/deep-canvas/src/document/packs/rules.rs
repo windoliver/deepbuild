@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Value};
 
 use super::{well_named, At, Expr, Input, KindRule, Recipe, RuleScope, Template};
-use crate::document::Issue;
+use crate::document::{entries_in, Issue};
 use crate::registry::Sealed;
 
 pub(in crate::document) fn read_rule_list(
@@ -79,6 +79,11 @@ pub(in crate::document) fn read_rule_list(
             ));
             continue;
         };
+        let fix = r
+            .get("fix")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
         if let Some(over) = r.get("over") {
             let list = over
                 .as_str()
@@ -107,11 +112,7 @@ pub(in crate::document) fn read_rule_list(
                 code: code.to_string(),
                 expr,
                 at: when,
-                fix: r
-                    .get("fix")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
+                fix,
                 over: Some((list.to_string(), Template::of(&json!(text)))),
                 refuses: false,
                 names: Vec::new(),
@@ -146,18 +147,10 @@ pub(in crate::document) fn read_rule_list(
             code: code.to_string(),
             expr,
             at: when,
-            fix: r
-                .get("fix")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
+            fix,
             over: None,
             refuses: r.get("refuses").and_then(Value::as_bool) == Some(true),
-            names: r
-                .get("names")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            names: entries_in(r.get("names"))
                 .map(|(name, what)| (name.clone(), Template::of(what)))
                 .collect(),
         });

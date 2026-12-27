@@ -1,13 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openAsks } from '../packages/asks/dist/index.js';
 import { openExtensionHost, openTrust, packageDigest } from '../packages/extension-host/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
-import { openSupervisor } from '../packages/supervisor/dist/index.js';
+import { stamp, tempFolder } from './folders.mjs';
+import { openCore } from './temp-core.mjs';
 import { readSinceStart } from './process-reader.mjs';
 
 const PACKAGES = fileURLToPath(new URL('../packages/', import.meta.url));
@@ -23,14 +21,12 @@ const IDLE_MINUTES = 10;
 const manifestIn = (folder) => JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8'));
 const runs = (pid) => /^[^Z\s]/.test(spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim());
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-pkgs-')));
+const dir = tempFolder('deep-pkgs-');
 const home = join(dir, 'h');
 mkdirSync(home);
 let clock = Date.now();
 const now = () => clock;
-const record = await openRecord({ path: join(dir, 'ledger.db'), now });
-const asks = await openAsks({ record, now, deliver: () => undefined });
-const supervisor = await openSupervisor({ record, asks, now, settings: { asks: { unblock: { deadline_ms: 172_800_000 } } } });
+const { record, asks, supervisor } = await openCore(dir, now);
 const trust = await openTrust({ record, now });
 const models = createServer((request, response) => {
   request.resume();
@@ -59,9 +55,7 @@ function folderOf(name, index) {
   const to = join(dir, `p${index}`);
   cpSync(from, to, { recursive: true });
   for (const tool of manifest.job_tools) if (tool.host !== undefined) tool.host = `127.0.0.1:${models.address().port}`;
-  writeFileSync(join(to, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(to);
-  writeFileSync(join(to, 'deepbuild.json'), JSON.stringify(manifest));
+  stamp(to, manifest, packageDigest);
   return to;
 }
 

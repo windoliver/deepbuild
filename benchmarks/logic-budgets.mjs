@@ -5,13 +5,13 @@
 // the same swarm held; a preview of a 4 MiB state: the median frame of a hover change, less a still frame's, no step
 // in either; a checkpoint of 3 written pages of a 32 MiB memory: the median store time the ring reports (`ns`) of a
 // 480-step bake's checkpoints of pages. Programs are WebAssembly text, assembled by #544's assembler.
-import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { idleMark, idleSince } from '../scripts/benchmark.mjs';
+import { assemble } from './game-state.mjs';
 
 const PAGE = 65_536;
 const PREVIEW_AT = 8192;
@@ -43,22 +43,9 @@ const PROGRAMS = {
       (i32.store (i32.const 4096) (i32.wrap_i64 (i64.shr_u (global.get $acc) (i64.const 32))))))`,
 };
 
-function assemble(root, dir) {
-  const wat = join(root, 'tests', 'acceptance', '544', 'wat');
-  const target = join(root, 'target', 'bench-548-wat');
-  const built = spawnSync('cargo', ['build', '--locked', '--release', '--manifest-path', join(wat, 'Cargo.toml')], { cwd: wat, env: { ...process.env, CARGO_TARGET_DIR: target }, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (built.status !== 0) throw Error(`#544's assembler didn't build (exit ${built.status})`);
-  const files = Object.entries(PROGRAMS).map(([name, text]) => { const f = join(dir, `${name}.wat`); writeFileSync(f, text); return f; });
-  const run = spawnSync(join(target, 'release', 'acceptance-544-wat'), [dir, ...files], { encoding: 'utf8' });
-  if (run.status !== 0) throw Error(`the assembler refused a program: ${run.stderr}`);
-  return Object.fromEntries(Object.keys(PROGRAMS).map((name) => {
-    const bytes = readFileSync(join(dir, `${name}.wasm`));
-    return [name, { sha: createHash('sha256').update(bytes).digest('hex'), b64: bytes.toString('base64') }];
-  }));
-}
 
 /** One item's piece: its program carried as an asset. */
-const piece = (p, id, params, controls) => ({ seed: 548, ...(controls ? { controls } : {}), items: { [id]: { kind: 'logic@1', params: { program: p.sha, ...params } } }, assets: { [p.sha]: p.b64 } });
+const piece = (p, id, params, controls) => ({ seed: 548, ...(controls ? { controls } : {}), items: { [id]: { kind: 'logic@1', params: { program: p.sha, ...params } } }, assets: { [p.sha]: p.bytes.toString('base64') } });
 
 /** A deep-logic process taking one JSON line at a time: each call's reply and its wall time in ms. */
 function driver(bin) {
@@ -119,7 +106,7 @@ export async function logicBudgets({ root, release }) {
   const fingerprint = release('deep-logic', 'deep-logic');
   const dir = mkdtempSync(join(tmpdir(), 'deep-logic-budgets-bench-'));
   try {
-    const programs = assemble(root, dir);
+    const programs = assemble(root, dir, PROGRAMS, 'bench-548-wat');
     const bin = join(root, 'target', 'release', 'deep-logic');
     await measure(bin, programs);
     const runs = [];

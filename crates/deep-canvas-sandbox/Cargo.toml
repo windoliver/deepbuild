@@ -13,6 +13,5 @@ publish = false
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-sha2 = "0.10"
 wasmparser = { version = "=0.258.3", default-features = false, features = ["std", "validate", "features", "simd"] }
 wasm-encoder = { version = "=0.258.3", default-features = false, features = ["std", "wasmparser"] }

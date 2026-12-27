@@ -1,16 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { stripRust } from './rust-source.mjs';
+import { rustFiles, stripRust } from './rust-source.mjs';
 import { lintRoot } from './lint-root.mjs';
 
 const UNBOUNDED_POLL = /\bwait_indefinitely\s*\(|\bPollType::Wait\s*\{[^}]*\btimeout\s*:\s*None\b/g;
 
 const { root, needs } = lintRoot('bounded wait', 'bounded-wait-lint');
-
-const rustFiles = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? rustFiles(path) : name.endsWith('.rs') ? [path] : [];
-});
 
 needs('crates');
 const crates = join(root, 'crates');

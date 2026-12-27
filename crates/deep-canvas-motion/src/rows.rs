@@ -3,6 +3,7 @@
 //! chart gains a point as each one lands and a seek draws the same rows. A row is never taken
 //! from an occurrence after t, and a control column reads that control at the match's flick.
 
+use deep_canvas::columns::f64_column;
 use deep_canvas::expr::{Expr, Nothing};
 use serde_json::{json, Map, Value};
 
@@ -29,14 +30,6 @@ pub struct RowList {
     columns: Vec<(String, Source)>,
 }
 
-fn refused(code: &'static str, path: String) -> Refused {
-    Refused {
-        code,
-        path,
-        detail: None,
-    }
-}
-
 /// One column's source as written: a payload field's name, `{control}` or `{expr}`.
 fn source_of(
     written: &Value,
@@ -52,17 +45,17 @@ fn source_of(
         Value::Object(o) => {
             if let Some(id) = o.get("control").and_then(Value::as_str) {
                 let (entries, default) =
-                    control(id).ok_or_else(|| refused("ref_unresolved", path.to_string()))?;
+                    control(id).ok_or_else(|| Refused::new("ref_unresolved", path))?;
                 return Ok(Source::Control(entries, default));
             }
             let Some(text) = o.get("expr").and_then(Value::as_str) else {
-                return Err(refused("bad_doc", path.to_string()));
+                return Err(Refused::new("bad_doc", path));
             };
             let expr = Expr::compile(text, &Nothing, DRIVER_OPS)
-                .map_err(|_| refused("bad_doc", path.to_string()))?;
+                .map_err(|_| Refused::new("bad_doc", path))?;
             Ok(Source::Expression(expr))
         }
-        _ => Err(refused("bad_doc", path.to_string())),
+        _ => Err(Refused::new("bad_doc", path)),
     }
 }
 
@@ -79,7 +72,7 @@ impl RowList {
         let mut columns = Vec::new();
         if let Some(written) = rows.get("columns") {
             let Some(written) = written.as_object() else {
-                return Err(refused("bad_doc", path));
+                return Err(Refused::new("bad_doc", path));
             };
             for (name, c) in written {
                 columns.push((
@@ -111,54 +104,43 @@ impl RowList {
 
     /// Writes the matches at or before `t` into the mark set's `n`, `key` and columns.
     pub fn write(&self, item: &mut Value, t: i64) {
-        let shown = &self.list[..self.list.partition_point(|o| o.t <= t)];
-        let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) else {
-            return;
-        };
+        if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
+            params.extend(self.shown(t).map(|(name, value)| (name.to_string(), value)));
+        }
+    }
+
+    pub(crate) fn shown(&self, t: i64) -> [(&'static str, Value); 3] {
+        let shown = &self.list[..self.landed(t)];
         let mut columns = Map::new();
         for (name, source) in &self.columns {
-            let bytes: Vec<u8> = shown
-                .iter()
-                .flat_map(|o| source.at(o).to_le_bytes())
-                .collect();
-            columns.insert(
-                name.clone(),
-                json!({"dtype": "f64", "len": shown.len(),
-                       "data": deep_canvas::base64::encode(&bytes)}),
-            );
+            let values: Vec<f64> = shown.iter().map(|o| source.at(o)).collect();
+            columns.insert(name.clone(), f64_column(&values));
         }
         let keys: Vec<String> = (0..shown.len()).map(|i| i.to_string()).collect();
         columns.insert(
             "key".to_string(),
             json!({"dtype": "str", "len": shown.len(), "data": keys}),
         );
-        params.insert("n".to_string(), json!(shown.len()));
-        params.insert("key".to_string(), json!("key"));
-        params.insert("columns".to_string(), Value::Object(columns));
+        [
+            ("n", json!(shown.len())),
+            ("key", json!("key")),
+            ("columns", Value::Object(columns)),
+        ]
+    }
+
+    fn landed(&self, t: i64) -> usize {
+        self.list.partition_point(|o| o.t <= t)
+    }
+
+    pub(crate) fn next(&self, t: i64) -> Option<i64> {
+        self.list.get(self.landed(t)).map(|o| o.t)
     }
 }
 
-#[derive(Default)]
-pub struct Shown(std::collections::BTreeMap<String, i64>);
-
-impl Shown {
-    fn latest(&mut self, item: &str, t: i64) -> i64 {
-        let latest = self.0.entry(item.to_string()).or_insert(t);
-        *latest = (*latest).max(t);
-        *latest
-    }
-}
-
-pub fn shown_params(
-    program: &crate::program::Program,
-    item: &str,
-    t: i64,
-    shown: &mut Shown,
-) -> Option<Value> {
+pub fn shown_params(program: &crate::program::Program, item: &str, t: i64) -> Option<Value> {
     let rows = program.rows.iter().find(|r| r.item == item)?;
-    let keeps = program.options.planted == crate::program::Planted::ChartKeepsRowsOnSeek;
     let mut drawn = json!({"params": {}});
-    rows.write(&mut drawn, if keeps { shown.latest(item, t) } else { t });
+    rows.write(&mut drawn, t);
     Some(drawn["params"].take())
 }
 

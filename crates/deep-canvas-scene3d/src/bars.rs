@@ -1,11 +1,12 @@
 use deep_canvas::columns::baked::Arrays;
+use deep_canvas::document::entries_in;
 use serde_json::{json, Map, Value};
 
 use crate::arrays::{self, Reader};
 use crate::icons::{Unit, Units};
 use crate::image::ImagePick;
 use crate::look::Look3;
-use crate::scene::{Camera, Facing, Image, Layer3, Refused, Scene};
+use crate::scene::{bad, Camera, Facing, Image, Layer3, Refused, Scene};
 use crate::spec::{p, Spec, G, S};
 
 pub const KIND: &str = "mark.bar@1";
@@ -93,10 +94,7 @@ pub(crate) fn read(
             .unwrap_or(&Value::Null);
         let params = &item["params"];
         let path = format!("items/{id}/params");
-        let bad = |code: &'static str, field: &str| Refused {
-            code,
-            path: format!("{path}/{field}"),
-        };
+        let bad = |code: &'static str, field: &str| bad(code, format!("{path}/{field}"));
         let anchor = params["anchor"]
             .as_str()
             .ok_or_else(|| bad("out_of_range", "anchor"))?;
@@ -115,8 +113,11 @@ pub(crate) fn read(
                 .filter(|v| v.is_finite())
                 .ok_or_else(|| bad("out_of_range", field)),
         };
-        let role = params["role"].as_str().unwrap_or("health");
-        let color = look.role(role).ok_or_else(|| bad("out_of_range", "role"))?;
+        let color = match params["role"].as_str().unwrap_or("health") {
+            "health" => look.role("health").or_else(|| look.role("accent")),
+            role => look.role(role),
+        }
+        .ok_or_else(|| bad("out_of_range", "role"))?;
         let reader = readers(id, item)
             .pop()
             .ok_or_else(|| bad("bad_column", "fill"))?;
@@ -253,11 +254,7 @@ pub fn reading(scene: &Scene, id: &str) -> Option<Value> {
 }
 
 pub fn plant_previous_step(doc: &Value, arrays: &mut Arrays) {
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     for (_, bar) in items.filter(|(_, i)| i["kind"] == KIND) {
         let form = bar.pointer("/params/fill/array").and_then(Value::as_str);
         for s in form
@@ -329,6 +326,21 @@ mod tests {
         );
         let slots = reading(scene, "health").expect("the bar's reading");
         assert_eq!(slots[1]["fill_px"], json!(WIDTH_PX / 2.0));
+    }
+
+    #[test]
+    fn a_bar_with_its_default_role_takes_the_accent_of_a_look_with_no_health_color() {
+        let look = Look3::read(&json!({"roles": {"ink": "#202020", "accent": "#ff8000"}})).unwrap();
+        let color = |doc: &Value| {
+            let read = crate::scene::evaluate(doc, 0, &look, &mut Labels::new());
+            read.map(|s| s.units.bars[0].color).map_err(|r| r.path)
+        };
+        let mut doc = bar_over_two_units();
+        assert_eq!(color(&doc), Ok([255, 128, 0]), "left out");
+        doc["items"]["health"]["params"]["role"] = json!("health");
+        assert_eq!(color(&doc), Ok([255, 128, 0]), "stated");
+        doc["items"]["health"]["params"]["role"] = json!("moss");
+        assert_eq!(color(&doc), Err("items/health/params/role".to_string()));
     }
 
     #[test]

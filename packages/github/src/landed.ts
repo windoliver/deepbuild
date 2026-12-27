@@ -5,10 +5,8 @@
 // follows; any other reads none, with one cause. It is a reading: nothing here posts, asks or decides a verdict.
 import { execFile } from 'node:child_process';
 import { gitEnv } from '@deepbuild/gate';
-import { defaultBranch, ForgeRefused, restOf, type Rest } from './pushes.js';
+import { defaultBranch, ForgeRefused, isObj, restOf, type Obj, type Rest } from './pushes.js';
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ZERO = '0'.repeat(40);
 const DAY = 86_400_000;
 /** The reading's span. */

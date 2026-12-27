@@ -4,7 +4,7 @@ use crate::flow3d::{self, Params, Section};
 
 pub(super) fn draw(
     items: &Items<'_>,
-    (map, program, look, _, t): At<'_>,
+    (map, program, look, _, t, whole): At<'_>,
     id: &str,
     item: &Value,
     bounds: &mut Vec<Vec3>,
@@ -44,12 +44,7 @@ pub(super) fn draw(
         (len, moved)
     });
     let material = light::material(item, |m| items.get(m), look, id)?;
-    let color = match &material {
-        Some(m) if params.pointer("/paint/fill").is_none() => {
-            [m.base[0], m.base[1], m.base[2]].map(encode8)
-        }
-        _ => paint_or_muted(look, params, &path)?,
-    };
+    let color = solid_color(look, params, &path, None, &material)?;
     let base = color.map(|c| f64::from(c) / 255.0);
     let lit = look
         .role("accent")
@@ -84,7 +79,7 @@ pub(super) fn draw(
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     let surface = surface(items, look, id, item)?;
-    if surface.alpha <= 0.0 {
+    if surface.alpha <= 0.0 && whole {
         return Ok(());
     }
     let solid = Solid {
@@ -98,13 +93,7 @@ pub(super) fn draw(
         ],
         color,
         stroke: inked(stroke(look, params, shape, &path)?, &material, shape, &path)?,
-        lod: None,
         mesh: Some(Arc::new(mesh)),
-        mask: None,
-        cast_only: false,
-        receiver_sets: 0,
-        caster_sets: 0,
-        inset: Default::default(),
         cast_shadow: casts(item, &material),
         receive_shadow: shadows(item, "receive_shadow"),
         material: material.map(std::sync::Arc::new),
@@ -112,15 +101,7 @@ pub(super) fn draw(
         alpha: surface.alpha,
         emission: surface.emission,
         op: solid_op(items, map, program, t, id, item)?,
-        cut: false,
-        per_pixel: false,
-        adjust: None,
-        batch: 0,
-        row: 0,
-        sway: None,
-        skin: None,
-        strands: None,
-        dent: None,
+        ..Default::default()
     };
     bounds.extend(corners_of(&solid));
     layer.solids.push(solid);

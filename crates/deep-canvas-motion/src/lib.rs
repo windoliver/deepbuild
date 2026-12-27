@@ -44,6 +44,7 @@ pub mod motif;
 pub mod motion_readings;
 mod moving;
 pub mod occurrence;
+mod other_times;
 mod pace;
 mod param_at;
 pub mod present;

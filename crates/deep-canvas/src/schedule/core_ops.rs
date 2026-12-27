@@ -232,6 +232,16 @@ impl Datum {
     }
 }
 
+impl Edit {
+    pub fn set(path: Vec<String>, value: Datum) -> Edit {
+        Edit {
+            add: false,
+            path,
+            value,
+        }
+    }
+}
+
 impl crate::schedule::Canonical for Edit {
     fn encode(&self, out: &mut Vec<u8>) {
         crate::schedule::Canonical::encode(&(&self.add, &self.path, &self.value), out);
@@ -269,11 +279,8 @@ impl crate::schedule::Canonical for Edits {
 impl Edits {
     /// One `set` of `value` at `path`.
     pub fn set(path: &[&str], value: Datum) -> Edits {
-        Edits(vec![Edit {
-            add: false,
-            path: path.iter().map(|s| s.to_string()).collect(),
-            value,
-        }])
+        let path = path.iter().map(|s| s.to_string()).collect();
+        Edits(vec![Edit::set(path, value)])
     }
 }
 

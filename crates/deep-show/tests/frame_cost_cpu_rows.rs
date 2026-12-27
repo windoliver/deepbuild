@@ -1,27 +1,14 @@
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
 
+use common::Store;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const DOC: &str = "01JC5876P3000000000000000001";
 const COUNTS_TO_A_MILLION: &str = "0061736d0100000001050160017e000303020000050401010101060d027f004180080b7f004180100b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a220202000b1d01017f0340200141016a220141c0843d490d000b41801020013602000b";
 const COUNTS_TO_A_THOUSAND: &str = "0061736d0100000001050160017e000303020000050401010101060d027f004180080b7f004180100b072f05066d656d6f727902000872656164735f61740300097772697465735f6174030104696e69740000047374657000010a210202000b1c01017f0340200141016a220141e807490d000b41801020013602000b";
 
-fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).expect("hex"))
-        .collect()
-}
-
-fn stored(root: &Path, program: &str) -> String {
-    let bytes = unhex(program);
-    let sha = format!("{:x}", Sha256::digest(&bytes));
-    std::fs::create_dir_all(root.join(&sha[..2])).expect("the store");
-    std::fs::write(root.join(&sha[..2]).join(&sha[2..]), &bytes).expect("the program");
-    sha
+fn stored(root: &Store, program: &str) -> String {
+    common::put(&root.0, &common::unhex(program))
 }
 
 fn counter(id: &str, order: &str, program: &str, fuel: u64) -> Value {
@@ -29,7 +16,7 @@ fn counter(id: &str, order: &str, program: &str, fuel: u64) -> Value {
         "program": program, "step_rate": 60, "writes": {"n": {"type": "i32"}}, "budget": {"fuel": fuel}}})
 }
 
-fn game(root: &Path, busy_too: bool) -> Value {
+fn game(root: &Store, busy_too: bool) -> Value {
     let (busy, tick) = (
         stored(root, COUNTS_TO_A_MILLION),
         stored(root, COUNTS_TO_A_THOUSAND),
@@ -57,30 +44,15 @@ fn frame_cost(against: Option<u64>) -> Value {
     read
 }
 
-fn replies(root: &PathBuf, documents: &[Value], reads: Vec<Value>) -> Vec<Value> {
+fn replies(root: &Store, documents: &[Value], reads: Vec<Value>) -> Vec<Value> {
     let mut calls: Vec<Value> = documents
         .iter()
         .map(|d| json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": d, "include": ["issues"]}))
         .collect();
     calls.extend(reads);
-    let scenario = json!({
-        "evidence": root,
-        "planted": "frame_cost_any_machine",
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "calls": calls,
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show runs");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show answers");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    answer["replies"].as_array().expect("replies").clone()
+    let mut scenario = common::scenario(&root.0, &[DOC], json!(calls));
+    scenario["planted"] = json!("frame_cost_any_machine");
+    common::replies(&scenario)
 }
 
 fn row<'a>(rows: &'a [Value], kind: &str, id: &str) -> &'a Value {
@@ -91,10 +63,8 @@ fn row<'a>(rows: &'a [Value], kind: &str, id: &str) -> &'a Value {
 
 #[test]
 fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_frame() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-cpu-{}", std::process::id()));
+    let root = Store::new("frame-cost-cpu");
     let all = replies(&root, &[game(&root, true)], vec![frame_cost(None)]);
-    std::fs::remove_dir_all(&root).ok();
     let (shown, reply) = (&all[0], &all[1]);
     assert_eq!(shown["outcome"], "presented", "{shown}");
     assert_eq!(reply["status"], "MEASURED", "{reply}");
@@ -135,17 +105,13 @@ fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_f
 
 #[test]
 fn against_the_revision_without_the_busy_item_its_row_drops_outside_the_spread() {
-    let root = std::env::temp_dir().join(format!(
-        "deep-show-frame-cost-against-{}",
-        std::process::id()
-    ));
+    let root = Store::new("frame-cost-against");
     let documents = [game(&root, false), game(&root, true)];
     let all = replies(
         &root,
         &documents,
         vec![frame_cost(Some(1)), frame_cost(Some(2))],
     );
-    std::fs::remove_dir_all(&root).ok();
     assert_eq!(all[0]["outcome"], "presented", "{}", all[0]);
     assert_eq!(all[1]["outcome"], "presented", "{}", all[1]);
     let (fixed, itself) = (&all[2], &all[3]);
@@ -176,8 +142,7 @@ fn against_the_revision_without_the_busy_item_its_row_drops_outside_the_spread()
 
 #[test]
 fn the_trace_holds_a_span_for_each_pass_and_step_whose_times_equal_the_rows() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-trace-{}", std::process::id()));
+    let root = Store::new("frame-cost-trace");
     let mut read = frame_cost(None);
     read["trace"] = json!(true);
     let all = replies(&root, &[game(&root, true)], vec![read]);
@@ -185,8 +150,7 @@ fn the_trace_holds_a_span_for_each_pass_and_step_whose_times_equal_the_rows() {
     let sha = reply["trace"]
         .as_str()
         .unwrap_or_else(|| panic!("a trace hash: {reply}"));
-    let text = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the trace in the store");
-    std::fs::remove_dir_all(&root).ok();
+    let text = common::kept(&root.0, sha);
     let trace: Value = serde_json::from_slice(&text).expect("trace-event JSON");
     let events = trace["traceEvents"].as_array().expect("traceEvents");
     let spans = |cat: &str, name: Option<&str>| -> Vec<f64> {
@@ -231,8 +195,7 @@ fn the_trace_holds_a_span_for_each_pass_and_step_whose_times_equal_the_rows() {
 
 #[test]
 fn a_game_with_many_logic_items_reads_its_first_page_under_three_thousand_bytes_with_a_next() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-pages-{}", std::process::id()));
+    let root = Store::new("frame-cost-pages");
     let mut crowd = game(&root, false);
     let tick = stored(&root, COUNTS_TO_A_THOUSAND);
     for i in 0..60 {
@@ -242,7 +205,6 @@ fn a_game_with_many_logic_items_reads_its_first_page_under_three_thousand_bytes_
     let mut second = frame_cost(None);
     second["cursor"] = json!("1");
     let all = replies(&root, &[crowd], vec![frame_cost(None), second]);
-    std::fs::remove_dir_all(&root).ok();
     let (first, later) = (&all[1], &all[2]);
     assert_eq!(first["status"], "MEASURED", "{first}");
     assert!(
@@ -264,8 +226,7 @@ fn a_game_with_many_logic_items_reads_its_first_page_under_three_thousand_bytes_
 
 #[test]
 fn a_board_with_no_camera_reads_its_logic_rows_and_its_marks_pass() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-board-{}", std::process::id()));
+    let root = Store::new("frame-cost-board");
     let (busy, tick) = (
         stored(&root, COUNTS_TO_A_MILLION),
         stored(&root, COUNTS_TO_A_THOUSAND),
@@ -298,11 +259,7 @@ fn a_board_with_no_camera_reads_its_logic_rows_and_its_marks_pass() {
     );
     assert!(ms(&reply["frame"]["gpu_ms"], "p50") > 0.0, "{reply}");
     let sha = reply["trace"].as_str().expect("a trace hash");
-    let trace: Value = serde_json::from_slice(
-        &std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the trace in the store"),
-    )
-    .expect("trace JSON");
-    std::fs::remove_dir_all(&root).ok();
+    let trace: Value = serde_json::from_slice(&common::kept(&root.0, sha)).expect("trace JSON");
     let passes = trace["traceEvents"]
         .as_array()
         .expect("events")
@@ -314,8 +271,7 @@ fn a_board_with_no_camera_reads_its_logic_rows_and_its_marks_pass() {
 
 #[test]
 fn a_read_of_the_held_tracks_hash_measures_it_and_another_hash_is_blocked_naming_it() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-track-{}", std::process::id()));
+    let root = Store::new("frame-cost-track");
     let load = json!({"call": "track", "doc": DOC, "load": []});
     let held = replies(&root, &[game(&root, false)], vec![load.clone()])[1]["hash"]
         .as_str()
@@ -332,7 +288,6 @@ fn a_read_of_the_held_tracks_hash_measures_it_and_another_hash_is_blocked_naming
         &[game(&root, false)],
         vec![load, of(&held), of(&other)],
     );
-    std::fs::remove_dir_all(&root).ok();
     let (read, refused) = (&all[2], &all[3]);
     assert_eq!(read["status"], "MEASURED", "{read}");
     assert_eq!(read["read"]["of"]["track"], held.as_str(), "{read}");
@@ -349,12 +304,10 @@ fn a_read_of_the_held_tracks_hash_measures_it_and_another_hash_is_blocked_naming
 
 #[test]
 fn a_frames_mean_covers_its_rows_and_is_what_a_rows_share_is_of() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-mean-{}", std::process::id()));
+    let root = Store::new("frame-cost-mean");
     let mut rests = game(&root, true);
     rests["items"]["busy"]["params"]["step_rate"] = json!(30);
     let all = replies(&root, &[rests], vec![frame_cost(None)]);
-    std::fs::remove_dir_all(&root).ok();
     let reply = &all[1];
     assert_eq!(reply["status"], "MEASURED", "{reply}");
     let rows = reply["rows"].as_array().expect("rows");
@@ -376,8 +329,7 @@ fn a_frames_mean_covers_its_rows_and_is_what_a_rows_share_is_of() {
 
 #[test]
 fn a_window_that_runs_past_the_last_flick_is_blocked() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-last-{}", std::process::id()));
+    let root = Store::new("frame-cost-last");
     let mut still = game(&root, false);
     let items = still["items"].as_object_mut().expect("items");
     items.remove("tick");
@@ -385,13 +337,12 @@ fn a_window_that_runs_past_the_last_flick_is_blocked() {
     read["of"] = json!({"t": "13071672387s"});
     read["window"] = json!(120);
     let all = replies(&root, &[still], vec![read]);
-    std::fs::remove_dir_all(&root).ok();
     assert_eq!(all[1]["status"], "BLOCKED", "{}", all[1]);
     let why = all[1]["why"].as_str().expect("why");
     assert!(why.contains("past the last flick"), "{why}");
 }
 
-fn traced(root: &PathBuf, document: Value, of: &str, window: u64) -> (Value, Vec<Value>) {
+fn traced(root: &Store, document: Value, of: &str, window: u64) -> (Value, Vec<Value>) {
     let mut read = frame_cost(None);
     read["of"] = json!({"t": of});
     read["window"] = json!(window);
@@ -401,11 +352,7 @@ fn traced(root: &PathBuf, document: Value, of: &str, window: u64) -> (Value, Vec
     assert_eq!(shown["outcome"], "presented", "{shown}");
     assert_eq!(reply["status"], "MEASURED", "{reply}");
     let sha = reply["trace"].as_str().expect("a trace hash");
-    let trace: Value = serde_json::from_slice(
-        &std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the trace in the store"),
-    )
-    .expect("trace JSON");
-    std::fs::remove_dir_all(root).ok();
+    let trace: Value = serde_json::from_slice(&common::kept(&root.0, sha)).expect("trace JSON");
     let events = trace["traceEvents"].as_array().expect("events").iter();
     let steps = events.filter(|e| e["cat"] == "step").cloned().collect();
     (reply.clone(), steps)
@@ -413,8 +360,7 @@ fn traced(root: &PathBuf, document: Value, of: &str, window: u64) -> (Value, Vec
 
 #[test]
 fn a_logic_item_at_twice_the_frame_rate_runs_two_steps_in_the_first_frame_too() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-rate-{}", std::process::id()));
+    let root = Store::new("frame-cost-rate");
     let mut quick = game(&root, false);
     quick["items"]["tick"]["params"]["step_rate"] = json!(120);
     let (_, steps) = traced(&root, quick, "1s", 30);
@@ -423,13 +369,12 @@ fn a_logic_item_at_twice_the_frame_rate_runs_two_steps_in_the_first_frame_too() 
 
 #[test]
 fn a_logic_item_steps_no_further_than_its_document() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-end-{}", std::process::id()));
+    let root = Store::new("frame-cost-end");
     let (_, steps) = traced(&root, game(&root, false), "1.9s", 30);
     assert_eq!(steps.len(), 6, "the steps from 1.9 s to the end at 2 s");
 }
 
-fn dropping(root: &Path, id: &str) -> Value {
+fn dropping(root: &Store, id: &str) -> Value {
     let mut falling = game(root, false);
     falling["worlds"] = json!({id: {"kind": "physics.world@1", "dimensions": 3, "step_rate": 60,
         "backend": {"name": "rapier3d", "version": "=0.36.1"},
@@ -443,8 +388,7 @@ fn dropping(root: &Path, id: &str) -> Value {
 
 #[test]
 fn a_world_reads_its_step_time_as_a_world_row_with_a_span_for_each_step_it_ran() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-world-{}", std::process::id()));
+    let root = Store::new("frame-cost-world");
     let mut falling = dropping(&root, "drop");
     falling["worlds"]["drop"]["step_rate"] = json!(120);
     let (reply, steps) = traced(&root, falling, "1s", 30);
@@ -475,8 +419,7 @@ fn a_world_reads_its_step_time_as_a_world_row_with_a_span_for_each_step_it_ran()
 
 #[test]
 fn a_world_steps_no_further_than_its_own_span() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-span-{}", std::process::id()));
+    let root = Store::new("frame-cost-span");
     let mut falling = dropping(&root, "drop");
     falling["worlds"]["drop"]["span"] = json!("0.5s");
     let (_, steps) = traced(&root, falling, "0s", 60);
@@ -486,8 +429,7 @@ fn a_world_steps_no_further_than_its_own_span() {
 
 #[test]
 fn a_world_that_ended_before_the_window_reads_a_plain_zero() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-ended-{}", std::process::id()));
+    let root = Store::new("frame-cost-ended");
     let mut falling = dropping(&root, "drop");
     falling["worlds"]["drop"]["span"] = json!("0.5s");
     let (reply, steps) = traced(&root, falling, "1s", 2);
@@ -498,8 +440,7 @@ fn a_world_that_ended_before_the_window_reads_a_plain_zero() {
 
 #[test]
 fn a_world_and_a_logic_item_of_one_id_keep_their_spans_apart_by_kind() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-twins-{}", std::process::id()));
+    let root = Store::new("frame-cost-twins");
     let (reply, steps) = traced(&root, dropping(&root, "tick"), "1s", 30);
     let rows = reply["rows"].as_array().expect("rows");
     for kind in ["world", "logic"] {
@@ -511,7 +452,7 @@ fn a_world_and_a_logic_item_of_one_id_keep_their_spans_apart_by_kind() {
     }
 }
 
-fn led_from_half_a_second(root: &Path) -> Value {
+fn led_from_half_a_second(root: &Store) -> Value {
     let mut led = dropping(root, "drop");
     for (id, order) in [("lead", "b0"), ("ball", "b1")] {
         led["items"][id] = json!({"id": id, "name": id, "order": order, "kind": "mark.box@1",
@@ -533,15 +474,13 @@ fn led_from_half_a_second(root: &Path) -> Value {
 
 #[test]
 fn a_follower_is_timed_up_to_the_frame_before_what_it_follows_moves() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-led-{}", std::process::id()));
+    let root = Store::new("frame-cost-led");
     let reads = [31, 32].map(|window| {
         let mut read = frame_cost(None);
         read["window"] = json!(window);
         read
     });
     let all = replies(&root, &[led_from_half_a_second(&root)], reads.to_vec());
-    std::fs::remove_dir_all(&root).ok();
     let (shown, still, moved) = (&all[0], &all[1], &all[2]);
     assert_eq!(shown["outcome"], "presented", "{shown}");
     assert_eq!(
@@ -555,8 +494,7 @@ fn a_follower_is_timed_up_to_the_frame_before_what_it_follows_moves() {
 
 #[test]
 fn a_blocked_read_against_another_revision_names_the_revision_it_could_not_time() {
-    let root =
-        std::env::temp_dir().join(format!("deep-show-frame-cost-named-{}", std::process::id()));
+    let root = Store::new("frame-cost-named");
     let mut held = dropping(&root, "drop");
     held["items"]["ball"] = json!({"id": "ball", "name": "ball", "order": "b0", "kind": "mark.box@1",
         "params": {"size": [0.2, 0.2, 0.2], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [0, 2, 0]}});
@@ -574,7 +512,6 @@ fn a_blocked_read_against_another_revision_names_the_revision_it_could_not_time(
     before["rev"] = json!(1);
     let reads = vec![frame_cost(Some(1)), before, frame_cost(None)];
     let all = replies(&root, &documents, reads);
-    std::fs::remove_dir_all(&root).ok();
     for shown in &all[..2] {
         assert_eq!(shown["outcome"], "presented", "{shown}");
     }

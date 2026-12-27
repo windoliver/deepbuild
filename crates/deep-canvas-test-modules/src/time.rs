@@ -7,7 +7,7 @@ use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::{OpError, Val, View};
 use std::collections::BTreeMap;
 
-use super::{box_param, count_of, has_kind, kind, manifest, moved_by, of_kind};
+use super::{box_param, count_of, has_kind, kind, moved_by, of_kind, test_module};
 
 /// The document frame at 60 fps: the tick's step, and the cache's frame.
 const FRAME: i64 = 11_760_000;
@@ -56,10 +56,7 @@ fn register_tick(r: &mut Registrar) {
 /// checkpointed every 0.5 s, and moves its items by `[count mod 48, 0]` u, so each step
 /// changes the frame.
 pub fn tick() -> Module {
-    Module {
-        manifest: manifest("test.tick", &[]),
-        register: register_tick,
-    }
+    test_module("test.tick", &[], register_tick)
 }
 
 /// The step `test.held@1` sets: its first item's `step_rate`, which the check holds to a
@@ -72,16 +69,11 @@ fn held_step(doc: &serde_json::Value) -> Option<i64> {
 }
 
 fn register_held(r: &mut Registrar) {
-    let rate = deep_canvas::kinds::Param {
-        name: "step_rate",
-        ty: deep_canvas::kinds::ParamType::F32,
-        unit: "Hz",
-        default: serde_json::json!(60),
+    use deep_canvas::kinds::{Param, ParamType};
+    let rate = Param {
         min: Some(1.0),
         max: Some(705_600_000.0),
-        minor: 0,
-        module: "",
-        operator: "",
+        ..Param::new("step_rate", ParamType::F32, "Hz", serde_json::json!(60))
     };
     r.kind(kind("test", "held", vec![box_param(), rate]), &[], "rect@1");
     r.array("test.held.index", "i64", "document", "time", "simulate");
@@ -99,10 +91,7 @@ fn register_held(r: &mut Registrar) {
 /// `test.held` 1.0.0 (the #497 acceptance README): steps at its item's `step_rate`, writing
 /// each step's index k into the held array `test.held.index`, checkpointed as `test.tick`.
 pub fn held() -> Module {
-    Module {
-        manifest: manifest("test.held", &[]),
-        register: register_held,
-    }
+    test_module("test.held", &[], register_held)
 }
 
 fn register_native(r: &mut Registrar) {
@@ -112,10 +101,7 @@ fn register_native(r: &mut Registrar) {
 /// `test.native` 1.0.0 (#172's acceptance README): a kind `test.native@1 {box}` drawn as a rect,
 /// in no web player module set, so the web export refuses a document holding one.
 pub fn native() -> Module {
-    Module {
-        manifest: manifest("test.native", &[]),
-        register: register_native,
-    }
+    test_module("test.native", &[], register_native)
 }
 
 fn register_cache(r: &mut Registrar) {
@@ -160,10 +146,7 @@ fn cache_offset(v: &mut View<'_>) -> Result<(), OpError> {
 /// `test.cache` 1.0.0: its items move with the exact time inside the document frame, from a
 /// memo keyed by frame number.
 pub fn cache() -> Module {
-    Module {
-        manifest: manifest("test.cache", &[]),
-        register: register_cache,
-    }
+    test_module("test.cache", &[], register_cache)
 }
 
 /// The control `watch` names: its value at `time` on the document's input track, its last entry
@@ -178,17 +161,7 @@ fn control_at(doc: &serde_json::Value, watch: &str, time: i64) -> serde_json::Va
 }
 
 fn register_latch(r: &mut Registrar) {
-    let watch = deep_canvas::kinds::Param {
-        name: "watch",
-        ty: deep_canvas::kinds::ParamType::Str,
-        unit: "",
-        default: serde_json::json!(""),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let watch = super::str_param("watch", "");
     r.kind(
         kind("test", "latch", vec![box_param(), watch]),
         &[],
@@ -245,8 +218,5 @@ fn register_latch(r: &mut Registrar) {
 /// back, and moves its items 120 u right once it has: two plays that draw alike can carry
 /// different state.
 pub fn latch() -> Module {
-    Module {
-        manifest: manifest("test.latch", &[]),
-        register: register_latch,
-    }
+    test_module("test.latch", &[], register_latch)
 }

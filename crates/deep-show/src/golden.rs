@@ -6,9 +6,11 @@
 //! before any step, naming the interface whose implementation differs, both versions and both
 //! digests, and is never compared; under the same one it replays every step and compares.
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::export::hex;
 use crate::hub::{Eval, EvalTime, Hub, Planted};
 
 /// A golden's step: the physics step, 1/120 s (Time and the flick).
@@ -35,10 +37,6 @@ pub fn parse(name: &str, c: &Map<String, Value>) -> Option<GoldenCall> {
         },
         _ => return None,
     })
-}
-
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The first interface whose implementation differs between two golden lists, with its two
@@ -114,12 +112,7 @@ impl Hub<'_> {
                 return Err(json!({"code": "not_evaluated", "step": k, "eval": r}));
             }
             let mut h = Sha256::new();
-            for n in r["nodes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|n| modules.contains(&n["module"]))
-            {
+            for n in elements_in(r.get("nodes")).filter(|n| modules.contains(&n["module"])) {
                 h.update(format!(
                     "{}\0{}\0{}\n",
                     n["operator"], n["item"], n["result"]

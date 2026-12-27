@@ -7,11 +7,11 @@
 
 use std::rc::Rc;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::registry::Sealed;
 use deep_canvas_physics::doc::number_fields;
 use deep_logic::piece::Piece;
-use deep_logic::world::{track_of, Entry, Record, World};
+use deep_logic::world::{Entry, Record, World};
 use serde_json::{json, Map, Value};
 
 use crate::logic::refused;
@@ -24,23 +24,18 @@ pub fn any(form: &Value) -> bool {
 }
 
 fn worlds(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    let listed = form.get("worlds").and_then(Value::as_object);
-    listed.into_iter().flatten()
+    entries_in(form.get("worlds"))
 }
 
 pub(crate) fn starts(world: &Value) -> impl Iterator<Item = (String, &str, &str)> {
-    let ragdolls = world.get("ragdolls").and_then(Value::as_object);
-    ragdolls.into_iter().flatten().filter_map(|(id, r)| {
+    entries_in(world.get("ragdolls")).filter_map(|(id, r)| {
         let (logic, kind) = r.get("start")?.as_str()?.rsplit_once('.')?;
         Some((format!("{id}#start"), logic, kind))
     })
 }
 
 fn items(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    form.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(form.get("items"))
         .filter(|(_, i)| i["kind"] == "logic@1")
         .filter_map(|(id, i)| Some((id, i.pointer("/params/fires")?)))
 }
@@ -58,17 +53,12 @@ pub fn expand(form: &Value, piece: &mut Value) -> Result<(), Box<Issue>> {
     let worlds = form.get("worlds").and_then(Value::as_object);
     for (item, fires) in items(form) {
         let mut out = Map::new();
-        for (world, list) in fires.as_object().into_iter().flatten() {
+        for (world, list) in entries_in(Some(fires)) {
             let declared = worlds
                 .and_then(|w| w.get(world))
                 .and_then(|w| w.get("inputs"));
             let mut inputs = Map::new();
-            for input in list
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
+            for input in elements_in(Some(list)).filter_map(Value::as_str) {
                 let Some(i) = declared.and_then(|d| d.get(input)) else {
                     let what = format!(
                         "{item} fires {world}.{input}, which world {world} doesn't declare"
@@ -101,12 +91,7 @@ pub fn expand(form: &Value, piece: &mut Value) -> Result<(), Box<Issue>> {
     }
     // Each world input on a logic item that item's `fires` lists.
     for (world, w) in worlds.into_iter().flatten() {
-        for (input, i) in w
-            .get("inputs")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (input, i) in entries_in(w.get("inputs")) {
             let Some(item) = i.pointer("/on/logic").and_then(Value::as_str) else {
                 continue;
             };
@@ -134,17 +119,12 @@ fn baked(
     planted: deep_logic::Planted,
 ) -> Result<Record, Box<Issue>> {
     let steps = steps_of(form, piece);
-    let mut rec = Record::default();
-    let track = track_of(entries);
-    let mut world =
-        World::new(piece.clone(), track, false, planted, &mut rec, None).map_err(refused)?;
-    world.run(steps, &mut rec, &mut |_, _| {});
+    let (_, rec) = World::ran(piece, entries, steps, false, planted).map_err(refused)?;
     Ok(rec)
 }
 
 pub fn drivers_read_logic(form: &Value) -> bool {
-    let drivers = form.get("drivers").and_then(Value::as_object);
-    let vars = (drivers.into_iter().flatten()).filter_map(|(_, d)| d.get("vars")?.as_object());
+    let vars = entries_in(form.get("drivers")).filter_map(|(_, d)| d.get("vars")?.as_object());
     let logic = |v: &Value| {
         let item = v.as_str().and_then(|v| v.rsplit_once('.'));
         item.is_some_and(|(id, _)| form["items"][id]["kind"] == "logic@1")
@@ -153,14 +133,7 @@ pub fn drivers_read_logic(form: &Value) -> bool {
 }
 
 fn steps_of(form: &Value, piece: &Piece) -> i64 {
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
-    let steps = piece
-        .items
-        .iter()
-        .map(|i| (span + i.step - 1) / i.step.max(1));
-    steps.max().unwrap_or(0)
+    piece.steps_over(crate::worlds::transport_span(form))
 }
 
 const TURNS_MOST: i64 = 64;

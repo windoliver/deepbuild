@@ -2,6 +2,9 @@
 
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::{BuildSet, Registry};
+use deep_canvas_scene3d::contributed::Fills;
+use deep_canvas_scene3d::look::Look3;
+use deep_canvas_scene3d::scene::{Labels, Solid};
 use serde_json::{json, Value};
 
 const ARM: &[u8] = include_bytes!("../../../packages/jobs/import/fixtures/scene/arm.glb");
@@ -21,9 +24,10 @@ fn played(start: &str, time_remaps: Value) -> Result<Value, String> {
     let (arm, brain) = (sha256_hex(ARM), sha256_hex(&program));
     let bone = json!({"radius": 0.1, "mass": 1, "swing": [40, 40], "twist": [-20, 20]});
     let doc = json!({
-        "format": 1, "profile": "scene", "size": [640, 360], "seed": 1,
+        "format": 1, "profile": "scene", "size": [640, 360], "seed": 1, "camera": "cam",
         "transport": {"frame_rate": [60, 1], "span": "1s"},
         "items": {
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective", "position": [0, 2, 8], "target": [0, 2, 0], "fov": 40}},
             "hero": {"kind": "mesh.asset@1", "params": {"sha256": arm, "node": {"scene": 0}}, "at": {"pos": [0, 2, 0]}},
             "brain": {"kind": "logic@1", "params": {"program": brain, "step_rate": LOGIC_HZ, "emits": {"hit": {}},
                       "writes": {"rate": {"type": "f64", "count": 1}}}}
@@ -52,6 +56,18 @@ fn played(start: &str, time_remaps: Value) -> Result<Value, String> {
     deep_play::form::played(&sealed, &doc, &[], &read).map_err(|i| i.to_json().to_string())
 }
 
+fn drawn_at_step(form: &Value, k: i64) -> Vec<Solid> {
+    let look = Look3::from_roles(Default::default());
+    let read = |_: &str| Some(ARM.to_vec());
+    let (t, mut labels) = (k * FLICKS_PER_WORLD_STEP, Labels::new());
+    let size = [640, 360];
+    let fills = Fills::default();
+    let scene = deep_play::scene::evaluate_in(form, t, look, size, &mut labels, &read, fills);
+    let (scene, _) = scene.expect("the scene evaluates");
+    let solids = scene.layers.iter().flat_map(|layer| &layer.solids);
+    solids.cloned().collect()
+}
+
 fn posed_at_step(form: &Value, k: i64) -> bool {
     let mut frame = form.clone();
     deep_canvas_physics::written::write(&mut frame, k * FLICKS_PER_WORLD_STEP, None);
@@ -62,6 +78,15 @@ fn posed_at_step(form: &Value, k: i64) -> bool {
 fn a_skin_goes_limp_from_the_first_world_step_at_or_after_its_logic_item_emits_the_start_kind() {
     let form = played("brain.hit", json!({})).unwrap();
     assert_eq!([25, 26].map(|k| posed_at_step(&form, k)), [false, true]);
+}
+
+#[test]
+fn a_scene_draws_a_limp_skin_where_its_bones_have_fallen() {
+    let form = played("brain.hit", json!({})).unwrap();
+    let [standing, limp, fallen] = [0, 25, 45].map(|k| drawn_at_step(&form, k));
+    assert!(!standing.is_empty(), "the arm is drawn");
+    assert_eq!(standing, limp);
+    assert_ne!(standing, fallen);
 }
 
 #[test]

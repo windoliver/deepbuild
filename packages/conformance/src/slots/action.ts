@@ -7,8 +7,8 @@
 // would skip them (it is the stricter side at registration), are the host's rules, not judged here.
 import { registry, type JsonValue, type Schema } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { word } from './shared.js';
 
 const ACTION = 'action@1';
@@ -29,7 +29,6 @@ const RULES = {
   schema: { id: 'input-is-a-checkable-schema', rule: 'An action\'s input is a JSON Schema object the host can check, so a call outside it never runs.', message: 'gives no input schema the host can check' },
   output: { id: 'output-is-json', rule: 'An action run on input its schema admits returns JSON: what the caller gets is what the action returned.', message: 'returned something other than JSON' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 const INPUT: Schema = { type: 'object', properties: { count: { type: 'integer' } }, required: ['count'], additionalProperties: false } as unknown as Schema;
 type Fault = 'none' | 'declares-write' | 'no-schema' | 'not-json';
@@ -45,20 +44,19 @@ function reference(fault: Fault = 'none'): ActionFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: ActionFill): PlantedFill<ActionFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<ActionFill>[] => [
-  plant('declares-write', 'declares', ['declares_unknown'], reference('declares-write')),
-  plant('input-not-a-schema', 'schema', ['schema_unreadable'], reference('no-schema')),
-  plant('output-not-json', 'output', ['output_not_json'], reference('not-json')),
+  plant('declares-write', RULES.declares, ['declares_unknown'], reference('declares-write')),
+  plant('input-not-a-schema', RULES.schema, ['schema_unreadable'], reference('no-schema')),
+  plant('output-not-json', RULES.output, ['output_not_json'], reference('not-json')),
 ];
 
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
-const fixtures: Fixture[] = [
+const toCase = caseOf<Input>;
+const fixtures = fixturesOf([
   toCase('count-one', 'fixed', { call: { count: 1 }, target: { handle: 'ext:deepbuild/kit', version: '1.0.0' } }),
   toCase('count-two-other-target', 'fixed', { call: { count: 2 }, target: { handle: 'ext:deepbuild/other', version: '2.0.0' } }),
   // Outside the reference's schema: the host never runs such a call, and neither does the kit.
   toCase('count-as-text', 'fixed', { call: { count: 'two' }, target: { handle: 'ext:deepbuild/kit', version: '1.0.0' } }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three calls from the draw: the count and the target vary. */
 const generate = (random: Random): SlotCase[] => [0, 1, 2].map((i) =>
@@ -91,6 +89,6 @@ function* judge(fill: ActionFill, c: SlotCase): Generator<() => unknown, void, u
 }
 
 export const actionKit = (): SlotKitImpl<ActionFill> => ({
-  slot: ACTION, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: ACTION, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

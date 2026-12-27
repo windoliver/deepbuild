@@ -69,6 +69,26 @@ pub struct Device {
 }
 
 impl Entry {
+    pub fn new(
+        t: i64,
+        control: impl Into<String>,
+        value: Value,
+        writer: Writer,
+        serial: Option<u32>,
+    ) -> Entry {
+        Entry {
+            t,
+            seq: 0,
+            control: control.into(),
+            value,
+            samples: None,
+            writer,
+            serial,
+            player: None,
+            device: None,
+        }
+    }
+
     /// The value a read at `t` takes from this entry: its own, but for a tour's linear key
     /// (#903), whose value moves along its polyline from the entry's flick to the segment's end.
     pub(crate) fn value_at(&self, t: i64) -> Value {

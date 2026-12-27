@@ -39,18 +39,12 @@ pub(crate) fn held<'a>(
     shapes.regions.iter().any(|r| r.key == key).then_some(item)
 }
 
-pub(crate) fn lon_lat(doc: &Value, map: &str, page: [f64; 2]) -> Option<[f64; 2]> {
-    Atlas::read(map, doc.pointer(&format!("/items/{map}"))?)
-        .ok()?
-        .back(page)
+pub(crate) fn lon_lat(map: &Value, page: [f64; 2]) -> Option<[f64; 2]> {
+    Atlas::read("", map).ok()?.back(page)
 }
 
-pub(crate) fn place(doc: &Value, map: &str, at: [f64; 2], t: i64, flat: bool) -> Option<[f64; 3]> {
-    if !flat {
-        return mapped::place_of(doc, map, t, at);
-    }
-    let map = Atlas::read(map, doc.pointer(&format!("/items/{map}"))?).ok()?;
-    let [x, y] = map.place(at[0], at[1])?;
+pub(crate) fn place(map: &Value, at: [f64; 2]) -> Option<[f64; 3]> {
+    let [x, y] = Atlas::read("", map).ok()?.place(at[0], at[1])?;
     Some([x, y, 0.0])
 }
 

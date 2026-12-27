@@ -98,12 +98,7 @@ fn triangles_at(at: &Placed, local: Vec<[V3; 3]>) -> Solid {
             })
         })
         .collect();
-    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for v in tris.iter().flatten() {
-        for k in 0..3 {
-            (lo[k], hi[k]) = (lo[k].min(v[k]), hi[k].max(v[k]));
-        }
-    }
+    let [lo, hi] = deep_canvas::geometry_shape::bounds(tris.iter().flatten());
     Solid {
         kind: Kind::Triangles,
         sizes: [(hi[0] - lo[0]) / 2.0, 0.0, (hi[2] - lo[2]) / 2.0],

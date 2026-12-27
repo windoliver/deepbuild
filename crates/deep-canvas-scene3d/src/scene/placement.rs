@@ -1,35 +1,10 @@
 use deep_canvas::camera::Vec3;
-use deep_canvas::ops::{cos, rad, sin};
 use serde_json::Value;
 
 use super::{apply, matmul, origin, vec3, Affine3, Items};
 
 pub(crate) fn pivot_of(item: &Value) -> Option<Vec3> {
     vec3(item.get("at").and_then(|a| a.get("pivot")))
-}
-
-pub(crate) fn local_of(pos: Vec3, rot: Vec3, sc: Vec3, extra_scale: Vec3) -> Affine3 {
-    let (cx, sx) = (cos(rad(rot[0])), sin(rad(rot[0])));
-    let (cy, sy) = (cos(rad(rot[1])), sin(rad(rot[1])));
-    let (cz, sz) = (cos(rad(rot[2])), sin(rad(rot[2])));
-    let r = [
-        [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
-        [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
-        [-sy, cy * sx, cy * cx],
-    ];
-    let s = [
-        sc[0] * extra_scale[0],
-        sc[1] * extra_scale[1],
-        sc[2] * extra_scale[2],
-    ];
-    let mut m = [[0.0; 4]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            m[i][j] = r[i][j] * s[j];
-        }
-        m[i][3] = pos[i];
-    }
-    m
 }
 
 pub(super) fn world(items: &Items<'_>, id: &str) -> Affine3 {

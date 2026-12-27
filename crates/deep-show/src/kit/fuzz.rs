@@ -15,7 +15,8 @@ use sha2::{Digest, Sha256};
 
 use super::engine::{self, Engine, ALPHA, BRAVO};
 use super::instance::{self, How};
-use super::{derive, failure, Case, Ctx, PartRun, Rng, Verdict};
+use super::manifest::Manifest;
+use super::{derive, failure, stepping_ops, Case, Ctx, PartRun, Rng, Verdict};
 use crate::hub::{Hub, Planted};
 
 /// What every fuzzing thread reads: the build and its kinds, the look, the fixtures' fuzzed
@@ -38,10 +39,8 @@ impl<'s> Bench<'s> {
     pub(super) fn of(hub: &Hub<'s>, ctx: &Ctx<'_>) -> Bench<'s> {
         let sealed = &hub.startup.sealed;
         let mut docs: Vec<(Value, BTreeMap<String, Value>)> = ctx
-            .manifest
-            .of_module(ctx.module)
+            .documents(sealed)
             .into_iter()
-            .filter(|f| super::catalog::accepted(sealed, f))
             .map(|f| {
                 (
                     engine::fuzz_doc(sealed, &f.document),
@@ -60,7 +59,7 @@ impl<'s> Bench<'s> {
             look: deep_canvas_marks::modules::tokens(&hub.look.light),
             ground: hub.look.light.get("ground").copied().unwrap_or([255; 3]),
             docs,
-            kinds: engine::kinds(sealed),
+            kinds: Manifest::kinds_of(sealed),
             planted: hub.scenario.planted,
             evidence: hub.scenario.evidence.clone(),
             module: ctx.module.to_string(),
@@ -68,12 +67,7 @@ impl<'s> Bench<'s> {
                 shuffle: None,
                 planted: hub.options().planted,
             },
-            carried: sealed
-                .ops
-                .iter()
-                .filter(|o| o.op.step.is_some())
-                .map(|o| o.key.clone())
-                .collect(),
+            carried: stepping_ops(sealed),
         }
     }
 
@@ -105,10 +99,11 @@ struct Stats {
     kinds: BTreeSet<String>,
     laws: [(u64, u64); 5],
     refusals: BTreeMap<String, u64>,
-    hasher: Option<Sha256>,
+    hasher: Sha256,
 }
 
 /// What checking one drawn patch found.
+#[derive(Default)]
 struct PatchResult {
     drawn: Vec<Value>,
     ops: Vec<&'static str>,
@@ -133,18 +128,7 @@ fn issue_keys(issues: &[Issue]) -> Vec<(String, Vec<String>, String)> {
 
 /// Draws the one patch `seed` names, on the base the same seed builds, and checks it.
 fn check_patch(b: &Bench<'_>, seed: u64) -> PatchResult {
-    let mut res = PatchResult {
-        drawn: Vec::new(),
-        ops: Vec::new(),
-        kinds: Vec::new(),
-        accepted: false,
-        refused_without_code: false,
-        refused_changed: false,
-        roundtrip_failed: false,
-        panicked: false,
-        laws: [(0, 0); 5],
-        refusal: None,
-    };
+    let mut res = PatchResult::default();
     let engine = b.engine();
     let mut rng = Rng::new(seed);
     let outcome = catch_unwind(AssertUnwindSafe(|| {
@@ -354,10 +338,7 @@ pub fn patch_fuzz(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             (seq, list)
         },
     );
-    let mut stats = Stats {
-        hasher: Some(Sha256::new()),
-        ..Stats::default()
-    };
+    let mut stats = Stats::default();
     let mut run = PartRun::new(declared);
     for (seq, list) in results {
         let mut case = Case::new(format!("seq:{seq}"), Verdict::Pass).with("seed", json!(seq));
@@ -365,10 +346,10 @@ pub fn patch_fuzz(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         for (s, r) in list {
             seeds.push(s);
             stats.drawn += 1;
-            if let Some(h) = stats.hasher.as_mut() {
-                for d in &r.drawn {
-                    h.update(serde_json::to_vec(d).unwrap_or_default());
-                }
+            for d in &r.drawn {
+                stats
+                    .hasher
+                    .update(serde_json::to_vec(d).unwrap_or_default());
             }
             for op in &r.ops {
                 *stats.ops.entry(op.to_string()).or_default() += 1;
@@ -384,8 +365,7 @@ pub fn patch_fuzz(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             }
             let mut fail = |code: &str, fields: Value| {
                 let f = failure(code, ctx.module, "patch_fuzz", fields);
-                case.fail(Verdict::Fail, f.clone());
-                run.failures.push(f);
+                case.fail_in(&mut run.failures, Verdict::Fail, f);
             };
             if r.refused_without_code {
                 stats.refused_without_code += 1;
@@ -413,16 +393,7 @@ pub fn patch_fuzz(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         case.set("seeds", json!(seeds));
         run.cases.push(case);
     }
-    let digest = stats
-        .hasher
-        .take()
-        .map(|h| {
-            h.finalize()
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<String>()
-        })
-        .unwrap_or_default();
+    let digest = crate::export::hex(stats.hasher.finalize());
     let laws: Map<String, Value> = stats
         .laws
         .iter()

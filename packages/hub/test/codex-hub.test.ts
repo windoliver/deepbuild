@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect } from 'vitest';
+import { approveChecks } from './approve-checks.js';
 import { it, makeHome } from './late-hub.js';
 import {
   allEvents, answer, childEnv, FIXTURES, NODE, own, asksOf, begin, call, choice, cleanup, codexHook, control, Daemon, deep, doctor, editStopTimeout, finished, git, hookShown, hubWithSetup, inSlowLane, MINUTE, newThread, ofSession, patch, rowOf, shown, SLOW_ASK, slowRepo, startHub, stopHub, tag, waitFor, PAST_FACTS, type Home, type Line, type Thread,
@@ -18,6 +19,11 @@ async function turn(h: Home, cwd: string): Promise<Thread> {
   await begin(h, t, SLOW_ASK);
   await patch(h, t, 'tax.txt', 'tax');
   return t;
+}
+async function approvedHub(h: Home, repo: string): ReturnType<typeof startHub> {
+  const hub = await hubWithSetup(h);
+  await approveChecks(h.root, h.home, repo);
+  return hub;
 }
 const readings = (events: Awaited<ReturnType<typeof allEvents>>, session: string) => ofSession(events, session, 'session.reading').map((e) => String(e.data.reading));
 /** The daemon stand-in run as a binary named codex, as a real `codex resume` is. */
@@ -47,9 +53,9 @@ describe('a Codex subagent\'s prompt', () => {
     const t = newThread(h);
     await begin(h, t, 'Say hello.');
     await codexHook(h, t, 'UserPromptSubmit', { prompt: 'Fix the parser so it handles tabs.', agent_id: 'child-1' });
-    const asked = ofSession(await allEvents(hub), t.id, 'user.ask').find((e) => e.data.text === 'Fix the parser so it handles tabs.');
-    expect(asked?.data.from).toBe('subagent');
-    expect(asked?.data.tasks).toEqual([]);
+    const asked = await waitFor(async () => ofSession(await allEvents(hub), t.id, 'user.ask').find((e) => e.data.text === 'Fix the parser so it handles tabs.'), 30_000, 'the subagent\'s prompt');
+    expect(asked.data.from).toBe('subagent');
+    expect(asked.data.tasks).toEqual([]);
   }, 120_000);
 });
 
@@ -57,7 +63,7 @@ describe('a slow check\'s deadline', () => {
   it('ends the run as a FAIL, and that FAIL reaches the agent in the same turn', async () => {
     const h = makeHome();
     const repo = slowRepo(h, { expected_ms: 20 * MINUTE, deadline_ms: 3000, sleepS: 40, exit: 0 });
-    const hub = await hubWithSetup(h);
+    const hub = await approvedHub(h, repo);
     const t = await turn(h, repo);
     const r = await codexHook(h, t, 'Stop', {}, 120_000);
     expect(r.ran.ms, hookShown(r)).toBeLessThan(25_000);
@@ -72,7 +78,7 @@ describe('a slow check\'s deadline', () => {
     const h = makeHome();
     // 6.9 s plus the 5 s margin fits a 12 s timeout from the check's start, but not from the stop.
     const repo = slowRepo(h, { expected_ms: 20 * MINUTE, deadline_ms: 6900, sleepS: 2 });
-    const hub = await hubWithSetup(h);
+    const hub = await approvedHub(h, repo);
     editStopTimeout(h, 12);
     const t = await turn(h, repo);
     const r = await codexHook(h, t, 'Stop', {}, 60_000);
@@ -92,7 +98,7 @@ describe('a slow check\'s deadline', () => {
     writeFileSync(join(repo, '.deepbuild/checks/slow.test.mjs'), "import { test } from 'node:test';\nprocess.on('SIGTERM', () => {});\ntest('hangs', async () => { await new Promise((r) => setTimeout(r, 40_000)); });\n");
     git(repo, 'add', '.');
     git(repo, 'commit', '-q', '-m', 'hangs');
-    const hub = await hubWithSetup(h);
+    const hub = await approvedHub(h, repo);
     editStopTimeout(h, 12);
     const t = await turn(h, repo);
     const r = await codexHook(h, t, 'Stop', {}, 60_000);
@@ -107,7 +113,7 @@ describe('a slow check\'s deadline', () => {
   it('an answer waiting before the stop starts no slow check; one that comes during the hold ends the hold', async () => {
     const h = makeHome();
     const repo = slowRepo(h, { expected_ms: 20 * MINUTE, deadline_ms: 20 * MINUTE, sleepS: 45, exit: 0 });
-    const hub = await hubWithSetup(h);
+    const hub = await approvedHub(h, repo);
     const d = Daemon.start(h, repo);
     try {
       const t = newThread(h, { cwd: repo });
@@ -132,7 +138,7 @@ describe('a slow check\'s deadline', () => {
   it('is said once, and its verdict told once, however many stops the claim has', async () => {
     const h = makeHome();
     const repo = slowRepo(h, { expected_ms: 20 * MINUTE, deadline_ms: 60_000, sleepS: 1, exit: 1 });
-    const hub = await hubWithSetup(h);
+    const hub = await approvedHub(h, repo);
     editStopTimeout(h, 12);
     const t = await turn(h, repo);
     await codexHook(h, t, 'Stop', {}, 60_000);
@@ -147,7 +153,7 @@ describe('a slow check\'s deadline', () => {
     const h = makeHome();
     // Past the 60 s an answer waits, the hold the delivery was measured by.
     const repo = slowRepo(h, { expected_ms: 20 * MINUTE, deadline_ms: 20 * MINUTE, sleepS: 62, exit: 0 });
-    await hubWithSetup(h);
+    await approvedHub(h, repo);
     const t = await turn(h, repo);
     const r = await codexHook(h, t, 'Stop', {}, 120_000);
     expect(r.reply?.systemMessage, hookShown(r)).toBeTruthy();
@@ -158,7 +164,7 @@ describe('a slow check\'s deadline', () => {
 
 describe('a Codex thread resumed in a new process', () => {
   const post = (d: Daemon, t: Thread, id: string) => d.hook(t, 'PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: id, tool_response: { stdout: '', stderr: '', exit_code: 0 } });
-  const verifiedOf = async (hub: Awaited<ReturnType<typeof startHub>>, t: Thread, id: string) => ofSession(await allEvents(hub), t.id, 'tool.after').find((e) => e.data.call === id)?.verified !== false;
+  const verifiedOf = async (hub: Awaited<ReturnType<typeof startHub>>, t: Thread, id: string) => (await waitFor(async () => ofSession(await allEvents(hub), t.id, 'tool.after').find((e) => e.data.call === id), 30_000, id)).verified !== false;
   it('is its own again from its SessionStart, and not before', async () => {
     const h = makeHome();
     const hub = await hubWithSetup(h);
@@ -291,14 +297,19 @@ describe('a Codex heartbeat gone from the automations', () => {
   }, 120_000);
 });
 
+async function elsewhere(): Promise<{ h: Home; other: string; hub: Awaited<ReturnType<typeof startHub>> }> {
+  const h = makeHome();
+  const other = join(h.tmp, 'elsewhere');
+  mkdirSync(join(other, 'sessions'), { recursive: true });
+  const hub = await startHub(h);
+  const set = await deep(h, ['setup'], { CODEX_HOME: other });
+  expect(set.code, shown(set)).toBe(0);
+  return { h, other, hub };
+}
+
 describe('a Codex home set by CODEX_HOME at setup', () => {
   it('has its sessions verified, and its entries read, by a hub without that variable', async () => {
-    const h = makeHome();
-    const other = join(h.tmp, 'elsewhere');
-    mkdirSync(join(other, 'sessions'), { recursive: true });
-    const hub = await startHub(h);
-    const set = await deep(h, ['setup'], { CODEX_HOME: other });
-    expect(set.code, shown(set)).toBe(0);
+    const { h, other, hub } = await elsewhere();
     expect(existsSync(join(other, 'hooks.json'))).toBe(true);
     const t = newThread(h);
     t.transcript = join(other, 'sessions', `rollout-${t.id}.jsonl`);
@@ -311,15 +322,6 @@ describe('a Codex home set by CODEX_HOME at setup', () => {
 });
 
 describe('a Codex home set by CODEX_HOME at setup, later', () => {
-  async function elsewhere(): Promise<{ h: Home; other: string; hub: Awaited<ReturnType<typeof startHub>> }> {
-    const h = makeHome();
-    const other = join(h.tmp, 'elsewhere');
-    mkdirSync(join(other, 'sessions'), { recursive: true });
-    const hub = await startHub(h);
-    const set = await deep(h, ['setup'], { CODEX_HOME: other });
-    expect(set.code, shown(set)).toBe(0);
-    return { h, other, hub };
-  }
   it('is the one doctor reads for hooks = false', async () => {
     const { h, other } = await elsewhere();
     writeFileSync(join(other, 'config.toml'), `${readFileSync(join(other, 'config.toml'), 'utf8')}\n[features]\nhooks = false\n`);
@@ -419,7 +421,7 @@ describe('a stop not held, on the row', () => {
   it('stops being the row\'s reason once the session goes on', async () => {
     const h = makeHome();
     const repo = slowRepo(h, { expected_ms: 20 * MINUTE, deadline_ms: 20 * MINUTE, sleepS: 1 });
-    const hub = await hubWithSetup(h);
+    const hub = await approvedHub(h, repo);
     editStopTimeout(h, 300);
     const t = await turn(h, repo);
     await codexHook(h, t, 'Stop', {}, 60_000);

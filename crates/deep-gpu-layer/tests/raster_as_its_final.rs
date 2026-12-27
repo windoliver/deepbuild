@@ -1157,7 +1157,7 @@ fn a_lamps_file_turns_about_its_axis_and_leaves_the_lamps_filter_where_it_is() {
             })
         })
         .collect();
-    let drawn = frames_from("turned", &[LAMP_FILE.as_bytes()], &docs, None);
+    let drawn = frames_from("turned-lamp", &[LAMP_FILE.as_bytes()], &docs, None);
     let mut wrong = Vec::new();
     for ((lamp, _, _), frames) in lamps.iter().zip(drawn.as_chunks::<5>().0) {
         let [rolled, turned, bare, filtered, all] = frames.each_ref().map(colors);

@@ -1,14 +1,8 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
 import { openLeases, type LeaseTable } from '@deepbuild/leases';
 import type { CheckSpec } from '@deepbuild/conformance';
-import { openRecord } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, openTrust } from '../src/index.js';
 import { canonical, heldOutSeeds, holdToInput, mislisted, runSeed, unplayed, type Played, type Running } from '../src/plays.js';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import { cleanup, openCore, openHost, pkgOf, temp } from './package.js';
 
 afterAll(cleanup);
 
@@ -50,12 +44,6 @@ it('a model bot\'s run is the last play its replies grew, so a pass lists that p
 });
 
 it('two runs of one package\'s check at once each play their own input\'s piece, one after the other', async () => {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  mkdirSync(join(dir, 'home'));
   let playing = 0;
   let most = 0;
   let overlap = (): void => undefined;
@@ -67,10 +55,7 @@ it('two runs of one package\'s check at once each play their own input\'s piece,
     playing--;
     return { ok: true, piece: call.piece, track: 'a'.repeat(64), entries: [], values: {} };
   };
-  const trust = await openTrust({ record, now: Date.now });
-  const h = await openExtensionHost({ record, supervisor, trust, home: join(dir, 'home'), now: Date.now, release: [], replica });
-  closing.push(h);
-  await h.ready();
+  const h = await openHost(await openCore(), { replica });
   const kind = 'ext.player.run';
   const code = `export default function (deep: any): void {
   deep.registerCheck('${kind}', async (spec: any) => {
@@ -93,13 +78,8 @@ it('two runs of one package\'s check at once each play their own input\'s piece,
 }, 60_000);
 
 it('a check\'s play waiting its turn for the replica stops once the check has ended, and the freed replica goes to the next check\'s play', async () => {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  mkdirSync(join(dir, 'home'));
-  const table = await openLeases({ record, now: Date.now });
+  const core = await openCore();
+  const table = await openLeases({ record: core.record, now: Date.now });
   await table.declare('core', { name: 'replica', match: 'pool(1)', cap: 1, cooldown: 0, cost: 0 });
   const launch = await table.lease({ holder: 'mcp:launch' }, { host: 'local', kind: 'replica', key: 'replica:launch' }, 'exclusive');
   if (launch.status !== 'granted') throw Error(`the launch's lease was refused: ${launch.message}`);
@@ -119,10 +99,7 @@ it('a check\'s play waiting its turn for the replica stops once the check has en
     played.push(call.piece);
     return { ok: true, piece: call.piece, track: 'a'.repeat(64), entries: [], values: {} };
   };
-  const trust = await openTrust({ record, now: Date.now });
-  const h = await openExtensionHost({ record, supervisor, trust, home: join(dir, 'home'), now: Date.now, release: [], replica, leases });
-  closing.push(h);
-  await h.ready();
+  const h = await openHost(core, { replica, leases });
   const kind = 'ext.waiter.run';
   const code = `export default function (deep: any): void {
   deep.registerCheck('${kind}', async (spec: any) => {

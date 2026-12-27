@@ -1,7 +1,7 @@
 use deep_canvas::ops::{cos, sin};
 use serde_json::{json, Value};
 
-use crate::{decode, over_cap, refused, Image, Kind, Limits};
+use crate::{decode, fits, refused, Image, Kind, Limits};
 
 pub const FACES: [&str; 6] = ["+x", "-x", "+y", "-y", "+z", "-z"];
 
@@ -61,13 +61,7 @@ pub fn cube(faces: [&[u8]; 6], limits: &Limits) -> Result<Image, Value> {
         ));
     }
     let size = [(n * 4).max(1024), (n * 2).max(512)];
-    if let Some(r) = over_cap(
-        size,
-        crate::store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(size, limits)?;
     let hdr = decoded.iter().any(|(f, _)| f.1);
     let mut rgb = Vec::with_capacity(size[0] as usize * size[1] as usize);
     for y in 0..size[1] {

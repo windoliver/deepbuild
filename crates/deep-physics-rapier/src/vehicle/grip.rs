@@ -330,17 +330,13 @@ impl Vehicles {
                 (c.handbrake, c.throttle, c.gear, c.engine, spin, slips)
             })
             .collect();
-        let body = crate::frame::encode(&kept);
-        [TAG, &(body.len() as u64).to_le_bytes(), &body].concat()
+        crate::frame::tagged(TAG, &crate::frame::encode(&kept))
     }
 
     pub(super) fn tyres_from<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
-        let Some(after) = rest.strip_prefix(TAG) else {
+        let Some((body, after)) = crate::frame::tagged_of(rest, TAG) else {
             return rest;
         };
-        let (len, after) = after.split_at(8.min(after.len()));
-        let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-        let (body, after) = after.split_at(len.min(after.len()));
         let kept: Vec<Kept> = crate::frame::decode(body).unwrap_or_default();
         let plant = self.plant;
         for (c, (handbrake, throttle, gear, engine, spin, slips)) in self.cars.iter_mut().zip(kept)

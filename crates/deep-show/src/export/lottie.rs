@@ -10,14 +10,13 @@ use std::ops::Range;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use deep_canvas::schedule::{Scheduler, Session as DocSession};
+use deep_canvas::document::entries_in;
 use deep_canvas_export::lottie::{self as writer, Frames, Plant, Refusal, Written};
 use deep_canvas_marks::animated;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::Mark;
 use deep_canvas_media::export_checks as rules;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
 use super::{stopped, Job};
 use crate::hub::Hub;
@@ -339,7 +338,7 @@ impl Hub<'_> {
             "encoder": {"writer": "export", "format": "lottie", "version": "1.0.1", "container": container,
                 "images": if images { "embed" } else { "none" }},
             "lottie": {"container": container, "images": if images { "embed" } else { "none" }},
-            "sha256": hex(&Sha256::digest(&bytes)),
+            "sha256": crate::evidence::sha256_hex(&bytes),
             "bytes": bytes.len(),
             "hidden": [],
             "warnings": warnings,
@@ -362,12 +361,10 @@ impl Hub<'_> {
             return Vec::new();
         };
         let kept = drawn.get("items").and_then(Value::as_object);
-        revision
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter(|(id, i)| kept.is_none_or(|k| !k.contains_key(*id)) && i.get("visible") != Some(&Value::Bool(false)))
+        let expansions = self.expansions.get(&job.doc).map_or(&[][..], Vec::as_slice);
+        let expanded = |id: &str| expansions.iter().any(|e| e.instance == id);
+        entries_in(revision.get("items"))
+            .filter(|(id, i)| kept.is_none_or(|k| !k.contains_key(*id)) && !expanded(id) && i.get("visible") != Some(&Value::Bool(false)))
             .map(|(id, i)| {
                 let kind = i.get("kind").and_then(Value::as_str).unwrap_or("");
                 let what = if kind.starts_with("inset") { format!("an inset ({kind}): Lottie holds no inset") } else { format!("a {kind} item this build doesn't draw: Lottie holds 2D shapes, groups and glyph outlines only") };
@@ -380,10 +377,7 @@ impl Hub<'_> {
     /// a Lottie holds the text, never the reading it came from.
     fn bound_listed(&self, doc: &Value) -> Vec<Value> {
         let record = self.record();
-        doc.get("bound_values")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        entries_in(doc.get("bound_values"))
             .map(|(id, b)| {
                 let target = b.get("target").and_then(Value::as_str).unwrap_or("");
                 let item = target.strip_prefix("items/").and_then(|t| t.split('/').next()).unwrap_or(target);
@@ -410,9 +404,7 @@ impl Hub<'_> {
         if !texts {
             return Vec::new();
         }
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         frames
             .clone()
             .map(|k| {
@@ -485,9 +477,7 @@ impl Hub<'_> {
         let n = (frames.end - frames.start).max(0) as usize;
         let picks = sampled(n);
         let floor = rules::quality_floor(&job.quality).unwrap_or(40.0);
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         let mut raws = Vec::with_capacity(picks.len());
         let mut size = [0u16; 2];
         for &j in &picks {
@@ -570,7 +560,7 @@ impl Hub<'_> {
             worst = worst.min(p);
             worst_ssim = worst_ssim.min(ssim);
             let k = frames.start + j as i64;
-            rows.push(json!({"frame": k, "psnr_y": if p.is_finite() { json!(p) } else { Value::Null }, "ssim": ssim, "pixels": compared}));
+            rows.push(json!({"frame": k, "psnr_y": p, "ssim": ssim, "pixels": compared}));
             // export.fidelity's floor: PSNR-Y at the floor, or SSIM 0.98 at the standard floor (40 dB).
             let meets = p >= floor || (floor <= 40.0 && ssim >= 0.98);
             if !meets && issues.is_empty() {
@@ -582,7 +572,6 @@ impl Hub<'_> {
             return Err(json!({"outcome": "failed", "code": "export.delivery", "issues": issues}));
         }
         let mut out = Map::new();
-        let finite = |p: f64| if p.is_finite() { json!(p) } else { Value::Null };
         // The worst 1% of the frames compared, at least one: its frame and reading.
         let mut ranked: Vec<(f64, f64, i64)> = rows
             .iter()
@@ -598,7 +587,7 @@ impl Hub<'_> {
         let worst_1pct: Vec<Value> = ranked
             .iter()
             .take(picks.len().div_ceil(100).max(1))
-            .map(|(p, s, k)| json!({"frame": k, "psnr_y": finite(*p), "ssim": s}))
+            .map(|(p, s, k)| json!({"frame": k, "psnr_y": p, "ssim": s}))
             .collect();
         out.insert("check".into(), json!("export.fidelity"));
         out.insert("reader".into(), json!(deep_lottie_reader::ENGINE));
@@ -611,7 +600,7 @@ impl Hub<'_> {
                 .collect::<Vec<_>>()),
         );
         out.insert("floor".into(), json!({"psnr_y": floor}));
-        out.insert("psnr_y".into(), finite(worst));
+        out.insert("psnr_y".into(), json!(worst));
         out.insert("ssim".into(), json!(worst_ssim));
         out.insert("worst_1pct".into(), Value::Array(worst_1pct));
         let mut excluded: Vec<Value> = boxes
@@ -645,10 +634,6 @@ fn outline(g: &deep_text::Glyph) -> Vec<Verb> {
             Cmd::Close => Verb::Close,
         })
         .collect()
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 #[cfg(test)]

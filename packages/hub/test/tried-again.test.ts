@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Acceptance } from '../src/acceptance.js';
 import { Jobs } from '../src/jobs.js';
 import { Libraries } from '../src/libraries.js';
@@ -20,6 +20,9 @@ const TEST = `tests/acceptance/7/widget.test.mjs › ${TAG} the widget is blue`;
 const WORK = 'a'.repeat(40);
 const ASKED = { issue: ISSUE, test: TEST, work: WORK, why: 'the issue says blue' };
 interface Shown { outcome: string | null; jobs: string[] }
+let root: string;
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'tried-again-')); });
+afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 /** An Acceptance over a record that holds one ready issue with `disputes`, and a runner whose jobs never end. */
 async function acceptance(disputes: unknown[], submit: () => Promise<{ job: string }>): Promise<Acceptance> {
@@ -48,62 +51,47 @@ it('a dispute the record holds with no job gets its first redraft when the hub s
 });
 
 it('a fetch under a standing rule whose job throws past its own catch can be fetched again', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'tried-again-'));
-  try {
-    const sha = 'c'.repeat(64);
-    const picked = {
-      file: { path: '/files/chair.bin', bytes: 3, sha256: sha }, sidecars: [], upstream: { url: 'https://shelf.example/chair', version: '1', modified: '2026-11-01' },
-      license: { id: 'CC0-1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/', shareable: true, credit: null },
-    };
-    const host = { libraries: () => [{ name: 'ext.shelf.library' }], libraryCall: async () => ({ value: picked, noAnswer: false }), assetFile: async () => sha };
-    const libraries = new Libraries({ root, now: Date.now, host: () => host, keep: async () => sha, keepFile: async () => sha, has: async () => false, raise: async () => { throw Error('a standing rule asks nothing'); } } as never);
-    libraries.turn('ext.shelf.library', true);
-    libraries.rule('ext.shelf.library', ['CC0-1.0']);
-    // The job's last step, saving libraries.json, can't write: a folder stands where its temporary file goes.
-    mkdirSync(join(root, 'libraries.json.tmp'));
-    await expect(libraries.fetch('ext.shelf.library', 'chair')).rejects.toThrow();
-    rmSync(join(root, 'libraries.json.tmp'), { recursive: true });
-    expect((await libraries.fetch('ext.shelf.library', 'chair')).status, 'the second fetch, once the file can be written').toBe('fetched');
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const sha = 'c'.repeat(64);
+  const picked = {
+    file: { path: '/files/chair.bin', bytes: 3, sha256: sha }, sidecars: [], upstream: { url: 'https://shelf.example/chair', version: '1', modified: '2026-11-01' },
+    license: { id: 'CC0-1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/', shareable: true, credit: null },
+  };
+  const host = { libraries: () => [{ name: 'ext.shelf.library' }], libraryCall: async () => ({ value: picked, noAnswer: false }), assetFile: async () => sha };
+  const libraries = new Libraries({ root, now: Date.now, host: () => host, keep: async () => sha, keepFile: async () => sha, has: async () => false, raise: async () => { throw Error('a standing rule asks nothing'); } } as never);
+  libraries.turn('ext.shelf.library', true);
+  libraries.rule('ext.shelf.library', ['CC0-1.0']);
+  // The job's last step, saving libraries.json, can't write: a folder stands where its temporary file goes.
+  mkdirSync(join(root, 'libraries.json.tmp'));
+  await expect(libraries.fetch('ext.shelf.library', 'chair')).rejects.toThrow();
+  rmSync(join(root, 'libraries.json.tmp'), { recursive: true });
+  expect((await libraries.fetch('ext.shelf.library', 'chair')).status, 'the second fetch, once the file can be written').toBe('fetched');
 });
 
 it('a library the person got back online asks again the next time it is away, and one left blocked does not', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'tried-again-'));
-  try {
-    const raised: string[] = [];
-    const host = { libraries: () => [{ name: 'ext.shelf.library' }], libraryCall: async () => ({ value: null, noAnswer: true }) };
-    const libraries = new Libraries({ root, now: Date.now, host: () => host, raise: async (source: string) => raised.push(source) && `ask:${raised.length}` } as never);
-    libraries.turn('ext.shelf.library', true);
-    const fetched = async () => (await libraries.fetch('ext.shelf.library', 'chair') as { ask?: string }).ask;
-    expect([await fetched(), await fetched()], 'one cause asks once while its ask is open').toEqual(['ask:1', 'ask:1']);
-    libraries.answered('ask:1', 'none', 'done');
-    expect(await fetched(), 'it is away again after "I did it"').toBe('ask:2');
-    libraries.answered('ask:2', 'none', 'wait');
-    expect(await fetched(), 'the person left it blocked').toBe('ask:2');
-    expect(raised).toEqual(['library.unblock', 'library.unblock']);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const raised: string[] = [];
+  const host = { libraries: () => [{ name: 'ext.shelf.library' }], libraryCall: async () => ({ value: null, noAnswer: true }) };
+  const libraries = new Libraries({ root, now: Date.now, host: () => host, raise: async (source: string) => raised.push(source) && `ask:${raised.length}` } as never);
+  libraries.turn('ext.shelf.library', true);
+  const fetched = async () => (await libraries.fetch('ext.shelf.library', 'chair') as { ask?: string }).ask;
+  expect([await fetched(), await fetched()], 'one cause asks once while its ask is open').toEqual(['ask:1', 'ask:1']);
+  libraries.answered('ask:1', 'none', 'done');
+  expect(await fetched(), 'it is away again after "I did it"').toBe('ask:2');
+  libraries.answered('ask:2', 'none', 'wait');
+  expect(await fetched(), 'the person left it blocked').toBe('ask:2');
+  expect(raised).toEqual(['library.unblock', 'library.unblock']);
 });
 
 it('a tool the person installed asks again the next time it is missing, and one left blocked does not', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'tried-again-'));
-  try {
-    const raised: string[] = [];
-    const kind = { kind: 'test.draw', plugin: 'test', descriptor: { schema: { params: {}, inputs: {} }, outputs: { frame: {} }, key: [], output_checks: [], outside: true, qualification: { fixtures: [] } }, tools: [] };
-    const jobs = new Jobs({ root, now: Date.now, host: () => ({ jobs: () => [kind] }), raise: async (source: string) => raised.push(source) && `ask:${raised.length}` } as never);
-    const ran = async () => (await jobs.run({ kind: 'test.draw', tool: 'drawer@1.0.0', params: '{}', inputs: [] })).ask;
-    expect([await ran(), await ran()], 'one cause asks once while its ask is open').toEqual(['ask:1', 'ask:1']);
-    jobs.answered('ask:1', 'none', 'done');
-    expect(await ran(), 'it is missing again after "I did it"').toBe('ask:2');
-    jobs.answered('ask:2', 'none', 'wait');
-    expect(await ran(), 'the person left it blocked').toBe('ask:2');
-    expect(raised).toEqual(['job.unblock', 'job.unblock']);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const raised: string[] = [];
+  const kind = { kind: 'test.draw', plugin: 'test', descriptor: { schema: { params: {}, inputs: {} }, outputs: { frame: {} }, key: [], output_checks: [], outside: true, qualification: { fixtures: [] } }, tools: [] };
+  const jobs = new Jobs({ root, now: Date.now, host: () => ({ jobs: () => [kind] }), raise: async (source: string) => raised.push(source) && `ask:${raised.length}` } as never);
+  const ran = async () => (await jobs.run({ kind: 'test.draw', tool: 'drawer@1.0.0', params: '{}', inputs: [] })).ask;
+  expect([await ran(), await ran()], 'one cause asks once while its ask is open').toEqual(['ask:1', 'ask:1']);
+  jobs.answered('ask:1', 'none', 'done');
+  expect(await ran(), 'it is missing again after "I did it"').toBe('ask:2');
+  jobs.answered('ask:2', 'none', 'wait');
+  expect(await ran(), 'the person left it blocked').toBe('ask:2');
+  expect(raised).toEqual(['job.unblock', 'job.unblock']);
 });
 
 it('a page of review threads that says more follow and names no cursor is a read cut short: nothing opens from it', async () => {

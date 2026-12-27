@@ -912,6 +912,5 @@
   "tests/proof/883/notification-center.live.test.ts": 9,
   "tests/proof/994/runs.test.ts": 6,
   "tests/shards.test.mjs": 1,
-  "tests/throttle-table.test.mjs": 1,
   "tests/vitest-setup.test.mjs": 4
 }

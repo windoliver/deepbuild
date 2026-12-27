@@ -17,20 +17,20 @@
 // change whose only open requirements are calls on you lands on its other checks unless it reaches a release or a
 // published page; its issue stays open naming the calls, and their answers close it, revert it or start an attempt.
 import { execFile } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import type { Asks } from '@deepbuild/asks';
 import { isRecord as isObj, canonicalize, clockTime, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { gitEnv } from '@deepbuild/gate';
 import type { WorkItem } from './ask-tasks.js';
-import { mergeOf, onlyWindow, ownBranch, type Landing, type Outcome, type RaiseCall } from './landing.js';
+import { LINKS, mergeOf, onlyWindow, ownBranch, type Landing, type Outcome, type RaiseCall } from './landing.js';
 import { headKey, UNTRUSTED_HEAD, UNTRUSTED_PROJECT } from './landing-judge.js';
 import { ownReading } from './gate-record.js';
+import { real } from './paths.js';
 import type { Plant } from './plant.js';
 import { defaultRef, type Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
 import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
-import { authored, byMilestone, meets, whyOut, type Listed, type Rule } from './work-rule.js';
+import { authored, blockersOf, byMilestone, meets, whyOut, type Listed, type Rule } from './work-rule.js';
 import { boundsOf } from './work-bounds.js';
 import type { ForgeProvider } from './forge-port.js';
 import { Beat } from './beat.js';
@@ -44,7 +44,7 @@ import { goalCheckOf, goalsOf, numberOf } from './goal.js';
 import { clauseOf, REFERENCE_FORM, referenceOf, type Reference } from './reference.js';
 import { letters } from './hub-shared.js';
 import { RunAwake, type Pass } from './run-awake.js';
-import { dependsOn, plannedOf, unserved } from './issue-body.js';
+import { plannedOf, unserved } from './issue-body.js';
 import { KeptLately } from './kept-lately.js';
 import { sharedWith, UNREAD, type Cover } from './planned-paths.js';
 import type { Silence } from './silence.js';
@@ -70,14 +70,12 @@ const WEEK = 7 * DAY;
 const LINKS_MS = 5 * 60_000;
 /** How an attempt ended with its change landed. */
 const LANDED = new Set(['PASS', 'landed with the budget window open', 'landed with your call open']);
-/** The words GitHub reads as linking an issue, closing ones first, and `Part of`, which links without closing. */
-const LINKS = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\s+#(\d+)\b/i;
 /** The baseline of issues closed before the gate: the repo's file, as the commit that added it holds it. */
 const BASELINE = '.deepbuild/closed-before-gate.json';
 const RACED = 'passed in its race';
 const BEATEN = 'replaced by a better score';
 /** How an attempt ended without being replaced: its change landed, or its issue waited on you. */
-const KEPT = new Set(['PASS', 'landed with the budget window open', 'landed with your call open', 'gave up its slot', RACED, BEATEN]);
+const KEPT = new Set([...LANDED, 'gave up its slot', RACED, BEATEN]);
 /** A call's two answers (#328's): Yes, the recommended one, and Send back. */
 const YES = 'yes';
 const SEND_BACK = 'send_back';
@@ -99,6 +97,7 @@ interface Attempt { attempt: number; run: string; agent: string; model: string |
 interface Scored { score: number | null; claim: string | null }
 interface Race { bound: number; settled: boolean; room: boolean; best: Attempt | undefined; read: Awaited<ReturnType<NonNullable<WorkOptions['score']>>> }
 interface OpenAsk { handle: string; session: string; writer: string; provisional: boolean }
+interface KeyedAsk { handle: string; writer: string; key: string; question: string; pin: string; closed: string | null; answer: string | null; at: number | null; ts: number | null }
 /** A call on an issue's change (#1345) as it stands: open, or closed with the option it took and how. */
 interface CallRow { handle: string; issue: number; head: string; text: string; open: boolean; answer: string | null; how: string | null; words: string | null }
 /** What landed for an issue: the newest landing, its outcome, what it left open, its pull request, head, commit and claim. */
@@ -143,12 +142,10 @@ interface WorkOptions {
 
 const git = (cwd: string, ...args: string[]): Promise<string> =>
   new Promise((done, fail) => execFile('git', ['-C', cwd, ...args], { encoding: 'utf8', env: gitEnv(), timeout: 30_000 }, (error, out, err) => (error ? fail(Error(String(err || error.message).trim())) : done(String(out).trim()))));
-const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 const key = (o: Obj): string => sha256Hex(canonicalize(o as JsonValue));
 const ANSWERS = "'ask.answered', 'ask.defaulted'";
 const CLOSES = `${ANSWERS}, 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable', 'decision.applied'`;
 const lastClose = (what: string, kinds: string): string => `(SELECT CASE y.kind WHEN 'default.undone' THEN NULL ELSE ${what} END FROM events y WHERE y.subject = 'ask:' || c.id AND y.kind IN (${kinds}, 'default.undone') ORDER BY y.log_pos DESC LIMIT 1)`;
-const ANSWER = lastClose("json_extract(y.data, '$.answer')", ANSWERS);
 
 export class Work {
   private readonly beat = new Beat(PASS_MS, () => this.pass());
@@ -400,6 +397,11 @@ export class Work {
   private sessionsOf(list: Attempt[]): string[] {
     return [...new Set(list.flatMap((a) => this.o.starts().sessionOfRun(a.run) ?? []))];
   }
+  private async askedUnder(keys: string[]): Promise<KeyedAsk[]> {
+    return (await this.o.raw(`SELECT 'ask:' || c.id AS handle, c.writer AS writer, json_extract(c.data, '$.key') AS key, json_extract(c.data, '$.question') AS question, json_extract(c.data, '$.pinned_to.ref') AS pin,
+      ${lastClose('y.kind', CLOSES)} AS closed, ${lastClose("json_extract(y.data, '$.answer')", ANSWERS)} AS answer, ${lastClose('y.log_pos', ANSWERS)} AS at, ${lastClose('y.ts', ANSWERS)} AS ts
+      FROM events c WHERE c.kind = 'ask.created' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as KeyedAsk[];
+  }
   /**
    * The breaker on an issue: how many of its asks you answered to try again, which sets the count it trips at next,
    * and whether the current one was raised and how it stands (open, or answered to leave the issue waiting).
@@ -407,8 +409,7 @@ export class Work {
   private async breakerOf(ask: string, issue: number, list: readonly Attempt[]): Promise<{ level: number; raised: 'open' | 'left' | null; handle: string | null }> {
     if (!list.length) return { level: 0, raised: null, handle: null };
     const keys = Array.from({ length: 16 }, (_, level) => this.breakerKey(ask, issue, level));
-    const rows = (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.key') AS key, ${ANSWER} AS answer
-      FROM events c WHERE c.kind = 'ask.created' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as { handle: string; key: string; answer: string | null }[];
+    const rows = await this.askedUnder(keys);
     const level = rows.filter((r) => r.answer === 'again').length;
     const current = rows.find((r) => r.key === keys[level]);
     return { level, raised: current ? (current.answer === null ? 'open' : 'left') : null, handle: current?.handle ?? null };
@@ -417,10 +418,7 @@ export class Work {
   private async unblockOf(ask: string, issue: number, head: string, held: string | null | undefined, of?: { repo: string; pr: number }): Promise<Unblock | undefined> {
     const landing = of && headKey(of.repo, of.pr);
     const keys = Array.from({ length: held?.includes(UNTRUSTED_PROJECT) ? 32 : 16 }, (_, i) => (i < 16 ? this.unblockKey(ask, issue, head, i) : this.unblockKey(ask, 0, '', i - 16))).concat(landing ?? []);
-    const rows = ((await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.key') AS key, json_extract(c.data, '$.question') AS question, json_extract(c.data, '$.pinned_to.ref') AS pin,
-      ${lastClose('y.kind', CLOSES)} AS closed, ${ANSWER} AS answer, ${lastClose('y.log_pos', ANSWERS)} AS at
-      FROM events c WHERE c.kind = 'ask.created' AND c.writer = 'core' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as { handle: string; key: string; question: string; pin: string; closed: string | null; answer: string | null; at: number | null }[])
-      .filter((r) => r.key !== landing || (r.pin === head && (r.closed === null || r.at !== null)));
+    const rows = (await this.askedUnder(keys)).filter((r) => r.writer === 'core' && (r.key !== landing || (r.pin === head && (r.closed === null || r.at !== null))));
     const level = Math.max(-1, ...rows.map((r) => keys.indexOf(r.key) % 16));
     const r = rows.find((x) => x.closed === null) ?? rows.sort((a, b) => Number(b.at) - Number(a.at))[0];
     return r && { level, handle: r.handle, question: r.question, closed: r.closed !== null, answer: r.answer, at: r.at, head: r.key === landing };
@@ -565,10 +563,7 @@ export class Work {
       const r = await this.get(`/repos/${repo}/issues/${n}`);
       if (r.status !== 200 || !isObj(r.body)) { issues.set(n, { n, open: true, title: '', body: '', blockers: { unread: `#${n}, which the forge answered ${r.status} for` } }); continue; }
       const body = String(r.body.body ?? '');
-      const links = await this.get(`/repos/${repo}/issues/${n}/dependencies/blocked_by`);
-      const blockers = links.status === 200 && Array.isArray(links.body)
-        ? [...new Set([...links.body.filter(isObj).map((b) => Number(b.number)), ...dependsOn(body)])].sort((a, b) => a - b)
-        : { unread: `#${n}'s blocked-by links, which the forge answered ${links.status} for` };
+      const blockers = await blockersOf((path) => this.get(path), repo, n, body);
       issues.set(n, { n, open: r.body.state === 'open', title: String(r.body.title ?? ''), body, blockers });
       // A blocker outside the set is read too, to know whether it's done.
       if (Array.isArray(blockers)) for (const b of blockers) if (!want.includes(b)) want.push(b);
@@ -670,10 +665,7 @@ export class Work {
     const at = `${repo}#${i.n}`;
     const kept = this.links.get(at);
     if (kept && kept.updated === i.updated && this.o.now() - kept.at < LINKS_MS) return kept.blockers;
-    const links = await this.get(`/repos/${repo}/issues/${i.n}/dependencies/blocked_by`);
-    const blockers = links.status === 200 && Array.isArray(links.body)
-      ? [...new Set([...links.body.filter(isObj).map((b) => Number(b.number)), ...dependsOn(i.body)])].sort((a, b) => a - b)
-      : { unread: `#${i.n}'s blocked-by links, which the forge answered ${links.status} for` };
+    const blockers = await blockersOf((path) => this.get(path), repo, i.n, i.body);
     this.links.set(at, { updated: i.updated, at: this.o.now(), blockers });
     return blockers;
   }
@@ -783,9 +775,12 @@ export class Work {
     const starts = this.o.starts();
     const live = starts.live(a.run);
     const session = starts.sessionOfRun(a.run);
+    const over = async (cause: string, verdict: string, scored?: Scored): Promise<boolean> => {
+      if (live) await starts.stop(a.run);
+      return this.end(ask, issue, a, cause, verdict, scored);
+    };
     if (live && session && asks.some((x) => x.session === session)) {
-      await starts.stop(a.run);
-      return this.end(ask, issue, a, 'gave up its slot', 'its task waits on your answer');
+      return over('gave up its slot', 'its task waits on your answer');
     }
     const stop = live && session ? await turnEnded(this.o, session) : undefined;
     if (live && !stop) return this.endStuck(ask, approval, issue, a, session);
@@ -795,8 +790,7 @@ export class Work {
       const r = await this.finish(space, approval.repo, issue, head);
       this.heads.set(a.branch, { head, held: 'held' in r ? r.held : null, ...('unblock' in r ? { unblock: r.unblock } : {}) });
       if (!('held' in r)) {
-        if (live) await starts.stop(a.run);
-        return this.end(ask, issue, a, 'PASS', `finished at ${r.commit}`);
+        return over('PASS', `finished at ${r.commit}`);
       }
     }
     const judged = this.heads.get(a.branch)?.head === head ? this.heads.get(a.branch) : undefined;
@@ -807,13 +801,11 @@ export class Work {
       return this.end(ask, issue, a, 'gave up its slot', judged.unblock.reason);
     }
     if (held) {
-      if (live) await starts.stop(a.run);
-      return this.end(ask, issue, a, 'sent back past its rounds', held);
+      return over('sent back past its rounds', held);
     }
     if (live) {
       if (stop!.blocked || (await this.awake.rests(a.run, session!, stop!)) || (await this.state(a.worktree).catch(() => '')) !== (this.snapshots.get(a.run) ?? `${base}\n`)) return false;
-      await starts.stop(a.run);
-      return this.end(ask, issue, a, 'stalled', 'its turn ended with nothing changed in its worktree');
+      return over('stalled', 'its turn ended with nothing changed in its worktree');
     }
     const ended = await starts.endOf(a.run);
     return this.end(ask, issue, a, ended.never ? 'stalled' : 'crashed or interrupted', ended.never ? 'it wrote no first event within 60 s' : 'its session ended before its change finished');
@@ -1297,17 +1289,19 @@ export class Work {
     const starts = this.o.starts();
     const live = starts.live(a.run);
     const session = starts.sessionOfRun(a.run);
+    const over = async (cause: string, verdict: string, scored?: Scored): Promise<boolean> => {
+      if (live) await starts.stop(a.run);
+      return this.end(ask, issue, a, cause, verdict, scored);
+    };
     const pr = pulls.find((p) => p.open && p.issue === issue && p.branch === a.branch);
     // The planted wrong program ends an attempt as done once its PR is open, before its change is judged or lands.
     if (this.o.plant === 'starts-before-blockers-done' && pr) {
-      if (live) await starts.stop(a.run);
-      return this.end(ask, issue, a, 'PASS', `PR #${pr.pr} is open`);
+      return over('PASS', `PR #${pr.pr} is open`);
     }
     // Where calls are on (#1345), a taste call or a choice the agent went on from gives up no slot: its change lands,
     // or waits, on the calls its own requirements raise.
     if (live && session && asks.some((x) => x.session === session && !(on && x.provisional && x.writer !== 'core'))) {
-      await starts.stop(a.run);
-      return this.end(ask, issue, a, 'gave up its slot', 'its issue waits on your answer');
+      return over('gave up its slot', 'its issue waits on your answer');
     }
     const racing = approval.attempts !== undefined;
     const scored = async (): Promise<Scored | undefined> => (racing && pr ? this.scoredOf(repo, pr.pr) : undefined);
@@ -1316,13 +1310,11 @@ export class Work {
       const held = this.judgedIn(pr, round);
       const passed = racing && held ? await this.scoredOf(repo, pr.pr, 'PASS') : undefined;
       if (passed) {
-        if (live) await starts.stop(a.run);
-        return this.end(ask, issue, a, RACED, `PASS on PR #${pr.pr}'s merge with main${passed.score !== null ? `, with a score of ${passed.score}` : ''}; ${held!.reason}`, passed);
+        return over(RACED, `PASS on PR #${pr.pr}'s merge with main${passed.score !== null ? `, with a score of ${passed.score}` : ''}; ${held!.reason}`, passed);
       }
       // A change held for its calls waits on you (#1345): its attempt gives up its slot until you answer.
       if (held?.calls?.length) {
-        if (live) await starts.stop(a.run);
-        return this.end(ask, issue, a, 'gave up its slot', held.reason);
+        return over('gave up its slot', held.reason);
       }
       if (held?.unblocks && held.claim) {
         if (live) await starts.stop(a.run);
@@ -1349,8 +1341,7 @@ export class Work {
       if (handed) { await starts.stop(a.run); return this.end(ask, issue, a, 'stalled', handed.stalled); }
       if (held) { await starts.stop(a.run); return this.end(ask, issue, a, 'sent back past its rounds', held, await scored()); }
       if (!pr && (await this.state(a.worktree).catch(() => '')) === (this.snapshots.get(a.run) ?? `${(await starts.treeOf(a.run)).base}\n`)) {
-        await starts.stop(a.run);
-        return this.end(ask, issue, a, 'stalled', 'its turn ended with nothing changed in its worktree');
+        return over('stalled', 'its turn ended with nothing changed in its worktree');
       }
       return false;
     }
@@ -1447,9 +1438,7 @@ export class Work {
   /** Where a standing run's breaker stands: how often you said go on, since when it counts, and the current ask. */
   private async runBreakerOf(ask: string): Promise<{ level: number; since: number; sinceTs: number; raised: 'open' | 'left' | null; handle: string | null }> {
     const keys = Array.from({ length: 16 }, (_, level) => this.runBreakerKey(ask, level));
-    const rows = (await this.o.raw(`SELECT 'ask:' || c.id AS handle, json_extract(c.data, '$.key') AS key,
-      ${ANSWER} AS answer, ${lastClose('y.log_pos', ANSWERS)} AS at, ${lastClose('y.ts', ANSWERS)} AS ts
-      FROM events c WHERE c.kind = 'ask.created' AND json_extract(c.data, '$.key') IN (${keys.map(() => '?').join(', ')})`, keys)) as { handle: string; key: string; answer: string | null; at: number | null; ts: number | null }[];
+    const rows = await this.askedUnder(keys);
     const resumed = rows.filter((r) => r.answer === 'resume');
     const level = resumed.length;
     const current = rows.find((r) => r.key === keys[level]);
@@ -1469,7 +1458,7 @@ export class Work {
   }
 }
 
-/** What a closed call tells its claim's verdict (#1345): Yes passes it, Send back fails it, and a default, or a close with no answer, leaves it unanswered. */
 const taskChange = (head: string): HeldChange => ({ name: 'the change', head, main: "the workspace's main", verdict: 'the verdict' });
 const pullChange = (pr: Pull): HeldChange => ({ name: `PR #${pr.pr}`, head: pr.head, main: 'main', verdict: "the landing's verdict" });
+/** What a closed call tells its claim's verdict (#1345): Yes passes it, Send back fails it, and a default, or a close with no answer, leaves it unanswered. */
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');

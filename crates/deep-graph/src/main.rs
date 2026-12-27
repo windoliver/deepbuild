@@ -15,12 +15,16 @@ fn refusal(r: Refused) -> Value {
     json!({"ok": false, "code": r.code, "names": r.names})
 }
 
+fn unreadable() -> Refused {
+    Refused {
+        code: "bad_input",
+        names: String::new(),
+    }
+}
+
 fn layout_line(input: &Value) -> Result<Value, Refused> {
     let (Some(graph), Some(layout)) = (input.get("graph"), input.get("layout")) else {
-        return Err(Refused {
-            code: "bad_input",
-            names: String::new(),
-        });
+        return Err(unreadable());
     };
     let planted = match input.get("planted") {
         None => "",
@@ -29,22 +33,12 @@ fn layout_line(input: &Value) -> Result<Value, Refused> {
         {
             p.as_str()
         }
-        Some(_) => {
-            return Err(Refused {
-                code: "bad_input",
-                names: String::new(),
-            })
-        }
+        Some(_) => return Err(unreadable()),
     };
     let timed = match input.get("timed") {
         None => false,
         Some(Value::Bool(b)) => *b,
-        Some(_) => {
-            return Err(Refused {
-                code: "bad_input",
-                names: String::new(),
-            })
-        }
+        Some(_) => return Err(unreadable()),
     };
     let started = Instant::now();
     let elapsed_ms = || started.elapsed().as_secs_f64() * 1e3;

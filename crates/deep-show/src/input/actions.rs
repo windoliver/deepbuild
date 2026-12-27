@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::scope::Event;
 use deep_canvas_input::actions::{self, Device, Live, Wrote};
 use deep_canvas_input::keys::{chord_label, Layout, PAD_BUTTONS};
@@ -108,13 +109,11 @@ pub fn given(input: &Map<String, Value>) -> Option<Given> {
         Some(PathBuf::from(dir.as_str()?))
     })?;
     let reduced_motion = crate::optional(input.get("reduced_motion"), Value::as_bool)?;
-    let docs = input.get("docs").and_then(Value::as_object);
-    let inside = docs.into_iter().flatten();
     Some(Given {
         layout,
         saves_dir,
         reduced_motion: reduced_motion.unwrap_or(false),
-        inside: inside
+        inside: entries_in(input.get("docs"))
             .filter(|(_, shown)| shown.get("inside").is_some_and(Value::is_string))
             .map(|(doc, _)| doc.clone())
             .collect(),
@@ -194,6 +193,13 @@ pub(crate) fn profiles(dir: &Path, world: &mut World) -> Value {
     kept.collect()
 }
 
+fn written_by(devices: &[(i64, String, Device)], control: &str) -> Vec<(i64, Device)> {
+    let written = devices.iter().filter(|(_, c, _)| c == control);
+    written
+        .map(|(at, _, device)| (*at, device.clone()))
+        .collect()
+}
+
 impl Hub<'_> {
     fn track_length(&self, doc: &str) -> usize {
         self.tracks.get(doc).map_or(0, |track| track.len())
@@ -207,66 +213,60 @@ impl Hub<'_> {
             };
             actions::controls(form).iter().any(read)
         });
-        let Some(panel) = self.scenario.docs.get(doc).cloned() else {
-            return;
-        };
-        let stale = |s: &PanelScope| s.actions.baked != length;
-        if reads && self.scopes.get(&panel).is_some_and(stale) {
-            if let Some(scope) = self.scopes.get_mut(&panel) {
-                scope.actions.baked = length;
-            }
+        let stale = |s: &&mut PanelScope| s.actions.baked != length;
+        if let Some(scope) = self.scope_of_mut(doc).filter(|_| reads).filter(stale) {
+            scope.actions.baked = length;
             self.rebake(doc, now);
         }
     }
 
     pub(super) fn live_with(
         &mut self,
-        panel: &str,
         doc: &str,
         serial: u64,
         act: impl FnOnce(&mut Live, &Value, i64) -> Vec<Wrote>,
     ) -> Vec<Wrote> {
-        self.players_with(panel, doc, |players, form, t| {
+        self.players_with(doc, |players, form, t| {
             players.by_keys(form, t, serial as u32, |live, at| act(live, form, at))
         })
     }
 
     pub(crate) fn seated(&mut self, doc: &str, t: i64) -> Option<(i64, Option<u8>)> {
-        let panel = self.scenario.docs.get(doc).cloned();
+        let on_a_panel = self.scenario.docs.contains_key(doc);
         let local = (self.forms.get(doc)).is_some_and(|form| form.get(FIELD).is_some());
-        let Some(panel) = panel.filter(|_| local) else {
+        if !(on_a_panel && local) {
             return Some((t, None));
-        };
-        self.players_with(&panel, doc, |_, _, _| Vec::new());
-        let players = self.scopes.get(&panel)?.actions.players.as_ref()?;
+        }
+        self.players_with(doc, |_, _, _| Vec::new());
+        let players = self.scope_of(doc)?.actions.players.as_ref()?;
         players.pointer_at(t)
     }
 
     fn players_with(
         &mut self,
-        panel: &str,
         doc: &str,
         act: impl FnOnce(&mut Players, &Value, i64) -> Vec<Wrote>,
     ) -> Vec<Wrote> {
         let now = self.now;
-        let planted = self.scenario.module_planted.as_deref();
-        let (Some(form), Some(scope)) = (self.forms.get(doc), self.scopes.get_mut(panel)) else {
+        let planted = self.scenario.module_planted.clone();
+        let form = self.forms.get(doc).cloned();
+        let (Some(form), Some(scope)) = (form, self.scope_of_mut(doc)) else {
             return Vec::new();
         };
         let viewer = &mut scope.actions;
-        let specs = actions::controls(form);
-        if (viewer.players.as_ref()).is_none_or(|players| players.specs != specs) {
-            viewer.players = Some(Players::of(form, planted));
+        let specs = actions::controls(&form);
+        if !(viewer.players.as_ref()).is_some_and(|players| players.plays(&specs, &form)) {
+            let anew = Players::of(&form, planted.as_deref());
+            viewer.players = Some(anew.taking_over(viewer.players.take()));
         }
         viewer
             .players
             .as_mut()
-            .map_or_else(Vec::new, |players| act(players, form, now))
+            .map_or_else(Vec::new, |players| act(players, &form, now))
     }
 
     pub(super) fn action_entries(
         &mut self,
-        panel: &str,
         doc: &str,
         wrote: Vec<Wrote>,
         device: Option<Device>,
@@ -274,15 +274,16 @@ impl Hub<'_> {
         let mut appended = Vec::new();
         let mut read = false;
         for wrote in wrote {
+            let t = self.page_time(doc, wrote.t);
             let form = self.forms.get(doc);
             read |= wrote.control == SEAT
                 || form.is_some_and(|form| crate::picks::read_by_logic(form, &wrote.control));
-            if let (Some(device), Some(scope)) = (&device, self.scopes.get_mut(panel)) {
-                let written = (wrote.t, wrote.control.clone(), device.clone());
+            if let (Some(device), Some(scope)) = (&device, self.scope_of_mut(doc)) {
+                let written = (t, wrote.control.clone(), device.clone());
                 scope.actions.devices.push(written);
             }
             let entry = Entry {
-                t: wrote.t,
+                t,
                 seq: 0,
                 control: wrote.control,
                 value: wrote.value,
@@ -298,19 +299,30 @@ impl Hub<'_> {
                 .or_default()
                 .append(entry);
         }
-        let now = self.now;
+        let now = self.page_time(doc, self.now);
         match (appended.is_empty(), read) {
             (true, _) => {}
             (false, false) => self.replay(doc, now),
             (false, true) => {
                 self.rebake(doc, now);
                 let length = self.track_length(doc);
-                if let Some(scope) = self.scopes.get_mut(panel) {
+                if let Some(scope) = self.scope_of_mut(doc) {
                     scope.actions.baked = length;
                 }
             }
         }
         appended
+    }
+
+    pub(super) fn pads_let_go(&mut self, panel: &str) -> Vec<Value> {
+        let now = self.now;
+        let Some(scope) = self.scopes.get_mut(panel) else {
+            return Vec::new();
+        };
+        let doc = scope.doc.clone();
+        let players = scope.actions.players.as_mut();
+        let wrote = players.map_or_else(Vec::new, |players| players.let_go(now));
+        self.action_entries(&doc, wrote, None)
     }
 
     fn by_frames(&self, panel: &str, wrote: Vec<Wrote>) -> Vec<Wrote> {
@@ -342,21 +354,23 @@ impl Hub<'_> {
         let doc = self.panel_doc(panel)?;
         let (slot, by) = (raw.slot, serial as u32);
         let wrote = match (event, &raw.code, &raw.pad, raw.connected) {
-            (Event::Key { .. }, Some(code), ..) => {
-                self.live_with(panel, &doc, serial, |live, form, t| {
-                    live.key(form, code, !raw.up, t, by)
-                })
-            }
-            (Event::Pad, _, Some(reading), _) => {
-                self.players_with(panel, &doc, |players, form, t| {
-                    players.by_pad(form, slot, reading, t, by)
-                })
-            }
+            (Event::Key { .. }, Some(code), ..) => self.live_with(&doc, serial, |live, form, t| {
+                live.key(form, code, !raw.up, t, by)
+            }),
+            (Event::Pad, _, Some(reading), _) => self.players_with(&doc, |players, form, t| {
+                players.by_pad(form, slot, reading, t, by)
+            }),
             (Event::Pad, _, None, Some(connected)) => {
-                self.players_with(panel, &doc, |players, form, t| match connected {
+                let told = |players: &mut Players, form: &Value, t: i64| match connected {
                     true => players.back(form, slot, t, by),
                     false => players.gone(slot, t, by),
-                })
+                };
+                let behind: Vec<String> = self.scopes.behind().map(|s| s.doc.clone()).collect();
+                for doc in behind {
+                    let wrote = self.players_with(&doc, told);
+                    self.action_entries(&doc, wrote, None);
+                }
+                self.players_with(&doc, told)
             }
             _ => Vec::new(),
         };
@@ -370,10 +384,8 @@ impl Hub<'_> {
             true => Device::Pad(raw.family.clone()),
             false => Device::Keys,
         };
-        let appended = self.action_entries(panel, &doc, wrote, Some(device));
-        Some(
-            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": appended}),
-        )
+        let appended = self.action_entries(&doc, wrote, Some(device));
+        Some(self.taken(panel, serial, appended))
     }
 
     pub(super) fn let_go_elsewhere(&mut self, reached: Option<&str>, g: &Gesture, serial: u64) {
@@ -385,6 +397,10 @@ impl Hub<'_> {
         else {
             return;
         };
+        for scope in self.scopes.behind() {
+            let players = scope.actions.players.as_mut();
+            players.map(|players| players.keys().let_go_elsewhere(code));
+        }
         let others = (self.scopes.iter_mut()).filter(|(panel, _)| Some(panel.as_str()) != reached);
         let mut away = Vec::new();
         for (panel, scope) in others {
@@ -416,7 +432,7 @@ impl Hub<'_> {
             let by = serial as u32;
             players.by_keys(form, now, by, |live, at| live.returned(at, by))
         });
-        let back = self.action_entries(panel, &doc, wrote, None);
+        let back = self.action_entries(&doc, wrote, None);
         if let Some(scope) = self.scopes.get_mut(panel) {
             scope.actions.back = back;
         }
@@ -446,14 +462,14 @@ impl Hub<'_> {
                 .and_then(|s| s.actions.players.as_mut());
             let due = players.map_or_else(Vec::new, |players| players.due(at));
             if let Some(doc) = self.panel_doc(&panel).filter(|_| !due.is_empty()) {
-                self.action_entries(&panel, &doc, due, None);
+                self.action_entries(&doc, due, None);
             }
         }
     }
 
     fn devices_of(&self, doc: &str) -> &[(i64, String, Device)] {
-        let scope = (self.scenario.docs.get(doc)).and_then(|panel| self.scopes.get(panel));
-        scope.map_or(&[][..], |s| &s.actions.devices[..])
+        self.scope_of(doc)
+            .map_or(&[][..], |s| &s.actions.devices[..])
     }
 
     pub(crate) fn prompted(&self, doc: &str, form: &Value, t: i64) -> Option<Value> {
@@ -467,12 +483,7 @@ impl Hub<'_> {
 
     pub(crate) fn prompts_at(&self, doc: &str, form: &Value, t: i64) -> Vec<(String, String)> {
         let devices = self.devices_of(doc);
-        let of = |control: &str| -> Vec<(i64, Device)> {
-            let written = devices.iter().filter(|(_, c, _)| c == control);
-            written
-                .map(|(at, _, device)| (*at, device.clone()))
-                .collect()
-        };
+        let of = |control: &str| written_by(devices, control);
         actions::prompts_at(form, t, &self.scenario.keys.layout, &of)
     }
 
@@ -509,12 +520,7 @@ impl Hub<'_> {
         let kept = self.put_form(doc, Arc::clone(&baked));
         let layout = self.scenario.keys.layout.clone();
         let devices = self.devices_of(doc).to_vec();
-        let of = |control: &str| -> Vec<(i64, Device)> {
-            let written = devices.iter().filter(|(_, c, _)| c == control);
-            written
-                .map(|(at, _, device)| (*at, device.clone()))
-                .collect()
-        };
+        let of = |control: &str| written_by(&devices, control);
         let mut drawn = |t: i64| self.prompt_texts_at(doc, track, t);
         let failures = actions::agree(&baked, prompts, steps, &layout, &of, &mut drawn);
         if let Some(kept) = kept {
@@ -532,15 +538,12 @@ impl Hub<'_> {
     pub(crate) fn action_chords(&self) -> Vec<Value> {
         let mut out = Vec::new();
         for (doc, form) in &self.forms {
-            let controls = form.get("controls").and_then(Value::as_object);
-            for (control, fields) in controls.into_iter().flatten() {
+            for (control, fields) in entries_in(form.get("controls")) {
                 if fields.get("kind").and_then(Value::as_str) != Some(actions::KIND) {
                     continue;
                 }
-                let declared = fields.get("actions").and_then(Value::as_object);
-                for (action, held) in declared.into_iter().flatten() {
-                    let keys = held.get("keys").and_then(Value::as_array);
-                    for chord in keys.into_iter().flatten().filter_map(Value::as_str) {
+                for (action, held) in entries_in(fields.get("actions")) {
+                    for chord in elements_in(held.get("keys")).filter_map(Value::as_str) {
                         let label = chord_label(chord, &self.scenario.keys.layout);
                         out.push(json!({"doc": doc, "control": control, "action": action, "chord": chord, "label": label}));
                     }
@@ -563,21 +566,8 @@ impl Hub<'_> {
         let Some(record) = deep_logic::profile::brought(&piece, dir) else {
             return;
         };
-        let entry = Entry {
-            t: 0,
-            seq: 0,
-            control: PROFILE.into(),
-            value: record,
-            samples: None,
-            writer: Writer::You,
-            serial: None,
-            player: None,
-            device: None,
-        };
-        self.tracks
-            .entry(doc.to_string())
-            .or_default()
-            .append(entry);
+        let entry = Entry::new(0, PROFILE, record, Writer::You, None);
+        self.append_entry(doc, entry);
         self.rebake(doc, t);
     }
 }

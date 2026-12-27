@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
+use crate::document::entries_in;
 use crate::registry::Sealed;
 
 /// The kinds of reference, as a read names them.
@@ -94,7 +95,7 @@ impl Name {
     /// as `<table>[<key>]`, a pack entry as `name@major`, else an item by its ID (`deep_query`
     /// reads a bare ID as an item's or a control's, since the two may share it).
     pub fn of_target(target: &str) -> Name {
-        if target.len() == 64 && target.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if is_sha256(target) {
             return Name::Asset(target.to_ascii_lowercase());
         }
         if let Some((table, key)) = target
@@ -183,6 +184,14 @@ const ENVELOPE_FIELDS: &[Decl] = &[Decl::new("camera", Item, kind::TARGET)];
 /// The params of the kinds marks2d draws with no registry entry (`deep_canvas_marks::scene::KINDS`)
 /// that name something: the core declares them, as a module declares its own kinds'.
 const CORE_KINDS: &[(&str, &[Decl])] = &[
+    (
+        "anim.layer@1",
+        &[
+            Decl::new("params/target", Item, kind::TARGET),
+            Decl::new("params/mask", Path, kind::TARGET),
+            Decl::new("params/placements/*/slots/*", Item, kind::CLIP),
+        ],
+    ),
     (
         "camera@1",
         &[Decl::new("params/leaves_out", Item, kind::TARGET)],
@@ -291,15 +300,15 @@ pub fn asset_hash(doc: &Value, s: &str) -> Option<String> {
     {
         return Some(sha.to_ascii_lowercase());
     }
-    let hex = s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    hex.then(|| s.to_ascii_lowercase())
+    is_sha256(s).then(|| s.to_ascii_lowercase())
+}
+
+pub fn is_sha256(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 pub fn unstored_atlases(doc: &Value, kept: impl Fn(&str) -> bool) -> Vec<crate::document::Issue> {
-    let items = doc.get("items").and_then(Value::as_object);
-    items
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .filter_map(|(id, item)| {
             let named = item.pointer("/params/atlas/asset")?.as_str()?;
             let stored = asset_hash(doc, named).is_some_and(|sha| kept(&sha));
@@ -474,11 +483,7 @@ pub fn undeclared(doc: &Value, sealed: &Sealed) -> Vec<(String, String)> {
         )
         .map(String::as_str)
         .collect();
-    let assets: BTreeSet<String> = doc
-        .get("assets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let assets: BTreeSet<String> = entries_in(doc.get("assets"))
         .flat_map(|(id, a)| {
             let sha = a.get("sha256").and_then(Value::as_str).map(str::to_string);
             std::iter::once(id.clone()).chain(sha)

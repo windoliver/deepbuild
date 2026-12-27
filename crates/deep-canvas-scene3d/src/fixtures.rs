@@ -3,12 +3,14 @@
 //! module's baked worlds (#97) and `mesh.sequence@1` in its per-frame glTF form (#529). Each is a
 //! pure function of its params and t: a pre-skin per time, a bake read at t, a frame by t.
 
+use deep_canvas::camera::three;
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::ops;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::geom::{Mesh, V3};
-use crate::scene::Refused;
+use crate::scene::{apply, refused, Refused};
 use crate::spec::{item, p, Spec, G, PAINT, S};
 
 const FLICKS: i128 = deep_canvas::camera::FLICKS_PER_SECOND as i128;
@@ -27,18 +29,7 @@ pub(crate) fn time(v: &Value) -> Option<i64> {
 }
 
 fn bad<T>(path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code: "out_of_range",
-        path: path.into(),
-    })
-}
-
-fn v3(v: Option<&Value>) -> Option<V3> {
-    let a = v?.as_array()?;
-    if a.len() != 3 {
-        return None;
-    }
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
+    refused("out_of_range", path)
 }
 
 /// A mesh of `positions` and `triangles`, each vertex's normal the mean of its faces'.
@@ -75,10 +66,6 @@ fn mul(a: &M34, b: &M34) -> M34 {
         }
     }
     o
-}
-
-fn apply(m: &M34, p: V3) -> V3 {
-    [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
 }
 
 /// T(pos) × Rz·Ry·Rx(rot in degrees).
@@ -119,7 +106,7 @@ pub fn skin(params: &Value, path: &str) -> Result<Mesh, Refused> {
     let positions: Vec<V3> = list("positions")
         .iter()
         .enumerate()
-        .map(|(i, p)| v3(Some(p)).ok_or(format!("{path}/positions/{i}")))
+        .map(|(i, p)| three(p).ok_or(format!("{path}/positions/{i}")))
         .collect::<Result<_, _>>()
         .or_else(bad)?;
     let n = positions.len() as u64;
@@ -145,8 +132,12 @@ pub fn skin(params: &Value, path: &str) -> Result<Mesh, Refused> {
     let mut bind: Vec<M34> = Vec::new();
     for (i, b) in bones.iter().enumerate() {
         let at = format!("{path}/bones/{i}");
-        let pos = v3(b.get("pos")).ok_or(format!("{at}/pos")).or_else(bad)?;
-        let rot = v3(b.get("rot")).unwrap_or([0.0; 3]);
+        let pos = b
+            .get("pos")
+            .and_then(three)
+            .ok_or(format!("{at}/pos"))
+            .or_else(bad)?;
+        let rot = b.get("rot").and_then(three).unwrap_or([0.0; 3]);
         let (w, z) = (bone_local(pos, rot), bone_local(pos, [0.0; 3]));
         match b.get("parent").and_then(Value::as_u64) {
             Some(p) if (p as usize) < i => {
@@ -243,19 +234,13 @@ impl Played {
         if let Some((bytes, frames)) = &self.file {
             return crate::gltf::frame(bytes, &frames[k]).map_err(|fault| unread(&fault, at));
         }
-        let bytes = read(&self.hashes[k]).ok_or(Refused {
-            code: "asset_missing",
-            path: at.clone(),
-        })?;
+        let bytes = read(&self.hashes[k]).ok_or(crate::scene::bad("asset_missing", at.clone()))?;
         crate::gltf::mesh(&bytes, &Value::from(0)).or_else(|_| bad(at))
     }
 }
 
 fn unread(fault: &str, at: String) -> Refused {
-    Refused {
-        code: crate::gltf::code(fault),
-        path: at,
-    }
+    crate::scene::bad(crate::gltf::code(fault), at)
 }
 
 pub(crate) fn played(
@@ -276,10 +261,8 @@ pub(crate) fn played(
     let (hashes, file, rate, start) = match params.get("asset").and_then(Value::as_str) {
         Some(_) if !listed.is_empty() => return bad(format!("{path}/asset")),
         Some(sha) => {
-            let bytes = read(sha).ok_or(Refused {
-                code: "asset_missing",
-                path: format!("{path}/asset"),
-            })?;
+            let bytes =
+                read(sha).ok_or(crate::scene::bad("asset_missing", format!("{path}/asset")))?;
             let seq = crate::gltf::sequence(&bytes)
                 .map_err(|fault| unread(&fault, format!("{path}/asset")))?;
             for (f, nodes) in seq.frames.iter().enumerate() {
@@ -435,10 +418,7 @@ impl World {
                         h.update(x.to_le_bytes());
                     }
                 }
-                h.finalize()[..8]
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect()
+                deep_canvas::canon::hex(&h.finalize()[..8])
             })
             .collect()
     }
@@ -527,12 +507,7 @@ pub fn bake(params: &Value, path: &str) -> Result<World, Refused> {
     }
     let mut bodies = Vec::new();
     let mut initial = Vec::new();
-    let mut ids: Vec<(&String, &Value)> = params
-        .get("bodies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .collect();
+    let mut ids: Vec<(&String, &Value)> = entries_in(params.get("bodies")).collect();
     ids.sort_by(|a, b| a.0.cmp(b.0));
     for (id, b) in ids {
         let at = format!("{path}/bodies/{id}");
@@ -541,8 +516,12 @@ pub fn bake(params: &Value, path: &str) -> Result<World, Refused> {
             .and_then(Value::as_f64)
             .ok_or(format!("{at}/radius"))
             .or_else(bad)?;
-        let p = v3(b.get("pos")).ok_or(format!("{at}/pos")).or_else(bad)?;
-        let v = v3(b.get("vel")).unwrap_or([0.0; 3]);
+        let p = b
+            .get("pos")
+            .and_then(three)
+            .ok_or(format!("{at}/pos"))
+            .or_else(bad)?;
+        let v = b.get("vel").and_then(three).unwrap_or([0.0; 3]);
         let density = b.get("density").and_then(Value::as_f64).unwrap_or(1000.0);
         if !(density > 0.0 && density.is_finite()) {
             return bad(format!("{at}/density"));
@@ -574,20 +553,14 @@ pub fn bake(params: &Value, path: &str) -> Result<World, Refused> {
         }
     }
     let mut pokes = Vec::new();
-    for (k, e) in params
-        .get("inputs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (k, e) in elements_in(params.get("inputs")).enumerate() {
         let at = format!("{path}/inputs/{k}");
         let step = e.get("step").and_then(Value::as_u64);
         let body = e
             .get("target")
             .and_then(Value::as_str)
             .and_then(|t| w.bodies.iter().position(|b| b.id == t));
-        let push = v3(e.pointer("/data/push"));
+        let push = e.pointer("/data/push").and_then(three);
         match (e.get("kind").and_then(Value::as_str), step, body, push) {
             (Some("poke"), Some(step), Some(body), Some(push)) => pokes.push(Poke {
                 step: step as usize,

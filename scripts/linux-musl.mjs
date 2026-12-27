@@ -22,7 +22,7 @@ export function muslTarget(arch, tools) {
     env: {
       [`CARGO_TARGET_${upper}_LINKER`]: tool('cc', `for a in "$@"; do shift; a=$(printf '%s' "$a" | sed 's/,--fix-cortex-a53-843419//; s/^--fix-cortex-a53-843419$//'); case "$a" in ''|-Wl) ;; *) set -- "$@" "$a";; esac; done\nexec '${linkWith}' cc -target ${zigTarget} "$@"`),
       [`CARGO_TARGET_${upper}_RUSTFLAGS`]: '-C link-self-contained=no',
-      [`CC_${lower}`]: tool('c', `for a in "$@"; do shift; case "$a" in --target=*) ;; *) set -- "$@" "$a";; esac; done\nexec '${linkWith}' cc -target ${zigTarget} "$@"`),
+      [`CC_${lower}`]: tool('c', `for a in "$@"; do shift; case "$a" in --target=*) ;; -march=armv8-a+*) set -- "$@" "-mcpu=generic+\${a#*+}";; *) set -- "$@" "$a";; esac; done\nexec '${linkWith}' cc -target ${zigTarget} "$@"`),
       [`AR_${lower}`]: tool('ar', `exec '${linkWith}' ar "$@"`),
     },
   };

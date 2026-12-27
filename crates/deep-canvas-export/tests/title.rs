@@ -38,11 +38,7 @@ fn title() -> Value {
 }
 
 fn palette() -> deep_canvas_marks::scene::Palette {
-    let def = deep_canvas_marks::look::shipped("clean").unwrap();
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    deep_canvas_marks::look::resolve(&def, &bundled)
-        .unwrap()
-        .light
+    deep_canvas_marks::modules::clean().light
 }
 
 fn write(doc: &Value, plant: Plant) -> lottie::Written {

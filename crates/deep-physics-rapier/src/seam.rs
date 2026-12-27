@@ -23,6 +23,20 @@ pub enum Seam {
     OneBody,
 }
 
+impl Seam {
+    pub fn named(name: &str) -> Option<Seam> {
+        Some(match name {
+            "seam_separate_colliders" => Seam::Apart,
+            "seam_compound_box_parts" => Seam::BoxParts,
+            "seam_edges_untreated" | "active_edges_unclamped" => Seam::Untreated,
+            "seam_up_normal_everywhere" => Seam::FloorNormal,
+            "seam_contacts_name_first_part" => Seam::FirstPart,
+            "seam_lint_one_body" => Seam::OneBody,
+            _ => return None,
+        })
+    }
+}
+
 pub type Parts = HashMap<ColliderHandle, Vec<(u32, bool)>>;
 pub(crate) type Part<'a> = (
     u32,

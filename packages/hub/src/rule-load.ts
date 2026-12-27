@@ -7,10 +7,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
 import { isRecord as isObj } from '@deepbuild/contracts';
 import { tomlValue } from './codex-settings.js';
+import { factsNow } from './socket-adapters.js';
 
 type Cause = 'over_budget' | 'shadowed' | 'past_index_limit' | 'untrusted';
 interface FileSet { name: string; files: string[]; pick: 'all' | 'first'; moreKey?: string }
@@ -48,11 +48,7 @@ const isFile = (file: string): boolean => { try { return statSync(file, { throwI
  * names a folder whose facts files are read instead (tests only), as the hub's adapters read them.
  */
 function loaders(): Loader[] {
-  const folder = process.env.DEEP_HUB_TEST_FACTS;
-  const files: [string, unknown][] = folder
-    ? readdirSync(folder).filter((f) => f.endsWith('.facts.json')).sort().map((f) => [f, JSON.parse(readFileSync(join(folder, f), 'utf8')) as unknown])
-    : factsFiles().map((f) => [f, readFacts(f)]);
-  return files.flatMap(([file, facts]) => {
+  return factsNow().flatMap(([file, facts]) => {
     if (!isObj(facts) || !isObj(facts.ruleLoad) || !Array.isArray(facts.ruleLoad.entries)) return [];
     const entries = facts.ruleLoad.entries as LoadEntry[];
     const version = Array.isArray(facts.versions) ? String(facts.versions.at(-1)) : '';
@@ -281,8 +277,8 @@ export function lostIn(repo: string, folders: readonly string[], plants: Plants 
 }
 
 /** The files a session of agent `agent` started in `cwd` loads at its start, by its entry: undefined for an agent with none. */
-export function loadedAtStart(agent: string, cwd: string, of: readonly Loader[] = shipped): string[] | undefined {
-  const l = of.find((x) => x.agent === agent);
+export function loadedAtStart(agent: string, cwd: string): string[] | undefined {
+  const l = shipped.find((x) => x.agent === agent);
   if (!l) return undefined;
   const { mode } = modeOf(l.entry);
   if (stopped(l.entry, cwd)) return [];

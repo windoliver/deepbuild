@@ -9,7 +9,7 @@ import { hubControl } from './paths.js';
 import { minutes } from './check-queue.js';
 import { toApprove } from './start-command.js';
 import { visible } from './visible.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 const LAND = 'Usage: deep land [judge] --repo <checkout> [--json]   judge each open PR on its merge with main, or land the PASSes in turn';
 const WORK = `Usage: deep work "<scope>" [--repo <checkout>] [--json]   one approval for a run over the issues your words name, or a standing run over a rule
@@ -24,7 +24,7 @@ async function send(method: string, params: Record<string, unknown>, print: (r: 
   try {
     // The CLI names its own process, so a call from inside an agent's process tree is refused as that session's.
     const { path: socket, token } = hubControl();
-    const reply = await call(socket, token, method, params, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
+    const reply = await call(socket, token, method, params, await thisProcess());
     if ('error' in reply) {
       process.stderr.write(`${reply.error.remediation}\n`);
       return UNDECIDED_CODES.has(reply.error.code) ? 3 : 1;

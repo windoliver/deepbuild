@@ -143,12 +143,7 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
 
 fn moved(e: &Value, s: f64) -> Vec<Value> {
     let step = e["step"].as_u64().unwrap_or(0) as f64;
-    if e["kind"] != "poke" {
-        let mut e = e.clone();
-        e["step"] = json!((step * s).floor() as u64);
-        return vec![e];
-    }
-    if s < 1.0 {
+    if e["kind"] != "poke" || s < 1.0 {
         let mut e = e.clone();
         e["step"] = json!((step * s).floor() as u64);
         return vec![e];

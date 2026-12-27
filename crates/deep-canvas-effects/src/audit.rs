@@ -91,12 +91,12 @@ pub fn peak_times(lowered: &Value) -> Vec<i64> {
 fn readings(lowered: &Value, items: &[(&String, &Value)]) -> Option<Vec<Read>> {
     let times = times(lowered, items)?;
     let flicks: Vec<i64> = times.iter().map(|t| (t * FLICKS).round() as i64).collect();
-    let look =
-        deep_canvas_scene3d::look::Look3::read(&crate::particles::neutral_look(lowered)).ok();
+    let look = crate::particles::look_for_places(lowered);
     let scene_at = |t: i64| {
-        let look = look.as_ref()?;
         let mut labels = deep_canvas_scene3d::scene::Labels::new();
-        deep_canvas_scene3d::scene::evaluate(lowered, t, look, &mut labels).ok()
+        let posed = deep_canvas_scene3d::trail::posed(lowered, t);
+        let shown = posed.as_ref().unwrap_or(lowered);
+        deep_canvas_scene3d::scene::evaluate(shown, t, &look, &mut labels).ok()
     };
     let moving = moves(lowered, items, &flicks);
     let first = scene_at(0);
@@ -184,14 +184,11 @@ pub fn issues(lowered: &Value, input: &Value) -> Vec<(String, Raised)> {
                 .join(", "),
             None => b["reason"].as_str().unwrap_or("readings").to_string(),
         };
-        let raised = Raised {
-            actual: None,
-            code: UNREAD,
-            severity: "error",
-            path: format!("items/{id}"),
-            what: format!("effects.audit couldn't read {id}: {what}"),
-            fix_ops: None,
-        };
+        let raised = Raised::error(
+            UNREAD,
+            format!("items/{id}"),
+            format!("effects.audit couldn't read {id}: {what}"),
+        );
         (id, raised)
     });
     r.raised
@@ -366,12 +363,8 @@ fn raise(
         .unwrap_or_default()
         .to_string();
     let r = Raised {
-        actual: None,
-        code,
-        severity: "error",
-        path,
-        what,
         fix_ops: Some(fix),
+        ..Raised::error(code, path, what)
     };
     out.raised.push((id.to_string(), r, actual));
 }
@@ -578,6 +571,26 @@ mod tests {
     }
 
     #[test]
+    fn particles_a_moving_camera_carries_out_of_the_declared_box_fail() {
+        let input = input(json!({"bounds": [[-1, -1, 5], [1, 1, 7]]}));
+        let mut d = doc("snow", 64, 0.3, None);
+        d["items"]["snow"]["params"]["emit"]["anchor"] = json!("cam");
+        let still = frames(&d, &input, &drawn("snow", 1.0, 0.1));
+        assert!(still.raised.is_empty(), "{:?}", codes(&still));
+        let dolly = json!({"dolly": {"target": "items/cam/params/position/0", "type": "f32",
+            "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"},
+                "k1": {"t": "1s", "value": 50, "interp": "linear"}}}});
+        let pull =
+            json!({"back": {"camera": "cam", "start": "0s", "end": "1s", "move": "pull", "by": 1}});
+        for (section, moves) in [("channels", dolly), ("shots", pull)] {
+            let mut d = d.clone();
+            d[section] = moves;
+            let moving = frames(&d, &input, &drawn("snow", 1.0, 0.1));
+            assert_eq!(codes(&moving), [BOUNDS], "{section}");
+        }
+    }
+
+    #[test]
     fn overdraw_past_its_max_and_time_past_its_declaration_fail_on_the_passes_drawn() {
         let input = input(json!({"gpu_ms": 0.5}));
         let d = doc("smoke", 64, 0.0, None);
@@ -666,6 +679,19 @@ mod tests {
             &drawn("drift", 1.0, 0.1),
         );
         assert_eq!(codes(&r), [BOUNDS], "{:?}", r.blocked);
+    }
+
+    #[test]
+    fn particles_are_read_beside_a_surface_that_names_no_color() {
+        let mut d = doc("sparks", 500, 1.5, None);
+        d["items"]["floor"] = json!({"id": "floor", "kind": "plate@1",
+            "params": {"grid": [1, 1], "size": [4, 4]}});
+        let r = frames(&d, &input(json!({})), &drawn("sparks", 1.0, 0.1));
+        assert!(
+            r.raised.is_empty() && r.blocked.is_empty(),
+            "{:?}",
+            r.blocked
+        );
     }
 
     #[test]

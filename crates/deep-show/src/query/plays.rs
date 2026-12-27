@@ -1,12 +1,9 @@
 use deep_canvas::schedule::{Hasher, Key};
+use deep_canvas::stored::is_name;
 use deep_canvas_media::doc as media_doc;
 use serde_json::{json, Value};
 
 use crate::hub::Hub;
-
-fn is_sha256(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
 
 fn attached_to<'d>(doc: &'d Value, asset: Option<&'d str>) -> impl Iterator<Item = &'d str> {
     doc.get("assets")
@@ -20,7 +17,7 @@ fn attached_to<'d>(doc: &'d Value, asset: Option<&'d str>) -> impl Iterator<Item
 }
 
 fn plays(doc: &Value, asset: &str, placed: &Value) -> Option<Value> {
-    if !is_sha256(asset) {
+    if !is_name(asset) {
         return None;
     }
     let mut attached: Vec<&str> = Vec::new();

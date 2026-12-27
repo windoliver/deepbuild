@@ -113,18 +113,7 @@ const TERMINAL: [&str; 16] = [
 ];
 const TERMINAL_FLOOR: f64 = 3.0;
 
-/// The states of the status map, in the legend's order (Status binding).
-pub const STATES: [&str; 9] = [
-    "pass",
-    "fail",
-    "invalid",
-    "blocked",
-    "inconclusive",
-    "running",
-    "needs_you",
-    "stale",
-    "idle",
-];
+pub use deep_canvas::document::STATUS_STATES as STATES;
 
 /// The word each state shows beside its glyph.
 pub fn word(state: &str) -> Option<&'static str> {
@@ -1125,6 +1114,10 @@ fn marks(def: &Map<String, Value>, stroke: Option<f64>) -> Result<Option<Marks>,
 /// as the app's look, where status always shows; `bundled` lists the font files the build ships.
 pub fn lit_of(def: &Value) -> Result<Option<Lit>, Refusal> {
     def.as_object().map_or(Ok(None), lit::lit)
+}
+
+pub fn bundled() -> Vec<&'static str> {
+    deep_text::FACES.iter().map(|f| f.file).collect()
 }
 
 pub fn resolve(def: &Value, bundled: &[&str]) -> Result<Look, Refusal> {

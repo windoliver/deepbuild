@@ -1,18 +1,23 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
-use deep_canvas::schedule::core_ops::{Fields, Transform};
+use deep_canvas::document::hidden;
+use deep_canvas::refs::{kind, refs, Name};
+use deep_canvas::registry::Sealed;
+use deep_canvas::schedule::core_ops::Transform;
 use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
 use deep_canvas_export::sheet::{self as layout, Grid, Options, Pivot};
 use deep_canvas_marks::print::Indexed;
-use deep_groups_render::indexed::Reader;
+use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::{hex, Guard, Job};
 use crate::hub::Hub;
+use crate::played::{at, hold_visible};
+use crate::query::evaluated_items;
 
 struct Drawn {
     size: [u32; 2],
@@ -81,64 +86,135 @@ fn paste(page: &mut [u8], width: u32, at: [u32; 2], cell: &[u8], size: [u32; 2])
     }
 }
 
-fn subtree(doc: &Value, root: &str) -> BTreeSet<String> {
+fn above<'a>(doc: &'a Value, item: &str) -> Vec<&'a str> {
     let items = doc.get("items").and_then(Value::as_object);
     let parent = |id: &str| {
-        items
-            .and_then(|i| i.get(id))
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
+        let parent = items?.get(id)?.get("parent")?.as_str()?;
+        items?.contains_key(parent).then_some(parent)
     };
-    let mut keep = BTreeSet::new();
-    for id in items.into_iter().flat_map(|i| i.keys()) {
-        let mut at = Some(id.clone());
-        let mut seen = 0;
-        while let Some(a) = at {
-            if a == root {
-                keep.insert(id.clone());
-                break;
-            }
-            seen += 1;
-            if seen > 64 {
-                break;
-            }
-            at = parent(&a);
-        }
-    }
-    let mut up = parent(root);
-    while let Some(a) = up {
-        if !keep.insert(a.clone()) {
-            break;
-        }
-        up = parent(&a);
-    }
-    keep
+    let chain = std::iter::successors(parent(item), |at| parent(at));
+    chain.take(items.map_or(0, Map::len)).collect()
 }
 
-fn alone(doc: &Value, item: Option<&str>) -> Result<Value, Value> {
-    let Some(item) = item else {
-        return Ok(doc.clone());
+fn up<'a>(doc: &'a Value, item: &'a str) -> impl Iterator<Item = &'a str> {
+    std::iter::once(item).chain(above(doc, item))
+}
+
+fn written<'a>(doc: &'a Value, row: &'a str) -> Option<&'a str> {
+    let (section, id) = row.split_once('/')?;
+    let aim = match section {
+        "items" => return Some(id),
+        "constraints" => "owner",
+        "channels" | "drivers" => "target",
+        _ => return None,
     };
-    if doc.pointer(&format!("/items/{item}")).is_none() {
-        return Err(json!({"code": "unknown_item", "path": "sheet/item", "item": item}));
-    }
-    let mut keep = subtree(doc, item);
-    if let Some(cam) = doc.get("camera").and_then(Value::as_str) {
-        keep.insert(cam.to_string());
-    }
+    let path = doc[section][id][aim].as_str()?.trim_start_matches('/');
+    let path = path.strip_prefix("items/").unwrap_or(path);
+    path.split(['/', '#']).next()
+}
+
+struct Alone {
+    doc: Value,
+    hiding: Vec<String>,
+}
+
+fn alone(doc: &Value, item: Option<&str>, start: i64, sealed: &Sealed) -> Result<Alone, Value> {
     let mut out = doc.clone();
-    if let Some(items) = out.get_mut("items").and_then(Value::as_object_mut) {
-        items.retain(|id, _| keep.contains(id));
-    }
-    if let Some(channels) = out.get_mut("channels").and_then(Value::as_object_mut) {
-        channels.retain(|_, c| {
-            let target = c.get("target").and_then(Value::as_str).unwrap_or("");
-            let item = target.trim_start_matches('/').strip_prefix("items/");
-            item.is_none_or(|rest| keep.contains(rest.split('/').next().unwrap_or("")))
+    let Some(item) = item else {
+        return Ok(Alone {
+            doc: out,
+            hiding: Vec::new(),
         });
+    };
+    let items = doc.get("items").and_then(Value::as_object);
+    let Some(items) = items.filter(|items| items.contains_key(item)) else {
+        return Err(json!({"code": "unknown_item", "path": "sheet/item", "item": item}));
+    };
+    let parents = above(doc, item);
+    let camera = doc.get("camera").and_then(Value::as_str);
+    let own = |id: &str| camera == Some(id) || up(doc, id).any(|at| at == item);
+    let drawn = |id: &str| own(id) || parents.contains(&id);
+    let masks = |id: &str| items[id]["kind"] == "mask@1";
+    let ids = || items.keys().map(String::as_str);
+    let used = |id: &&str| camera == Some(*id) || items[*id]["kind"] == "scale@1";
+    let used = ids().filter(used).flat_map(|id| up(doc, id));
+    let mut kept: BTreeSet<&str> = ids().filter(|id| drawn(id)).chain(used).collect();
+    let named = refs(doc, sealed);
+    let (mut names, mut holds) = (BTreeMap::new(), BTreeMap::new());
+    for of in &named {
+        let (Some(by), Name::Item(id)) = (written(doc, &of.row), &of.name) else {
+            continue;
+        };
+        let (from, to, all) = match of.kind {
+            kind::MATERIAL => continue,
+            kind::PARENT => (id.as_str(), by, &mut holds),
+            _ => (by, id.as_str(), &mut names),
+        };
+        all.entry(from).or_insert_with(Vec::new).push(to);
     }
-    Ok(out)
+    for id in ids().filter(|id| masks(id)) {
+        let shape = items[id]["params"]["shape"].as_str();
+        names.entry(id).or_default().extend(shape);
+    }
+    let other = |id: &&str| items.contains_key(*id) && !drawn(id);
+    let row = |id: &&str| items[*id]["params"]["layout"].is_string();
+    let row = parents.iter().copied().rfind(row);
+    let mut whole = BTreeSet::new();
+    let mut read: Vec<&str> = kept.iter().copied().collect();
+    while let Some(id) = read.pop() {
+        let named = names.get(id).into_iter().flatten();
+        let groups = named.filter_map(|id| up(doc, id).take_while(other).last());
+        let mut held: Vec<&str> = groups.collect();
+        if !held.is_empty() {
+            held.extend(row);
+        }
+        while let Some(id) = held.pop() {
+            if whole.insert(id) {
+                held.extend(holds.get(id).into_iter().flatten());
+                read.extend(kept.insert(id).then_some(id));
+            }
+        }
+    }
+    if let Some(items) = out["items"].as_object_mut() {
+        items.retain(|id, _| kept.contains(id.as_str()));
+    }
+    for section in ["channels", "drivers", "constraints"] {
+        if let Some(entries) = out.get_mut(section).and_then(Value::as_object_mut) {
+            entries.retain(|id, _| {
+                let row = format!("{section}/{id}");
+                let item = written(doc, &row).filter(|id| items.contains_key(*id));
+                item.is_none_or(|id| kept.contains(id))
+            });
+        }
+    }
+    let played = doc.as_object().and_then(|doc| Program::compile(doc).ok());
+    let timed = |id: &str| played.as_ref().is_some_and(|played| played.shows(id));
+    let begun = at(doc, start);
+    for id in parents.iter().filter(|id| !masks(id)) {
+        let parent = &mut out["items"][id];
+        let mut dropped = vec!["echo", "flip", "parallax"];
+        if timed(id) || begun["items"][id]["visible"] == false {
+            if !["frame@1", "group@1"].contains(&parent["kind"].as_str().unwrap_or("")) {
+                (parent["kind"], parent["params"]) = (json!("group@1"), json!({}));
+            }
+            dropped.extend(["outline", "paint", "rules"]);
+        }
+        if let Some(params) = parent["params"].as_object_mut() {
+            params.retain(|name, _| !dropped.contains(&name.as_str()));
+        }
+    }
+    let read = kept.into_iter().filter(|id| !drawn(id));
+    hold_visible(&mut out, &read.collect::<Vec<_>>(), false);
+    let shown = parents.iter().copied();
+    let shown = shown.chain((!timed(item)).then_some(item));
+    let shown = shown.filter(|id| !masks(id));
+    hold_visible(&mut out, &shown.collect::<Vec<_>>(), true);
+    let hides = |id: &&&str| items[**id]["visible"] == false;
+    let hiding = parents.iter().filter(hides).map(|id| id.to_string());
+    Ok(Alone {
+        doc: out,
+        hiding: hiding.collect(),
+    })
 }
 
 fn per_unit(doc: &Value, size: [u32; 2]) -> [f64; 2] {
@@ -153,26 +229,20 @@ fn per_unit(doc: &Value, size: [u32; 2]) -> [f64; 2] {
 fn evaluated(
     sched: &Scheduler<'_>,
     session: &DocSession,
-    doc: &Value,
+    Alone { doc, hiding }: &Alone,
     k: [f64; 2],
 ) -> Option<Rect> {
     let camera = doc.get("camera").and_then(Value::as_str);
-    let items = doc.get("items")?.as_object()?;
+    let items = evaluated_items(sched, session, doc.as_object()?);
     let mut out = None;
-    for (id, item) in items {
-        if Some(id.as_str()) == camera || item.get("visible") == Some(&Value::Bool(false)) {
+    for (id, item) in &items {
+        if Some(id.as_str()) == camera || hiding.contains(id) || hidden(&items, item) {
             continue;
         }
         let world = session
             .read(sched, "core.world", Some(id))
             .and_then(|(v, _)| v.as_typed::<Transform>());
-        let fields = session
-            .read(sched, "core.fields", Some(id))
-            .and_then(|(v, _)| v.as_typed::<Fields>());
-        let (Some(world), Some(fields)) = (world, fields) else {
-            continue;
-        };
-        let Some(b) = crate::modes::local_box(&fields.to_json()) else {
+        let (Some(world), Some(b)) = (world, crate::modes::local_box(item)) else {
             continue;
         };
         let (min, max) = crate::modes::world_bounds(b, &world);
@@ -287,10 +357,9 @@ fn png_pixels(bytes: &[u8]) -> Result<(Vec<u8>, [u32; 2]), String> {
 }
 
 impl Hub<'_> {
-    fn sheet_frames(&mut self, doc: &Value, times: &[i64]) -> Result<Drawn, Value> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+    fn sheet_frames(&mut self, shown: &Alone, times: &[i64]) -> Result<Drawn, Value> {
+        let doc = &shown.doc;
+        let (mut sched, mut session) = self.loaded(doc);
         let flat = !crate::geometry::popup::draws_3d(doc);
         let mut rgba = Vec::with_capacity(times.len());
         let mut bounds = Vec::with_capacity(times.len());
@@ -302,7 +371,10 @@ impl Hub<'_> {
             size = [u32::from(s[0]), u32::from(s[1])];
             rgba.push(px);
             let k = per_unit(doc, size);
-            bounds.push(flat.then(|| evaluated(&sched, &session, doc, k)).flatten());
+            bounds.push(
+                flat.then(|| evaluated(&sched, &session, shown, k))
+                    .flatten(),
+            );
         }
         Ok(Drawn {
             size,
@@ -315,63 +387,22 @@ impl Hub<'_> {
 
     fn sheet_indexed(
         &mut self,
-        doc: &Value,
+        shown: &Alone,
         times: &[i64],
         ix: &Indexed,
         o: &Options,
     ) -> Result<Drawn, Value> {
-        let gone =
-            || json!({"code": "gpu_unavailable", "why": "no GPU to draw the index target on"});
-        let device = self.gpu3().map(|g| g.device().clone()).ok_or_else(gone)?;
-        let own = self.look_of(doc);
-        let (look, def) = (self.look.clone(), self.look_def.clone());
-        if let Some(own) = own {
-            self.look = own;
-            self.look_def = self.look_def_of(doc);
-        }
-        let out = self.sheet_indexed_in(doc, times, ix, o, &device);
-        (self.look, self.look_def) = (look, def);
-        out
-    }
-
-    fn sheet_indexed_in(
-        &mut self,
-        doc: &Value,
-        times: &[i64],
-        ix: &Indexed,
-        o: &Options,
-        device: &std::sync::Arc<deep_gpu::device::Device>,
-    ) -> Result<Drawn, Value> {
-        let items: Map<String, Value> = doc
-            .get("items")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
-        let (mut rgba, mut light, mut bounds) = (Vec::new(), Vec::new(), Vec::new());
-        let k = per_unit(doc, ix.size);
-        for &t in times {
-            crate::played::load_at(&mut sched, &mut session, doc, t);
-            session.frame(&mut sched, t, &default_view(doc));
-            let painted = crate::frames::drawing_of(&sched, &session)
-                .ok_or_else(|| json!({"code": "no_drawing", "t": t}))?;
-            let marks: Vec<_> = (painted.drawing.iter())
-                .flat_map(|d| d.frame.layers.iter().flat_map(|l| l.marks.iter().cloned()))
-                .collect();
-            let reader = self
-                .clips
-                .reader
-                .get_or_insert_with(|| Reader::new(&device.device));
-            let cells = reader
-                .cells(device, ix, &marks, &items, !o.separate)
-                .map_err(|why| json!({"code": "not_drawn", "t": t, "why": why}))?;
-            let (c, l) = rgba_of(&cells, ix, o.separate);
-            rgba.push(c);
-            light.push(l);
-            bounds.push(evaluated(&sched, &session, doc, k));
-        }
+        let k = per_unit(&shown.doc, ix.size);
+        let read = self.index_walk(
+            &shown.doc,
+            times,
+            |reader, device, marks, items, (sched, session)| {
+                let cells = reader.cells(device, ix, marks, items, !o.separate)?;
+                let (rgba, light) = rgba_of(&cells, ix, o.separate);
+                Ok((rgba, (light, evaluated(sched, session, shown, k))))
+            },
+        )?;
+        let (rgba, (light, bounds)): (Vec<_>, (Vec<_>, Vec<_>)) = read.into_iter().unzip();
         Ok(Drawn {
             size: ix.size,
             bounds,
@@ -407,9 +438,7 @@ impl Hub<'_> {
         anchor: Option<&str>,
         t: i64,
     ) -> Option<[f64; 2]> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded(doc);
         session.frame(&mut sched, t, &default_view(doc));
         let world = session
             .read(&sched, "core.world", Some(item))
@@ -531,7 +560,8 @@ impl Hub<'_> {
             return Err(json!({"code": "empty_range"}));
         }
         let times: Vec<i64> = frames.clone().map(|k| k * frame).collect();
-        let shown = alone(doc, o.item.as_deref())?;
+        let start = frames.start * frame;
+        let shown = alone(doc, o.item.as_deref(), start, &self.startup.sealed)?;
         let drawn = match self.indexed_of(doc) {
             Some(ix) => self.sheet_indexed(&shown, &times, &ix, &o)?,
             None => {
@@ -607,7 +637,7 @@ impl Hub<'_> {
             .fold([0, 0], |m, (_, c)| [m[0].max(c[0]), m[1].max(c[1])]);
         let n = times.len() as u32;
         let grid = Grid::of(n, biggest, o.max)?;
-        let pivot = self.sheet_pivot(&shown, &o, times[0], origin, cell, drawn.per_unit)?;
+        let pivot = self.sheet_pivot(&shown.doc, &o, times[0], origin, cell, drawn.per_unit)?;
         let pages_n = grid.pages();
         let (dir, name) = stem(Path::new(&job.out));
         let named = |stem: &str, page: u32| match page {
