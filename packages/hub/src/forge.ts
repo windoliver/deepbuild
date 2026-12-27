@@ -16,7 +16,7 @@ const isPerson = (user: unknown, author: unknown): boolean => isObj(user) && typ
 
 type PrState = 'open' | 'checks running' | 'merged' | 'released';
 const closes = (body: string): number | undefined => closingIssues(body)[0];
-export interface Task { number: number; title: string; url: string; milestone: { number: number; title: string; due: number | null } | null; blockers: number[] | { unread: string } }
+export interface Task { number: number; title: string; url: string; milestone: { number: number; title: string; due: number | null } | null; blockers: (number | string)[] | { unread: string } }
 export interface Raw { open: Task[]; linked: [number, number][] }
 interface Issue { number: number; state: string; body: string; url: string; held: boolean }
 const issueOf = (i: Obj): Issue => ({
@@ -168,15 +168,18 @@ export class Forge {
         .filter((e) => e.event === 'ready_for_review' && typeof e.created_at === 'string').map((e) => Date.parse(String(e.created_at)));
     } catch { return null; }
   }
+  async issueState(repo: string, n: number): Promise<string | undefined> {
+    return this.get(`/repos/${repo}/issues/${n}`).then((got) => (isObj(got) ? String(got.state) : undefined), () => undefined);
+  }
   async ready(repo: string): Promise<Raw | undefined> {
     const root = `/repos/${repo}`;
     try {
       const listed = (await this.all(`${root}/issues?state=open&per_page=100`)).filter(isObj).filter((i) => !('pull_request' in i));
       const open = new Set(listed.map((x) => Number(x.number)));
-      const states = new Map<number, string>();
-      const stateOf = async (n: number): Promise<string> => {
-        if (open.has(n)) return 'open';
-        if (!states.has(n)) states.set(n, await this.get(`${root}/issues/${n}`).then((got) => (isObj(got) ? String(got.state) : 'unknown'), (e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return 'missing'; }));
+      const states = new Map<number | string, string>();
+      const stateOf = async (n: number | string): Promise<string> => {
+        if (typeof n === 'number' && open.has(n)) return 'open';
+        if (!states.has(n)) states.set(n, await this.get(typeof n === 'number' ? `${root}/issues/${n}` : n).then((got) => (isObj(got) ? String(got.state) : 'unknown'), (e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return 'missing'; }));
         return states.get(n)!;
       };
       const tasks: Task[] = [];
@@ -189,17 +192,22 @@ export class Forge {
           if (!status) throw e;
           return `#${i.number}'s blocked-by links, which the forge answered ${status} for`;
         });
-        let blockers: Task['blockers'] = typeof links === 'string' ? { unread: links } : links.filter((b) => b.state !== 'closed').map((b) => Number(b.number));
-        for (const d of dependsOn(i.body, repo).here) {
+        const ours = (b: Obj) => typeof b.repository_url !== 'string' || b.repository_url.toLowerCase().endsWith(root.toLowerCase());
+        const line = unreadDependency(i.body);
+        let blockers: Task['blockers'] = typeof links === 'string' ? { unread: links } : line !== undefined ? { unread: `#${i.number}'s Depends on line "${line.trim()}", which names no issue` }
+          : links.filter((b) => b.state !== 'closed').map((b) => (ours(b) ? Number(b.number) : String(b.html_url)));
+        const { here, elsewhere } = dependsOn(i.body, repo);
+        for (const d of [...here, ...elsewhere]) {
           if (!Array.isArray(blockers)) break;
           const state = await stateOf(d);
-          if (state === 'missing') blockers = { unread: `#${i.number}'s Depends on #${d}, which the forge answered 404 for` };
-          else if (state !== 'closed' && !blockers.includes(d)) blockers.push(d);
+          const named = typeof d === 'number' ? `#${d}` : d.slice('/repos/'.length).replace('/issues/', '#');
+          if (state === 'missing') blockers = { unread: `#${i.number}'s Depends on ${named}, which the forge answered 404 for` };
+          else if (state !== 'closed' && !blockers.includes(typeof d === 'number' ? d : named)) blockers.push(typeof d === 'number' ? d : named);
         }
         tasks.push({
           number: i.number, title: String(x.title ?? ''), url: i.url,
           milestone: m ? { number: Number(m.number), title: String(m.title ?? ''), due: typeof m.due_on === 'string' ? Date.parse(m.due_on) : null } : null,
-          blockers: Array.isArray(blockers) ? blockers.sort((a, b) => a - b) : blockers,
+          blockers,
         });
       }
       const linked: [number, number][] = [];

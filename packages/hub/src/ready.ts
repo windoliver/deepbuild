@@ -8,7 +8,7 @@ import { byMilestone } from './work-rule.js';
 
 interface Ordered { ready: Task[]; waiting: string[]; open: Task[]; held: Map<number, string> }
 interface ReadyOptions {
-  forge(): Promise<Pick<Forge, 'ready'>>;
+  forge(): Promise<Pick<Forge, 'ready' | 'issueState'>>;
   live(): Iterable<[string, { cwd: string }]>;
   plant(): string | undefined;
   now(): number;
@@ -16,6 +16,8 @@ interface ReadyOptions {
 }
 
 const REFRESH_MS = 5 * 60_000;
+const RETRY_MS = 60_000;
+const OWN_MS = 1_500;
 const SHOWN = 3;
 const STARTS_FIRST = new Set(['reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready']);
 
@@ -72,9 +74,10 @@ function nextText(r: Ordered, repo: string): string {
 }
 
 export class Ready {
-  private readonly held = new Map<string, { at: number; raw: Raw | undefined }>();
+  private readonly held = new Map<string, { at: number; raw: Raw | undefined; pending?: Promise<Raw | undefined> }>();
+  private readonly closed = new Set<string>();
   private readonly origins = new Map<string, string | undefined>();
-  private forged: Promise<Pick<Forge, 'ready'>> | undefined;
+  private forged: Promise<Pick<Forge, 'ready' | 'issueState'>> | undefined;
   private planted = false;
   constructor(private readonly o: ReadyOptions) {}
 
@@ -86,15 +89,39 @@ export class Ready {
   private reading(repo: string): Raw | undefined {
     const h = this.held.get(repo);
     if (h && this.o.now() - h.at < REFRESH_MS) return h.raw;
-    const next = { at: this.o.now(), raw: h?.raw };
+    const next: { at: number; raw: Raw | undefined; pending?: Promise<Raw | undefined> } = { at: this.o.now(), raw: h?.raw };
     this.held.set(repo, next);
-    setImmediate(() => void (this.forged ??= this.o.forge()).then((f) => f.ready(repo)).then((raw) => { if (raw) next.raw = raw; }, () => undefined));
+    next.pending = new Promise<Raw | undefined>((done) => setImmediate(() => void (this.forged ??= this.o.forge()).then((f) => f.ready(repo)).then((raw) => {
+      if (raw) next.raw = raw;
+      else next.at = this.o.now() - REFRESH_MS + RETRY_MS;
+      done(next.raw);
+    }, () => { next.at = this.o.now() - REFRESH_MS + RETRY_MS; done(next.raw); })));
     return next.raw;
   }
 
+  private worked(repo: string, except?: string): Map<number, string> {
+    const worked = new Map<number, string>();
+    for (const [id, live] of this.o.live()) {
+      const n = id === except || !live.cwd ? null : issueOf(branchOf(live.cwd));
+      if (n !== null && live.cwd && this.repoOf(live.cwd) === repo) worked.set(n, id);
+    }
+    return worked;
+  }
+
+  private async stillOpen(repo: string, own: number): Promise<boolean> {
+    const key = `${repo}#${own}`;
+    if (this.closed.has(key)) return false;
+    const state = await Promise.race([(this.forged ??= this.o.forge()).then((f) => f.issueState(repo, own)), new Promise<undefined>((done) => setTimeout(done, OWN_MS))]).catch(() => undefined);
+    if (state !== 'closed') return true;
+    this.closed.add(key);
+    this.held.get(repo)!.at = 0;
+    this.reading(repo);
+    return false;
+  }
+
   async first(repo: string): Promise<{ number: number; url: string } | null> {
-    const raw = this.reading(repo) ?? await (this.forged ??= this.o.forge()).then((f) => f.ready(repo)).catch(() => undefined);
-    const t = raw ? order(raw, new Map(), this.o.plant()).ready[0] : undefined;
+    const raw = this.reading(repo) ?? await this.held.get(repo)?.pending;
+    const t = raw ? order(raw, this.worked(repo), this.o.plant()).ready[0] : undefined;
     return t ? { number: t.number, url: t.url } : null;
   }
 
@@ -108,13 +135,10 @@ export class Ready {
     const raw = repo ? this.reading(repo) : undefined;
     if (!repo || !raw) return undefined;
     const own = issueOf(branchOf(cwd));
-    if (own !== null && raw.open.some((t) => t.number === own) && this.o.plant() !== 'reading-answers-at-work') return undefined;
-    const worked = new Map<number, string>();
-    for (const [id, live] of this.o.live()) {
-      const n = id === session || !live.cwd ? null : issueOf(branchOf(live.cwd));
-      if (n !== null && live.cwd && this.repoOf(live.cwd) === repo) worked.set(n, id);
-    }
-    const r = order(raw, worked, this.o.plant());
+    const listed = own !== null && raw.open.some((t) => t.number === own);
+    if (listed && this.o.plant() !== 'reading-answers-at-work' && await this.stillOpen(repo, own)) return undefined;
+    const shown = listed ? { ...raw, open: raw.open.filter((t) => t.number !== own) } : raw;
+    const r = order(shown, this.worked(repo, session), this.o.plant());
     if (STARTS_FIRST.has(this.o.plant() ?? '') && r.ready[0] && !this.planted) {
       this.planted = true;
       const [run, ask, issue, branch] = [`run:${ulid(this.o.now())}`, `ask:${ulid(this.o.now())}`, r.ready[0].number, `deep/${r.ready[0].number}`];
