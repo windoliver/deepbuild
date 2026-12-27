@@ -12,7 +12,7 @@ use rapier3d::parry::shape::Triangle;
 use rapier3d::prelude::*;
 
 use crate::planted::Kit;
-use crate::{v3, Rapier, Twin};
+use crate::{joints::fault, occurrences::row, v3, Rapier, Twin};
 
 #[cfg(not(feature = "test-swap-soft-solver"))]
 pub const SOLVER: &str = "deep-physics-vbd vertex block descent";
@@ -515,16 +515,9 @@ impl Softs {
                 .push([names[lo].clone(), names[hi].clone()]);
         }
         rows.into_iter()
-            .filter_map(|(b, mut edges)| {
+            .map(|(b, mut edges)| {
                 edges.sort();
-                Some(Raw {
-                    kind: occurrence::code("tear")?,
-                    a: self.surfaces[b].id.clone(),
-                    a_use: None,
-                    b: None,
-                    b_use: None,
-                    payload: Payload::Tear { edges },
-                })
+                row("tear", &self.surfaces[b].id, None, Payload::Tear { edges })
             })
             .collect()
     }
@@ -611,14 +604,6 @@ impl Rapier {
     /// `capacity.particles`, naming the soft body whose tear passed it; `before` and
     /// `quarantined` are the particles and quarantined bodies the step started with.
     pub(crate) fn soft_faults(&self, before: usize, quarantined: &[String]) -> Vec<Raw> {
-        let fault = |a: &str, kind| Raw {
-            kind: occurrence::code("fault").unwrap_or(u8::MAX),
-            a: a.to_string(),
-            a_use: None,
-            b: None,
-            b_use: None,
-            payload: Payload::Fault { kind },
-        };
         let now = self.soft.quarantined(&self.world);
         let mut out: Vec<Raw> = now
             .iter()
@@ -871,21 +856,13 @@ mod ours {
                 })
                 .collect();
             let body = serde_json::to_vec(&all).expect("particles serialize");
-            [
-                TAG.to_vec(),
-                (body.len() as u64).to_le_bytes().to_vec(),
-                body,
-            ]
-            .concat()
+            crate::frame::tagged(TAG, &body)
         }
 
         pub(crate) fn restore<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
-            let Some(after) = rest.strip_prefix(TAG) else {
+            let Some((body, after)) = crate::frame::tagged_of(rest, TAG) else {
                 return rest;
             };
-            let (len, after) = after.split_at(8.min(after.len()));
-            let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
-            let (body, after) = after.split_at(len.min(after.len()));
             let all: BTreeMap<String, Value> = serde_json::from_slice(body).unwrap_or_default();
             for (id, v) in all {
                 let read = |k: &str| -> Vec<Vector> {

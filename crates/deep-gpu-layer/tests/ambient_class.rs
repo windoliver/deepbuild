@@ -3,8 +3,7 @@
 //! runs, and draws and submits nothing while its window is hidden or unfocused, where a work
 //! product pauses only while hidden. On the noop backend, so it needs no GPU.
 
-use std::io::Write;
-use std::process::{Command, Stdio};
+mod common;
 
 use serde_json::{json, Value};
 
@@ -31,18 +30,7 @@ fn doc(class: &str) -> Value {
 fn live(dir: &std::path::Path, mut call: Value) -> Value {
     call["call"] = json!("live");
     call["look"] = json!({"roles": {"ground": "#000000", "accent": "#1aa3c8"}});
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .args(["run", "--backend", "noop"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
-    assert_eq!(answer["ok"], true, "the scenario ran: {answer}");
-    let reply = answer["replies"][0].clone();
+    let reply = common::run(dir, &["--backend", "noop"], json!([call])).remove(0);
     assert!(
         reply.get("code").is_none(),
         "the live call answered: {reply}"

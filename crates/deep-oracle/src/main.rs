@@ -1,10 +1,10 @@
 use std::io::Read;
 use std::path::Path;
 
-use deep_oracle::{check, compare, flip, lab, rgb8};
+use deep_oracle::{check, compare, flip, lab, rgb8, truth};
 use serde_json::{json, Value};
 
-const USAGE: &str = "usage: deep-oracle check [--planted test_shifted] | flip <reference.png> <test.png> --map <file> | delta-e2000 [--planted delta_e76] | compare";
+const USAGE: &str = "usage: deep-oracle check [--planted test_shifted] | flip <reference.png> <test.png> --map <file> | delta-e2000 [--planted delta_e76] | compare | truth";
 
 fn stdin_json() -> Result<Value, String> {
     let mut text = String::new();
@@ -74,6 +74,7 @@ fn main() {
         },
         (Some("delta-e2000"), None | Some("delta_e76")) => delta_e(planted),
         (Some("compare"), None) => stdin_json().and_then(|r| compare(&r)),
+        (Some("truth"), None) => stdin_json().and_then(|r| truth::truth(&r)),
         _ => Err(USAGE.into()),
     };
     let (line, code) = match answer {

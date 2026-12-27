@@ -7,6 +7,7 @@
 //! input kinds writes each input's fields (`{world: {input: [field]}}`); a list of input IDs alone
 //! fires each with no data. A field written `<name>.<i>` (#5987) is element i of a vector field.
 
+use deep_sandbox_wasmtime::Runner;
 use serde_json::{json, Map, Value};
 
 use super::Item;
@@ -79,17 +80,20 @@ pub fn size(fires: &[Fire]) -> u32 {
 }
 
 /// Clears every count an item's step may set, its emitted kinds' and its fires', noting the pages.
-pub(crate) fn clear(item: &Item, memory: &mut [u8], touched: &mut Vec<u64>, page: u64) {
+pub(crate) fn clear(item: &Item, runner: &mut Runner, touched: &mut Vec<u64>, page: u64) {
+    let mut zero = |at: usize| {
+        let count = runner.span_mut("memory", at..at + 4).expect("a memory");
+        count.fill(0);
+        touched.push(at as u64 / page);
+    };
     let mut at = item.emits_at as usize;
     for e in &item.emits {
-        memory[at..at + 4].fill(0);
-        touched.push(at as u64 / page);
+        zero(at);
         at += e.size() as usize;
     }
     let mut at = item.fires_at as usize;
     for f in item.fires.iter().filter(|f| f.on_emit.is_none()) {
-        memory[at..at + 4].fill(0);
-        touched.push(at as u64 / page);
+        zero(at);
         at += f.size() as usize;
     }
 }
@@ -159,12 +163,7 @@ pub fn of(rec: &Record, items: &[Item]) -> Vec<Value> {
     for item in items.iter().filter(|i| !i.fires.is_empty()) {
         let name = format!("{}.fires", item.id);
         for (k, (_, arrays)) in &rec.steps {
-            for f in arrays
-                .get(&name)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for f in deep_canvas::document::elements_in(arrays.get(&name)) {
                 let t = k * item.step + f["offset"].as_i64().unwrap_or(0);
                 let mut row = json!({"item": item.id, "step": k, "t": t});
                 if let (Some(o), Some(fire)) = (row.as_object_mut(), f.as_object()) {
@@ -185,7 +184,7 @@ mod tests {
     use serde_json::json;
 
     use crate::piece::{check, History};
-    use crate::world::{track_of, Record, World};
+    use crate::world::{Record, World};
 
     /// A program that marks a fire of `lab.jump` at step 3 with a height of 1.5, and at no other.
     const FIRES_AT_3: &str = r#"(module (memory (export "memory") 1 1)
@@ -208,15 +207,8 @@ mod tests {
             check(&piece, &Default::default(), &mut History::new()).expect("it checks"),
         );
         let mut rec = Record::default();
-        let mut w = World::new(
-            piece.clone(),
-            track_of(&[]),
-            false,
-            Default::default(),
-            &mut rec,
-            None,
-        )
-        .expect("a world");
+        let mut w =
+            World::fresh(&piece, &[], false, Default::default(), &mut rec).expect("a world");
         w.run(10, &mut rec, &mut |_, _| {});
         let fires = super::of(&rec, &piece.items);
         let len = piece.items[0].step;

@@ -2,9 +2,10 @@
 //! catalog without a row: the catalog's bytes with that row's `offers` cell set to 0, every other
 //! byte as it was, played in the catalog's place under its own hash, as logic.tuning's moved copy is baked.
 
+use deep_canvas::canon::sha256_hex;
 use serde_json::{json, Value};
 
-use super::{refused, sha_hex};
+use super::refused;
 
 /// The copy a play's `off` names: its hash, its bytes and what the answer says of it.
 pub(super) struct Off {
@@ -61,7 +62,7 @@ pub(super) fn of(
     copy.get_mut(at..at + width)
         .ok_or_else(|| bad(format!("{table}'s offers pass the catalog's end")))?
         .fill(0);
-    let sha256 = sha_hex(&copy);
+    let sha256 = sha256_hex(&copy);
     let mut named = 0;
     for a in piece
         .get_mut("items")

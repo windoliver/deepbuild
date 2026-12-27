@@ -6,11 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::grammar::Seeded;
 use deep_canvas::ops::{atan2, cos, sin, sqrt};
 use serde_json::{json, Map, Value};
 
 use crate::deviation::{Bvh, PACKET};
-use crate::geom::{add, cross, dot, length, scale, sub, unit, Mesh, V3};
+use crate::geom::{add, box_of, cross, dot, length, root_of, scale, sub, unit, Mesh, V3};
 use crate::poly::Poly;
 
 /// The fixed directions occlusion casts, in the upper hemisphere of each point's normal.
@@ -52,19 +53,12 @@ fn triangle_area(m: &Mesh, t: usize) -> f64 {
 fn islands(m: &Mesh) -> Vec<f64> {
     let w = m.welded();
     let mut root: Vec<usize> = (0..w.iter().max().map_or(0, |x| *x as usize + 1)).collect();
-    fn find(root: &mut [usize], mut a: usize) -> usize {
-        while root[a] != a {
-            root[a] = root[root[a]];
-            a = root[a];
-        }
-        a
-    }
     for t in 0..m.triangles() {
         let a = w[m.indices[3 * t] as usize] as usize;
         for j in 1..3 {
             let (x, y) = (
-                find(&mut root, a),
-                find(&mut root, w[m.indices[3 * t + j] as usize] as usize),
+                root_of(&mut root, a),
+                root_of(&mut root, w[m.indices[3 * t + j] as usize] as usize),
             );
             root[x.max(y)] = x.min(y);
         }
@@ -72,7 +66,7 @@ fn islands(m: &Mesh) -> Vec<f64> {
     let mut number: BTreeMap<usize, usize> = BTreeMap::new();
     (0..m.triangles())
         .map(|t| {
-            let r = find(&mut root, w[m.indices[3 * t] as usize] as usize);
+            let r = root_of(&mut root, w[m.indices[3 * t] as usize] as usize);
             let next = number.len();
             *number.entry(r).or_insert(next) as f64
         })
@@ -139,17 +133,10 @@ fn convexity(p: &Poly) -> Vec<f64> {
 /// The 32 fixed directions, spread over the sphere from a fixed hash, the same on every
 /// machine.
 fn directions() -> [V3; RAYS] {
-    let mut state: u64 = 0x2015_0cc1_u64;
-    let mut next = || {
-        // SplitMix64.
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
-    };
+    let mut draws = Seeded::new(0x2015_0cc1);
     std::array::from_fn(|_| {
-        let (z, phi) = (1.0 - 2.0 * next(), std::f64::consts::TAU * next());
+        let z = 1.0 - 2.0 * draws.unit();
+        let phi = std::f64::consts::TAU * draws.unit();
         let r = sqrt((1.0 - z * z).max(0.0));
         [r * cos(phi), z, r * sin(phi)]
     })
@@ -210,13 +197,7 @@ pub fn hidden(tris: &[[V3; 3]]) -> Vec<bool> {
         [0.05, 0.9, 0.05],
         [0.05, 0.05, 0.9],
     ];
-    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for p in tris.iter().flatten() {
-        for k in 0..3 {
-            lo[k] = lo[k].min(p[k]);
-            hi[k] = hi[k].max(p[k]);
-        }
-    }
+    let [lo, hi] = box_of(tris.iter().flatten().copied());
     let off = if tris.is_empty() {
         0.0
     } else {
@@ -433,14 +414,7 @@ mod tests {
 
     fn built(kind: &str, params: Value) -> Mesh {
         let doc = json!({"items": {}});
-        let ctx = Ctx {
-            doc: &doc,
-            id: "it",
-            plants: Default::default(),
-            outlines: &[],
-            planted: None,
-            pool: None,
-        };
+        let ctx = Ctx::bare(&doc, "it");
         builders::build(kind, &params, &ctx).unwrap()
     }
 

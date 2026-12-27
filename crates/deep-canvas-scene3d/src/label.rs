@@ -11,7 +11,7 @@ use std::sync::Arc;
 use deep_text::{face_of, raster_size, Atlas, Page, Placed, Role, Shaped, Shaper, Spec, PHASES};
 pub use deep_text::{PAGE, PAGES};
 
-use crate::memo::Memo;
+use crate::memo::{Files, Memo};
 
 /// The em a world-size label's run is shaped at: its size is in meters, so its glyphs scale.
 pub const WORLD_EM_PX: f32 = 64.0;
@@ -74,6 +74,7 @@ pub struct Labels {
     /// #265: the places trails and wakes read at earlier times, kept by their document.
     pub(crate) places: crate::trail::Memo,
     memo: Arc<Memo>,
+    files: Arc<Files>,
 }
 
 impl Default for Labels {
@@ -96,9 +97,17 @@ impl Labels {
             runs: BTreeMap::new(),
             fixed_em: false,
             placed: true,
-            trails: BTreeMap::new(),
+            trails: Default::default(),
             places: Default::default(),
             memo,
+            files: Arc::default(),
+        }
+    }
+
+    pub fn reading(files: Arc<Files>) -> Self {
+        Labels {
+            files,
+            ..Self::new()
         }
     }
 
@@ -113,8 +122,15 @@ impl Labels {
         &self.memo
     }
 
+    pub(crate) fn files(&self) -> &Arc<Files> {
+        &self.files
+    }
+
     pub fn twin(&self) -> Labels {
-        Labels::sharing(self.memo.clone())
+        Labels {
+            files: self.files.clone(),
+            ..Labels::sharing(self.memo.clone())
+        }
     }
 
     /// The atlas pages, as the frame's glyphs sample them.

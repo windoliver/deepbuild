@@ -4,20 +4,34 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas_effects::{check, graph, module};
-use deep_canvas_scene3d::scene::{Scene, Solid};
-use deep_canvas_scene3d::{gpu, light};
+use deep_canvas_scene3d::light;
+use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::seam::Clock;
-use deep_scene3d_render::path::{self, tiles, Failure, Final, Finish, Traced};
-use serde_json::{json, Value};
+use deep_scene3d_render::path::{self, tiles, Caught, Failure, Final, Finish, Stop, Traced};
+use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
 use crate::refusal::Refusal;
+use crate::regions::Named;
 use crate::session3::{self, Drawn, Opened};
 use crate::view3d_args::Args;
-use crate::view3d_reply::Row;
+use crate::view3d_reply::{write_named, Row};
 use crate::{App, Planted};
 
+mod matched;
+use matched::{matched, mean_log_bgra, still_log, Reference, AS_LIVE};
+
 const SHUTTER: usize = 8;
+
+const SHOWN: [&str; 7] = [
+    "cutaway",
+    "hidden",
+    "patches",
+    "reduced_motion",
+    "selection",
+    "states",
+    "viewer",
+];
 
 pub(crate) fn shutter(
     open: Option<f64>,
@@ -48,8 +62,6 @@ pub const PLANTED: [&str; 9] = [
 
 const LEAVES_LOSS: &str = "loss_leaves_files_and_drops_frames";
 
-const LOG_FLOOR: f64 = 1e-3;
-
 fn planted(app: Option<Planted>, name: &str) -> bool {
     matches!(app, Some(Planted::Named(n)) if n == name)
 }
@@ -59,7 +71,11 @@ pub(crate) struct Asked {
     bounces: u32,
     roulette_after: u32,
     denoise: bool,
+    unbiased: bool,
+    beam: bool,
     batch: u32,
+    alpha: bool,
+    stop: Option<Stop>,
     iou: f64,
     exposure: f64,
     oracle: Option<(PathBuf, u64)>,
@@ -80,8 +96,8 @@ pub(crate) fn asked(
         Some(_) => return Err(bad("export.frames is realtime or path_traced")),
     }
     let path = &export["path"];
-    let whole = |k: &str, d: u32, lo: u64, hi: u64| -> Result<u32, Refusal> {
-        match &path[k] {
+    let whole_in = |of: &Value, k: &str, d: u32, lo: u64, hi: u64| -> Result<u32, Refusal> {
+        match &of[k.rsplit('.').next().unwrap_or(k)] {
             Value::Null => Ok(d),
             v => v
                 .as_u64()
@@ -94,11 +110,36 @@ pub(crate) fn asked(
                 }),
         }
     };
+    let whole = |k: &str, d, lo, hi| whole_in(path, k, d, lo, hi);
+    let stop = match &path["stop"] {
+        Value::Null => None,
+        s => Some(Stop {
+            noise: (s["noise"].as_f64())
+                .filter(|n| *n > 0.0 && n.is_finite())
+                .ok_or_else(|| bad("export.path.stop.noise is a number over 0"))?
+                as f32,
+            min: whole_in(s, "stop.min", 64, 1, 65_536)?,
+            every: whole_in(s, "stop.every", 64, 1, 65_536)?,
+        }),
+    };
     let denoise = match path["denoise"].as_str() {
         None | Some("none") => false,
         Some("oidn") => true,
         Some(_) => return Err(bad("export.path.denoise is none or oidn")),
     };
+    let alpha = match export["video"]["alpha"].as_str() {
+        None => false,
+        Some("straight") => true,
+        Some(_) => return Err(bad("export.video.alpha is straight: a PNG holds no other")),
+    };
+    let unbiased = path["unbiased"].as_bool().unwrap_or(false);
+    let biasing = [("denoise", denoise), ("stop", !path["stop"].is_null())];
+    if let Some((setting, _)) = biasing.iter().find(|(_, on)| unbiased && *on) {
+        return Err(Refusal::new(
+            "biased_reference",
+            format!("export.path.{setting} is on, and an unbiased final takes no setting that biases it"),
+        ));
+    }
     let unit = |k: &str, d: f64| -> Result<f64, Refusal> {
         match &export["match"][k] {
             Value::Null => Ok(d),
@@ -123,7 +164,11 @@ pub(crate) fn asked(
         bounces: whole("bounces", 8, 1, 255)?,
         roulette_after: whole("roulette_after", 3, 0, 255)?,
         denoise,
+        unbiased,
+        beam: path["beam"].as_bool().unwrap_or(false),
         batch: whole("batch", 0, 1, 65_536)?,
+        alpha,
+        stop,
         iou: unit("iou", 0.99)?,
         exposure: unit("exposure", 0.33)?,
         oracle,
@@ -262,6 +307,7 @@ fn load_oidn() -> Result<Oidn, String> {
 }
 
 fn oidn() -> Result<&'static Oidn, String> {
+    // fixed: load_oidn, one library's entry points, tool name and weights hash, once a process
     static LOADED: OnceLock<Result<Oidn, String>> = OnceLock::new();
     LOADED.get_or_init(load_oidn).as_ref().map_err(Clone::clone)
 }
@@ -270,15 +316,10 @@ fn denoised(
     o: &Oidn,
     size: [u32; 2],
     color: &[[f32; 4]],
-    albedo: &[[f32; 3]],
-    normal: &[[f32; 3]],
+    guides: Option<[&[[f32; 3]]; 2]>,
 ) -> Result<Vec<[f32; 3]>, String> {
     let (w, h) = (size[0] as usize, size[1] as usize);
     let mut color: Vec<[f32; 3]> = color.iter().map(|c| [c[0], c[1], c[2]]).collect();
-    let mut albedo = albedo.to_vec();
-    let mut normal = normal.to_vec();
-    let mut clean_albedo = vec![[0.0f32; 3]; w * h];
-    let mut clean_normal = vec![[0.0f32; 3]; w * h];
     let mut output = vec![[0.0f32; 3]; w * h];
     unsafe {
         let device = (o.new_device)(1);
@@ -298,29 +339,36 @@ fn denoised(
             (o.execute)(filter);
             (o.release_filter)(filter);
         };
-        run(
-            &[
-                (c"albedo", albedo.as_mut_ptr()),
-                (c"output", clean_albedo.as_mut_ptr()),
-            ],
-            &[],
-        );
-        run(
-            &[
-                (c"normal", normal.as_mut_ptr()),
-                (c"output", clean_normal.as_mut_ptr()),
-            ],
-            &[],
-        );
-        run(
-            &[
-                (c"color", color.as_mut_ptr()),
-                (c"albedo", clean_albedo.as_mut_ptr()),
-                (c"normal", clean_normal.as_mut_ptr()),
-                (c"output", output.as_mut_ptr()),
-            ],
-            &[c"hdr", c"cleanAux"],
-        );
+        let light = (c"color", color.as_mut_ptr());
+        let cleaned = (c"output", output.as_mut_ptr());
+        if let Some(guides) = guides {
+            let [mut albedo, mut normal] = guides.map(|g| (g.to_vec(), vec![[0.0f32; 3]; w * h]));
+            run(
+                &[
+                    (c"albedo", albedo.0.as_mut_ptr()),
+                    (c"output", albedo.1.as_mut_ptr()),
+                ],
+                &[],
+            );
+            run(
+                &[
+                    (c"normal", normal.0.as_mut_ptr()),
+                    (c"output", normal.1.as_mut_ptr()),
+                ],
+                &[],
+            );
+            run(
+                &[
+                    light,
+                    (c"albedo", albedo.1.as_mut_ptr()),
+                    (c"normal", normal.1.as_mut_ptr()),
+                    cleaned,
+                ],
+                &[c"hdr", c"cleanAux"],
+            );
+        } else {
+            run(&[light, cleaned], &[]);
+        }
         let mut said: *const c_char = std::ptr::null();
         let error = (o.device_error)(device, &mut said);
         (o.release_device)(device);
@@ -336,6 +384,13 @@ fn denoised(
     Ok(output)
 }
 
+fn clean_shadow(o: &Oidn, size: [u32; 2], caught: &Caught) -> Result<Vec<f32>, String> {
+    let share = caught.share_behind_items(size);
+    let shadow: Vec<[f32; 4]> = share.iter().map(|s| [*s, *s, *s, 1.0]).collect();
+    let clean = denoised(o, size, &shadow, None)?;
+    Ok(clean.iter().map(|c| c[1].clamp(0.0, 1.0)).collect())
+}
+
 fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
     let previous: Mutex<Option<Vec<[f32; 4]>>> = Mutex::new(None);
     let reads_previous = planted(app, "denoiser_reads_previous_frame");
@@ -344,7 +399,11 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
     Arc::new(move |asked: &Final, t: &Traced| {
         let mut light = t.color.clone();
         if denoise {
-            let mut input = t.color.clone();
+            if let Some(caught) = &t.caught {
+                let clean = clean_shadow(oidn()?, t.size, caught)?;
+                caught.shade(&mut light, &caught.share, &clean);
+            }
+            let mut input = light.clone();
             if reads_previous {
                 let mut kept = previous
                     .lock()
@@ -358,7 +417,7 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
                 }
                 *kept = Some(t.color.clone());
             }
-            let clean = denoised(oidn()?, t.size, &input, &t.albedo, &t.normal)?;
+            let clean = denoised(oidn()?, t.size, &input, Some([&t.albedo, &t.normal]))?;
             for ((l, c), a) in light.iter_mut().zip(&clean).zip(&t.albedo) {
                 for k in 0..3 {
                     l[k] = if albedo_again { c[k] * a[k] } else { c[k] };
@@ -371,6 +430,13 @@ fn finisher(denoise: bool, app: Option<Planted>) -> Finish {
             }
         }
         Ok(light)
+    })
+}
+
+fn adapter(app: &mut App) -> Value {
+    app.worker.run(|state| {
+        let traced_on = |c: &deep_gpu::seam::Choice| json!({"name": c.adapter.name, "driver": c.adapter.driver});
+        state.gpu.seam().map_or(Value::Null, traced_on)
     })
 }
 
@@ -397,7 +463,23 @@ struct Kept {
     key: String,
     hash: String,
     part: Option<Part>,
+    adapter: Value,
     matched: Vec<Value>,
+    maps: Option<Maps>,
+}
+
+#[derive(Clone)]
+struct Maps {
+    samples: Vec<u8>,
+    error: Vec<u8>,
+}
+
+#[derive(Default)]
+struct Stored {
+    hash: String,
+    matched: Vec<Value>,
+    maps: Option<Maps>,
+    adapter: Value,
 }
 
 struct Staging(PathBuf);
@@ -445,34 +527,15 @@ impl Drop for Part {
     }
 }
 
-struct Reference {
-    ids: Vec<u32>,
-    picks: Vec<(String, u32)>,
-    log: f64,
-}
-
-impl Reference {
-    fn of(drawn: Drawn) -> Option<Reference> {
-        let (linear, ids) = drawn.targets?;
-        let pixels = linear.as_chunks::<16>().0.iter();
-        Some(Reference {
-            ids: path::unpacked(&ids),
-            picks: drawn.picks,
-            log: mean_log(pixels.map(|p| {
-                let c: [f32; 4] = bytemuck::pod_read_unaligned(p);
-                luminance([c[0], c[1], c[2]])
-            })),
-        })
-    }
-}
-
 pub(crate) struct Run {
+    out: String,
     asked: Asked,
     raster: bool,
     planted: Option<Planted>,
-    bits: u32,
+    bits: u64,
     seed: u64,
     store: Option<PathBuf>,
+    adapter: Value,
     base_key: Value,
     finish: Finish,
     tile: [u32; 2],
@@ -485,19 +548,25 @@ pub(crate) struct Run {
     hashes: Vec<String>,
     traced: Vec<u64>,
     matched: Vec<Value>,
+    slab: Value,
+    maps: [Vec<String>; 2],
     issues: Vec<Value>,
     oracle: Vec<Value>,
     match_s: Vec<f64>,
+    trace_s: Vec<f64>,
     kept: Vec<Kept>,
     pending: Option<Pending>,
+    media: Value,
+    given: Option<Vec<[f32; 4]>>,
     drawn_without: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
 struct Pending {
     n: u64,
     key: String,
-    cached: Option<(String, Vec<Value>)>,
+    cached: Option<Stored>,
     reference: Option<Reference>,
+    sky: Option<String>,
     match_s: f64,
 }
 
@@ -520,14 +589,6 @@ fn record_path(store: &Path, key: &str) -> PathBuf {
 
 fn part_of(id: &str) -> &str {
     id.split('#').next().unwrap_or(id)
-}
-
-fn brushed_glass(s: &Solid) -> bool {
-    let writes = |output| (s.op.as_ref()).is_some_and(|o| gpu::writes(&o.item, &[output]));
-    s.material.as_ref().is_some_and(|m| {
-        (m.lobes.transmission > 0.0 || writes("transmission"))
-            && (m.lobes.anisotropy != 0.0 || writes("anisotropy"))
-    })
 }
 
 fn discards_by_the_view(part: &str, id: &str, op: &Value) -> Result<(), Refusal> {
@@ -565,7 +626,12 @@ fn casters_discard_by_their_own(args: &Args) -> Result<(), Refusal> {
 }
 
 impl Run {
-    pub(crate) fn open(app: &mut App, args: &Args) -> Result<Option<Run>, Refusal> {
+    pub(crate) fn open(
+        app: &mut App,
+        out: &str,
+        args: &Args,
+        looks: &BTreeMap<String, Named>,
+    ) -> Result<Option<Run>, Refusal> {
         let Some(asked) = asked(&args.call, &args.assets)? else {
             return Ok(None);
         };
@@ -590,18 +656,26 @@ impl Run {
             Some(o) => json!({"tool": o.tool, "weights": o.weights}),
             None => json!("none"),
         };
+        let looks: Map<String, Value> = (looks.iter())
+            .map(|(name, look)| (name.clone(), look.json.clone()))
+            .collect();
         let base_key = json!({
             "final": 1,
             "doc": args.doc,
             "assets": args.assets.keys().collect::<Vec<_>>(),
             "look": args.look_json,
+            "looks": looks,
+            "shown": SHOWN.map(|field| &args.call[field]),
             "fps": args.fps,
             "size": args.size,
             "path": {
                 "samples": asked.samples,
                 "bounces": asked.bounces,
                 "roulette_after": asked.roulette_after,
+                "unbiased": asked.unbiased,
+                "beam": asked.beam,
                 "denoise": if omits { Value::Null } else { denoise },
+                "stop": asked.stop.map(|s| json!({"noise": s.noise, "min": s.min, "every": s.every})),
             },
             "planted": named,
         });
@@ -610,6 +684,7 @@ impl Run {
             false => tiles::tile(args.size),
         };
         Ok(Some(Run {
+            out: out.to_string(),
             finish: finisher(asked.denoise, app.planted),
             tile,
             clock: (app.worker).run(|state| state.gpu.seam().and_then(|c| c.adapter.clock)),
@@ -621,6 +696,7 @@ impl Run {
             bits,
             seed: deep_canvas::document::seed(&args.doc),
             store: args.store.clone(),
+            adapter: adapter(app),
             base_key,
             asked,
             position: 0,
@@ -628,11 +704,16 @@ impl Run {
             hashes: Vec::new(),
             traced: Vec::new(),
             matched: Vec::new(),
+            slab: Value::Null,
             issues: Vec::new(),
             oracle: Vec::new(),
+            maps: Default::default(),
             match_s: Vec::new(),
+            trace_s: Vec::new(),
             kept: Vec::new(),
             pending: None,
+            media: json!({}),
+            given: app.given_light.take(),
             drawn_without: BTreeMap::new(),
         }))
     }
@@ -646,9 +727,6 @@ impl Run {
                 let parts = self.drawn_without.entry(what).or_default();
                 parts.insert(part.to_string());
             };
-            if brushed_glass(s) {
-                lists("anisotropy");
-            }
             let Some(op) = s.op.as_mut() else { continue };
             if s.cast_shadow && read.insert(op.id.clone()) {
                 discards_by_the_view(part, &op.id, &op.item)?;
@@ -677,8 +755,7 @@ impl Run {
         }
         for s in scene.layers.iter().flat_map(|l| &l.solids) {
             let Some(op) = s.op.as_ref() else { continue };
-            let params = &op.item["params"];
-            if !params["light"].is_null() || !params["ambient"].is_null() {
+            if deep_scene3d_render::answers_light(op) {
                 let part = part_of(&s.id);
                 return Err(Refusal(json!({
                     "code": "light_response_in_final",
@@ -710,19 +787,35 @@ impl Run {
         hex(k.to_string().as_bytes())
     }
 
-    fn cached(&self, key: &str) -> Option<(String, Vec<Value>, Vec<[f32; 4]>)> {
+    fn cached(&self, key: &str) -> Option<(Stored, Vec<[f32; 4]>)> {
         let store = self.store.as_ref()?;
         let record: Value =
             serde_json::from_slice(&std::fs::read(record_path(store, key)).ok()?).ok()?;
-        let hash = record["hash"].as_str()?.to_string();
-        let bytes = std::fs::read(store_path(store, &hash)).ok()?;
-        if hex(&bytes) != hash || bytes.len() % 16 != 0 {
+        let kept = |name: &str| {
+            let hash = record[name].as_str()?;
+            let bytes = std::fs::read(store_path(store, hash)).ok()?;
+            (hex(&bytes) == hash).then(|| (hash.to_string(), bytes))
+        };
+        let (hash, bytes) = kept("hash")?;
+        if bytes.len() % 16 != 0 {
             return None;
         }
+        let maps = match self.asked.stop {
+            None => None,
+            Some(_) => Some(Maps {
+                samples: kept("samples")?.1,
+                error: kept("error")?.1,
+            }),
+        };
         let light = bytemuck::pod_collect_to_vec::<u8, [f32; 4]>(&bytes);
+        let matched = record["match"].as_array().cloned().unwrap_or_default();
         Some((
-            hash,
-            record["match"].as_array().cloned().unwrap_or_default(),
+            Stored {
+                hash,
+                matched,
+                maps,
+                adapter: record["adapter"].clone(),
+            },
             light,
         ))
     }
@@ -738,18 +831,29 @@ impl Run {
     ) -> Result<(), Refusal> {
         let position = self.position;
         self.position += 1;
+        let own = crate::medium::media(&scene);
+        let sky = path::shown_sky(&scene)
+            .filter(|_| own == json!({}))
+            .map(str::to_string);
+        if let (Value::Object(all), Value::Object(own)) = (&mut self.media, own) {
+            all.extend(own);
+        }
         if self.raster {
             return Ok(());
         }
         self.device_kept(app, n)?;
         let key = self.key(n, &scene);
-        let (cached, light, reference, match_s) = match self.cached(&key) {
-            Some((hash, matched, light)) => (Some((hash, matched)), Some(light), None, 0.0),
+        let given = (self.given.take()).map(|light| (Stored::default(), light));
+        let (cached, light, reference, match_s) = match given.or_else(|| self.cached(&key)) {
+            Some((stored, light)) => (Some(stored), Some(light), None, 0.0),
             None => {
                 session3::ask_final(app, None);
                 let started = std::time::Instant::now();
                 let drawn =
-                    session3::draw(app, opened, scene, args.look.clone(), n, 0, true, false)?;
+                    session3::draw(app, opened, scene, args.look.clone(), n, 0, true, false)
+                        .inspect_err(|_| {
+                            session3::take_final(app);
+                        })?;
                 let reference = Reference::of(drawn);
                 (None, None, reference, started.elapsed().as_secs_f64())
             }
@@ -767,9 +871,13 @@ impl Run {
             frame,
             planted: self.bits,
             batch: self.asked.batch,
+            unbiased: self.asked.unbiased,
+            beam: self.asked.beam,
+            stop: self.asked.stop,
             tile: self.tile,
             clock: self.clock,
             aov: args.targets.contains("aov"),
+            straight: self.asked.alpha,
         };
         session3::ask_final(
             app,
@@ -780,6 +888,7 @@ impl Run {
             key,
             cached,
             reference,
+            sky,
             match_s,
         });
         Ok(())
@@ -797,6 +906,11 @@ impl Run {
                 let what = format!("a submission of frame {} failed: {why}", p.n);
                 return Err(stopped("gpu_failed", p.n, &what));
             }
+            Some(Failure::Medium { code, item, cell }) => {
+                let broken = json!({"code": code, "item": item, "cell": cell});
+                self.issues.push(broken.clone());
+                return Err(Refusal(broken));
+            }
             None => {}
         }
         let Some(light) = light else {
@@ -812,32 +926,57 @@ impl Run {
             self.issues
                 .push(json!({"check": "frames.finite", "frame": n}));
         }
+        if let (true, Some(t)) = (self.asked.beam, traced.as_ref()) {
+            self.slab = json!({
+                "paths": t.color.len() as u64 * u64::from(t.samples),
+                "reflected": share(t.color.iter().map(|c| [c[0], c[1], c[2]])),
+                "transmitted": share(t.albedo.iter().copied()),
+            });
+        }
         let bytes: &[u8] = bytemuck::cast_slice(&light);
-        let (hash, matched, part) = match p.cached {
-            Some((hash, matched)) => (hash, matched, None),
+        let (hash, matched, maps, adapter, part) = match p.cached {
+            Some(s) => (s.hash, s.matched, s.maps, s.adapter, None),
             None => {
                 self.traced.push(n);
                 let ms = traced.as_ref().map_or(0.0, |t| t.longest_submission_ms);
                 self.longest_submission_ms = self.longest_submission_ms.max(ms);
                 let started = std::time::Instant::now();
                 let matched = match (p.reference.as_ref(), traced.as_ref()) {
-                    (Some(r), Some(t)) => matched(n, r, t),
+                    (Some(r), Some(t)) if !self.asked.beam => matched(n, r, t, p.sky.as_deref()),
                     _ => Vec::new(),
                 };
+                let maps = (traced.as_ref())
+                    .filter(|_| self.asked.stop.is_some())
+                    .map(|t| Maps {
+                        samples: bytemuck::cast_slice(&t.tiles.samples).to_vec(),
+                        error: bytemuck::cast_slice(&t.tiles.errors).to_vec(),
+                    });
+                let as_live = traced.as_ref().and_then(|t| t.as_live.as_ref());
+                let traced_s = as_live.map_or(0.0, |l| l.ms / 1e3);
+                self.trace_s
+                    .extend(traced.as_ref().map(|t| t.ms / 1e3 - traced_s));
                 self.match_s
-                    .push(p.match_s + started.elapsed().as_secs_f64());
+                    .push(p.match_s + traced_s + started.elapsed().as_secs_f64());
                 let part = (self.store.as_ref())
                     .map(|store| Part::write(store, &p.key, bytes))
                     .transpose()
                     .map_err(|e| Refusal::new("not_written", e.to_string()))?;
-                (hex(bytes), matched, part)
+                (hex(bytes), matched, maps, self.adapter.clone(), part)
             }
         };
         for m in &matched {
             let iou = m["iou"].as_f64().unwrap_or(0.0);
             let ev = m["ev"].as_f64().unwrap_or(0.0);
-            if iou < self.asked.iou || ev.abs() > self.asked.exposure || !ev.is_finite() {
-                self.issues.push(json!({"check": "final.match", "frame": n, "item": m["item"], "iou": iou, "ev": ev}));
+            let most = self.asked.exposure;
+            let scattered = ev > most && m[AS_LIVE].as_f64().is_some_and(|ev| ev.abs() <= most);
+            let outlined = m["item"].as_str() != p.sky.as_deref();
+            if (outlined && iou < self.asked.iou)
+                || (ev.abs() > most && !scattered)
+                || !ev.is_finite()
+            {
+                let mut issue = m.clone();
+                issue["check"] = json!("final.match");
+                self.issues.push(issue);
             }
         }
         if let Some((still, frame)) = &self.asked.oracle {
@@ -858,6 +997,20 @@ impl Run {
         {
             linear.copy_from_slice(bytes);
         }
+        if let (true, Some(pixels)) = (self.asked.alpha, drawn.bytes.as_mut()) {
+            for (p, c) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(&light) {
+                *p = match (c[3].clamp(0.0, 1.0) * 255.0).round() as u8 {
+                    0 => [0; 4],
+                    a => [p[0], p[1], p[2], a],
+                };
+            }
+        }
+        if let Some(m) = &maps {
+            for (names, bytes, kind) in [(0, &m.samples, "u32"), (1, &m.error, "f32")] {
+                let name = write_named(&self.out, bytes, kind).map_err(Refusal)?;
+                self.maps[names].push(name);
+            }
+        }
         self.matched.extend(matched.iter().cloned());
         self.keys.push(p.key.clone());
         self.hashes.push(hash.clone());
@@ -865,7 +1018,9 @@ impl Run {
             key: p.key,
             hash,
             part,
+            adapter,
             matched,
+            maps,
         });
         Ok(())
     }
@@ -883,7 +1038,16 @@ impl Run {
             if let Some(part) = &k.part {
                 std::fs::rename(&part.0, &at)?;
             }
-            let r = json!({"hash": k.hash, "match": k.matched});
+            let mut r = json!({"hash": k.hash, "match": k.matched, "adapter": k.adapter});
+            if let Some(m) = &k.maps {
+                for (name, bytes) in [("samples", &m.samples), ("error", &m.error)] {
+                    let hash = hex(bytes);
+                    let at = store_path(store, &hash);
+                    at.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+                    std::fs::write(&at, bytes)?;
+                    r[name] = json!(hash);
+                }
+            }
             std::fs::write(&record, r.to_string())?;
         }
         Ok(())
@@ -919,22 +1083,39 @@ impl Run {
             ),
             (_, d) => d,
         };
-        let per_frame = match self.match_s.is_empty() {
-            true => 0.0,
-            false => self.match_s.iter().sum::<f64>() / self.match_s.len() as f64,
+        let samples = match self.asked.stop {
+            None => json!(self.asked.samples),
+            Some(_) => spread((self.kept.iter()).filter_map(|k| k.maps.as_ref())),
         };
         let mut f = json!({
             "frame_hashes": self.hashes,
-            "samples": self.asked.samples,
+            "samples": samples,
+            "bounces": self.asked.bounces,
             "denoise": denoise,
             "match": self.matched,
             "traced": self.traced,
             "keys": self.keys,
-            "timing": {"match": per_frame},
+            "timing": {"match": mean(&self.match_s), "trace": mean(&self.trace_s)},
+            "adapters": self.kept.iter().map(|k| k.adapter.clone()).collect::<Vec<_>>(),
+            "stop": match &self.base_key["path"]["stop"] {
+                Value::Null => json!("none"),
+                asked => asked.clone(),
+            },
+            "roulette": "unbiased",
+            "regularized": !self.asked.unbiased,
+            "media": self.media,
             "tile": self.tile,
             "longest_submission_ms":
                 (!self.traced.is_empty()).then_some(self.longest_submission_ms),
         });
+        if self.asked.beam {
+            f["slab"] = self.slab;
+        }
+        if self.asked.stop.is_some() {
+            let [samples, error] = &self.maps;
+            f["samples_map"] = json!(samples);
+            f["error_map"] = json!(error);
+        }
         if self.asked.oracle.is_some() {
             f["oracle"] = json!(self.oracle);
         }
@@ -946,46 +1127,27 @@ impl Run {
     }
 }
 
-fn matched(n: u64, reference: &Reference, traced: &Traced) -> Vec<Value> {
-    if reference.ids.len() != traced.ids.len() {
-        return Vec::new();
-    }
-    let mut pairs: BTreeMap<(u32, u32), u64> = BTreeMap::new();
-    let (mut last, mut run) = ((0, 0), 0);
-    for pair in (reference.ids.iter().copied()).zip(traced.ids.iter().copied()) {
-        if pair != last {
-            *pairs.entry(last).or_default() += run;
-            (last, run) = (pair, 0);
-        }
-        run += 1;
-    }
-    *pairs.entry(last).or_default() += run;
-    let items: BTreeMap<u32, &str> = (reference.picks.iter())
-        .map(|(id, pick)| (*pick, part_of(id)))
-        .collect();
-    let mut counts: BTreeMap<&str, [u64; 3]> = BTreeMap::new();
-    for ((a, b), pixels) in pairs {
-        let (raster, path) = (items.get(&a).copied(), items.get(&b).copied());
-        if let Some(i) = raster {
-            counts.entry(i).or_default()[0] += pixels;
-        }
-        if let Some(i) = path {
-            counts.entry(i).or_default()[1] += pixels;
-        }
-        if let (Some(i), true) = (raster, raster == path) {
-            counts.entry(i).or_default()[2] += pixels;
-        }
-    }
-    let light = traced.color.iter().map(|c| luminance([c[0], c[1], c[2]]));
-    let ev = mean_log(light) - reference.log;
-    counts
-        .into_iter()
-        .filter(|(_, c)| c[0] + c[1] > 0)
-        .map(|(item, c)| {
-            let iou = c[2] as f64 / (c[0] + c[1] - c[2]) as f64;
-            json!({"frame": n, "item": item, "iou": iou, "ev": ev})
-        })
-        .collect()
+fn mean(seconds: &[f64]) -> f64 {
+    seconds.iter().sum::<f64>() / seconds.len().max(1) as f64
+}
+
+fn spread<'a>(maps: impl Iterator<Item = &'a Maps>) -> Value {
+    let mut tiles: Vec<u32> = maps.flat_map(|m| path::unpacked(&m.samples)).collect();
+    tiles.sort_unstable();
+    let median = tiles.get(tiles.len() / 2);
+    json!({"min": tiles.first(), "median": median, "max": tiles.last()})
+}
+
+fn share(pixels: impl Iterator<Item = [f32; 3]> + Clone) -> Value {
+    let count = pixels.clone().count() as f64;
+    let of = |c: usize| {
+        let values = pixels.clone().map(|p| f64::from(p[c]));
+        let mean = values.clone().sum::<f64>() / count;
+        let spread = values.map(|v| (v - mean).powi(2)).sum::<f64>();
+        (mean, (spread / (count - 1.0) / count).sqrt())
+    };
+    let [r, g, b] = [of(0), of(1), of(2)];
+    json!({"share": [r.0, g.0, b.0], "error": [r.1, g.1, b.1]})
 }
 
 pub(crate) fn report_memory(finals: Option<&Run>, row: &mut Row) {
@@ -994,53 +1156,8 @@ pub(crate) fn report_memory(finals: Option<&Run>, row: &mut Row) {
     }
 }
 
-fn luminance(c: [f32; 3]) -> f64 {
-    0.2126 * f64::from(c[0]) + 0.7152 * f64::from(c[1]) + 0.0722 * f64::from(c[2])
-}
-
-fn mean_log(values: impl Iterator<Item = f64>) -> f64 {
-    let (mut sum, mut count) = (0.0, 0u64);
-    for v in values {
-        sum += (v.max(0.0) + LOG_FLOOR).log2();
-        count += 1;
-    }
-    if count == 0 {
-        0.0
-    } else {
-        sum / count as f64
-    }
-}
-
-fn decoded(v: u8) -> f32 {
-    let s = f32::from(v) / 255.0;
-    if s <= 0.04045 {
-        s / 12.92
-    } else {
-        ((s + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-fn mean_log_bgra(bytes: &[u8]) -> f64 {
-    mean_log(
-        bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|p| luminance([decoded(p[2]), decoded(p[1]), decoded(p[0])])),
-    )
-}
-
-fn still_log(path: &Path) -> Option<f64> {
-    let picture = image::load_from_memory(&std::fs::read(path).ok()?)
-        .ok()?
-        .to_rgba8();
-    Some(mean_log(picture.pixels().map(|p| {
-        luminance([decoded(p[0]), decoded(p[1]), decoded(p[2])])
-    })))
-}
-
 fn write_u32s(out: &str, values: &[u32]) -> Result<String, Value> {
-    crate::view3d_reply::write_named(out, bytemuck::cast_slice(values), "u32")
+    write_named(out, bytemuck::cast_slice(values), "u32")
 }
 
 pub(crate) fn sampler(app: &mut App, out: &str, call: &Value) -> Value {
@@ -1115,7 +1232,7 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
             let draws = app.worker.run(move |state| {
                 path::lobe_draws(&state.gpu.device(), material, view, count as u32, 178, bits)
             });
-            match crate::view3d_reply::write_named(out, bytemuck::cast_slice(&draws), "f32") {
+            match write_named(out, bytemuck::cast_slice(&draws), "f32") {
                 Ok(sha) => json!({"samples": sha}),
                 Err(e) => e,
             }
@@ -1140,7 +1257,7 @@ pub(crate) fn lobe(app: &mut App, out: &str, call: &Value) -> Value {
             let values = app.worker.run(move |state| {
                 path::lobe_values(&state.gpu.device(), material, view, &dirs, bits)
             });
-            match crate::view3d_reply::write_named(out, bytemuck::cast_slice(&values), "f32") {
+            match write_named(out, bytemuck::cast_slice(&values), "f32") {
                 Ok(sha) => json!({"values": sha}),
                 Err(e) => e,
             }

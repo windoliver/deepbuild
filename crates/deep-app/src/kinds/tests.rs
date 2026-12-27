@@ -56,6 +56,23 @@ fn the_card_shows_the_plan_the_core_binds_never_a_later_one() {
 }
 
 #[test]
+fn an_approval_says_public_where_its_plan_does_and_never_says_no_for_one_nobody_read() {
+    let plan = |public: bool| {
+        json!({"kind": "plan.proposed", "id": "P1", "writer": "core", "log_pos": 2, "data": {"ask": "ask:A", "diff": "d".repeat(64), "hash": "a".repeat(64), "steps": [
+            {"does": "push main", "changes": [], "undo": "force-push back", "public": public, "cost": 0},
+        ]}})
+    };
+    let public = |events: &[Value]| {
+        let model = Model::read(events, "ask:A", 1_000_000).unwrap();
+        field(&model, "public").map(str::to_owned)
+    };
+    let asked = ask("A", "authority", push());
+    assert_eq!(public(&[asked.clone(), plan(true)]).as_deref(), Some("yes"));
+    assert_eq!(public(&[asked.clone(), plan(false)]), None);
+    assert_eq!(public(&[asked]), None);
+}
+
+#[test]
 fn the_card_shows_the_batch_the_core_wrote_never_an_agents() {
     let batched = |id: &str, writer: &str, log_pos: u64, asks: &[&str]| {
         json!({"kind": "ask.batched", "id": id, "writer": writer, "log_pos": log_pos, "data": {

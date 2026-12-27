@@ -1,19 +1,19 @@
 use serde_json::Value;
 
-use super::{canonical, HashVersion, Hasher, Item, Key, KeyTree};
+use super::{canonical, HashVersion, Hasher, Item, Key, KeyTree, Scheduler};
+use crate::document::keeps_written_order;
 
-pub(super) fn doc_key(v: HashVersion, doc: &mut Value, items: &[Item]) -> (Key, KeyTree, Key) {
+pub(super) fn doc_key(v: HashVersion, doc: &Value, items: &[Item]) -> (Key, KeyTree, Key) {
     if v == HashVersion::V2 {
         return tree_parts(doc, items);
     }
-    let id = doc.as_object_mut().and_then(|map| {
-        let at = map.keys().position(|k| k == "id")?;
-        Some((at, map.shift_remove("id")?))
-    });
-    let key = Hasher::of(v, "document").bytes(&canonical(doc)).finish();
-    if let (Some((at, id)), Some(map)) = (id, doc.as_object_mut()) {
-        map.shift_insert(at, "id".into(), id);
+    let mut unnamed = doc.clone();
+    if let Some(map) = unnamed.as_object_mut() {
+        map.shift_remove("id");
     }
+    let key = Hasher::of(v, "document")
+        .bytes(&canonical(&unnamed))
+        .finish();
     (Key::default(), KeyTree::default(), key)
 }
 
@@ -37,6 +37,14 @@ fn envelope_key(doc: &Value) -> Key {
         }
     }
     h.finish()
+}
+
+pub(super) fn item_key(s: &Scheduler<'_>, item: &Value) -> Key {
+    let bytes = match keeps_written_order(s.sealed.kinds_ref(), item) {
+        true => item.to_string().into_bytes(),
+        false => canonical(item),
+    };
+    Hasher::of(s.options.hash, "self").bytes(&bytes).finish()
 }
 
 pub(super) fn item_leaf(item: &Item) -> Key {

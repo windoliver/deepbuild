@@ -52,13 +52,14 @@ pub fn ground<'a>(
         let params = item.get("params")?;
         crate::terrain::of_params(params)?;
         let centre = [s.model[0][3], s.model[1][3], s.model[2][3]];
-        let heights = crate::terrain::build(params, false).ok()?.heights(centre);
+        let met = crate::terrain::of_item(get, &s.id, params, None).ok()?;
+        let heights = met.heights(centre);
         let [lo, hi] = heights.aabb();
         if x1 < lo[0] || x0 > hi[0] || z1 < lo[2] || z0 > hi[2] {
             return None;
         }
         let mut hash = Sha256::new();
-        hash.update(params.to_string());
+        hash.update(crate::road::meets::keyed(get, &s.id, params));
         centre.iter().for_each(|v| hash.update(v.to_le_bytes()));
         let cap = if export {
             (heights.cols + heights.rows) as u32

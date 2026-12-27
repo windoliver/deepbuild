@@ -8,6 +8,9 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::judge::Rule;
+use crate::piece::unknown;
+
 /// A logic item's one vehicle kind (`lanes.vehicle`).
 #[derive(Clone, Debug)]
 pub struct Vehicle {
@@ -59,11 +62,7 @@ pub struct Graph {
 }
 
 fn refusal(what: String, extra: Value) -> Value {
-    let mut out = json!({"rule": "lanes", "what": what});
-    if let (Some(o), Value::Object(e)) = (out.as_object_mut(), extra) {
-        o.extend(e);
-    }
-    out
+    crate::piece::refusal("lanes", what, extra)
 }
 
 fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -163,18 +162,12 @@ fn points(items: &Map<String, Value>, id: &str) -> Result<Vec<[f64; 2]>, Value> 
 }
 
 fn strings(v: Option<&Value>, what: &str) -> Result<Vec<String>, Value> {
-    match v {
-        None => Ok(Vec::new()),
-        Some(v) => v
-            .as_array()
-            .and_then(|a| a.iter().map(|x| x.as_str().map(str::to_string)).collect())
-            .ok_or_else(|| {
-                refusal(
-                    format!("lanes.graph.{what} is a list of path IDs"),
-                    json!({"field": "lanes/graph"}),
-                )
-            }),
-    }
+    crate::interfaces::strings(v).ok_or_else(|| {
+        refusal(
+            format!("lanes.graph.{what} is a list of path IDs"),
+            json!({"field": "lanes/graph"}),
+        )
+    })
 }
 
 /// The lane graph `lanes` names over the piece's `items`, or every refusal.
@@ -194,13 +187,7 @@ pub fn build(lanes: &Value, items: &Map<String, Value>) -> Result<Graph, Vec<Val
         .get("graph")
         .filter(|g| g.is_object())
         .ok_or_else(|| one(field("lanes.graph is {paths, two_way, speed, bays, join}")))?;
-    if let Some(k) = g
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(k, _)| k)
-        .find(|k| !["paths", "two_way", "speed", "bays", "join"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(g, &["paths", "two_way", "speed", "bays", "join"]) {
         return Err(one(field(&format!("lanes.graph has no field {k}"))));
     }
     let given = strings(g.get("paths"), "paths").map_err(one)?;
@@ -341,12 +328,7 @@ pub fn build(lanes: &Value, items: &Map<String, Value>) -> Result<Graph, Vec<Val
     }
     // Bays, numbered in the order `bays` lists them, each naming the node at its point.
     let mut bays: Vec<(String, usize)> = Vec::new();
-    for (name, p) in g
-        .get("bays")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, p) in deep_canvas::document::entries_in(g.get("bays")) {
         let at = p
             .as_array()
             .filter(|a| a.len() == 2)
@@ -676,18 +658,14 @@ pub struct Judge<'a> {
     step: i64,
     max_wait: i64,
     steps: i64,
-    clear: Vec<Value>,
-    clear_failed: bool,
-    stuck: Vec<Value>,
-    stuck_failed: bool,
+    clear: Rule,
+    stuck: Rule,
     waits: Vec<(i64, bool)>,
     audit: (f64, usize, i64),
 }
 
 /// Flicks a second (deep_canvas::time).
 const FLICKS: i64 = 705_600_000;
-/// The first fails a rule reports.
-const SHOWN: usize = 16;
 
 impl<'a> Judge<'a> {
     pub fn new(g: &'a Graph, step: i64, max_wait: f64) -> Judge<'a> {
@@ -696,10 +674,8 @@ impl<'a> Judge<'a> {
             step,
             max_wait: (max_wait * FLICKS as f64).round() as i64,
             steps: 0,
-            clear: Vec::new(),
-            clear_failed: false,
-            stuck: Vec::new(),
-            stuck_failed: false,
+            clear: Rule::default(),
+            stuck: Rule::default(),
             waits: Vec::new(),
             audit: (0.0, 0, 0),
         }
@@ -736,9 +712,9 @@ impl<'a> Judge<'a> {
                 }
             }
         }
-        self.clear_failed |= !fails.is_empty();
-        self.clear
-            .extend(fails.into_iter().take(SHOWN - self.clear.len().min(SHOWN)));
+        for f in fails {
+            self.clear.fail(f);
+        }
         self.waits.resize(state.len(), (0, false));
         for (v, s) in state.iter().enumerate() {
             let w = &mut self.waits[v];
@@ -749,19 +725,15 @@ impl<'a> Judge<'a> {
             }
             if !w.1 && w.0 * self.step > self.max_wait {
                 w.1 = true;
-                self.stuck_failed = true;
-                if self.stuck.len() < SHOWN {
-                    self.stuck.push(json!({"step": k, "vehicle": v, "waited": (w.0 * self.step) as f64 / FLICKS as f64}));
-                }
+                self.stuck.fail(json!({"step": k, "vehicle": v, "waited": (w.0 * self.step) as f64 / FLICKS as f64}));
             }
         }
     }
 
     /// The rules' verdicts and the audit's measure.
     pub fn result(self) -> Value {
-        let rule = |failed: bool, fails: Vec<Value>| json!({"verdict": if failed { "FAIL" } else { "PASS" }, "steps": self.steps, "fails": fails});
         json!({
-            "rules": {"lanes.clear": rule(self.clear_failed, self.clear.clone()), "lanes.stuck": rule(self.stuck_failed, self.stuck.clone())},
+            "rules": {"lanes.clear": self.clear.json(self.steps), "lanes.stuck": self.stuck.json(self.steps)},
             "audit": {"on_graph": {"max": self.audit.0, "vehicle": self.audit.1, "step": self.audit.2}},
         })
     }

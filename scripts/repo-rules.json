@@ -208,6 +208,10 @@
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #2494: the motion program's valid_until, which says when the canvas panel's GPU-layer view draws its next frame, so a still document draws once."
         },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #5878: the Mac's controllers become pad events through the input module's own row, so the app and the web player name a press alike."
+        },
         "deep-play": {
           "spec": "* path=../deep-play",
           "why": "Issue #2494: the canvas panel's GPU-layer view evaluates a 3D document through its `scene`, as render-back does."
@@ -501,6 +505,10 @@
         "deep-app": {
           "spec": "* path=../deep-app",
           "why": "Issue #1408: the replica's suites, #992's planted app among them, build the app with the plants they read; `cargo build` never does."
+        },
+        "deep-images": {
+          "spec": "* path=../deep-images",
+          "why": "Issue #124: the test of deep_drive's animated PNG plays it through deep_images::animated::Player, the reader the app plays a recording with. Already in the workspace tree under deep-app."
         }
       }
     },
@@ -1940,6 +1948,10 @@
     },
     "crates/deep-gpu-layer/Cargo.toml": {
       "dependencies": {
+        "deep-skin-simplify": {
+          "spec": "* path=../deep-skin-simplify",
+          "why": "Issue #289: the simplify call's levels of a skinned mesh, collapsed by the job's own rules, and their posed errors."
+        },
         "deep-canvas-loop": {
           "spec": "* path=../deep-canvas-loop",
           "why": "Issue #476: view3d's render_noise reads render.noise over the frames it captured, so a render-back's variance is read from the frames it drew."
@@ -2075,6 +2087,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #1394: the medium calls and the CPU reference split their samples over the host's pool, at DEEP_THREADS threads."
         },
         "deep-module-catalog": {
           "spec": "* path=../deep-module-catalog",
@@ -2825,6 +2841,10 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #4374: the relay's own RFC 6455 handshake hashes its accept key with SHA-1 and a copy masks its frames from the system's random source, in place of tungstenite; already in the lockfile as rustls's one provider."
+        },
+        "quinn-proto": {
+          "spec": "^0.11.19",
+          "why": "Issue #5761: relay-datagram@1's QUIC (RFC 9000 and its datagrams, RFC 9221), as a state machine with no socket, thread or runtime, so the relay's one thread drives it; rustls with ring as its one provider. Seven crates new to the lockfile."
         }
       }
     },
@@ -2887,10 +2907,6 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #238: a refusal's JSON and a program entry's value. Already in the workspace tree."
-        },
-        "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #238: the rewritten program's hash, by which it runs everywhere. Already in the workspace tree."
         },
         "wasmparser": {
           "spec": "=0.258.3",
@@ -3296,10 +3312,6 @@
         }
       },
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
-        "libc": {
-          "spec": "^0.2",
-          "why": "Issue #532: the copy-on-write step blocks' mapped file (mmap) on macOS and Linux; already in the tree. Thread CPU time comes from deep-cpu-time (#4155)."
-        },
         "wasmtime": {
           "spec": "=49.0.5",
           "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
@@ -3310,6 +3322,10 @@
         }
       },
       "dev-dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4371: its blind cow_checkpoints test reads the process's own memory through task_info; already in the tree."
+        },
         "wasm-encoder": {
           "spec": "=0.258.3",
           "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
@@ -3446,6 +3462,22 @@
         }
       }
     },
+    "crates/deep-skin-simplify/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #289: its base64 reader decodes the .glb a call passes in, and its ops module gives one bits of every root and sine on each machine."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #289: the canvas's own skeleton reader and matrix helpers, and the triangle tree its deviation measure searches."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #289: the job tool's and its check's calls in and answers out, as JSON. Already in the workspace tree."
+        }
+      }
+    },
     "crates/deep-tangents/Cargo.toml": {
       "dependencies": {
         "mikktspace": {
@@ -3544,6 +3576,10 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #898: the registry the geo module seals into, the closed functions a projection entry is written in, and the ops module its angles go through."
         },
+        "h3o": {
+          "spec": "^0.12.0",
+          "why": "Issue #1192: the H3 cell of a row's longitude and latitude, and a cell's boundary, for bins on a sphere; pure Rust, BSD-3-Clause, on libm with no default features, adding only h3o-bit and float_eq."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #898: a projection item's params, a shape asset's header and columns, and the kinds' fixtures are JSON."
@@ -3605,10 +3641,6 @@
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #162: compiles the imported keys as a motion program, and reads a morph's path data."
-        },
-        "deep-text": {
-          "spec": "* path=../deep-text",
-          "why": "Issue #162: the faces the canvas bundles, the only ones a generated look's fonts may name."
         },
         "serde_json": {
           "spec": "^1",
@@ -3873,10 +3905,6 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #172: the bundle's document and the probe's answer. Already in the workspace tree."
-        },
-        "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #172: the hashes a bundle names its parts by. Already in the workspace tree."
         },
         "deep-codecs": {
           "spec": "* path=../deep-codecs",
@@ -4670,7 +4698,7 @@
         },
         "serde_json": {
           "spec": "^1",
-          "why": "Issue #4382: ui::dock's PanelInfo::panel carries a panel's persisted JSON, the shape gpui-kit's dock gave deep-app; already in the tree."
+          "why": "Issue #4382: ui::frame_log writes each drawn frame as one JSON line; already in the tree."
         },
         "deep-gpu": {
           "spec": "* path=../deep-gpu",

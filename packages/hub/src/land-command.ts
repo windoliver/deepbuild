@@ -9,7 +9,7 @@ import { hubControl } from './paths.js';
 import { minutes } from './check-queue.js';
 import { toApprove } from './start-command.js';
 import { visible } from './visible.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 const LAND = 'Usage: deep land [judge] --repo <checkout> [--json]   judge each open PR on its merge with main, or land the PASSes in turn';
 const WORK = `Usage: deep work "<scope>" [--repo <checkout>] [--json]   one approval for a run over the issues your words name, or a standing run over a rule
@@ -24,7 +24,7 @@ async function send(method: string, params: Record<string, unknown>, print: (r: 
   try {
     // The CLI names its own process, so a call from inside an agent's process tree is refused as that session's.
     const { path: socket, token } = hubControl();
-    const reply = await call(socket, token, method, params, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
+    const reply = await call(socket, token, method, params, await thisProcess());
     if ('error' in reply) {
       process.stderr.write(`${reply.error.remediation}\n`);
       return UNDECIDED_CODES.has(reply.error.code) ? 3 : 1;
@@ -36,6 +36,17 @@ async function send(method: string, params: Record<string, unknown>, print: (r: 
   }
 }
 
+interface Round { landed: { pr: number; issue: number; commit: string }[]; held: { pr: number; issue: number; reason: string }[]; sent_back: { pr: number; issue: number; files: string[] }[]; stopped: { commit: string } | null }
+const roundLines = (nothing: string) => (r: Record<string, unknown>): string => {
+  const { landed, held, sent_back, stopped } = r as unknown as Round;
+  return [
+    ...landed.map((l) => `PR #${l.pr} landed for issue #${l.issue}, as ${l.commit.slice(0, 12)}`),
+    ...sent_back.map((b) => `PR #${b.pr} for issue #${b.issue} is sent back: it conflicts with main in ${b.files.join(', ')}`),
+    ...held.map((h) => `PR #${h.pr} for issue #${h.issue} is held: ${h.reason.replace(/\s+/g, ' ')}`),
+    ...(stopped ? [`Nothing more lands until main is green again: it went red at ${stopped.commit.slice(0, 12)}`] : []),
+  ].join('\n') || nothing;
+};
+
 export async function landCommand(args: readonly string[]): Promise<number> {
   const judge = args[0] === 'judge';
   const rest = judge ? args.slice(1) : args;
@@ -44,7 +55,8 @@ export async function landCommand(args: readonly string[]): Promise<number> {
     process.stderr.write(`${LAND}\n`);
     return 2;
   }
-  return send(judge ? 'land.judge' : 'land.round', { repo: resolve(repo) });
+  const print = roundLines(judge ? 'Nothing is held: deep land lands each PASS.' : 'Nothing to land: deep land judge judges each open pull request that links an issue.');
+  return send(judge ? 'land.judge' : 'land.round', { repo: resolve(repo) }, rest.includes('--json') ? undefined : print);
 }
 
 export async function workCommand(args: readonly string[]): Promise<number> {

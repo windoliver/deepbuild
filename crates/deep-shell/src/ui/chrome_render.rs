@@ -300,22 +300,7 @@ impl Passes {
             (Chrome::LayerStart(layer), Some(drawn)) => {
                 let target = self.layer_target(frame.targets.len() - 1, frame.size);
                 let view = target.counted_view(&Default::default());
-                encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("deep-shell chrome layer"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
+                drop(clearing_pass(encoder, &view, "deep-shell chrome layer"));
                 frame.targets.push((target, view));
                 frame.open.push(Open {
                     layer: *layer,
@@ -405,20 +390,7 @@ impl Passes {
         format: wgpu::TextureFormat,
         usage: wgpu::TextureUsages,
     ) -> wgpu::Texture {
-        self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width: size[0].max(1),
-                height: size[1].max(1),
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage,
-            view_formats: &[],
-        })
+        super::render::texture(&self.device, label, size, format, usage)
     }
 
     fn copy_backdrop(
@@ -675,22 +647,12 @@ impl Passes {
                 },
             ],
         });
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("deep-shell chrome composite"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: frame.target(),
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let mut pass = super::render::color_pass(
+            encoder,
+            frame.target(),
+            Some("deep-shell chrome composite"),
+            wgpu::LoadOp::Load,
+        );
         pass.set_pipeline(match planted() {
             Planted::StraightAlpha => &self.composite_straight,
             Planted::None => &self.composite,
@@ -802,20 +764,6 @@ fn clearing_pass<'e>(
     view: &wgpu::TextureView,
     label: &str,
 ) -> wgpu::RenderPass<'e> {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    })
+    let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
+    super::render::color_pass(encoder, view, Some(label), clear)
 }

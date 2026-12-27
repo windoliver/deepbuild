@@ -406,18 +406,12 @@ define_class!(
 
         #[unsafe(method_id(accessibilityWindow))]
         fn window(&self) -> Option<Retained<AnyObject>> {
-            self.resolve_with_context(|_, _, context| {
-                context.view.load().and_then(|view| NSAccessibility::accessibilityParent(&*view))
-            })
-            .flatten()
+            self.window_internal()
         }
 
         #[unsafe(method_id(accessibilityTopLevelUIElement))]
         fn top_level(&self) -> Option<Retained<AnyObject>> {
-            self.resolve_with_context(|_, _, context| {
-                context.view.load().and_then(|view| NSAccessibility::accessibilityParent(&*view))
-            })
-            .flatten()
+            self.window_internal()
         }
 
         #[unsafe(method_id(accessibilityChildren))]
@@ -432,19 +426,7 @@ define_class!(
 
         #[unsafe(method_id(accessibilitySelectedChildren))]
         fn selected_children(&self) -> Option<Retained<NSArray<PlatformNode>>> {
-            self.resolve_with_context(|node, _, context| {
-                let wrapper = NodeWrapper(node);
-                if !wrapper.is_container_with_selectable_children() {
-                    return None;
-                }
-                let platform_nodes = node
-                    .items(filter)
-                    .filter(|item| item.is_selected() == Some(true))
-                    .map(|child| context.get_or_create_platform_node(child.id()))
-                    .collect::<Vec<Retained<PlatformNode>>>();
-                Some(NSArray::from_retained_slice(&platform_nodes))
-            })
-            .flatten()
+            self.selected_internal()
         }
 
         #[unsafe(method(accessibilityFrame))]
@@ -537,29 +519,16 @@ define_class!(
 
         #[unsafe(method(setAccessibilityValue:))]
         fn set_value(&self, value: &NSObject) {
-            if let Some(string) = value.downcast_ref::<NSString>() {
-                self.resolve_with_context(|node, tree, context| {
-                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
-                        context.do_action(ActionRequest {
-                            action: Action::SetValue,
-                            target_tree,
-                            target_node,
-                            data: Some(ActionData::Value(string.to_string().into())),
-                        });
-                    }
-                });
+            let data = if let Some(string) = value.downcast_ref::<NSString>() {
+                ActionData::Value(string.to_string().into())
             } else if let Some(number) = value.downcast_ref::<NSNumber>() {
-                self.resolve_with_context(|node, tree, context| {
-                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
-                        context.do_action(ActionRequest {
-                            action: Action::SetValue,
-                            target_tree,
-                            target_node,
-                            data: Some(ActionData::NumericValue(number.doubleValue())),
-                        });
-                    }
-                });
-            }
+                ActionData::NumericValue(number.doubleValue())
+            } else {
+                return;
+            };
+            self.resolve_with_context(|node, tree, context| {
+                request(tree, context, node, Action::SetValue, Some(data));
+            });
         }
 
         #[unsafe(method_id(accessibilityMinValue))]
@@ -611,57 +580,26 @@ define_class!(
         #[unsafe(method(setAccessibilityFocused:))]
         fn set_focused(&self, focused: bool) {
             self.resolve_with_context(|node, tree, context| {
-                let target = if focused {
-                    node.is_focusable(&filter).then(|| node.id())
-                } else {
-                    let root = tree.state().root();
-                    root.is_focusable(&filter).then(|| root.id())
-                };
-                if let Some((target_node, target_tree)) = target.and_then(|id| tree.state().locate_node(id)) {
-                    context.do_action(ActionRequest {
-                        action: Action::Focus,
-                        target_tree,
-                        target_node,
-                        data: None,
-                    });
+                let target = if focused { *node } else { tree.state().root() };
+                if target.is_focusable(&filter) {
+                    request(tree, context, &target, Action::Focus, None);
                 }
             });
         }
 
         #[unsafe(method(accessibilityPerformPress))]
         fn press(&self) -> bool {
-            self.resolve_with_context(|node, tree, context| {
-                let clickable = node.is_clickable(&filter);
-                if clickable {
-                    request(tree, context, node, Action::Click);
-                }
-                clickable
-            })
-            .unwrap_or(false)
+            self.perform(Action::Click, |node| node.is_clickable(&filter))
         }
 
         #[unsafe(method(accessibilityPerformIncrement))]
         fn increment(&self) -> bool {
-            self.resolve_with_context(|node, tree, context| {
-                let supports_increment = node.supports_increment(&filter);
-                if supports_increment {
-                    request(tree, context, node, Action::Increment);
-                }
-                supports_increment
-            })
-            .unwrap_or(false)
+            self.perform(Action::Increment, |node| node.supports_increment(&filter))
         }
 
         #[unsafe(method(accessibilityPerformDecrement))]
         fn decrement(&self) -> bool {
-            self.resolve_with_context(|node, tree, context| {
-                let supports_decrement = node.supports_decrement(&filter);
-                if supports_decrement {
-                    request(tree, context, node, Action::Decrement);
-                }
-                supports_decrement
-            })
-            .unwrap_or(false)
+            self.perform(Action::Decrement, |node| node.supports_decrement(&filter))
         }
 
         #[unsafe(method(accessibilityNotifiesWhenDestroyed))]
@@ -696,15 +634,7 @@ define_class!(
 
         #[unsafe(method(accessibilitySelectedTextRange))]
         fn selected_text_range(&self) -> NSRange {
-            self.resolve(|node| {
-                if node.supports_text_ranges() {
-                    if let Some(range) = node.text_selection() {
-                        return to_ns_range(&range);
-                    }
-                }
-                NSRange::new(0, 0)
-            })
-            .unwrap_or_else(|| NSRange::new(0, 0))
+            self.text_range(|node| Some(to_ns_range(&node.text_selection()?)))
         }
 
         #[unsafe(method(accessibilityIndex))]
@@ -727,15 +657,10 @@ define_class!(
 
         #[unsafe(method(accessibilityRangeForLine:))]
         fn range_for_line(&self, line_index: NSInteger) -> NSRange {
-            self.resolve(|node| {
-                if node.supports_text_ranges() && line_index >= 0 {
-                    if let Some(range) = node.line_range_from_index(line_index as _) {
-                        return to_ns_range(&range);
-                    }
-                }
-                NSRange::new(0, 0)
+            self.text_range(|node| {
+                let line = usize::try_from(line_index).ok()?;
+                Some(to_ns_range(&node.line_range_from_index(line)?))
             })
-            .unwrap_or_else(|| NSRange::new(0, 0))
         }
 
         #[unsafe(method(accessibilityRangeForPosition:))]
@@ -823,35 +748,27 @@ define_class!(
 
         #[unsafe(method(accessibilityRangeForIndex:))]
         fn range_for_index(&self, index: NSInteger) -> NSRange {
-            self.resolve(|node| {
-                if node.supports_text_ranges() && index >= 0 {
-                    if let Some(pos) = node.text_position_from_global_utf16_index(index as _) {
-                        return to_ns_range_for_character(&pos);
-                    }
-                }
-                NSRange::new(0, 0)
+            self.text_range(|node| {
+                let index = usize::try_from(index).ok()?;
+                let pos = node.text_position_from_global_utf16_index(index)?;
+                Some(to_ns_range_for_character(&pos))
             })
-            .unwrap_or_else(|| NSRange::new(0, 0))
         }
 
         #[unsafe(method(accessibilityStyleRangeForIndex:))]
         fn style_range_for_index(&self, index: NSInteger) -> NSRange {
-            self.resolve(|node| {
-                if node.supports_text_ranges() && index >= 0 {
-                    if let Some(pos) = node.text_position_from_global_utf16_index(index as _) {
-                        let start = if pos.is_format_start() {
-                            pos
-                        } else {
-                            pos.backward_to_format_start()
-                        };
-                        let mut range = start.to_degenerate_range();
-                        range.set_end(pos.forward_to_format_end());
-                        return to_ns_range(&range);
-                    }
-                }
-                NSRange::new(0, 0)
+            self.text_range(|node| {
+                let index = usize::try_from(index).ok()?;
+                let pos = node.text_position_from_global_utf16_index(index)?;
+                let start = if pos.is_format_start() {
+                    pos
+                } else {
+                    pos.backward_to_format_start()
+                };
+                let mut range = start.to_degenerate_range();
+                range.set_end(pos.forward_to_format_end());
+                Some(to_ns_range(&range))
             })
-            .unwrap_or_else(|| NSRange::new(0, 0))
         }
 
         #[unsafe(method(setAccessibilitySelectedTextRange:))]
@@ -863,14 +780,8 @@ define_class!(
                 let Some(range) = from_ns_range(node, range) else {
                     return;
                 };
-                if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
-                    context.do_action(ActionRequest {
-                        action: Action::SetTextSelection,
-                        target_tree,
-                        target_node,
-                        data: Some(ActionData::SetTextSelection(range.to_text_selection())),
-                    });
-                }
+                let data = ActionData::SetTextSelection(range.to_text_selection());
+                request(tree, context, node, Action::SetTextSelection, Some(data));
             });
         }
 
@@ -891,14 +802,9 @@ define_class!(
         #[unsafe(method(setAccessibilitySelected:))]
         fn set_selected(&self, selected: bool) {
             self.resolve_with_context(|node, tree, context| {
-                let wrapper = NodeWrapper(node);
-                if !node.is_clickable(&filter) || !wrapper.is_item_like() || !node.is_selectable() {
-                    return;
+                if can_be_picked(node) && node.is_selected() != Some(selected) {
+                    request(tree, context, node, Action::Click, None);
                 }
-                if node.is_selected() == Some(selected) {
-                    return;
-                }
-                request(tree, context, node, Action::Click);
             });
         }
 
@@ -926,54 +832,27 @@ define_class!(
                 if !wrapper.is_container_with_selectable_children() {
                     return None;
                 }
-                let platform_nodes = node
-                    .items(filter)
-                    .map(|child| context.get_or_create_platform_node(child.id()))
-                    .collect::<Vec<Retained<PlatformNode>>>();
-                Some(NSArray::from_retained_slice(&platform_nodes))
+                Some(platform_nodes(context, node.items(filter)))
             })
             .flatten()
         }
 
         #[unsafe(method_id(accessibilitySelectedRows))]
         fn selected_rows(&self) -> Option<Retained<NSArray<PlatformNode>>> {
-            self.resolve_with_context(|node, _, context| {
-                let wrapper = NodeWrapper(node);
-                if !wrapper.is_container_with_selectable_children() {
-                    return None;
-                }
-                let platform_nodes = node
-                    .items(filter)
-                    .filter(|item| item.is_selected() == Some(true))
-                    .map(|child| context.get_or_create_platform_node(child.id()))
-                    .collect::<Vec<Retained<PlatformNode>>>();
-                Some(NSArray::from_retained_slice(&platform_nodes))
-            })
-            .flatten()
+            self.selected_internal()
         }
 
         #[unsafe(method(accessibilityPerformPick))]
         fn pick(&self) -> bool {
-            self.resolve_with_context(|node, tree, context| {
-                let wrapper = NodeWrapper(node);
-                let selectable = node.is_clickable(&filter) && wrapper.is_item_like() && node.is_selectable();
-                if selectable {
-                    request(tree, context, node, Action::Click);
-                }
-                selectable
-            })
-            .unwrap_or(false)
+            self.perform(Action::Click, can_be_picked)
         }
 
         #[unsafe(method_id(accessibilityLinkedUIElements))]
         fn linked_ui_elements(&self) -> Option<Retained<NSArray<PlatformNode>>> {
             self.resolve_with_context(|node, _, context| {
-                let platform_nodes: Vec<Retained<PlatformNode>> = node
-                    .controls()
-                    .filter(|controlled| filter(controlled) == FilterResult::Include)
-                    .map(|controlled| context.get_or_create_platform_node(controlled.id()))
-                    .collect();
-                (!platform_nodes.is_empty()).then(|| NSArray::from_retained_slice(&platform_nodes))
+                let controlled = node.controls().filter(|node| filter(node) == FilterResult::Include);
+                let nodes = platform_nodes(context, controlled);
+                (!nodes.is_empty()).then_some(nodes)
             })
             .flatten()
         }
@@ -984,12 +863,8 @@ define_class!(
                 if node.role() != Role::TabList {
                     return None;
                 }
-                let platform_nodes = node
-                    .filtered_children(filter)
-                    .filter(|child| child.role() == Role::Tab)
-                    .map(|tab| context.get_or_create_platform_node(tab.id()))
-                    .collect::<Vec<Retained<PlatformNode>>>();
-                Some(NSArray::from_retained_slice(&platform_nodes))
+                let children = node.filtered_children(filter);
+                Some(platform_nodes(context, children.filter(|child| child.role() == Role::Tab)))
             })
             .flatten()
         }
@@ -1014,7 +889,7 @@ define_class!(
         fn perform_action(&self, action: &NSString) {
             self.resolve_with_context(|node, tree, context| {
                 if action == ns_string!(SCROLL_TO_VISIBLE_ACTION) {
-                    request(tree, context, node, Action::ScrollIntoView);
+                    request(tree, context, node, Action::ScrollIntoView, None);
                 }
             });
         }
@@ -1026,15 +901,35 @@ define_class!(
     }
 );
 
-fn request(tree: &Tree, context: &Rc<Context>, node: &NodeRef, action: Action) {
+fn request(
+    tree: &Tree,
+    context: &Rc<Context>,
+    node: &NodeRef,
+    action: Action,
+    data: Option<ActionData>,
+) {
     if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
         context.do_action(ActionRequest {
             action,
             target_tree,
             target_node,
-            data: None,
+            data,
         });
     }
+}
+
+fn can_be_picked(node: &NodeRef) -> bool {
+    node.is_clickable(&filter) && NodeWrapper(node).is_item_like() && node.is_selectable()
+}
+
+fn platform_nodes<'a>(
+    context: &Rc<Context>,
+    nodes: impl Iterator<Item = NodeRef<'a>>,
+) -> Retained<NSArray<PlatformNode>> {
+    let nodes: Vec<_> = nodes
+        .map(|node| context.get_or_create_platform_node(node.id()))
+        .collect();
+    NSArray::from_retained_slice(&nodes)
 }
 
 fn attributed_part(node: &NodeRef, text: &str) -> Retained<NSAttributedString> {
@@ -1159,9 +1054,7 @@ fn selector_allowed(node: &NodeRef, selector: Sel) -> bool {
         return NodeWrapper(node).is_container_with_selectable_children();
     }
     if selector == sel!(setAccessibilitySelected:) || selector == sel!(accessibilityPerformPick) {
-        return node.is_clickable(&filter)
-            && NodeWrapper(node).is_item_like()
-            && node.is_selectable();
+        return can_be_picked(node);
     }
     if selector == sel!(accessibilityTabs) {
         return node.role() == Role::TabList;
@@ -1232,13 +1125,49 @@ impl PlatformNode {
         self.resolve_with_context(|node, _, _| f(node))
     }
 
+    fn text_range(&self, read: impl FnOnce(&NodeRef) -> Option<NSRange>) -> NSRange {
+        self.resolve(|node| node.supports_text_ranges().then(|| read(node)).flatten())
+            .flatten()
+            .unwrap_or_else(|| NSRange::new(0, 0))
+    }
+
+    fn perform(&self, action: Action, supported: impl FnOnce(&NodeRef) -> bool) -> bool {
+        self.resolve_with_context(|node, tree, context| {
+            let supported = supported(node);
+            if supported {
+                request(tree, context, node, action, None);
+            }
+            supported
+        })
+        .unwrap_or(false)
+    }
+
+    fn window_internal(&self) -> Option<Retained<AnyObject>> {
+        self.resolve_with_context(|_, _, context| {
+            let view = context.view.load()?;
+            NSAccessibility::accessibilityParent(&*view)
+        })
+        .flatten()
+    }
+
+    fn selected_internal(&self) -> Option<Retained<NSArray<PlatformNode>>> {
+        self.resolve_with_context(|node, _, context| {
+            let wrapper = NodeWrapper(node);
+            if !wrapper.is_container_with_selectable_children() {
+                return None;
+            }
+            let items = node.items(filter);
+            Some(platform_nodes(
+                context,
+                items.filter(|item| item.is_selected() == Some(true)),
+            ))
+        })
+        .flatten()
+    }
+
     fn children_internal(&self) -> Option<Retained<NSArray<PlatformNode>>> {
         self.resolve_with_context(|node, _, context| {
-            let platform_nodes = node
-                .filtered_children(filter)
-                .map(|child| context.get_or_create_platform_node(child.id()))
-                .collect::<Vec<Retained<PlatformNode>>>();
-            NSArray::from_retained_slice(&platform_nodes)
+            platform_nodes(context, node.filtered_children(filter))
         })
     }
 }

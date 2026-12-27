@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 
 use deep_app::views::{HOME, NEEDS_YOU, SESSION};
 
-use super::{fail, sha256, Drive, Fail, Plant, Replica, FLICKS};
+use super::{fail, refused, sha256, Drive, Fail, Plant, Replica, FLICKS};
+use crate::snapshot::device_bounds;
 
 /// One step of a motion recording: 1/120 s.
 pub const STEP: u64 = FLICKS / 120;
@@ -58,15 +59,12 @@ pub struct Recorder {
 impl Replica {
     pub(super) fn motion(&mut self, args: &Value) -> Result<Value, Fail> {
         match (args["action"].as_str(), self.motion.is_some()) {
-            (Some("start"), true) => {
-                Err(fail("refused", "this replica is already recording motion"))
-            }
+            (Some("start"), true) => refused("this replica is already recording motion"),
             (Some("start"), false) => {
                 if self.clock.real.is_some() {
-                    return Err(fail(
-                        "refused",
+                    return refused(
                         "motion records on the virtual clock; this replica runs on the real one",
-                    ));
+                    );
                 }
                 deep_shell::ui::note_paints(true);
                 self.motion = Some(Recorder {
@@ -84,17 +82,14 @@ impl Replica {
                 self.motion.as_mut().expect("started").reader = reader;
                 Ok(json!({}))
             }
-            (Some("stop"), false) => Err(fail("refused", "this replica isn't recording motion")),
+            (Some("stop"), false) => refused("this replica isn't recording motion"),
             (Some("stop"), true) => {
                 self.declare();
                 deep_shell::ui::note_paints(false);
                 let recorder = self.motion.take().expect("recording");
                 Ok(json!({"recording": self.recording_of(recorder)}))
             }
-            (other, _) => Err(fail(
-                "refused",
-                format!("motion.action is start or stop, not {other:?}"),
-            )),
+            (other, _) => refused(format!("motion.action is start or stop, not {other:?}")),
         }
     }
 
@@ -117,7 +112,6 @@ impl Replica {
         let painted = deep_shell::ui::take_painted();
         let scale = self.scale();
         let width = self.window_px()[0];
-        let device = |v: deep_shell::ui::Pixels| (f32::from(v) * scale).round() as i64;
         let mut seen = BTreeSet::new();
         let mut elements: Vec<(usize, El)> = Vec::new();
         for p in painted {
@@ -139,12 +133,11 @@ impl Replica {
             if !seen.insert(id.clone()) {
                 continue;
             }
-            let b = p.bounds;
             elements.push((
                 names.len(),
                 El {
                     id,
-                    bounds: [b.origin.x, b.origin.y, b.size.width, b.size.height].map(device),
+                    bounds: device_bounds(p.bounds, scale),
                     opacity: (p.opacity.clamp(0., 1.) as f64 * 10_000.).round() / 10_000.,
                     text: String::new(),
                 },
@@ -187,13 +180,10 @@ impl Replica {
     fn reader_of(&mut self, locator: &Value) -> Result<String, Fail> {
         let target = match self.frame().one(locator) {
             Ok(target) => target,
-            Err(super::Miss::Bad(why)) => {
-                return Err(fail("refused", format!("motion.reader: {why}")))
-            }
+            Err(super::Miss::Bad(why)) => return refused(format!("motion.reader: {why}")),
             Err(_) => {
-                return Err(fail(
-                    "refused",
-                    format!("motion.reader {locator} names no one thing on screen"),
+                return refused(format!(
+                    "motion.reader {locator} names no one thing on screen"
                 ))
             }
         };
@@ -691,10 +681,7 @@ fn shipped() -> Vec<(&'static str, Vec<Value>)> {
 /// call was answered.
 fn record(drive: &mut Drive, calls: &[Value], reader: &Value) -> Result<(Value, bool), Fail> {
     let Some((first, rest)) = calls.split_first().filter(|(c, _)| c["call"] == "launch") else {
-        return Err(fail(
-            "refused",
-            "motion_check.journey is deep_drive calls, a launch first",
-        ));
+        return refused("motion_check.journey is deep_drive calls, a launch first");
     };
     let launched = drive.call(first);
     if launched["ok"] != true {
@@ -738,39 +725,30 @@ pub fn run(drive: &mut Drive, args: &Value) -> Result<Value, Fail> {
     let allowances = match &args["allowances"] {
         Value::Null => Vec::new(),
         Value::Array(list) => list.clone(),
-        other => {
-            return Err(fail(
-                "refused",
-                format!("motion_check.allowances is a list, not {other}"),
-            ))
-        }
+        other => return refused(format!("motion_check.allowances is a list, not {other}")),
     };
     let read = |value: &Value| Recording::parse(value).map_err(|why| fail("refused", why));
-    if !args["recording"].is_null() {
-        let recording = read(&args["recording"])?;
+    let checked = |recording: &Recording, judged: bool| {
         let (kept, stale, invalid) = allow(recording.findings(), &allowances);
-        return Ok(json!({
-            "claim": claim(&kept, &stale, &invalid, recording.judged()),
+        json!({
+            "claim": claim(&kept, &stale, &invalid, judged),
             "findings": kept.iter().map(Finding::json).collect::<Vec<_>>(),
             "stale": stale, "invalid": invalid, "pacing": PACING,
-        }));
+        })
+    };
+    if !args["recording"].is_null() {
+        let recording = read(&args["recording"])?;
+        return Ok(checked(&recording, recording.judged()));
     }
     if let Some(calls) = args["journey"].as_array() {
         let (value, all) = record(drive, calls, &args["reader"])?;
         let recording = read(&value)?;
-        let (kept, stale, invalid) = allow(recording.findings(), &allowances);
-        return Ok(json!({
-            "claim": claim(&kept, &stale, &invalid, all && recording.judged()),
-            "findings": kept.iter().map(Finding::json).collect::<Vec<_>>(),
-            "stale": stale, "invalid": invalid, "pacing": PACING,
-            "recording": recording.summary(&value),
-        }));
+        let mut answer = checked(&recording, all && recording.judged());
+        answer["recording"] = recording.summary(&value);
+        return Ok(answer);
     }
     if args["shipped"] != true {
-        return Err(fail(
-            "refused",
-            "motion_check takes a recording, a journey or shipped: true",
-        ));
+        return refused("motion_check takes a recording, a journey or shipped: true");
     }
     // Each journey's findings, then the allowances over all of them, so one is stale only if no journey needs it.
     let mut runs = Vec::new();

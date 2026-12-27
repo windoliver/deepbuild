@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use super::super::app::App;
 use super::super::events::{
-    ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput,
+    ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PlatformInput,
 };
 use super::super::geometry::{Pixels, Point};
 use super::super::keys::{Action, KeyContext, Keystroke, Matched, Modifiers};
@@ -92,16 +92,7 @@ impl Window {
             .collect()
     }
 
-    pub fn prevent_default(&mut self) {
-        self.default_prevented = true;
-    }
-
-    pub fn default_prevented(&self) -> bool {
-        self.default_prevented
-    }
-
     pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> bool {
-        self.default_prevented = false;
         cx.propagate = true;
         if let Some(position) = event.mouse_position() {
             self.mouse_position = position;
@@ -136,9 +127,7 @@ impl Window {
             PlatformInput::KeyUp(e) => self.dispatch_key(e, cx),
             PlatformInput::ModifiersChanged(e) => self.dispatch_key(e, cx),
             _ => {
-                if let PlatformInput::MouseDown(down) = &event {
-                    self.mouse_down = Some(down.clone());
-                }
+                self.mouse_down |= matches!(event, PlatformInput::MouseDown(_));
                 if let Some(e) = event.mouse_event() {
                     self.dispatch_mouse(e, cx);
                 }
@@ -150,7 +139,7 @@ impl Window {
         if self.has_changes() || cx.notified.get(&self.id).is_some_and(|n| !n.is_empty()) {
             self.input_rate.record(std::time::Instant::now());
         }
-        !cx.propagate || self.default_prevented
+        !cx.propagate
     }
 
     fn dispatch_mouse(&mut self, event: &dyn Any, cx: &mut App) {
@@ -170,24 +159,12 @@ impl Window {
     }
 
     fn finish_click(&mut self, up: &MouseUpEvent, cx: &mut App) {
-        let Some(down) = self.mouse_down.take() else {
-            return;
-        };
-        if !cx.propagate {
-            return;
+        if std::mem::take(&mut self.mouse_down) && cx.propagate {
+            let click = ClickEvent {
+                click_count: up.click_count,
+            };
+            self.dispatch_mouse(&click, cx);
         }
-        let click = ClickEvent::Mouse(super::super::events::MouseClickEvent {
-            down,
-            up: up.clone(),
-        });
-        self.pending_click = Some(click);
-        let event = ClickProbe;
-        self.dispatch_mouse(&event, cx);
-        self.pending_click = None;
-    }
-
-    pub(crate) fn pending_click(&self) -> Option<&ClickEvent> {
-        self.pending_click.as_ref()
     }
 
     fn dispatch_key(&mut self, event: &dyn Any, cx: &mut App) {
@@ -282,16 +259,6 @@ impl Window {
         cx.dispatch_global_action(action)
     }
 
-    pub fn is_action_available(&self, action: &dyn Action, cx: &App) -> bool {
-        let kind = action.as_any().type_id();
-        self.dispatch_path().into_iter().any(|n| {
-            self.rendered.dispatch[n]
-                .action_listeners
-                .iter()
-                .any(|(k, _)| *k == kind)
-        }) || cx.global_actions.contains_key(&kind)
-    }
-
     pub fn simulate_mouse_move(&mut self, position: Point<Pixels>, cx: &mut App) {
         self.dispatch_event(
             MouseMoveEvent {
@@ -353,18 +320,4 @@ impl Window {
             self.dispatch_event(KeyUpEvent { keystroke }.into(), cx);
         }
     }
-
-    pub fn simulate_modifiers(&mut self, modifiers: Modifiers, cx: &mut App) {
-        let capslock = self.capslock;
-        self.dispatch_event(
-            ModifiersChangedEvent {
-                modifiers,
-                capslock,
-            }
-            .into(),
-            cx,
-        );
-    }
 }
-
-pub(crate) struct ClickProbe;

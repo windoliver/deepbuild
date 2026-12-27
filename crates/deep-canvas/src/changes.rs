@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use crate::canon::{canonical_value, CanonError};
-use crate::document::{member, DocShape, ITEM_OPTIONAL_FIELDS, ITEM_OWN_FIELDS};
+use crate::document::{
+    elements_in, entries_in, member, DocShape, ITEM_OPTIONAL_FIELDS, ITEM_OWN_FIELDS,
+};
 use crate::kinds::Registry;
 use crate::show::{held, Diff};
 
@@ -57,10 +59,7 @@ pub type Holds<'a> = &'a dyn Fn(&str, &str, &Value) -> bool;
 pub type Owners = BTreeMap<(String, String), String>;
 
 pub fn layers_written_by(doc: &Value, writer: &str) -> BTreeSet<String> {
-    let layers = member(doc, "layers").and_then(Value::as_object);
-    layers
-        .into_iter()
-        .flatten()
+    entries_in(member(doc, "layers"))
         .filter(|(_, layer)| member(layer, "writer").and_then(Value::as_str) == Some(writer))
         .map(|(id, _)| id.clone())
         .collect()
@@ -166,13 +165,12 @@ pub fn changes_since(
 fn named_at<'a>(since: &'a Value, within: &'a [String]) -> BTreeSet<&'a str> {
     let collections = member(since, COLLECTIONS);
     let members = |name: &String| {
-        collections
-            .and_then(|c| member(c, name))
-            .and_then(|c| member(c, "members"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
+        elements_in(
+            collections
+                .and_then(|c| member(c, name))
+                .and_then(|c| member(c, "members")),
+        )
+        .filter_map(Value::as_str)
     };
     within
         .iter()

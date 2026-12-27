@@ -6,7 +6,8 @@ use deep_canvas::columns::baked::Arrays;
 use deep_canvas_scene3d::hit::Hit;
 use deep_canvas_scene3d::label::PAGE;
 use deep_canvas_scene3d::lod::Choice;
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::mapped_lens::bends;
+use deep_canvas_scene3d::module::{GEOMETRY_PASS, LENS_RESAMPLE_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Overlay, Scene};
 use deep_canvas_scene3d::shore::Field;
 use deep_canvas_scene3d::spans::{Kept, Span};
@@ -168,7 +169,11 @@ impl Row {
         bakes: &mut crate::probes::Bakes,
         scene: &mut Scene,
     ) -> Result<crate::probes::Shown, Value> {
-        bakes.shade(app, scene, &mut self.0)
+        let shown = bakes.shade(app, scene)?;
+        if shown.rows.iter().any(|r| r["ready"] == json!(false)) {
+            self.put("settling", true);
+        }
+        Ok(shown)
     }
 
     pub(crate) fn probes(
@@ -182,7 +187,13 @@ impl Row {
         crate::probes::report(app, &mut self.0, asked, shown, scene)
     }
 
-    pub(crate) fn volumes(&mut self, app: &App, args: &Args, noop: bool) -> Result<(), Value> {
+    pub(crate) fn volumes(
+        &mut self,
+        app: &App,
+        args: &Args,
+        scene: &Scene,
+        noop: bool,
+    ) -> Result<(), Value> {
         if args.volumes {
             let key = session3::volumes_key(app).unwrap_or_default();
             let items: Map<String, Value> =
@@ -190,7 +201,7 @@ impl Row {
             let fog = if key.fog.is_empty() { "none" } else { key.fog };
             self.put(
                 "volumes",
-                json!({"on": key.on, "fog": fog, "march": key.march, "items": items}),
+                json!({"on": key.on, "fog": fog, "march": key.march, "items": items, "media": crate::medium::media(scene)}),
             );
         }
         if let Some(at) = &args.fog_points {
@@ -496,6 +507,10 @@ impl Played {
         passes.push(
             json!({"name": GEOMETRY_PASS, "reads": [], "writes": ["linear", "ids", "depth"]}),
         );
+        if bends(&self.doc) {
+            passes.push(json!({"name": LENS_RESAMPLE_PASS,
+                "reads": ["linear", "depth", "ids"], "writes": ["linear", "ids", "depth"]}));
+        }
         for p in effects.passes() {
             passes.push(
                 json!({"name": p.name, "reads": p.reads, "writes": p.writes, "operator": p.operator}),
@@ -618,7 +633,7 @@ pub(crate) fn write_named(out: &str, bytes: &[u8], ext: &str) -> Result<String, 
 pub(crate) fn labels_json(scene: &Scene, out: &str) -> Result<(Value, Value), Value> {
     let mut labels = Vec::new();
     let mut sampled = BTreeSet::new();
-    for l in scene.layers.iter().flat_map(|layer| &layer.labels) {
+    for l in scene.every_layer().flat_map(|layer| &layer.labels) {
         let glyphs: Vec<Value> = l
             .glyphs
             .iter()
@@ -655,10 +670,17 @@ pub(crate) fn light_reports(
     args: &Args,
     drawn: &Drawn,
     choices: &[Choice],
+    scene: &Scene,
     capture: bool,
     noop: bool,
 ) -> Result<(), Value> {
     let frame = &mut row.0;
+    if args.instances {
+        frame.insert(
+            "top_level".into(),
+            json!({"instances": drawn.rays.instances}),
+        );
+    }
     if args.clusters && capture {
         let rows: Vec<Value> = session3::clusters(app)
             .into_iter()
@@ -706,12 +728,11 @@ pub(crate) fn light_reports(
     if args.masks && capture && !noop {
         let mut rows = Vec::new();
         for c in choices.iter().filter(|c| c.bands.len() == 2) {
-            let (Some(level), Some(&(_, key))) =
-                (c.blend, drawn.picks.iter().find(|(id, _)| *id == c.item))
-            else {
+            let shown = drawn.picks.iter().any(|(id, _)| *id == c.item);
+            let Some(level) = c.blend.filter(|_| shown) else {
                 continue;
             };
-            for (pass, size, bytes) in session3::masks(app, key, level) {
+            for (pass, size, bytes) in session3::masks(app, &c.item, level) {
                 let file = write_named(out, &bytes, "u8")?;
                 rows.push(json!({"item": c.item, "pass": pass, "size": size, "file": file}));
             }
@@ -764,7 +785,7 @@ pub(crate) fn light_reports(
             .collect();
         frame.insert("shadows".into(), json!({"passes": passes, "maps": maps}));
     }
-    row.volumes(app, args, noop)
+    row.volumes(app, args, scene, noop)
 }
 
 pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {
@@ -1117,12 +1138,6 @@ pub(crate) fn captured(
     if let Some(name) = window_name {
         frame.insert("window".into(), json!(name));
     }
-    if args.instances {
-        frame.insert(
-            "top_level".into(),
-            json!({"instances": drawn.rays.instances}),
-        );
-    }
     if args.finite {
         let floats = (drawn.targets.iter().map(|(l, _)| l)).chain(&drawn.ao);
         let nonfinite = floats
@@ -1156,6 +1171,9 @@ pub(crate) fn with_rays(asked: bool, receipt: Option<Value>, app: &App) -> Optio
     receipt["maps_kept"] = (seen.kept.iter())
         .map(|k| json!({"light": k.light, "item": k.item, "reason": k.reason}))
         .collect();
+    if !seen.default_lobe.is_empty() {
+        receipt["light_response"] = json!({"default_lobe": seen.default_lobe});
+    }
     Some(receipt)
 }
 

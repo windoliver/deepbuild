@@ -19,7 +19,7 @@ const MINUTE = 60_000;
 const PREFIX = 'doctor ';
 
 interface Recipe { name: string; changes: (item: Item, root: string) => Promise<string> | string }
-const SETUP: Recipe = { name: 'setup', changes: () => "Runs Set up's own steps again: DeepBuild's entries go back into Claude Code's settings beside yours, and its login service and MCP entry run the Node installed now." };
+const SETUP: Recipe = { name: 'setup', changes: (i) => `Runs Set up's own steps again: DeepBuild's entries go ${i.code === 'not_set_up' ? 'into' : 'back into'} ${i.agent === 'codex' ? "Codex's" : "Claude Code's"} settings beside yours, and its login service and MCP entry run the Node installed now.` };
 const RECIPES: Readonly<Record<string, Recipe>> = {
   'claude.hooks': SETUP,
   'codex.hooks': SETUP,

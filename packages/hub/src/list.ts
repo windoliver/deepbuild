@@ -10,6 +10,7 @@ import { controlToken, hubAddress, installedRoot, rootOf } from './paths.js';
 import { sentenceOf } from './plain-states.js';
 import { activePlant } from './plant.js';
 import { elapsed } from './promises.js';
+import { fromRecordFile } from './record-file.js';
 import { rebuilding, replayingOf, type Replaying } from './replay.js';
 import type { Row, Why } from './rows.js';
 import { SECTION } from './sections.js';
@@ -128,7 +129,7 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
  * matched, each record fact that row read (event kind, time and log_pos), and each row above it with the fact it lacked.
  */
 function whyText(w: Why, now = Date.now()): string {
-  const out = [`${w.title}${w.project ? ` · ${w.project}` : ''}`, `${w.word}: ${w.why}`, `The state table's row that matched: ${w.rule}, which reads ${w.word}.`, w.facts.length ? 'Each record fact it read:' : 'It read no record fact.'];
+  const out = [`${w.title}${w.project ? ` · ${w.project}` : ''}`, `${w.word}: ${w.why}`, ...(w.verdict ? [w.verdict] : []), `The state table's row that matched: ${w.rule}, which reads ${w.word}.`, w.facts.length ? 'Each record fact it read:' : 'It read no record fact.'];
   for (const f of w.facts) out.push(`  ${f.kind}  ${when(f.ts, now)}  log_pos ${f.log_pos}`);
   if (w.lacked.length) out.push('Each row above it, and the fact it lacked:');
   for (const l of w.lacked) out.push(`  ${l.row}: ${l.fact}`);
@@ -143,15 +144,11 @@ function whyText(w: Why, now = Date.now()): string {
  */
 async function staleBeforeAsk(rows: Row[], ledger: string | undefined): Promise<Row[]> {
   if (!ledger) return rows;
-  const { default: Database } = await import('better-sqlite3');
-  const db = new Database(ledger, { readonly: true, fileMustExist: true });
-  try {
+  return fromRecordFile<Row[]>(ledger, async (db) => {
     const { sessionFacts } = await import('./status.js');
     const stale = new Set((await sessionFacts(async (sql) => db.prepare(sql).all())).filter((f) => f.claim?.stale).map((f) => f.id));
     return rows.map((r) => (r.id.startsWith('session:') && r.word === 'needs you' && stale.has(r.session) ? { ...r, word: 'stale', entry: 'stale' } : r));
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /** The hub's socket and the token that belongs to it; none where no hub wrote one, so its database is still read. */
@@ -184,9 +181,7 @@ export async function databaseRead(socket: string, detail: boolean, why?: string
  * answering, as the newest event the hub appended. Each session's detail, when asked, is deep status's own reading.
  */
 async function fromDatabase(ledger: string, detail: boolean, why?: string): Promise<Read | { refused: string }> {
-  const { default: Database } = await import('better-sqlite3');
-  const db = new Database(ledger, { readonly: true, fileMustExist: true });
-  try {
+  return fromRecordFile<Read | { refused: string }>(ledger, async (db) => {
     const query = async (sql: string) => db.prepare(sql).all();
     const { listRows, listedSessions, whyOf } = await import('./rows.js');
     const rows = (await listRows(query)).map((p) => p.row);
@@ -201,9 +196,7 @@ async function fromDatabase(ledger: string, detail: boolean, why?: string): Prom
       details = Object.fromEntries((await statusRows(query, Date.now(), listedSessions(rows))).map((r) => [`session:${r.id}`, r]));
     }
     return { log_pos: last?.log_pos ?? 0, rows, ...(details ? { detail: details } : {}), down: last?.ts ?? Date.now() };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /** How long the list is waited for before the hub's health is asked whether its record replays (#3544). */
@@ -256,8 +249,8 @@ export async function listCommand(args: readonly string[], detail: boolean, setU
       const down = read.down !== undefined ? `${notAnsweringSince(read.down)} This is read from its database.\n` : '';
       // The planted wrong program builds its why from a reading of its own, which says quiet for a row at work.
       const said = activePlant() === 'why-second-reading' && why.word === 'working' ? { ...why, word: 'quiet', why: 'no hook since' } : why;
-      const { id, word, why: sentence, rule, facts, lacked, flag } = said;
-      process.stdout.write(json ? `${JSON.stringify({ log_pos: read.log_pos, id, word, why: sentence, rule, facts, lacked, ...(flag ? { flag } : {}) })}\n` : `${down}${whyText(said)}`);
+      const { id, word, why: sentence, verdict, rule, facts, lacked, flag } = said;
+      process.stdout.write(json ? `${JSON.stringify({ log_pos: read.log_pos, id, word, why: sentence, ...(verdict ? { verdict } : {}), rule, facts, lacked, ...(flag ? { flag } : {}) })}\n` : `${down}${whyText(said)}`);
       return;
     }
     const rows = planted(read.rows);

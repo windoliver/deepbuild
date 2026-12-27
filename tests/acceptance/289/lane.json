@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: draw.test.ts and taste.test.ts build deep-gpu and deep-show through scripts/lease and draw on the machine's Metal device, and jobs.test.ts starts a real hub that runs the simplify tool and its planted twins in the platform sandbox", "slow": ["draw.test.ts", "jobs.test.ts", "taste.test.ts", "tool.test.ts"] }

@@ -20,7 +20,7 @@ export const UNWRAP = join(REPO, 'packages/jobs/unwrap');
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 export const KIND = 'bake';
 export const TOOL = 'deep-bake@1.0.0';
-export const UNWRAP_TOOL = 'planar-unwrap@1.0.0';
+export const UNWRAP_TOOL = 'planar-unwrap@1.0.1';
 export const AC = { 1: 'AC1 #1912.6a6d7f4c', 2: 'AC2 #1912.aaaeddca', 3: 'AC3 #1912.a3450a66' } as const;
 
 export type Line = { [key: string]: any };

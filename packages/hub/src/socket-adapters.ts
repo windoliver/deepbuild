@@ -3,12 +3,18 @@
 // warm), before it maps a line.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADAPTERS, factsAdapter, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
+import { ADAPTERS, factsAdapter, factsFiles, readFacts, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
 import type { AdapterParts } from '@deepbuild/adapters';
 import { FOREIGN } from '@deepbuild/adapters/unchecked';
 export { FOREIGN };
 
 export const testParts = new Map<string, AdapterParts>();
+export const factsNow = (): [file: string, facts: unknown][] => {
+  const folder = process.env.DEEP_HUB_TEST_FACTS;
+  return folder
+    ? readdirSync(folder).filter((f) => f.endsWith('.facts.json')).sort().map((f) => [f, JSON.parse(readFileSync(join(folder, f), 'utf8')) as unknown])
+    : factsFiles().map((f) => [f, readFacts(f)]);
+};
 /**
  * `base`; DEEP_HUB_TEST_FACTS (only tests set it) names a folder whose facts files its adapters read instead, in a
  * registry `empty` makes, and a fake agent's facts with its parts, which only `test-adapters.ts` sets (#1689, #5533).
@@ -52,5 +58,9 @@ export const resumeCommand = (agent: string, session: string): string | undefine
   const args = objectAt(objectAt(facts?.launch)?.resume)?.args;
   if (typeof binary !== 'string' || !Array.isArray(args)) return undefined;
   return [binary, ...args.map((arg) => String(arg).replaceAll('{session}', session))].join(' ');
+};
+export const wakesIdle = (agent: string | undefined): boolean => {
+  const caps = adapterOf(agent)?.caps;
+  return caps?.wakeIdle === true && !(caps.steer && caps.startTurn);
 };
 export const takesContext = (agent: string): boolean => !FOREIGN.has(agent) && adapterOf(agent)?.contextReply !== undefined;

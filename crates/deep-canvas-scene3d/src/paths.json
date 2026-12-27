@@ -685,6 +685,23 @@
       "held_by": "document.determinism"
     }
   },
+  "road@1": {
+    "section": "Builder",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
   "sky@1": {
     "section": "Sky `sky@1`",
     "rays": {

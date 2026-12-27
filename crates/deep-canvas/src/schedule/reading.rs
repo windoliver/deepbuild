@@ -1,8 +1,12 @@
 use serde_json::Value;
 
-use super::{Loaded, Node, Scheduler, Session};
+use super::{Loaded, Node, Scheduler, Session, REDUCED_MOTION};
 
 impl Session {
+    pub fn reduces_motion(&self) -> bool {
+        self.view[REDUCED_MOTION].as_bool().unwrap_or(false)
+    }
+
     pub fn frame_reading(
         &mut self,
         s: &mut Scheduler<'_>,

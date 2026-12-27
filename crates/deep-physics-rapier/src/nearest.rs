@@ -6,6 +6,7 @@ use rapier3d::parry::query::RayCast as _;
 use rapier3d::parry::shape::Shape;
 use rapier3d::prelude::*;
 
+use crate::exact_ray::Hulls;
 use crate::hits::ray_meet;
 use crate::{v3, Rapier, Twin};
 
@@ -46,7 +47,7 @@ impl Rapier {
                 body: named.get(u.body.as_str()).copied().unwrap_or(u32::MAX),
                 rank: rank(&u.body),
                 index: u.index as u32,
-                exact: self.exact.contains(h),
+                exact: self.exact.contains_key(h),
                 parted: self.parts.contains_key(h),
             });
         }
@@ -102,7 +103,7 @@ impl Rapier {
                     .flatten()
                     .filter(|s| s.generation == generation)?;
                 let mut found = found.borrow_mut();
-                let mut push = |index: u32, exact: bool, at: &Pose, shape: &dyn Shape, met| {
+                let mut push = |index, exact: Option<&Hulls>, at: &Pose, shape: &dyn Shape, met| {
                     if let Some((distance, point, normal)) =
                         ray_meet(&ray, max, exact, at, shape, met)
                     {
@@ -127,7 +128,10 @@ impl Rapier {
                             push(index, exact, &at, shape, None);
                         }
                     }
-                    None => push(slot.index, slot.exact, c.position(), c.shape(), Some(met)),
+                    None => {
+                        let exact = slot.exact.then(|| self.exact_hulls(h, c)).flatten();
+                        push(slot.index, exact, c.position(), c.shape(), Some(met));
+                    }
                 }
                 let d = nearest.borrow();
                 (d.len() == n).then(|| d[n - 1] + d[n - 1].abs() * 1e-4 + 1e-4)

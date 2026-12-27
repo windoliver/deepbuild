@@ -1,7 +1,9 @@
 use super::*;
 
 mod enlarged;
+mod grouped;
 use enlarged::{closer, enlarged, zoomed};
+pub use grouped::Grouped;
 
 pub(super) fn placed(
     ctx: &ItemCtx<'_>,
@@ -38,10 +40,7 @@ pub(super) fn placed(
         } else {
             pair(c)
         };
-        at.ok_or(Refused {
-            code: "bad_doc",
-            path: format!("{path}/params/center"),
-        })
+        at.ok_or(Refused::new("bad_doc", format!("{path}/params/center")))
     };
     let path_data = || -> Result<(String, Vec<Verb>), Refused> {
         // #490: a path function in place of `d`, drawn from its samples; its text keys it.
@@ -51,10 +50,8 @@ pub(super) fn placed(
         let Some(Value::String(d)) = params.get("d") else {
             return refuse("bad_doc", format!("{path}/params/d"));
         };
-        let verbs = path::parse(d).ok_or(Refused {
-            code: "bad_path_data",
-            path: format!("{path}/params/d"),
-        })?;
+        let verbs =
+            path::parse(d).ok_or(Refused::new("bad_path_data", format!("{path}/params/d")))?;
         Ok((d.clone(), verbs))
     };
     // R1's rect, circle and path draw an item that only moves, in the paint R1 knows.
@@ -95,6 +92,7 @@ pub(super) fn placed(
     let mut after: Vec<Mark> = Vec::new();
     // The rows a transform left below full opacity, each through its own pass.
     let mut fades: BTreeMap<String, f64> = BTreeMap::new();
+    let mut grouped: Option<Grouped> = None;
     // #1966: how far a code item's gutter reaches left of its text, inside its mask.
     let mut reach = 0.0;
     let mut marks: Vec<Mark> = match kind {
@@ -102,7 +100,7 @@ pub(super) fn placed(
         // camera is the view a document is seen through, not a mark (#378: a 3D figure's
         // camera). A graph, a salience level and a sheet are the graph, record and sheet
         // modules' (#388), which lay them out and draw nothing yet.
-        "scale@1" => match data::legend(id, item, ctx.items, ctx.palette, pos)? {
+        "scale@1" => match data::legend(id, item, ctx.items, ctx.palette, (pos, &ctx.view))? {
             legend if legend.is_empty() => return Ok(None),
             legend => legend,
         },
@@ -259,10 +257,8 @@ pub(super) fn placed(
             let verbs = attached(ctx, verbs, params, &path)?;
             // #466: a build draws its strokes on in turn, and its fill when its fill says, as
             // `path_report` and `<item>.build` read it.
-            let build = crate::build::read(params).map_err(|f| Refused {
-                code: "out_of_range",
-                path: format!("{path}/params/{f}"),
-            })?;
+            let build = crate::build::read(params)
+                .map_err(|f| Refused::new("out_of_range", format!("{path}/params/{f}")))?;
             let verbs = match &build {
                 Some(b) => b.drawn(&verbs, id),
                 None => verbs,
@@ -344,22 +340,36 @@ pub(super) fn placed(
             let grown = data::geo::map_of(item, ctx.items)
                 .filter(|_| place.scale != [1.0, 1.0])
                 .map(|_| place.upright());
-            let mut drawing = data::mapped_set(
-                (id, item, ctx.items),
-                ctx.palette,
-                grown.map_or(pos, |_| [0.0, 0.0]),
-                ctx.row_readings
-                    .get(id.as_str())
-                    .unwrap_or(&data::BoundRows::new()),
-                data::geo::How {
-                    bucket: grown.map_or(ctx.bucket, |place| closer(ctx.bucket, &place)),
-                    wrong: match ctx.planted {
-                        Planted::Geo(wrong) => Some(wrong),
-                        _ => None,
-                    },
-                    sheet: None,
+            let of = (id.as_str(), item, ctx.items);
+            let at = grown.map_or(pos, |_| [0.0, 0.0]);
+            let none = data::BoundRows::new();
+            let bound = ctx.row_readings.get(id.as_str()).unwrap_or(&none);
+            let how = data::geo::How {
+                bucket: grown.map_or(ctx.bucket, |place| closer(ctx.bucket, &place)),
+                wrong: match ctx.planted {
+                    Planted::Geo(wrong) => Some(wrong),
+                    _ => None,
                 },
-            )?;
+                sheet: None,
+                view: ctx.view,
+            };
+            let held = data::grouped::read(of, Some(ctx.palette), at, bound, how)?;
+            let mut drawing = match held {
+                Some(held) => {
+                    let set = Grouped {
+                        id: id.clone(),
+                        held: Arc::new(held),
+                        grown,
+                        camera,
+                        clip: None,
+                        scopes: Vec::new(),
+                    };
+                    let drawing = set.held.drawn(&set.seen(&ctx.view))?;
+                    grouped = Some(set);
+                    drawing
+                }
+                None => data::mapped_set(of, ctx.palette, at, bound, how)?,
+            };
             if let Some(place) = grown {
                 let marks = drawing.marks.into_iter();
                 drawing.marks = marks.map(|mark| enlarged(mark, &place)).collect();
@@ -456,12 +466,7 @@ pub(super) fn placed(
         }
         _ => vec![match kind {
             "rect@1" => {
-                let Some(Value::Array(b)) = params.get("box") else {
-                    return refuse("bad_doc", format!("{path}/params/box"));
-                };
-                let b: Option<Vec<f64>> = b.iter().map(|v| num(Some(v))).collect();
-                let Some([x, y, w, h]) = b.as_deref().and_then(|b| <[f64; 4]>::try_from(b).ok())
-                else {
+                let Some([x, y, w, h]) = four(params.get("box")) else {
                     return refuse("bad_doc", format!("{path}/params/box"));
                 };
                 let Some(fill) = fill else { return Ok(None) };
@@ -662,7 +667,11 @@ pub(super) fn placed(
         fx.halos = halos;
         with_fx(id, &fx.enlarged(grown), drawn_marks)
     };
+    if let Some(set) = &mut grouped {
+        (set.clip, set.scopes) = (clip, scopes.clone());
+    }
     Ok(Some(Placed {
+        grouped,
         keys: Vec::new(),
         layer: layer.to_string(),
         order: order.to_string(),
@@ -725,13 +734,7 @@ pub(super) fn moved(mark: &Mark, d: [f64; 2], name: &str) -> Mark {
         Mark::Shape { item, verbs, .. } => {
             *item = name.to_string();
             for v in verbs.iter_mut() {
-                *v = match *v {
-                    Verb::Move(p) => Verb::Move(shift(p)),
-                    Verb::Line(p) => Verb::Line(shift(p)),
-                    Verb::Quad(a, b) => Verb::Quad(shift(a), shift(b)),
-                    Verb::Cubic(a, b, c) => Verb::Cubic(shift(a), shift(b), shift(c)),
-                    Verb::Close => Verb::Close,
-                };
+                *v = v.map(shift);
             }
         }
     }

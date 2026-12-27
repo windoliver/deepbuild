@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
-use super::referrers::{together, Referrers};
+use super::referrers::{expanding, reads_document, reads_whole, together, Referrers};
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -516,6 +516,7 @@ fn module_checks(
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) -> bool {
+    issues.extend(sealed.document_issues(lowered));
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
         return false;
     };
@@ -698,7 +699,8 @@ fn budget_check(
 /// checked again, with those hanging from them and those whose params name one of them, in a
 /// document of only them and what they read (their ancestors, the items their params name and the
 /// camera); every other item keeps its issues. `None` when a full check is needed: the document
-/// holds entries of other maps keyed by ID, which read items by path. A patch that reached
+/// holds entries of other maps keyed by ID, which read items by path, or what is checked again,
+/// or an outstanding error, is one a rule reads the whole document for. A patch that reached
 /// beyond items (a layer added) takes a full check, which the caller runs. Checked in the build
 /// `sealed` describes, as [`check_in`] checks. `doc` is lent for the check, which reads its other
 /// members in place (#2700), copying them only when lowering the items writes one (a module
@@ -743,10 +745,8 @@ pub fn recheck_with(
     )
 }
 
-/// How a recheck finds the items a change reaches beyond those it changed.
 #[derive(Clone, Copy)]
 enum Reach<'a> {
-    /// Passes over every item.
     Scan,
     Index(&'a Referrers),
 }
@@ -767,23 +767,19 @@ fn recheck_by(
     });
     // The budget estimate and the frame's warning sum the whole document, so a build whose modules
     // cost needs it whole, as does a document holding an item an operator declares a cost on
-    // (#1417); a document that names packs expands at check, so a patch to it re-expands whole.
-    let packed = member(doc, "packs")
-        .and_then(Value::as_array)
-        .is_some_and(|p| !p.is_empty());
+    // (#1417); one that names packs or holds what a module expands re-expands whole at a patch.
     let index = match reach {
         Reach::Index(refs) => Some(refs),
         Reach::Scan => None,
     };
     let costless = index.is_some_and(|refs| refs.costless);
-    let whole =
-        index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
-    if whole || packed || member(doc, "budget").is_some() {
+    let whole = reads_document(doc, (prev_issues, changed), index, sealed)
+        || expanding(doc, changed, index, sealed)
+        || index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
+    if whole || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
-    // The items to check again: those changed, the items a module's rules read with them, those
-    // whose params name one, and below them, in passes over the items until a pass adds none.
     let mut affected = together(items, changed, sealed);
     if let Reach::Index(refs) = reach {
         affected.extend(
@@ -831,7 +827,6 @@ fn recheck_by(
     let frame = index
         .filter(|refs| !refs.costless)
         .and_then(|refs| costs::frame_cost(&refs.costs, doc, items, &affected, sealed));
-    // What they read: their ancestors, the items their params name, and the camera.
     let mut context: BTreeSet<String> = affected.clone();
     if let Some(camera) = member(doc, "camera").and_then(Value::as_str) {
         context.insert(camera.to_string());
@@ -853,13 +848,16 @@ fn recheck_by(
                 .and_then(Value::as_str);
         }
     }
-    // #499: the items that play an asset an affected item plays (a video's picture and its
-    // sound strip, by the asset's hash), which a check links them by.
+    let outstanding = prev_issues.iter().filter(|i| i.severity == "error");
+    let reached = context.iter().chain(outstanding.flat_map(|i| &i.ids));
+    if reads_whole(items, reached, sealed) {
+        return None;
+    }
     let mut assets: BTreeSet<String> = BTreeSet::new();
     for id in &affected {
         if let Some(params) = items.get(id).and_then(|i| member(i, "params")) {
             strings_in(params, &mut |s| {
-                if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                if crate::refs::is_sha256(s) {
                     assets.insert(s.to_string());
                 }
             });
@@ -1417,15 +1415,14 @@ fn check_item(
         // (channels, markers) needs no declaration, so neither does it.
         let expanded = super::expands::expanded(ctx.sealed, text);
         if !ctx.declared.contains(module) && !by_pack && !expanded {
-            issues.push(Issue::error(
-                "out_of_range",
-                key,
-                at("kind"),
-                json!(text),
-                &format!(
-                    "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
-                ),
-            ));
+            let fix = format!("Add `\"{module}\": \"^1\"` to `requires.modules`.");
+            let what = format!(
+                "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
+            );
+            issues.push(Issue {
+                fix,
+                ..Issue::error("out_of_range", key, at("kind"), json!(text), &what)
+            });
             return false;
         }
     }
@@ -1626,19 +1623,6 @@ fn check_item(
         );
     }
     true
-}
-
-/// True when following parents from `start` returns to it.
-fn has_cycle(start: &str, parents: &BTreeMap<String, String>) -> bool {
-    let mut at = start;
-    for _ in 0..=parents.len() {
-        match parents.get(at) {
-            Some(next) if next == start => return true,
-            Some(next) => at = next,
-            None => return false,
-        }
-    }
-    false
 }
 
 /// A number an f32 field holds: finite at that width, as the canonical form requires, so a
@@ -1950,6 +1934,8 @@ mod transport;
 use transport::check_transport;
 mod dither;
 use dither::moves_a_dither;
+mod cycle;
+use cycle::has_cycle;
 pub(super) mod costs;
 pub use transport::frame_rate_of;
 
@@ -2068,17 +2054,16 @@ pub(crate) fn resolve(
             _ => unreachable(),
         };
     }
+    let reaches = |from: Option<&Value>, rest: &[&str]| {
+        let held = rest.iter().fold(from, |at, field| match at {
+            Some(Value::Object(map)) => map.get(*field),
+            Some(Value::Array(list)) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
+            _ => None,
+        });
+        held.map_or_else(unreachable, |_| Ok(()))
+    };
     if path.section() != Section::Items {
-        let mut cursor = target;
-        for field in &fields {
-            cursor = match cursor {
-                Value::Object(map) => map.get(*field),
-                Value::Array(list) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
-                _ => None,
-            }
-            .ok_or_else(|| unreachable().unwrap_err())?;
-        }
-        return Ok(());
+        return reaches(Some(target), &fields);
     }
     match fields.as_slice() {
         [] | ["params"] | ["at"] => Ok(()),
@@ -2140,26 +2125,13 @@ pub(crate) fn resolve(
         }
         // A param of one of the item's modifiers (Modifier; #420): it must reach a value the
         // modifier holds, as a param's parts do.
-        ["modifiers", k, "params", rest @ ..] if !rest.is_empty() => {
-            let mut cursor = member(target, "modifiers")
+        ["modifiers", k, "params", rest @ ..] if !rest.is_empty() => reaches(
+            member(target, "modifiers")
                 .and_then(Value::as_array)
                 .and_then(|list| k.parse::<usize>().ok().and_then(|i| list.get(i)))
-                .and_then(|m| member(m, "params"));
-            for field in rest {
-                cursor = match cursor {
-                    Some(Value::Object(map)) => map.get(*field),
-                    Some(Value::Array(list)) => {
-                        field.parse::<usize>().ok().and_then(|i| list.get(i))
-                    }
-                    _ => None,
-                };
-            }
-            if cursor.is_some() {
-                Ok(())
-            } else {
-                unreachable()
-            }
-        }
+                .and_then(|m| member(m, "params")),
+            rest,
+        ),
         // #1969: an anchor is held, so a `type` cue keys its cursor onto the text's `#head`.
         ["at", name] if AT_VECTORS.contains(name) || ["shear", "anchor"].contains(name) => Ok(()),
         ["at", name, index] if AT_VECTORS.contains(name) && ["0", "1", "2"].contains(index) => {
@@ -2168,21 +2140,7 @@ pub(crate) fn resolve(
         // Every relation field is a channel target (Item and kind: relations), on a relation
         // the item holds.
         ["at", name, rest @ ..] if AT_RELATIONS.contains(name) && !rest.is_empty() => {
-            let mut cursor = member(target, "at").and_then(|a| member(a, name));
-            for field in rest {
-                cursor = match cursor {
-                    Some(Value::Object(map)) => map.get(*field),
-                    Some(Value::Array(list)) => {
-                        field.parse::<usize>().ok().and_then(|i| list.get(i))
-                    }
-                    _ => None,
-                };
-            }
-            if cursor.is_some() {
-                Ok(())
-            } else {
-                unreachable()
-            }
+            reaches(member(target, "at").and_then(|a| member(a, name)), rest)
         }
         [group, name] if super::item_channel(group, name) => Ok(()),
         [field] if ITEM_OWN_FIELDS.contains(field) => Ok(()),

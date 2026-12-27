@@ -17,6 +17,7 @@ import { basename, join } from 'node:path';
 import type { License } from '@deepbuild/evidence';
 import type { ExtensionHost } from '@deepbuild/extension-host';
 import type { PlanInput } from '@deepbuild/asks';
+import { authorityAsk } from './authority-ask.js';
 import { freeBytes } from './disk.js';
 import { forbiddenLicense, Packs, PUBLICATION_FIELDS } from './packs.js';
 import { isRecord as isObj, sha256Hex } from '@deepbuild/contracts';
@@ -79,7 +80,7 @@ type Fetch =
   | { state: 'fetching'; ask: string | null }
   | { state: 'fetched'; asset: AssetRecord }
   | { state: 'refused'; reason: string };
-type FetchReply =
+export type FetchReply =
   | { status: 'held'; ask: string | null }
   | { status: 'fetched'; asset: AssetRecord }
   | { status: 'refused'; reason: string }
@@ -150,6 +151,7 @@ export class Libraries {
     const why = this.unchangeable(library);
     if (why) throw new LibraryRefused(why);
     this.saved.rules[library] = [...new Set(licenses)];
+    this.forgetDeclined(`${library}#`);
     this.save();
     return { library, licenses: this.saved.rules[library]! };
   }
@@ -221,12 +223,20 @@ export class Libraries {
   packRule(pack: string, licenses: string[]): { pack: string; licenses: string[] } {
     if (!this.packs.named(pack)) throw new LibraryRefused(`no installed pack ${pack}`);
     (this.saved.packRules ??= {})[pack] = [...new Set(licenses)];
-    for (const key of Object.keys(this.saved.declined ?? {})) if (key.startsWith(`pack:${pack}@`)) {
-      delete this.saved.declined![key];
-      this.fetches.delete(key);
-    }
+    this.forgetDeclined(`pack:${pack}@`);
     this.save();
     return { pack, licenses };
+  }
+  private forgetDeclined(under: string): void {
+    for (const key of Object.keys(this.saved.declined ?? {})) if (key.startsWith(under)) {
+      this.release(key);
+      this.fetches.delete(key);
+    }
+  }
+  private release(key: string): void {
+    this.held.delete(this.saved.held?.[key]?.ask ?? '');
+    delete this.saved.held?.[key];
+    delete this.saved.declined?.[key];
   }
   /** The first use of one asset in an exact pack version joins its pending job, never a second ask or download. */
   fetchPack(pack: string, path: string): Promise<FetchReply> {
@@ -321,10 +331,7 @@ export class Libraries {
     const source = picked.pack ? `${library} (${picked.pack.url}; terms ${picked.license.terms})` : library;
     const named = PUBLICATION_FIELDS.some((f) => picked[f]) ? `; ${PUBLICATION_FIELDS.map((f) => `${f}: ${picked[f] ?? '–'}`).join(', ')}` : '';
     const question = `Fetch ${id} from ${source}: ${bytes} bytes in ${files} file${files === 1 ? '' : 's'}, under ${license}${credit}${named}?`;
-    const ask = await this.d.raise('library.fetch', {
-      kind: 'authority', may_answer: 'trusted_path', question, options: [{ id: 'fetch', label: 'Fetch it', decision: 'allow' }, { id: 'decline', label: "Don't fetch it", decision: 'deny' }],
-      recommended: null, deadline: this.d.now() + DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref },
-    }, { steps: [{ does: `Download ${id} from ${source}, ${bytes} bytes, into the evidence store under ${license}${credit}${named}, then import it`, changes: [`evidence:${picked.file.sha256}`], undo: null, public: false, cost: 0 }], diff: ref });
+    const ask = await this.d.raise('library.fetch', authorityAsk(question, ['fetch', 'Fetch it'], ['decline', "Don't fetch it"], this.d.now() + DAY, ref), { steps: [{ does: `Download ${id} from ${source}, ${bytes} bytes, into the evidence store under ${license}${credit}${named}, then import it`, changes: [`evidence:${picked.file.sha256}`], undo: null, public: false, cost: 0 }], diff: ref });
     this.fetches.set(key, { state: 'held', ask, picked });
     this.held.set(ask, key);
     (this.saved.held ??= {})[key] = { ask, picked };
@@ -368,23 +375,22 @@ export class Libraries {
     if (option === 'done') this.cleared(ask);
     const key = this.held.get(ask);
     if (!key) return false;
-    this.held.delete(ask);
-    const f = this.fetches.get(key);
-    if (f?.state !== 'held') return true;
-    delete this.saved.held?.[key];
+    const asked = this.saved.held?.[key];
+    if (asked?.ask !== ask) return true;
     if (decision !== 'allow') {
-      const reason = `you declined ${ask}, so nothing was fetched`;
+      const reason = `${ask} closed without a yes, so nothing was fetched`;
       (this.saved.declined ??= {})[key] = reason;
       this.fetches.set(key, { state: 'refused', reason });
       this.save();
       return true;
     }
+    this.release(key);
     const [library, id] = [key.slice(0, key.indexOf('#')), key.slice(key.indexOf('#') + 1)];
-    this.allowed.add(sha256Hex(Buffer.from(`${library}\n${id}\n${JSON.stringify(f.picked)}`)));
+    this.allowed.add(sha256Hex(Buffer.from(`${library}\n${id}\n${JSON.stringify(asked.picked)}`)));
     this.saved.allowed = [...this.allowed];
     this.save();
     this.fetches.set(key, { state: 'fetching', ask });
-    void this.run(library, id, f.picked).catch((e) => this.fetches.set(key, { state: 'refused', reason: e instanceof Error ? e.message : String(e) }));
+    void this.run(library, id, asked.picked).catch((e) => this.fetches.set(key, { state: 'refused', reason: e instanceof Error ? e.message : String(e) }));
     return true;
   }
 

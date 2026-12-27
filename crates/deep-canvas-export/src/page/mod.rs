@@ -5,15 +5,3 @@
 pub mod list;
 pub mod share;
 pub mod write;
-
-use serde_json::Value;
-
-/// A control's input class (Scope and input classes): its own `class`; a choice that names a
-/// variant set is `view`; any other `document`.
-pub fn class_of(control: &Value) -> &str {
-    match control.get("class").and_then(Value::as_str) {
-        Some(c) => c,
-        None if control.get("variant").is_some() => "view",
-        None => "document",
-    }
-}

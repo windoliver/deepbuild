@@ -111,6 +111,44 @@ impl Stepper for Word {
     }
 }
 
+pub(crate) fn pushes(people: u8, steps: i64, every: i64) -> BTreeMap<u8, Vec<crate::play::Play>> {
+    (1..=people)
+        .map(|p| {
+            let list = (0..steps)
+                .filter(|g| (g + p as i64) % every == 0)
+                .map(|g| crate::play::Play {
+                    step: g,
+                    control: "push".into(),
+                    value: json!((g * 7 + p as i64 * 3) % 17 - 8),
+                    to: None,
+                })
+                .collect();
+            (p, list)
+        })
+        .collect()
+}
+
+pub(crate) fn seats(c: &Copy<Word>) -> Vec<(i64, i64, String)> {
+    let r = c.report();
+    let list = r["seats"].as_array().unwrap().iter();
+    list.map(|s| {
+        (
+            s["step"].as_i64().unwrap(),
+            s["player"].as_i64().unwrap(),
+            s["state"].as_str().unwrap().to_string(),
+        )
+    })
+    .collect()
+}
+
+pub(crate) fn track(c: &Copy<Word>) -> Vec<Value> {
+    let mut t = c.record()["track"].as_array().unwrap().clone();
+    for e in &mut t {
+        e.as_object_mut().unwrap().remove("writer");
+    }
+    t
+}
+
 pub(crate) fn cfg(delay: i64, hash_every: i64) -> Config {
     Config {
         item: "match".into(),
@@ -243,6 +281,47 @@ fn a_wait_shows_the_notice_from_a_quarter_second_and_ends_the_match_at_the_timeo
     assert_eq!((a.ran(), a.end()), (0, Some(End::Timeout)));
     assert_eq!(a.shown(FLICKS), (-1, Some((2, FLICKS))));
     assert_eq!(a.record()["end"], json!("timeout"));
+}
+
+#[test]
+fn a_match_that_ends_on_a_late_press_confirms_only_the_steps_before_it() {
+    let [mut a, mut b] = [1, 2].map(|me| {
+        let ahead = Config {
+            window: 8,
+            ..cfg(2, 1)
+        };
+        let word = Word::default();
+        Copy::new(
+            ahead,
+            Card::default(),
+            me,
+            2,
+            [7; 16],
+            word,
+            Planted::None,
+            0,
+        )
+    });
+    let step = a.cfg.step();
+    b.script([(10, "push".to_string(), json!(3), None)]);
+    let mut on_the_way = Vec::new();
+    for k in 0..15 {
+        let (fa, fb) = (a.tick(k * step), b.tick(k * step));
+        b.receive(&fa.unwrap(), k * step);
+        match k < 10 {
+            true => a.receive(&fb.unwrap(), k * step),
+            false => on_the_way.push(fb.unwrap()),
+        }
+    }
+    for frame in &on_the_way {
+        a.receive(frame, 15 * step);
+    }
+    a.leave();
+    a.tick(15 * step);
+    let confirmed = a.settled() as usize;
+    assert_eq!(a.ran(), 15);
+    assert_eq!(a.hashes()[..confirmed], b.hashes()[..confirmed]);
+    assert_eq!(confirmed, 12, "the press made at step 10 lands on step 12");
 }
 
 /// Copies 1 and 2 at the steps' times until both are done, every frame delivered at once.

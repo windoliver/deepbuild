@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use super::{implicit_derivative, Ctx, Why, NS_PER_FETCH};
-use crate::graph::{Arg, Body, From, Operator, Sc, Step, Tex, Ty};
+use crate::graph::{Arg, Body, Count, From, Operator, Sc, Step, Tex, Ty};
 use crate::table::{self, Def};
 
 pub const VIEW: [&str; 9] = [
@@ -18,11 +18,27 @@ pub const VIEW: [&str; 9] = [
     "backdrop",
 ];
 
+const SURFACE: [&str; 6] = [
+    "uv0",
+    "position",
+    "normal",
+    "tangent",
+    "surface.curvature",
+    "surface.pointiness",
+];
+
 #[derive(Clone, Debug, Default)]
 pub struct AtHit {
     pub beside: BTreeSet<String>,
     pub estimate: f64,
     pub fetches: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reads {
+    pub time: bool,
+    pub camera: bool,
+    pub arrays: Vec<String>,
 }
 
 #[derive(Default)]
@@ -78,6 +94,20 @@ fn names<'a>(args: impl Iterator<Item = &'a Arg>) -> Vec<String> {
     .collect()
 }
 
+fn asked_by(step: &Step) -> Vec<String> {
+    let mut asked = names(step.args.values());
+    asked.extend(step.when.clone());
+    if let Some(b) = step.body.as_deref() {
+        asked.extend(b.steps.keys().cloned());
+        asked.extend(names(b.accumulate.iter().map(|(_, _, first)| first)));
+        asked.extend(names(b.stop_if.iter()));
+        if let Count::Input(name) = &b.count {
+            asked.push(name.clone());
+        }
+    }
+    asked
+}
+
 fn feeding(steps: &BTreeMap<String, Step>, mut todo: Vec<String>) -> BTreeSet<String> {
     let mut all = Vec::new();
     every(steps, None, &mut all);
@@ -88,13 +118,7 @@ fn feeding(steps: &BTreeMap<String, Step>, mut todo: Vec<String>) -> BTreeSet<St
         }
         for w in all.iter().filter(|w| w.id == name) {
             seen.insert(name.clone());
-            todo.extend(names(w.step.args.values()));
-            todo.extend(w.step.when.clone());
-            if let Some(b) = w.step.body.as_deref() {
-                todo.extend(b.steps.keys().cloned());
-                todo.extend(names(b.accumulate.iter().map(|(_, _, first)| first)));
-                todo.extend(names(b.stop_if.iter()));
-            }
+            todo.extend(asked_by(w.step));
             let started = w.repeat.iter().flat_map(|b| &b.accumulate);
             todo.extend(names(
                 started.filter(|(n, ..)| n == w.id).map(|(.., first)| first),
@@ -124,8 +148,31 @@ pub fn derives(op: &Operator) -> bool {
     any(op, implicit_derivative)
 }
 
+pub(crate) fn reads_input(op: &Operator, input: &str) -> bool {
+    any(op, |s| {
+        let body = s.body.iter().flat_map(|b| {
+            let firsts = b.accumulate.iter().map(|(_, _, first)| first);
+            names(firsts.chain(&b.stop_if))
+        });
+        let mut read = names(s.args.values()).into_iter().chain(body);
+        s.when.as_deref() == Some(input) || read.any(|name| name == input)
+    })
+}
+
+pub(crate) fn defines(op: &Operator, name: &str) -> bool {
+    let within = |b: &Body| {
+        let accumulated = b.accumulate.iter().any(|(own, ..)| own == name);
+        accumulated || b.index == name || b.steps.contains_key(name)
+    };
+    op.steps.contains_key(name) || any(op, |s| s.body.as_deref().is_some_and(within))
+}
+
 pub fn reads_time(op: &Operator) -> bool {
     any(op, |s| s.op == "t@1") || op.inputs.values().any(|i| matches!(i.from, From::Time))
+}
+
+pub(crate) fn reads_seed(op: &Operator) -> bool {
+    any(op, |s| s.op == "seed@1") || op.inputs.values().any(|i| matches!(i.from, From::Seed))
 }
 
 fn discarding(s: &Step) -> bool {
@@ -136,22 +183,55 @@ pub fn discards(op: &Operator) -> bool {
     op.steps.values().any(discarding)
 }
 
-pub fn covering(op: &Operator) -> BTreeSet<String> {
+fn roots(op: &Operator, outputs: &[&str]) -> Vec<String> {
     let holes = op.steps.iter().filter(|(_, s)| discarding(s));
-    let outputs = ["alpha", "shadow_filter"].iter();
-    let todo = holes
-        .map(|(id, _)| id.clone())
-        .chain(names(outputs.filter_map(|o| op.outputs.get(*o))))
+    let named = outputs.iter().filter_map(|o| op.outputs.get(*o));
+    (holes.map(|(id, _)| id.clone()))
+        .chain(names(named))
+        .collect()
+}
+
+pub fn covering(op: &Operator) -> BTreeSet<String> {
+    feeding(&op.steps, roots(op, &["alpha", "shadow_filter"]))
+}
+
+pub fn reads_behind(op: &Operator, outputs: &[&str]) -> Reads {
+    let first = roots(op, outputs);
+    let fed = feeding(&op.steps, first.clone());
+    let mut all = Vec::new();
+    every(&op.steps, None, &mut all);
+    let steps: Vec<&Step> = (all.iter().filter(|w| fed.contains(w.id)))
+        .map(|w| w.step)
         .collect();
-    feeding(&op.steps, todo)
+    let named: BTreeSet<String> = (steps.iter().flat_map(|s| asked_by(s)))
+        .chain(first)
+        .collect();
+    let inputs = || op.inputs.iter().filter(|(name, _)| named.contains(*name));
+    Reads {
+        time: steps.iter().any(|s| s.op == "t@1")
+            || inputs().any(|(_, i)| matches!(i.from, From::Time)),
+        camera: steps.iter().any(|s| sees(s)),
+        arrays: inputs()
+            .filter(|(_, i)| matches!(i.from, From::Array { .. }))
+            .map(|(name, _)| name.clone())
+            .collect(),
+    }
 }
 
 pub fn drawing(op: &Operator) -> BTreeSet<String> {
     feeding(&op.steps, names(op.outputs.values()))
 }
 
+fn named(s: &Step, ops: &[&str]) -> bool {
+    ops.contains(&s.op.split('@').next().unwrap_or(""))
+}
+
 fn views(s: &Step) -> bool {
-    VIEW.contains(&s.op.split('@').next().unwrap_or(""))
+    named(s, &VIEW)
+}
+
+pub(crate) fn reads_surface(op: &Operator) -> bool {
+    any(op, |s| named(s, &SURFACE))
 }
 
 pub fn discard_reads_view(op: &Operator) -> Option<String> {
@@ -164,10 +244,12 @@ pub fn discard_reads_view(op: &Operator) -> Option<String> {
         .map(|w| w.step.op.clone())
 }
 
+fn sees(s: &Step) -> bool {
+    views(s) || s.fields.get("space").and_then(Value::as_str) == Some("view")
+}
+
 pub fn reads_view(op: &Operator) -> bool {
-    any(op, |s| {
-        views(s) || s.fields.get("space").and_then(Value::as_str) == Some("view")
-    })
+    any(op, sees)
 }
 
 impl Ctx<'_> {

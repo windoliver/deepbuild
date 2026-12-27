@@ -87,3 +87,13 @@ it('Codex on your PATH raises a task once setup has run, and none before', async
   writeFileSync(setUp, written);
   expect(await tick(CODEX)).toHaveLength(1);
 });
+
+it("Fix on a Codex that Set up never reached says that it changes Codex's settings", async () => {
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\n', { mode: 0o755 });
+  process.env.PATH = bin;
+  await tick(CODEX);
+  const asked = await record.raw(`SELECT json_extract(data, '$.fix.changes') AS changes FROM events WHERE kind = 'ask.created' AND json_extract(data, '$.question') = ?`, [CODEX]) as { changes: string }[];
+  expect(asked.map((a) => a.changes)).toEqual([expect.stringContaining("DeepBuild's entries go into Codex's settings beside yours")]);
+});

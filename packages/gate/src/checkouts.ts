@@ -98,6 +98,7 @@ function atNamed(f: Failure, c: Pick<ClaimCheckInput, 'own' | 'asserts'>): boole
   if (c.asserts?.length) return c.asserts.includes(`${f.file}:${f.line}`);
   return !c.own.length || c.own.some((o) => f.file === o || f.file.startsWith(`${o}/`));
 }
+export const errorIn = (stack: string | null): string | null => /^\s*(\w*Error)\b/m.exec(stack ?? '')?.[1] ?? null;
 /** Whether a run on the base proves the fix, and why not: only a test that started and failed at a named assertion, or overran a named deadline. */
 export function baseProof(r: Pick<CheckResult, 'outcome' | 'testsRun' | 'failures'>, c: Pick<ClaimCheckInput, 'own' | 'asserts'>, plant?: CheckoutPlant): { on_assertion: boolean; why: string | null } {
   if (r.outcome === 'passed') return { on_assertion: false, why: 'passes on the merge base, so it can\'t prove the fix' };
@@ -110,7 +111,7 @@ export function baseProof(r: Pick<CheckResult, 'outcome' | 'testsRun' | 'failure
   if (r.failures.some((f) => atNamed(f, c))) return { on_assertion: true, why: null };
   const f = r.failures[0];
   if (!f) return { on_assertion: false, why: r.outcome === 'overran' ? 'failed on the base only elsewhere: overran with no deadline named' : 'failed on the base before its tests ran' };
-  const name = r.outcome === 'overran' ? 'overran' : /^\s*(\w*Error)\b/m.exec(f.stack ?? '')?.[1] ?? f.message;
+  const name = r.outcome === 'overran' ? 'overran' : errorIn(f.stack) ?? f.message;
   return { on_assertion: false, why: `failed on the base only elsewhere: ${name} at ${f.file}:${f.line}` };
 }
 

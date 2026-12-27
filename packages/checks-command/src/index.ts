@@ -89,7 +89,7 @@ export interface CommandRun extends CheckResult {
   reading?: { text: string; sha256: string; quote: string | null; ms: number };
   cause?: RunCause;
 }
-export type RunCause =
+type RunCause =
   | { cause: 'signal'; signal: string; pid: number; report: { text: string; sha256: string } | null; frames: CrashFrame[]; key: string | null }
   | { cause: 'memory'; pid: number; peak_mb: number; limit_mb: number | null; pressure: string | null }
   | { cause: 'deadline'; sample: { text: string; sha256: string }; busy: { thread: string; frames: string[] } };
@@ -427,10 +427,8 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       failures: r.failures.map((f) => ({ ...f, test: scrub(f.test), message: scrub(f.message), stack: f.stack === null ? null : scrub(f.stack) })),
     });
     const done = (outcome: RunOutcome, rest: Partial<CommandRun>, ran: Ran[]): { run: CommandRun; ran: Ran[] } => ({ run: scrubbed(result(outcome, rest)), ran });
-    // Taken out of `chunks`, which the host's record of the run holds while it keeps the run answerable: the output
-    // stays with this run's record alone (#2652).
-    const stdout = scrub(Buffer.concat(chunks.stdout.splice(0)).toString('utf8'));
-    const stderr = scrub(Buffer.concat(chunks.stderr.splice(0)).toString('utf8'));
+    const stdout = scrub(Buffer.concat(chunks.stdout).toString('utf8'));
+    const stderr = scrub(Buffer.concat(chunks.stderr).toString('utf8'));
     const output = { stdout, stderr, sha256: { stdout: sha256(stdout), stderr: sha256(stderr) } };
     const limited = exit?.limit ? [`stopped at its ${exit.limit.limit} of ${exit.limit.max} MiB${exit.limit.reading === undefined ? '' : `, reading ${exit.limit.reading.toFixed(1)} MiB`}`] : [];
     await stopping;

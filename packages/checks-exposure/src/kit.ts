@@ -1,15 +1,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { breaking, broke, Finding } from '@deepbuild/conformance/findings';
-import type { CheckContext, Fixture, PlantedFill, Random, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { breaking, broke, Finding, rulesOf, word } from '@deepbuild/conformance/findings';
+import type { CheckContext, Fixture, PlantedFill, Random, SlotCase, SlotKitImpl } from '@deepbuild/conformance';
 import type { ExposureFill, ExposureResult, ExposureSpec, ExposureStepName } from './types.js';
 
 const RULES = {
   app: { id: 'outcome-from-app', rule: 'The outcome is the app\'s: a planted fault fails at the check\'s assertion, naming where it is, and the app without it passes.', message: 'reported a run other than what the app shows', code: 'app_outcome' },
   unreached: { id: 'unreached-never-passes', rule: 'A step the check couldn\'t do is blocked, naming it, and the run is missing, never passed on the steps it could reach.', message: 'passed a run with a step it couldn\'t do', code: 'passed_unreached' },
 } as const;
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 type Fault = 'none' | 'backwards' | 'shared-rows' | 'patch-unguarded' | 'secret-in-script' | 'secret-in-map' | 'secret-in-inline-map' | 'hidden-map' | 'no-sign-in' | 'own-row-unreadable' | 'static' | 'postgres-named';
 interface App { fault: Fault; accounts: Record<string, string>; table: string; owners: string[] }
@@ -92,10 +91,9 @@ const FIXED: Fixture[] = [
   kase('own-row-unreadable', { ...MEMBERS, fault: 'own-row-unreadable' }, { outcome: 'missing', step: 'rows' }),
 ];
 
-const word = (random: Random): string => Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[random.int(0, 25)]).join('');
 function generate(random: Random): SlotCase[] {
-  const [a, b, table] = [`${word(random)}a`, `${word(random)}b`, word(random)];
-  const app: App = { fault: 'none', accounts: { [a]: word(random), [b]: word(random) }, table, owners: random.int(0, 1) ? [a, b] : [b, a] };
+  const [a, b, table] = [`${word(random, 6)}a`, `${word(random, 6)}b`, word(random, 6)];
+  const app: App = { fault: 'none', accounts: { [a]: word(random, 6), [b]: word(random, 6) }, table, owners: random.int(0, 1) ? [a, b] : [b, a] };
   const faults: [Fault, Expected][] = [
     ['backwards', { outcome: 'failed', step: 'stranger', names: [`/api/${table} `] }],
     ['shared-rows', { outcome: 'failed', step: 'rows', names: [`/api/${table}/1`, `table ${table}`] }],
@@ -147,5 +145,5 @@ function planted(reference: ExposureFill): PlantedFill<ExposureFill>[] {
 }
 
 export function kitOf(reference: () => ExposureFill): SlotKitImpl<ExposureFill> {
-  return { slot: 'check.kind@1', fills: 'one', revision: 1, rules, fixtures: FIXED, planted: planted(reference()), clean: () => [reference()], generate, judge };
+  return { slot: 'check.kind@1', fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures: FIXED, planted: planted(reference()), clean: () => [reference()], generate, judge };
 }

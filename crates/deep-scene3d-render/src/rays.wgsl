@@ -20,12 +20,6 @@ struct Rays {
     lights: array<RayLight, 4>,
 };
 
-struct Node {
-    lo: vec4<f32>,
-    hi: vec4<f32>,
-    kids: vec4<u32>,
-};
-
 struct Hit {
     flags: u32,
     op: u32,
@@ -41,6 +35,7 @@ struct Hit {
 const COLORED: u32 = 1u;
 const CUT: u32 = 2u;
 const DISCARDS: u32 = 4u;
+const TWO_SIDED: u32 = 16u;
 
 const SUN: u32 = 0u;
 const RECT: u32 = 3u;
@@ -48,13 +43,11 @@ const DISK: u32 = 4u;
 
 const AO_MASK: u32 = 0x80u;
 const FLOATS: u32 = 15u;
-const LEAF: u32 = 0xffffffffu;
-const PICK_STREAM: u32 = 6u;
 const TREE_STREAM: u32 = 5u;
 const STACK: u32 = 16u;
 const MOST_SPLITS: u32 = 128u;
-const LEAST_FACING: f32 = 0.1;
-const LARGEST_BELOW_ONE: f32 = 0.99999994;
+const PUSH_STEP: f32 = 2.384e-7;
+const PAST_ROUNDING: f32 = 1.002;
 
 @group(0) @binding(0) var depth_t: texture_depth_2d;
 @group(0) @binding(1) var normal_t: texture_2d<f32>;
@@ -66,16 +59,15 @@ const LARGEST_BELOW_ONE: f32 = 0.99999994;
 @group(0) @binding(7) var<storage, read> records: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read> nodes: array<Node>;
 
-struct Out {
-    @location(0) ao: vec4<f32>,
-    @location(1) shadows: vec4<f32>,
+struct Seen {
+    ao: f32,
+    shadows: vec4<f32>,
+    tints: vec4<u32>,
 };
 
-@vertex
-fn rays_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
-    let uv = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
-    return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
-}
+const APPLIED_TWICE: u32 = 1u;
+const HELD_AS_OPAQUE: u32 = 2u;
+const FIRST_COLOR_ONLY: u32 = 3u;
 
 fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     let ndc = vec2<f32>(
@@ -84,6 +76,15 @@ fn world_at(p: vec2<i32>, d: f32) -> vec3<f32> {
     );
     let w = rays.inv * vec4<f32>(ndc, d, 1.0);
     return w.xyz / w.w;
+}
+
+fn stood(p: vec2<i32>, d: f32, told: vec3<f32>) -> vec3<f32> {
+    return world_at(p, d + d * (dot(told, told) * PAST_ROUNDING - 1.0) * PUSH_STEP);
+}
+
+fn leaving(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let reach = select(length(rays.eye.xyz), length(rays.eye.xyz - p), rays.eye.w > 0.5);
+    return p + n * (1e-4 + 2e-4 * reach);
 }
 
 fn hilbert(p: vec2<u32>) -> u32 {
@@ -113,13 +114,15 @@ fn hilbert(p: vec2<u32>) -> u32 {
     return d;
 }
 
-const R2_STEP: vec2<u32> = vec2<u32>(3242174889u, 2447445414u);
+const RAY_STEP: vec2<u32> = vec2<u32>(1310061691u, 3483341428u);
+const PICK_STEP: u32 = 2700274806u;
+const PICK_SHIFT: u32 = 1013904242u;
 const PIXEL_SHIFT: vec2<u32> = vec2<u32>(1779033704u, 3144134278u);
 const STREAM_SHIFT: vec2<u32> = vec2<u32>(2654435769u, 1013904223u);
 const FRAME_SHIFT: vec2<u32> = vec2<u32>(2246822519u, 3266489917u);
 
 fn pattern(h: u32, k: u32, stream: u32) -> vec2<f32> {
-    let u = k * R2_STEP + h * PIXEL_SHIFT + stream * STREAM_SHIFT + rays.tree.z * FRAME_SHIFT + vec2<u32>(0x80000000u);
+    let u = k * RAY_STEP + h * PIXEL_SHIFT + stream * STREAM_SHIFT + rays.tree.z * FRAME_SHIFT + vec2<u32>(0x80000000u);
     return vec2<f32>(u >> vec2<u32>(8u)) / 16777216.0;
 }
 
@@ -195,11 +198,12 @@ fn trace(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, mask: u32) -> Carried {
     rayQueryInitialize(&rq, scene_as, RayDesc(0u, mask, 0.0, t_max, origin, dir));
     var carried = vec3<f32>(1.0);
     var opaque = false;
+    let whole = rays.cut_info.w != 0u && mask != AO_MASK;
     while rayQueryProceed(&rq) {
         let c = rayQueryGetCandidateIntersection(&rq);
         let row = hits[c.instance_custom_data];
         let at = origin + dir * c.t;
-        if (row.flags & CUT) != 0u && cut_hides(at) {
+        if (row.flags & CUT) != 0u && !whole && cut_hides(at) {
             continue;
         }
         if (row.flags & DISCARDS) != 0u && rays.planted.x == 0u {
@@ -207,9 +211,15 @@ fn trace(origin: vec3<f32>, dir: vec3<f32>, t_max: f32, mask: u32) -> Carried {
                 continue;
             }
         }
-        if (row.flags & COLORED) != 0u {
+        if (row.flags & COLORED) != 0u && rays.planted.y != HELD_AS_OPAQUE {
+            if c.front_face && (row.flags & TWO_SIDED) == 0u {
+                continue;
+            }
+            if rays.planted.y == FIRST_COLOR_ONLY && any(carried != vec3<f32>(1.0)) {
+                continue;
+            }
             carried = carried * row.transmit.rgb;
-            if rays.planted.y != 0u {
+            if rays.planted.y == APPLIED_TWICE {
                 carried = carried * row.transmit.rgb;
             }
             continue;
@@ -225,11 +235,17 @@ fn luma(c: vec3<f32>) -> f32 {
     return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
 }
 
-fn light_seen(li: RayLight, origin: vec3<f32>, n: vec3<f32>, h: u32, slot: u32) -> f32 {
+fn packed_tint(tint: vec3<f32>) -> u32 {
+    let k = vec3<u32>(round((1.0 - sqrt(clamp(tint, vec3<f32>(0.0), vec3<f32>(1.0)))) * 1023.0));
+    return k.r | (k.g << 10u) | (k.b << 20u);
+}
+
+fn light_seen(li: RayLight, origin: vec3<f32>, n: vec3<f32>, h: u32, slot: u32) -> vec4<f32> {
     let count = rays.counts.y;
     let shape = li.info.x;
     var seen = 0.0;
     var total = 0.0;
+    var tinted = vec3<f32>(0.0);
     for (var i = 0u; i < count; i++) {
         let k = rays.counts.x * count + i;
         let u = select(select(pattern(h, k, slot + 1u), pattern(0u, k, 0u), shape == SUN), vec2<f32>(0.5), rays.planted.z != 0u);
@@ -266,10 +282,14 @@ fn light_seen(li: RayLight, origin: vec3<f32>, n: vec3<f32>, h: u32, slot: u32) 
         total += w;
         let r = trace(origin, toward, far, li.info.y);
         if !r.blocked {
-            seen += w * luma(r.transmit);
+            seen += w;
+            tinted += w * r.transmit;
         }
     }
-    return select(1.0, seen / total, total > 0.0);
+    if seen <= 0.0 {
+        return vec4<f32>(1.0, 1.0, 1.0, select(1.0, 0.0, total > 0.0));
+    }
+    return vec4<f32>(tinted / seen, seen / total);
 }
 
 fn ambient_seen(origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
@@ -299,7 +319,7 @@ fn light_weight(row: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     let dir = row_of(row, 1u);
     let d = pos.xyz - p;
     let d2 = dot(d, d);
-    let power = luma(row_of(row, 2u).rgb) * facing(n, d, d2);
+    let power = luma(row_of(row, 2u).rgb) * lamp_facing(n, d, d2);
     if pos.w > 2.5 {
         if dot(p - pos.xyz, dir.xyz) <= 0.0 {
             return 0.0;
@@ -324,29 +344,10 @@ fn light_weight(row: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     return w;
 }
 
-fn reaches(nd: Node, p: vec3<f32>) -> bool {
-    let out = p - clamp(p, nd.lo.xyz, nd.hi.xyz);
-    return dot(out, out) < nd.lo.w * nd.lo.w;
-}
-
 fn acts_as_one(nd: Node, p: vec3<f32>) -> bool {
     let away = length(0.5 * (nd.lo.xyz + nd.hi.xyz) - p);
     let half = 0.5 * length(nd.hi.xyz - nd.lo.xyz);
     return away > 2.0 * half && away + half < 0.5 * nd.lo.w;
-}
-
-fn facing(n: vec3<f32>, d: vec3<f32>, d2: f32) -> f32 {
-    return max(dot(n, d) * inverseSqrt(max(d2, 1e-12)), LEAST_FACING);
-}
-
-fn cluster_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
-    if !reaches(nd, p) {
-        return 0.0;
-    }
-    let mid = 0.5 * (nd.lo.xyz + nd.hi.xyz) - p;
-    let half = 0.5 * (nd.hi.xyz - nd.lo.xyz);
-    let d2 = dot(mid, mid);
-    return nd.hi.w * facing(n, mid, d2) / max(d2, max(dot(half, half), 1e-4));
 }
 
 fn node_weight(nd: Node, p: vec3<f32>, n: vec3<f32>) -> f32 {
@@ -427,10 +428,10 @@ fn descended(root: u32, share: f32, p: vec3<f32>, n: vec3<f32>, first: f32) -> v
     return vec2<f32>(f32(nd.kids.z), pdf);
 }
 
-fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
+fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> vec4<f32> {
     let mask = u32(row_of(row, 6u).y);
     if mask == 0u {
-        return 1.0;
+        return vec4<f32>(1.0);
     }
     let pos = row_of(row, 0u);
     let right = row_of(row, 4u);
@@ -442,36 +443,67 @@ fn tree_seen(row: u32, origin: vec3<f32>, n: vec3<f32>, h: u32) -> f32 {
     return light_seen(li, origin, n, h, TREE_STREAM - 1u);
 }
 
-@fragment
-fn rays_fs(@builtin(position) pos: vec4<f32>) -> Out {
-    let px = vec2<i32>(pos.xy);
+fn seen_at(px: vec2<i32>) -> Seen {
     let d = textureLoad(depth_t, px, 0);
     if d <= 0.0 {
-        return Out(vec4<f32>(1.0), vec4<f32>(1.0, 1.0, -1.0, -1.0));
+        return Seen(1.0, vec4<f32>(1.0, 1.0, -1.0, -1.0), vec4<u32>(0u));
     }
-    let p = world_at(px, d);
+    let told = textureLoad(normal_t, px, 0).xyz;
+    let p = stood(px, d, told);
     let to_eye = select(normalize(rays.eye.xyz), normalize(rays.eye.xyz - p), rays.eye.w > 0.5);
-    var n = normalize(textureLoad(normal_t, px, 0).xyz);
+    var n = normalize(told);
     n = select(n, -n, dot(n, to_eye) < 0.0);
-    let lift = 1e-4 + 2e-4 * length(rays.eye.xyz - p) * rays.eye.w;
-    let origin = p + n * lift;
+    let origin = leaving(p, n);
     let h = hilbert(vec2<u32>(px));
     var ao = 1.0;
     if rays.counts.z > 0u {
         ao = ambient_seen(origin, n, h);
     }
     var shadows = vec4<f32>(1.0);
+    var tints = vec4<u32>(0u);
     for (var s = 0u; s < rays.counts.w; s++) {
-        shadows[s] = light_seen(rays.lights[s], origin, n, h, s);
+        let seen = light_seen(rays.lights[s], origin, n, h, s);
+        shadows[s] = seen.w;
+        tints[s] = packed_tint(seen.rgb);
     }
     if rays.tree.y > 0u {
-        let chosen = picked(p, n, pattern(h, rays.counts.x, PICK_STREAM).x);
+        let pick = rays.counts.x * PICK_STEP + h * PICK_SHIFT + rays.tree.z * FRAME_SHIFT.x + 0x80000000u;
+        let chosen = picked(p, n, f32(pick >> 8u) / 16777216.0);
         shadows.z = -1.0;
         shadows.w = 0.0;
         if chosen.x >= 0.0 {
-            shadows.z = chosen.x + 0.5 * clamp(tree_seen(u32(chosen.x), origin, n, h), 0.0, 1.0);
+            let seen = tree_seen(u32(chosen.x), origin, n, h);
+            shadows.z = chosen.x + 0.5 * clamp(seen.w, 0.0, 1.0);
             shadows.w = 1.0 / chosen.y;
+            tints.w = packed_tint(seen.rgb);
         }
     }
-    return Out(vec4<f32>(ao, 1.0, 0.0, 1.0), shadows);
+    return Seen(ao, shadows, tints);
+}
+
+@group(0) @binding(9) var ao_out: texture_storage_2d<rg16float, write>;
+@group(0) @binding(10) var shadows_out: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(11) var tints_out: texture_storage_2d<rgba32uint, write>;
+
+fn seen_kept(px: vec2<i32>) -> Seen {
+    let seen = seen_at(px);
+    textureStore(shadows_out, px, seen.shadows);
+    if rays.cut_info.z == 0u {
+        textureStore(ao_out, px, vec4<f32>(seen.ao, 1.0, 0.0, 1.0));
+    }
+    return seen;
+}
+
+@compute @workgroup_size(8, 8)
+fn rays_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    if all(id.xy < textureDimensions(depth_t)) {
+        seen_kept(vec2<i32>(id.xy));
+    }
+}
+
+@compute @workgroup_size(8, 8)
+fn rays_tinted_cs(@builtin(global_invocation_id) id: vec3<u32>) {
+    if all(id.xy < textureDimensions(depth_t)) {
+        textureStore(tints_out, id.xy, seen_kept(vec2<i32>(id.xy)).tints);
+    }
 }

@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
+use crate::document::entries_in;
 use crate::registry::Sealed;
 
 /// The kinds of reference, as a read names them.
@@ -94,7 +95,7 @@ impl Name {
     /// as `<table>[<key>]`, a pack entry as `name@major`, else an item by its ID (`deep_query`
     /// reads a bare ID as an item's or a control's, since the two may share it).
     pub fn of_target(target: &str) -> Name {
-        if target.len() == 64 && target.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if is_sha256(target) {
             return Name::Asset(target.to_ascii_lowercase());
         }
         if let Some((table, key)) = target
@@ -134,12 +135,19 @@ const ITEM_FIELDS: &[Decl] = &[
     Decl::new("relations/seated_on", Item, kind::CONSTRAINT),
     Decl::new("relations/joined_to", Item, kind::CONSTRAINT),
     Decl::new("relations/fixed_to", Item, kind::CONSTRAINT),
+    Decl::new("held/camera", Item, kind::TARGET),
 ];
 
 /// The fields of the sections keyed by ID that name something (Document envelope; Channel;
 /// Driver; Constraint; Clip; Bound value; Status binding; Shot; Collections).
 const SECTION_FIELDS: &[(&str, &[Decl])] = &[
-    ("collections", &[Decl::new("members", Item, kind::TARGET)]),
+    (
+        "collections",
+        &[
+            Decl::new("members", Item, kind::TARGET),
+            Decl::new("held/camera", Item, kind::TARGET),
+        ],
+    ),
     ("channels", &[Decl::new("target", Path, kind::TARGET)]),
     (
         "drivers",
@@ -177,6 +185,14 @@ const ENVELOPE_FIELDS: &[Decl] = &[Decl::new("camera", Item, kind::TARGET)];
 /// that name something: the core declares them, as a module declares its own kinds'.
 const CORE_KINDS: &[(&str, &[Decl])] = &[
     (
+        "anim.layer@1",
+        &[
+            Decl::new("params/target", Item, kind::TARGET),
+            Decl::new("params/mask", Path, kind::TARGET),
+            Decl::new("params/placements/*/slots/*", Item, kind::CLIP),
+        ],
+    ),
+    (
         "camera@1",
         &[Decl::new("params/leaves_out", Item, kind::TARGET)],
     ),
@@ -206,7 +222,7 @@ fn kind_decls<'s>(sealed: &'s Sealed, kind: &str) -> &'s [Decl] {
 
 /// Every value at `field` under `v`, with its path below `at`: a `*` takes each key of an
 /// object, and a list where the path ends takes each element.
-fn at_pattern<'v>(v: &'v Value, field: &str, at: &str, out: &mut Vec<(String, &'v Value)>) {
+pub fn at_pattern<'v>(v: &'v Value, field: &str, at: &str, out: &mut Vec<(String, &'v Value)>) {
     let (head, rest) = match field.split_once('/') {
         Some((h, r)) => (h, Some(r)),
         None => (field, None),
@@ -284,15 +300,15 @@ pub fn asset_hash(doc: &Value, s: &str) -> Option<String> {
     {
         return Some(sha.to_ascii_lowercase());
     }
-    let hex = s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    hex.then(|| s.to_ascii_lowercase())
+    is_sha256(s).then(|| s.to_ascii_lowercase())
+}
+
+pub fn is_sha256(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 pub fn unstored_atlases(doc: &Value, kept: impl Fn(&str) -> bool) -> Vec<crate::document::Issue> {
-    let items = doc.get("items").and_then(Value::as_object);
-    items
-        .into_iter()
-        .flatten()
+    entries_in(doc.get("items"))
         .filter_map(|(id, item)| {
             let named = item.pointer("/params/atlas/asset")?.as_str()?;
             let stored = asset_hash(doc, named).is_some_and(|sha| kept(&sha));
@@ -467,11 +483,7 @@ pub fn undeclared(doc: &Value, sealed: &Sealed) -> Vec<(String, String)> {
         )
         .map(String::as_str)
         .collect();
-    let assets: BTreeSet<String> = doc
-        .get("assets")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let assets: BTreeSet<String> = entries_in(doc.get("assets"))
         .flat_map(|(id, a)| {
             let sha = a.get("sha256").and_then(Value::as_str).map(str::to_string);
             std::iter::once(id.clone()).chain(sha)

@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::geometry_audit::{PartOf, Shape, Solid};
 use deep_canvas_popup::model::{Book, Folded, CARD, SPREAD};
 pub(crate) use deep_play::popup::{book_at, has_spreads, lowered};
@@ -136,11 +137,7 @@ pub(crate) fn closed_book(folded: &Folded, check: &str, t: i64) -> Vec<Value> {
 }
 
 pub(crate) fn moves_only_spreads(doc: &Value) -> bool {
-    let spreads: Vec<String> = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let spreads: Vec<String> = entries_in(doc.get("items"))
         .filter(|(_, i)| kind_of(i) == SPREAD)
         .map(|(id, _)| format!("items/{id}/params/angle"))
         .collect();
@@ -160,14 +157,9 @@ pub(crate) fn moves_only_spreads(doc: &Value) -> bool {
                 .and_then(Value::as_str)
                 .is_some_and(|t| spreads.iter().any(|s| s == t))
         })
-        && doc
-            .get("constraints")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .all(|(_, c)| {
-                c.get("kind").and_then(Value::as_str) == Some(deep_canvas_popup::model::GLUED)
-            })
+        && entries_in(doc.get("constraints")).all(|(_, c)| {
+            c.get("kind").and_then(Value::as_str) == Some(deep_canvas_popup::model::GLUED)
+        })
 }
 
 pub(crate) fn rows(doc: &Value, ids: &[String], t: i64) -> Option<Value> {

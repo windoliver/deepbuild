@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
-use super::fixtures::{dynamic, fixture, material, world, G, HZ};
-use super::{Fixture, Measure, Tolerance};
+use super::fixtures::{dynamic, material, reads, world, G, HZ};
+use super::Fixture;
 
 const NO_LOAD_DEG_S: f64 = 1200.0;
 const STALL_TORQUE_NM: f64 = 0.8;
@@ -11,12 +11,12 @@ const LIFT_TARGET_M_S: f64 = 2.0;
 const STALL_FORCE_N: f64 = 40.0;
 const AT_ONE_TIME_CONSTANT: f64 = 0.632;
 
-fn at(seconds: f64) -> u64 {
-    (seconds * HZ).round() as u64
+fn at(seconds: f64) -> usize {
+    (seconds * HZ).round() as usize
 }
 
 fn ball_world(scale: f64) -> Value {
-    let inertia = 0.4 * BALL_MASS_KG * BALL_RADIUS_M * BALL_RADIUS_M * scale;
+    let inertia = inertia(scale);
     let motor =
         json!({"mode": "velocity", "target": NO_LOAD_DEG_S, "stall_torque": STALL_TORQUE_NM});
     let joint = json!({"kind": "hinge", "a": "world", "b": "ball", "motor": motor,
@@ -30,23 +30,16 @@ fn ball_world(scale: f64) -> Value {
     )
 }
 
-fn time_constant(scale: f64) -> f64 {
-    let inertia = 0.4 * BALL_MASS_KG * BALL_RADIUS_M * BALL_RADIUS_M * scale;
-    inertia * NO_LOAD_DEG_S.to_radians() / STALL_TORQUE_NM
+fn inertia(scale: f64) -> f64 {
+    0.4 * BALL_MASS_KG * BALL_RADIUS_M * BALL_RADIUS_M * scale
 }
 
-fn spin(name: &str, scale: f64, seconds: f64, answer: f64) -> Fixture {
-    let mut f = fixture(
-        name,
-        ball_world(scale),
-        at(seconds),
-        Measure::Read {
-            output: "speed",
-            step: at(seconds) as usize,
-        },
-        answer,
-        Tolerance::Relative(0.01),
-    );
+fn time_constant(scale: f64) -> f64 {
+    inertia(scale) * NO_LOAD_DEG_S.to_radians() / STALL_TORQUE_NM
+}
+
+fn speed_after(name: impl Into<String>, world: Value, seconds: f64, answer: f64) -> Fixture {
+    let mut f = reads(name, world, at(seconds), "speed", answer, 0.01);
     f.caps = vec!["stall_motors"];
     f
 }
@@ -61,23 +54,15 @@ fn lift(kg: u32) -> Fixture {
                          "shapes": {"weight": {"kind": "box", "half": [0.1, 0.1, 0.1]}},
                          "bodies": {"weight": dynamic("weight", "m", [0.0, 2.0, 0.0], json!({"mass": mass}))},
                          "joints": {"lift": joint}, "outputs": {"speed": {"from": "lift", "read": "joint_velocity"}}}));
-    let mut f = fixture(
-        format!("stall_lift_{kg}kg"),
-        w,
-        at(3.0),
-        Measure::Read {
-            output: "speed",
-            step: at(3.0) as usize,
-        },
-        LIFT_TARGET_M_S * (1.0 - mass * G / STALL_FORCE_N),
-        Tolerance::Relative(0.01),
-    );
-    f.caps = vec!["stall_motors"];
-    f
+    let answer = LIFT_TARGET_M_S * (1.0 - mass * G / STALL_FORCE_N);
+    speed_after(format!("stall_lift_{kg}kg"), w, 3.0, answer)
 }
 
 pub fn all() -> Vec<Fixture> {
     let rise = AT_ONE_TIME_CONSTANT * NO_LOAD_DEG_S;
+    let spin = |name: &str, scale: f64, seconds: f64, answer: f64| {
+        speed_after(name, ball_world(scale), seconds, answer)
+    };
     vec![
         spin("stall_motor_spin_up", 1.0, time_constant(1.0), rise),
         spin("stall_motor_no_load", 1.0, 12.0, NO_LOAD_DEG_S),

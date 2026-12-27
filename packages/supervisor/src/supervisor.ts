@@ -118,7 +118,6 @@ interface Run {
   watched?: number;
   /** What its scans read of its use (#3220). */
   usage: Usage;
-  child?: ChildProcess;
   exit?: Promise<Exit>;
   state: RunStatus['state'];
 }
@@ -189,6 +188,11 @@ class LocalSupervisor implements Supervisor {
   private readonly awake = new Awake();
   get holdsAwake(): boolean {
     return this.awake.held;
+  }
+  keepAwake(holder: string, on: boolean): void {
+    if (this.closed) return;
+    if (on) this.awake.hold(holder);
+    else this.awake.end(holder);
   }
   private readonly sandbox: SandboxBackend;
   /**
@@ -703,7 +707,7 @@ class LocalSupervisor implements Supervisor {
       void launched.catch(() => undefined).finally(() => this.launching.delete(waiter.spec.run));
       waiter.resolve(launched.catch(async (error: unknown) => {
         const r = this.runs.get(waiter.spec.run);
-        if (r?.child || r?.state === 'running') {
+        if (r?.state === 'running' || r?.state === 'exited') {
           // Refused after its start was recorded: its cleanup closes the records and gives its keys back.
           await this.cleanup(r.run).catch(() => undefined);
         } else {
@@ -857,7 +861,6 @@ class LocalSupervisor implements Supervisor {
     const files = outputs?.map((file) => openSync(file, 'a', 0o600));
     const child = spawn(argv[0]!, argv.slice(1), { cwd: launch.cwd, env: launch.env, detached: true, stdio: [spec.input ? 'pipe' : 'ignore', files?.[0] ?? 'pipe', files?.[1] ?? 'pipe', ...(denials ? ['pipe' as const] : [])] });
     files?.forEach((fd) => closeSync(fd));
-    r.child = child;
     // Watched from its first process on: the watcher follows its forks as they come.
     if (child.pid !== undefined && spec.limits && process.platform === 'darwin') this.watch(r, child.pid);
     // A process that exits before reading all of its input is no error of the supervisor's.
@@ -865,7 +868,9 @@ class LocalSupervisor implements Supervisor {
     const hashes = { stdout: sha256Stream(), stderr: sha256Stream() };
     child.stdout?.on('data', (chunk: Buffer) => { hashes.stdout.update(chunk); spec.output?.stdout(chunk); });
     child.stderr?.on('data', (chunk: Buffer) => { hashes.stderr.update(chunk); spec.output?.stderr(chunk); });
-    const drain = () => setTimeout(() => setImmediate(() => { child.stdout?.destroy(); child.stderr?.destroy(); }), DRAIN_MS).unref();
+    let draining: NodeJS.Timeout | undefined;
+    const drain = () => { draining ??= setTimeout(() => setImmediate(() => { child.stdout?.destroy(); child.stderr?.destroy(); }), DRAIN_MS).unref(); };
+    child.on('close', () => clearTimeout(draining));
     child.on('exit', () => {
       if (r.state === 'running') r.state = 'exited';
       // A background process still holding its output doesn't keep the run open: what came by now is its output.
@@ -875,8 +880,8 @@ class LocalSupervisor implements Supervisor {
     let settle: (exit: Exit) => void = () => undefined;
     r.exit = new Promise((resolve) => { settle = resolve; });
     if (spec.awake) {
-      this.awake.hold();
-      void r.exit.then(() => this.awake.end());
+      this.awake.hold(spec.run);
+      void r.exit.then(() => this.awake.end(spec.run));
     }
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       const digests = outputs ? Promise.all(outputs.map(sha256File)) : Promise.resolve([hashes.stdout.digest(), hashes.stderr.digest()]);
@@ -960,7 +965,7 @@ class LocalSupervisor implements Supervisor {
   }
 
   /** What the run owns that it can prove now: each tracked process by its start time (and token), and its group's members. */
-  private async provable(r: Run): Promise<Proc[]> {
+  private async provenNow(r: Run): Promise<Proc[]> {
     // Every candidate is a tracked process or a member of a group whose tracked leader is alive: with none of
     // them alive, nothing is, and the full process table isn't read.
     if (![...r.tracked.keys()].some(alive)) return [];
@@ -985,6 +990,15 @@ class LocalSupervisor implements Supervisor {
         default: ok = !tracked?.token || token === tracked.token || (token === null && boxed.has(p.pid));
       }
       if (ok) proven.push(p);
+    }
+    return proven;
+  }
+  private async provable(r: Run): Promise<Proc[]> {
+    const boxedBy = Date.now() + 500;
+    let proven = await this.provenNow(r);
+    while (!proven.length && r.sandboxed && r.pid !== undefined && alive(r.pid) && !this.options.plant && Date.now() < boxedBy && [null, undefined, r.token].includes(await tokenOf(r.pid))) {
+      await sleep(10);
+      proven = await this.provenNow(r);
     }
     return proven;
   }
@@ -1173,13 +1187,7 @@ class LocalSupervisor implements Supervisor {
     // Until a scan finds nothing of the run's left to stop: a process forked while the others stop is found too.
     for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL', 'SIGKILL'] as const) {
       await this.scanOnce().catch(() => undefined);
-      let proven = await this.provable(r);
-      if (!proven.length && signal === 'SIGTERM' && r.sandboxed && r.pid !== undefined && alive(r.pid) && !this.options.plant && (await tokenOf(r.pid)) == null) {
-        for (const settle = Date.now() + 500; !proven.length && alive(r.pid) && Date.now() < settle;) {
-          await sleep(10);
-          proven = await this.provable(r);
-        }
-      }
+      const proven = await this.provable(r);
       if (!proven.length) break;
       for (const p of proven) {
         if (r.tracked.get(p.pid)?.start !== p.start) await this.track(r, p.pid, p.start, (await tokenOf(p.pid)) ?? null);
@@ -1249,8 +1257,8 @@ class LocalSupervisor implements Supervisor {
   }
 
   /**
-   * Past the newest CLEANED_KEPT, a run that left nothing goes, its process and pipes with it: the record holds it, and a
-   * hub that runs for weeks can't keep every one (#824). A run that left something stays, since its keys cite it.
+   * Past the newest CLEANED_KEPT, a run that left nothing goes: the record holds it, and a hub that runs for weeks can't
+   * keep every one (#824). A run that left something stays, since its keys cite it.
    */
   private forgetCleaned(): void {
     const done = [...this.runs.values()].filter((r) => r.cleaned?.outcome === 'clean' && !this.lingering.has(r));

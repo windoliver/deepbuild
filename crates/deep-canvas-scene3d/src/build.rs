@@ -4,7 +4,7 @@
 //! other params. Each node keys on its own class's paths alone (Dirty classes), so a change to a
 //! shading path never rebuilds a mesh, and one a node doesn't read never reruns it.
 
-use deep_canvas::registry::{Applies, Keyed, Registrar};
+use deep_canvas::registry::{Applies, Keyed, Registrar, Run};
 use deep_canvas::schedule::core_ops::Edits;
 use deep_canvas::schedule::{canonical, Canonical, OpError, Val, View};
 use std::collections::BTreeMap;
@@ -66,7 +66,7 @@ impl Canonical for Shaded {
     }
 }
 
-/// cache: entries 29, bytes 4_194_304
+/// cache: entries 30, bytes 4_194_304
 static SPECS: OnceLock<BTreeMap<&'static str, Arc<Spec>>> = OnceLock::new();
 
 pub fn spec_of(kind: &str) -> Option<Arc<Spec>> {
@@ -117,6 +117,12 @@ pub fn has_shading(_: &Value, _: &str, item: &Value) -> bool {
 /// disabled modifier reads nothing").
 pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
     let mut out = stack::refs(item, planted);
+    let params = item.get("params").unwrap_or(&Value::Null);
+    match kind_of(item) {
+        crate::road::KIND => out.extend(crate::road::curves(params).map(str::to_string)),
+        "plate@1" => out.extend(crate::road::meets::roads(params).map(str::to_string)),
+        _ => {}
+    }
     for at in ["/params/path", "/params/along/curve", "/params/of"] {
         if let Some(p) = item.pointer(at).and_then(Value::as_str) {
             out.push(p.split('#').next().unwrap_or(p).to_string());
@@ -130,14 +136,30 @@ pub(crate) fn refs(item: &Value, planted: Option<&str>) -> Vec<String> {
 pub const KEEPS_MESH_BY_POSITIONS: &str = "mesh_key_positions_indices";
 pub const SWEEP_KEYED_BY_CURVE_ID: &str = "sweep_keyed_on_curve_id";
 
-fn keyed_build(doc: &Value, _: &str, item: &Value, planted: Option<&str>) -> Value {
+fn met_key(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Option<String> {
+    let params = item.get("params").filter(|_| kind_of(item) == "plate@1")?;
+    let get = crate::road::items_of(doc);
+    let met = crate::road::meets::of(&get, id, params, planted).ok()??;
+    Some(met.key.hex())
+}
+
+fn keyed_build(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Value {
     let kind = kind_of(item);
+    let met = met_key(doc, id, item, planted);
+    let params = item.get("params").unwrap_or(&Value::Null);
+    let roads: Vec<&str> = (met.iter())
+        .flat_map(|_| crate::road::meets::roads(params))
+        .collect();
     let read: Map<String, Value> = refs(item, planted)
         .into_iter()
+        .filter(|id| !roads.contains(&id.as_str()))
         .filter_map(|id| Some((id.clone(), doc.get("items")?.get(&id)?.clone())))
         .collect();
     let mut key = json!({"kind": kind, "params": spec::params_of(item, kind, true, planted),
            "modifiers": item.get("modifiers"), "refs": read});
+    if let Some(met) = met {
+        key["meets"] = json!(met);
+    }
     // #226: what a module's deform reads, never where it is placed.
     if let Some(reads) = crate::contributed::keyed(doc, item) {
         key["reads"] = reads;
@@ -173,24 +195,37 @@ pub fn operators(
     shades: Applies,
     keyed: Keyed,
 ) {
-    let (built, shaded) = if module == "scene3d" {
-        ("scene3d.built", "scene3d.shaded")
+    let scene3d = module == "scene3d";
+    let (built, shaded, build, shade): (_, _, Run, Run) = if scene3d {
+        (
+            "scene3d.built",
+            "scene3d.shaded",
+            run_scene3d,
+            run_shade_scene3d,
+        )
     } else {
-        ("building.built", "building.shaded")
+        (
+            "building.built",
+            "building.shaded",
+            run_building,
+            run_shade_building,
+        )
     };
     r.array(built, "built", "item", "geometry", "items");
     r.array(shaded, "shaded", "item", "shading", "items");
-    if module == "scene3d" {
+    if scene3d {
         r.array("scene3d.marked", "built", "item", "geometry", "items");
-        r.operator(
-            "build",
-            "items",
-            &["self", "refs", "motion.fields"],
-            &[built],
-        )
-        .applies(applies)
-        .keyed(keyed)
-        .run(run_scene3d);
+    }
+    r.operator(
+        "build",
+        "items",
+        &["self", "refs", "motion.fields"],
+        &[built],
+    )
+    .applies(applies)
+    .keyed(keyed)
+    .run(build);
+    if scene3d {
         r.array("scene3d.livebuilt", "built", "item", "geometry", "items");
         r.operator(
             "rebuild",
@@ -210,25 +245,11 @@ pub fn operators(
         .applies(is_mark)
         .keyed(keyed_mark)
         .run(run_mark);
-        r.operator("shade", "items", &["self", "motion.fields"], &[shaded])
-            .applies(shades)
-            .keyed(keyed_shade)
-            .run(run_shade_scene3d);
-    } else {
-        r.operator(
-            "build",
-            "items",
-            &["self", "refs", "motion.fields"],
-            &[built],
-        )
-        .applies(applies)
-        .keyed(keyed)
-        .run(run_building);
-        r.operator("shade", "items", &["self", "motion.fields"], &[shaded])
-            .applies(shades)
-            .keyed(keyed_shade)
-            .run(run_shade_building);
     }
+    r.operator("shade", "items", &["self", "motion.fields"], &[shaded])
+        .applies(shades)
+        .keyed(keyed_shade)
+        .run(shade);
 }
 
 /// One of scene3d's items with params of a class other than geometry.
@@ -367,11 +388,19 @@ pub fn built(
     })
 }
 
-/// The binds this node's last run kept in `array` (#1929), by modifier.
-fn kept(v: &View<'_>, array: &str) -> Vec<Option<crate::bind::Bind>> {
+fn run_keeping(v: &View<'_>, array: &str) -> stack::Run {
     let last = v.last(array).and_then(|b| b.as_typed::<Built>());
-    last.map(|b| b.rows.iter().map(|r| r.bind.clone()).collect())
-        .unwrap_or_default()
+    stack::Run {
+        planted: v.planted().map(str::to_string),
+        outlines: v.outlines().to_vec(),
+        fills: v.fills().to_vec(),
+        pool: v.pool(),
+        // The binds this node's last run kept in `array` (#1929), by modifier.
+        kept: last
+            .map(|b| b.rows.iter().map(|r| r.bind.clone()).collect())
+            .unwrap_or_default(),
+        ..Default::default()
+    }
 }
 
 fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
@@ -381,14 +410,7 @@ fn run_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
     let id = v.id().unwrap_or_default().to_string();
     let item = item_at(v)?;
     let doc = v.document()?;
-    let run = stack::Run {
-        planted: v.planted().map(str::to_string),
-        outlines: v.outlines().to_vec(),
-        fills: v.fills().to_vec(),
-        pool: v.pool(),
-        kept: kept(v, "scene3d.built"),
-        ..Default::default()
-    };
+    let run = run_keeping(v, "scene3d.built");
     let mut out = built(doc, &id, &item, &run, 0.0).map_err(|p| fault_of(&id, &item, p))?;
     let swept = item.pointer("/params/along/curve").is_some();
     let planted = run.planted.as_deref();
@@ -431,14 +453,7 @@ fn run_scene3d_live(v: &mut View<'_>) -> Result<(), OpError> {
         };
     }
     let doc = lowered.as_ref().unwrap_or(doc);
-    let run = stack::Run {
-        planted: v.planted().map(str::to_string),
-        outlines: v.outlines().to_vec(),
-        fills: v.fills().to_vec(),
-        pool: v.pool(),
-        kept: kept(v, "scene3d.livebuilt"),
-        ..Default::default()
-    };
+    let run = run_keeping(v, "scene3d.livebuilt");
     let out = built(doc, &id, &item, &run, t).map_err(|p| fault_of(&id, &item, p))?;
     v.write("scene3d.livebuilt", Val::typed(out))
 }
@@ -473,15 +488,7 @@ fn run_mark(v: &mut View<'_>) -> Result<(), OpError> {
     if let Some(last) = crate::still::unchanged(v, "scene3d.marked")? {
         return v.write("scene3d.marked", last);
     }
-    let item = item_at(v)?;
-    let kind = kind_of(&item).to_string();
-    let spec = spec_of(&kind).ok_or_else(|| OpError::new("unknown_kind", v.path()))?;
-    let resolved = spec::resolved(
-        &spec,
-        item.get("params").unwrap_or(&json!({})),
-        true,
-        v.planted(),
-    );
+    let (kind, resolved) = params_at(v, true)?;
     let out = Val::typed(Built {
         kind,
         resolved,
@@ -490,27 +497,28 @@ fn run_mark(v: &mut View<'_>) -> Result<(), OpError> {
     crate::still::write_seen(v, "scene3d.marked", out)
 }
 
-fn shaded(v: &mut View<'_>) -> Result<Shaded, OpError> {
+fn params_at(v: &mut View<'_>, geometry: bool) -> Result<(String, Value), OpError> {
     let item = item_at(v)?;
     let kind = kind_of(&item).to_string();
     let spec = spec_of(&kind).ok_or_else(|| OpError::new("unknown_kind", v.path()))?;
-    Ok(Shaded(spec::resolved(
+    let resolved = spec::resolved(
         &spec,
         item.get("params").unwrap_or(&json!({})),
-        false,
+        geometry,
         v.planted(),
-    )))
+    );
+    Ok((kind, resolved))
 }
 
 fn run_shade_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
     if let Some(last) = crate::still::unchanged(v, "scene3d.shaded")? {
         return v.write("scene3d.shaded", last);
     }
-    let out = shaded(v)?;
+    let out = Shaded(params_at(v, false)?.1);
     crate::still::write_seen(v, "scene3d.shaded", Val::typed(out))
 }
 
 fn run_shade_building(v: &mut View<'_>) -> Result<(), OpError> {
-    let out = shaded(v)?;
+    let out = Shaded(params_at(v, false)?.1);
     v.write("building.shaded", Val::typed(out))
 }

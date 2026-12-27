@@ -1,0 +1,20 @@
+{
+  "issue": 424,
+  "criterion": "#424.d1e2b251",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-24T21:05:37Z",
+  "screenshots": {
+    "engine-block.png": "0fb653fd20bdd2d9acfc6244623082620e35d89270aef018acb0485e4af417ff",
+    "cutaway-shells.png": "8c8928a1c5beb995d9c032daac0603d5d1ff75c31fb8b8ce6881fa84c1def095",
+    "cutaway-section.png": "bf1231b3dccdafb1e28927d4b01a52d6d4859f4ab612ca73ed9fe155d5b75054",
+    "additive-beams.png": "178dfacfb7610c49c950712fa422d6b3f6420eadaad96d6c18d0e3b0886df098"
+  },
+  "note": "The first call recorded for these four pictures; the issue closed with them on its PR and no call kept. The engine block, the shells and the beams are as main draws them. In the half-section PR #6299 changed 17,522 of 172,800 pixels: the room's far wall is dark now, and rightly. The sun stands at 45° and comes in over the cut, so the roof shades that wall and the back of the floor, and nothing else lights the room. Main let a part of the light through there, because its shadow faded out over the last tenth of the shadow map. An agent that saw no captions and no older picture read the half-section as an open-fronted box, black inside behind a strip of lit floor, and saw nothing broken in the other three. It noticed thin lines in the cut face's color along the edges of the floor and the ceiling. They are in the pictures that closed the issue too: a cut face is drawn half a pixel's slope nearer to the eye (#1173), so along an edge it wins one row of pixels from the wall before it.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
+}

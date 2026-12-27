@@ -495,6 +495,7 @@ pub struct Palette {
     preferences: bool,
     /// The selected hit, by its place among those ranked: the first, until the arrows move it.
     selected: usize,
+    list: ScrollHandle,
     /// Where focus goes back to once it hides: what had it before ⌘K.
     back: Option<FocusHandle>,
     open: Open,
@@ -522,7 +523,7 @@ impl Palette {
             cx.new(|cx| InputState::new(window, cx).placeholder(copy::text("commands.search")));
         let changed = cx.subscribe(&query, |this: &mut Self, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                this.selected = 0;
+                this.pick(0);
                 this.find(cx);
                 cx.notify();
             }
@@ -535,6 +536,7 @@ impl Palette {
             shown: false,
             preferences: false,
             selected: 0,
+            list: ScrollHandle::new(),
             back: None,
             open,
             asked: 0,
@@ -706,7 +708,7 @@ impl Palette {
         self.shown = true;
         crate::card::covered(true, window, cx);
         self.back = back;
-        self.selected = 0;
+        self.pick(0);
         self.query.update(cx, |query, cx| {
             query.set_value("", window, cx);
             query.focus(window, cx);
@@ -743,13 +745,9 @@ impl Palette {
                 });
                 return;
             }
-            // What needs you is its first ask, with its card (#1462); Needs you itself when nothing does.
-            Entry::Open { address, .. } if *address == Address::page("needs-you") => {
-                crate::views::open_asks()
-                    .first()
-                    .map_or_else(|| address.clone(), |(handle, _)| Address::ask(handle))
+            Entry::Open { address, .. } => {
+                crate::open::first_of(address).unwrap_or_else(|| address.clone())
             }
-            Entry::Open { address, .. } => address.clone(),
             Entry::Hit(hit) => {
                 let Some(address) = hit.address.clone() else {
                     return;
@@ -769,9 +767,14 @@ impl Palette {
     fn select(&mut self, by: isize, cx: &mut Context<Self>) {
         let count = self.ranked(cx).len();
         if count > 0 {
-            self.selected = (self.selected as isize + by).clamp(0, count as isize - 1) as usize;
+            self.pick((self.selected as isize + by).clamp(0, count as isize - 1) as usize);
         }
         cx.notify();
+    }
+
+    fn pick(&mut self, at: usize) {
+        self.selected = at;
+        self.list.scroll_to_item(at);
     }
 }
 
@@ -879,6 +882,7 @@ impl Render for Palette {
                             // Half the window it opens at, before it scrolls.
                             .max_h(sizes().window.1 / 2.)
                             .overflow_y_scroll()
+                            .track_scroll(&self.list)
                             .flex()
                             .flex_col()
                             .children(ranked.into_iter().enumerate().map(|(at, entry)| {

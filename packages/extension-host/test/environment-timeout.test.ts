@@ -1,15 +1,12 @@
 // A timed-out start unpublishes its load, but its eventual handle must still be cleaned by that load.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
-import { openRecord, openTrust } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, packageDigest } from '@deepbuild/extension-host';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import { packageDigest } from '@deepbuild/extension-host';
+import { cleanup, openCore, openHost, pkgOf, running, temp } from './package.js';
 
 afterAll(cleanup);
 it('unloads a timed-out provider and cleans its late handle after the caller already received the timeout', async () => {
@@ -34,18 +31,9 @@ it('unloads a timed-out provider and cleans its late handle after the caller alr
         async down(handle) { await (await fill()).down(handle); appendFileSync(${JSON.stringify(stopped)}, JSON.stringify(handle) + '\\n'); }
       });
     }`, { environments: ['timed'] });
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 60000 } } } });
-  closing.push(record, supervisor);
-  const home = join(dir, 'host'); mkdirSync(home);
-  const host = await openExtensionHost({ record, asks, supervisor, trust: await openTrust({ record, now: Date.now }), home,
-    release: [{ id: 'test/timed-environment', version: '1.0.0', digest: packageDigest(folder) }], now: Date.now });
-  closing.push(host);
-  await host.ready();
-  const pkg = await host.install({ from: folder, builtBy: null });
-  expect((await host.check(pkg)).passed).toBe(true);
-  expect((await host.load(pkg)).status).toBe('loaded');
+  const core = await openCore();
+  const host = await openHost(core, { asks: core.asks, release: [{ id: 'test/timed-environment', version: '1.0.0', digest: packageDigest(folder) }] });
+  await running(host, { from: folder, builtBy: null });
   const reserve = createServer(); reserve.listen(0, '127.0.0.1'); await once(reserve, 'listening');
   const address = reserve.address(); if (!address || typeof address === 'string') throw Error('no port');
   await new Promise<void>(resolve => reserve.close(() => resolve()));

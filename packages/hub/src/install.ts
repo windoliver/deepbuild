@@ -5,12 +5,16 @@
 // another key than the one trusted for the package installs only that way.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { callAsYou } from './client.js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { call, callAsYou } from './client.js';
 import { deprecatedCalls } from './contracts.js';
 import { libraryHosts } from './libraries.js';
 import { readPack } from './packs.js';
+import { hubControl } from './paths.js';
+import { typed, visible } from './visible.js';
 
 const USAGE = 'Usage: deep install [--trust-key] <package folder>';
+const LOOK_MS = 2000;
 
 interface Manifest {
   id?: string; version?: string; digest?: string; publisher_key?: string; access?: { words?: string[] }; notices?: string[]; actions?: string[];
@@ -24,6 +28,32 @@ function permissions(m: Manifest): string[] {
     replaces: m.replaces, 'conflicts with': m.conflicts, 'runs on': m.kernel, hosts: libraryHosts(m),
   }).flatMap(([kind, values]) => (values?.length ? [`  ${kind}: ${values.join(', ')}`] : []));
   return asked.length ? ['Permissions:', ...asked] : ['Permissions: none'];
+}
+
+interface Listed { ask: string; kind: string; session: string; closed_at: number | null; question: string }
+
+async function sayWhatWaits(id: string, version: string, over: AbortSignal): Promise<void> {
+  const { path: socket, token } = hubControl();
+  const read = async (method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const reply = await call(socket, token, method, params, undefined, over);
+    if ('error' in reply) throw Error(reply.error.remediation);
+    return reply.result;
+  };
+  for (;;) {
+    await sleep(LOOK_MS, undefined, { signal: over });
+    let list = await read('inbox.read', {});
+    const asks = list.asks as Listed[];
+    while (typeof list.next === 'string' && asks.at(-1)?.closed_at === null) {
+      list = await read('inbox.read', { page: list.next });
+      asks.push(...(list.asks as Listed[]));
+    }
+    const [found, ...others] = asks.filter((a) => a.closed_at === null && a.kind === 'authority' && a.session === '' && a.question.startsWith(`Install ${id} ${version}? It no longer provides `));
+    if (!found || others.length) continue;
+    const yes = ((await read('ask.card', { ask: found.ask })).options as { id: string; decision: string }[]).find((o) => o.decision === 'allow');
+    over.throwIfAborted();
+    if (yes) process.stderr.write(`Waiting for you: ${visible(found.question)} Answer with \`deep inbox answer ${found.ask} ${typed(yes.id)}\`.\n`);
+    return;
+  }
 }
 
 /** `deep install [--trust-key] <folder>`: exit 0 installed, 2 a usage error, 3 not decided, 1 refused. */
@@ -65,7 +95,9 @@ export async function installCommand(args: readonly string[], setUp: () => Promi
     ...deprecatedCalls(m).map((e) => `  deprecated: ${m.id} calls ${e.method}, deprecated since ${e.deprecated_since}; it is served through ${e.replaced_by}${e.stops_serving ? ` until ${e.stops_serving}` : ''}, so call ${e.replaced_by}`),
     '',
   ].join('\n'));
-  const result = await callAsYou('extension.install', { from, ...(trustKey ? { trust_key: true } : {}) });
+  const over = new AbortController();
+  void sayWhatWaits(String(m.id), String(m.version), over.signal).catch(() => undefined);
+  const result = await callAsYou('extension.install', { from, ...(trustKey ? { trust_key: true } : {}) }).finally(() => over.abort());
   if (typeof result === 'number') return result;
   process.stdout.write(`Installed ${String(result.id)}@${String(result.version)}\n`);
   if (typeof result.not_loaded === 'string') {

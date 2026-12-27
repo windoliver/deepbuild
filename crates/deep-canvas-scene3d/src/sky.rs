@@ -2,10 +2,12 @@
 //! scene's background gradient, fog, stars and moon, and the environment that lights and
 //! reflects, as one document's first sky reads at t.
 
+use deep_canvas::camera::leading_three;
 use serde_json::Value;
 
 use crate::look::Look3;
-use crate::scene::{num, Refused};
+use crate::params::{given, is_sha};
+use crate::scene::{bad, num, refused, Refused};
 
 type Vec3 = [f64; 3];
 
@@ -203,13 +205,7 @@ fn srgb_decode(c: f64) -> f64 {
 /// A color: linear RGB numbers, `#rrggbb` (sRGB), or a look role.
 fn color(v: &Value, look: &Look3) -> Option<Vec3> {
     match v {
-        Value::Array(a) if a.len() == 3 || a.len() == 4 => {
-            let mut out = [0.0; 3];
-            for (o, x) in out.iter_mut().zip(a) {
-                *o = num(Some(x)).filter(|x| *x >= 0.0)?;
-            }
-            Some(out)
-        }
+        Value::Array(a) if a.len() <= 4 => leading_three(v).filter(|c| c.iter().all(|x| *x >= 0.0)),
         Value::String(s) => {
             let rgb = if let Some(h) = s.strip_prefix('#') {
                 if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -226,10 +222,6 @@ fn color(v: &Value, look: &Look3) -> Option<Vec3> {
     }
 }
 
-fn is_sha(s: &str) -> bool {
-    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
-}
-
 /// The sky `id` with `params`, read through `assets` for its HDRs; `exposure` is the look's
 /// scale, which the sky's own `exposure` (EV100) replaces when set, so the background shows its
 /// colors under it.
@@ -241,10 +233,7 @@ pub fn parse(
     planted: Option<&str>,
 ) -> Result<Sky, Refused> {
     let path = format!("items/{id}/params");
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("{path}/{k}"));
     let col = |k: &str, default: Vec3| -> Result<Vec3, Refused> {
         match params.get(k) {
             None => Ok(default),
@@ -338,10 +327,7 @@ pub fn parse(
             // Never a URL: an HDR comes by its hash from the document's assets; with them, one
             // that isn't there is missing, never a black environment (#1729).
             Some(s) if is_sha(s) => match (assets, assets.and_then(|a| a(s))) {
-                (Some(_), None) => Err(Refused {
-                    code: "asset_missing",
-                    path: format!("{path}/{k}"),
-                }),
+                (Some(_), None) => refused("asset_missing", format!("{path}/{k}")),
                 (_, bytes) => Ok(Source::Asset(s.to_string(), bytes.map(std::sync::Arc::new))),
             },
             _ => Err(bad(k)),
@@ -384,9 +370,8 @@ pub fn parse(
                     Some((to, by))
                 }
             };
-            let sun_from = match e.get("sun_from") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(s)) if s == "none" => None,
+            let sun_from = match given(e.get("sun_from")) {
+                None => None,
                 Some(v) => {
                     let threshold = match v.get("threshold") {
                         None => 10.0,
@@ -441,9 +426,8 @@ pub fn parse(
     if !(0.0..=1.0).contains(&background_blur) {
         return Err(bad("background_blur"));
     }
-    let background_ground = match params.get("background_ground") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s == "none" => None,
+    let background_ground = match given(params.get("background_ground")) {
+        None => None,
         Some(g) => {
             let h = num(g.get("height")).ok_or_else(|| bad("background_ground/height"))?;
             let r = num(g.get("radius"))
@@ -470,7 +454,8 @@ pub fn parse(
         background_blur,
         background_ground,
         painted: atmosphere.is_some()
-            || ["top", "low", "stars", "moon"]
+            || stars > 0.0
+            || ["top", "low", "moon"]
                 .iter()
                 .any(|k| params.get(*k).is_some_and(|v| !v.is_null())),
         atmosphere,
@@ -504,10 +489,7 @@ pub fn parse(
     // a host with the document's assets decodes (#503): without them it's refused naming the
     // field, never drawn as an empty sky.
     if matches!(sky.background, Background::Video { .. }) && assets.is_none() {
-        return Err(Refused {
-            code: "unsupported",
-            path: format!("{path}/background"),
-        });
+        return refused("unsupported", format!("{path}/background"));
     }
     Ok(sky)
 }
@@ -559,5 +541,84 @@ mod tests {
             (bare.code, bare.path.as_str()),
             ("unsupported", "items/sky/params/background")
         );
+    }
+
+    fn read(params: &Value) -> Sky {
+        let look = Look3::from_roles([("ink".to_string(), [0; 3])].into());
+        parse("sky", params, &look, None, None).unwrap()
+    }
+
+    fn declared() -> Vec<crate::spec::P> {
+        crate::spec::of("sky@1").unwrap().params
+    }
+
+    #[test]
+    fn a_sky_declares_every_field_its_air_and_shafts_are_read_from() {
+        let mut wrong = Vec::new();
+        for (field, value) in [
+            ("atmosphere", json!("physical")),
+            (
+                "planet",
+                json!({"ground_radius": "3390 km", "ground_albedo": [0.2, 0.1, 0.1]}),
+            ),
+            ("top", json!(80_000)),
+            (
+                "rayleigh",
+                json!({"scattering": [1e-6, 2e-6, 4e-6], "scale_height": 4_000}),
+            ),
+            (
+                "mie",
+                json!({"scattering": 2e-6, "absorption": 0, "g": 0.5, "scale_height": 900}),
+            ),
+            (
+                "ozone",
+                json!({"absorption": [0, 1e-6, 0], "center": 20_000, "width": "20 km"}),
+            ),
+            ("multi_scattering", json!(0)),
+            ("aerial_perspective", json!({"scale": 2, "start": 100})),
+            ("sun_disk", json!(false)),
+            (
+                "shafts",
+                json!({"lights": ["sun"], "steps": 12, "resolution": "full", "phase": 0.6}),
+            ),
+        ] {
+            let plain = match field {
+                "atmosphere" => json!({}),
+                _ => json!({"atmosphere": "physical"}),
+            };
+            let mut set = plain.clone();
+            set[field] = value.clone();
+            if read(&set) == read(&plain) {
+                wrong.push(format!("{field}: its reader ignores {value}"));
+            }
+            match declared().iter().find(|p| p.name == field) {
+                None => wrong.push(format!("{field}: not declared")),
+                Some(p) => {
+                    let form = deep_canvas::form::parse(p.declared()).unwrap();
+                    if let Some(got) = form.miss(&value) {
+                        wrong.push(format!("{field}: {} doesn't take {got}", p.declared()));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_sky_reads_the_same_with_a_field_at_its_declared_default_or_left_out() {
+        let mut differ = Vec::new();
+        for plain in [json!({}), json!({"atmosphere": "physical"})] {
+            for param in declared() {
+                if param.default.is_null() || plain.get(param.name).is_some() {
+                    continue;
+                }
+                let mut written = plain.clone();
+                written[param.name] = param.default.clone();
+                if read(&written) != read(&plain) {
+                    differ.push(format!("{} {} on {plain}", param.name, param.default));
+                }
+            }
+        }
+        assert!(differ.is_empty(), "{}", differ.join("\n"));
     }
 }

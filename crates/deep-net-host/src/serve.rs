@@ -7,6 +7,7 @@ use deep_canvas::canon::sha256_hex;
 use deep_net::server::{Host, Out, Record};
 use deep_net::FLICKS;
 use deep_play::net::Logic;
+use deep_relay::host::socket_of;
 use rustls::ServerConfig;
 use serde_json::json;
 
@@ -19,6 +20,17 @@ pub enum Planted {
     ArrivalOrder,
     StripsAfterSerializing,
     SleepsFixedStep,
+}
+
+impl Planted {
+    pub fn named(name: &str) -> Option<Planted> {
+        Some(match name {
+            "host_orders_by_arrival" => Planted::ArrivalOrder,
+            "host_strips_after_serializing" => Planted::StripsAfterSerializing,
+            "host_sleeps_fixed_16ms" => Planted::SleepsFixedStep,
+            _ => return None,
+        })
+    }
 }
 
 fn flicks(d: Duration) -> i64 {
@@ -72,7 +84,7 @@ pub fn serve(
             .map(|(_, c)| c.opened + timeout);
         let due = waiting.chain(clock.due(planted)).min();
         let mut fds = vec![PollFd {
-            fd: conn::socket_of(&listener),
+            fd: socket_of(&listener),
             events: POLLIN,
             revents: 0,
         }];
@@ -162,14 +174,5 @@ pub fn serve(
         if clock.first.is_some() && !seated {
             return Ok(host.record());
         }
-    }
-}
-
-pub fn named(name: &str) -> Option<Planted> {
-    match name {
-        "host_orders_by_arrival" => Some(Planted::ArrivalOrder),
-        "host_strips_after_serializing" => Some(Planted::StripsAfterSerializing),
-        "host_sleeps_fixed_16ms" => Some(Planted::SleepsFixedStep),
-        _ => None,
     }
 }

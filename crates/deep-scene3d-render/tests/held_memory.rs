@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Labels, Scene};
-use deep_canvas_scene3d::volume::{Data, Dtype, Grid, Kind, Stop, Volume};
+use deep_canvas_scene3d::volume::{Data, Dtype, Grid, Kind, Smoke, Stop, Volume};
 use deep_gpu::counted::CountedView;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_gpu::encode::Job;
@@ -93,11 +93,17 @@ fn lit_beside(rich: bool, others: Vec<(&str, Value)>) -> Scene {
     scene(rich, floor, &more)
 }
 
+fn water() -> Value {
+    json!({"kind": "material@1", "params": {"base_color": [0.1, 0.3, 0.4, 1], "roughness": 0.05, "water": {}}})
+}
+
+fn lake(height: f64) -> Value {
+    json!({"kind": "plate@1", "params": {"grid": [16, 16], "size": [40, 40]}, "at": {"pos": [0, height, 0]}, "material": "water"})
+}
+
 fn pond(x: f64) -> Scene {
-    let water = json!({"kind": "material@1", "params": {"base_color": [0.1, 0.3, 0.4, 1], "roughness": 0.05, "water": {}}});
-    let lake = json!({"kind": "plate@1", "params": {"grid": [16, 16], "size": [40, 40]}, "at": {"pos": [0, 0, 0]}, "material": "water"});
     let block = json!({"kind": "mark.box@1", "params": {"size": [3, 3, 3], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [x, -1, 0]}});
-    scene(false, lake, &[("water", water), ("block", block)])
+    scene(false, lake(0.0), &[("water", water()), ("block", block)])
 }
 
 fn tag() -> Value {
@@ -133,6 +139,30 @@ fn sliced_grid() -> Volume {
         fallback: None,
         center: [0.0, 1.0, 0.0],
         axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        optics: None,
+        proof: None,
+    }
+}
+
+fn still_smoke() -> Volume {
+    let values = Grid {
+        sha: "smoke".into(),
+        values: [0.0, 0.2, 0.4, 0.6, 0.5, 0.7, 0.9, 1.0].into(),
+        range: [0.0, 1.0],
+    };
+    let smoke = Smoke {
+        grid: "smoke".into(),
+        dims: Some([2; 3]),
+        size: [2.0; 3],
+        density: 1.0,
+        emission: None,
+        steps: 8,
+        values: Some(values.into()),
+    };
+    Volume {
+        id: "smoke".into(),
+        kind: Kind::Smoke(smoke),
+        ..sliced_grid()
     }
 }
 
@@ -311,6 +341,8 @@ fn a_scene_with_no_label_holds_no_glyph_atlas() {
         scene(false, floor(), &[("tag", tag())]),
     );
     assert!(!tagged.layers[0].labels.is_empty(), "the tag draws a label");
+    held(&device, &[(&bare, false), (&tagged, false)]);
+    deep_gpu::side::settle();
     let without = held(&device, &[(&bare, false)]);
     let with = held(&device, &[(&tagged, false)]);
     assert!(
@@ -343,6 +375,8 @@ fn a_frame_no_post_module_reads_the_key_lights_map_in_holds_no_map() {
     let floor = json!({"kind": "plate@1", "params": {"grid": [1, 1], "size": [40, 40], "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0, 0]}});
     let painted = scene(true, floor, &[]);
     assert!(!painted.cascaded(), "painted solids keep the single map");
+    held(&device, &[(&painted, true), (&painted, false)]);
+    deep_gpu::side::settle();
     let never = held(&device, &[(&painted, false), (&painted, false)]);
     let read = held(&device, &[(&painted, true)]);
     let once = held(
@@ -483,6 +517,12 @@ fn a_renderer_at_rest_holds_no_image_of_any_pass_it_drew() {
             json!({}),
         ),
         ("sliced grid", Vec::new(), json!({})),
+        (
+            "water",
+            vec![("water", water()), ("lake", lake(0.1))],
+            json!({}),
+        ),
+        ("still smoke", Vec::new(), json!({})),
         ("hidden view", vec![("buried", buried)], json!({})),
         (
             "view inset",
@@ -507,9 +547,12 @@ fn a_renderer_at_rest_holds_no_image_of_any_pass_it_drew() {
         look.as_object_mut().unwrap().extend(fields);
         let look = Look3::read(&look).unwrap();
         let mut scene = lit_beside(true, items);
-        if name == "sliced grid" {
-            scene.media.items.push(sliced_grid());
+        match name {
+            "sliced grid" => scene.media.items.push(sliced_grid()),
+            "still smoke" => scene.media.items.push(still_smoke()),
+            _ => {}
         }
+        assert_eq!(scene.water.is_some(), name == "water");
         let [small, large] = [[128, 96], [1024, 768]].map(|px| {
             scene.size = px;
             let before = settled(&device);

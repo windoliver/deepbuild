@@ -419,31 +419,27 @@ fn write_value(value: &Value, out: &mut String) {
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Number(n) => out.push_str(&number(*n)),
         Value::String(s) => write_string(s, out),
-        Value::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_value(item, out);
-            }
-            out.push(']');
-        }
-        Value::Object(members) => {
-            let mut sorted: Vec<&(String, Value)> = members.iter().collect();
-            sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-            out.push('{');
-            for (i, (key, item)) in sorted.into_iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_string(key, out);
-                out.push(':');
-                write_value(item, out);
-            }
-            out.push('}');
-        }
+        Value::Array(items) => items.write_json(out),
+        Value::Object(members) => write_sorted(members.iter().map(|(k, v)| (k, v)), out),
     }
+}
+
+fn write_sorted<'a, T: Contract + 'a>(
+    members: impl Iterator<Item = (&'a String, &'a T)>,
+    out: &mut String,
+) {
+    let mut sorted: Vec<(&String, &T)> = members.collect();
+    sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+    out.push('{');
+    for (i, (key, item)) in sorted.into_iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_string(key, out);
+        out.push(':');
+        item.write_json(out);
+    }
+    out.push('}');
 }
 
 pub fn write_string(text: &str, out: &mut String) {
@@ -1120,18 +1116,7 @@ impl<T: Contract> Contract for BTreeMap<String, T> {
             .collect()
     }
     fn write_json(&self, out: &mut String) {
-        let mut sorted: Vec<(&String, &T)> = self.iter().collect();
-        sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-        out.push('{');
-        for (i, (key, item)) in sorted.into_iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            write_string(key, out);
-            out.push(':');
-            item.write_json(out);
-        }
-        out.push('}');
+        write_sorted(self.iter(), out);
     }
 }
 

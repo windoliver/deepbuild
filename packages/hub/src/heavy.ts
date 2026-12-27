@@ -414,6 +414,8 @@ export class HeavyQueue {
   private readonly lastPeak = new Map<string, number>();
   constructor(private readonly o: HeavyOptions) {}
 
+  waits(session: string): boolean { return this.waiting.some((w) => w.session === session); }
+
   /** `lease.wait`: one place in the queue, granted or still waiting with the line to show; `session` is the caller's. */
   async wait(params: Obj, peer: { pid: number; start: string } | undefined, session: () => Promise<string | undefined>): Promise<Obj> {
     const now = this.o.now();

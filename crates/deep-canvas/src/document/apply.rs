@@ -20,6 +20,7 @@ use super::{
     ITEM_OWN_FIELDS,
 };
 use crate::canon::{revision_hash, sha256_hex};
+use crate::document::{elements_in, entries_in};
 use crate::grammar::{HandleId, Id, Path, Section};
 use crate::kinds::{lookup, registry, Lookup};
 
@@ -154,14 +155,7 @@ impl Patched {
         }
         // Each pack version it named in place of another, named back (#1961).
         let now = member(doc, "packs").and_then(Value::as_array);
-        for (k, was) in self
-            .packs_before
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (k, was) in elements_in(self.packs_before.as_ref()).enumerate() {
             let name = was.as_str().and_then(packs::PackId::parse).map(|p| p.name);
             if let Some(name) = name.filter(|_| now.and_then(|n| n.get(k)) != Some(was)) {
                 let path = format!("packs/{name}");
@@ -534,14 +528,10 @@ fn patch_ops<'a>(at: &str, patch: &'a Value, doc_id: &str) -> Result<&'a Vec<Val
 /// outcome depend on the layers' order, so that is refused too (the check refuses it as well,
 /// but the input is not checked before the first patch).
 pub fn writer_layer(doc: &Value, writer: &str) -> Result<String, Refused> {
-    let mut found: Vec<&String> = Vec::new();
-    if let Some(layers) = member(doc, "layers").and_then(Value::as_object) {
-        for (id, layer) in layers {
-            if member(layer, "writer").and_then(Value::as_str) == Some(writer) {
-                found.push(id);
-            }
-        }
-    }
+    let mut found: Vec<&String> = entries_in(member(doc, "layers"))
+        .filter(|(_, layer)| member(layer, "writer").and_then(Value::as_str) == Some(writer))
+        .map(|(id, _)| id)
+        .collect();
     found.sort();
     match found.as_slice() {
         [id] => Ok((*id).clone()),

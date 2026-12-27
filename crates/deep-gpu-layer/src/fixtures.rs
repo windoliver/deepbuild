@@ -333,29 +333,12 @@ fn draw(device: &Device, lane: bool, d: Draw) -> Vec<u8> {
         },
         extent,
     );
-    device.queue.submit(
-        [encoder.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    let bytes = map(device, &read);
+    deep_gpu::readback::submit(&device.device, &device.queue, encoder);
+    let bytes = deep_gpu::readback::mapped(&device.device, &read, "fixtures::map");
     bytes
         .chunks(padded as usize)
         .flat_map(|r| r[..row as usize].iter().copied())
         .collect()
-}
-
-/// A MAP_READ buffer's bytes, once the GPU's work on it is done.
-fn map(device: &Device, buffer: &wgpu::Buffer) -> Vec<u8> {
-    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(&device.device, "fixtures::map");
-    let bytes = buffer
-        .slice(..)
-        .get_mapped_range()
-        .map(|d| d.to_vec())
-        .unwrap_or_default();
-    buffer.unmap();
-    bytes
 }
 
 /// Whether every texel of `bytes` is `texel`.

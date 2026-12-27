@@ -2,13 +2,10 @@
 // an upstream's reply that stays synchronous when the reply is, and the shape refusal a case raises when a fill's
 // answer isn't even the right kind of value.
 import { stableText, type JsonValue } from '@deepbuild/contracts';
-import type { Random } from '../generator.js';
 import { Finding } from '../slot-types.js';
 import { isObject } from '../types.js';
 
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
-/** A lower-case word of `length` letters. */
-export const word = (random: Random, length: number): string => Array.from({ length }, () => LETTERS[random.int(0, 25)]!).join('');
+export { word } from '../kit-judge.js';
 
 /** A stable text for a JSON value: keys sorted, so two answers compare as values. */
 export const canonical = stableText;

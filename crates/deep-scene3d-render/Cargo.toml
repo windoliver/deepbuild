@@ -243,10 +243,6 @@ path = "../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs"
 name = "acceptance_4429_light_clip"
 path = "../../tests/acceptance/4429/light_clip.rs"
 
-[[test]]
-name = "acceptance_4429_static_orbit"
-path = "../../tests/acceptance/4429/static_orbit.rs"
-
 # Issue #4429: the blind redraft of criterion 2's static orbit, in tests/acceptance/4429-redraft-ac2-orbit (README there).
 [[test]]
 name = "acceptance_4429_redraft_ac2_orbit"

@@ -1,0 +1,141 @@
+{
+  "name": "marks",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "2dac40b8f8055123e1b607d1d87cb28f0200fad9b01b61ddaa5c9331e38e14b3",
+      "writes": {
+        "targets": {
+          "type": "f64",
+          "count": 44
+        },
+        "total": {
+          "type": "f64"
+        },
+        "presser": {
+          "type": "i32"
+        },
+        "marks": {
+          "type": "i32",
+          "count": 22
+        },
+        "best": {
+          "type": "i32"
+        },
+        "shot": {
+          "type": "i32"
+        },
+        "open": {
+          "type": "i32",
+          "count": 22
+        },
+        "holder": {
+          "type": "i32",
+          "count": 1
+        },
+        "call": {
+          "type": "i32",
+          "count": 1
+        },
+        "to": {
+          "type": "i32",
+          "count": 1
+        },
+        "score": {
+          "type": "i32",
+          "count": 2
+        },
+        "moved": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+        "57979547a49328264926639cd9a9cacced4aa1b16c83f1ac452bae1a887dd3f7"
+      ],
+      "step_rate": 10,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 2,
+  "expect": {
+    "arrays": {
+      "0": {
+        "marks": [
+          4,
+          3,
+          5,
+          1,
+          0,
+          2,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "total": [
+          10
+        ],
+        "presser": [
+          1
+        ]
+      },
+      "1": {
+        "marks": [
+          4,
+          3,
+          -1,
+          1,
+          0,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "total": [
+          7
+        ],
+        "presser": [
+          1
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 0.000001,
+      "rel": 0
+    },
+    "names": {
+      "marks": "unit"
+    }
+  },
+  "answer": "Markers at x = 0 and 3 and attackers at x = 1 and −5 on one line: the first marker takes the far attacker (5 m) so the second takes the near one (2 m), 7 m in all, and a third pair 3 m apart makes 10. Taking the nearest in turn gives 1 + 8 + 3 = 12. The unit at (3, 0) is nearest the ball and presses. With the third marker out, its attacker is left unmarked. Each pair is written from both ends."
+}

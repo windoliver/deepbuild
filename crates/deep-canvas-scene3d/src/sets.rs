@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::budget::Class;
+use deep_canvas::document::entries_in;
 use deep_canvas::ops;
 use serde_json::{Map, Value};
 
@@ -15,16 +16,13 @@ use crate::light::{
     Contact, LampTable, Light, LightKind, Shadowing, Soft, MOST_POINTS, MOST_SPOTS, PER_CLUSTER,
 };
 use crate::memo::Memo;
-use crate::scene::{num, Assets, Layer3, Refused};
+use crate::params::is_sha;
+use crate::scene::{bad, num, refused, Assets, Layer3, Refused};
 
 const DEFAULT_LUMENS: f64 = 800.0;
 
 /// `budget.receiver_sets` and `budget.caster_sets`' ceiling per document.
 pub const MOST_SETS: u64 = 32;
-
-fn refused<T>(code: &'static str, path: String) -> Result<T, Refused> {
-    Err(Refused { code, path })
-}
 
 /// A `receivers` or `casters` field: `collection | [collection] | all`, sorted, empty for all.
 fn names(v: Option<&Value>, path: &str) -> Result<Vec<String>, Refused> {
@@ -36,10 +34,7 @@ fn names(v: Option<&Value>, path: &str) -> Result<Vec<String>, Refused> {
             .iter()
             .map(|n| n.as_str().map(str::to_string))
             .collect::<Option<_>>()
-            .ok_or(Refused {
-                code: "out_of_range",
-                path: path.to_string(),
-            })?,
+            .ok_or(bad("out_of_range", path.to_string()))?,
         Some(_) => return refused("out_of_range", path.to_string()),
     };
     out.sort();
@@ -47,20 +42,13 @@ fn names(v: Option<&Value>, path: &str) -> Result<Vec<String>, Refused> {
     Ok(out)
 }
 
-/// A light's `receivers`, `casters`, `distribution`, `distribution_rotation` and `power:
-/// from_file`, read into `light`; `tables` gathers the document's distributions, one per hash.
-pub fn read_light(
-    light: Option<&mut Light>,
-    params: &Value,
-    path: &str,
-    doc: &Map<String, Value>,
-    tables: &mut Vec<Arc<Distribution>>,
-    assets: Option<Assets<'_>>,
-) -> Result<(), Refused> {
-    let memo = Memo::default();
-    read_light_in(light, params, path, doc, tables, (assets, &memo))
+pub fn most(budget: Option<&Value>) -> usize {
+    let cap = budget.and_then(|b| b["distributions"].as_u64());
+    cap.map_or(ies::MOST, |cap| ies::MOST.min(cap as usize))
 }
 
+/// A light's `receivers`, `casters`, `distribution`, `distribution_rotation` and `power:
+/// from_file`, read into `light`; `tables` gathers the document's distributions, one per hash.
 pub(crate) fn read_light_in(
     light: Option<&mut Light>,
     params: &Value,
@@ -92,11 +80,8 @@ pub(crate) fn read_light_in(
     // Never a URL or a path: a distribution comes by its hash from the document's assets.
     let sha = sha
         .as_str()
-        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        .ok_or(Refused {
-            code: "out_of_range",
-            path: field("distribution"),
-        })?;
+        .filter(|s| is_sha(s))
+        .ok_or(bad("out_of_range", field("distribution")))?;
     if l.kind == LightKind::Sun {
         return refused("out_of_range", field("distribution"));
     }
@@ -108,12 +93,7 @@ pub(crate) fn read_light_in(
             };
             let table =
                 parsed(sha, &bytes, memo).or(refused("out_of_range", field("distribution")))?;
-            let cap = doc
-                .get("budget")
-                .and_then(|b| b.get("distributions"))
-                .and_then(Value::as_u64)
-                .unwrap_or(ies::MOST as u64);
-            if tables.len() as u64 >= cap.min(ies::MOST as u64) {
+            if tables.len() >= most(doc.get("budget")) {
                 return refused("out_of_range", "budget/distributions".to_string());
             }
             tables.push(table);
@@ -143,17 +123,8 @@ pub(crate) fn read_light_in(
         } else {
             0.0
         },
+        turn: (num(params.get("distribution_rotation")).unwrap_or(0.0) / 360.0).rem_euclid(1.0),
     });
-    // Its rotation turns the frame the table is read in, about the light's axis.
-    let turn = num(params.get("distribution_rotation"))
-        .unwrap_or(0.0)
-        .to_radians();
-    let (c, s) = (ops::cos(turn), ops::sin(turn));
-    let [x, y] = l.axes;
-    l.axes = [
-        std::array::from_fn(|k| c * x[k] + s * y[k]),
-        std::array::from_fn(|k| c * y[k] - s * x[k]),
-    ];
     Ok(())
 }
 
@@ -258,10 +229,10 @@ fn bits(
 }
 
 /// Gives each light its sets' bits and each solid the bits of the sets it belongs to.
-pub fn compile(
+pub fn compile<'l>(
     doc: &Map<String, Value>,
     lights: &mut [Light],
-    layers: &mut [Layer3],
+    layers: impl IntoIterator<Item = &'l mut Layer3>,
     probes: &mut [crate::probe::Wanted],
 ) -> Result<(), Refused> {
     let list = |f: fn(&Light) -> &Vec<String>, lights: &[Light]| {
@@ -310,7 +281,7 @@ pub fn compile(
             .filter(|(_, s)| holds(items, s, id))
             .fold(0u32, |w, (k, _)| w | 1 << k)
     };
-    for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
+    for s in layers.into_iter().flat_map(|l| &mut l.solids) {
         s.receiver_sets = word(&receive_sets, &s.id);
         s.caster_sets = word(&cast_sets, &s.id);
     }
@@ -349,10 +320,7 @@ fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Ray
     let Some(p) = p else {
         return Ok(out);
     };
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("light_policy/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("light_policy/{k}"));
     out.auto = match p.get("rays") {
         None => true,
         Some(v) => match v.as_str() {
@@ -388,7 +356,26 @@ fn rays(doc: &Map<String, Value>, p: Option<&Value>) -> Result<crate::light::Ray
         };
     }
     if let Some(g) = p.get("gi").filter(|g| g.is_object()) {
+        let mut probes = crate::light::ScreenProbes::default();
+        if let Some(v) = g.get("tile_px") {
+            probes.tile_px = match v.as_u64() {
+                Some(n @ (8 | 16)) => n as u32,
+                _ => return Err(bad("gi/tile_px")),
+            };
+        }
+        if let Some(v) = g.get("rays_per_probe") {
+            probes.rays_per_probe = v
+                .as_u64()
+                .filter(|n| (1..=255).contains(n))
+                .ok_or(bad("gi/rays_per_probe"))? as u32;
+        }
+        out.screen_probes = match g.get("mode").map(Value::as_str) {
+            None | Some(Some("screen_probes")) => Some(probes),
+            Some(Some("world_probes")) => None,
+            _ => return Err(bad("gi/mode")),
+        };
         out.bounces = match g.get("bounces") {
+            None if out.screen_probes.is_some() => 2,
             None => 1,
             Some(v) => match v.as_u64() {
                 Some(n @ (1 | 2)) => n as u8,
@@ -418,10 +405,7 @@ fn shaft_spots(doc: &Map<String, Value>) -> usize {
     if !locals_allowed(doc) {
         return 0;
     }
-    let items: Vec<(&String, &Value)> = (doc.get("items").and_then(Value::as_object))
-        .into_iter()
-        .flatten()
-        .collect();
+    let items: Vec<(&String, &Value)> = entries_in(doc.get("items")).collect();
     let named: BTreeSet<&str> = items
         .iter()
         .filter(|(_, v)| v.get("kind").and_then(Value::as_str) == Some("sky@1"))
@@ -451,12 +435,7 @@ fn tiles(doc: &Map<String, Value>) -> Result<bool, Refused> {
         Some(v) => match v.as_str() {
             Some("auto") => false,
             Some("fixed") => true,
-            _ => {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: "light_policy/shadowed/local".into(),
-                })
-            }
+            _ => return refused("out_of_range", "light_policy/shadowed/local"),
         },
     };
     let names = |o: Option<&Value>, k: &str| o.and_then(|o| o.get(k)).is_some();
@@ -467,13 +446,7 @@ fn tiles(doc: &Map<String, Value>) -> Result<bool, Refused> {
         return Ok(false);
     }
     let (mut spots, mut points) = (0, 0);
-    for item in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(_, v)| v)
-    {
+    for item in entries_in(doc.get("items")).map(|(_, v)| v) {
         if item.pointer("/params/shadow").and_then(Value::as_bool) != Some(true) {
             continue;
         }
@@ -504,10 +477,7 @@ fn class(doc: &Map<String, Value>) -> Option<Class> {
 /// The fields of a `light_policy` `p` the document names.
 fn named(doc: &Map<String, Value>, p: &Value) -> Result<Shadowing, Refused> {
     let mut out = Shadowing::named();
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("light_policy/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("light_policy/{k}"));
     // A field by its path under the policy, read from the object holding it.
     let uint = |o: &Value, k: &str, d: u64, most: u64| -> Result<u64, Refused> {
         match o.get(k.rsplit('/').next().unwrap_or(k)) {
@@ -588,16 +558,44 @@ mod tests {
         )
         .expect("a light");
         let doc = Map::new();
-        read_light(
+        read_light_in(
             Some(&mut l),
             &params,
             "items/l/params",
             &doc,
             &mut Vec::new(),
-            None,
+            (None, &Memo::default()),
         )
         .expect("its sets");
         l
+    }
+
+    #[test]
+    fn bounce_light_takes_screen_probes_unless_a_piece_asks_for_the_grid_alone() {
+        let gi = |gi: Value| rays(&Map::new(), Some(&json!({"gi": gi})));
+        let probes = |tile_px, rays_per_probe| {
+            Some(crate::light::ScreenProbes {
+                tile_px,
+                rays_per_probe,
+            })
+        };
+        let read = |g: Value| gi(g).map(|r| (r.screen_probes, r.bounces)).expect("read");
+        assert_eq!(read(json!({})), (probes(16, 16), 2));
+        assert_eq!(
+            read(json!({"tile_px": 8, "rays_per_probe": 255, "bounces": 1})),
+            (probes(8, 255), 1)
+        );
+        assert_eq!(read(json!({"mode": "world_probes"})), (None, 1));
+        for (key, value) in [
+            ("mode", json!("probes")),
+            ("mode", json!(1)),
+            ("tile_px", json!(12)),
+            ("rays_per_probe", json!(0)),
+            ("rays_per_probe", json!(256)),
+        ] {
+            let refused = gi(json!({key: value})).unwrap_err();
+            assert_eq!(refused.path, format!("light_policy/gi/{key}"));
+        }
     }
 
     #[test]
@@ -635,13 +633,13 @@ mod tests {
 
         let mut l = lamp(json!("all"));
         let params = json!({"distribution": "/etc/lamp.ies"});
-        let got = read_light(
+        let got = read_light_in(
             Some(&mut l),
             &params,
             "p",
             &Map::new(),
             &mut Vec::new(),
-            None,
+            (None, &Memo::default()),
         );
         assert_eq!(got.unwrap_err().path, "p/distribution");
     }
@@ -654,13 +652,13 @@ mod tests {
                 crate::light::light("l", kind, &params, [0.0; 3], [0.0, -1.0, 0.0], axes, 1.0)
                     .expect("a light");
             let doc = Map::new();
-            read_light(
+            read_light_in(
                 Some(&mut l),
                 &params,
                 "items/l/params",
                 &doc,
                 &mut Vec::new(),
-                None,
+                (None, &Memo::default()),
             )
             .map(|()| l.fill)
             .map_err(|r| (r.code, r.path))

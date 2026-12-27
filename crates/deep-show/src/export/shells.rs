@@ -1,9 +1,10 @@
 use std::path::Path;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas_marks::modules::clean;
 use deep_logic::shell::run::Run;
 use deep_logic::shell::{Shell, SIX};
-use deep_play::shell::{clean_look, Painter};
+use deep_play::shell::Painter;
 use serde_json::{json, Map, Value};
 
 use crate::evidence;
@@ -129,7 +130,7 @@ impl Hub<'_> {
         };
         let side = |i: usize| form["size"][i].as_f64().unwrap_or(1.0);
         let size = l.size.unwrap_or([side(0), side(1)]);
-        let mut screens = Painter::new(&self.startup.sealed, clean_look(), root.clone());
+        let mut screens = Painter::new(&self.startup.sealed, clean(), root.clone());
         let mut run = Run::new(&shell, &read, &mut screens, Default::default(), size);
         run.live = true;
         if let Err(stopped) = run.play_inputs(&l.inputs, l.steps) {

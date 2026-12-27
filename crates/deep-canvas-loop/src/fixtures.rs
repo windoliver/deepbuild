@@ -109,19 +109,22 @@ fn planted(r: &mut Registrar, name: &str, code: &str, bytes: Option<Vec<u8>>) {
     .fixture_assets(bytes.into_iter().collect());
 }
 
-/// A scene of `items` through the camera `cam`, its modules required.
-fn staged(title: &str, items: Value) -> Value {
-    let mut items = items;
+pub(crate) fn named(mut items: Value) -> Value {
     for (k, (id, item)) in items.as_object_mut().into_iter().flatten().enumerate() {
         item["id"] = json!(id);
         item["name"] = json!(id);
         item["order"] = json!(format!("a{k}"));
     }
+    items
+}
+
+/// A scene of `items` through the camera `cam`, its modules required.
+fn staged(title: &str, items: Value) -> Value {
     json!({
         "format": 1, "profile": "figure", "title": title, "description": title, "size": [320, 240],
         "camera": "cam",
         "requires": {"modules": {"scene3d": "^1", "building": "^1", "loop": "^1"}},
-        "items": items,
+        "items": named(items),
     })
 }
 
@@ -228,8 +231,31 @@ fn loop_fixtures(r: &mut Registrar) {
     loop_fixture(r, "noise-clean", noise::KIND, &[], grain(false));
 }
 
+fn rolling(r: &mut Registrar, name: &str, share: f64, codes: &[&str]) {
+    let (radius, travel) = (0.3, 1.0);
+    let side = radius * 2.0f64.sqrt();
+    let turns = share * (travel / radius).to_degrees();
+    let keyed = |path: &str, to: f64| {
+        json!({"target": format!("items/wheel/at/{path}"), "type": "f32", "keys": {
+            "from": {"t": "0s", "value": 0, "interp": "linear"},
+            "to": {"t": "1s", "value": to, "interp": "linear"}}})
+    };
+    let cam = json!({"kind": "camera@1", "params": {"projection": "perspective",
+        "position": [3, 1.5, 3], "target": [0, 0.3, 0.5], "fov": 40}});
+    let wheel = json!({"kind": "mark.box@1", "at": {"pos": [0, radius, 0]},
+        "params": {"size": [0.2, side, side], "paint": {"fill": {"role": "ink"}}}});
+    let mut doc = staged(name, json!({"cam": cam, "wheel": wheel}));
+    doc["transport"] = json!({"span": "1s", "frame_rate": [30, 1]});
+    doc["channels"] = json!({"travel": keyed("pos/2", travel), "spin": keyed("rot/0", turns)});
+    let check = json!({"kind": crate::wheels::KIND, "wheels": ["wheel"]});
+    let sidecar = json!({"checks": [check], "oracles": ["analytic"], "codes": codes});
+    r.parity("scene3d", &format!("loop-{name}"), doc, sidecar);
+}
+
 pub fn register(r: &mut Registrar) {
     loop_fixtures(r);
+    rolling(r, "wheel-in-step", 1.0, &[]);
+    rolling(r, "wheel-half-rate", 0.5, &[crate::wheels::KIND]);
     crate::walk_fixtures::register(r);
     // A tetrahedron, wound out; its faces' corners in turn.
     let tet = [

@@ -35,7 +35,7 @@ fn hit_drawn(in: ptr<function, MeshOut>, n: vec3<f32>, c: Closest, arrived: Arri
         *in = op_overlay(*in, hit_outputs(at, arrived, false));
     }
     let t = hit_texels(at);
-    var s = surface_of(*in, normalize((*in).object_n));
+    var s = surface_of(*in, normalize((*in).object_n.xyz));
     s.base = hit_painted(at, vec4<f32>(s.base, 1.0)).rgb;
     s.rough = s.rough * t.rough;
     s.metallic = s.metallic * t.metallic;

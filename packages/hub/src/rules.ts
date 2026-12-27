@@ -12,7 +12,7 @@ import type { RubricRule } from './review-port.js';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { callAsYou } from './client.js';
-import { agentOf, foldsCase, hearsScopedRules, indexFile, lostIn, marksOf, previewFolds, shipped, type Lost, type Marks } from './rule-load.js';
+import { agentOf, foldsCase, hearsScopedRules, importedIn, indexFile, lostIn, marksOf, previewFolds, shipped, type Lost, type Marks } from './rule-load.js';
 import { visible } from './visible.js';
 import type { Draft, HookMeta, Scoped } from './wire.js';
 
@@ -34,6 +34,7 @@ export interface RuleFile {
   repo?: string;
   /** An agent's own memory index (#1514): its lines go to no other agent, and to its own only past the index limit. */
   index?: true;
+  imports?: string[];
   fold?: true;
 }
 export interface Rule {
@@ -176,7 +177,8 @@ function fileOf(text: string, path: string, file: string, scopeOf: (fields: Map<
   for (const b of bulletLines(body)) if (!at.has(b.text)) at.set(b.text, b.line + before);
   const scope = scopeOf(fields);
   const own = file.startsWith('.claude/rules/') && scope !== 'all' ? undefined : native;
-  return { file, path, scope, tokens: tokensOf(text), rules: [...at.keys()], lines: [...at.values()], ...(own ? { native: own } : {}), ...(repo ? { repo } : {}), ...(foldsCase(file) ? { fold: true as const } : {}) };
+  const imports = own === 'claude-code' ? importedIn(path, body) : [];
+  return { file, path, scope, tokens: tokensOf(text), rules: [...at.keys()], lines: [...at.values()], ...(imports.length ? { imports } : {}), ...(own ? { native: own } : {}), ...(repo ? { repo } : {}), ...(foldsCase(file) ? { fold: true as const } : {}) };
 }
 /**
  * A repo's memory indexes (#1514): each agent's whose facts name one, as a rule file, its bullets the rules, so the
@@ -230,6 +232,7 @@ export function readRuleFiles(repo: string | undefined, home: string | null = ho
   }
   return out;
 }
+export const ruleFolderFiles = (cwd: string): string[] => readRuleFiles(repoRoot(cwd), null, new Set()).filter((f) => f.file.startsWith('.')).map((f) => f.path);
 
 /** Every rule: each file's, the ones held after an agent removed their line, and the ones you typed; each with its enforcer. */
 export function rulesOf(o: { files: readonly RuleFile[]; typed: readonly { target: string; text: string }[]; held: readonly Held[]; guards: readonly { name: string; rule: string }[]; repo?: string | undefined }): Rule[] {

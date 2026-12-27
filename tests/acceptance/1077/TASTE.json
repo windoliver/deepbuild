@@ -2,29 +2,29 @@
   "issue": 1077,
   "criterion": "#1077.c5c748ed",
   "verdict": "looks_right",
-  "who": "The #1077 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
-  "when": "2026-12-17T03:25:10Z",
+  "who": "The #1394 session, as the owner's delegate on a taste criterion (AGENTS.md: a taste criterion is delegated, and the owner overrules by reopening the issue)",
+  "when": "2026-12-23T11:41:19Z",
   "maker": {
     "agent": {
       "model": null,
-      "session": "the #1077 session"
+      "session": "the #1394 session"
     }
   },
   "screenshots": {
-    "scene3d_01_lighthouse.png": "18a13a21cc7d43a3d48f44e8e01715839944d4a66c220e40ad43722adfb2bb27",
-    "scene3d_02_potter.png": "508a40e8bbcbffdbf98d657a219f93e4ff8616f85d44a3f1119f69e98541d873",
+    "scene3d_01_lighthouse.png": "f3f8f18e79168877c085222077f63a5dd7711afb434bda1bf363b0f969c1274f",
+    "scene3d_02_potter.png": "1296ac2f1b1b13f34780ecb04c9b0edaa1c47b82e16abf53092184765c02442d",
     "scene3d_03_orchard.png": "9f595502daa9a22dcf828a4e6549ce5a0b2dac673a38c329d37f61ec23a9d664",
     "scene3d_04_swan.png": "c3e08a0669ff3850b62d94c96f35cd3551047e038f1759a8176089081d83843d",
-    "scene3d_05_boiler.png": "005f15e9b995f35ac802ae2c445163e795c2694d43c79248705c4985414e9c27",
-    "scene3d_06_mill.png": "5b75f42a33fdd9008953e999cf611e7816093f146e26ff5a333f7dda546a2778"
+    "scene3d_05_boiler.png": "be8ec84cb8ce8368f66e26f84831fd629237626f8a310dbdd2b66840167d2459",
+    "scene3d_06_mill.png": "e97d8a1fc3788b6f55f382bd2072455444955b112cf0b368ddbd7375396e176d"
   },
   "recordings": {
-    "scene3d_01_lighthouse.webm": "8f436022b55b5988514cc733db52b4d27d94b1d199f044604eb944e31bac6733",
-    "scene3d_02_potter.webm": "e0fb0f048d69b5888a1c131f00736a9711a350e21ce6aed5f829de97131ca740",
-    "scene3d_03_orchard.webm": "29ff4620f3dc428b5f275fa96fef73642a56d4a42878e0dda35574ebb857cf57",
-    "scene3d_04_swan.webm": "ac0ead5534c42796a5fecc1411fa7f8f189ca82e334d0e40279101a765681c0f",
-    "scene3d_05_boiler.webm": "646485c90d2b341c3fd4b1b4e2127c5da30f44accacc9220284434a0d2f670c5",
-    "scene3d_06_mill.webm": "8edff029d04acb882ebecd5f8a11db082c570f4fbeb24643a93c2876727205c5"
+    "scene3d_01_lighthouse.webm": "7a8d2978c9328916b593282a451ad5a37275ed0b8c7d5fb3bde6ef53f2aa1576",
+    "scene3d_02_potter.webm": "37634a51173b80271b467b92fb17102b0b5e8fdcdd56787ee634944633ff01c7",
+    "scene3d_03_orchard.webm": "011a9086216a35ce155fd3049f3f012133cefaa0e77734fd371be2ad5a4e4bae",
+    "scene3d_04_swan.webm": "1df9533a9165886417eb0a8b90beabc738e59d7f7bd7c7615a13b7bf1beed3a0",
+    "scene3d_05_boiler.webm": "fc5634b0c6cbcc05b09b1e220264e6b9a0d1b60ec585ac3e4d361b394b999e16",
+    "scene3d_06_mill.webm": "0314bcc577c4c97dfd90c6a9059d8e383d00c1cef3613aefe65155bcb42156a4"
   },
-  "note": "The stills and films of the check run pushed to refs/evidence/1077 at ba05b335df, listed in docs/evidence/1077/media.json. Each still shows its example at its golden step in the web player with the whole scene inside the frame: the lighthouse's beam on the sea beside the boat, the vase half pulled with the treadle and spring under the bench, three apples on the watered tree with the youngest's ripeness bar over it, the Swan linked with its picture and name and the Link tag beside the beacon, the boiler cut open on its glowing coal heap with the fire on the wall monitor, and the mill with every sail tip, the bin, the settled grain and two full sacks. Each film plays its example from its link to the end: the beam sweeps until the boat is home (its spot lights the near water as it passes the camera), the vase rises, the apples ripen, the links draw, the heap and gauge rise, and the grain settles by the door while the sails turn and the third sack fills. Judged wrong and fixed before this call: the potter's treadle, the boiler's monitor and the mill's sacks and sail tips past the frame's edge, the mill's grain sliding out of view, and in earlier exports the orchard drawing no tree (a fifth bind group), the Swan's tag in the corner and its picture an opaque white square."
+  "note": "The stills and films of the check run on #1394's branch, pushed to refs/evidence/1077 at 31d05382be, listed in docs/evidence/1077/media.json. A fog volume now draws live in a scene that names no grid (#6308), so the Lighthouse shows its sea fog for the first time: from a small bright lantern the beam is a pale cone that thins with distance and ends in a soft patch of the same light on the sea beside the boat, with the tower, its red band, the keeper's house, the boat and the buoy standing in the haze and the lantern mirrored faintly in the water below. Over the film the beam sweeps round and the boat comes home in three hops. Judged wrong and fixed before this call: the beam stood as a solid white club, since the lamp had been set while no fog was drawn (1,500,000 to 120,000, and the lantern from 6,000 to 2,000); the patch it lights read as a glowing cyan disc, so the water is a dark gray that takes the light's own color and a little smoother (roughness 0.3 to 0.25); and the potter's pot showed the wall behind it through its mouth, so its clay now draws its inside. Four fresh agents were shown only the pictures, one after another as these were fixed; three of them said their start-up notes had named the file. The first saw the club and the second the disc. The last two found the light in the mist convincing, and both would first make the boat look like a boat: it is a plain red box and reads as a brick. The boat, the house and the buoy are the example's own shapes, held by its golden frame, and stay as the last call passed them. The last one also saw a dark gap between the beam's end and its patch: that is right, and a path-traced final has it too. The orchard and the Swan are the last call's pictures to the pixel; the boiler and the mill differ from them by at most 5 and 6 of 255."
 }

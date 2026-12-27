@@ -1,3 +1,37 @@
+const FEWEST_SPARED_TEXELS: f32 = 41.0;
+const MOST_SPARED_TEXELS: f32 = 90.0;
+
+fn cascade_holds(i: u32, d: f32, p: vec3<f32>) -> bool {
+    if i + 1u == lights.count.w {
+        return d <= lights.splits[i] || goes_on_past_its_end();
+    }
+    let nearer = lights.splits[i] < lights.splits[i + 1u];
+    return d <= lights.splits[i] && (nearer || well_inside(i, p) || !cascade_reaches(i + 1u, p));
+}
+
+fn cascade_reaches(i: u32, p: vec3<f32>) -> bool {
+    let t = cascade_tap(i, p);
+    return inside_cascade(t) && t.z >= 0.0;
+}
+
+fn well_inside(i: u32, p: vec3<f32>) -> bool {
+    let rows = transpose(lights.cascades[i]);
+    let share_per_m = vec3<f32>(0.5 * length(rows[0].xyz), 0.5 * length(rows[1].xyz), length(rows[2].xyz));
+    let texels = clamp(lights.soft.w + 2.0, FEWEST_SPARED_TEXELS, MOST_SPARED_TEXELS);
+    let spared = texels * lights.texels[i] * share_per_m;
+    let t = cascade_tap(i, p);
+    let at = vec3<f32>(t.uv, t.z);
+    return all(at >= spared) && all(at <= 1.0 - spared);
+}
+
+fn goes_on_past_its_end() -> bool {
+    return lights.fill_view.w > 0.5;
+}
+
+fn inside_cascade(t: Tap) -> bool {
+    return inside_map(Tap(t.uv, select(t.z, 0.0, goes_on_past_its_end()), t.layer));
+}
+
 fn receiver_depth_per_texel(i: u32, n: vec3<f32>, size: f32) -> vec2<f32> {
     let m = lights.cascades[i];
     let t1 = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.7)));
@@ -31,7 +65,7 @@ fn castano_weight(k: i32, f: f32) -> f32 {
 fn plane_lit(i: u32, t: Tap, g: vec2<f32>, k: vec2<i32>, size: f32) -> f32 {
     let held = textureLoad(shadow_map, clamp(k, vec2<i32>(0), vec2<i32>(i32(size) - 1)), i32(i), 0);
     let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP + dot(g, vec2<f32>(k) + 0.5 - t.uv * size);
-    return select(0.0, 1.0, z <= held);
+    return select(0.0, 1.0, min(z, 1.0) <= held);
 }
 
 fn plane_bilinear(i: u32, t: Tap, g: vec2<f32>, uv: vec2<f32>, size: f32) -> f32 {

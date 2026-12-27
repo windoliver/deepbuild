@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas::gauge::{Gauge, Kept, Place};
+use deep_canvas_scene3d::rounding;
 use deep_canvas_scene3d::scene::Shape;
 use deep_gpu::device::Device;
 
@@ -84,17 +85,25 @@ impl Mesh {
 
 const SEGMENTS: u32 = 48;
 const RINGS: u32 = 24;
-/// Floats per vertex: position, normal with the vertex's own packed sRGB color (#224) or −1,
-/// uv0, uv1 and the tangent.
+/// Floats per vertex: position, normal with [`color_word`], uv0, uv1 and the tangent.
 pub const FLOATS: usize = 15;
 
 fn push(v: &mut Vec<f32>, p: [f32; 3], n: [f32; 3], uv: [f32; 2], t: [f32; 4]) {
     v.extend_from_slice(&p);
     v.extend_from_slice(&n);
-    v.push(-1.0);
+    v.push(color_word(None, false));
     v.extend_from_slice(&uv);
     v.extend_from_slice(&uv);
     v.extend_from_slice(&t);
+}
+
+fn color_word(color: Option<u32>, sharp: bool) -> f32 {
+    let word = color.map_or(0.5, |c| (c + 1) as f32);
+    if sharp {
+        -word
+    } else {
+        word
+    }
 }
 
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -217,6 +226,14 @@ pub fn tangents_derived() -> u64 {
 /// its own tangents or ones made from uv0 by each triangle's texture-space derivatives, weighted
 /// by its area, with the handedness of its bitangent.
 pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
+    marked(m, &rounding::sharp_corners(m))
+}
+
+pub fn vertices_of_all_levels(m: &Arc<deep_canvas_scene3d::geom::Mesh>) -> Vec<f32> {
+    marked(m, &rounding::sharp_at_any_level(m))
+}
+
+fn marked(m: &deep_canvas_scene3d::geom::Mesh, sharp: &[bool]) -> Vec<f32> {
     let f = |p: [f64; 3]| p.map(|x| x as f32);
     let uv0 = |i: usize| {
         m.uv0
@@ -296,9 +313,8 @@ pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
         let n = m.normals.get(i).map_or([0.0, 1.0, 0.0], |n| f(*n));
         v.extend_from_slice(&f(*p));
         v.extend_from_slice(&n);
-        v.push(tint.map_or(-1.0, |(r, g, b)| {
-            (byte(r[i]) << 16 | byte(g[i]) << 8 | byte(b[i])) as f32
-        }));
+        let color = tint.map(|(r, g, b)| byte(r[i]) << 16 | byte(g[i]) << 8 | byte(b[i]));
+        v.push(color_word(color, sharp[i]));
         v.extend_from_slice(&uv0(i));
         v.extend_from_slice(&uv1(i));
         v.extend_from_slice(t);
@@ -328,16 +344,21 @@ impl Mesh {
     }
 
     fn upload(device: &Device, v: &[f32], i: &[u32], usage: wgpu::BufferUsages) -> Mesh {
-        let d = &device.device;
+        let rays = crate::rays::input_usage(device);
+        let vertices = (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d mesh"),
+            contents: bytemuck::cast_slice(v),
+            // A check reads back what a frame drew from (#2016).
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
+        });
+        Mesh::over(device, vertices, i)
+    }
+
+    pub fn over(device: &Device, vertices: wgpu::Buffer, i: &[u32]) -> Mesh {
         let rays = crate::rays::input_usage(device);
         Mesh {
-            vertices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("scene3d mesh"),
-                contents: bytemuck::cast_slice(v),
-                // A check reads back what a frame drew from (#2016).
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | usage | rays,
-            }),
-            indices: d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            vertices,
+            indices: (device.device).create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("scene3d mesh indices"),
                 contents: bytemuck::cast_slice(i),
                 usage: wgpu::BufferUsages::INDEX | rays,

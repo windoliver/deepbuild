@@ -1,11 +1,12 @@
 use deep_canvas::ops;
+use deep_canvas::steps::hash1;
 
-use crate::geom::{add, cross, dot, length, scale, sub, unit, V2, V3};
+use crate::geom::{add, cross, dot, length, scale, sub, unit, BOX_FACES, V2, V3};
 use crate::light::{Light, LightKind};
-use crate::scene::{Affine3, Scene, Shape, Solid};
+use crate::scene::{apply as moved, Scene, Shape, Solid};
 
 mod asked;
-mod outline;
+pub(crate) mod outline;
 
 pub use asked::{
     answer, colorless, entry, Handles, FUEL_FOOTPRINT, FUEL_LIT, MAX_PER_STEP, MOST_FOOTPRINTS,
@@ -117,22 +118,9 @@ pub fn casts(light: &Light, solid: &Solid) -> bool {
     solid.cast_shadow && (light.caster_bit == 0 || solid.caster_sets & light.caster_bit != 0)
 }
 
-fn moved(model: &Affine3, p: V3) -> V3 {
-    let row = |r: &[f64; 4]| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3];
-    [row(&model[0]), row(&model[1]), row(&model[2])]
-}
-
 fn unit_box() -> Vec<[V3; 3]> {
-    let faces: [(V3, V3, V3); 6] = [
-        ([1., 0., 0.], [0., 1., 0.], [0., 0., 1.]),
-        ([-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]),
-        ([0., 1., 0.], [0., 0., 1.], [1., 0., 0.]),
-        ([0., -1., 0.], [1., 0., 0.], [0., 0., 1.]),
-        ([0., 0., 1.], [1., 0., 0.], [0., 1., 0.]),
-        ([0., 0., -1.], [0., 1., 0.], [1., 0., 0.]),
-    ];
     let mut out = Vec::new();
-    for (n, a, b) in faces {
+    for (n, a, b) in BOX_FACES {
         let c = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
             .map(|(sa, sb)| add(add(scale(n, 0.5), scale(a, sa)), scale(b, sb)));
         out.push([c[0], c[1], c[2]]);
@@ -222,7 +210,7 @@ pub fn casters(scene: &Scene, light: &Light) -> Vec<Caster> {
     out
 }
 
-fn meets(from: V3, dir: V3, t: &[V3; 3]) -> Option<f64> {
+pub(crate) fn meets(from: V3, dir: V3, t: &[V3; 3]) -> Option<f64> {
     let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
     let p = cross(dir, e2);
     let det = dot(e1, p);
@@ -286,7 +274,7 @@ pub fn lit(light: &Light, point: V3, casters: &[Caster], planted: Planted) -> Re
     Ok(best.map_or(Lit::Lit, |(_, i)| Lit::By(i)))
 }
 
-fn clipped(t: &[V3; 3], up: V3, at: f64) -> Vec<[V3; 3]> {
+pub(crate) fn clipped(t: &[V3; 3], up: V3, at: f64) -> Vec<[V3; 3]> {
     let h = t.map(|p| dot(p, up) - at);
     let mut poly: Vec<V3> = Vec::new();
     for k in 0..3 {
@@ -412,9 +400,9 @@ pub fn footprint(
     let area = rings.iter().map(|r| outline::area(r)).sum::<f64>() * stretch;
     if planted.hash_order {
         for r in &mut rings {
-            let held: std::collections::HashMap<[u64; 2], V2> =
-                r.iter().map(|q| (q.map(f64::to_bits), *q)).collect();
-            *r = held.into_values().collect();
+            r.sort_by_cached_key(|q| {
+                q.map(|v| hash1(v.to_bits() as u32 ^ (v.to_bits() >> 32) as u32))
+            });
         }
     }
     let outlines = rings

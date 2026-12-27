@@ -60,10 +60,10 @@ interface Found extends Omit<LeftOpen, 'from'> { from: LeftOpen['from'] | 'revie
  */
 interface Standing { item: string; text: string; from: string; open: boolean; by: string | null; resolved_by: string | null; closing: string | null; reopened: boolean }
 
-const run = async (cmd: string, args: string[], cwd: string): Promise<string> => {
+const run = async (cmd: string, args: string[], cwd: string): Promise<string | undefined> => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   const { error, stdout } = await childRun(cmd, args, { cwd, env, maxBuffer: 64 << 20, timeout: 10_000 });
-  return error ? '' : stdout;
+  return error ? undefined : stdout;
 };
 
 export class OpenItems {
@@ -98,7 +98,8 @@ export class OpenItems {
   /** Reads one claim for what it leaves open and records each new item; a thread a reviewer resolved closes its own. */
   async atClaim(c: ClaimRead): Promise<void> {
     const found: Found[] = leftOpen(c.message);
-    const added = c.same ? [] : await this.added(c.cwd, c.base);
+    const change = c.same ? undefined : await this.added(c.cwd, c.base);
+    const added = change ?? [];
     found.push(...placeholders(added));
     const docs = new Map<string, string[]>();
     for (const a of added) if (/\.(md|mdx|markdown|rst|txt)$/i.test(a.path)) docs.set(a.path, [...(docs.get(a.path) ?? []), a.text]);
@@ -146,6 +147,7 @@ export class OpenItems {
       if (ask && f.from === 'section' && f.section && UNVERIFIED.has(f.section)) await this.askWaiver(c, item, f.text);
       if (ask && note) this.raiseAccept(c, item, f.text);
     }
+    if (change) for (const s of standing.values()) if (s.open && s.from === 'placeholder' && !seen.has(s.item)) closes.push({ item: s.item, text: s.text, by: 'its line is gone from the change' });
     for (const x of closes) if (standing.get(x.item)?.open) await this.closed(core, c.task, x.item, x.text, x.by);
     // The planted wrong program takes the agent's "completed" as closing its item.
     if (this.o.plant === 'completed-closes-item' && facts && list !== undefined) {
@@ -155,9 +157,12 @@ export class OpenItems {
   }
 
   /** The lines the change added since `base`: the working tree's diff, and every line of a file it created. */
-  private async added(cwd: string, base: string): Promise<{ path: string; line: number; text: string }[]> {
-    const out = addedLines(await run('git', ['-c', 'core.fsmonitor=false', 'diff', '--no-color', '--no-ext-diff', '-U0', base, '--'], cwd));
-    for (const path of (await run('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-o', '--exclude-standard', '-z'], cwd)).split('\0').filter(Boolean)) {
+  private async added(cwd: string, base: string): Promise<{ path: string; line: number; text: string }[] | undefined> {
+    const diff = await run('git', ['-c', 'core.fsmonitor=false', 'diff', '--no-color', '--no-ext-diff', '-U0', base, '--'], cwd);
+    const untracked = await run('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-o', '--exclude-standard', '-z'], cwd);
+    if (diff === undefined || untracked === undefined) return undefined;
+    const out = addedLines(diff);
+    for (const path of untracked.split('\0').filter(Boolean)) {
       const text = await readFile(join(cwd, path)).then((b) => (b.length <= FILE_BYTES && !b.includes(0) ? b.toString('utf8') : ''), () => '');
       text.split('\n').forEach((t, i) => out.push({ path, line: i + 1, text: t }));
     }
@@ -242,6 +247,12 @@ export class OpenItems {
   private async closed(core: Connection, task: string, item: string, text: string, by: string): Promise<void> {
     const ts = this.o.now();
     await this.o.append(core, { v: 2, id: ulid(ts), kind: 'open_item.closed', ts, data: { task_ref: task, text: text.slice(0, 8192), item, by: by.slice(0, 1024) } });
+  }
+
+  async holding(task: string): Promise<string[]> {
+    const open = [...(await this.standing(task)).values()].filter((s) => s.open);
+    const held = await Promise.all(open.map(async (s) => s.from === 'verdict' || s.from === 'review_thread' || (await this.asked(s.item)).any));
+    return open.filter((_, i) => held[i]).map((s) => s.text);
   }
 
   /** The task's review notes still open (#87): each one's words, naming its thread and its first comment's link. */

@@ -29,7 +29,7 @@ type Made = crate::testgpu::Made;
 type Made = ();
 use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
 use deep_gpu::device::{Backend, Device, Failure, Gpu};
-use deep_gpu::failed::{self, PlantedBuffer, Status};
+use deep_gpu::failed::{self, FailedBuffer, PlantedBuffer, Status};
 use deep_gpu::frame_budget::Verdict;
 use deep_gpu::memory;
 use deep_gpu::meter::{
@@ -40,7 +40,7 @@ use deep_gpu::view::REPEATED_FAILURES;
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
-use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View, SLOTS};
+use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View};
 use crate::{planted_doc, refused, App, Planted};
 use deep_scene3d_render::surface::Surface;
 
@@ -460,7 +460,7 @@ pub(crate) fn admit(
     planted: Option<Planted>,
     assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
-    let w = writer::writer_of(writer).ok_or_else(|| {
+    let w = deep_canvas::show::Writer::parse(writer).ok_or_else(|| {
         vec![issue(
             "out_of_range",
             "writer",
@@ -475,7 +475,7 @@ pub(crate) fn admit(
     let (checked, program, simplified) = std::thread::scope(|s| {
         let program = s.spawn(|| Frames::compile(&doc));
         let simplified = s.spawn(|| crate::flat::simplified(&doc));
-        (sized::checked(&doc), program.join(), simplified.join())
+        (sized::check(&doc, look), program.join(), simplified.join())
     });
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
@@ -525,23 +525,10 @@ pub(crate) fn admit(
     let effects = doc["items"]
         .as_object()
         .is_some_and(|items| items.values().any(|i| i["kind"] == "test.burn@1"));
-    // What the renderer will hold for the scene it opens with (#2189); a 2D document's targets
-    // are counted at 16 bytes a pixel, as before.
-    let held = match &frames {
-        Content::Scene(f) => sized::held(f.scene()),
-        Content::Flat(_) => deep_scene3d_render::held::Held {
-            per_px: 16.0,
-            fixed: 0,
-        },
-    };
     let shape = Shape {
-        size,
-        slots: SLOTS,
-        hdr: false,
         effects,
         read_back: path == Path::Copy,
-        per_px: held.per_px,
-        fixed: held.fixed,
+        ..sized::shape(&frames, look, base_scale, size)
     };
     let fit = meter::fit(&shape, base_scale, history, limits.gpu_bytes).map_err(|floor| {
         vec![json!({
@@ -659,8 +646,8 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
     app.worker.run(move |state| {
-        let device = match state.gpu.recover() {
-            Ok(d) => d,
+        let (args, device) = match state.gpu.recover() {
+            Ok(d) => (args.on(&d), d),
             Err(e) => return refused("no_device", e),
         };
         Live::new(state.gpu.clone(), device, args, plants, path, noop).run()
@@ -1140,8 +1127,6 @@ impl Live {
             .frames
             .take()
             .expect("a pending revision holds its frames");
-        // The view's own targets and pipelines are a build too: one out-of-memory scope round
-        // them, popped once they're made.
         let scope =
             deep_gpu::device::push_scope(&self.device.device, wgpu::ErrorFilter::OutOfMemory);
         match ses.view.as_mut() {
@@ -1150,7 +1135,7 @@ impl Live {
                     &self.device,
                     self.path,
                     size,
-                    SLOTS,
+                    rev.fit.slot_count,
                     frames,
                     rev.fit.scale,
                     rev.fit.history,
@@ -1203,10 +1188,10 @@ impl Live {
                 return;
             }
         }
-        // Frame history on the grid of the frames the view shows, one a call frame (#173).
         if let Some(v) = ses.view.as_mut() {
             let past = self.plants.history_past;
-            let _ = v.hold_history(&self.args.look, rev.fit.history, self.args.fps as u32, past);
+            let window = deep_canvas_scene3d::mapped_lens::history(&rev.doc, rev.fit.history);
+            let _ = v.hold_history(&self.args.look, window, self.args.fps as u32, past);
         }
         #[cfg(feature = "test-meter")]
         if let Some(v) = ses.view.as_mut() {
@@ -1910,8 +1895,8 @@ impl Live {
                 self.fence("submit", Some(s), Some(frame), None);
             }
             memory::drain(&self.device);
-            let frame_failed =
-                !failed::claim(&self.device, |at| at > sent_after && at <= sent_to).is_empty();
+            let ours = |f: &FailedBuffer| (sent_after + 1..=sent_to).contains(&f.submission);
+            let frame_failed = !failed::claim(&self.device, ours).is_empty();
             for &s in &drew {
                 if frame_failed {
                     self.fence("abandon", Some(s), Some(frame), None);
@@ -2319,14 +2304,15 @@ impl Live {
     }
 
     /// The writers' counts, the cache and the device, after the frame's queue drained.
-    fn memory(&self) -> Value {
+    fn memory(&mut self) -> Value {
         let mut writers: BTreeMap<&str, (u64, Vec<Value>)> = BTreeMap::new();
         // Each core target the writer's views hold (#431), at what the meter counts and the
         // device's own size for it.
         let mut targets: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-        for s in self.sessions.iter().filter(|s| s.state == State::Live) {
+        for s in self.sessions.iter_mut().filter(|s| s.state == State::Live) {
             let e = writers.entry(s.writer.as_str()).or_insert((0, Vec::new()));
-            e.0 += s.view.as_ref().and_then(View::own_bytes).unwrap_or(0);
+            let own = |v: &mut View| v.own_bytes(&self.device, &self.args.look);
+            e.0 += s.view.as_mut().and_then(own).unwrap_or(0);
             let rows = targets.entry(s.writer.as_str()).or_default();
             for (target, bytes, device_bytes) in s
                 .view
@@ -2560,8 +2546,8 @@ impl Live {
                         r
                     }).collect::<Vec<_>>(),
                 });
-                if let Some(simplified) = s.view.as_ref().and_then(|v| v.simplified()) {
-                    row["simplified"] = simplified;
+                if let Some(view) = &s.view {
+                    view.told_of_maps(&mut row);
                 }
                 row
             })
@@ -2640,7 +2626,6 @@ pub use seal::sealed;
 use seal::sealed_with;
 mod sized;
 mod stub;
-mod writer;
 use args::parse;
 use stub::stub_of;
 

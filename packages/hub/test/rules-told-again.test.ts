@@ -164,3 +164,30 @@ it('a rule you typed goes with the session\'s next prompt, once, when the hook o
     expect([await b.hears(TYPED_RULE, b.prompt('Then the footer.')), await b.hears(TYPED_RULE, b.prompt('Now the sidebar.'))], 'the next two prompts').toEqual([true, false]);
   }, { DEEP_HUB_TEST_LATE_REPLY: lateReply });
 }, 60_000);
+
+function rulesBeside(home: string, claude: string): void {
+  const work = join(home, 'work');
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, 'AGENTS.md'), '- Never force-push\n');
+  writeFileSync(join(work, 'CLAUDE.md'), claude);
+  execFileSync('git', ['init', '-q', work]);
+}
+
+it('rules that CLAUDE.md brings in with an @ line are not sent to Claude Code a second time', async () => {
+  await withHub(async (root, home) => {
+    rulesBeside(home, '@AGENTS.md\n');
+    const a = agent(root, home, '0d8f1f0e-0344-4000-8000-000000000021');
+    expect(await a.hears('Never force-push', a.start())).toBe(false);
+  });
+}, 60_000);
+
+it('a hub restart sends a live session none of its rules again', async () => {
+  await withHub(async (root, home, hub) => {
+    rulesBeside(home, '# Shop\n');
+    const a = agent(root, home, '0d8f1f0e-0344-4000-8000-000000000022');
+    expect(await a.hears('Never force-push', a.start())).toBe(true);
+    expect(await recorded(root, a.id, 'session.rules_delivered', 1)).toBe(1);
+    await hub.restart();
+    expect(await a.hears('Never force-push', a.prompt('Fix the cart total'))).toBe(false);
+  });
+}, 60_000);

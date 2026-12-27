@@ -549,7 +549,10 @@ fn facts<'e>(
             .find(|(k, _)| k == full)
             .and_then(|(_, v)| v(doc, id, item));
         f.drawn.push(drawn.unwrap_or(c.vertices));
-        f.counts.push(c);
+        f.counts.push(match drawn {
+            Some(vertices) if full == "marks" => Counts { vertices, ..c },
+            _ => c,
+        });
         f.applies.extend(applies.iter().map(|a| a(id, item)));
         let mut named = Vec::new();
         if let Some(p) = item.get("parent").and_then(Value::as_str) {
@@ -740,6 +743,7 @@ pub(crate) fn estimate_by(
         }
         out.by_op.push((op.key.clone(), op_ns / 1e6));
     }
+    let mut spreads: Vec<(&str, f64, f64)> = Vec::new();
     for m in &sealed.modules {
         let kinds: Vec<String> = m
             .shapes
@@ -758,6 +762,7 @@ pub(crate) fn estimate_by(
                     && kinds.iter().any(|x| x == f.fulls[i])
             })
             .collect();
+        let further = m.shapes.further_views.map_or_else(Vec::new, |of| of(doc));
         for pass in &m.shapes.passes {
             let charged = match pass.on {
                 Some(on) if !coefficients.charges_every_pass => {
@@ -781,6 +786,14 @@ pub(crate) fn estimate_by(
                 gpu_ns: own_ns,
                 bytes: t.bytes_per_px * px,
             });
+            if let Some(spread) = &pass.spread {
+                let more = (spread.times)(doc) - 1.0;
+                spreads.push((
+                    spread.by,
+                    t.pixels_ns(px) * more,
+                    t.bytes_per_px * px * more,
+                ));
+            }
             let mut charged = Vec::with_capacity(drawn.len());
             for &i in &drawn {
                 let ns = t.ns_per_vertex * f.drawn[i] + t.ns_per_item;
@@ -791,7 +804,35 @@ pub(crate) fn estimate_by(
                 parts[i].gpu_ns += ns;
                 parts[i].bytes += t.bytes_per_item;
             }
+            for view in &further {
+                let Some(at) = ids.iter().position(|id| *id == view.id) else {
+                    continue;
+                };
+                let kept = |i: &&usize| view.keep.as_ref().is_none_or(|k| k.contains(ids[**i]));
+                let items: f64 = (drawn.iter().filter(kept))
+                    .map(|&i| t.ns_per_vertex * f.drawn[i] + t.ns_per_item)
+                    .sum();
+                let px = if pass.spread.is_some() {
+                    view.flat_px
+                } else {
+                    view.px
+                };
+                let ns = t.ns_per_pass + t.pixels_ns(px) + items;
+                gpu_ns += ns;
+                bytes += t.bytes_per_px * px;
+                by_item[at] += ns;
+                parts[at].gpu_ns += ns;
+                parts[at].bytes += t.bytes_per_px * px;
+            }
             out.by_pass.push((pass.name.clone(), charged));
+        }
+    }
+    for (by, ns, held) in spreads {
+        if let Some(pass) = out.passes.iter_mut().find(|p| p.id == by) {
+            pass.gpu_ns += ns;
+            pass.bytes += held;
+            gpu_ns += ns;
+            bytes += held;
         }
     }
     let mut costs: BTreeMap<&str, Vec<_>> = BTreeMap::new();
@@ -826,7 +867,7 @@ pub(crate) fn estimate_by(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::{BuildSet, Manifest, Module, Range, Registrar, Registry, Semver};
+    use crate::registry::{BuildSet, Manifest, Module, Registrar, Registry};
     use crate::schedule::Val;
 
     fn register_tick(r: &mut Registrar) {
@@ -839,27 +880,7 @@ mod tests {
     /// A module whose operator reads the time over the items marked `moves`, as a channel does.
     fn tick() -> Module {
         Module {
-            manifest: Manifest {
-                name: "tick".into(),
-                version: Semver {
-                    major: 1,
-                    minor: 0,
-                    patch: 0,
-                },
-                core: Range::parse("*").expect("a range"),
-                depends_on: BTreeMap::new(),
-                feature: "tick".into(),
-                license: "Apache-2.0".into(),
-                implements: "tick@1".into(),
-                implementation: crate::registry::Implementation::reference(
-                    "tick",
-                    Semver {
-                        major: 1,
-                        minor: 0,
-                        patch: 0,
-                    },
-                ),
-            },
+            manifest: Manifest::first("tick", &[], &[]),
             register: register_tick,
         }
     }
@@ -925,17 +946,21 @@ mod tests {
             .run(|v| v.write("sized.out", Val::typed(0.0f64)));
     }
 
-    #[test]
-    fn an_operator_that_declares_a_cost_is_charged_it_on_each_item_it_applies_to() {
+    fn sized() -> Sealed {
         let mut sized = tick();
         sized.manifest.name = "sized".into();
         sized.manifest.feature = "sized".into();
         sized.manifest.implements = "sized@1".into();
         sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
+        Registry::new(BuildSet::Core)
             .with(sized)
             .seal()
-            .expect("seals");
+            .expect("seals")
+    }
+
+    #[test]
+    fn an_operator_that_declares_a_cost_is_charged_it_on_each_item_it_applies_to() {
+        let sealed = sized();
         let coefficients = Coefficients {
             terms: BTreeMap::from([(
                 "sized.work".to_string(),
@@ -958,15 +983,7 @@ mod tests {
 
     #[test]
     fn a_patch_that_adds_a_costly_item_is_checked_against_the_whole_documents_budget() {
-        let mut sized = tick();
-        sized.manifest.name = "sized".into();
-        sized.manifest.feature = "sized".into();
-        sized.manifest.implements = "sized@1".into();
-        sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
-            .with(sized)
-            .seal()
-            .expect("seals");
+        let sealed = sized();
         let over =
             |issues: &[crate::document::Issue]| issues.iter().any(|i| i.code == "over_budget");
         // One item of 1.5 ms fits a data view's 2 ms; a second makes 3 ms, which doesn't.
@@ -986,15 +1003,7 @@ mod tests {
 
     #[test]
     fn a_refusal_names_the_costliest_operator_only_when_the_cpu_is_past_its_cap() {
-        let mut sized = tick();
-        sized.manifest.name = "sized".into();
-        sized.manifest.feature = "sized".into();
-        sized.manifest.implements = "sized@1".into();
-        sized.register = register_sized;
-        let sealed = Registry::new(BuildSet::Core)
-            .with(sized)
-            .seal()
-            .expect("seals");
+        let sealed = sized();
         let refusal = |rows: f64, bytes: f64| {
             let coefficients = Coefficients {
                 terms: BTreeMap::from([(

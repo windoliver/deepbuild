@@ -1,7 +1,7 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
+    ao, clouds, colored, cull, dof, fill, hdr, held_items, history, inset, local, local_tone, lock,
     read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASSES, CULL_PASS, FLARE_PASS,
     GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
     SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
@@ -10,6 +10,7 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::passes;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::counted::CountedView as _;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
@@ -43,7 +44,102 @@ pub fn timed(
     }
 }
 
-pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+pub(crate) fn dispatched(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    (pipeline, over): (&wgpu::ComputePipeline, wgpu::Extent3d),
+    groups: &[Option<&wgpu::BindGroup>],
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) {
+    deep_gpu::counted::compute_pass();
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        timestamp_writes: timestamps.map(|t| wgpu::ComputePassTimestampWrites {
+            query_set: t.query_set,
+            beginning_of_pass_write_index: t.beginning_of_pass_write_index,
+            end_of_pass_write_index: t.end_of_pass_write_index,
+        }),
+    });
+    pass.uses(pipeline);
+    for (i, group) in groups.iter().enumerate() {
+        pass.set_bind_group(i as u32, *group, &[]);
+    }
+    pass.dispatch_workgroups(over.width.div_ceil(8), over.height.div_ceil(8), 1);
+}
+
+pub(crate) fn compute_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+) -> wgpu::ComputePipeline {
+    d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}
+
+pub(crate) fn written(binding: u32, format: wgpu::TextureFormat) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format,
+            view_dimension: wgpu::TextureViewDimension::D2,
+        },
+        count: None,
+    }
+}
+
+pub trait Clock {
+    fn timed(
+        &mut self,
+        label: &str,
+        encoder: &mut wgpu::CommandEncoder,
+        record: &mut dyn FnMut(
+            &mut wgpu::CommandEncoder,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
+    );
+}
+
+pub(crate) type Clocked = Box<dyn FnOnce(&mut dyn Clock, &mut wgpu::CommandEncoder) + Send>;
+
+pub(crate) fn compute_writes(
+    writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+    writes.map(|w| wgpu::ComputePassTimestampWrites {
+        query_set: w.query_set,
+        beginning_of_pass_write_index: w.beginning_of_pass_write_index,
+        end_of_pass_write_index: w.end_of_pass_write_index,
+    })
+}
+
+impl Clock for Option<Profiler> {
+    fn timed(
+        &mut self,
+        label: &str,
+        encoder: &mut wgpu::CommandEncoder,
+        record: &mut dyn FnMut(
+            &mut wgpu::CommandEncoder,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
+    ) {
+        timed(self, label, encoder, record);
+    }
+}
+
+pub fn read_passes(
+    device: &Device,
+    timer: &Profiler,
+    label: &str,
+) -> Option<Vec<(String, [f64; 2])>> {
     let mut t = lock(timer);
     resolve_after_passes(&device.device, &device.queue, label, |encoder| {
         t.resolve_queries(encoder)
@@ -51,13 +147,19 @@ pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<
     t.end_frame().ok()?;
     deep_gpu::wait::poll(&device.device, label).ok()?;
     let results = t.process_finished_frame(device.queue.get_timestamp_period())?;
-    let mut spans: Vec<(f64, f64)> = (results.iter())
-        .filter_map(|r| r.time.as_ref().map(|t| (t.start, t.end)))
-        .collect();
-    spans.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let seconds = |r: &wgpu_profiler::GpuTimerQueryResult| {
+        r.time.as_ref().map_or([0.0; 2], |t| [t.start, t.end])
+    };
+    let passes = results.into_iter().map(|r| (seconds(&r), r.label));
+    Some(passes.map(|(span, name)| (name, span)).collect())
+}
+
+pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+    let mut passes = read_passes(device, timer, label)?;
+    passes.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
     let mut reached = f64::NEG_INFINITY;
     let mut busy = 0.0;
-    for (start, end) in spans {
+    for (_, [start, end]) in passes {
         busy += (end - start.max(reached)).max(0.0);
         reached = reached.max(end);
     }
@@ -154,6 +256,8 @@ pub struct Counts {
     /// #290: each item whose hidden view this frame draws, in the order they draw: one depth
     /// pass and one blended draw each.
     pub hidden_views: Vec<String>,
+    pub held_clears: Vec<String>,
+    pub held: Vec<held_items::Draw>,
     pub skinning: Vec<crate::skins::Row>,
     pub skinning_gpu_ms: f64,
     pub palette_bytes: u64,
@@ -602,7 +706,7 @@ impl Module3 {
             Pass {
                 name: crate::path::PASS.into(),
                 place: "geometry",
-                order: 0,
+                order: 7,
                 reads: vec!["depth"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),
@@ -690,16 +794,38 @@ impl Module3 {
                 ns_per_px: passes::DATA_VOLUME.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
+            Pass {
+                name: crate::lens_resample::LENS_RESAMPLE_PASS.into(),
+                place: "geometry",
+                order: 6,
+                reads: vec!["linear", "depth", "ids"],
+                writes: vec!["linear", "depth", "ids"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: passes::LENS_RESAMPLE.ns_per_px as f32,
+                determinism: Determinism::SameMachine,
+            },
             // #468: depth of field, after geometry and before bloom, only while a frame has one.
             Pass {
                 name: dof::DOF_PASS.into(),
-                place: "effects",
-                order: 0,
+                place: "geometry",
+                order: 7,
                 reads: vec!["linear", "depth"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: passes::DOF.ns_per_px as f32,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: held_items::HELD_PASS.into(),
+                place: "geometry",
+                order: 8,
+                reads: vec!["linear", "depth", "cascades", "local_maps", "tints"],
+                writes: vec!["linear", "ids", "depth"],
+                keeps: vec![read_back("depth")],
+                resolution: Resolution::Full,
+                ns_per_px: passes::HELD.ns_per_px as f32,
                 determinism: Determinism::SameMachine,
             },
             // #465: the flare, after the effects' bloom, drawn only while a frame has one.

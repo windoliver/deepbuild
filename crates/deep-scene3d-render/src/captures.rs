@@ -6,6 +6,7 @@ use deep_canvas_scene3d::light::LightKind;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{self, Probe, ProbeKind, ProbeShape, Reflection};
 use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_canvas_scene3d::volume::Kind;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
@@ -189,14 +190,28 @@ fn key(
         reached.push(b);
     }
     if !planted.omits_lights {
+        let lights_media = scene.media.drawn && !scene.media.items.is_empty();
         for l in &scene.lights {
             let reaches = l.kind == LightKind::Sun
+                || lights_media
                 || reached.iter().any(|b| probe::within(*b, l.pos, l.range));
             if reaches {
                 format!("{l:?}").hash(&mut h);
+                crate::local::pages(scene, l).hash(&mut h);
             }
         }
         format!("{:?}", scene.sun).hash(&mut h);
+    }
+    scene.media.drawn.hash(&mut h);
+    for v in &scene.media.items {
+        let mut v = v.clone();
+        let grid = match &mut v.kind {
+            Kind::Data(d) => d.values.take(),
+            Kind::Smoke(s) => s.values.take(),
+            Kind::Fog(_) | Kind::Cloud(_) => None,
+        };
+        grid.map(|g| g.sha.clone()).hash(&mut h);
+        format!("{v:?}").hash(&mut h);
     }
     if let Some(sky) = &scene.sky {
         let mut bare = sky.clone();
@@ -470,6 +485,7 @@ impl Renderer {
                     .map(|k| k.pixel_hash.clone()),
             });
         }
+        self.ies.upload(device, &scene.distributions, &self.hairs);
         let current: BTreeSet<(&str, usize)> = wanted
             .iter()
             .flat_map(|p| (0..p.times.len().max(1)).map(|i| (p.id.as_str(), i)))

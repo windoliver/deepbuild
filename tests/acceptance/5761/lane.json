@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-loss builds deep-show (full), ac3-browser deep-show and deep-relay, and ac3-relay-suite deep-relay and deep-relay-suite, with cargo into this checkout's target/; ac3 starts relays, live copies and headless Chrome on 127.0.0.1", "slow": ["ac2-loss.test.ts", "ac3-browser.test.ts"] }

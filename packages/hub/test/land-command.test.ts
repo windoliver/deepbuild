@@ -30,8 +30,11 @@ it('deep work and deep start approve print the whole of what your yes would star
     }
     const asked = [
       await deep(home, shop, ['work', 'work through #12 with Claude Code, one at a time', '--repo', '.']),
-      await deep(home, shop, ['start', 'approve', '--repo', '.', '--issues', '12', '--agents', 'claude-code', '--at-once', '1', '--plan-share', '50']),
+      await deep(home, shop, ['start', 'approve', '--repo', '.', '--issues', '12', '--agents', 'claude-code', '--at-once', '1', '--plan-share', '50', '--until', new Date(Date.now() + 6 * 3_600_000).toISOString()]),
     ];
+    expect(asked[1]!.stdout).toMatch(/up to 50% of each plan window, until \d{4}-\d\d-\d\d \d\d:\d\d\./);
+    expect(asked[0]!.stdout).toContain("DeepBuild pushes each session's branch and opens a pull request for its issue");
+    expect(asked[0]!.stdout).not.toMatch(/session pushes its own branch/);
     for (const r of asked) {
       expect(r.code, r.stderr).toBe(0);
       expect(r.stdout).toMatch(/Let DeepBuild start sessions without your Send on .*shop, for issue 12\?/);

@@ -192,6 +192,7 @@ impl Scope {
         {
             return false;
         }
+        self.end_reset();
         let pose = self.pose();
         let same = self.follow.as_ref().filter(|f| f.entity == entity);
         let (aim, distance, rate) = match same {
@@ -257,6 +258,7 @@ impl Scope {
         };
         if ends {
             self.follow = None;
+            self.end_reset();
         }
     }
 

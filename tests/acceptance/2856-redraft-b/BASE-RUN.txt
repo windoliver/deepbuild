@@ -1,0 +1,19 @@
+Fri Dec 25 05:40:57 PST 2026
+ 5:40  up 27 days,  6:36, 3 users, load averages: 89.88 85.39 99.12
+710b426a711c0e3ee2b7c7c622ae7848bf958f6789bb065bc77c79efefb2f69f  tests/acceptance/2856-redraft-b/stopped.test.ts
+
+ RUN  v5.0.5 <tmp>/tree-b/tests/acceptance/2856-redraft-b
+
+stdout | stopped.test.ts > #2856.4a55999e a throw from the core's frame call at step 300 pauses the lab's play with one stopped notice, and the page asks for no further frame
+#2856.4a55999e the lab's web player: {"askedWhilePlaying":284,"askedAfter":0,"ended":false,"threwAt":300,"nextFrame":{"paused":true,"notices":["The piece stopped at step 300: the shim refuses this frame"]},"probeStopped":"{\"step\":300,\"message\":\"the shim refuses this frame\"}"}
+
+stdout | stopped.test.ts > #2856.4a55999e a planted player that catches the failure and plays on fails that judgement, naming step 300
+#2856.4a55999e the player planted web_plays_on_failure: {"askedWhilePlaying":273,"askedAfter":1,"ended":false,"threwAt":300,"nextFrame":{"paused":false,"notices":[]},"probeStopped":"null"}
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  05:40:58
+   Duration  609.40s (tests 100%)
+
+run exit 0
+ 5:51  up 27 days,  6:47, 3 users, load averages: 86.58 93.92 98.67

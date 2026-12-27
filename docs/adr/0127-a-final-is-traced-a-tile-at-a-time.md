@@ -7,7 +7,7 @@ Decisions in `crates/deep-scene3d-render/src/path.rs`, `path/tiles.rs`, `path.wg
 - **A tile takes all its batches before the next one starts.** Its sums are then the only ones the GPU holds. With the batches outside, every tile's sums would stay on the GPU between batches, or be copied out and back each time. A submission is one batch of one tile either way, and each is waited on before the next is sent.
 - **The tile is read from the frame's pixel count alone**: the whole frame up to 1,000,000 pixels, 1,024 × 1,024 above that, cut at the frame's edges (`tiles::tile`). The issue also lets the ray class set it. Nothing measured yet says an emulated chip needs a smaller tile, so both classes take the same one until an M1 has been read.
 - **A batch's samples are still counted from the frame's pixels.** So a tile's submission is half the whole frame's at 1080p and an eighth at 4K, and each pixel takes its samples in the order it did.
-- **Only the buffers' indices are the tile's.** `path_cs` and `ids_cs` add the tile's corner to the invocation before they build a ray or a seed, so the bytes are those of an untiled frame. `final_untiled` traces one, to compare with.
+- **Only the buffers' indices are the tile's.** `path_cs`, `ids_cs` and the slab probe's `beam_cs` add the tile's corner to the invocation before they build a ray or a seed, so the bytes are those of an untiled frame. `final_untiled` traces one, to compare with.
 
 ## Submissions
 

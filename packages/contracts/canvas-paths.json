@@ -40,7 +40,8 @@
     "render.review",
     "scene.relations",
     "scene.scale",
-    "sound_lock"
+    "sound_lock",
+    "wheel.roll"
   ],
   "fixtures": [
     "building/house",
@@ -57,6 +58,7 @@
     "core/board",
     "data/columns",
     "data/decimated",
+    "data/heat-over-a-pole",
     "data/match",
     "data/points",
     "data/race",
@@ -66,6 +68,12 @@
     "effects/audit-overdraw",
     "effects/audit-unread",
     "effects/composed-in-core-view",
+    "effects/group-cycle",
+    "effects/group-depth",
+    "effects/group-socket",
+    "effects/groups",
+    "effects/lamp-through-a-pulse",
+    "effects/lamp-through-nothing",
     "effects/live-only-material",
     "effects/paint-density-zero",
     "effects/paint-onto-a-camera",
@@ -90,8 +98,11 @@
     "export/export-glow",
     "export/export-spring",
     "export/export-status",
+    "geo/geo-askew-grid",
     "geo/geo-cities",
     "geo/geo-flat-cone",
+    "geo/geo-log-spikes",
+    "geo/geo-torn-grid",
     "geo/geo-torn-shapes",
     "graph/fixed-blocks",
     "graph/flows",
@@ -129,6 +140,8 @@
     "loop/loop-stride-stands",
     "loop/loop-stride-turns",
     "loop/loop-stride-within-limits",
+    "loop/loop-wheel-half-rate",
+    "loop/loop-wheel-in-step",
     "loop/shading-degenerate",
     "loop/shading-flipped",
     "loop/shading-inconsistent",
@@ -1405,6 +1418,28 @@
       "registry": "kind@1",
       "module": "scene3d",
       "section": "Puff `puff@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "road@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
       "paths": {
         "rays": {
           "answer": "refused",

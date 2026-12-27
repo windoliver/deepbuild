@@ -5,7 +5,9 @@
 
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 
-use crate::doc::{Blending, DriverInput, Extend, Motion, Placement, Policy, Repeat, DOCUMENT};
+use crate::doc::{
+    Blending, DriverInput, Extend, Motion, Placement, Policy, Repeat, Transport, DOCUMENT,
+};
 pub(crate) use crate::wire::evaluated;
 pub use crate::wire::{
     frame, frame_with, items, items_where, shown_doc, shown_values, written, written_with, Frame,
@@ -131,6 +133,29 @@ impl Placement {
     /// Local time at `p` in the run that starts at `start`.
     pub(crate) fn local_in_run(&self, motion: &Motion, p: i64, start: i64) -> Local {
         self.at_offset(motion, self.clip_span(motion), p - start)
+    }
+
+    pub(crate) fn each_run(
+        &self,
+        motion: &Motion,
+        p: i64,
+        delay: i64,
+        mut land: impl FnMut(i64, i64),
+    ) -> bool {
+        let mut landed = false;
+        for start in self.overlapping(motion, p, delay) {
+            land(self.local_in_run(motion, p, start).local, start);
+            landed = true;
+        }
+        if landed {
+            return true;
+        }
+        let Some(l) = self.local_after(motion, p, delay) else {
+            return false;
+        };
+        let start = self.run_start(p, delay).unwrap_or(self.start + delay);
+        land(l.local, start);
+        true
     }
 
     /// Local time `d` flicks into the run: `in`, then the rate, floored, then a remap, then
@@ -326,6 +351,8 @@ pub(crate) fn grid(t: i64, (num, den): (u32, u32)) -> i64 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Validity {
     Full,
+    Unasked,
+    Landed,
     IgnorePlacements,
     ReadsUnreadSpan,
 }
@@ -363,7 +390,7 @@ pub(crate) fn valid_until(
             return Some(doc_t + 1);
         }
         match follows.get(i).and_then(Option::as_ref) {
-            Some(follow) => follow.next_change(doc_t),
+            Some(follow) => follow.next_seen(doc_t, validity),
             None => c.curve.next_change(doc_t),
         }
     });
@@ -386,21 +413,26 @@ pub(crate) fn valid_until(
     // Whether anything counted moves at all: a wrap changes only what moved.
     let none_counted = (0..motion.channels.len()).all(|i| !kept(counts.channels, i))
         && (0..motion.placements.len()).all(|i| !kept(counts.placements, i));
+    match next.is_none() && none_counted {
+        true => None,
+        false => across_passes(&tr, (t, doc_t), next),
+    }
+}
+
+pub(crate) fn across_passes(
+    tr: &Transport,
+    (t, doc_t): (i64, i64),
+    next: Option<i64>,
+) -> Option<i64> {
     match tr.span {
         Some(span) if tr.wrap => {
-            let wrap_at = tr.start + span;
             // Anything that changes within the pass changes on the clock by the same offset; at
             // the wrap the timeline jumps back to its start, which changes whatever moved.
-            let offset = t - doc_t;
-            match next {
-                Some(n) if n < wrap_at => Some(n + offset),
-                Some(_) => Some(wrap_at + offset),
-                None if none_counted => None,
-                None => Some(wrap_at + offset),
-            }
+            let wrap_at = tr.start + span;
+            Some(next.map_or(wrap_at, |n| n.min(wrap_at)) + t - doc_t)
         }
         // #157: a backwards pass may change at every flick.
-        Some(_) if tr.ping_pong && !(none_counted && next.is_none()) => Some(t + 1),
+        Some(_) if tr.ping_pong => Some(t + 1),
         _ => next,
     }
 }

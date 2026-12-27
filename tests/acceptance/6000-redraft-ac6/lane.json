@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac6-framing.test.ts builds deep-show through scripts/lease; it runs the check on the CPU, draws nothing and has no slow file" }

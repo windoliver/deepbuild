@@ -26,6 +26,7 @@ import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
 import { counted, rebuilding, replayingOf } from './replay.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, PLUGIN_ID, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
+import { ran, type Ran } from './run-program.js';
 import { lingers, serviceFile } from './service.js';
 import { relationItems } from './setup.js';
 import { describe, entryPrograms, unrunnable } from './hook-programs.js';
@@ -35,7 +36,7 @@ import { probeSignIn } from './sign-in.js';
 import { lostIn } from './rule-load.js';
 import { readRuleFiles } from './rules.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, trustProblems } from './codex-settings.js';
+import { codexHooks, hooksDisabled, installedCodex, modified, readTrust, recordedHome, takenOut, trustProblems } from './codex-settings.js';
 import type { Item } from './doctor-item.js';
 
 export type { Item } from './doctor-item.js';
@@ -45,17 +46,7 @@ type Obj = Record<string, unknown>;
 const OURS = /deep-hook|packages\/cli\/dist\/main\.js/;
 
 /** Runs a program with a 10 s cap; its exit code and output, or null when it couldn't start. */
-function ran(program: string, args: string[], input?: string): Promise<{ code: number | null; out: string; err: string } | null> {
-  return new Promise((done) => {
-    const child = execFile(program, args, { timeout: 10_000, encoding: 'utf8', env: process.env }, (error, out, err) => {
-      if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') return done(null);
-      done({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, out: String(out), err: String(err) });
-    });
-    // A program that exits before reading its input (a stub, a quick `--version`) closes the pipe: no crash of doctor's.
-    child.stdin?.on('error', () => undefined);
-    child.stdin?.end(input ?? '');
-  });
-}
+const capped = (program: string, args: string[], input = ''): Promise<Ran | null> => ran(program, args, { timeout: 10_000 }, input);
 /** The first executable `name` on a PATH. */
 async function which(name: string, path: string): Promise<string | undefined> {
   for (const dir of path.split(delimiter)) {
@@ -155,7 +146,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
       const refused = packs.filter((p) => p.state === 'refused');
       const unchecked = packs.filter((p) => p.state === 'not_checked');
       for (const p of refused) add('canvas.packs', 'deepbuild', 'pack_refused', 'fail', `the release's pack ${named(p)} failed the pack check, so it isn't installed: ${JSON.stringify(p.issues).slice(0, 600)}`, `Fix packs/${String(p.folder)} so it passes the pack check, or reinstall DeepBuild; then restart the hub.`);
-      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} since the hub started`, 'Run deep_kinds once, or show a document that names a pack, then `deep doctor` again.');
+      if (!refused.length && unchecked.length) add('canvas.packs', 'deepbuild', 'not_checked', 'skip', `the canvas core hasn't checked ${unchecked.map(named).join(', ')} yet`, 'Nothing to run: the first drawing that uses a pack checks them.');
       if (!refused.length && !unchecked.length) add('canvas.packs', 'deepbuild', 'healthy', 'ok', `the release's ${packs.length} packs passed the pack check and are installed`, 'Nothing to do.');
       // What macOS says of the app's notifications (#994): only the app can read it, so with no reading it isn't checked.
       items.push(notificationsItem(reply.result.notifications));
@@ -379,7 +370,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');
   } else {
-    const binary = onPath(facts(agent).process.binary);
+    const binary = takenOut(root) ? undefined : onPath(facts(agent).process.binary);
     if (binary) {
       const since = lstatSync(binary).mtimeMs;
       const sessions = join(dirname(codexHooks()), 'sessions');
@@ -405,7 +396,7 @@ async function claudeItems(claude: string | undefined, loginPath: string | undef
     return;
   }
   const [version, signedIn, token, jobs] = await Promise.all([
-    ran(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which(facts(agent).process.binary, loginPath),
+    capped(claude, ['--version']), probeSignIn(agent, claude), tokenExpiry(env), loginPath === undefined ? undefined : which(facts(agent).process.binary, loginPath),
   ]);
   const v = /(\d+\.\d+\.\d+[\w.-]*)/.exec(version?.out ?? '')?.[1];
   if (!v) add('claude.binary', agent, 'binary_missing', 'fail', `${claude} --version printed no version`, 'Reinstall Claude Code.');
@@ -436,7 +427,7 @@ async function claudeItems(claude: string | undefined, loginPath: string | undef
     else add('claude.prompt', agent, 'not_checked', 'skip', 'no test prompt was sent: it spends plan usage', 'Run `deep doctor --prompt` to send Claude Code one test prompt.');
     return;
   }
-  const answer = await ran(claude, ['-p', '--output-format', 'json'], 'Reply with OK.\n');
+  const answer = await capped(claude, ['-p', '--output-format', 'json'], 'Reply with OK.\n');
   let result: Obj | undefined;
   try { result = JSON.parse(answer?.out ?? '') as Obj; } catch { result = undefined; }
   if (result?.subtype === 'success' && result.is_error === false) add('claude.prompt', agent, 'healthy', 'ok', `a test prompt came back: ${String(result.result).slice(0, 80)}`, 'Nothing to do.');
@@ -469,7 +460,7 @@ async function codexItems(codex: string | undefined, env: NodeJS.ProcessEnv, add
   const agent = 'codex';
   for (const i of hookItems(env, '').filter((h) => h.agent === agent)) add(i.item, agent, i.code, i.level, i.evidence, i.fix);
   if (!codex) return;
-  const [version, signedIn] = await Promise.all([ran(codex, ['--version']), probeSignIn(agent, codex)]);
+  const [version, signedIn] = await Promise.all([capped(codex, ['--version']), probeSignIn(agent, codex)]);
   const v = /(\d+\.\d+\.\d+[\w.-]*)/.exec(version?.out ?? '')?.[1];
   if (!v) add('codex.binary', agent, 'binary_missing', 'fail', `${codex} --version printed no version`, 'Reinstall Codex.');
   else if (!coveredBy(agent, v)) add('codex.binary', agent, 'version_uncovered', 'fail', `${codex} is Codex ${v}, not a version its facts cover (${coverage(agent).join(', ')})`, 'Install a version the facts cover, or update DeepBuild.');

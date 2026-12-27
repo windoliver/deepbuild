@@ -1,0 +1,448 @@
+{
+ "stills": {
+  "open": {
+   "call": "view3d",
+   "doc": "docs/evidence/6000/walk.json",
+   "look": {
+    "id": "look-6000-shown",
+    "format": 1,
+    "basis": "physical",
+    "license": "Apache-2.0",
+    "description": "The look of the pictures for #6000.",
+    "palette": {
+     "night": "#101114",
+     "graphite": "#1b1d22",
+     "slate": "#8b8f97",
+     "white": "#ffffff"
+    },
+    "roles": {
+     "ground": "night",
+     "ink": "graphite",
+     "muted": "slate"
+    },
+    "themes": {
+     "light": {},
+     "dark": {}
+    },
+    "fonts": {
+     "body": {
+      "family": "Inter",
+      "file": "Inter-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     },
+     "mono": {
+      "family": "JetBrains Mono",
+      "file": "JetBrainsMono-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     }
+    },
+    "status": {
+     "pass": "#007429",
+     "fail": "#bf232b",
+     "invalid": "#8645b0",
+     "blocked": "#a44700",
+     "inconclusive": "#666600",
+     "running": "#0063b8",
+     "needs_you": "#8a5900",
+     "stale": "#326c6f",
+     "idle": "#636464"
+    },
+    "status_treatment": {
+     "core_min_px": 4,
+     "glyph": {
+      "pass": "✓",
+      "fail": "✗",
+      "invalid": "⊘",
+      "blocked": "■",
+      "inconclusive": "?",
+      "running": "↻",
+      "needs_you": "!",
+      "stale": "◇",
+      "idle": "○"
+     }
+    },
+    "min_distance": 0.1,
+    "attention_treatment": {
+     "line": "dashed",
+     "role": "ink",
+     "glyph": "⚠"
+    },
+    "legend": "auto",
+    "tone_map": "filmic",
+    "exposure": -0.35,
+    "finish": [],
+    "deband": "none",
+    "bloom": "none",
+    "ao": {
+     "radius": 0.5,
+     "strength": 1
+    },
+    "ground_3d": {
+     "kind": "none"
+    }
+   },
+   "size": [
+    1280,
+    720
+   ],
+   "fps": 60,
+   "from": 30,
+   "frames": 1,
+   "capture": "every",
+   "assets": {
+    "1020e5822ff4cd38cb607b273ac00c54ce888f17bfbac10ad496443b9515442a": "docs/evidence/6000/models/yard.glb",
+    "7c95640c0d08ebb4639dd3eac069ed39a7cf12be4e4577c1495788bb7c56d00f": "docs/evidence/6000/models/hills.glb",
+    "8489d9ba043a6a9d7c213100181ab2cf84d444efb83043e5db0bebd46d69458e": "docs/evidence/6000/models/body.glb",
+    "ac928cadeda9b67cf9f549d71095c7af75bcfe6d2ddc4b4a8d7ba3f1650b2872": "docs/evidence/6000/models/shroud.glb",
+    "4bc47ef5afc04d42aa02693b15964504f1690b13c215bee3c5e97d332375845b": "docs/evidence/6000/models/metal.glb",
+    "69b31364100c84eea7b57a3097dfd3d3e94babd6b97291b4a2fcd739afcf5f3f": "docs/evidence/6000/models/magazine.glb",
+    "3e9fdb38106756fb04c6c009705dcd7036af917249323c7edc5fc1e404b4b6e1": "docs/evidence/6000/models/stripe.glb",
+    "e24b6931560243a6ad990e6f7dbe4e9bdf6d1151eb0923e4f305404db61303f3": "docs/evidence/6000/models/dot.glb",
+    "5d14a3e09b563b25d80af00b3200a150b0e53b8e7f6b02856dc8d3a39750e800": "docs/evidence/6000/models/flash.glb",
+    "d6ab679b740895357ce647197635212754e5d88704c2200e62dfa3562ced6102": "docs/evidence/6000/models/plate.glb",
+    "dd8db6b55db5389ea4b9fc0098be164833f59c7191a2db74d58ee092b66fb5f1": "docs/evidence/6000/models/rings.glb",
+    "327f353010737c125d37244d52e020cdd2aba84d6c69575f2669e03581d04af1": "docs/evidence/6000/models/right-hand.glb",
+    "1de4693bc4cfff21bf29c6f24cc469ddc525257d0771df30b2f236d32878ff97": "docs/evidence/6000/models/left-hand.glb",
+    "0a2c9887e9048abdb2cac9746f4b365c7d580b17d2a77a7b384e1d36fef5c50f": "docs/evidence/6000/models/right-sleeve.glb",
+    "3d1cc2eb59c705ea0c322fcc9b3dbd30a7ac58d628d6b1ab926f332236fb174b": "docs/evidence/6000/models/left-sleeve.glb"
+   }
+  },
+  "roof": {
+   "call": "view3d",
+   "doc": "docs/evidence/6000/walk.json",
+   "look": {
+    "id": "look-6000-shown",
+    "format": 1,
+    "basis": "physical",
+    "license": "Apache-2.0",
+    "description": "The look of the pictures for #6000.",
+    "palette": {
+     "night": "#101114",
+     "graphite": "#1b1d22",
+     "slate": "#8b8f97",
+     "white": "#ffffff"
+    },
+    "roles": {
+     "ground": "night",
+     "ink": "graphite",
+     "muted": "slate"
+    },
+    "themes": {
+     "light": {},
+     "dark": {}
+    },
+    "fonts": {
+     "body": {
+      "family": "Inter",
+      "file": "Inter-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     },
+     "mono": {
+      "family": "JetBrains Mono",
+      "file": "JetBrainsMono-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     }
+    },
+    "status": {
+     "pass": "#007429",
+     "fail": "#bf232b",
+     "invalid": "#8645b0",
+     "blocked": "#a44700",
+     "inconclusive": "#666600",
+     "running": "#0063b8",
+     "needs_you": "#8a5900",
+     "stale": "#326c6f",
+     "idle": "#636464"
+    },
+    "status_treatment": {
+     "core_min_px": 4,
+     "glyph": {
+      "pass": "✓",
+      "fail": "✗",
+      "invalid": "⊘",
+      "blocked": "■",
+      "inconclusive": "?",
+      "running": "↻",
+      "needs_you": "!",
+      "stale": "◇",
+      "idle": "○"
+     }
+    },
+    "min_distance": 0.1,
+    "attention_treatment": {
+     "line": "dashed",
+     "role": "ink",
+     "glyph": "⚠"
+    },
+    "legend": "auto",
+    "tone_map": "filmic",
+    "exposure": -0.35,
+    "finish": [],
+    "deband": "none",
+    "bloom": "none",
+    "ao": {
+     "radius": 0.5,
+     "strength": 1
+    },
+    "ground_3d": {
+     "kind": "none"
+    }
+   },
+   "size": [
+    1280,
+    720
+   ],
+   "fps": 60,
+   "from": 177,
+   "frames": 1,
+   "capture": "every",
+   "assets": {
+    "1020e5822ff4cd38cb607b273ac00c54ce888f17bfbac10ad496443b9515442a": "docs/evidence/6000/models/yard.glb",
+    "7c95640c0d08ebb4639dd3eac069ed39a7cf12be4e4577c1495788bb7c56d00f": "docs/evidence/6000/models/hills.glb",
+    "8489d9ba043a6a9d7c213100181ab2cf84d444efb83043e5db0bebd46d69458e": "docs/evidence/6000/models/body.glb",
+    "ac928cadeda9b67cf9f549d71095c7af75bcfe6d2ddc4b4a8d7ba3f1650b2872": "docs/evidence/6000/models/shroud.glb",
+    "4bc47ef5afc04d42aa02693b15964504f1690b13c215bee3c5e97d332375845b": "docs/evidence/6000/models/metal.glb",
+    "69b31364100c84eea7b57a3097dfd3d3e94babd6b97291b4a2fcd739afcf5f3f": "docs/evidence/6000/models/magazine.glb",
+    "3e9fdb38106756fb04c6c009705dcd7036af917249323c7edc5fc1e404b4b6e1": "docs/evidence/6000/models/stripe.glb",
+    "e24b6931560243a6ad990e6f7dbe4e9bdf6d1151eb0923e4f305404db61303f3": "docs/evidence/6000/models/dot.glb",
+    "5d14a3e09b563b25d80af00b3200a150b0e53b8e7f6b02856dc8d3a39750e800": "docs/evidence/6000/models/flash.glb",
+    "d6ab679b740895357ce647197635212754e5d88704c2200e62dfa3562ced6102": "docs/evidence/6000/models/plate.glb",
+    "dd8db6b55db5389ea4b9fc0098be164833f59c7191a2db74d58ee092b66fb5f1": "docs/evidence/6000/models/rings.glb",
+    "327f353010737c125d37244d52e020cdd2aba84d6c69575f2669e03581d04af1": "docs/evidence/6000/models/right-hand.glb",
+    "1de4693bc4cfff21bf29c6f24cc469ddc525257d0771df30b2f236d32878ff97": "docs/evidence/6000/models/left-hand.glb",
+    "0a2c9887e9048abdb2cac9746f4b365c7d580b17d2a77a7b384e1d36fef5c50f": "docs/evidence/6000/models/right-sleeve.glb",
+    "3d1cc2eb59c705ea0c322fcc9b3dbd30a7ac58d628d6b1ab926f332236fb174b": "docs/evidence/6000/models/left-sleeve.glb"
+   }
+  },
+  "wall": {
+   "call": "view3d",
+   "doc": "docs/evidence/6000/walk.json",
+   "look": {
+    "id": "look-6000-shown",
+    "format": 1,
+    "basis": "physical",
+    "license": "Apache-2.0",
+    "description": "The look of the pictures for #6000.",
+    "palette": {
+     "night": "#101114",
+     "graphite": "#1b1d22",
+     "slate": "#8b8f97",
+     "white": "#ffffff"
+    },
+    "roles": {
+     "ground": "night",
+     "ink": "graphite",
+     "muted": "slate"
+    },
+    "themes": {
+     "light": {},
+     "dark": {}
+    },
+    "fonts": {
+     "body": {
+      "family": "Inter",
+      "file": "Inter-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     },
+     "mono": {
+      "family": "JetBrains Mono",
+      "file": "JetBrainsMono-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     }
+    },
+    "status": {
+     "pass": "#007429",
+     "fail": "#bf232b",
+     "invalid": "#8645b0",
+     "blocked": "#a44700",
+     "inconclusive": "#666600",
+     "running": "#0063b8",
+     "needs_you": "#8a5900",
+     "stale": "#326c6f",
+     "idle": "#636464"
+    },
+    "status_treatment": {
+     "core_min_px": 4,
+     "glyph": {
+      "pass": "✓",
+      "fail": "✗",
+      "invalid": "⊘",
+      "blocked": "■",
+      "inconclusive": "?",
+      "running": "↻",
+      "needs_you": "!",
+      "stale": "◇",
+      "idle": "○"
+     }
+    },
+    "min_distance": 0.1,
+    "attention_treatment": {
+     "line": "dashed",
+     "role": "ink",
+     "glyph": "⚠"
+    },
+    "legend": "auto",
+    "tone_map": "filmic",
+    "exposure": -0.35,
+    "finish": [],
+    "deband": "none",
+    "bloom": "none",
+    "ao": {
+     "radius": 0.5,
+     "strength": 1
+    },
+    "ground_3d": {
+     "kind": "none"
+    }
+   },
+   "size": [
+    1280,
+    720
+   ],
+   "fps": 60,
+   "from": 297,
+   "frames": 1,
+   "capture": "every",
+   "assets": {
+    "1020e5822ff4cd38cb607b273ac00c54ce888f17bfbac10ad496443b9515442a": "docs/evidence/6000/models/yard.glb",
+    "7c95640c0d08ebb4639dd3eac069ed39a7cf12be4e4577c1495788bb7c56d00f": "docs/evidence/6000/models/hills.glb",
+    "8489d9ba043a6a9d7c213100181ab2cf84d444efb83043e5db0bebd46d69458e": "docs/evidence/6000/models/body.glb",
+    "ac928cadeda9b67cf9f549d71095c7af75bcfe6d2ddc4b4a8d7ba3f1650b2872": "docs/evidence/6000/models/shroud.glb",
+    "4bc47ef5afc04d42aa02693b15964504f1690b13c215bee3c5e97d332375845b": "docs/evidence/6000/models/metal.glb",
+    "69b31364100c84eea7b57a3097dfd3d3e94babd6b97291b4a2fcd739afcf5f3f": "docs/evidence/6000/models/magazine.glb",
+    "3e9fdb38106756fb04c6c009705dcd7036af917249323c7edc5fc1e404b4b6e1": "docs/evidence/6000/models/stripe.glb",
+    "e24b6931560243a6ad990e6f7dbe4e9bdf6d1151eb0923e4f305404db61303f3": "docs/evidence/6000/models/dot.glb",
+    "5d14a3e09b563b25d80af00b3200a150b0e53b8e7f6b02856dc8d3a39750e800": "docs/evidence/6000/models/flash.glb",
+    "d6ab679b740895357ce647197635212754e5d88704c2200e62dfa3562ced6102": "docs/evidence/6000/models/plate.glb",
+    "dd8db6b55db5389ea4b9fc0098be164833f59c7191a2db74d58ee092b66fb5f1": "docs/evidence/6000/models/rings.glb",
+    "327f353010737c125d37244d52e020cdd2aba84d6c69575f2669e03581d04af1": "docs/evidence/6000/models/right-hand.glb",
+    "1de4693bc4cfff21bf29c6f24cc469ddc525257d0771df30b2f236d32878ff97": "docs/evidence/6000/models/left-hand.glb",
+    "0a2c9887e9048abdb2cac9746f4b365c7d580b17d2a77a7b384e1d36fef5c50f": "docs/evidence/6000/models/right-sleeve.glb",
+    "3d1cc2eb59c705ea0c322fcc9b3dbd30a7ac58d628d6b1ab926f332236fb174b": "docs/evidence/6000/models/left-sleeve.glb"
+   }
+  },
+  "scope": {
+   "call": "view3d",
+   "doc": "docs/evidence/6000/walk.json",
+   "look": {
+    "id": "look-6000-shown",
+    "format": 1,
+    "basis": "physical",
+    "license": "Apache-2.0",
+    "description": "The look of the pictures for #6000.",
+    "palette": {
+     "night": "#101114",
+     "graphite": "#1b1d22",
+     "slate": "#8b8f97",
+     "white": "#ffffff"
+    },
+    "roles": {
+     "ground": "night",
+     "ink": "graphite",
+     "muted": "slate"
+    },
+    "themes": {
+     "light": {},
+     "dark": {}
+    },
+    "fonts": {
+     "body": {
+      "family": "Inter",
+      "file": "Inter-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     },
+     "mono": {
+      "family": "JetBrains Mono",
+      "file": "JetBrainsMono-Regular.ttf",
+      "license": "OFL-1.1",
+      "embed": true,
+      "single_line": false
+     }
+    },
+    "status": {
+     "pass": "#007429",
+     "fail": "#bf232b",
+     "invalid": "#8645b0",
+     "blocked": "#a44700",
+     "inconclusive": "#666600",
+     "running": "#0063b8",
+     "needs_you": "#8a5900",
+     "stale": "#326c6f",
+     "idle": "#636464"
+    },
+    "status_treatment": {
+     "core_min_px": 4,
+     "glyph": {
+      "pass": "✓",
+      "fail": "✗",
+      "invalid": "⊘",
+      "blocked": "■",
+      "inconclusive": "?",
+      "running": "↻",
+      "needs_you": "!",
+      "stale": "◇",
+      "idle": "○"
+     }
+    },
+    "min_distance": 0.1,
+    "attention_treatment": {
+     "line": "dashed",
+     "role": "ink",
+     "glyph": "⚠"
+    },
+    "legend": "auto",
+    "tone_map": "filmic",
+    "exposure": -0.35,
+    "finish": [],
+    "deband": "none",
+    "bloom": "none",
+    "ao": {
+     "radius": 0.5,
+     "strength": 1
+    },
+    "ground_3d": {
+     "kind": "none"
+    }
+   },
+   "size": [
+    1280,
+    720
+   ],
+   "fps": 60,
+   "from": 447,
+   "frames": 1,
+   "capture": "every",
+   "assets": {
+    "1020e5822ff4cd38cb607b273ac00c54ce888f17bfbac10ad496443b9515442a": "docs/evidence/6000/models/yard.glb",
+    "7c95640c0d08ebb4639dd3eac069ed39a7cf12be4e4577c1495788bb7c56d00f": "docs/evidence/6000/models/hills.glb",
+    "8489d9ba043a6a9d7c213100181ab2cf84d444efb83043e5db0bebd46d69458e": "docs/evidence/6000/models/body.glb",
+    "ac928cadeda9b67cf9f549d71095c7af75bcfe6d2ddc4b4a8d7ba3f1650b2872": "docs/evidence/6000/models/shroud.glb",
+    "4bc47ef5afc04d42aa02693b15964504f1690b13c215bee3c5e97d332375845b": "docs/evidence/6000/models/metal.glb",
+    "69b31364100c84eea7b57a3097dfd3d3e94babd6b97291b4a2fcd739afcf5f3f": "docs/evidence/6000/models/magazine.glb",
+    "3e9fdb38106756fb04c6c009705dcd7036af917249323c7edc5fc1e404b4b6e1": "docs/evidence/6000/models/stripe.glb",
+    "e24b6931560243a6ad990e6f7dbe4e9bdf6d1151eb0923e4f305404db61303f3": "docs/evidence/6000/models/dot.glb",
+    "5d14a3e09b563b25d80af00b3200a150b0e53b8e7f6b02856dc8d3a39750e800": "docs/evidence/6000/models/flash.glb",
+    "d6ab679b740895357ce647197635212754e5d88704c2200e62dfa3562ced6102": "docs/evidence/6000/models/plate.glb",
+    "dd8db6b55db5389ea4b9fc0098be164833f59c7191a2db74d58ee092b66fb5f1": "docs/evidence/6000/models/rings.glb",
+    "327f353010737c125d37244d52e020cdd2aba84d6c69575f2669e03581d04af1": "docs/evidence/6000/models/right-hand.glb",
+    "1de4693bc4cfff21bf29c6f24cc469ddc525257d0771df30b2f236d32878ff97": "docs/evidence/6000/models/left-hand.glb",
+    "0a2c9887e9048abdb2cac9746f4b365c7d580b17d2a77a7b384e1d36fef5c50f": "docs/evidence/6000/models/right-sleeve.glb",
+    "3d1cc2eb59c705ea0c322fcc9b3dbd30a7ac58d628d6b1ab926f332236fb174b": "docs/evidence/6000/models/left-sleeve.glb"
+   }
+  }
+ }
+}

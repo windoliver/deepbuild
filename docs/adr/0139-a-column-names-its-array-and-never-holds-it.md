@@ -1,0 +1,13 @@
+# 0139: A column names its array and never holds it
+
+Decisions in `crates/deep-canvas/src/columns.rs`, `crates/deep-canvas-marks/src/arrays.rs`, `crates/deep-canvas/src/schedule/`, `crates/deep-show/src/export/` and `crates/deep-show/src/played.rs` (issue #6297).
+
+A logic piece is baked into one list of steps per array, kept once in the document's `arrays`. The column view used to copy that list into every mark column that reads it. A frame hands items around by value, so each frame copied every step of the piece, and a longer piece had slower frames.
+
+- **A column keeps the array's name, type, count and step length.** Its steps are read from the document's one `arrays` when a frame maps it. An item is then the same size however long the piece is, and copying one costs what it draws.
+- **The `data.columns` operator reads `refs`.** The steps are no longer part of the item, so the item's key no longer changes with them. The document's key does, and a changed array runs the operator again.
+- **A step is found by search, not by a walk.** Steps are written in order, so a frame finds its own by halving. A check of what goes out of range at a frame reads the rows its own step wrote, and looks further back only for a row that is out of range now.
+- **A column written with its own steps is read there.** The kit's own board holds its steps inline, as a document may, and no array is looked up for it.
+- **One copy is shared, not handed around.** The hub keeps a checked form once, and the check, the panel's session and an export's own session all hold that same form. A form is copied only when something in it changes for one reader, such as an entry on the input track. Copies of a seven-minute piece's arrays were most of what an export held.
+- **A frame that checks its picks reads the piece without its arrays.** A piece with a toggle, a variant or a key prompt is compared with what its session holds before every live frame. The arrays are the same on both sides, so the check leaves them out, and a pick that changes something copies them once. A piece whose drive reads its logic, whose world writes a column, or whose mesh is skinned by an array still hands its arrays over every frame, since its frame reads or writes them.
+- **Rows carry over only while their array and their set stay the same.** A frame maps only the rows that changed since the frame before it. A new revision could swap the program behind an array and the panel kept the old program's rows, at that time and later. A load now stamps when the arrays differ, and a set whose arrays or columns changed since it last ran maps every row again.

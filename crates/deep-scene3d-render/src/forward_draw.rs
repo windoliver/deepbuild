@@ -101,10 +101,10 @@ pub(super) fn pierced(s: &Solid) -> bool {
 
 pub(super) fn clear_air(scene: &Scene) -> bool {
     scene.water.is_none()
+        && scene.fog_grid().is_none()
         && scene.shadowing.soft.is_none()
         && scene.sky.as_ref().is_none_or(|sky| {
             sky.atmosphere.is_none()
-                && sky.froxels.is_none()
                 && sky.fog_height.is_none()
                 && sky.fog_density == 0.0
                 && !matches!(sky.fog_curve, Curve::Linear { .. })
@@ -130,11 +130,15 @@ pub(super) fn cut_for(scene: &Scene) -> [bool; 3] {
 }
 
 impl Renderer {
+    pub(super) fn choose_depth(&mut self) {
+        if let Some(t) = &mut self.targets {
+            t.drawn.resolve.2 = self.cut_clear || self.shadow.clip.is_some();
+        }
+    }
+
     pub(super) fn prepare_cut(&mut self, device: &Device, scene: &Scene) {
         [self.capped, self.cut_clear, self.clear_air] = cut_for(scene);
-        if let Some(t) = &mut self.targets {
-            t.drawn.resolve.2 = self.cut_clear;
-        }
+        self.choose_depth();
         let slot = &mut self.cut_pipeline[usize::from(self.cut_clear)];
         if self.capped && slot.is_none() {
             let (name, constants): (_, &[(&str, f64)]) = if self.cut_clear {

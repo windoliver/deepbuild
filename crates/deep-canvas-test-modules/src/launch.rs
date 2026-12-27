@@ -8,19 +8,12 @@ use deep_canvas::kinds::{Param, ParamType};
 use deep_canvas::registry::{Module, Registrar};
 use serde_json::{json, Value};
 
-use super::{kind, manifest};
+use super::{kind, test_module};
 
 fn param(name: &'static str, ty: ParamType, default: Value) -> Param {
     Param {
-        name,
-        ty,
-        unit: "",
-        default,
         min: Some(0.0),
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
+        ..Param::new(name, ty, "", default)
     }
 }
 
@@ -37,10 +30,7 @@ fn register(r: &mut Registrar) {
 
 /// `test-launch-module`: `test.launch@1`, an item that fires a launch.
 pub fn module() -> Module {
-    Module {
-        manifest: manifest("test.launch", &[]),
-        register,
-    }
+    test_module("test.launch", &[], register)
 }
 
 /// The entries each `test.launch@1` item of `form` fires, in item ID order: `{item, step, kind:

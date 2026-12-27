@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Value};
 
-use crate::gltf::{reads, Imported};
+use crate::gltf::{list, reads, Imported, Rows};
 
 const KEPT_ATTRIBUTES: [&str; 8] = [
     "POSITION",
@@ -29,11 +30,6 @@ fn row(path: String, kind: &str, state: &str, why: impl Into<String>) -> Value {
     json!({"path": path, "kind": kind, "state": state, "why": why.into()})
 }
 
-fn list<'a>(doc: &'a Value, k: &str) -> &'a [Value] {
-    doc.get(k)
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
-}
 fn sixteen_bit_png(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.get(24) == Some(&16)
 }
@@ -42,9 +38,20 @@ struct Done<'a> {
     reached: BTreeSet<usize>,
     primitives: BTreeSet<(usize, usize)>,
     im: &'a Imported,
+    rows: &'a [Rows],
 }
 
 impl Done<'_> {
+    fn weighs(&self, prim: Option<&Value>, name: &str) -> bool {
+        let set = name.trim_start_matches(|c: char| !c.is_ascii_digit());
+        let read = |of: &str| {
+            let accessor = prim?.pointer(&format!("/attributes/{of}_{set}"))?;
+            self.rows.get(accessor.as_u64()? as usize)
+        };
+        read("JOINTS").is_some()
+            && read("WEIGHTS").is_some_and(|w| w.iter().flatten().any(|x| *x != 0.0))
+    }
+
     fn extension(
         &self,
         owner: &str,
@@ -79,13 +86,7 @@ pub(super) fn refused(doc: &Value, why: &str) -> Vec<Value> {
 }
 fn walk(doc: &Value, visit: &mut dyn FnMut(String, &str)) {
     let extensions = |v: &Value, at: &str, visit: &mut dyn FnMut(String, &str)| {
-        for name in v
-            .get("extensions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, _)| k)
-        {
+        for name in entries_in(v.get("extensions")).map(|(k, _)| k) {
             visit(format!("{at}/extensions/{}", segment(name)), "extension");
         }
     };
@@ -131,7 +132,12 @@ fn walk(doc: &Value, visit: &mut dyn FnMut(String, &str)) {
         );
     }
 }
-pub(super) fn admitted(doc: &Value, scene: usize, roots: &Value, im: &Imported) -> Vec<Value> {
+pub(super) fn admitted(
+    doc: &Value,
+    scene: usize,
+    (roots, im): (&Value, &Imported),
+    rows: &[Rows],
+) -> Vec<Value> {
     let nodes = list(doc, "nodes");
     let mut reached = BTreeSet::new();
     let mut stack: Vec<usize> = roots
@@ -161,18 +167,13 @@ pub(super) fn admitted(doc: &Value, scene: usize, roots: &Value, im: &Imported) 
         reached,
         primitives,
         im,
+        rows,
     };
     let used: BTreeSet<&str> = im
         .materials
         .iter()
         .flat_map(|m| {
-            let maps = m
-                .params
-                .get("maps")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .map(|(_, v)| v);
+            let maps = entries_in(m.params.get("maps")).map(|(_, v)| v);
             let normal = m.params.get("normal_map").into_iter();
             maps.chain(normal).chain(m.lobes.iter().map(|l| &l.map))
         })
@@ -287,6 +288,11 @@ fn state_of(
                 n if KEPT_ATTRIBUTES.contains(&n) => kept(),
                 n if n.starts_with("TEXCOORD_") => ("dropped", format!("{n}: the import reads the first two texture coordinate sets, TEXCOORD_0 and TEXCOORD_1")),
                 n if n.starts_with("COLOR_") => ("dropped", format!("{n}: the import reads one color set, COLOR_0")),
+                n if (n.starts_with("JOINTS_") || n.starts_with("WEIGHTS_"))
+                    && done.weighs(doc.pointer(prim), n) =>
+                {
+                    kept()
+                }
                 n if n.starts_with("JOINTS_") || n.starts_with("WEIGHTS_") => ("dropped", format!("{n}: a second joint set whose weights are all 0; each vertex keeps the 4 influences of JOINTS_0 and WEIGHTS_0")),
                 n => ("dropped", format!("{n}: the import doesn't read this attribute")),
             }

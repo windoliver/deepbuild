@@ -8,7 +8,8 @@ use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
     bounds, div, point, px, rgb, size, AnyView, App, BackgroundExecutor, Bounds, Context,
     Dispatcher, Entity, ForegroundExecutor, KeyBinding, Modifiers, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, Point, Style, Window, WindowBounds, WindowHandle, WindowOptions,
+    MouseUpEvent, Pixels, Point, Style, Window, WindowBounds, WindowHandle, WindowId,
+    WindowOptions,
 };
 
 const ROW: f32 = 28.;
@@ -220,59 +221,30 @@ fn notifying_a_model_renders_again_only_the_views_that_read_it() {
     );
 }
 
-struct Stack {
-    top_occludes: bool,
-    clicked: Rc<Cell<(u32, u32)>>,
-}
+type Clicks = Rc<Cell<(u32, u32)>>;
 
-impl Render for Stack {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let (under, over) = (self.clicked.clone(), self.clicked.clone());
-        let top = div()
-            .id("over")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size(px(100.))
-            .on_click(move |_, _, _| over.set((over.get().0, over.get().1 + 1)));
-        div()
-            .size_full()
-            .child(
-                div()
-                    .id("under")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size(px(100.))
-                    .on_click(move |_, _, _| under.set((under.get().0 + 1, under.get().1))),
-            )
-            .child(if self.top_occludes {
-                top.occlude()
-            } else {
-                top
-            })
-    }
+fn overlapping(cx: &mut App, top_occludes: bool) -> (WindowId, Clicks, Rc<Cell<bool>>) {
+    let clicked = Rc::new(Cell::new((0, 0)));
+    let named = Rc::new(Cell::new(false));
+    let view = Overlap {
+        top_occludes,
+        clicked: clicked.clone(),
+        named: named.clone(),
+    };
+    let id = window_of(cx, 200., |cx| cx.new(|_| view)).window_id();
+    cx.draw_window(id);
+    (id, clicked, named)
 }
 
 fn clicks(top_occludes: bool) -> (u32, u32) {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    let clicked = Rc::new(Cell::new((0, 0)));
-    let kept = clicked.clone();
-    let handle = window_of(cx, 200., move |cx| {
-        cx.new(|_| Stack {
-            top_occludes,
-            clicked: kept,
-        })
-    });
-    let id = handle.window_id();
-    cx.draw_window(id);
-    cx.update_window(id, |window, cx| {
-        window.simulate_click(point(px(50.), px(50.)), Modifiers::none(), cx)
-    });
-    cx.update_window(id, |window, cx| {
-        window.simulate_click(point(px(150.), px(150.)), Modifiers::none(), cx)
-    });
+    let (id, clicked, _) = overlapping(cx, top_occludes);
+    for at in [50., 150.] {
+        cx.update_window(id, |window, cx| {
+            window.simulate_click(point(px(at), px(at)), Modifiers::none(), cx)
+        });
+    }
     clicked.get()
 }
 
@@ -285,19 +257,7 @@ fn a_click_reaches_every_element_under_the_pointer_unless_the_top_one_occludes()
 fn access_press_on_the_node_under(top_occludes: bool) -> (u32, u32, bool) {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    let clicked = Rc::new(Cell::new((0, 0)));
-    let kept = clicked.clone();
-    let keyboard = Rc::new(Cell::new(false));
-    let named = keyboard.clone();
-    let handle = window_of(cx, 200., move |cx| {
-        cx.new(|_| Overlap {
-            top_occludes,
-            clicked: kept,
-            named,
-        })
-    });
-    let id = handle.window_id();
-    cx.draw_window(id);
+    let (id, clicked, named) = overlapping(cx, top_occludes);
     cx.update_window(id, |window, cx| {
         let under = window
             .access_nodes()
@@ -308,12 +268,12 @@ fn access_press_on_the_node_under(top_occludes: bool) -> (u32, u32, bool) {
         window.press_access_node(&under, cx)
     });
     let (under, over) = clicked.get();
-    (under, over, keyboard.get())
+    (under, over, named.get())
 }
 
 struct Overlap {
     top_occludes: bool,
-    clicked: Rc<Cell<(u32, u32)>>,
+    clicked: Clicks,
     named: Rc<Cell<bool>>,
 }
 
@@ -584,7 +544,7 @@ impl Render for Tipped {
     }
 }
 
-fn tip_bounds(cx: &mut App, id: deep_shell::ui::WindowId) -> Vec<Bounds<Pixels>> {
+fn tip_bounds(cx: &mut App, id: WindowId) -> Vec<Bounds<Pixels>> {
     cx.draw_window(id);
     cx.update_window(id, |window, _| {
         window

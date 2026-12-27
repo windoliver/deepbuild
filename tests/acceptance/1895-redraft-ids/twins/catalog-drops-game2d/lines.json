@@ -1,0 +1,28 @@
+{
+  "crates/deep-module-catalog/src/lib.rs": [
+    {
+      "find": [
+        "        name: \"player.game2d\","
+      ],
+      "wrong": [
+        "        name: \"player.arcade\","
+      ]
+    },
+    {
+      "find": [
+        "        why: \"the web player's game2d set (#1490): figure with physics and logic on sandbox\","
+      ],
+      "wrong": [
+        "        why: \"the web player's arcade set (#1490): figure with physics and logic on sandbox\","
+      ]
+    },
+    {
+      "find": [
+        "        on: Some(\"player.game2d\"),"
+      ],
+      "wrong": [
+        "        on: Some(\"player.arcade\"),"
+      ]
+    }
+  ]
+}

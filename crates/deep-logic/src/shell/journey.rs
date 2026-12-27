@@ -3,6 +3,7 @@
 //! and press Enter, a pad moves with its d-pad and presses south, touches tap or drag at the evaluated boxes. A move a
 //! device can't make ends the run with `shell.device`. The rows are the run's; the plug-in judges them.
 
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::{json, Map, Value};
 
 use super::rules::PLAYING;
@@ -25,21 +26,9 @@ struct Policy {
 
 impl Policy {
     fn of(v: Option<&Value>) -> Policy {
-        let actions = v
-            .and_then(|l| l.get("actions"))
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(a, s)| {
-                (
-                    a.clone(),
-                    s.as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_i64)
-                        .collect(),
-                )
-            })
+        let steps = |s| elements_in(Some(s)).filter_map(Value::as_i64).collect();
+        let actions = entries_in(v.and_then(|l| l.get("actions")))
+            .map(|(a, s)| (a.clone(), steps(s)))
             .collect();
         Policy {
             actions,
@@ -57,6 +46,10 @@ impl Policy {
     }
 }
 
+fn tap(b: [f64; 4]) -> Input {
+    Input::Tap([b[0] + b[2] / 2.0, b[1] + b[3] / 2.0])
+}
+
 struct J<'r, 'a> {
     run: &'r mut Run<'a>,
     device: String,
@@ -67,6 +60,35 @@ struct J<'r, 'a> {
 impl<'r, 'a> J<'r, 'a> {
     fn shell(&self) -> &'a Shell {
         self.run.shell
+    }
+
+    fn stopped(&self, s: usize, control: &str, why: &str) -> Stop {
+        device_stop(&self.device, &self.shell().screens[s].name, control, why)
+    }
+
+    fn press(&self, pad: &str, key: &str) -> Input {
+        if self.device == "pad" {
+            Input::Pad(pad.into())
+        } else {
+            Input::Key(key.into())
+        }
+    }
+
+    fn place(&self, s: usize, id: &str) -> usize {
+        let mut controls = self.shell().screens[s].controls.iter();
+        controls
+            .position(|c| c.id == id)
+            .expect("a control the script found")
+    }
+
+    fn shown_control(&self, id: &str, to: &str) -> Result<&'a super::Control, Stop> {
+        let screen = self.run.shown().map(|s| &self.shell().screens[s]);
+        let control = screen.and_then(|s| s.controls.iter().find(|c| c.id == id));
+        control.ok_or_else(|| {
+            let screen = self.screen_name();
+            json!({"code": "shell.device", "screen": screen, "control": id,
+                   "message": format!("the {screen} screen shows no control {id} to {to}")})
+        })
     }
 
     fn tick(&mut self, input: Option<Input>) -> Result<(), Stop> {
@@ -112,63 +134,35 @@ impl<'r, 'a> J<'r, 'a> {
 
     /// Focus moved to control `i` of the shown screen with the device's up and down, the first input focusing.
     fn focus_to(&mut self, s: usize, i: usize, name: &str) -> Result<(), Stop> {
-        let (down, up) = if self.device == "pad" {
-            ("down", "up")
-        } else {
-            ("ArrowDown", "ArrowUp")
-        };
-        let input = |k: &str, dev: &str| {
-            if dev == "pad" {
-                Input::Pad(k.into())
-            } else {
-                Input::Key(k.into())
-            }
-        };
+        let down = self.press("down", "ArrowDown");
         for _ in 0..2 {
             if self.run.engaged {
                 break;
             }
-            let dev = self.device.clone();
-            self.tick(Some(input(down, &dev)))?;
+            self.tick(Some(down.clone()))?;
         }
         let order = self.run.order(s);
         let enabled = self.run.enabled(s);
         if !enabled.get(i).copied().unwrap_or(false) {
-            return Err(device_stop(
-                &self.device,
-                &self.shell().screens[s].name,
-                name,
-                "it is disabled",
-            ));
+            return Err(self.stopped(s, name, "it is disabled"));
         }
         let live: Vec<usize> = order.iter().copied().filter(|j| enabled[*j]).collect();
         let pos = |f: Option<usize>| f.and_then(|f| live.iter().position(|j| *j == f));
         let (Some(to), Some(from)) = (pos(Some(i)), pos(self.run.focus)) else {
-            return Err(device_stop(
-                &self.device,
-                &self.shell().screens[s].name,
-                name,
-                "focus can't reach it",
-            ));
+            return Err(self.stopped(s, name, "focus can't reach it"));
         };
         let n = live.len();
         let fwd = (to + n - from) % n;
-        let (key, count) = if fwd <= n - fwd {
+        let (input, count) = if fwd <= n - fwd {
             (down, fwd)
         } else {
-            (up, n - fwd)
+            (self.press("up", "ArrowUp"), n - fwd)
         };
         for _ in 0..count {
-            let dev = self.device.clone();
-            self.tick(Some(input(key, &dev)))?;
+            self.tick(Some(input.clone()))?;
         }
         if self.run.focus != Some(i) {
-            return Err(device_stop(
-                &self.device,
-                &self.shell().screens[s].name,
-                name,
-                "focus didn't reach it",
-            ));
+            return Err(self.stopped(s, name, "focus didn't reach it"));
         }
         Ok(())
     }
@@ -192,14 +186,8 @@ impl<'r, 'a> J<'r, 'a> {
     }
 
     fn center(&mut self, s: usize, i: usize, name: &str) -> Result<[f64; 4], Stop> {
-        self.run.control_boxes(s)[i].ok_or_else(|| {
-            device_stop(
-                &self.device,
-                &self.shell().screens[s].name,
-                name,
-                "it has no evaluated box to touch",
-            )
-        })
+        self.run.control_boxes(s)[i]
+            .ok_or_else(|| self.stopped(s, name, "it has no evaluated box to touch"))
     }
 
     /// Activates control `id` on the shown screen with the device, then waits out any transition.
@@ -207,11 +195,7 @@ impl<'r, 'a> J<'r, 'a> {
         let s = self.run.shown().ok_or_else(
             || json!({"code": "shell.device", "message": format!("no screen shows {id}")}),
         )?;
-        let i = self.shell().screens[s]
-            .controls
-            .iter()
-            .position(|c| c.id == id)
-            .expect("a control the script found");
+        let i = self.place(s, id);
         let kind = self.shell().screens[s].controls[i].kind;
         if self.device == "touch" {
             if self.run.control_boxes(s)[i].is_none() {
@@ -219,40 +203,19 @@ impl<'r, 'a> J<'r, 'a> {
             }
             let b = self.center(s, i, id)?;
             if kind == Kind::DragAlong {
-                return Err(device_stop(
-                    "touch",
-                    &self.shell().screens[s].name,
-                    id,
-                    "it takes a drag, not a tap",
-                ));
+                return Err(self.stopped(s, id, "it takes a drag, not a tap"));
             }
-            self.tick(Some(Input::Tap([b[0] + b[2] / 2.0, b[1] + b[3] / 2.0])))?;
+            self.tick(Some(tap(b)))?;
         } else {
-            if matches!(kind, Kind::DragAlong) {
-                return Err(device_stop(
-                    &self.device,
-                    &self.shell().screens[s].name,
-                    id,
-                    "it takes only a pointer drag",
-                ));
+            if kind == Kind::DragAlong {
+                return Err(self.stopped(s, id, "it takes only a pointer drag"));
             }
             self.focus_to(s, i, id)?;
-            let confirm = if self.device == "pad" {
-                Input::Pad("south".into())
-            } else {
-                Input::Key("Enter".into())
+            let input = match kind {
+                Kind::Slider | Kind::Choice => self.press("right", "ArrowRight"),
+                _ => self.press("south", "Enter"),
             };
-            match kind {
-                Kind::Slider | Kind::Choice => {
-                    let right = if self.device == "pad" {
-                        Input::Pad("right".into())
-                    } else {
-                        Input::Key("ArrowRight".into())
-                    };
-                    self.tick(Some(right))?;
-                }
-                _ => self.tick(Some(confirm))?,
-            }
+            self.tick(Some(input))?;
         }
         self.settle()
     }
@@ -260,13 +223,8 @@ impl<'r, 'a> J<'r, 'a> {
     /// Sets a slider or a choice on the shown screen to the value `steps` increments (or options) above its least.
     fn set(&mut self, id: &str, steps: i64) -> Result<(), Stop> {
         let s = self.run.shown().expect("a screen shows");
-        let i = self.shell().screens[s]
-            .controls
-            .iter()
-            .position(|c| c.id == id)
-            .expect("a control the script found");
-        let c = self.shell().screens[s].controls[i].clone();
-        let screen = self.shell().screens[s].name.clone();
+        let i = self.place(s, id);
+        let c = &self.shell().screens[s].controls[i];
         let target = match c.kind {
             Kind::Choice => (steps as f64).min(c.options.len().saturating_sub(1) as f64),
             _ => (c.range[0] + steps as f64 * c.increment).min(c.range[1]),
@@ -286,61 +244,38 @@ impl<'r, 'a> J<'r, 'a> {
             self.tick(Some(input))?;
         } else {
             if c.kind == Kind::DragAlong {
-                return Err(device_stop(
-                    &self.device,
-                    &screen,
-                    id,
-                    "it takes only a pointer drag",
-                ));
+                return Err(self.stopped(s, id, "it takes only a pointer drag"));
             }
             self.focus_to(s, i, id)?;
-            let (left, right) = if self.device == "pad" {
-                ("left", "right")
-            } else {
-                ("ArrowLeft", "ArrowRight")
-            };
             for _ in 0..64 {
-                let now = self.run.value(&c);
+                let now = self.run.value(c);
                 if (now - target).abs() < 1e-9 {
                     break;
                 }
-                let k = if now < target { right } else { left };
-                let input = if self.device == "pad" {
-                    Input::Pad(k.into())
+                let input = if now < target {
+                    self.press("right", "ArrowRight")
                 } else {
-                    Input::Key(k.into())
+                    self.press("left", "ArrowLeft")
                 };
                 self.tick(Some(input))?;
             }
         }
-        if (self.run.value(&c) - target).abs() > 1e-9 {
-            return Err(device_stop(
-                &self.device,
-                &screen,
-                id,
-                &format!(
-                    "it reads {} where the journey set {target}",
-                    self.run.value(&c)
-                ),
-            ));
+        let now = self.run.value(c);
+        if (now - target).abs() > 1e-9 {
+            let why = format!("it reads {now} where the journey set {target}");
+            return Err(self.stopped(s, id, &why));
         }
         Ok(())
     }
 
     /// The device's back: Escape, the pad's east button, or a tap on a control that does back.
     fn back(&mut self) -> Result<(), Stop> {
-        let input = match self.device.as_str() {
-            "pad" => Input::Pad("east".into()),
-            "touch" => {
-                if self.run.shown().is_none() {
-                    let b = self.run.pause_button();
-                    Input::Tap([b[0] + b[2] / 2.0, b[1] + b[3] / 2.0])
-                } else {
-                    let s = self.run.shown().expect("a screen shows");
-                    self.back_tap(s)?
-                }
-            }
-            _ => Input::Key("Escape".into()),
+        let input = if self.device != "touch" {
+            self.press("east", "Escape")
+        } else if let Some(s) = self.run.shown() {
+            self.back_tap(s)?
+        } else {
+            tap(self.run.pause_button())
         };
         self.tick(Some(input))?;
         self.settle()
@@ -354,54 +289,28 @@ impl<'r, 'a> J<'r, 'a> {
             super::Back::To(t) => Some(Does::Go(t)),
             _ => None,
         };
-        let found = screen
-            .controls
-            .iter()
-            .position(|c| c.does == Some(Does::Back))
-            .or_else(|| {
-                screen
-                    .controls
-                    .iter()
-                    .position(|c| to.is_some() && c.does == to)
-            })
+        let doing = |does: &Does| {
+            let mut controls = screen.controls.iter();
+            controls.position(|c| c.does.as_ref() == Some(does))
+        };
+        let found = doing(&Does::Back)
+            .or_else(|| doing(to.as_ref()?))
             .filter(|i| enabled[*i]);
         let Some(i) = found else {
-            let name = self.shell().screens[s].name.clone();
-            return Err(device_stop(
-                "touch",
-                &name,
-                "back",
-                "the screen has no Back control to tap",
-            ));
+            return Err(self.stopped(s, "back", "the screen has no Back control to tap"));
         };
-        let id = self.shell().screens[s].controls[i].id.clone();
-        let b = self.center(s, i, &id)?;
-        Ok(Input::Tap([b[0] + b[2] / 2.0, b[1] + b[3] / 2.0]))
+        Ok(tap(self.center(s, i, &screen.controls[i].id)?))
     }
 
     /// The device's pause in a level: Escape, the pad's start, or a tap on the shell's pause button.
     fn pause(&mut self) -> Result<(), Stop> {
-        let input = match self.device.as_str() {
-            "pad" => Input::Pad(
-                self.shell()
-                    .pause
-                    .pad
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| "start".into()),
-            ),
-            "touch" => {
-                let b = self.run.pause_button();
-                Input::Tap([b[0] + b[2] / 2.0, b[1] + b[3] / 2.0])
-            }
-            _ => Input::Key(
-                self.shell()
-                    .pause
-                    .keys
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| "Escape".into()),
-            ),
+        let input = if self.device == "touch" {
+            tap(self.run.pause_button())
+        } else {
+            let pause = &self.shell().pause;
+            let pad = pause.pad.first().map_or("start", String::as_str);
+            let key = pause.keys.first().map_or("Escape", String::as_str);
+            self.press(pad, key)
         };
         self.tick(Some(input))?;
         self.settle()
@@ -418,7 +327,7 @@ impl<'r, 'a> J<'r, 'a> {
                 .zones
                 .iter()
                 .find(|(z, _)| z == name)
-                .map(|(_, b)| Input::Tap([b[0] + b[2] / 2.0, b[1] + b[3] / 2.0])),
+                .map(|(_, b)| tap(*b)),
             _ => a
                 .and_then(|a| a.keys.first())
                 .map(|k| Input::Key(k.clone())),
@@ -564,20 +473,14 @@ pub fn play(
     plants: Plants,
 ) -> Result<Value, Value> {
     let spec = call.get("shell").cloned().unwrap_or(json!({}));
-    let journey = spec
-        .get("journey")
-        .and_then(Value::as_str)
-        .unwrap_or("title_to_level")
-        .to_string();
-    let device = spec
-        .get("device")
-        .and_then(Value::as_str)
-        .unwrap_or("keys")
-        .to_string();
+    let named = |key: &str, or: &str| {
+        let name = spec.get(key).and_then(Value::as_str).unwrap_or(or);
+        name.to_string()
+    };
+    let journey = named("journey", "title_to_level");
+    let device = named("device", "keys");
     if !["keys", "pad", "touch"].contains(&device.as_str()) {
-        return Err(
-            json!({"ok": false, "code": "bad_input", "what": "shell.device is keys, pad or touch"}),
-        );
+        return Err(crate::bad("shell.device is keys, pad or touch"));
     }
     let size = spec
         .get("size")
@@ -713,6 +616,11 @@ pub fn play(
     Ok(json!({"shell": out}))
 }
 
+fn unreached(extra: &mut Map<String, Value>, stop: Value) {
+    let list = extra.entry("unreached").or_insert(json!([]));
+    list.as_array_mut().expect("a list").push(stop);
+}
+
 /// A journey's moves, as its device plays them.
 fn script(
     j: &mut J,
@@ -770,18 +678,12 @@ fn script(
         }
         "pause" => {
             // One play a call: never paused with `paused: false`, else paused at `at` and held `hold` seconds.
-            let at = spec
-                .pointer("/pause/at")
-                .and_then(Value::as_i64)
-                .unwrap_or(1200);
+            let step = |at: &str, or| spec.pointer(at).and_then(Value::as_i64).unwrap_or(or);
+            let (at, to) = (step("/pause/at", 1200), step("/pause/to", 3600));
             let hold = spec
                 .pointer("/pause/hold")
                 .and_then(Value::as_f64)
                 .unwrap_or(30.0);
-            let to = spec
-                .pointer("/pause/to")
-                .and_then(Value::as_i64)
-                .unwrap_or(3600);
             j.enter(0)?;
             if spec.get("paused") == Some(&Value::Bool(false)) {
                 j.play(policy, Some(to))?;
@@ -860,12 +762,7 @@ fn script(
                         break;
                     }
                     if let Err(e) = j.back() {
-                        extra
-                            .entry("unreached")
-                            .or_insert(json!([]))
-                            .as_array_mut()
-                            .expect("a list")
-                            .push(json!({"from": name, "stop": e}));
+                        unreached(extra, json!({"from": name, "stop": e}));
                         break;
                     }
                 }
@@ -896,11 +793,7 @@ fn script(
                     }
                     match (journey, control) {
                         ("wired", Some(c)) => {
-                            let i = j.shell().screens[target]
-                                .controls
-                                .iter()
-                                .position(|x| x.id == c)
-                                .expect("its control");
+                            let i = j.place(target, &c);
                             if !j.run.enabled(target)[i] {
                                 continue;
                             }
@@ -912,12 +805,7 @@ fn script(
                                 _ => j.activate(&c),
                             };
                             if let Err(e) = r {
-                                extra
-                                    .entry("unreached")
-                                    .or_insert(json!([]))
-                                    .as_array_mut()
-                                    .expect("a list")
-                                    .push(json!({"from": name, "control": c, "stop": e}));
+                                unreached(extra, json!({"from": name, "control": c, "stop": e}));
                             }
                             j.wait(budget)?;
                         }
@@ -929,12 +817,7 @@ fn script(
         }
         "layout" => {}
         "moves" | "relaunch" => {
-            for m in spec
-                .get("moves")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for m in elements_in(spec.get("moves")) {
                 moved(j, m, policy)?;
             }
         }
@@ -947,34 +830,11 @@ fn script(
 
 fn moved(j: &mut J, m: &Value, policy: &Policy) -> Result<(), Stop> {
     if let Some(id) = m.get("activate").and_then(Value::as_str) {
-        let known = j
-            .run
-            .shown()
-            .is_some_and(|s| j.shell().screens[s].controls.iter().any(|c| c.id == id));
-        if !known {
-            let screen = j.screen_name();
-            return Err(
-                json!({"code": "shell.device", "screen": screen, "control": id,
-                "message": format!("the {screen} screen shows no control {id} to activate")}),
-            );
-        }
+        j.shown_control(id, "activate")?;
         return j.activate(id);
     }
     if let Some(id) = m.get("set").and_then(Value::as_str) {
-        let control = j.run.shown().and_then(|s| {
-            j.shell().screens[s]
-                .controls
-                .iter()
-                .find(|c| c.id == id)
-                .cloned()
-        });
-        let Some(c) = control else {
-            let screen = j.screen_name();
-            return Err(
-                json!({"code": "shell.device", "screen": screen, "control": id,
-                "message": format!("the {screen} screen shows no control {id} to set")}),
-            );
-        };
+        let c = j.shown_control(id, "set")?;
         let want = m.get("value").and_then(Value::as_f64).unwrap_or(0.0);
         let steps = match c.kind {
             Kind::Choice => c.options.iter().position(|o| o.as_f64() == Some(want)).ok_or_else(|| {
@@ -1004,11 +864,7 @@ fn focus_walk(j: &mut J, s: usize) -> Result<(), Stop> {
         return Ok(());
     }
     let n = j.shell().screens[s].controls.len();
-    let down = if j.device == "pad" {
-        Input::Pad("down".into())
-    } else {
-        Input::Key("ArrowDown".into())
-    };
+    let down = j.press("down", "ArrowDown");
     j.tick(Some(down.clone()))?;
     for _ in 0..n {
         j.tick(Some(down.clone()))?;
@@ -1017,13 +873,11 @@ fn focus_walk(j: &mut J, s: usize) -> Result<(), Stop> {
         }
         // A toggle or a setting on the focused control, which may disable another.
         if let Some(f) = j.run.focus {
-            let c = j.shell().screens[s].controls[f].clone();
+            let c = &j.shell().screens[s].controls[f];
             if matches!(c.does, Some(Does::Set(_))) {
-                let input = match (c.kind, j.device.as_str()) {
-                    (Kind::Toggle, "pad") => Input::Pad("south".into()),
-                    (Kind::Toggle, _) => Input::Key("Enter".into()),
-                    (_, "pad") => Input::Pad("right".into()),
-                    _ => Input::Key("ArrowRight".into()),
+                let input = match c.kind {
+                    Kind::Toggle => j.press("south", "Enter"),
+                    _ => j.press("right", "ArrowRight"),
                 };
                 j.tick(Some(input))?;
                 j.wait(2)?;
@@ -1046,9 +900,8 @@ fn prompts_walk(j: &mut J, s: usize) -> Result<(), Stop> {
         .unwrap_or([2.0, 2.0]);
     for _ in 0..3 {
         let input = match j.device.as_str() {
-            "pad" => Input::Pad("down".into()),
             "touch" => Input::Tap(spot),
-            _ => Input::Key("ArrowDown".into()),
+            _ => j.press("down", "ArrowDown"),
         };
         j.tick(Some(input))?;
         if j.run.shown() != Some(s) {

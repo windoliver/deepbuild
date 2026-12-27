@@ -2,7 +2,7 @@
 // undo of a default, through the hub's socket as the cli role. An answer or an undo counts only once the OS confirms
 // you, which the hub asks for; run inside an agent's process tree, the command acts as that agent's session, and no
 // agent answers.
-import { call, notAnswered, UNDECIDED_CODES, withPrompt, type Reply } from './client.js';
+import { call, notAnswered, resultOrExit, UNDECIDED_CODES, withPrompt, type Reply } from './client.js';
 import { write } from './write.js';
 import { hubAddress, hubControl } from './paths.js';
 import { asksNeedYou, databaseRead, hubDown, when } from './list.js';
@@ -10,7 +10,7 @@ import { elapsed } from './promises.js';
 import { activePlant } from './plant.js';
 import type { Row as ListRow } from './rows.js';
 import { typed, visible } from './visible.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 const USAGE = 'Usage: deep inbox [--json]\n       deep inbox answer <ask> [--rows <n,...>] [--] <option>\n       deep inbox hand-on <ask> <person> --why <line>\n       deep inbox undo <ask>\n       deep inbox save <offer>';
 /** One line of output: an ask's, a plan's or a call's text comes from the record, so it prints through `visible` (#1510). */
@@ -55,7 +55,7 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   try {
     const { path: socket, token } = hubControl();
     // Only an answer or an undo is judged by the peer check, so only they pay for the `ps` that names this process.
-    const peer = answering || undoing || saving || handing ? { pid: process.pid, start: (await startOf(process.pid)) ?? '' } : undefined;
+    const peer = answering || undoing || saving || handing ? await thisProcess() : undefined;
     reply = answering
       ? await withPrompt(() => write(socket, token, 'ask.answer', { ask: args[1], option: args[2], ...(rows ? { rows } : {}) }, peer))
       : undoing ? await withPrompt(() => write(socket, token, 'ask.undo', { ask: args[1] }, peer))
@@ -87,6 +87,10 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
     if (reply.result.held === true) {
       const seconds = process.env.DEEP_HUB_PLANT === 'receipt-prints-ten' ? 10 : reply.result.hold_s;
       say(`${String(reply.result.ask)}: your yes is held, and its step that can't be undone ${typeof seconds === 'number' ? `starts in ${seconds} s` : 'starts after its hold'}; deep undo ${String(reply.result.ask)} withdraws it until then`);
+      return 0;
+    }
+    if (reply.result.proves) {
+      say(`${String(reply.result.ask)}: running ${String(reply.result.proves)} to confirm it; the question closes when that passes, and stays here with what's missing if it fails`);
       return 0;
     }
     say(`${String(reply.result.ask)} answered ${String(reply.result.answer)}${reply.result.scope === null ? '; no decision saved' : `, saved as a decision for ${String(reply.result.scope)}`}`);
@@ -157,7 +161,9 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'decided_for_you' && r.age < DAY_MS)) {
     say(`decided for you  ${r.ask}  ${r.decision ?? ''}  ${r.session}  ${elapsed(r.age)}  ${r.question}  → ${r.answer ?? ''}${r.answered_by ? `, answered by ${r.answered_by}` : r.decision ? `  (deep undo ${r.decision})` : ''}`);
   }
-  for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'handed' && r.age < DAY_MS)) say(`handed on  ${r.ask}  to ${r.handed?.at(-1)?.to ?? ''}  ${r.question}`);
+  const sinceClosed = (r: Row): number => Date.now() - (r.closed_at ?? 0);
+  for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'defaulted' && sinceClosed(r) < DAY_MS)) say(`decided for you  ${r.ask}  by its default  ${r.session}  ${elapsed(sinceClosed(r))}  ${r.question}  → ${r.answer ?? ''}  (deep undo ${r.ask})`);
+  for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'handed' && sinceClosed(r) < DAY_MS)) say(`handed on  ${r.ask}  to ${r.handed?.at(-1)?.to ?? ''}  ${r.question}`);
   // What you said yes to in the terminal, offered back: one click saves it as a decision.
   for (const o of (reply.result.offers ?? []) as Offer[]) say(`${o.offer}  offered  ${o.session}  save \`${o.command}\` as a decision for ${o.scope}  (deep inbox save ${o.offer})`);
   for (const g of (reply.result.gateways ?? []) as { token_id: string; scope: string; expires_at: number }[]) say(`${g.token_id}  gateway token  ${g.scope}  expires ${when(g.expires_at)}  (deep gateway revoke ${g.token_id})`);
@@ -183,17 +189,9 @@ export async function raceCommand(args: readonly string[]): Promise<number> {
     process.stderr.write('Usage: deep race <issue number>\n');
     return 2;
   }
-  let reply: Reply;
-  try {
-    const { path: socket, token } = hubControl();
-    reply = await call(socket, token, 'race.start', { issue: Number(args[0]) }, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
-  } catch (error) {
-    return notAnswered(error);
-  }
-  if ('error' in reply) {
-    process.stderr.write(`${reply.error.remediation}\n`);
-    return UNDECIDED_CODES.has(reply.error.code) ? 3 : 1;
-  }
+  const result = await resultOrExit(async (socket, token) => call(socket, token, 'race.start', { issue: Number(args[0]) }, await thisProcess()),
+    (code) => UNDECIDED_CODES.has(code) ? 3 : 1);
+  if (typeof result === 'number') return result;
   process.stdout.write(`A race on issue #${args[0]} started: its sessions settle on the first PASS.\n`);
   return 0;
 }
