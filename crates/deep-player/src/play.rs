@@ -677,9 +677,7 @@ impl Played {
             out.insert(name, v);
         }
         let paths = self.paths();
-        if let Value::Object(read) =
-            deep_play::read::values(sched, session, &paths, None)
-        {
+        if let Value::Object(read) = deep_play::read::values(sched, session, &paths, None) {
             out.extend(read);
         }
         for (id, c) in deep_canvas::document::entries_in(self.doc.get("controls")) {
