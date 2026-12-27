@@ -41,6 +41,11 @@ type Handed = Vec<(String, usize)>;
 // cache: entries 1, bytes 269_484_032
 static READ: Mutex<Option<(Handed, Arc<Files>)>> = Mutex::new(None);
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static READINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn files_of(input: &Value) -> Arc<Files> {
     let handed = input["assets"].as_object().into_iter().flatten();
     let named = handed.map(|(sha, held)| (sha.clone(), held.as_str().map_or(0, str::len)));
@@ -56,6 +61,8 @@ fn files_of(input: &Value) -> Arc<Files> {
 /// it refuses, as a blocked row of `kind`.
 pub(crate) fn evaluate(doc: &Value, input: &Value, t: i64, kind: &str) -> Result<Scene, Value> {
     let read = |sha: &str| {
+        #[cfg(test)]
+        READINGS.set(READINGS.get() + 1);
         input
             .pointer(&format!("/assets/{sha}"))
             .and_then(Value::as_str)

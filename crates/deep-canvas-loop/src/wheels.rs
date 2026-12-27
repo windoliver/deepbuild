@@ -277,19 +277,16 @@ mod tests {
     #[test]
     fn ten_times_the_frames_of_a_stored_wheel_cost_no_more_readings_of_its_file() {
         let (mut doc, input) = stored_wheel_beside_a_body_of(20_000);
-        let mut seconds = |frames: usize| {
+        let mut readings = |frames: usize| {
             doc["transport"]["frame_rate"] = json!([frames, 1]);
-            let start = std::time::Instant::now();
+            let before = crate::scene::READINGS.get();
             let out = report(&doc, &input);
             assert_eq!((&out.blocked, out.raised.len()), (&vec![], 0));
             assert_eq!(out.results[0]["frames"], frames);
-            start.elapsed().as_secs_f64()
+            crate::scene::READINGS.get() - before
         };
-        let (short, long) = (seconds(10), seconds(100));
-        assert!(
-            long < 3.0 * short,
-            "{long} s for 100 frames, {short} s for 10"
-        );
+        let (short, long) = (readings(10), readings(100));
+        assert!(long < 10, "{long} readings for 100 frames, {short} for 10");
     }
 
     #[test]
