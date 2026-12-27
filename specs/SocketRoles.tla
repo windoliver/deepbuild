@@ -27,9 +27,12 @@
 (* Not modelled: the test.run seam, which a hub serves only when started     *)
 (* with DEEP_HUB_TEST_RUN=1, as acceptance helpers do and an installed hub   *)
 (* never does; a run.start naming a host, which runs as you there only on a  *)
-(* host you granted change_as_you on the trusted path (hosts.ts); a network  *)
-(* person's hello, which serves no app; and hook connections' own credential *)
-(* check, since a hook connection calls no method.                           *)
+(* host you granted change_as_you on the trusted path (hosts.ts); a run's    *)
+(* grant and env, which widen what a sandboxed run may read and write but    *)
+(* never take it out of the sandbox, whose unread rule keeps app/hub.token   *)
+(* from it whatever the grant; a network person's hello, which serves no     *)
+(* app; and hook connections' own credential check, since a hook connection  *)
+(* calls no method.                                                          *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS
