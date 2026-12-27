@@ -1345,8 +1345,9 @@ export class SessionState {
     return undefined;
   }
 
-  async provePeer(context: CallContext, method: string): Promise<void> {
-    if (context.role === 'cli') await this.readAgentAbove(context.peer, true).catch((error: Error) => { throw unprovable(error, method, ''); });
+  async provePeer(context: CallContext, method: string): Promise<string | undefined> {
+    if (context.role !== 'cli') return this.agentAbove(context.peer);
+    return this.readAgentAbove(context.peer, true).catch((error: Error) => { throw unprovable(error, method, ''); });
   }
 
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */

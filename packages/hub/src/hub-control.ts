@@ -413,11 +413,11 @@ export class HubControl {
       case 'test.load': return this.readings.testLoad(params);
       case 'record.backup': if (!resolve(String(params.folder ?? '')).startsWith(`${this.options.services.root.dir}/versions/`)) await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
       case 'hub.maintain': await this.options.state().notAnAgent(context, method); await this.evidence.retain(); return { storage: await this.options.services.record.compact() };
-      case 'lease.wait': await this.options.state().provePeer(context, method); return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
+      case 'lease.wait': { const agent = typeof params.ticket === 'string' ? undefined : await this.options.state().provePeer(context, method); return this.options.services.heavy.wait(params, context.peer, async () => agent).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); }); }
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.exited': return this.options.services.heavy.exited(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       // deep-show's GPU lease (#3219): its place in the one queue, read against any `deep lease` above it, and its release.
-      case 'lease.gpu': await this.options.state().provePeer(context, method); return this.options.services.heavy.gpu(params, context.peer, () => this.options.state().agentAbove(context.peer), () => ancestorsOf(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
+      case 'lease.gpu': { const agent = typeof params.ticket === 'string' ? undefined : await this.options.state().provePeer(context, method); return this.options.services.heavy.gpu(params, context.peer, async () => agent, () => ancestorsOf(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); }); }
       case 'lease.release': return this.options.services.heavy.release(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'env.up': await this.options.state().provePeer(context, method); return this.work.envUp(params, context);
       case 'env.down': await this.options.state().provePeer(context, method); return this.work.envDown(params, context);
