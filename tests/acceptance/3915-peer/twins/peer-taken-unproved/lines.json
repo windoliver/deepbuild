@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "    if (mustProve && !peer) throw Error('no peer process');",
+        "    if (mustProve && peer?.unproved) throw Error('the OS did not confirm the process its hello names');"
+      ],
+      "wrong": []
+    }
+  ]
+}
