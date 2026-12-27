@@ -735,7 +735,8 @@ async function all(options) {
 // on one of them, with its memory, cores and chip, on mains power, Low Power Mode off, with no thermal or
 // performance warning.
 function machine() {
-  if (process.platform !== 'darwin') return { model: process.platform, reference: false, why: 'not a Mac' };
+  // The model as this machine reports it (sysctl hw.model), so null off a Mac: the platform is not a model.
+  if (process.platform !== 'darwin') return { model: fingerprint().model, reference: false, why: 'not a Mac' };
   const sysctl = (key) => spawnSync('sysctl', ['-n', key], { encoding: 'utf8' }).stdout.trim();
   const model = sysctl('hw.model');
   const mac = references.find((reference) => reference.model === model);
@@ -755,7 +756,8 @@ function machine() {
 // The preflight's lane: on a change that touches the harness, run every session, hold each to the
 // session budget and all of them to the whole budget, and compare with the merge base's harness.
 async function budgets(options) {
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  // The change list from an old merge base runs past execFileSync's 1 MB default (2.3 MB of names from 1de288c).
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
   const lane = { lane: 'harness budgets', status: 'BLOCKED', reason: '' };
   const done = (fields) => { Object.assign(lane, fields); console.log(JSON.stringify(lane)); return ['PASS', 'INITIAL', 'UNTOUCHED'].includes(lane.status) ? 0 : 1; };
   try {
