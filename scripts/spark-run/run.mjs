@@ -161,6 +161,7 @@ export class Run {
     const refs = ['heads/main:refs/remotes/origin/main', `heads/${plan.branch}:refs/remotes/origin/${plan.branch}`, 'tags/deep/approved/*:refs/tags/deep/approved/*', 'player/*:refs/player/*'];
     if (!(await this.longGit(['fetch', '-q', 'origin', ...refs.map((ref) => `+refs/${ref}`)], 600))) return `origin gave no main or no ${plan.branch} (_setup.log)`;
     const [main, head] = ['main', plan.branch].map((ref) => this.git(['rev-parse', `refs/remotes/origin/${ref}`]).text);
+    if (head !== plan.head) return `the branch ${plan.branch} is at ${short(head)} on origin, not at the plan's ${short(plan.head)}`;
     if (!this.git(['merge-base', '--is-ancestor', plan.main, main]).ok) return `main ${short(main)} does not hold the plan's main ${short(plan.main)}`;
     this.trees = { head, main, base: this.git(['merge-base', head, main]).text };
     if (!this.trees.base) return 'the head and main have no merge base';
