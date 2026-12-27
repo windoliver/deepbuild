@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/scrub.ts": [
+    {
+      "find": [
+        "    if (value && (SECRET_NAME.test(name) || longWord || !scrub(Buffer.from(value), []).equals(Buffer.from(value)))) values.push(value);"
+      ],
+      "wrong": [
+        "    if (value && (true || SECRET_NAME.test(name) || longWord || !scrub(Buffer.from(value), []).equals(Buffer.from(value)))) values.push(value);"
+      ]
+    }
+  ]
+}
