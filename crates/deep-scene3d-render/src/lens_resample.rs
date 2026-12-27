@@ -565,7 +565,7 @@ impl Renderer {
         };
         let d = &device.device;
         let size = self.shown_internal();
-        let (wide_size, linear) = (wide.size, wide.linear_view.clone());
+        let (wide_size, in_tile, linear) = (wide.size, wide.in_tile, wide.linear_view.clone());
         let resources = [
             linear.clone(),
             wide.ids_view.clone(),
@@ -606,6 +606,7 @@ impl Renderer {
             self.lens.framed = Some(Targets {
                 size,
                 rect: None,
+                in_tile,
                 output_bind: self.output_bind(d, &linear_view),
                 drawn: Drawn {
                     ids: ids_view.clone(),

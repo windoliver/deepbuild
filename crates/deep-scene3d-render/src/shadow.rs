@@ -632,7 +632,7 @@ impl crate::Renderer {
     pub(crate) fn shadow_job(
         &mut self,
         device: &deep_gpu::device::Device,
-    ) -> Option<deep_gpu::encode::Job> {
+    ) -> Option<crate::module::Clocked> {
         self.shadow.clip?;
         let kept = match self.shadow.drawn {
             Some(_) if self.planted.key_shadow_keeps_stale => true,
