@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {"find": ["      if (fails.length && !passes.length) {"], "wrong": ["      if (fails.length) {"]}
+  ]
+}

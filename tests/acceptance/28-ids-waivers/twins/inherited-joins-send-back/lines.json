@@ -1,0 +1,20 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "        if (f && (inherited || onBase(j.base, f))) {"
+      ],
+      "wrong": [
+        "        if (f && !inherited && onBase(j.base, f)) {"
+      ]
+    },
+    {
+      "find": [
+        "        } else if (o === 'FAIL') {"
+      ],
+      "wrong": [
+        "        } else {"
+      ]
+    }
+  ]
+}
