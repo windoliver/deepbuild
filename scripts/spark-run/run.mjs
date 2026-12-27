@@ -51,7 +51,7 @@ export function ordersOf(name, text) {
   if (asked < 0) return { ask: null, order: null, go: null, spent: false };
   const given = new RegExp(`^GO ${name} \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ coord-test-runs\\b`);
   const order = lines.slice(asked + 1).findLast((line) => /^(GO|HOLD|DEFER|WITHDRAW|WITHDRAWN|STOP) /.test(line) && line.split(' ')[1].split('+').includes(name)) ?? null;
-  return { ask: lines[asked], order, go: lines.find((line) => line.startsWith(`GO ${name}`)) ?? null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
+  return { ask: lines[asked], order, go: order && given.test(order) ? order : null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
 }
 
 export class Run {
@@ -169,7 +169,10 @@ export class Run {
       if (at === 'trial' && !this.trees.trial) {
         const tree = this.git(['merge-tree', '--write-tree', '--name-only', head, main]);
         if (![0, 1].includes(tree.status)) return `the trial merge with main ${short(main)} could not be tried (_setup.log)`;
-        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\n').slice(1, 6).join(' ')}`;
+        if (!tree.ok) {
+          this.trees.trial = '0'.repeat(40);
+          continue;
+        }
         this.trees.trial = this.git(['commit-tree', tree.text, '-p', head, '-p', main, '-m', `Part of #${plan.issue}: run-only trial merge of the head with main, never pushed`]).text;
         if (!this.trees.trial) return 'the trial merge commit could not be made (_setup.log)';
       }
