@@ -57,7 +57,7 @@ interface GitFolders { writes: string[]; closed: string[] }
 interface Credential { token: string; login: string | null }
 type StartResult = { status: 'started'; run: string; worktree: string; branch: string; agent: string; version: string; mode: string; sandbox: Sandbox } | { status: 'refused'; reason: string; bound: string };
 /** Who asks for a start: you in your terminal, by the process the CLI names; the core reads the rest from the connection. */
-interface Caller { role: string; peer?: { pid: number; start: string }; session?: string | null }
+interface Caller { role: string; peer?: { pid: number; start: string }; above?: string | null; session?: string | null }
 
 interface StartsOptions {
   root: string;
@@ -232,7 +232,7 @@ export class Starts {
 
   async yours(caller: Caller): Promise<void> {
     if (caller.role !== 'cli' && caller.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Ask for a run from your own terminal, with deep start approve.', 'start.approve'));
-    const agent = await this.o.agentAbove(caller.peer);
+    const agent = caller.above === undefined ? await this.o.agentAbove(caller.peer) : caller.above;
     if (agent) throw new Refused(refusal('role', '/method', `Nothing was asked: this deep command runs inside agent session ${agent}'s process tree, and no session asks for a run of its own. Ask from your own terminal.`, 'start.approve'));
   }
   /** `deep start approve`: one authority ask bound to the run's bounds, and its record; nothing counts until you answer it. */
