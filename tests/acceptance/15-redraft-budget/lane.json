@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times evidence-store puts of a 5 MiB screenshot, the scrub of 8 MiB of text against a plain put, and a retention pass over 36 days of files, each judged by judgeLimit on the cores the machine left idle over the run, so another suite beside it would take the cores and the disk it times", "timed": ["budgets.test.ts"] }
