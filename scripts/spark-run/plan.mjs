@@ -43,7 +43,6 @@ const STEP_OPTIONAL = {
   fails: { says: 'the words the expected failure prints, 4 to 200 characters', ok: words(4, 200) },
   bare: { says: 'why this build must run without sccache, 10 to 200 characters', ok: words(10, 200) },
   noHelpers: { says: 'why this step needs neither the hub\'s helpers nor the built packages, 10 to 200 characters', ok: words(10, 200) },
-  endsRun: { says: 'true, or left out', ok: (value) => value === true },
 };
 
 function keysOf(where, object, required, optional, errors) {
