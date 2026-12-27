@@ -1157,13 +1157,13 @@ export class SessionState {
 
   async cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> {
     let hook: string;
-    try { hook = deepHook(); } catch { return named; }
+    try { hook = deepHook(); } catch { return undefined; }
     const pid = fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
     const start = pid === undefined ? undefined : await this.startOf(pid, true);
-    if (!start) return named;
+    if (!start) return undefined;
     const seen = { pid: pid!, start };
     if (!named || named.pid === seen.pid) return seen;
-    return this.options.schedule.queue(async () => ((await this.agentAbove(seen)) ? seen : named));
+    return this.options.schedule.queue(async () => this.readAgentAbove(seen).then((agent) => (agent ? seen : named), () => undefined));
   }
 
   async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
@@ -1311,13 +1311,14 @@ export class SessionState {
   }
 
   /** A failed OS read is not a cached absence of a parent; public peer checks still refuse it as before. */
-  private async readAgentAbove(peer: CallContext['peer']): Promise<string | undefined> {
-    if (!peer) return undefined;
+  private async readAgentAbove(peer: CallContext['peer'], proved = false): Promise<string | undefined> {
+    if (!peer) { if (proved) throw Error('no peer process'); return undefined; }
     // Only a session of another process can be above it (a process table has no cycles): with none, the table isn't read;
     // with one, the caller's start and the table are read together, not one ps after the other (#2328).
     const others = [...this.sessions.values()].some((s) => s.pid > 1 && s.pid !== peer.pid);
     const [actual, up] = await Promise.all([this.startOf(peer.pid, true), others ? parents() : undefined]);
     if (!actual) throw Error('the peer process start could not be read');
+    if (actual !== peer.start && proved) throw Error('the peer process is not the one that connected');
     if (actual !== peer.start || !up) return undefined;
     if (!up.has(peer.pid)) throw Error('the peer process is missing from the process table');
     const seen = new Set<number>();
@@ -1336,7 +1337,9 @@ export class SessionState {
 
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */
   async notAnAgent(context: CallContext, method: string): Promise<void> {
-    const agent = await this.agentAbove(context.peer);
+    const agent = await this.readAgentAbove(context.peer, true).catch((error: Error) => {
+      throw new Refused(refusal('role', '/method', `Nothing changed: the hub can't prove which process made this call (${error.message}), so it can't tell it from an agent's, and no agent feeds its own numbers or lands its own work. From your own terminal, run it again.`, method));
+    });
     if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers or lands its own work. Run it from your own terminal.`, method));
   }
 }
