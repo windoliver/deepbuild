@@ -305,6 +305,10 @@ fn kept(ring: &VecDeque<(Kept, Arc<Texels>)>, key: &Kept) -> Option<Arc<Texels>>
     ring.iter().find(|(f, _)| f == key).map(|(_, t)| t.clone())
 }
 
+fn ring_key(sha: &str, k: usize, linear: bool) -> Kept {
+    (sha.to_string(), k, linear)
+}
+
 fn hdr(transfer: &str) -> bool {
     matches!(transfer, "pq" | "hlg")
 }
@@ -362,7 +366,7 @@ fn frame(
     k: usize,
     linear: bool,
 ) -> Result<Arc<Texels>, Value> {
-    let key = (v.sha.clone(), k, linear);
+    let key = ring_key(&v.sha, k, linear);
     if let Some(t) = kept(&app.made.videos.frames, &key) {
         return Ok(t);
     }
@@ -440,9 +444,10 @@ mod tests {
             mips: 1,
             data: Arc::new(vec![0; 16]),
         });
-        let ring = VecDeque::from([(("ab".repeat(32), 3, true), float.clone())]);
-        assert!(kept(&ring, &("ab".repeat(32), 3, false)).is_none());
-        let again = kept(&ring, &("ab".repeat(32), 3, true)).expect("the float frame");
+        let sha = "ab".repeat(32);
+        let ring = VecDeque::from([(ring_key(&sha, 3, true), float.clone())]);
+        assert!(kept(&ring, &ring_key(&sha, 3, false)).is_none());
+        let again = kept(&ring, &ring_key(&sha, 3, true)).expect("the float frame");
         assert!(Arc::ptr_eq(&again, &float));
     }
 
