@@ -1,1 +1,0 @@
-{ "alone": true, "why": "binary: router-drops.test.ts builds deep-drive under a build lease and runs two replica processes one after another, each showing a piece and sending keys and pointers through the replica on macOS", "slow": ["router-drops.test.ts"] }
