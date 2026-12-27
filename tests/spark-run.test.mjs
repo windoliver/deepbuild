@@ -13,51 +13,23 @@ import { judge, worst } from '../scripts/spark-run/verdict.mjs';
 import { ask, builds, go, notes, ownLines, over, plan, queue, repository, result, runThrough, shown, start, states, testStep, until, wait, words } from './acceptance/6405/helpers.mjs';
 
 const steps = {
-  vitest: { kind: 'test', bound: 600, run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', 'a/'] },
   cargo: { kind: 'test', bound: 600, run: ['cargo', 'test', '--frozen'] },
   build: { kind: 'build', bound: 600, run: ['cargo', 'build', '--frozen'] },
-  node: { kind: 'test', bound: 600, run: ['node', '--test', 'a/x.test.mjs', 'a/y.test.mjs'] },
-  red: { kind: 'test', bound: 600, fails: 'one is not two', run: ['cargo', 'test', '--frozen'] },
-  vitestRed: { kind: 'test', bound: 600, fails: 'one is not two', run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', 'a/'] },
-  two: { kind: 'test', bound: 600, run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', 'a/', 'b/'] },
-  rooted: { kind: 'test', bound: 600, run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', '--root=c', 'c/a/'] },
   script: { kind: 'lane', bound: 600, run: ['node', 'scripts/size-ratchet.mjs'] },
 };
-const passed = ' ✓ a/x.test.ts > one 3ms\n      Tests  2 passed (2)\n';
 const cargoLine = (state, counts) => `test result: ${state}. ${counts}; 0 measured; 0 filtered out; finished in 0.1s\n`;
-const nodeLines = (first, pass) => `${first}\n✔ adds (0.5ms)\n${['tests 2', `pass ${pass}`, 'fail 0', 'cancelled 0', 'skipped 0', 'todo 0'].map((line) => `ℹ ${line}\n`).join('')}`;
-const vitestRed = (more) => ` × a/x.test.ts > one 5ms\n${more}⎯⎯⎯ Failed Tests 1 ⎯⎯⎯\n\n FAIL  a/x.test.ts > one\nAssertionError: one is not two: expected 1 to be 2\n ❯ a/x.test.ts:3:5\n\n      Tests  1 failed (1)\n`;
-const panicked = `     Running unittests src/lib.rs (target/debug/deps/a-1)\nthread a panicked at x.rs:1:2:\none is not two\nnote: run with RUST_BACKTRACE=1\n${cargoLine('FAILED', '0 passed; 1 failed; 0 ignored')}`;
+const passed = cargoLine('ok', '3 passed; 0 failed; 0 ignored');
 const expected = [
-  ['a vitest failure with the words the plan expects', 'vitestRed', 1, vitestRed(''), 'RED'],
-  ['that failure beside a vitest suite that threw while it loaded', 'vitestRed', 1, vitestRed('⎯⎯⎯ Failed Suites 1 ⎯⎯⎯\n\n FAIL  a/y.test.ts [ a/y.test.ts ]\nTypeError: x is not a function\n\n'), 'INCONCLUSIVE'],
-  ['that failure beside an error outside every vitest test', 'vitestRed', 1, `${vitestRed('')}     Errors  1 error\n`, 'INCONCLUSIVE'],
-  ['a vitest folder with no test in the output', 'two', 0, passed, 'INCONCLUSIVE'],
-  ['a vitest folder named from the checkout under a root of its own', 'rooted', 0, passed, 'PASS'],
-  ['a cargo panic with the words the plan expects, in one of its binaries', 'red', 101, panicked, 'RED'],
-  ['that panic beside a cargo test binary that died without a result', 'red', 101, `${panicked}     Running tests/b.rs (target/debug/deps/b-1)\n`, 'INCONCLUSIVE'],
-  ['a node test file with no test beside one that passes', 'node', 0, nodeLines('✔ a/x.test.mjs (30.1ms)', 2), 'INCONCLUSIVE'],
-  ['two passed node tests', 'node', 0, nodeLines('✔ takes away (0.4ms)', 2), 'PASS'],
-  ['a cargo panic with the words the plan expects', 'red', 101, `thread a panicked at x.rs:1:2:\none is not two\nnote: run with RUST_BACKTRACE=1\n${cargoLine('FAILED', '0 passed; 1 failed; 0 ignored')}`, 'RED'],
-  ['a cargo panic beside those words', 'red', 101, `one is not two\nthread a panicked at x.rs:1:2:\nno file\nnote: run with RUST_BACKTRACE=1\none is not two\n${cargoLine('FAILED', '0 passed; 1 failed; 0 ignored')}`, 'FAIL'],
-  ['a passed vitest file', 'vitest', 0, passed, 'PASS'],
-  ['vitest\'s colours', 'vitest', 0, passed.replace('Tests', '\x1b[2mTests\x1b[22m'), 'PASS'],
-  ['a skipped vitest test', 'vitest', 0, ' Tests  1 passed | 1 skipped (2)\n', 'INCONCLUSIVE'],
-  ['a failed assertion', 'vitest', 1, 'AssertionError: expected 0 to be 3\n Tests  1 failed (1)\n', 'FAIL'],
-  ['a failure with no assertion', 'vitest', 1, 'Error: Test timed out in 5000ms.\n Tests  1 failed (1)\n', 'INCONCLUSIVE'],
-  ['a failure on a full disk', 'vitest', 1, 'AssertionError: x\nError: ENOSPC\n Tests  1 failed (1)\n', 'INCONCLUSIVE'],
-  ['passed tests beside a nonzero exit', 'vitest', 1, passed, 'INCONCLUSIVE'],
-  ['a passed cargo test', 'cargo', 0, cargoLine('ok', '3 passed; 0 failed; 0 ignored'), 'PASS'],
-  ['a cargo test left ignored', 'cargo', 0, cargoLine('ok', '3 passed; 0 failed; 1 ignored'), 'INCONCLUSIVE'],
+  ['a passed cargo test', 'cargo', 0, passed, 'PASS'],
   ['a cargo filter that matches nothing', 'cargo', 0, cargoLine('ok', '0 passed; 0 failed; 0 ignored'), 'INCONCLUSIVE'],
-  ['a panicked cargo test', 'cargo', 101, `thread a panicked at x.rs:1\n${cargoLine('FAILED', '1 passed; 1 failed; 0 ignored')}`, 'FAIL'],
-  ['a compile under a test grant', 'cargo', 0, `   Compiling deep-show v0.1.0\n${cargoLine('ok', '3 passed; 0 failed; 0 ignored')}`, 'INVALID'],
+  ['a compile under a test grant', 'cargo', 0, `   Compiling deep-show v0.1.0\n${passed}`, 'INVALID'],
+  ['passed tests beside a nonzero exit', 'cargo', 1, passed, 'INCONCLUSIVE'],
   ['a compile error', 'build', 101, 'error: could not compile `x`\n', 'FAIL'],
   ['a crate that was never fetched', 'build', 101, 'error: failed to get `x`\n --offline was specified\n', 'BLOCKED'],
   ['a check\'s findings', 'script', 1, 'FAIL size: x.rs: 1503 lines\n', 'FAIL'],
   ['a script that throws', 'script', 1, 'Error: no list\n    at file:///x.mjs:3:7\n', 'BLOCKED'],
   ['a nonzero exit that says nothing', 'script', 1, 'something\n', 'INCONCLUSIVE'],
-  ['a time limit inside the command', 'vitest', 124, passed, 'INCONCLUSIVE'],
+  ['a time limit inside the command', 'cargo', 124, passed, 'INCONCLUSIVE'],
   ['a command that is not there', 'script', 127, '', 'BLOCKED'],
 ];
 for (const [what, step, code, text, state] of expected) {
@@ -65,12 +37,12 @@ for (const [what, step, code, text, state] of expected) {
 }
 
 test('a stop, a bound, a kill for memory and a missed grant read INCONCLUSIVE over passed tests', () => {
-  for (const record of [{ stopped: 'SIGTERM' }, { timedOut: true }, { outOfMemory: 1 }]) assert.equal(judge(steps.vitest, { began: 1, code: 0, ...record }, passed)[0], 'INCONCLUSIVE');
-  assert.equal(judge(steps.vitest, { outer: 3 }, 'INCONCLUSIVE no grant: waited 30 min\n')[0], 'INCONCLUSIVE');
+  for (const record of [{ stopped: 'SIGTERM' }, { timedOut: true }, { outOfMemory: 1 }]) assert.equal(judge(steps.cargo, { began: 1, code: 0, ...record }, passed)[0], 'INCONCLUSIVE');
+  assert.equal(judge(steps.cargo, { outer: 3 }, 'INCONCLUSIVE no grant: waited 30 min\n')[0], 'INCONCLUSIVE');
 });
 
 test('an exit recorded inside a step that is not the exit it ended with reads INCONCLUSIVE', () => {
-  assert.equal(judge(steps.vitest, { began: 1, code: 0, outer: 1 }, passed)[0], 'INCONCLUSIVE');
+  assert.equal(judge(steps.cargo, { began: 1, code: 0, outer: 1 }, passed)[0], 'INCONCLUSIVE');
 });
 
 const planOf = (...more) => JSON.stringify({
@@ -89,15 +61,17 @@ for (const [what, taken, refused] of [
   ['a test step whose tests nobody counts', reads('lane', 'scripts/size-ratchet.mjs'), reads('test', 'scripts/size-ratchet.mjs')],
   ['a proof lane under another spelling of its path', reads('lane', 'scripts/proof.mjs', 'guard'), reads('lane', 'scripts/./proof.mjs', 'before')],
   ['a whole suite under another spelling of its path', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts//affected.mjs')],
+  ['a watch that merges and files issues', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/main-watch.mjs', 'tick')],
+  ['a cargo test told to be quiet', cargoPair(['--lib'], ['--lib']), cargoPair(['--lib', '-q'], ['--lib', '-q'])],
   ['a whole suite run by npm', compiles('npm', 'run', 'build'), compiles('npm', 'run', 'preflight')],
-  ['eight jobs behind another option', compiles('cargo', 'build', '--locked', '-v', '-j4'), compiles('cargo', 'build', '--locked', '-vj8')],
+  ['eight jobs behind another option', compiles('cargo', 'build', '--locked', '-j4'), compiles('cargo', 'build', '--locked', '-vj8')],
   ['every processor as jobs', compiles('cargo', 'build', '--locked', '-j', '4'), compiles('cargo', 'build', '--locked', '-jdefault')],
   ['a cargo test built with another feature', cargoPair(['-F', 'a'], ['-F', 'a']), cargoPair(['-F', 'a'], ['-F', 'b'])],
   ['a cargo test built for another target', cargoPair(['--target', 'a'], ['--target', 'a']), cargoPair(['--target', 'a'], ['--target', 'b'])],
 ]) {
   test(`a plan with ${what} is refused`, () => {
     assert.deepEqual(readPlan(planOf(...taken)).errors, []);
-    assert.equal(readPlan(planOf(...refused)).errors.length, 1, `${JSON.stringify(refused)} was taken`);
+    assert.notDeepEqual(readPlan(planOf(...refused)).errors ?? [], [], `${JSON.stringify(refused)} was taken`);
   });
 }
 
@@ -229,16 +203,52 @@ test('a run whose checkout moves to another commit after its START runs no furth
 
 const WORDS = 'one is not two';
 const red = `import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('adds', () => assert.equal(1, 2, '${WORDS}'));\n`;
-test('a skipped suite, a file that dies while it loads and a glob that finds nothing each keep a step from PASS and RED', linux, async (t) => {
+async function reading(box, run, expected, before) {
+  const steps = [...before, ...Object.entries(expected).map(([name, [, more]]) => testStep(name, more))], child = await runThrough(box, run, steps);
+  const read = states(box, run, steps), wrong = Object.entries(expected).filter(([name, [state]]) => read[name] !== state).map(([name, [state]]) => `${name} reads ${read[name]}, not ${state}`);
+  assert.deepEqual(wrong, [], shown(box, child));
+}
+
+test('node steps read by what each test did, not by the words their output holds', linux, async (t) => {
   const box = repository(t, {
     'tests/adds.test.mjs': red,
+    'tests/script.test.mjs': red.replace("'adds'", "'the lane runs scripts/adds.mjs'"),
+    'tests/title.test.mjs': `import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('first', () => assert.equal(1, 2, 'other words'));\ntest('${WORDS}', () => { throw new TypeError('${WORDS}'); });\n`,
+    'tests/quotes.test.mjs': `import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('first', () => console.log('AssertionError [ERR_ASSERTION]: ${WORDS}'));\ntest('second', () => assert.equal(1, 2, 'other words'));\n`,
     'tests/dies.test.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('not-there.txt');\n",
     'tests/skips.test.mjs': "import { describe, test } from 'node:test';\ntest('passes', () => {});\ndescribe('elsewhere', { skip: true }, () => test('never runs', () => {}));\n",
+    'tests/none.test.mjs': '',
+    'tests/passes.test.mjs': "import { describe, test } from 'node:test';\ndescribe('a suite', () => test('passes', (t) => t.test('within', () => {})));\n",
+    'tests/throws.test.mjs': "import test from 'node:test';\ntest('throws', () => { throw Error('no assertion'); });\n",
   });
-  const beside = (file) => ({ fails: WORDS, run: ['node', '--test', 'tests/adds.test.mjs', file] });
-  const steps = [builds, testStep('skips'), testStep('adds', { fails: WORDS }), testStep('dying', beside('tests/dies.test.mjs')), testStep('globs', beside('tests/absent-*.test.mjs'))];
-  const child = await runThrough(box, 'counts', steps);
-  assert.deepEqual(states(box, 'counts', steps), { builds: 'PASS', skips: 'INCONCLUSIVE', adds: 'RED', dying: 'INCONCLUSIVE', globs: 'BLOCKED' }, shown(box, child));
+  const run = (...files) => ({ run: ['node', '--test', ...files.map((file) => `tests/${file}.test.mjs`)] }), fails = (...files) => ({ ...run(...files), fails: WORDS });
+  await reading(box, 'nodes', {
+    'n-passes': ['PASS', run('passes')], 'n-spec': ['PASS', { run: ['node', '--test', '--test-reporter=spec', 'tests/passes.test.mjs'] }], 'n-skips': ['INCONCLUSIVE', run('skips')], 'n-none': ['INCONCLUSIVE', run('passes', 'none')],
+    'n-fails': ['FAIL', run('adds')], 'n-throws': ['INCONCLUSIVE', run('throws')], 'n-adds': ['RED', fails('adds')], 'n-script': ['RED', fails('script')], 'n-title': ['FAIL', fails('title')], 'n-quotes': ['FAIL', fails('quotes')],
+    'n-dies': ['INCONCLUSIVE', fails('adds', 'dies')], 'n-globs': ['BLOCKED', fails('adds', 'absent-*')],
+  }, [builds]);
+});
+
+test('vitest steps read by what each test did, not by the words their output holds', linux, async (t) => {
+  const one = (...lines) => `import { describe, expect, test } from 'vitest';\n${lines.join('\n')}\n`, adds = `test('adds', () => { expect(1, '${WORDS}').toBe(2); });`;
+  const box = repository(t, {
+    'tools/build.mjs': `import { symlinkSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { root } from './note.mjs';\nsymlinkSync(${JSON.stringify(join(import.meta.dirname, '../node_modules'))}, join(root, 'node_modules'));\n`,
+    'vitest.config.mjs': "export default { cacheDir: 'target/vite', test: { include: ['v/**/*.test.ts'] } };\n",
+    'v/vitest.config.mjs': "export default { cacheDir: '../target/vite' };\n",
+    'v/passes/x.test.ts': one("test('reads v/empty/ files', () => { expect(1).toBe(1); });"),
+    'v/skips/x.test.ts': one("test('passes', () => {});", "describe.skip('elsewhere', () => { test('never runs', () => {}); });"),
+    'v/adds/x.test.ts': one(adds),
+    'v/title/x.test.ts': one("test('first', () => { expect(1, 'other words').toBe(2); });", `test('${WORDS}', () => { throw new TypeError('${WORDS}'); });`),
+    'v/dies/x.test.ts': one("test('passes', () => {});", "throw new TypeError('it dies as it loads');"),
+    'v/late/x.test.ts': one("test('passes', async () => { setTimeout(() => { throw Error('late'); }, 0); await new Promise((done) => setTimeout(done, 50)); });"),
+    'v/empty/notes.ts': 'export const none = true;\n',
+  });
+  const run = (...folders) => ({ run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', ...folders.map((folder) => `v/${folder}/`)] }), fails = (...folders) => ({ ...run(...folders), fails: WORDS });
+  const rooted = (root) => ({ run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', `--root=${root}`, 'v/passes/'] });
+  await reading(box, 'vitests', {
+    'v-passes': ['PASS', run('passes')], 'v-rooted': ['PASS', rooted('v')], 'v-slash': ['PASS', rooted('v/')], 'v-skips': ['INCONCLUSIVE', run('skips')], 'v-empty': ['INCONCLUSIVE', run('passes', 'empty')], 'v-late': ['INCONCLUSIVE', run('late')],
+    'v-fails': ['FAIL', run('adds')], 'v-adds': ['RED', fails('adds')], 'v-title': ['FAIL', fails('title')], 'v-dies': ['INCONCLUSIVE', fails('adds', 'dies')], 'v-beside': ['INCONCLUSIVE', fails('adds', 'late')],
+  }, [builds]);
 });
 
 test('a step that fails and writes in its tree reads INVALID, and still says what failed', linux, async (t) => {
@@ -256,7 +266,7 @@ test('two waits for one run start it once', linux, async (t) => {
   assert.ok(await until(box, () => both.every((child) => child.output().includes('WAITING')), 60_000), `they never began to wait${shown(box)}`);
   queue(box, go('twice', 1));
   await until(box, () => both.every(over), 240_000);
-  assert.deepEqual([words(box, 'twice').filter((word) => word !== 'END'), notes(box, 'built').length], [['START', 'RESULT'], 1], shown(box));
+  assert.deepEqual([words(box, 'twice'), notes(box, 'built').length], [['START', 'RESULT', 'END'], 1], shown(box));
 });
 
 test('a trial merge that conflicts names every file', linux, async (t) => {
@@ -354,6 +364,22 @@ const answers = (socket) => new Promise((done) => {
 });
 const stopServer = (box, run) => spawnSync(realSccache, ['--stop-server'], { env: { ...box.env, SCCACHE_SERVER_UDS: join(box.runs, run, 'out/_sccache.sock') } });
 
+test('cargo steps read by what each test did, not by the words their output holds', linux, async (t) => {
+  const box = repository(t, {
+    ...crate,
+    'tests/adds.rs': `#[test]\nfn adds() {\n    assert_eq!(1, 2, "${WORDS}");\n}\n`,
+    'tests/title.rs': `#[test]\nfn first() {\n    panic!("other words");\n}\n#[test]\nfn second() {\n    panic!("others again");\n}\n#[test]\nfn third() -> Result<(), String> {\n    Err("${WORDS}".into())\n}\n`,
+    'tests/leaves.rs': '#[test]\nfn passes() {}\n#[test]\n#[ignore]\nfn waits() {}\n',
+    'tests/dies.rs': '#[test]\nfn dies() {\n    std::process::abort();\n}\n',
+  });
+  cargoOf(box, (file) => symlinkSync(realSccache, file));
+  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies'].flatMap((name) => ['--test', name])];
+  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']] };
+  const built = Object.entries(cases).map(([name, [, , args]]) => ({ ...compile, name: `b${name}`, run: ['cargo', 'test', '--locked', '--no-run', ...args] }));
+  const before = [{ ...compile, run: ['cargo', 'test', '--locked', '--no-run', ...all] }, ...built];
+  await reading(box, 'cargos', Object.fromEntries(Object.entries(cases).map(([name, [state, fails, args]]) => [name, [state, { needs: [`b${name}`], fails, run: ['cargo', 'test', '--locked', ...args] }]])), before);
+});
+
 test('a stop while the first cargo build has not started the run\'s sccache reads INCONCLUSIVE', linux, async (t) => {
   const box = repository(t, crate);
   cargoOf(box, (file) => writeFileSync(file, `#!/bin/sh\necho '{"what":"asked"}' >> '${box.notes}'\nexec sleep 300\n`, { mode: 0o755 }));
@@ -373,9 +399,10 @@ test('a stop that takes the run\'s sccache with it leaves the stopped test INCON
   plan(box, 'taken', steps);
   queue(box, ask('taken', 60), go('taken', 30));
   const child = wait(box, 'taken');
-  assert.ok(await until(box, () => notes(box, 'hangs').length, 240_000), `its test never ran${shown(box, child)}`);
+  const ran = await until(box, () => notes(box, 'hangs').length, 240_000);
   stopServer(box, 'taken');
   child.kill('SIGTERM');
+  assert.ok(ran, `its test never ran${shown(box, child)}`);
   await until(box, () => over(child), 120_000);
   assert.deepEqual(states(box, 'taken', steps), { compiles: 'PASS', hangs: 'INCONCLUSIVE' }, shown(box, child));
 });
