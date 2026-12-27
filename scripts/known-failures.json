@@ -1123,6 +1123,14 @@
       "reason": "retired by #3471: the receipt's next issue is the first of the project's ready reading (earliest milestone, the one that unblocks most, lowest number, every blocker closed by blocked-by links and Depends on), the same reading \"what's next?\" answers with, no longer the lowest of the epic; tests/acceptance/3471/receipt.test.ts (AC4 #3471.daddfb02) holds the test for the new rule.",
       "approval": "the owner, typed in the session that opened #3471 (local_29aef527), 2026-12-26 about 23:20Z, answering the Owner's call in PR 6385: \"approve retiring #83 AC9 tests for #3471\".",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/3471/nothing.test.ts › AC6 #3471.92602bfd The reading starts nothing: with it answered ten times and no run approved, no session starts, no ask opens and no notification posts. A planted reading that starts the first ready issue fails, naming the session › AC6 #3471.92602bfd \"what's next?\" answered ten times from the reading, with no run approved, leaves no start, work, ask, channel or notice event in the record, no agent run and nothing in your inbox; a reading planted to start #24 (DEEP_HUB_PLANT=reading-starts-first) fails this check, naming the session",
+      "note": "",
+      "reason": "retired by #3471's blind redraft of AC6, tests/acceptance/3471/redraft-r2/: this draft's planted check can't pass, since its failure message is a fixed sentence plus an array vitest prints truncated, so it never names the issue or the session it must; redraft-r2 passes on the work and fails on the base. The other redraft, tests/acceptance/3471/redraft-r1/, fails on the work: at its line 70 it counts the asking session's own events as another session's, the record writing that id without dashes; it is kept unedited and disclosed in PR 6385.",
+      "approval": "the owner, typed in the session that opened #3471 (local_29aef527), 2026-12-27 about 02:40Z, answering \"Retire the first-draft AC6 test for #3471, with redraft r2 holding AC6 and r1's fault disclosed in the PR?\": \"Retire it\".",
+      "redraft": "tests/acceptance/3471/redraft-r2/",
+      "retired": true
     }
   ]
 }
