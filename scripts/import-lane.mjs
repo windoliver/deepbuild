@@ -74,7 +74,10 @@ function isExecutable(path) {
 
 function exited(child, tell) {
   return new Promise((done) => {
-    const timer = setTimeout(() => child.kill('SIGKILL'), EXITS_WITHIN);
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      for (const pipe of child.stdio) pipe?.destroy();
+    }, EXITS_WITHIN);
     child.on('close', () => { clearTimeout(timer); done(); });
     tell();
   });
