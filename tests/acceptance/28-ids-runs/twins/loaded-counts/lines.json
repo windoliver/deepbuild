@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {"find": ["      if (r.outcome === 'uncounted' || (r.timing && r.timing.outcome !== 'counts')) {"], "wrong": ["      if (r.timing && r.timing.outcome !== 'counts') {"]}
+  ]
+}
