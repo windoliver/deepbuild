@@ -57,14 +57,18 @@ fn white() -> Hsla {
     rgb(0xFFFFFF).into()
 }
 
-fn list_window(cx: &mut App) -> WindowHandle<List> {
-    let options = WindowOptions {
+fn of_size(width: f32, height: f32) -> WindowOptions {
+    WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds(
             point(px(0.), px(0.)),
-            size(px(WIDTH as f32), px(ROW * ROWS as f32)),
+            size(px(width), px(height)),
         ))),
         ..WindowOptions::default()
-    };
+    }
+}
+
+fn list_window(cx: &mut App) -> WindowHandle<List> {
+    let options = of_size(WIDTH as f32, ROW * ROWS as f32);
     cx.open_window(options, |_, cx| {
         let rows = (0..ROWS).map(|index| cx.new(|_| Row { index })).collect();
         cx.new(|_| List { rows })
@@ -87,6 +91,18 @@ fn full_render(cx: &mut App, handle: WindowHandle<List>) -> Vec<u8> {
         gpu.render(window.scene(), 1., &window.text.atlas, white())
     });
     gpu.read()
+}
+
+fn assert_repainted(full: &[u8], patched: &[u8]) {
+    let differing = full
+        .chunks(4)
+        .zip(patched.chunks(4))
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        differing, 0,
+        "{differing} pixels differ from a full repaint"
+    );
 }
 
 #[test]
@@ -154,15 +170,7 @@ fn repainting_only_the_damaged_rects_over_the_last_frame_matches_a_full_repaint(
         "the hovered row shows its hover color"
     );
     let full = full_render(cx, handle);
-    let differing = full
-        .chunks(4)
-        .zip(patched.chunks(4))
-        .filter(|(a, b)| a != b)
-        .count();
-    assert_eq!(
-        differing, 0,
-        "{differing} pixels differ from a full repaint"
-    );
+    assert_repainted(&full, &patched);
 }
 
 struct Board {
@@ -239,18 +247,11 @@ impl Render for Board {
 fn a_window_repainted_a_patch_at_a_time_matches_one_full_repaint() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds(
-            point(px(0.), px(0.)),
-            size(px(120.), px(120.)),
-        ))),
-        ..WindowOptions::default()
-    };
     let bgra = (0..16 * 16u32).flat_map(|k| [(k % 251) as u8, 90, (k / 2) as u8, 200]);
     let image = ImageFrame::new(16, 16, bgra.collect());
     let image = Arc::new(RenderImage::new([image]));
     let id = cx
-        .open_window(options, |_, cx| cx.new(|_| Board { image }))
+        .open_window(of_size(120., 120.), |_, cx| cx.new(|_| Board { image }))
         .expect("a window")
         .window_id();
     cx.update_window(id, |window, _| window.set_scale_factor(1.5));
@@ -269,13 +270,5 @@ fn a_window_repainted_a_patch_at_a_time_matches_one_full_repaint() {
         }
     });
     let patched = gpu.read();
-    let differing = whole
-        .chunks(4)
-        .zip(patched.chunks(4))
-        .filter(|(a, b)| a != b)
-        .count();
-    assert_eq!(
-        differing, 0,
-        "{differing} pixels differ from a full repaint"
-    );
+    assert_repainted(&whole, &patched);
 }

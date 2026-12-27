@@ -425,6 +425,11 @@ pub fn reads_backdrop(op: &SolidOp) -> bool {
         .is_some_and(|o| module::backdrop_step(&o.steps).is_some())
 }
 
+pub fn answers_light(op: &SolidOp) -> bool {
+    let params = &op.item["params"];
+    !params["light"].is_null() || !params["ambient"].is_null()
+}
+
 /// scene3d.wgsl's lines a material operator's light responses replace (#485): its defaults'
 /// stubs, from this line to [`STUBS_END`].
 const STUBS: &str = "// RESPONSES:";
@@ -872,18 +877,8 @@ pub(crate) fn block_on<T, F: std::future::Future<Output = Option<T>>>(_: F) -> O
     None
 }
 
-/// An error scope's result, which resolves at once on a device whose work is polled.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-    let mut f = std::pin::pin!(f);
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
-}
+pub(crate) use deep_gpu::device::block_on;
 
 /// The inverse of a 4 × 4 matrix (rows), by Gauss-Jordan elimination with partial pivoting; zero
 /// when it is singular.

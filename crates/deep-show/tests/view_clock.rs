@@ -2,8 +2,8 @@
 //! view, so a spinner outside the camera's view stops the clock, and a drag that brings it in
 //! starts it again. Each drives `deep-show run` with `input` and `presented` calls as #383's
 //! acceptance tests do.
-use std::io::Write;
-use std::process::{Command, Stdio};
+
+mod common;
 
 use serde_json::{json, Value};
 
@@ -36,8 +36,7 @@ fn board() -> Value {
 
 /// The vsyncs of the frames the panel presented by 1 s, after `calls`.
 fn presented(calls: Vec<Value>) -> Vec<i64> {
-    let evidence =
-        std::env::temp_dir().join(format!("deep-show-view-clock-{}", std::process::id()));
+    let evidence = common::temp("view-clock");
     let mut all = vec![
         json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": board(), "at": 1}),
     ];
@@ -45,7 +44,7 @@ fn presented(calls: Vec<Value>) -> Vec<i64> {
     all.push(json!({"call": "presented", "at": S, "panel": "main"}));
     let scenario = json!({
         "evidence": evidence,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "clock": {"refresh_hz": 120, "lead": 2 * MS, "check": MS / 2},
         "display": [1600, 900],
@@ -53,16 +52,8 @@ fn presented(calls: Vec<Value>) -> Vec<i64> {
         "docs": {DOC: {"panel": "main"}},
         "calls": all,
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
+    let answer = common::run(&scenario);
     let _ = std::fs::remove_dir_all(&evidence);
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
     assert_eq!(answer["ok"], json!(true), "{answer}");
     let replies = answer["replies"].as_array().expect("replies");
     assert_eq!(replies[0]["outcome"], json!("presented"), "{}", replies[0]);

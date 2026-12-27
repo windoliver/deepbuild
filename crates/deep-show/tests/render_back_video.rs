@@ -1,29 +1,14 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
+
+use std::path::Path;
+use std::process::Command;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 const FLICKS: i64 = 705_600_000;
 const DOC: &str = "01JB2133000000000000000001";
-
-fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-fn put(root: &Path, bytes: &[u8]) -> String {
-    let sha = hex(bytes);
-    let dir = root.join(&sha[..2]);
-    std::fs::create_dir_all(&dir).expect("the store's folder");
-    std::fs::write(dir.join(&sha[2..]), bytes).expect("the asset");
-    sha
-}
 
 fn red_green_blue_seconds(dir: &Path) -> Vec<u8> {
     let out = dir.join("rgb.mp4");
@@ -70,11 +55,9 @@ fn rendered_back(
     items: impl Fn(&str) -> Vec<Value>,
     t: i64,
 ) -> (image::RgbaImage, Value) {
-    let root: PathBuf =
-        std::env::temp_dir().join(format!("deep-2133-video-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&root).expect("a folder");
-    let evidence = root.join("evidence");
-    let sha = put(&evidence, &red_green_blue_seconds(&root));
+    let root = common::Store::new(&format!("2133-video-{name}"));
+    let evidence = root.0.join("evidence");
+    let sha = common::put(&evidence, &red_green_blue_seconds(&root.0));
     let mut all = vec![
         json!({"id": "cam", "kind": "camera@1", "name": "Camera cam", "order": "a0cam",
         "params": {"projection": "orthographic", "target": [32, 24, 0], "view_width": 64}}),
@@ -85,34 +68,14 @@ fn rendered_back(
         "transport": {"span": "3s", "frame_rate": [30, 1]},
         "items": all.iter().map(|i| (i["id"].as_str().unwrap_or_default().to_string(), i.clone())).collect::<serde_json::Map<_, _>>(),
         "assets": {"rec": {"sha256": sha, "license": "CC0-1.0"}}});
-    let scenario = json!({
-        "evidence": evidence,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "panels": {"main": {"rect": [0, 0, 800, 600]}},
-        "docs": {DOC: {"panel": "main"}},
-        "calls": [
-            {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
-                "t": "0s", "size": [64, 48], "include": ["issues", "pixels"]},
-            {"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": t, "rev": 1, "size": [64, 48]},
-        ],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
-    let back = answer["replies"][1].clone();
-    let shot = back["snapshots"][0]["sha256"]
-        .as_str()
-        .and_then(|s| std::fs::read(evidence.join(&s[..2]).join(&s[2..])).ok());
-    let _ = std::fs::remove_dir_all(&root);
-    let shot = shot.unwrap_or_else(|| panic!("a render-back snapshot: {answer}"));
-    let picture = image::load_from_memory(&shot).expect("a PNG").to_rgba8();
-    (picture, back)
+    let calls = json!([
+        {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document,
+            "t": "0s", "size": [64, 48], "include": ["issues", "pixels"]},
+        {"call": "render_back", "session": "sess-alpha", "doc": DOC, "t": t, "rev": 1, "size": [64, 48]},
+    ]);
+    let answer = common::run(&common::scenario(&evidence, &[DOC], calls));
+    let picture = common::picture(&evidence, common::frame_hash(&answer, 1)).to_rgba8();
+    (picture, answer["replies"][1].clone())
 }
 
 fn colour_at(picture: &image::RgbaImage, x: u32, y: u32) -> &'static str {

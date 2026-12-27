@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { connect } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { startReading, unread } from './process-reader.mjs';
+import { makeRelayCertificate } from '../scripts/relay-certificate.mjs';
 
 const USAGE = `node benchmarks/net-join.mjs <refusal | overlay | limits>: #281's readings (#281.df2c2353), one JSON line each
   refusal   the round trip of a join the shipped relay refuses unknown, the median of 21, in ms
@@ -33,20 +34,7 @@ function build(bin, crate = bin) {
   return join(root, 'target', 'release', bin);
 }
 
-function certificate() {
-  writeFileSync(at('ca.cnf'), '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = deep bench 281 throwaway authority\n[ca]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n');
-  writeFileSync(at('relay.cnf'), '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = 127.0.0.1\n');
-  writeFileSync(at('relay.ext'), 'subjectAltName = IP:127.0.0.1\nbasicConstraints = critical,CA:FALSE\nkeyUsage = critical,digitalSignature\nextendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid\n');
-  for (const step of [
-    ['ecparam', '-name', 'prime256v1', '-param_enc', 'named_curve', '-out', at('p256.pem')],
-    ['req', '-x509', '-new', '-newkey', `ec:${at('p256.pem')}`, '-nodes', '-keyout', at('ca.key'), '-out', at('ca.pem'), '-days', '1', '-config', at('ca.cnf'), '-extensions', 'ca'],
-    ['req', '-new', '-newkey', `ec:${at('p256.pem')}`, '-nodes', '-keyout', at('relay.key'), '-out', at('relay.csr'), '-config', at('relay.cnf')],
-    ['x509', '-req', '-in', at('relay.csr'), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-set_serial', '1', '-out', at('relay.pem'), '-days', '1', '-sha256', '-extfile', at('relay.ext')],
-  ]) {
-    const r = spawnSync('openssl', step, { cwd: dir, encoding: 'utf8' });
-    if (r.status !== 0) throw Error(`openssl ${step[0]} failed: ${r.error?.message ?? r.stderr}`);
-  }
-}
+const certificate = () => makeRelayCertificate(dir, 'deep bench 281 throwaway authority');
 
 function startRelay(bin, more = []) {
   const child = spawn(bin, ['--listen', '127.0.0.1:0', '--cert', at('relay.pem'), '--key', at('relay.key'), ...more], { stdio: ['ignore', 'pipe', 'pipe'] });

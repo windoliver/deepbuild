@@ -72,10 +72,10 @@ impl Ends {
             match e.get(name) {
                 None | Some(Value::Null) => Ok(default),
                 Some(v) => {
-                    let n = v.as_f64().filter(|n| n.is_finite()).ok_or(Refused {
-                        code: "bad_doc",
-                        path: format!("{path}/{name}"),
-                    })?;
+                    let n = v
+                        .as_f64()
+                        .filter(|n| n.is_finite())
+                        .ok_or(Refused::new("bad_doc", format!("{path}/{name}")))?;
                     if n <= 0.0 {
                         return refuse("out_of_range", format!("{path}/{name}"));
                     }

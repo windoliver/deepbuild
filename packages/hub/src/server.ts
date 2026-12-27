@@ -16,7 +16,7 @@ import { keepRunsAsYouOut } from '@deepbuild/supervisor';
 import { keepResumeId, keptResumeId } from './resume-id.js';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
 import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
-import { Conn, type Role } from './connection.js';
+import { Conn, processNamed, type Peer, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
@@ -211,7 +211,6 @@ class Hub {
   private watching: FileWatch | undefined;
   /** The hook kinds some extension handles: only such a hook is held for the extensions' reply. */
   private hooks = new Set<string>();
-  /** Whether the core has started: until then a deep mcp's hello is answered at once and bound once it has (#1415). */
   private coreUp = false;
   /** The sessions with an ask still to deliver, as the core last said: only their stops are held (#18, #19). */
   private asking = new Set<string>();
@@ -589,7 +588,9 @@ class Hub {
       conn.role = 'hook';
       conn.name = 'hook';
     }
-    return this.method(conn, value);
+    const answersAnyone = value.method === 'hub.health' || value.method === 'health' || (value.method === 'hub.stop' && !this.installed());
+    if (!answersAnyone) await conn.peered;
+    return this.stopping || conn.done ? undefined : this.method(conn, value);
   }
 
   /**
@@ -1119,8 +1120,7 @@ class Hub {
       return conn.write({ role: `spool:${holder.person}` });
     }
     if (value.hello === 'mcp') {
-      const parent = value.parent;
-      const claimed = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const claimed = processNamed(value.parent);
       const bound = (await this.core.request({ op: 'mcp-hello', fd: undefined, parent: claimed, person: holder.person }).catch(() => undefined)) as { session: string | null } | undefined;
       conn.role = 'mcp';
       conn.session = bound?.session ?? null;
@@ -1170,14 +1170,13 @@ class Hub {
       }
       conn.role = value.hello;
       conn.name = value.hello;
-      const peer = value.peer;
-      const named = isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string' ? { pid: peer.pid as number, start: peer.start } : undefined;
-      conn.peer = await conn.lendSocket((fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Conn['peer']>).catch(() => named);
+      const named = processNamed(value.peer);
+      const peered = conn.learnPeer(named, this.core.started, (fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Peer | undefined>);
+      if (this.coreUp) await peered;
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'mcp') {
-      const parent = value.parent;
-      const proved = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const proved = processNamed(value.parent);
       // One paseo's plugin added binds by its token (#55); any other by the socket's peer process, as the OS reports it (#2070).
       const paseo = typeof value.paseo === 'string' && value.paseo ? value.paseo : undefined;
       const asked = conn.lendSocket((fd) => this.core.request({ op: 'mcp-hello', fd, parent: proved, ...(paseo ? { paseo } : {}) })).catch(() => undefined) as Promise<{ session: string | null; parent?: { pid: number; start: string } } | undefined>;

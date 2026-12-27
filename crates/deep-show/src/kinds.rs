@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use deep_canvas::canon::NoShape;
+use deep_canvas::document::elements_in;
 use deep_canvas::kinds::{Entry, ParamType, Version};
 use deep_canvas::registry::lists::entry_digest;
 use deep_canvas::registry::{core_name, Sealed};
@@ -35,103 +36,63 @@ fn text_page() -> usize {
 /// The sheet's cap.
 pub const SHEET_CAP: usize = 32_768;
 
-/// The planted wrong programs a startup argument names (the #412 acceptance README).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    /// The listing names each interface's reference implementation.
-    NamesReference,
-    ListingWithoutPackEntries,
-    /// Every unit field offers `1/2m` beside its grammar's forms.
-    FormRefusedByGrammar,
-    ListingWithoutStability,
-    /// Each entry's moves are the text stored for `test-cue`'s defaults, not its expansion.
-    MovesStoredText,
-    SheetWithoutPackEntries,
-    /// The dump writes each entry's fields as an object keyed by name.
-    DumpFieldsByName,
-    /// The diff pairs fields by spelling, reading no migration record.
-    DiffBySpelling,
-    /// An example whose last run exited 0 is listed verified, whatever it played.
-    VerifiedByExit,
-    /// #546: the step ceilings publish the fuel budget's cap as every ceiling.
-    StepCeilingsCap,
-    /// #546: the logic guide's dice game rolls from the step's seed.
-    DiceFromStepSeed,
-    /// #1971: the listing `op: field` prints from leaves out `test.slab@3`'s `corner`.
-    FieldWithoutCorner,
-    /// #1971: the line `op: field` answers for `test.slab@3.width` is padded to 600 bytes.
-    FieldLine600Bytes,
-    /// #1971: an object path answers its kind's lines in field-name order.
-    FieldObjectByName,
-    /// #1972: the patches guide leaves out `reorder`.
-    PatchesWithoutReorder,
-    /// #1973: the line `op: field` answers for `slab@1.size` prints its type, `json`, and no form.
-    FieldSizeJsonAlone,
-    /// #1974: `puff@1`'s reader takes 2 for a radius left out, where its line says 1.
-    DefaultsReaderFallsBackTo2,
-    /// #1974: that reader, and a defaults run that builds nothing: it compares each default the
-    /// line prints with the dump's.
-    DefaultsComparedWithDumpOnly,
-    /// #1974: the defaults run skips every field typed json.
-    DefaultsSkipJson,
-    LadderGradeAsWritten,
-    CorpusPlaysNothing,
-    LadderSmallestByNumber,
-    /// #548: the bindings generator orders each region's fields by name before laying them out.
-    BindingsByName,
-    VehicleReaderOtherDefaults, // #2717: the world reader takes other defaults for a vehicle body.
-    CountsGeneratedSentence,
-    KeepsGeneratedKindLine,
-    DropsMarkLineDescription,
-    DrawnTableWithoutMatte,
-    GpuPassCopiesMaterial,
-    ArchWallGeneratedLine,
-    LogicThreadsCores,
-    ControllerClimbsUnopened,
-    MovesBodyClimbs,
-    StampRowOrder,
-    ShotsFromStepSeed,
-}
-
-impl Planted {
-    pub fn named(name: &str) -> Option<Planted> {
-        Some(match name {
-            "kinds_names_reference" => Planted::NamesReference,
-            "listing_without_pack_entries" => Planted::ListingWithoutPackEntries,
-            "form_refused_by_grammar" => Planted::FormRefusedByGrammar,
-            "listing_without_stability" => Planted::ListingWithoutStability,
-            "moves_stored_text" => Planted::MovesStoredText,
-            "sheet_without_pack_entries" => Planted::SheetWithoutPackEntries,
-            "dump_fields_by_name" => Planted::DumpFieldsByName,
-            "diff_by_spelling" => Planted::DiffBySpelling,
-            "verified_by_exit" => Planted::VerifiedByExit,
-            "ladder_grade_as_written" => Planted::LadderGradeAsWritten,
-            "corpus_plays_nothing" => Planted::CorpusPlaysNothing,
-            "ladder_smallest_by_number" => Planted::LadderSmallestByNumber,
-            "step_ceilings_publish_fuel_cap" => Planted::StepCeilingsCap,
-            "guide_dice_rolls_from_step_seed" => Planted::DiceFromStepSeed,
-            "field_listing_without_corner" => Planted::FieldWithoutCorner,
-            "logic_threads_publish_core_count" => Planted::LogicThreadsCores,
-            "field_line_600_bytes" => Planted::FieldLine600Bytes,
-            "field_object_by_name" => Planted::FieldObjectByName,
-            "patches_guide_without_reorder" => Planted::PatchesWithoutReorder,
-            "field_size_json_alone" => Planted::FieldSizeJsonAlone,
-            "defaults_reader_falls_back_to_2" => Planted::DefaultsReaderFallsBackTo2,
-            "defaults_compared_with_dump_only" => Planted::DefaultsComparedWithDumpOnly,
-            "defaults_skip_json" => Planted::DefaultsSkipJson,
-            "bindings_fields_by_name" => Planted::BindingsByName,
-            "counts_generated_sentence" => Planted::CountsGeneratedSentence,
-            "keeps_generated_kind_line" => Planted::KeepsGeneratedKindLine,
-            "drops_mark_line_description" => Planted::DropsMarkLineDescription,
-            "drawn_table_without_matte" => Planted::DrawnTableWithoutMatte,
-            "gpu_pass_copies_material" => Planted::GpuPassCopiesMaterial,
-            "arch_wall_generated_line" => Planted::ArchWallGeneratedLine,
-            "example_controller_climbs_unopened" => Planted::ControllerClimbsUnopened,
-            "guide_moves_body_climbs" => Planted::MovesBodyClimbs,
-            "example_stamp_row_order" => Planted::StampRowOrder,
-            "example_shots_from_step_seed" => Planted::ShotsFromStepSeed,
-            _ => return crate::physics::defaults::planted(name),
-        })
+deep_gpu::named! {
+    /// The planted wrong programs a startup argument names (the #412 acceptance README).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        /// The listing names each interface's reference implementation.
+        NamesReference = "kinds_names_reference",
+        ListingWithoutPackEntries = "listing_without_pack_entries",
+        /// Every unit field offers `1/2m` beside its grammar's forms.
+        FormRefusedByGrammar = "form_refused_by_grammar",
+        ListingWithoutStability = "listing_without_stability",
+        /// Each entry's moves are the text stored for `test-cue`'s defaults, not its expansion.
+        MovesStoredText = "moves_stored_text",
+        SheetWithoutPackEntries = "sheet_without_pack_entries",
+        /// The dump writes each entry's fields as an object keyed by name.
+        DumpFieldsByName = "dump_fields_by_name",
+        /// The diff pairs fields by spelling, reading no migration record.
+        DiffBySpelling = "diff_by_spelling",
+        /// An example whose last run exited 0 is listed verified, whatever it played.
+        VerifiedByExit = "verified_by_exit",
+        /// #546: the step ceilings publish the fuel budget's cap as every ceiling.
+        StepCeilingsCap = "step_ceilings_publish_fuel_cap",
+        /// #546: the logic guide's dice game rolls from the step's seed.
+        DiceFromStepSeed = "guide_dice_rolls_from_step_seed",
+        /// #1971: the listing `op: field` prints from leaves out `test.slab@3`'s `corner`.
+        FieldWithoutCorner = "field_listing_without_corner",
+        /// #1971: the line `op: field` answers for `test.slab@3.width` is padded to 600 bytes.
+        FieldLine600Bytes = "field_line_600_bytes",
+        /// #1971: an object path answers its kind's lines in field-name order.
+        FieldObjectByName = "field_object_by_name",
+        /// #1972: the patches guide leaves out `reorder`.
+        PatchesWithoutReorder = "patches_guide_without_reorder",
+        /// #1973: the line `op: field` answers for `slab@1.size` prints its type, `json`, and no form.
+        FieldSizeJsonAlone = "field_size_json_alone",
+        /// #1974: `puff@1`'s reader takes 2 for a radius left out, where its line says 1.
+        DefaultsReaderFallsBackTo2 = "defaults_reader_falls_back_to_2",
+        /// #1974: that reader, and a defaults run that builds nothing: it compares each default the
+        /// line prints with the dump's.
+        DefaultsComparedWithDumpOnly = "defaults_compared_with_dump_only",
+        /// #1974: the defaults run skips every field typed json.
+        DefaultsSkipJson = "defaults_skip_json",
+        LadderGradeAsWritten = "ladder_grade_as_written",
+        CorpusPlaysNothing = "corpus_plays_nothing",
+        LadderSmallestByNumber = "ladder_smallest_by_number",
+        /// #548: the bindings generator orders each region's fields by name before laying them out.
+        BindingsByName = "bindings_fields_by_name",
+        VehicleReaderOtherDefaults = "vehicle_reader_takes_other_defaults", // #2717: the world reader takes other defaults for a vehicle body.
+        CountsGeneratedSentence = "counts_generated_sentence",
+        KeepsGeneratedKindLine = "keeps_generated_kind_line",
+        DropsMarkLineDescription = "drops_mark_line_description",
+        DrawnTableWithoutMatte = "drawn_table_without_matte",
+        GpuPassCopiesMaterial = "gpu_pass_copies_material",
+        ArchWallGeneratedLine = "arch_wall_generated_line",
+        LogicThreadsCores = "logic_threads_publish_core_count",
+        ControllerClimbsUnopened = "example_controller_climbs_unopened",
+        MovesBodyClimbs = "guide_moves_body_climbs",
+        StampRowOrder = "example_stamp_row_order",
+        ShotsFromStepSeed = "example_shots_from_step_seed",
     }
 }
 
@@ -341,15 +302,7 @@ impl Corpus {
                 hash: text(e, "hash"),
                 title: text(e, "title"),
                 steps: e.get("steps").and_then(Value::as_u64).unwrap_or(0),
-                words: e["words"]
-                    .as_array()
-                    .map(|w| {
-                        w.iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_string)
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                words: crate::strings_in(e.get("words")),
                 source: e.get("source").and_then(Value::as_str).map(str::to_string),
                 ladder: e.get("name").and_then(Value::as_str).map(|name| Ladder {
                     name: name.to_string(),
@@ -859,11 +812,7 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
             push("logic@1".into(), "logic".into(), None, &mut out);
         }
         if let Some(row) = out.iter_mut().find(|r| r.entry["name"] == json!("logic@1")) {
-            if let (Some(o), Value::Object(l)) =
-                (row.entry.as_object_mut(), deep_logic::piece::listing())
-            {
-                o.extend(l);
-            }
+            row.entry = crate::with(row.entry.take(), deep_logic::piece::listing());
         }
         if let Some(row) = out.last_mut().filter(|_| pushed) {
             let text = INSTALLED
@@ -996,6 +945,15 @@ pub struct Listing {
     pub rows: Vec<Value>,
     /// Each example's text by its hash: the kinds' generated examples.
     examples: BTreeMap<String, String>,
+}
+
+macro_rules! gallery {
+    ($read:ident: $($stem:literal => $($end:literal)+;)+) => {
+        &[$($((
+            concat!($stem, ".", $end),
+            $read!(concat!("../../gallery/", $stem, ".", $end)),
+        ),)+)+]
+    };
 }
 
 mod corpus_run;
@@ -1227,15 +1185,9 @@ pub fn dump_value(sealed: &Sealed, planted: Option<Planted>) -> Value {
         .rows
         .iter()
         .map(|r| {
-            let entries: Vec<Value> = r["entries"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let entries: Vec<Value> = elements_in(r.get("entries"))
                 .map(|e| {
-                    let fields: Vec<Value> = e["fields"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
+                    let fields: Vec<Value> = elements_in(e.get("fields"))
                         .map(|f| {
                             let mut f = f.clone();
                             if let Some(o) = f.as_object_mut() {
@@ -1282,19 +1234,13 @@ pub fn dump_bytes(value: &Value) -> Vec<u8> {
 
 /// Each entry of a dump by name, with its fields in order and its migrations.
 fn entries_of(dump: &Value) -> Vec<&Value> {
-    dump["registries"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    elements_in(dump.get("registries"))
         .flat_map(|r| r["entries"].as_array().into_iter().flatten())
         .collect()
 }
 
 fn fields_by_name(e: &Value) -> Vec<(&str, &Value)> {
-    e["fields"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    elements_in(e.get("fields"))
         .map(|f| (f["name"].as_str().unwrap_or_default(), f))
         .collect()
 }
@@ -1352,10 +1298,7 @@ pub fn diff(a: &Value, b: &Value, planted: Option<Planted>) -> Vec<Value> {
                     ));
                 }
                 retires.extend(
-                    m["retires"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
+                    elements_in(m.get("retires"))
                         .filter_map(Value::as_str)
                         .map(str::to_string),
                 );

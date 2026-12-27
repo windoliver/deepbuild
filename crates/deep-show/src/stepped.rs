@@ -11,32 +11,29 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas_media::mix::{Source, Strip};
-use deep_physics_rapier::runner::{Live, Run};
+use deep_physics_rapier::runner::Live;
 use serde_json::{json, Map, Value};
 
-/// #525's wrong programs of a live play, by the names its acceptance suite gives them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Planted {
-    /// A voice starts at the t of the first display frame at or after its occurrence's flick.
-    VoiceAtFrame,
-    /// A live world steps at each display frame up to the frame's t, not ahead of the blocks.
-    WorldStepsOnFrames,
-    /// A block whose step isn't ready renders without it, and the step's voices start at the
-    /// first block rendered once it is ready.
-    LateStepMovesVoice,
-    /// An entry takes the t of the first display frame at or after its arrival.
-    EntryStampedAtFrame,
+deep_gpu::named! {
+    /// #525's wrong programs of a live play, by the names its acceptance suite gives them.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Planted {
+        /// A voice starts at the t of the first display frame at or after its occurrence's flick.
+        VoiceAtFrame = "voice_at_frame",
+        /// A live world steps at each display frame up to the frame's t, not ahead of the blocks.
+        WorldStepsOnFrames = "world_steps_on_frames",
+        /// A block whose step isn't ready renders without it, and the step's voices start at the
+        /// first block rendered once it is ready.
+        LateStepMovesVoice = "late_step_moves_voice",
+        /// An entry takes the t of the first display frame at or after its arrival.
+        EntryStampedAtFrame = "entry_stamped_at_frame",
+    }
 }
 
 pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
-    Some(crate::hub::Planted::Ahead(match name {
-        "voice_at_frame" => Planted::VoiceAtFrame,
-        "world_steps_on_frames" => Planted::WorldStepsOnFrames,
-        "late_step_moves_voice" => Planted::LateStepMovesVoice,
-        "entry_stamped_at_frame" => Planted::EntryStampedAtFrame,
-        _ => return None,
-    }))
+    Planted::named(name).map(crate::hub::Planted::Ahead)
 }
 
 /// A step of a live world that takes `by` flicks of host time, on purpose (the scenario's
@@ -49,15 +46,13 @@ pub struct Delay {
 }
 
 pub fn delays(v: Option<&Value>) -> Option<Vec<Delay>> {
-    let Some(v) = v else { return Some(Vec::new()) };
-    let one = |d: &Value| {
+    crate::listed(v, |d| {
         Some(Delay {
             world: d.get("world")?.as_str()?.into(),
             step: d.get("step")?.as_u64()?,
             by: d.get("by")?.as_i64().filter(|b| *b >= 0)?,
         })
-    };
-    v.as_array()?.iter().map(one).collect()
+    })
 }
 
 /// One live world: its stepper, the step its span ends at and its rows so far.
@@ -107,12 +102,8 @@ impl Worlds {
         else {
             return Ok(None);
         };
-        let run = Run::new(None)
-            .expect("the unplanted runner")
-            .planting(deep_canvas_physics::Planted::module(planted.as_deref()));
-        let span = deep_canvas_media::doc::time(doc, doc.pointer("/transport/span"))
-            .unwrap_or(0)
-            .max(0);
+        let run = crate::physics::runner(deep_canvas_physics::Planted::module(planted.as_deref()));
+        let span = deep_play::worlds::transport_span(doc);
         let mut worlds = Vec::new();
         for (id, w) in listed {
             let live = run
@@ -331,13 +322,7 @@ pub(crate) fn runs(d: &Value, strip: &Strip, on: &Value) -> Vec<Strip> {
     let change = on.get("each").and_then(Value::as_str) == Some("change");
     let mut last: Option<&Value> = None;
     let mut out = Vec::new();
-    for e in d
-        .get("track")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|e| e.get("control") == control)
-    {
+    for e in elements_in(d.get("track")).filter(|e| e.get("control") == control) {
         let changed = last.is_none_or(|l| l.get("value") != e.get("value"));
         last = Some(e);
         let Some(t) = e
@@ -374,13 +359,7 @@ fn bound(v: &Value, inputs: &Map<String, Value>) -> Value {
 /// steps write strips (Recipe): its `strip` steps become the strips `<instance>.<step>`, read
 /// from the pack the document lists and the scenario offers.
 pub(crate) fn expand(d: &mut Value, offered: &[(String, PathBuf)]) -> Result<(), Value> {
-    let listed: Vec<String> = d
-        .get("packs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|p| p.as_str().map(str::to_string))
-        .collect();
+    let listed = crate::strings_in(d.get("packs"));
     let items = d
         .get("items")
         .and_then(Value::as_object)
@@ -398,12 +377,7 @@ pub(crate) fn expand(d: &mut Value, offered: &[(String, PathBuf)]) -> Result<(),
         // An item no listed pack's recipe names (a logic item, say) is left as it is.
         let Some(recipe) = recipe else { continue };
         let mut inputs = Map::new();
-        for (name, decl) in recipe
-            .get("inputs")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, decl) in entries_in(recipe.get("inputs")) {
             if let Some(v) = item
                 .pointer(&format!("/params/{name}"))
                 .or_else(|| decl.get("default"))
@@ -411,12 +385,7 @@ pub(crate) fn expand(d: &mut Value, offered: &[(String, PathBuf)]) -> Result<(),
                 inputs.insert(name.clone(), v.clone());
             }
         }
-        for (sid, step) in recipe
-            .get("steps")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (sid, step) in entries_in(recipe.get("steps")) {
             if step.get("op").and_then(Value::as_str) != Some("strip") {
                 return Err(
                     json!({"code": "bad_media", "what": format!("item {iid}: step {sid} of {kind} isn't a strip, the step a media document expands")}),
@@ -433,11 +402,7 @@ pub(crate) fn expand(d: &mut Value, offered: &[(String, PathBuf)]) -> Result<(),
 pub(crate) fn opened(m: &Value, offered: &[(String, PathBuf)]) -> Result<Value, Value> {
     let mut d = m.clone();
     expand(&mut d, offered)?;
-    let ids: Vec<String> = d
-        .get("worlds")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let ids: Vec<String> = entries_in(d.get("worlds"))
         .map(|(id, _)| id.clone())
         .collect();
     for id in ids {

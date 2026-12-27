@@ -97,6 +97,6 @@ impl Program {
             placements: Some(&placements),
             drivers: Some(&drivers),
         };
-        self.next_change(state.t, state.doc_t, Validity::Full, counts) == Some(state.t + 1)
+        self.next_written(state.t, state.doc_t, Validity::Full, counts) == Some(state.t + 1)
     }
 }

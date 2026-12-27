@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use deep_text::{Shaped, PAGE, PHASES};
+use deep_text::{Shaped, PAGE};
 
 use crate::bands::Band;
 
 use super::super::color::{transparent_black, Fill, Hsla};
 use super::super::geometry::{px, size, Bounds, Corners, Edges, Pixels, Point};
+use super::super::label::pen;
 use super::super::path::{Corner, Path};
 use super::super::scene::{Paint, Primitive, RenderImage};
 use super::{ContentMask, Window};
@@ -95,15 +96,9 @@ pub fn outline(bounds: Bounds<Pixels>, color: impl Into<Hsla>, style: BorderStyl
     )
 }
 
-fn pen(at: f32) -> (i32, u8) {
-    let steps = (at * f32::from(PHASES)).round() as i32;
-    let whole = steps.div_euclid(i32::from(PHASES));
-    (whole, (steps - whole * i32::from(PHASES)) as u8)
-}
-
 impl Window {
     fn faded(&self, color: Hsla) -> Hsla {
-        color.opacity(self.opacities.last().copied().unwrap_or(1.))
+        color.opacity(self.stacks.opacities.last().copied().unwrap_or(1.))
     }
 
     fn push(&mut self, bounds: Bounds<Pixels>, paint: Paint) {
@@ -111,7 +106,7 @@ impl Window {
         if !bounds.intersects(&clip) {
             return;
         }
-        let band = self.bands.last().copied().unwrap_or(Band::Canvas);
+        let band = self.stacks.bands.last().copied().unwrap_or(Band::Canvas);
         self.next.scene.push(Primitive {
             band,
             bounds,
@@ -278,8 +273,8 @@ impl Window {
                 [phase_x, phase_y],
                 glyph.skew,
             );
-            match placed {
-                Some(p) => glyphs.push((
+            if let Some(p) = placed {
+                glyphs.push((
                     Bounds::new(
                         Point {
                             x: px((x + p.left) as f32 / scale),
@@ -294,8 +289,7 @@ impl Window {
                         p.w as f32 / page,
                         p.h as f32 / page,
                     ],
-                )),
-                None => self.text.glyphs_left_out += 1,
+                ));
             }
         }
         for (bounds, page, uv) in glyphs.drain(..) {

@@ -1,9 +1,9 @@
 //! A 3D document's readouts draw in its export as the view draws them (#419; #508): an
 //! `overlay.text@1` readout sits in the frame's top-left corner, over the frame, so the still a
 //! PNG export writes holds its ink there, and the same document without it doesn't.
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
+
+use std::path::Path;
 
 use serde_json::{json, Value};
 
@@ -26,50 +26,11 @@ fn document(readout: bool) -> Value {
 
 /// The still `document` exports to a PNG sequence: its size and straight RGBA.
 fn exported(root: &Path, document: Value) -> (u32, u32, Vec<u8>) {
-    let out = root.join("still");
-    let scenario = json!({
-        "evidence": root.join("evidence"),
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
-        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
-        "panels": {"main": {"rect": [0, 0, 320, 180]}},
-        "docs": {DOC: {"panel": "main"}},
-        "calls": [
-            {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": document, "include": ["issues"]},
-            {"call": "export", "doc": DOC, "out": out, "range": {"still": {"t": "0s"}}, "video": {"codec": "png_seq"}},
-        ],
-    });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let answer: Value =
-        serde_json::from_slice(&child.wait_with_output().expect("deep-show exits").stdout)
-            .expect("one JSON line");
-    let replies = &answer["replies"];
-    assert_eq!(replies[0]["outcome"], "presented", "{}", replies[0]);
-    assert_eq!(replies[1]["outcome"], "exported", "{}", replies[1]);
-    let png: PathBuf = walk(&out)
-        .into_iter()
-        .find(|p| p.extension().is_some_and(|e| e == "png"))
-        .unwrap_or_else(|| panic!("the export wrote a PNG: {}", replies[1]));
-    let image = image::open(&png).expect("a PNG").to_rgba8();
+    let still = json!({"range": {"still": {"t": "0s"}}});
+    let mut run = common::deep_show("run");
+    let frames = common::exported_frames(&mut run, root, DOC, document, still);
+    let image = image::open(&frames[0]).expect("a PNG").to_rgba8();
     (image.width(), image.height(), image.into_raw())
-}
-
-fn walk(dir: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            found.extend(walk(&p));
-        } else {
-            found.push(p);
-        }
-    }
-    found
 }
 
 /// The px of the readout's corner, x 12..112 and y 12..28, whose colour stands off the ground (the
@@ -91,7 +52,7 @@ fn inked(w: u32, h: u32, rgba: &[u8]) -> usize {
 
 #[test]
 fn an_exported_3d_still_draws_its_readout_in_the_top_left_corner() {
-    let root = std::env::temp_dir().join(format!("deep-show-readouts-{}", std::process::id()));
+    let root = common::temp("readouts");
     let (w, h, with) = exported(&root.join("with"), document(true));
     let (_, _, without) = exported(&root.join("without"), document(false));
     let _ = std::fs::remove_dir_all(&root);

@@ -136,11 +136,6 @@ pub struct Browser {
     child: Child,
     profile_dir: PathBuf,
     pub pipe: Pipe,
-    pub version: String,
-}
-
-pub struct Page {
-    pub session: String,
 }
 
 impl Browser {
@@ -180,13 +175,9 @@ impl Browser {
             child,
             profile_dir,
             pipe,
-            version: String::new(),
         };
-        let answer = browser
-            .pipe
-            .call(None, "Browser.getVersion", json!({}), ANSWER)
-            .map_err(|e| e.to_string())?;
-        browser.version = answer["product"].as_str().unwrap_or_default().to_owned();
+        let pipe = &mut browser.pipe;
+        pipe.call(None, "Browser.getVersion", json!({}), ANSWER)?;
         Ok(browser)
     }
 
@@ -194,7 +185,7 @@ impl Browser {
         self.child.id()
     }
 
-    pub fn page(&mut self, profile: &Profile) -> Result<Page, Error> {
+    pub fn page(&mut self, profile: &Profile) -> Result<String, Error> {
         let p = &mut self.pipe;
         let context = p.call(
             None,
@@ -203,22 +194,8 @@ impl Browser {
             ANSWER,
         )?["browserContextId"]
             .clone();
-        let target = p.call(
-            None,
-            "Target.createTarget",
-            json!({ "url": "about:blank", "browserContextId": context }),
-            ANSWER,
-        )?["targetId"]
-            .clone();
-        let session = p.call(
-            None,
-            "Target.attachToTarget",
-            json!({ "targetId": target, "flatten": true }),
-            ANSWER,
-        )?["sessionId"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
+        let target = json!({ "url": "about:blank", "browserContextId": context });
+        let session = p.attach(target, ANSWER)?;
         let s = Some(session.as_str());
         let fonts = if cfg!(target_os = "macos") {
             json!({ "standard": "Times", "fixed": "Courier", "serif": "Times", "sansSerif": "Helvetica", "cursive": "Apple Chancery", "fantasy": "Papyrus" })
@@ -261,7 +238,7 @@ impl Browser {
             ),
         ];
         p.calls(s, calls, ANSWER)?;
-        Ok(Page { session })
+        Ok(session)
     }
 
     pub fn close(mut self) {

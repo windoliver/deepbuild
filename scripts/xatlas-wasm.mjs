@@ -1,22 +1,11 @@
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { root, run } from './wasm-build.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const here = join(root, 'scripts/xatlas-wasm');
 const XATLAS = { url: 'https://github.com/jpcy/xatlas.git', commit: 'f700c7790aaa030e794b52ba7791a05c085faf0c' };
 const out = join(root, 'packages/jobs/unwrap/xatlas');
-
-const run = (cmd, args, cwd) => {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  if (r.status !== 0) {
-    console.error(`${cmd} ${args.join(' ')} failed:\n${(r.error?.message ?? `${r.stdout}\n${r.stderr}`).slice(-4000)}`);
-    process.exit(1);
-  }
-  return r.stdout.trim();
-};
 
 const work = mkdtempSync(join(tmpdir(), 'xatlas-wasm-'));
 try {

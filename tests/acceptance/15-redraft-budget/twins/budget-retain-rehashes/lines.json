@@ -1,0 +1,13 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "      const expired = (sha: string) => {"
+      ],
+      "wrong": [
+        "      const expired = (sha: string) => {",
+        "        for (let k = 0; k < 2000; k++) createHash('sha256').update(sha).digest();"
+      ]
+    }
+  ]
+}

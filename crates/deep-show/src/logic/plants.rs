@@ -26,13 +26,6 @@ impl Hub<'_> {
         let Ok(lists) = tracks::plant_lists(&doc, &read, &mut evaluate) else {
             return;
         };
-        if let Some(doc) = form.as_object_mut() {
-            let occ = doc
-                .entry("occurrences")
-                .or_insert_with(|| Value::Object(serde_json::Map::new()));
-            if let Some(occ) = occ.as_object_mut() {
-                occ.extend(lists);
-            }
-        }
+        crate::films::add_lists(form, lists);
     }
 }

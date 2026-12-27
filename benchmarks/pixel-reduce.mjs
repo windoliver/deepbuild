@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
 import { encodeRgba } from '../packages/jobs/meshgen/tool/png.mjs';
 import { reduced } from '../packages/jobs/meshgen/tool/pixel.mjs';
-import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { fiveMedians, judgeInput, report } from './one-target.mjs';
 
-const RUNS = 5;
-const LIMITS = { reduce_ms: 100 };
+const [TASK, TARGET, LIMIT] = ['pixel-reduce-1024', 'reduce_ms', 100];
 const [ASKED, SIDE] = [64, 1024];
 const PALETTE = JSON.parse(readFileSync(new URL('../packages/jobs/meshgen/tool/pixel.json', import.meta.url), 'utf8')).palettes.dawn16;
 
@@ -30,13 +28,8 @@ function result() {
   return encodeRgba(SIDE, SIDE, rgba);
 }
 
-if (process.argv[2] === 'judge') {
-  const { current } = JSON.parse(readFileSync(0, 'utf8'));
-  const read = current?.targets?.reduce_ms;
-  const targets = { reduce_ms: judgeLimit({ limit: LIMITS.reduce_ms, runs: read?.runs, loads: read?.loads, idle: read?.idle, fingerprint: current?.fingerprint }) };
-  const { status, reason } = targets.reduce_ms;
-  console.log(JSON.stringify({ task: 'pixel-reduce-1024', status, targets, ...(status === 'PASS' ? {} : { reason: `reduce_ms ${status}: ${reason}` }) }));
-} else {
+if (process.argv[2] === 'judge') judgeInput(TASK, TARGET, LIMIT);
+else {
   const bytes = result();
   const reduce = () => {
     const t = performance.now();
@@ -45,13 +38,5 @@ if (process.argv[2] === 'judge') {
     return performance.now() - t;
   };
   reduce();
-  const readings = Array.from({ length: RUNS }, () => {
-    const mark = idleMark();
-    const load = loadavg()[0];
-    const times = [];
-    while (times.length < 5 || performance.now() - mark.at < 150) times.push(reduce());
-    return { ms: times.sort((a, b) => a - b)[times.length >> 1], idle: idleSince(mark), load: { start: load, end: loadavg()[0] } };
-  });
-  const reduce_ms = { runs: readings.map((r) => Math.round(r.ms)), idle: readings.map((r) => r.idle), loads: readings.map((r) => r.load) };
-  console.log(JSON.stringify({ task: 'pixel-reduce-1024', fingerprint: fingerprint(), bytes: bytes.length, targets: { reduce_ms } }));
+  report(TASK, TARGET, fiveMedians(reduce), Math.round, { bytes: bytes.length });
 }

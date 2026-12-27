@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, VecDeque};
 
+use deep_canvas::camera::three;
 use deep_canvas::canon::hex;
 use deep_canvas::ops;
 use serde_json::{json, Value};
@@ -205,11 +206,7 @@ fn point(world: Option<&World>, v: &Value) -> Result<V3, String> {
             .map(|b| b.pose.pos)
             .ok_or_else(|| format!("{id} is no body of the world to place a start or goal at"));
     }
-    let read = v
-        .as_array()
-        .filter(|a| a.len() == 3)
-        .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?]));
-    read.ok_or_else(|| format!("{v} is no point [x, y, z] in metres or body ID"))
+    three(v).ok_or_else(|| format!("{v} is no point [x, y, z] in metres or body ID"))
 }
 
 pub fn fits(world: &World, g: &Graph, walker: &Value) -> Result<(), String> {
@@ -307,16 +304,20 @@ fn node_in(g: &Graph, index: &Index, p: V3) -> Option<usize> {
     found.map(|(i, _)| i)
 }
 
-pub(crate) fn turn(rot: &Rot) -> [f64; 4] {
+pub(crate) fn as_written(rot: &Rot) -> [f64; 4] {
     let about = |axis: usize, deg: f64| {
         let (h, mut q) = (ops::rad(deg) / 2.0, [0.0; 4]);
         (q[axis], q[3]) = (ops::sin(h), ops::cos(h));
         q
     };
-    let q = match rot {
+    match rot {
         Rot::Quat(q) => *q,
         Rot::Deg(d) => product(product(about(0, d[0]), about(1, d[1])), about(2, d[2])),
-    };
+    }
+}
+
+pub(crate) fn turn(rot: &Rot) -> [f64; 4] {
+    let q = as_written(rot);
     let length = ops::sqrt(q.iter().map(|x| x * x).sum());
     if length == 0.0 {
         return [0.0, 0.0, 0.0, 1.0];
@@ -528,12 +529,9 @@ fn points_of(values: &[Value], path: &str) -> Result<Vec<V3>, String> {
     values
         .iter()
         .map(|v| {
-            v.as_array()
-                .filter(|a| a.len() == 3)
-                .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?]))
-                .ok_or_else(|| {
-                    format!("the stored path {path} holds {v}, which is no point [x, y, z]")
-                })
+            three(v).ok_or_else(|| {
+                format!("the stored path {path} holds {v}, which is no point [x, y, z]")
+            })
         })
         .collect()
 }

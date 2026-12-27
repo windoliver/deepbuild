@@ -39,7 +39,7 @@ pub use id::{gen_id, gen_id_mutant, Id, PatchId, SubAddress};
 pub use number::{Decimal, Number};
 pub use path::{gen_path, gen_path_mutant, Path, Section};
 pub use rational::Rational;
-pub use seeded::Seeded;
+pub use seeded::{spread, Seeded};
 pub use time::{gen_time, gen_time_mutant, Span, Time, TimeContext, FLICKS_PER_SECOND};
 pub use unit::{
     forms_for, gen_unit, gen_unit_mutant, lower_frame_literals, Unit, UnitContext, UnitLiteral,

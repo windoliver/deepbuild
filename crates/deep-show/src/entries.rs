@@ -139,7 +139,7 @@ impl Hub<'_> {
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let shown = shown_of(&marked, Some(&drawn.frame), None);
         let size = crate::snapshot::px(drawn.frame.size);
-        let ground = look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = look.ground_of(form);
         let png = crate::snapshot::png(self.renderer.raster(&drawn, size, Some(ground)), size);
         let sha = crate::evidence::put(&self.scenario.evidence, &png)
             .map_err(|_| json!({"code": "not_written"}))?;

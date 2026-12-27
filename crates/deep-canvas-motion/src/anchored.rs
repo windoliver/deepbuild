@@ -117,23 +117,18 @@ pub(crate) fn read(
     x: &str,
     at: String,
 ) -> Result<(usize, Option<usize>), Refused> {
-    let no = |code: &'static str, path: String| Refused {
-        code,
-        path,
-        detail: None,
-    };
     let index = |id: &str, at: String| {
         let found = items.iter().position(|x| x == id);
-        found.ok_or_else(|| no("ref_unresolved", at))
+        found.ok_or_else(|| Refused::new("ref_unresolved", at))
     };
     match x.split('/').collect::<Vec<_>>().as_slice() {
         ["items", id, "at", g] => {
             let g = ["pos", "rot", "scale"].iter().position(|n| n == g);
-            let g = g.ok_or_else(|| no("bad_path", at.clone()))?;
+            let g = g.ok_or_else(|| Refused::new("bad_path", at.clone()))?;
             Ok((index(id, at)?, Some(g)))
         }
         [id] => Ok((index(id, at)?, None)),
-        _ => Err(no("bad_path", at)),
+        _ => Err(Refused::new("bad_path", at)),
     }
 }
 
@@ -153,11 +148,7 @@ pub(crate) fn aim(
         .and_then(|item| deep_canvas_marks::lines::text_box(id, item, Some(part)));
     match found {
         Some([x, y, w, h]) => Ok(Some([x + w / 2.0, y + h / 2.0])),
-        None => Err(Refused {
-            code: "ref_unresolved",
-            path: format!("{path}/target"),
-            detail: None,
-        }),
+        None => Err(Refused::new("ref_unresolved", format!("{path}/target"))),
     }
 }
 

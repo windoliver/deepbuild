@@ -9,7 +9,7 @@
 use serde_json::json;
 
 use super::fixtures::{dynamic, fixture, material, world, G};
-use super::{body_of, reading, Fixture, Measure, Reading, Tolerance, Trace};
+use super::{at_step, body_of, Fixture, Measure, Reading, Tolerance, Trace};
 use deep_canvas::ops;
 
 /// The angle, deg, of the turn that takes orientation `a` to `b` (quaternions `[x, y, z, w]`).
@@ -32,10 +32,7 @@ pub(super) fn most_turned(t: &Trace, body: &str) -> Reading {
     let most = turns
         .enumerate()
         .reduce(|a, b| if b.1 > a.1 { b } else { a });
-    reading(
-        most.map(|m| m.1),
-        json!({"body": body, "step": most.map(|m| m.0)}),
-    )
+    at_step(most, "body", body)
 }
 
 /// The box standing 3 s on a slope of `slope`°, its weight 0.25 m above its base when `low`: it

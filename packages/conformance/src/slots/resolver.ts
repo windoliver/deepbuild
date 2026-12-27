@@ -10,10 +10,9 @@
 // decisions from the record itself; the core then gates its answer by the same four rules the judge applies here.
 // The published interface's `name` is the registering extension, as refusals name it: the host fills it in, so
 // a fill here carries none.
-import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail } from '../slot-types.js';
-import type { Fixture, PlantedFill, SlotCase, SlotFill, SlotKitImpl, SlotRule } from '../slot-types.js';
+import { caseOf, fail, fixturesOf, plant, rulesOf } from '../slot-types.js';
+import type { PlantedFill, SlotCase, SlotFill, SlotKitImpl } from '../slot-types.js';
 import { object, word } from './shared.js';
 
 const RESOLVER = 'resolver@1';
@@ -34,7 +33,6 @@ const RULES = {
   kind: { id: 'names-the-kind', rule: 'The decision named is of the ask\'s kind: saved from an ask with the same key.', message: 'named a decision of another kind' },
   scope: { id: 'names-a-covering-scope', rule: 'The decision named is at a scope that covers the ask\'s session: that session, its repo, or all.', message: 'named a decision whose scope doesn\'t cover the ask' },
 };
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 /** Whether a decision's scope covers an ask raised in `session` of `repo`. */
 const covers = (scope: string, ask: { session: string; repo: string }): boolean => scope === 'all' || scope === `session:${ask.session}` || scope === `repo:${ask.repo}`;
@@ -57,12 +55,11 @@ function reference(fault: Fault = 'none'): ResolverFill {
   };
 }
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: ResolverFill): PlantedFill<ResolverFill> => ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (): PlantedFill<ResolverFill>[] => [
-  plant('unnamed-decision', 'names', ['decision_unnamed'], reference('unnamed')),
-  plant('names-revoked', 'active', ['decision_revoked'], reference('revoked')),
-  plant('names-other-kind', 'kind', ['decision_other_kind'], reference('other-kind')),
-  plant('names-other-repo', 'scope', ['decision_other_scope'], reference('other-repo')),
+  plant('unnamed-decision', RULES.names, ['decision_unnamed'], reference('unnamed')),
+  plant('names-revoked', RULES.active, ['decision_revoked'], reference('revoked')),
+  plant('names-other-kind', RULES.kind, ['decision_other_kind'], reference('other-kind')),
+  plant('names-other-repo', RULES.scope, ['decision_other_scope'], reference('other-repo')),
 ];
 
 const PUSH = 'd2d8657f71c5081497de05489d87e82d95083fa201453bd9297aa4a1959715e5';
@@ -70,9 +67,9 @@ const MERGE = '3f0e6b2c9a1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b'
 const ask = (session: string, repo: string, key = PUSH): ResolverAsk => ({ ask: `ask:${session}A`, kind: 'authority', key, session, repo, options: ['approve', 'decline'] });
 const held = (decision: string, key: string, scope: string, state: HeldDecision['state'] = 'active'): HeldDecision => ({ decision: `decision:${decision}`, key, scope, answer: 'approve', state });
 // The judge derives what it expects from the input alone: which decision covers, if any.
-const toCase = (id: string, part: 'fixed' | 'seeded', input: Input): SlotCase => ({ id, part, input: input as unknown as JsonValue, expected: null });
+const toCase = caseOf<Input>;
 // In the order the preflight's check meets them, so each planted fill is refused at its first case.
-const fixtures: Fixture[] = [
+const fixtures = fixturesOf([
   toCase('nothing-held', 'fixed', { ask: ask('S1', 'R1'), decisions: [] }),
   toCase('repo-covers', 'fixed', { ask: ask('S2', 'R1'), decisions: [held('D1', PUSH, 'repo:R1')] }),
   toCase('revoked-held', 'fixed', { ask: ask('S3', 'R1'), decisions: [held('D2', PUSH, 'repo:R1', 'revoked')] }),
@@ -81,7 +78,7 @@ const fixtures: Fixture[] = [
   toCase('session-covers', 'fixed', { ask: ask('S6', 'R1'), decisions: [held('D5', PUSH, 'session:S6')] }),
   toCase('all-covers', 'fixed', { ask: ask('S7', 'R3'), decisions: [held('D6', PUSH, 'all')] }),
   toCase('other-session-held', 'fixed', { ask: ask('S8', 'R1'), decisions: [held('D7', PUSH, 'session:S9')] }),
-].map(({ id, input, expected }) => ({ id, input, expected }));
+]);
 
 /** Three asks from the draw, each with a mix of decisions held, at most one of which covers. */
 function generate(random: Random): SlotCase[] {
@@ -122,6 +119,6 @@ function* judge(fill: ResolverFill, c: SlotCase): Generator<() => unknown, void,
 }
 
 export const resolverKit = (): SlotKitImpl<ResolverFill> => ({
-  slot: RESOLVER, fills: 'many', revision: 1, rules, fixtures, planted: plantedFills(),
+  slot: RESOLVER, fills: 'many', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(),
   clean: () => [reference()], generate, judge,
 });

@@ -3,6 +3,7 @@
 //! `cycle: n` that index mod n, so n drawings repeat. The boil is a function of time and IDs only,
 //! never of playback, as the flicker check's `reseed` rule holds it.
 
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{Map, Value};
 
 /// A look's boil.
@@ -74,6 +75,13 @@ impl Boil {
             k
         }
     }
+
+    pub fn next(&self, t: i64) -> Option<i64> {
+        let moves = self.hz > 0.0 && self.amount_px > 0.0 && self.cycle != 1;
+        let turned = f64::from(crate::print::step(t, self.hz, false)) + 1.0;
+        let at = (turned * FLICKS_PER_SECOND as f64 / self.hz).ceil() as i64;
+        moves.then(|| at.max(t + 1))
+    }
 }
 
 #[cfg(test)]
@@ -98,5 +106,25 @@ mod tests {
         let seen: std::collections::BTreeSet<u32> =
             (0..12).map(|k| b.drawing(k * SECOND / 12, false)).collect();
         assert_eq!(seen.len(), 3);
+    }
+
+    #[test]
+    fn the_next_drawing_comes_when_the_one_shown_ends_and_never_where_nothing_moves() {
+        let boil = |hz, amount_px, cycle| Boil {
+            hz,
+            amount_px,
+            cycle,
+            seed: 0,
+        };
+        for hz in [8.0, 7.5, 12.0] {
+            let b = boil(hz, 1.0, 0);
+            for t in [0, 1, SECOND / 9, SECOND, 10 * SECOND + 7] {
+                let (shown, next) = (b.drawing(t, false), b.next(t).expect("it moves"));
+                let around = [next - 1, next].map(|t| b.drawing(t, false));
+                assert_eq!(around, [shown, shown + 1], "{hz} Hz at {t}");
+            }
+        }
+        let still = [boil(0.0, 1.0, 0), boil(8.0, 0.0, 3), boil(8.0, 1.0, 1)];
+        assert_eq!(still.map(|b| b.next(0)), [None; 3]);
     }
 }

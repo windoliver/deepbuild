@@ -19,6 +19,8 @@ use deep_canvas_physics::check::{MOVED_INSTANCER, SCATTERED_INSTANCER};
 use deep_canvas_physics::doc::{ForceKind, Refusal, World};
 use serde_json::{json, Map, Value};
 
+use crate::refusal;
+
 /// What a read sets.
 enum Sets {
     Follow(String),
@@ -43,15 +45,6 @@ pub struct Scene {
     /// `pos` and `rot` (a quaternion) at t = 0: the frame its columns hold each body's pose in.
     pub frames: Map<String, Value>,
     pub ragdolls: Option<std::sync::Arc<crate::ragdoll::Ragdolls>>,
-}
-
-fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Refusal {
-    Refusal {
-        code,
-        path,
-        actual,
-        what,
-    }
 }
 
 /// Whether one path holds the other: `items/ball/at` holds `items/ball/at/pos/1`.

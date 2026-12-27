@@ -9,6 +9,7 @@ const SHADER: &str = concat!(
     include_str!("sheen_table.wgsl"),
     include_str!("bare.wgsl"),
     include_str!("bare_terms.wgsl"),
+    include_str!("hair_fiber.wgsl"),
     include_str!("hair.wgsl"),
     include_str!("brush.wgsl"),
     include_str!("brush_shade.wgsl"),
@@ -58,4 +59,28 @@ pub(crate) fn scene_source(rays: bool) -> String {
         if rays { RAY_SHADE } else { NO_RAY_SHADE },
     ]
     .concat()
+}
+
+#[cfg(test)]
+mod tests {
+    fn validate(source: &str) {
+        let module = naga::front::wgsl::parse_str(source)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+    }
+
+    #[test]
+    fn the_scene_shader_with_traced_rays_parses_and_validates() {
+        validate(&super::scene_source(true));
+    }
+
+    #[test]
+    fn the_scene_shader_without_traced_rays_parses_and_validates() {
+        validate(&super::scene_source(false));
+    }
 }

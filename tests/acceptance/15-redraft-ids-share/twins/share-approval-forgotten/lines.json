@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "          approved.set(pair, yes);"
+      ],
+      "wrong": [
+        "          void approved.get(pair);"
+      ]
+    }
+  ]
+}

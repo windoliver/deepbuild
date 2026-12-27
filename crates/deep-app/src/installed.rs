@@ -109,11 +109,8 @@ pub(crate) fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
-        let (entry, into) = {
-            let entry = entry?;
-            let into = to.join(entry.file_name());
-            (entry, into)
-        };
+        let entry = entry?;
+        let into = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             copy_folder(&entry.path(), &into)?;
         } else {

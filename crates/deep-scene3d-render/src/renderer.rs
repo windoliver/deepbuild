@@ -97,6 +97,7 @@ pub struct Renderer {
     /// This frame's lobe table (#428), each distinct lobe set once, entry k + 1 at k.
     pub(super) lobe_buffer: wgpu::Buffer,
     pub(super) lobe_table: Vec<LobeEntry>,
+    pub(super) hairs: Vec<LobeEntry>,
     /// The opaque scene's copy with mips while a scene holds a transmissive part (#428), and the
     /// texel that stands in for it.
     pub(super) glass: Option<glass::Glass>,

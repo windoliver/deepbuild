@@ -10,7 +10,7 @@ use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State};
 use serde_json::{Map, Value};
 
-use crate::scene::Refused;
+use crate::scene::{bad, Refused};
 
 use crate::surface::KEEPS_FIRST;
 
@@ -123,10 +123,8 @@ pub fn lowered(
             .expect("vars");
         for (name, v) in vars.iter_mut() {
             let Value::String(path) = v else { continue };
-            let x = value(path, map, program, state, t).ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: format!("items/{id}{p}/{name}"),
-            })?;
+            let x = value(path, map, program, state, t)
+                .ok_or_else(|| bad("ref_unresolved", format!("items/{id}{p}/{name}")))?;
             *v = Value::from(x);
         }
     }
@@ -145,10 +143,7 @@ pub fn at(doc: &Value, t: i64, planted: Option<&str>) -> Result<Option<Value>, R
     if !reading {
         return Ok(None);
     }
-    let program = Program::compile(map).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
+    let program = Program::compile(map).map_err(|r| bad(r.code, r.path))?;
     let mut state = program.state();
     program.evaluate_local(t, Validity::Full, &mut state);
     Ok(lowered(map, &program, &state, t, planted)?.map(Value::Object))

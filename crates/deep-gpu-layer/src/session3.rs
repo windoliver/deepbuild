@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use deep_canvas_effects::interp::Image;
 use deep_canvas_scene3d::{light, look::Look3, scene::Scene};
 use deep_effects_render::frame::{self as fx, Effects};
-use deep_gpu::device::Backend;
+use deep_gpu::device::{Backend, Device};
 use deep_gpu::encode::Pool;
 use deep_gpu::failed::{PlantedBuffer, Status};
 use deep_gpu::stamps::resolve_after_passes;
@@ -18,92 +18,25 @@ use deep_scene3d_render::held_items::Planted as Held;
 use deep_scene3d_render::lens_resample;
 use deep_scene3d_render::status::{self, SharedStage, Stage};
 use deep_scene3d_render::surface::{Surface, Upscale};
-use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler};
+use deep_scene3d_render::{Counts, Module3, Planted as Planted3, Profiler, Renderer};
 use serde_json::{json, Value};
 
 use crate::plants::{lens_planted, previous_pose};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-const SAMPLE_FAILS: &str = "sample_fails_on_the_gpu";
-pub(crate) const PLANTED: [&str; 65] = [
-    "shafts_ignore_shadow",
-    "shafts_offset_from_frames_drawn",
-    "probe_key_influence_only",
-    "probe_key_omits_lights",
-    "probe_capture_ignores_far",
-    "probe_parallax_none",
-    deep_effects_render::light_fn::BY_MAX,
-    "cull_ignores_offset_max",
-    "ids_without_offset",
-    "texture_per_frame",
-    "sampler_per_frame",
-    "view_per_frame",
-    "mask_cutoff_fixed",
-    "mask_spread_by_level",
-    "mask_hash_by_pixel",
-    deep_scene3d_render::skins::PLANTED[0],
-    deep_scene3d_render::skins::PLANTED[1],
-    deep_scene3d_render::skins::PLANTED[2],
-    deep_scene3d_render::skins::strands::PLANTED[0],
-    deep_scene3d_render::skins::strands::PLANTED[1],
-    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[0],
-    deep_scene3d_render::skins::strands::PLANTED[2],
-    deep_scene3d_render::sss::PLANTED,
-    crate::view3d::budget_notices::FALLBACK_EVERY_FRAME[1],
-    deep_scene3d_render::skins::strands::PLANTED[3],
-    deep_scene3d_render::skins::strands::PLANTED[4],
-    deep_scene3d_render::rays::PLANTED[0],
-    deep_scene3d_render::rays::PLANTED[1],
-    deep_scene3d_render::rays::PLANTED[2],
-    deep_scene3d_render::rays::PLANTED[3],
-    deep_scene3d_render::rays::PLANTED[4],
-    deep_scene3d_render::rays::PLANTED[5],
-    deep_scene3d_render::rays::PLANTED[6],
-    deep_scene3d_render::rays::PLANTED[7],
-    AUTO_BY_NAME,
-    AUTO_UNNAMED_AS_HARDWARE,
-    SNAPSHOT_KEY_OMITS_LIGHT,
-    deep_scene3d_render::skins::UPLOADS_EVERY_ITEM,
-    deep_scene3d_render::rays::PLANTED[8],
-    deep_scene3d_render::rays::PLANTED[12],
-    deep_scene3d_render::rays::PLANTED[13],
-    deep_scene3d_render::rays::PLANTED[14],
-    deep_scene3d_render::rays::PLANTED[15],
-    deep_scene3d_render::rays::PLANTED[16],
-    deep_scene3d_render::rays::PLANTED[17],
-    deep_scene3d_render::rays::PLANTED[18],
-    deep_scene3d_render::skins::PLANTED[3],
-    deep_scene3d_render::skins::PLANTED[4],
-    deep_scene3d_render::skins::PLANTED[5],
-    deep_scene3d_render::skins::PLANTED[6],
-    deep_scene3d_render::skins::PLANTED[7],
-    deep_scene3d_render::skins::PLANTED[8],
-    deep_scene3d_render::rays::PLANTED[9],
-    deep_scene3d_render::rays::PLANTED[10],
-    deep_scene3d_render::rays::PLANTED[11],
-    KEEPS_WINDOW_AT_REST,
-    LEAVES_OUT_DROPS_SHADOW_CASTERS,
-    LEAVES_OUT_REACHES_MIRRORS,
-    "water_reads_resolved_bed",
-    Held::NAMED[0].0,
-    Held::NAMED[1].0,
-    Held::NAMED[2].0,
-    Held::NAMED[3].0,
-    Held::NAMED[4].0,
-    SAMPLE_FAILS,
-];
-
-pub(crate) const AUTO_BY_NAME: &str = "auto_by_name";
-pub(crate) const AUTO_UNNAMED_AS_HARDWARE: &str = "auto_unnamed_as_hardware";
-pub(crate) const SNAPSHOT_KEY_OMITS_LIGHT: &str = "snapshot_key_omits_light";
-pub(crate) const KEEPS_WINDOW_AT_REST: &str = "window_reuse_at_rest";
-const LEAVES_OUT_DROPS_SHADOW_CASTERS: &str = "leaves_out_drops_shadow_casters";
-const LEAVES_OUT_REACHES_MIRRORS: &str = "leaves_out_reaches_mirrors";
+mod planted;
+pub(crate) use planted::{
+    AUTO_BY_NAME, AUTO_UNNAMED_AS_HARDWARE, KEEPS_WINDOW_AT_REST, PLANTED, SNAPSHOT_KEY_OMITS_LIGHT,
+};
+use planted::{
+    LEAVES_OUT_DROPS_SHADOW_CASTERS, LEAVES_OUT_REACHES_MIRRORS, RESPONSE_SHADOW_ONE, SAMPLE_FAILS,
+};
 
 pub use deep_scene3d_render::status::lock;
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
+    let in_rays = p == Some(Planted::Named(RESPONSE_SHADOW_ONE));
     let lens = lens_planted(p);
     let named = |i: usize| p == Some(Planted::Named(deep_scene3d_render::targets::PLANTED[i]));
     Planted3 {
@@ -261,7 +194,6 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             ies_peak: p == Some(Planted::IesPeakNormalized),
             unsnapped: p == Some(Planted::CascadeUnsnapped),
             no_reach: p == Some(Planted::CascadeNoPenumbraReach),
-            noise_from_frame: p == Some(Planted::SoftNoiseFromFrame),
             filter_in_texels: p == Some(Planted::CascadeFilterInTexels),
             sun_acne: p == Some(Planted::SunShadowAcne),
             sun_dropped_grazing: p == Some(Planted::SunShadowDroppedAtGrazing),
@@ -334,7 +266,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             Planted::LoopViewAway,
         ]
         .iter()
-        .position(|q| p == Some(*q))
+        .position(|q| p == Some(*q) || (*q == Planted::LoopShadowOne && in_rays))
         .map_or(0, |i| 16 << i)
             // #458's, above #1381's bit: scene3d.wgsl's `P_SUM_CLAMPED` and the two after it, then
             // #2054's `P_WINDOW_SQUARED`.
@@ -675,15 +607,7 @@ fn compile_sky(app: &mut App) -> Result<(), Value> {
 pub fn masks(app: &mut App, item: &str, level: u32) -> Vec<(&'static str, [u32; 2], Vec<u8>)> {
     use deep_scene3d_render::MaskPass;
     let item = item.to_string();
-    app.worker.run(move |state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        let Some(r) = shared.renderer.as_ref() else {
-            return Vec::new();
-        };
+    seen(app, move |r, device| {
         [
             ("color", MaskPass::Color),
             ("depth", MaskPass::Depth),
@@ -692,7 +616,7 @@ pub fn masks(app: &mut App, item: &str, level: u32) -> Vec<(&'static str, [u32; 
         ]
         .into_iter()
         .filter_map(|(name, pass)| {
-            let (size, bytes) = r.mask_dump(&device, pass, &item, level)?;
+            let (size, bytes) = r.mask_dump(device, pass, &item, level)?;
             Some((name, size, bytes))
         })
         .collect()
@@ -700,15 +624,7 @@ pub fn masks(app: &mut App, item: &str, level: u32) -> Vec<(&'static str, [u32; 
 }
 
 pub fn fog_points(app: &App, at: Vec<[f64; 2]>, view: [u32; 2]) -> Result<Vec<[f32; 4]>, Value> {
-    app.worker
-        .run(move |state| -> Result<Vec<[f32; 4]>, String> {
-            let s = state.scene3d.as_mut().ok_or("no session")?;
-            let device = s.view.device().clone();
-            let shared = lock(&s.shared);
-            let r = shared.renderer.as_ref().ok_or("no renderer")?;
-            Ok(r.fog_points(&device, &at, view))
-        })
-        .map_err(|e| refused("render_failed", e))
+    rendered(app, move |r, device| Ok(r.fog_points(device, &at, view)))
 }
 
 pub fn volumes_key(app: &App) -> Option<deep_scene3d_render::volumes::Key> {
@@ -792,48 +708,24 @@ pub fn aov(app: &App) -> Option<deep_scene3d_render::aov::Aov> {
 
 /// Which whole solids each pass of the frame just drawn drew (#1637).
 pub fn kept_items(app: &mut App) -> Vec<(String, Vec<String>)> {
-    app.worker.run(|state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        shared
-            .renderer
-            .as_ref()
-            .map_or(Vec::new(), |r| r.read_kept_items(&device))
-    })
+    seen(app, |r, device| r.read_kept_items(device))
 }
 
 pub fn motion_targets(app: &mut App) -> Vec<(&'static str, [u32; 2], Option<u64>)> {
-    app.worker.run(|state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        shared.renderer.as_ref().map_or(Vec::new(), |r| {
-            r.motion_rows()
-                .into_iter()
-                .map(|(name, t)| {
-                    let size = [t.width(), t.height()];
-                    (name, size, deep_gpu::memory::texture(&device, t))
-                })
-                .collect()
-        })
+    seen(app, |r, device| {
+        r.motion_rows()
+            .into_iter()
+            .map(|(name, t)| {
+                let size = [t.width(), t.height()];
+                (name, size, deep_gpu::memory::texture(device, t))
+            })
+            .collect()
     })
 }
 
 /// Each tiled light's texels as the frame just drawn read them, by light ID (#2034).
 pub fn map_texels(app: &mut App) -> Vec<(String, Vec<u8>)> {
-    app.worker.run(|state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        (shared.renderer.as_ref()).map_or(Vec::new(), |r| r.map_texels(&device))
-    })
+    seen(app, |r, device| r.map_texels(device))
 }
 
 /// Draws the session from the CPU's f64 cull (#484).
@@ -862,17 +754,7 @@ pub fn keep_first(app: &mut App, backdrop: bool, mirror: bool) {
 
 /// What each culled list of the frame just drawn kept (#484).
 pub fn kept(app: &mut App) -> Vec<deep_scene3d_render::KeptRow> {
-    app.worker.run(|state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        shared
-            .renderer
-            .as_ref()
-            .map_or(Vec::new(), |r| r.read_kept(&device))
-    })
+    seen(app, |r, device| r.read_kept(device))
 }
 
 /// What the GPU drew for each of `ids` in the frame just drawn (#2016): the gust its sway used,
@@ -882,22 +764,14 @@ pub fn sway(
     scene: Arc<Scene>,
     ids: Vec<String>,
 ) -> Vec<(String, Option<f32>, Vec<[f64; 3]>)> {
-    app.worker.run(move |state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        let Some(r) = shared.renderer.as_ref() else {
-            return Vec::new();
-        };
+    seen(app, move |r, device| {
         let solids: Vec<&deep_canvas_scene3d::scene::Solid> = scene.every_solid().collect();
         ids.into_iter()
             .map(|id| {
                 let read = solids
                     .iter()
                     .find(|s| s.id == id)
-                    .and_then(|s| r.read_sway(&device, s));
+                    .and_then(|s| r.read_sway(device, s));
                 let (gust, positions) = read.unwrap_or_default();
                 (id, gust, positions)
             })
@@ -906,21 +780,13 @@ pub fn sway(
 }
 
 pub fn preskin(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(String, Value)> {
-    app.worker.run(move |state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        let Some(r) = shared.renderer.as_ref() else {
-            return Vec::new();
-        };
+    seen(app, move |r, device| {
         ids.into_iter()
             .map(|id| {
                 let rows = (scene.every_solid())
                     .filter_map(|s| Some((s, s.skin.as_ref().filter(|k| k.item == id)?)))
                     .filter_map(|(s, k)| {
-                        let v = r.read_skinned(&device, s)?;
+                        let v = r.read_skinned(device, s)?;
                         let node = &k.skeleton.bones[k.skeleton.skinned[k.node].node].id;
                         Some(json!({
                             "node": node,
@@ -938,20 +804,12 @@ pub fn preskin(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(Strin
 }
 
 pub fn strand_roots(app: &mut App, scene: Arc<Scene>, ids: Vec<String>) -> Vec<(String, Value)> {
-    app.worker.run(move |state| {
-        let Some(s) = state.scene3d.as_ref() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        let Some(r) = shared.renderer.as_ref() else {
-            return Vec::new();
-        };
+    seen(app, move |r, device| {
         ids.into_iter()
             .map(|id| {
                 let roots: Vec<[f64; 3]> = (scene.every_solid())
                     .filter(|s| s.strands.as_ref().is_some_and(|k| k.item == id))
-                    .filter_map(|s| r.read_strand_roots(&device, s))
+                    .filter_map(|s| r.read_strand_roots(device, s))
                     .flatten()
                     .collect();
                 (id, json!({"roots": roots}))
@@ -1105,49 +963,57 @@ pub fn draw(
     Ok(drawn)
 }
 
+fn seen<T: Send + 'static>(
+    app: &App,
+    read: impl FnOnce(&Renderer, &Device) -> Vec<T> + Send + 'static,
+) -> Vec<T> {
+    app.worker.run(move |state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        (shared.renderer.as_ref()).map_or_else(Vec::new, |r| read(r, &device))
+    })
+}
+
+fn rendered<T: Send + 'static>(
+    app: &App,
+    read: impl FnOnce(&mut Renderer, &Device) -> Result<T, String> + Send + 'static,
+) -> Result<T, Value> {
+    app.worker
+        .run(move |state| -> Result<T, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let mut shared = lock(&s.shared);
+            read(shared.renderer.as_mut().ok_or("no renderer")?, &device)
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
 /// #463: the view depth of the frame the session drew last, read back alone: what a look region's
 /// coverage reads, without the frame's other targets.
 pub fn view_depth(app: &App) -> Result<Option<Vec<u8>>, Value> {
     if app.backend == Backend::Noop {
         return Ok(None);
     }
-    app.worker
-        .run(move |state| -> Result<Option<Vec<u8>>, String> {
-            let s = state.scene3d.as_mut().ok_or("no session")?;
-            let device = s.view.device().clone();
-            let shared = lock(&s.shared);
-            let r = shared.renderer.as_ref().ok_or("no renderer")?;
-            Ok(r.read_view_depth(&device))
-        })
-        .map_err(|e| refused("render_failed", e))
+    rendered(app, |r, device| Ok(r.read_view_depth(device)))
 }
 
 /// #290: the shadow maps the frame the session drew last read, f32 depths: view3d's `shadow`
 /// target.
 pub fn shadows(app: &App) -> Result<Vec<u8>, Value> {
-    app.worker
-        .run(move |state| -> Result<Vec<u8>, String> {
-            let s = state.scene3d.as_mut().ok_or("no session")?;
-            let device = s.view.device().clone();
-            let shared = lock(&s.shared);
-            let r = shared.renderer.as_ref().ok_or("no renderer")?;
-            r.read_shadows(&device)
-                .ok_or("no shadow map read back".into())
-        })
-        .map_err(|e| refused("render_failed", e))
+    rendered(app, |r, device| {
+        r.read_shadows(device)
+            .ok_or("no shadow map read back".into())
+    })
 }
 
 pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<[f64; 3]>, Value> {
-    app.worker
-        .run(move |state| -> Result<Vec<[f64; 3]>, String> {
-            let s = state.scene3d.as_mut().ok_or("no session")?;
-            let device = s.view.device().clone();
-            let mut shared = lock(&s.shared);
-            let r = shared.renderer.as_mut().ok_or("no renderer")?;
-            r.probe_irradiance(&device, &at)
-                .ok_or("no probe points read back".into())
-        })
-        .map_err(|e| refused("render_failed", e))
+    rendered(app, move |r, device| {
+        r.probe_irradiance(device, &at)
+            .ok_or("no probe points read back".into())
+    })
 }
 
 pub fn rays_allowed(app: &App) -> bool {
@@ -1192,15 +1058,9 @@ pub fn gi_points(
 }
 
 pub fn shafts(app: &App) -> Result<Vec<u8>, Value> {
-    app.worker
-        .run(move |state| -> Result<Vec<u8>, String> {
-            let s = state.scene3d.as_mut().ok_or("no session")?;
-            let device = s.view.device().clone();
-            let shared = lock(&s.shared);
-            let r = shared.renderer.as_ref().ok_or("no renderer")?;
-            r.read_shafts(&device).ok_or("no shafts read back".into())
-        })
-        .map_err(|e| refused("render_failed", e))
+    rendered(app, |r, device| {
+        r.read_shafts(device).ok_or("no shafts read back".into())
+    })
 }
 
 /// #1634: each cluster's fill lights as the frame the session drew last walked them, read back
@@ -1209,14 +1069,7 @@ pub fn clusters(app: &App) -> Vec<deep_scene3d_render::fill::Cluster> {
     if app.backend == Backend::Noop {
         return Vec::new();
     }
-    app.worker.run(move |state| {
-        let Some(s) = state.scene3d.as_mut() else {
-            return Vec::new();
-        };
-        let device = s.view.device().clone();
-        let shared = lock(&s.shared);
-        (shared.renderer.as_ref()).map_or_else(Vec::new, |r| r.read_clusters(&device))
-    })
+    seen(app, |r, device| r.read_clusters(device))
 }
 
 fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Drawn, String> {
@@ -1280,6 +1133,7 @@ pub fn draw_on(
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
                 .filter(|_| !s.view.trailed())
+                .filter(|_| !(lock(&s.shared).renderer.as_ref()).is_some_and(|r| r.traces_still()))
                 .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);
@@ -1369,84 +1223,32 @@ pub fn draw_on(
             let mut shared = lock(&s.shared);
             shared.next = None;
             let r = shared.renderer.as_ref().ok_or("no renderer")?;
+            let read = read_targets && !noop;
             Ok(Drawn {
                 slot: drawn.slot,
                 settling: drawn.settling,
                 counts: r.counts().clone(),
                 picks: r.picks().iter().map(|(k, v)| (k.clone(), *v)).collect(),
                 bytes,
-                targets: if read_targets && !noop {
-                    r.read_targets(&device)
-                } else {
-                    None
-                },
-                pre_tone: if read_targets && !noop {
-                    r.read_pre_tone(&device)
-                } else {
-                    None
-                },
-                toned: if read_targets && !noop {
-                    r.read_toned(&device)
-                } else {
-                    None
-                },
-                view_depth: if read_targets && !noop {
-                    r.read_view_depth(&device)
-                } else {
-                    None
-                },
-                reflection: if read_targets && !noop {
-                    r.read_reflection(&device)
-                } else {
-                    None
-                },
-                foam: if read_targets && !noop {
-                    r.read_foam(&device)
-                } else {
-                    None
-                },
-                ao: if read_targets && !noop {
-                    r.read_ao(&device)
-                } else {
-                    None
-                },
+                targets: read.then(|| r.read_targets(&device)).flatten(),
+                pre_tone: read.then(|| r.read_pre_tone(&device)).flatten(),
+                toned: read.then(|| r.read_toned(&device)).flatten(),
+                view_depth: read.then(|| r.read_view_depth(&device)).flatten(),
+                reflection: read.then(|| r.read_reflection(&device)).flatten(),
+                foam: read.then(|| r.read_foam(&device)).flatten(),
+                ao: read.then(|| r.read_ao(&device)).flatten(),
                 rays: r.rays.receipt.clone(),
-                normal: if read_targets && !noop {
-                    r.read_normal(&device)
-                } else {
-                    None
-                },
-                reflection_hit: if read_targets && !noop {
-                    r.read_reflection_hit(&device)
-                } else {
-                    None
-                },
-                coc: if read_targets && !noop {
-                    r.read_coc(&device)
-                } else {
-                    None
-                },
-                velocity: if read_targets && !noop {
-                    r.read_velocity(&device)
-                } else {
-                    None
-                },
-                geometry_normal: if read_targets && !noop {
-                    r.read_geometry_normal(&device)
-                } else {
-                    None
-                },
+                normal: read.then(|| r.read_normal(&device)).flatten(),
+                reflection_hit: read.then(|| r.read_reflection_hit(&device)).flatten(),
+                coc: read.then(|| r.read_coc(&device)).flatten(),
+                velocity: read.then(|| r.read_velocity(&device)).flatten(),
+                geometry_normal: read.then(|| r.read_geometry_normal(&device)).flatten(),
                 aov: None,
-                backdrop: if read_targets && !noop {
-                    r.read_backdrop(&device)
-                } else {
-                    None
-                },
-                depth: if read_targets && !noop {
-                    r.read_depth(&device).map(|d| (d, r.depth_grows_nearer()))
-                } else {
-                    None
-                },
+                backdrop: read.then(|| r.read_backdrop(&device)).flatten(),
+                depth: read
+                    .then(|| r.read_depth(&device))
+                    .flatten()
+                    .map(|d| (d, r.depth_grows_nearer())),
                 gpu_bytes: profiler2
                     .as_ref()
                     .and_then(|_| deep_gpu::memory::allocated(&device)),

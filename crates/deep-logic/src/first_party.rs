@@ -29,7 +29,7 @@ macro_rules! pack_file {
 type Files = &'static [(&'static str, &'static [u8])];
 
 /// Each first-party pack's `pack.json`, and each asset it lists by its path.
-const PACKS: &[(&str, Files)] = &[
+static PACKS: &[(&str, Files)] = &[
     (
         include_str!("../../../packs/interfaces-1.0.0/pack.json"),
         &[
@@ -360,6 +360,46 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/life-1.0.0/pack.json"),
+        &[
+            pack_file!("life-1.0.0", "objects/life_ref.wasm"),
+            pack_file!("life-1.0.0", "objects/life_drifts_by_steps.wasm"),
+            pack_file!("life-1.0.0", "objects/life_drops_weights.wasm"),
+            pack_file!("life-1.0.0", "objects/life_no_clamp.wasm"),
+            pack_file!("life-1.0.0", "objects/life_hash_order.wasm"),
+            pack_file!("life-1.0.0", "data/weights.table"),
+            pack_file!("life-1.0.0", "data/weights.navg"),
+            pack_file!("life-1.0.0", "data/weights.units"),
+            pack_file!("life-1.0.0", "objects/weights.wasm"),
+            pack_file!("life-1.0.0", "fixtures/weights.json"),
+            pack_file!("life-1.0.0", "data/pairs.table"),
+            pack_file!("life-1.0.0", "data/pairs.navg"),
+            pack_file!("life-1.0.0", "data/pairs.units"),
+            pack_file!("life-1.0.0", "objects/affinity.wasm"),
+            pack_file!("life-1.0.0", "fixtures/affinity.json"),
+            pack_file!("life-1.0.0", "data/order.units"),
+            pack_file!("life-1.0.0", "objects/order.wasm"),
+            pack_file!("life-1.0.0", "fixtures/order.json"),
+            pack_file!("life-1.0.0", "data/hunger30.table"),
+            pack_file!("life-1.0.0", "data/hunger30.units"),
+            pack_file!("life-1.0.0", "objects/hunger.wasm"),
+            pack_file!("life-1.0.0", "fixtures/hunger.json"),
+            pack_file!("life-1.0.0", "objects/life_ref_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_ref_own.json"),
+            pack_file!("life-1.0.0", "objects/life_drifts_by_steps_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_drifts_by_steps_own.json"),
+            pack_file!("life-1.0.0", "objects/life_drops_weights_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_drops_weights_own.json"),
+            pack_file!("life-1.0.0", "objects/life_no_clamp_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_no_clamp_own.json"),
+            pack_file!("life-1.0.0", "objects/life_hash_order_own.wasm"),
+            pack_file!("life-1.0.0", "fixtures/life_hash_order_own.json"),
+            pack_file!("life-1.0.0", "objects/life_table.wasm"),
+            pack_file!("life-1.0.0", "data/seventeen_needs.table"),
+            pack_file!("life-1.0.0", "data/need_past_count.table"),
+        ],
+    ),
+    (
         include_str!("../../../packs/references-1.0.0/pack.json"),
         &[
             pack_file!("references-1.0.0", "objects/physics2d_ref.wasm"),
@@ -539,6 +579,11 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
 ];
+
+pub(crate) fn number(path: &str) -> Option<f64> {
+    let value = packs().iter().find_map(|p| p.pointer(path));
+    value.and_then(Value::as_f64)
+}
 
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and
 /// the interfaces each declares.
