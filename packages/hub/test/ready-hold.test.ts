@@ -84,6 +84,28 @@ it('warming makes no forge call before it returns, and reads the session\'s issu
   expect(reads).toBe(2);
 });
 
+it('a project\'s reading is asked of the forge at most once in 5 minutes, also while the forge fails', async () => {
+  const cwd = checkout('claude/issue-30-search');
+  let clock = 1_000_000;
+  let asked = 0;
+  const ready = new Ready({
+    forge: async () => ({ ready: async () => { asked++; return undefined; }, issueState: async () => 'open' }),
+    live: () => [],
+    plant: () => undefined,
+    now: () => clock,
+    appendCore: async () => undefined,
+  });
+  for (let minute = 0; minute < 5; minute++) {
+    ready.warm(cwd);
+    await ready.first('acme/widgets');
+    clock += 61_000;
+  }
+  expect(asked).toBe(1);
+  ready.warm(cwd);
+  await ready.first('acme/widgets');
+  expect(asked).toBe(2);
+});
+
 it('a session\'s own start, prompts and stops warm the reading, and no tool hook or subagent\'s stop does, even as a session\'s first hook', () => {
   const warmed: string[] = [];
   const sessions = new SessionState({

@@ -16,7 +16,6 @@ interface ReadyOptions {
 }
 
 const REFRESH_MS = 5 * 60_000;
-const RETRY_MS = 60_000;
 const OWN_MS = 30_000;
 const SHOWN = 3;
 const STARTS_FIRST = new Set(['reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready']);
@@ -94,9 +93,8 @@ export class Ready {
     this.held.set(repo, next);
     next.pending = new Promise<Raw | undefined>((done) => setImmediate(() => void (this.forged ??= this.o.forge()).then((f) => f.ready(repo)).then((raw) => {
       if (raw) next.raw = raw;
-      else next.at = this.o.now() - REFRESH_MS + RETRY_MS;
       done(next.raw);
-    }, () => { next.at = this.o.now() - REFRESH_MS + RETRY_MS; done(next.raw); })));
+    }, () => done(next.raw))));
     return next.raw;
   }
 
