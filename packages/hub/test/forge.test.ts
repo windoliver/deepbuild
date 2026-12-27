@@ -239,7 +239,7 @@ describe('Forge.ready', () => {
     });
     const raw = await new Forge(api, undefined, 60_000).ready('acme/widgets');
     expect(asked).toEqual(['/repos/acme/widgets/issues', '/repos/acme/widgets/issues', '/repos/acme/widgets/issues', '/repos/acme/widgets/pulls']);
-    expect(raw?.open.filter((t) => Array.isArray(t.blockers) && !t.blockers.length).map((t) => t.number)).toEqual(Array.from({ length: 100 }, (_, k) => 3 * k + 1));
+    expect(raw?.open.filter((t) => Array.isArray(t.blockers) && !t.blockers.length && !t.openLinks).map((t) => t.number)).toEqual(Array.from({ length: 100 }, (_, k) => 3 * k + 1));
   });
 
   it('a Depends on target the forge refuses keeps only its own issue waiting, naming the answer, and the rest of the reading stands', async () => {
@@ -266,6 +266,18 @@ describe('Forge.ready', () => {
     await new Forge(api, undefined, 60_000).ready('acme/widgets', closed);
     expect(asked.filter((p) => p === '/repos/acme/widgets/issues/901')).toEqual(['/repos/acme/widgets/issues/901']);
   });
+
+  for (const [status, headers] of [[429, {}], [503, {}], [403, { 'x-ratelimit-remaining': '0' }]] as const) {
+    it(`a forge that answers ${status}${status === 403 ? ' with its rate limit spent' : ''} mid-scan gives no reading, so the one held stands, rather than holding every issue back`, async () => {
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+        if (url.pathname === '/repos/acme/widgets/issues') return new Response(JSON.stringify([issue(1, { body: '### Depends on\n\n- #900\n' }), issue(2)]), { status: 200 });
+        if (url.pathname === '/repos/acme/widgets/issues/900') return new Response('{}', { status, headers });
+        return new Response('[]', { status: 200 });
+      }) as typeof fetch;
+      expect(await new Forge(api, undefined, 60_000).ready('acme/widgets')).toBeUndefined();
+    });
+  }
 
   it('an open pull request that closes an issue by its full name, acme/widgets#2, links that issue', async () => {
     answer((url) => {

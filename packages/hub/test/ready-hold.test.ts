@@ -9,7 +9,7 @@ import type { Raw, Task } from '../src/forge.js';
 import { Ready } from '../src/ready.js';
 import { SessionState } from '../src/session-state.js';
 
-const task = (number: number): Task => ({ number, title: `t${number}`, url: `https://github.com/acme/widgets/issues/${number}`, milestone: null, blockers: [], blocking: 0 });
+const task = (number: number): Task => ({ number, title: `t${number}`, url: `https://github.com/acme/widgets/issues/${number}`, milestone: null, blockers: [], openLinks: 0, blocking: 0 });
 const made: string[] = [];
 
 function checkout(branch: string): string {
@@ -24,7 +24,7 @@ function checkout(branch: string): string {
 function readyOn(state: () => Promise<string | undefined>, now: () => number = () => Date.now(), forged: () => void = () => undefined): Ready {
   const raw: Raw = { open: [task(24), task(25)], linked: [] };
   return new Ready({
-    forge: async () => { forged(); return { ready: async () => raw, issueState: state }; },
+    forge: async () => { forged(); return { ready: async () => raw, blocking: async () => [], issueState: state }; },
     live: () => [],
     plant: () => undefined,
     now,
@@ -92,7 +92,7 @@ it('a project\'s reading is asked of the forge at most once in 5 minutes, also w
   let clock = 1_000_000;
   let asked = 0;
   const ready = new Ready({
-    forge: async () => ({ ready: async () => { asked++; return undefined; }, issueState: async () => 'open' }),
+    forge: async () => ({ ready: async () => { asked++; return undefined; }, blocking: async () => [], issueState: async () => 'open' }),
     live: () => [],
     plant: () => undefined,
     now: () => clock,
@@ -154,7 +154,7 @@ it('long after the hub\'s first minute, the reading still reads the forge: an is
 it('the receipt\'s next issue leaves out the issue its pull request closed, and counts what that issue blocked as ready', async () => {
   const cwd = checkout('claude/issue-41-tax');
   const raw: Raw = { open: [{ ...task(41), milestone: { number: 1, title: 'MVP', due: 1 } }, { ...task(42), milestone: { number: 1, title: 'MVP', due: 1 }, blockers: [41] }], linked: [] };
-  const ready = new Ready({ forge: async () => ({ ready: async () => raw, issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+  const ready = new Ready({ forge: async () => ({ ready: async () => raw, blocking: async () => [], issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
   ready.warm(cwd);
   expect((await ready.first('Acme/Widgets', [41]))?.number).toBe(42);
 });
@@ -162,7 +162,7 @@ it('the receipt\'s next issue leaves out the issue its pull request closed, and 
 it('with no reading yet and the forge still reading, the receipt\'s next issue gives up after 5 seconds and names none', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout'] });
   try {
-    const never = new Ready({ forge: async () => ({ ready: () => new Promise<undefined>(() => undefined), issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+    const never = new Ready({ forge: async () => ({ ready: () => new Promise<undefined>(() => undefined), blocking: async () => [], issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
     let named: unknown = 'not yet';
     const asked = never.first('acme/widgets').then((n) => { named = n; });
     await vi.advanceTimersByTimeAsync(4_999);
@@ -180,7 +180,7 @@ it('a live session\'s project is read again every 5 minutes with no hook, so an 
     let reads = 0;
     let state = 'open';
     const raw: Raw = { open: [task(24), task(25)], linked: [] };
-    const ready = new Ready({ forge: async () => ({ ready: async () => { reads++; return raw; }, issueState: async () => state }), live: () => [['s1', { cwd }]], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+    const ready = new Ready({ forge: async () => ({ ready: async () => { reads++; return raw; }, blocking: async () => [], issueState: async () => state }), live: () => [['s1', { cwd }]], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
     ready.warm(cwd);
     await ready.first('acme/widgets');
     state = 'closed';
@@ -194,7 +194,33 @@ it('of two ready issues in one milestone, the one the forge says blocks more is 
   const cwd = checkout('main');
   const m = { number: 1, title: 'MVP', due: 1 };
   const raw: Raw = { open: [{ ...task(5), milestone: m, blocking: 0 }, { ...task(6), milestone: m, blocking: 3 }], linked: [] };
-  const ready = new Ready({ forge: async () => ({ ready: async () => raw, issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+  const ready = new Ready({ forge: async () => ({ ready: async () => raw, blocking: async () => [], issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
   ready.warm(cwd);
   expect((await ready.first('acme/widgets'))?.number).toBe(6);
+});
+
+it('the receipt\'s next issue counts an issue whose only open blocked-by link was the one its pull request closed as ready', async () => {
+  const cwd = checkout('main');
+  const m = { number: 1, title: 'MVP', due: 1 };
+  const raw: Raw = { open: [{ ...task(41), milestone: m, blocking: 1 }, { ...task(42), milestone: m, openLinks: 1 }, { ...task(50), milestone: null }], linked: [] };
+  const ready = new Ready({ forge: async () => ({ ready: async () => raw, blocking: async (_r: string, n: number) => (n === 41 ? [42] : []), issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+  ready.warm(cwd);
+  expect((await ready.first('acme/widgets', [41]))?.number).toBe(42);
+});
+
+it('an issue both named in a Depends on list and linked as blocked counts once toward what its blocker unblocks', async () => {
+  const cwd = checkout('main');
+  const m = { number: 1, title: 'MVP', due: 1 };
+  const raw: Raw = { open: [{ ...task(5), milestone: m, blocking: 1 }, { ...task(6), milestone: m, blocking: 2 }, { ...task(7), milestone: m, blockers: [5], openLinks: 1 }], linked: [] };
+  const ready = new Ready({ forge: async () => ({ ready: async () => raw, blocking: async () => [], issueState: async () => 'open' }), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+  ready.warm(cwd);
+  expect((await ready.first('acme/widgets'))?.number).toBe(6);
+});
+
+it('the receipt, asked in the forge\'s casing before any hook, leaves out an issue a session works in a checkout whose origin is cased otherwise', async () => {
+  const cwd = checkout('claude/issue-41-tax');
+  writeFileSync(join(cwd, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/Acme/Widgets.git\n');
+  const raw: Raw = { open: [task(41), task(43)], linked: [] };
+  const ready = new Ready({ forge: async () => ({ ready: async () => raw, blocking: async () => [], issueState: async () => 'open' }), live: () => [['s1', { cwd }]], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+  expect((await ready.first('acme/widgets'))?.number).toBe(43);
 });

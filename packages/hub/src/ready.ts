@@ -8,7 +8,7 @@ import { byMilestone } from './work-rule.js';
 
 interface Ordered { ready: Task[]; waiting: string[]; open: Task[]; held: Map<number, string> }
 interface ReadyOptions {
-  forge(): Promise<Pick<Forge, 'ready' | 'issueState'>>;
+  forge(): Promise<Pick<Forge, 'ready' | 'issueState' | 'blocking'>>;
   live(): Iterable<[string, { cwd: string }]>;
   plant(): string | undefined;
   now(): number;
@@ -57,9 +57,9 @@ function order(raw: Raw, worked: ReadonlyMap<number, string>, plant?: string): O
     if (plant !== 'reading-offers-worked' && (worked.has(t.number) || linked.has(t.number))) continue;
     const blockers = Array.isArray(t.blockers) ? t.blockers : plant === 'reading-unreadable-link-closed' ? [] : undefined;
     if (!blockers) waiting.push((t.blockers as { unread: string }).unread);
-    else if (!blockers.length) ready.push(t);
+    else if (!blockers.length && !t.openLinks) ready.push(t);
   }
-  const unblocks = (n: number): number => raw.open.filter((t) => Array.isArray(t.blockers) && t.blockers.includes(n)).length + (raw.open.find((t) => t.number === n)?.blocking ?? 0);
+  const unblocks = (n: number): number => Math.max(raw.open.filter((t) => Array.isArray(t.blockers) && t.blockers.includes(n)).length, raw.open.find((t) => t.number === n)?.blocking ?? 0);
   ready.sort((a, b) => (plant === 'reading-orders-by-number' ? 0 : byMilestone(a.milestone, b.milestone) || unblocks(b.number) - unblocks(a.number)) || a.number - b.number);
   return { ready, waiting, open: raw.open, held };
 }
@@ -85,7 +85,7 @@ export class Ready {
 
   private repoOf(cwd: string): string | undefined {
     if (!this.origins.has(cwd)) this.origins.set(cwd, originOf(cwd));
-    return this.origins.get(cwd);
+    return this.origins.get(cwd)?.toLowerCase();
   }
 
   private reading(repo: string): Raw | undefined {
@@ -128,12 +128,21 @@ export class Ready {
   }
 
   async first(asked: string, closes: readonly number[] = []): Promise<{ number: number; url: string } | null> {
-    const repo = [...this.held.keys()].find((k) => k.toLowerCase() === asked.toLowerCase()) ?? asked;
-    const held = this.reading(repo) ?? await Promise.race([this.held.get(repo)?.pending, new Promise<undefined>((done) => setTimeout(done, FIRST_MS))]);
-    const raw = held && closes.length ? { ...held, open: held.open.filter((t) => !closes.includes(t.number)).map((t) => (Array.isArray(t.blockers) ? { ...t, blockers: t.blockers.filter((b) => typeof b !== 'number' || !closes.includes(b)) } : t)) } : held;
-    const t = raw ? order(raw, this.worked(repo), this.o.plant()).ready[0] : undefined;
+    const repo = asked.toLowerCase();
+    let timer: Parameters<typeof clearTimeout>[0];
+    const within = <T>(p: Promise<T> | undefined): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((done) => { timer = setTimeout(done, FIRST_MS); })]).finally(() => clearTimeout(timer));
+    const held = this.reading(repo) ?? await within(this.held.get(repo)?.pending);
+    if (!held) return null;
+    const freed = closes.length && held.open.some((t) => t.openLinks) ? (await within(Promise.all(closes.map((n) => this.o.forge().then((f) => f.blocking(repo, n)))).catch(() => undefined)))?.flat() ?? [] : [];
+    const raw = closes.length ? { ...held, open: held.open.filter((t) => !closes.includes(t.number)).map((t) => ({
+      ...t,
+      openLinks: Math.max(0, t.openLinks - freed.filter((n) => n === t.number).length),
+      blockers: Array.isArray(t.blockers) ? t.blockers.filter((b) => typeof b !== 'number' || !closes.includes(b)) : t.blockers,
+    })) } : held;
+    const t = order(raw, this.worked(repo), this.o.plant()).ready[0];
     return t ? { number: t.number, url: t.url } : null;
   }
+
 
   warm(cwd: string): void {
     const repo = this.repoOf(cwd);

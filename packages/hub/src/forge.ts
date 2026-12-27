@@ -17,7 +17,7 @@ const isPerson = (user: unknown, author: unknown): boolean => isObj(user) && typ
 
 type PrState = 'open' | 'checks running' | 'merged' | 'released';
 const closes = (body: string): number | undefined => closingIssues(body)[0];
-export interface Task { number: number; title: string; url: string; milestone: { number: number; title: string; due: number | null } | null; blockers: (number | string)[] | { unread: string }; blocking: number }
+export interface Task { number: number; title: string; url: string; milestone: { number: number; title: string; due: number | null } | null; blockers: (number | string)[] | { unread: string }; openLinks: number; blocking: number }
 export interface Raw { open: Task[]; linked: [number, number][] }
 interface Issue { number: number; state: string; body: string; url: string; held: boolean }
 const issueOf = (i: Obj): Issue => ({
@@ -34,6 +34,7 @@ export class Forge {
     const left = this.deadline - Date.now();
     if (left <= 0) throw Error('the receipt\'s forge budget is spent');
     const res = await (await import('@deepbuild/github')).forgeFetch(this.api, path, { token: this.token, signal: AbortSignal.timeout(left) });
+    if (res.status === 429 || res.status >= 500 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) throw Error(`the forge could not answer ${path} now (${res.status})`);
     if (!res.ok) throw Error(`the forge answered ${res.status} for ${path}`);
     const next = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1];
     return { body: await res.json(), next };
@@ -169,6 +170,10 @@ export class Forge {
         .filter((e) => e.event === 'ready_for_review' && typeof e.created_at === 'string').map((e) => Date.parse(String(e.created_at)));
     } catch { return null; }
   }
+  async blocking(repo: string, n: number): Promise<number[]> {
+    return (await this.all(`/repos/${repo}/issues/${n}/dependencies/blocking?per_page=100`)).filter(isObj).filter((b) => b.state !== 'closed').map((b) => Number(b.number));
+  }
+
   async issueState(repo: string, n: number): Promise<string | undefined> {
     return this.get(`/repos/${repo}/issues/${n}`).then((got) => (isObj(got) ? String(got.state) : undefined), () => undefined);
   }
@@ -201,7 +206,6 @@ export class Forge {
         const ours = (b: Obj) => typeof b.repository_url !== 'string' || b.repository_url.toLowerCase().endsWith(root.toLowerCase());
         const line = unreadDependency(i.body);
         let blockers: Task['blockers'] = typeof links === 'string' ? { unread: links } : line !== undefined ? { unread: `#${i.number}'s Depends on line "${line.trim()}", which names no issue` }
-          : openLinks ? [`#${i.number}'s ${openLinks} open blocked-by link${openLinks === 1 ? '' : 's'}`]
           : links.filter((b) => b.state !== 'closed').map((b) => (ours(b) ? Number(b.number) : String(b.html_url)));
         const { here, elsewhere } = dependsOn(i.body, repo);
         for (const d of [...here, ...elsewhere]) {
@@ -214,7 +218,7 @@ export class Forge {
         return {
           number: i.number, title: String(x.title ?? ''), url: i.url,
           milestone: m ? { number: Number(m.number), title: String(m.title ?? ''), due: typeof m.due_on === 'string' ? Date.parse(m.due_on) : null } : null,
-          blockers, blocking: summary ? Number(summary.blocking) || 0 : 0,
+          blockers, openLinks: openLinks ?? 0, blocking: summary ? Number(summary.blocking) || 0 : 0,
         };
       };
       const tasks: Task[] = [];
