@@ -17,8 +17,8 @@ pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const SHADER: &str = include_str!("light.wgsl");
 const PLAIN: &str = include_str!("light_plain.wgsl");
 const AT_HITS: &str = include_str!("light_hit.wgsl");
-const STUB: &str = "fn traced_seen(slot: u32) -> f32 {\n    return -1.0;\n}";
-const TRACED: &str = "fn traced_seen(slot: u32) -> f32 {
+const STUB: &str = "fn traced_seen(slot: u32) -> vec4<f32> {\n    return vec4<f32>(-1.0);\n}";
+const TRACED: &str = "fn traced_seen(slot: u32) -> vec4<f32> {
     return light_seen(rays.lights[slot], leaving(hit_at, hit_n), hit_n, hit_h, slot);
 }";
 const RENAMED: [(&str, &str); 6] = [
@@ -38,7 +38,7 @@ const TRACED_AT: u32 = 20;
 const LIGHT_AT: u32 = 25;
 const MATERIALS_AT: u32 = 21;
 
-pub(crate) type Shade<'a> = [wgpu::BindingResource<'a>; 6];
+pub(crate) type Shade<'a> = [wgpu::BindingResource<'a>; 7];
 
 deep_gpu::paired! { traced_layout: "rays/light.wgsl", Traced;
 #[repr(C)]
@@ -84,7 +84,7 @@ fn traced(r: &Policy, planted: &super::Planted) -> Option<Traced> {
 struct Built {
     program: u64,
     pipeline: wgpu::ComputePipeline,
-    probe: wgpu::ComputePipeline,
+    probe: [wgpu::ComputePipeline; 2],
     screen: Option<wgpu::ComputePipeline>,
     layouts: [wgpu::BindGroupLayout; 3],
 }
@@ -106,7 +106,7 @@ pub(crate) struct Lit {
     pub(crate) denoise: Denoise,
     pub(crate) traced_ids: Vec<String>,
     probing: Option<wgpu::Buffer>,
-    scratch: Option<wgpu::Texture>,
+    scratch: Option<probes::Scratch>,
     screen: Option<wgpu::Texture>,
     kept_screen: Option<wgpu::Texture>,
 }
@@ -161,18 +161,18 @@ pub(crate) struct Frame {
 impl Frame {
     pub(crate) fn record_all(
         &self,
-        profiler: &Option<crate::Profiler>,
+        clock: &mut dyn crate::Clock,
         encoder: &mut wgpu::CommandEncoder,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
     ) {
         if let Some(t) = &self.trace {
-            t.record(profiler, encoder, frame, lights);
+            t.record(clock, encoder, frame, lights);
         }
         if let Some(g) = &self.gather {
-            g.record(profiler, encoder, frame, lights);
+            g.record(clock, encoder, frame, lights);
         }
-        crate::timed(profiler, PASS, encoder, |encoder, timestamps| {
+        clock.timed(PASS, encoder, &mut |encoder, timestamps| {
             let groups = [
                 Some(frame),
                 Some(lights),
@@ -188,7 +188,7 @@ impl Frame {
                 timestamps,
             );
         });
-        self.jobs.record(profiler, encoder);
+        self.jobs.record(clock, encoder);
     }
 }
 
@@ -233,7 +233,7 @@ const OWN_BUFFERS: usize = 24;
 
 fn layout(
     d: &deep_gpu::counted::Wgpu,
-    outputs: &[(u32, wgpu::TextureFormat)],
+    own: &[wgpu::BindGroupLayoutEntry],
 ) -> wgpu::BindGroupLayout {
     let compute = wgpu::ShaderStages::COMPUTE;
     let float = wgpu::TextureSampleType::Float { filterable: false };
@@ -262,6 +262,7 @@ fn layout(
         tex(5, float),
         tex(6, float),
         tex(7, float),
+        tex(8, wgpu::TextureSampleType::Uint),
         tex(RAYS_AT, wgpu::TextureSampleType::Depth),
         tex(RAYS_AT + 1, float),
         uniform(RAYS_AT + 2),
@@ -281,9 +282,7 @@ fn layout(
         uniform(probes::PROBING_AT),
         tex(screen::SCREEN_AT, float),
     ];
-    let entries: Vec<_> = (read.into_iter())
-        .chain(outputs.iter().map(|&(at, format)| written(at, format)))
-        .collect();
+    let entries = [&read[..], own].concat();
     d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(PASS),
         entries: &entries,
@@ -296,16 +295,17 @@ impl Renderer {
         let planted = &self.planted.rays;
         let window = (self.frame_history.frame.as_ref())
             .map(|f| (f.layer, f.layers, f.step, f.resolve.is_some()));
+        let live_step = window.map(|w| w.2).or(self.rays.step);
         let mut traced = self.rays.on.then(|| traced(r, planted)).flatten();
         if let Some(t) = traced.as_mut() {
             t.params[1] = (1.0 / self.pixels_a_meter(scene)) as f32;
         }
-        if let (Some(t), Some(w)) = (traced.as_mut(), window) {
-            t.counts[3] = w.2.rem_euclid(1 << 32) as u32;
+        if let (Some(t), Some(step)) = (traced.as_mut(), live_step) {
+            t.counts[3] = step.rem_euclid(1 << 32) as u32;
         }
         let gi = traced.is_some_and(|t| t.counts[2] & GI != 0);
         if let (Some(t), Some(probes), true) = (traced.as_mut(), &r.screen_probes, gi) {
-            let step = (window.is_some() || self.rays.moving).then_some(t.counts[3]);
+            let step = (live_step.is_some() || self.rays.moving).then_some(t.counts[3]);
             t.screen = screen::asked(probes, scene, step);
             if step.is_none() {
                 t.counts[1] *= screen::CANONICAL;
@@ -316,8 +316,8 @@ impl Renderer {
         lit.window = window;
         lit.filtering = traced.is_some()
             && !cfg!(feature = "without-edge-filter")
-            && (window.is_some() || self.paths.reference || planted.filters_render_back);
-        lit.keeps = match (gi && !cfg!(feature = "without-indirect-history"), window) {
+            && (live_step.is_some() || self.paths.reference || planted.filters_render_back);
+        lit.keeps = match (gi && !cfg!(feature = "without-indirect-history"), live_step) {
             (true, Some(_)) if r.history => Some(Keeps::Window),
             (true, None) if planted.history_in_render_back => Some(Keeps::Held),
             _ => None,
@@ -364,9 +364,9 @@ impl Renderer {
             built[k..].rotate_left(1);
         } else {
             let layouts = [
-                layout(d, &[LIGHT_AT, LIGHT_AT + 1].map(|at| (at, FORMAT))),
-                layout(d, &[(probes::CELLS_AT, probes::FORMAT)]),
-                layout(d, &[(screen::GATHERED_AT, FORMAT)]),
+                layout(d, &[LIGHT_AT, LIGHT_AT + 1].map(|at| written(at, FORMAT))),
+                layout(d, &probes::own_entries()),
+                layout(d, &[written(screen::GATHERED_AT, FORMAT)]),
             ];
             let read = at_hits.as_ref().map(|(_, p)| &**p);
             let [traced, probed, tiled] = layouts.each_ref().map(|own| {
@@ -392,12 +392,13 @@ impl Renderer {
                 ),
             });
             let pipeline = compute_pipeline(d, PASS, &traced, &module, "ray_light_cs");
-            let probe = compute_pipeline(d, probes::PASS, &probed, &module, "probe_trace_cs");
+            let probe = ["probe_trace_cs", "probe_sum_cs"]
+                .map(|entry| compute_pipeline(d, probes::PASS, &probed, &module, entry));
             let screen = gathers
                 .then(|| compute_pipeline(d, screen::PASS, &tiled, &module, "screen_probes_cs"));
             self.names.extend([PASS, probes::PASS]);
             self.names.extend(screen.iter().map(|_| screen::PASS));
-            self.compiled += 2 + u32::from(gathers);
+            self.compiled += 3 + u32::from(gathers);
             self.rays.lit.built.push(Built {
                 program,
                 pipeline,
@@ -453,7 +454,7 @@ impl Renderer {
             && lit
                 .scratch
                 .as_ref()
-                .is_none_or(|s| s.size() != cells.size())
+                .is_none_or(|s| s.sums.size() != cells.size())
         {
             lit.scratch = Some(probes::scratch(d, cells));
         }
@@ -498,10 +499,14 @@ impl Renderer {
         lit.traced?;
         let (shade, [reflect, indirect]) = self.ao.lit_views()?;
         let d = &device.device;
-        let own = |view, at| (wgpu::BindingResource::TextureView(view), at);
+        let view = |t: &wgpu::Texture| t.counted_view(&Default::default());
+        let scratch = (lit.scratch.as_ref()).map(|s| (s, [&s.sums, &s.parts].map(view)));
+        fn own(view: &wgpu::TextureView, at: u32) -> (wgpu::BindingResource<'_>, u32) {
+            (wgpu::BindingResource::TextureView(view), at)
+        }
         let group = |of: usize, probing: &wgpu::Buffer, tiles, outputs: &[(_, u32)]| {
             let entries: Vec<wgpu::BindGroupEntry> = (shade.clone().into_iter())
-                .zip([0, 1, 2, 5, 6, 7])
+                .zip(crate::ao::SHADE_BINDINGS)
                 .chain(rays.clone().into_iter().zip(RAYS_AT..))
                 .chain([
                     (uniform.as_entire_binding(), TRACED_AT),
@@ -519,9 +524,7 @@ impl Renderer {
             })
         };
         let probing = lit.probing.as_ref()?;
-        let view = |t: &wgpu::Texture| t.counted_view(&Default::default());
-        let [seen, kept, cells] =
-            [&lit.screen, &lit.kept_screen, &lit.scratch].map(|t| t.as_ref().map(view));
+        let [seen, kept] = [&lit.screen, &lit.kept_screen].map(|t| t.as_ref().map(view));
         let tiles = |v| Option::map_or(v, shade[4].clone(), wgpu::BindingResource::TextureView);
         let gather = (lit.screen.as_ref().zip(seen.as_ref()))
             .zip(built.screen.as_ref())
@@ -539,20 +542,24 @@ impl Renderer {
                 kept: lit.kept_screen.clone().filter(|_| lit.closes),
             });
         let steps = probes::steps(&self.grids.traced);
-        let trace = (lit.scratch.as_ref().zip(cells.as_ref()))
-            .filter(|_| !steps.is_empty())
-            .map(|(scratch, cells)| probes::Trace {
-                pipeline: built.probe.clone(),
-                groups: (steps.iter())
-                    .map(|p| {
-                        let cells = [own(cells, probes::CELLS_AT)];
-                        group(1, &probes::uniform(d, p), tiles(None), &cells)
-                    })
-                    .collect(),
-                hits: lit.hit_group.clone(),
-                scratch: scratch.clone(),
-                cells: self.grids.cells().clone(),
-            });
+        let trace =
+            (scratch.as_ref())
+                .filter(|_| !steps.is_empty())
+                .map(|(scratch, [sums, parts])| probes::Trace {
+                    pipelines: built.probe.clone(),
+                    groups: (steps.iter())
+                        .map(|p| {
+                            let step = probes::uniform(d, p);
+                            [[parts, sums], [sums, parts]].map(|[to, from]| {
+                                let own = [own(to, probes::OUT_AT), own(from, probes::OUT_AT + 1)];
+                                group(1, &step, tiles(None), &own)
+                            })
+                        })
+                        .collect(),
+                    hits: lit.hit_group.clone(),
+                    scratch: (*scratch).clone(),
+                    cells: self.grids.cells().clone(),
+                });
         Some(Frame {
             pipeline: built.pipeline.clone(),
             size: reflect.texture().size(),

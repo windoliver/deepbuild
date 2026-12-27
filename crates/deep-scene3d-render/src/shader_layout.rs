@@ -199,6 +199,7 @@ pub(crate) fn lane() -> &'static Lane {
                 &["grid.wgsl", "grid_points.wgsl"],
                 concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
             ),
+            Module::new(&["hair_table.wgsl"], crate::hair::SHADER),
         ];
         modules.extend(alone![
             "air.wgsl",

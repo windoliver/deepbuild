@@ -50,12 +50,12 @@ pub(crate) struct Gather {
 impl Gather {
     pub(crate) fn record(
         &self,
-        profiler: &Option<crate::Profiler>,
+        clock: &mut dyn crate::Clock,
         encoder: &mut wgpu::CommandEncoder,
         frame: &wgpu::BindGroup,
         lights: &wgpu::BindGroup,
     ) {
-        crate::timed(profiler, PASS, encoder, |encoder, timestamps| {
+        clock.timed(PASS, encoder, &mut |encoder, timestamps| {
             let groups = [
                 Some(frame),
                 Some(lights),

@@ -116,7 +116,7 @@ pub struct Bakes {
     assets: BTreeMap<String, PathBuf>,
     out: PathBuf,
     held: BTreeMap<(String, String, String), Arc<Ready>>,
-    traced: BTreeMap<String, Traced>,
+    traced: Traces,
     omit: bool,
     reports: bool,
     traces: Option<bool>,
@@ -157,7 +157,7 @@ impl Bakes {
             assets: assets.clone(),
             out: PathBuf::from(out),
             held: BTreeMap::new(),
-            traced: BTreeMap::new(),
+            traced: Traces::default(),
             omit: omits_content(app),
             reports: call["probes"] == json!(true),
             traces: None,
@@ -227,7 +227,7 @@ impl Bakes {
                 let Some((key, sha)) = baked(m) else {
                     ready &= traces;
                     if traces {
-                        grids.push((self.traced(m), m.share as f32));
+                        grids.push((self.traced.grid(m, self.omits_lights), m.share as f32));
                     }
                     continue;
                 };
@@ -258,16 +258,21 @@ impl Bakes {
         scene.grids = grids;
         Ok(Shown { rows })
     }
+}
 
-    fn traced(&mut self, m: &Moment<'_>) -> Arc<Ready> {
+#[derive(Default)]
+pub struct Traces(BTreeMap<String, Traced>);
+
+impl Traces {
+    fn grid(&mut self, m: &Moment<'_>, omits_lights: bool) -> Arc<Ready> {
         static TRACES: AtomicU64 = AtomicU64::new(0);
-        let dark = self.omits_lights.then(|| {
+        let dark = omits_lights.then(|| {
             let mut dark = m.scene.clone();
             dark.lights.clear();
             dark
         });
         let seen = dark.as_ref().unwrap_or(m.scene);
-        let held = (self.traced.get(&m.probe.id)).filter(|h| {
+        let held = (self.0.get(&m.probe.id)).filter(|h| {
             h.settings == *m.settings && h.ready.grid == bake::grid(m.probe, m.settings)
         });
         let holds = |h: &&Traced| {
@@ -291,8 +296,17 @@ impl Bakes {
             settings: m.settings.clone(),
             ready: ready.clone(),
         };
-        self.traced.insert(m.probe.id.clone(), traced);
+        self.0.insert(m.probe.id.clone(), traced);
         ready
+    }
+
+    pub fn of(&mut self, scene: &Scene) -> Vec<(Arc<Ready>, f32)> {
+        self.0
+            .retain(|id, _| scene.probes.iter().any(|p| p.id == *id));
+        (scene.probes.iter())
+            .filter_map(|p| Moment::of((scene, p), 1.0, (false, false)))
+            .map(|m| (self.grid(&m, false), 1.0))
+            .collect()
     }
 }
 
