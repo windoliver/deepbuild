@@ -9,11 +9,11 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::camera::Vec3;
-use deep_canvas::ops;
+use deep_canvas::camera::{cross, dot, length, sub, Vec3};
 use serde_json::Value;
 
-use crate::scene::{Layer3, Refused, Scene, Shape};
+use crate::geom::column;
+use crate::scene::{apply, bad, ranged, Layer3, Refused, Scene, Shape};
 
 /// A view's mirror: the material that carries it, the parts it shades, and its plane.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,16 +33,20 @@ pub struct Mirror {
     pub blur: f64,
 }
 
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+impl Mirror {
+    pub fn plane_in(&self, scene: &Scene) -> (Vec3, f64) {
+        scene
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .find(|p| p.id == self.plane)
+            .and_then(|p| plane_of(p, scene.camera.eye))
+            .unwrap_or((self.normal, self.offset))
+    }
 }
 
 /// The blur in frame px a roughness of 1 adds, so a rough mirror reads frosted.
 const PX_PER_ROUGHNESS: f64 = 20.0;
-
-fn refused(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
 
 /// The view's mirror, from the materials its solids name: the first such material in item order
 /// is the view's (at most one per view), and any other draws its fallback, the material without
@@ -56,17 +60,7 @@ pub fn find<'a>(
     let mut found: Option<(String, &'a Value)> = None;
     let mut parts = BTreeSet::new();
     for s in solids() {
-        let owner = s.id.split_once('#').map_or(s.id.as_str(), |(o, _)| o);
-        let Some(name) = get(owner)
-            .and_then(|i| i.get("material"))
-            .and_then(Value::as_str)
-        else {
-            continue;
-        };
-        let Some(spec) = get(name)
-            .and_then(|m| m.pointer("/params/mirror"))
-            .filter(|m| m.is_object())
-        else {
+        let Some((name, spec)) = crate::water::material_with(s, "mirror", &get) else {
             continue;
         };
         match &found {
@@ -80,26 +74,18 @@ pub fn find<'a>(
         return Ok(None);
     };
     let path = |k: &str| format!("items/{material}/params/mirror/{k}");
-    let num = |k: &str, default: f64, range: [f64; 2]| -> Result<f64, Refused> {
-        match spec.get(k) {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-                .ok_or_else(|| refused("out_of_range", path(k))),
-        }
-    };
+    let num =
+        |k: &str, default: f64, range: [f64; 2]| ranged(spec.get(k), default, range, || path(k));
     let strength = num("strength", 1.0, [0.0, 1.0])?;
     let blur = num("blur", 0.0, [0.0, 64.0])?;
     let plane = spec
         .get("plane")
         .and_then(Value::as_str)
-        .ok_or_else(|| refused("bad_input", path("plane")))?;
+        .ok_or_else(|| bad("bad_input", path("plane")))?;
     let part = solids()
         .find(|s| s.id == plane)
-        .ok_or_else(|| refused("ref_unresolved", path("plane")))?;
-    let (normal, offset) =
-        plane_of(part, eye).ok_or_else(|| refused("out_of_range", path("plane")))?;
+        .ok_or_else(|| bad("ref_unresolved", path("plane")))?;
+    let (normal, offset) = plane_of(part, eye).ok_or_else(|| bad("out_of_range", path("plane")))?;
     let roughness = get(&material)
         .and_then(|m| m.pointer("/params/roughness"))
         .and_then(Value::as_f64)
@@ -147,9 +133,8 @@ fn plane_of(part: &crate::scene::Solid, eye: Vec3) -> Option<(Vec3, f64)> {
         }
         _ => ([-0.5; 3], [0.5; 3]),
     };
-    let axis = |k: usize| [m[0][k], m[1][k], m[2][k]];
     let mut sides: Vec<(f64, usize)> = (0..3)
-        .map(|k| (ops::sqrt(dot(axis(k), axis(k))) * (hi[k] - lo[k]), k))
+        .map(|k| (length(column(m, k)) * (hi[k] - lo[k]), k))
         .collect();
     sides.sort_by(|a, b| a.0.total_cmp(&b.0));
     let (thin, k) = sides[0];
@@ -157,26 +142,14 @@ fn plane_of(part: &crate::scene::Solid, eye: Vec3) -> Option<(Vec3, f64)> {
         return None;
     }
     // The normal is the inverse transpose's column: the cross of the other two axes.
-    let [a, b] = [axis((k + 1) % 3), axis((k + 2) % 3)];
-    let n = [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ];
-    let len = ops::sqrt(dot(n, n));
+    let n = cross(column(m, (k + 1) % 3), column(m, (k + 2) % 3));
+    let len = length(n);
     if len <= 0.0 {
         return None;
     }
     let mut n = n.map(|v| v / len);
-    let mid = |c: [f64; 3]| -> Vec3 {
-        std::array::from_fn(|r| m[r][0] * c[0] + m[r][1] * c[1] + m[r][2] * c[2] + m[r][3])
-    };
-    let centre = mid(std::array::from_fn(|c| (lo[c] + hi[c]) / 2.0));
-    if dot(
-        n,
-        [eye[0] - centre[0], eye[1] - centre[1], eye[2] - centre[2]],
-    ) < 0.0
-    {
+    let centre = apply(m, std::array::from_fn(|c| (lo[c] + hi[c]) / 2.0));
+    if dot(n, sub(eye, centre)) < 0.0 {
         n = n.map(|v| -v);
     }
     Some((n, dot(n, centre) + thin / 2.0))
@@ -196,13 +169,7 @@ pub fn view(scene: &Scene, m: &Mirror, size: [u32; 2]) -> Scene {
 /// is, so a frame copies nothing new for the mirror.
 pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     // The plane where its part stands at t, seen from the eye at t.
-    let (n, offset) = scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .find(|p| p.id == m.plane)
-        .and_then(|p| plane_of(p, scene.camera.eye))
-        .unwrap_or((m.normal, m.offset));
+    let (n, offset) = m.plane_in(scene);
     let point = |p: Vec3| {
         let d = 2.0 * (dot(n, p) - offset);
         [p[0] - d * n[0], p[1] - d * n[1], p[2] - d * n[2]]
@@ -214,8 +181,10 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     crate::refresh::shared(s, scene);
     s.camera.clone_from(&scene.camera);
     let c = &mut s.camera;
+    c.leaves_out = None;
     let k = f64::from(size[0]) / f64::from(scene.size[0]);
     c.eye = point(c.eye);
+    c.target = point(c.target);
     c.forward = vector(c.forward);
     c.up = vector(c.up);
     c.right = vector(c.right).map(|v| -v);
@@ -239,6 +208,7 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
         labels: false,
     };
     crate::refresh::layers(&mut s.layers, &scene.layers, &keeps);
+    s.held.clear();
     s.views.clear();
     crate::refresh::same(&mut s.light_cut, &scene.light_cut);
     s.sources.clone_from(&scene.sources);
@@ -250,12 +220,8 @@ pub fn view_into(s: &mut Scene, scene: &Scene, m: &Mirror, size: [u32; 2]) {
     crate::views::clip(s, clip, format!("{}#mirror", m.material));
     s.mirror = None;
     // #3034: under water the mirrored eye stands for the path from the eye to the surface, so
-    // all of what this view sees lies in the water; and its points are measured from the
-    // target mirrored with it, which a camera aimed past the surface holds off the plane.
+    // all of what this view sees lies in the water.
     s.under = scene.under.map(|_| f64::INFINITY);
-    if scene.under.is_some() {
-        s.camera.target = point(s.camera.target);
-    }
     s.read_reflection = false;
     // A flare is the lens's, not the reflection's.
     s.flare = None;
@@ -273,13 +239,22 @@ mod tests {
     /// composite reads.
     #[test]
     fn the_mirrored_view_shows_the_reflection_flipped_about_the_centre() {
+        shows_the_reflection_flipped_about_the_centre(json!([0, 0, 0]));
+    }
+
+    #[test]
+    fn the_mirrored_view_holds_for_a_camera_aimed_off_the_mirrors_plane() {
+        shows_the_reflection_flipped_about_the_centre(json!([0.4, 1.2, -0.3]));
+    }
+
+    fn shows_the_reflection_flipped_about_the_centre(target: Value) {
         let look =
             Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
         let doc = json!({
             "format": 1, "profile": "scene", "title": "T", "size": [320, 180], "camera": "cam",
             "layers": {"main": {"writer": "w", "title": "Main", "order": "a0"}},
             "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0", "layer": "main", "params": {"projection": "perspective", "target": [0, 0, 0], "orbit": {"azimuth": 20, "elevation": 25, "distance": 8}, "fov": 40, "roll": 7}},
+                "cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0", "layer": "main", "params": {"projection": "perspective", "target": target, "orbit": {"azimuth": 20, "elevation": 25, "distance": 8}, "fov": 40, "roll": 7}},
                 "glass": {"id": "glass", "kind": "material@1", "name": "M", "order": "a1", "layer": "main", "params": {"roughness": 0, "mirror": {"strength": 1, "plane": "floor"}}},
                 "floor": {"id": "floor", "kind": "mark.box@1", "name": "F", "order": "b0", "layer": "main", "material": "glass", "params": {"size": [6, 0.02, 6]}, "at": {"pos": [0, -0.01, 0]}},
                 "cube": {"id": "cube", "kind": "mark.box@1", "name": "B", "order": "b1", "layer": "main", "params": {"size": 1, "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 1, 0]}}

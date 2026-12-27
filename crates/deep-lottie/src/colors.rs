@@ -44,14 +44,9 @@ pub fn hex(c: Rgb) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
-/// The faces a look's fonts may name: the ones the canvas bundles.
-pub fn bundled() -> Vec<&'static str> {
-    deep_text::FACES.iter().map(|f| f.file).collect()
-}
-
 /// A look@1 definition resolved as a document shows it with no status binding.
 pub fn resolve(def: &Value) -> Result<Look, String> {
-    look::resolve_in(def, &bundled(), Distance::WhereStatusShows)
+    look::resolve_in(def, &look::bundled(), Distance::WhereStatusShows)
         .map_err(|r| r.to_json().to_string())
 }
 

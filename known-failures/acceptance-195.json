@@ -1,20 +1,6 @@
 {
   "skips": [
     {
-      "id": "tests/acceptance/195/sprites/ac4-frames.test.ts › AC4 #195.07f1a349 a 4-frame walk's drift and palette › AC4 #195.07f1a349 the 4-frame walk passes sprite.frames and pixel.grid, and the same walk whose third frame drops 3 px fails sprite.frames with sprite.drift naming frame 3",
-      "note": "",
-      "reason": "retired by #2373, whose pixel.mixed_size fails this test's art (no run of equal pixels shorter than 2 px) before what it tests; 195-redraft-2373/ac4-frames.test.ts is AC4's test, redrafted blind in #5428 with art holding a 1 px run",
-      "approval": "#5428 Scope, which redrafts #195 AC4 blind for #2373; the merge of its PR approves it",
-      "redraft": "tests/acceptance/195-redraft-2373/ac4-frames.test.ts"
-    },
-    {
-      "id": "tests/acceptance/195/sprites/ac4-frames.test.ts › AC4 #195.07f1a349 a 4-frame walk's drift and palette › AC4 #195.07f1a349 the walk whose fourth frame's shirt is a color outside the palette fails pixel.grid with pixel.off_palette naming frame 4 and its first pixel off",
-      "note": "",
-      "reason": "retired by #2373, whose pixel.mixed_size fails this test's art (no run of equal pixels shorter than 2 px) before what it tests; 195-redraft-2373/ac4-frames.test.ts is AC4's test, redrafted blind in #5428 with art holding a 1 px run",
-      "approval": "#5428 Scope, which redrafts #195 AC4 blind for #2373; the merge of its PR approves it",
-      "redraft": "tests/acceptance/195-redraft-2373/ac4-frames.test.ts"
-    },
-    {
       "id": "tests/acceptance/195/sprites/ac1-drawing.test.ts › AC1 #195.536be21b a drawing job with pixel snaps every frame to the palette and the grid › AC1 #195.536be21b a drawing with pixel {cell: 16, palette: 16 fixture colors} answers frames of palette colors with alpha 0 or 255 where the provider's third frame has anti-aliased edges, which fail pixel.grid with pixel.soft_alpha at its first soft pixel and are never kept",
       "note": "",
       "reason": "retired by #2373, whose pixel.mixed_size fails this test's art (no run of equal pixels shorter than 2 px) before what it tests; 195-redraft-2373/ac1-drawing.test.ts is AC1's test, redrafted blind in #5428 with art holding a 1 px run",

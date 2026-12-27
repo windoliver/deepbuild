@@ -23,6 +23,9 @@ export interface Session extends TranscriptReading {
   /** The thread its ID joins: IDs rotated by `/clear`, `/compact` or a fork are one thread. */
   thread: string;
 }
+export type KnownSession = Pick<Session, 'id' | 'thread' | 'agent' | 'pid' | 'start' | 'ended'>;
+
+export interface LandsOn { checkout: string; main: string; head: string; repo?: string; pr?: number; from?: { repo: string; branch: string } | undefined; untrusted?: 'project' | 'head'; headTrusted?: Promise<boolean> }
 
 /**
  * What the core follows of every session by its hooks, checked or not: its attention, its open calls, the commit
@@ -30,7 +33,7 @@ export interface Session extends TranscriptReading {
  * and the watches of monitors it armed, by their ID, each until its stop call, its process group ending or its timeout (#997).
  */
 export interface Live {
-  agent: string; cwd: string; state?: string; last: number; quiet?: NodeJS.Timeout | undefined; quietDue?: number; heard?: number;
+  agent: string; cwd: string; state?: string; last: number; word?: number; quiet?: NodeJS.Timeout | undefined; quietDue?: number; heard?: number;
   /** Its newest call, and the call whose permission prompt it waits on (#992): a PermissionRequest follows its call's PreToolUse. */
   lastCall?: string; asking?: string | undefined;
   calls: Map<string, { what: string; at?: number; ended?: number }>; head?: string | undefined; unborn?: boolean; reading?: Promise<void>;
@@ -56,7 +59,7 @@ export interface Live {
    * going; and the pull request its turn opened.
    */
   idle?: boolean; resumed?: boolean; cutOff?: boolean; sentOn?: boolean; prOpened?: string | undefined;
-  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: (() => Promise<string[]>) | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; claimTurn?: number; delivered?: string | undefined;
+  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: (() => Promise<string[]>) | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; olderClaims?: string[]; claimTurn?: number; delivered?: string | undefined; landsOn?: LandsOn;
 }
 
 /**
@@ -85,10 +88,8 @@ export interface Routes {
    */
   cwd: string; shown: Set<string>; covered: boolean; holding: number; busy: number; ended: number; prompt?: string | undefined; handed?: string[];
   waiter?: { key: number; at: number; since: number; give(reply: Obj): void } | undefined;
-  continued: number; capped: boolean; sendBacks: string[]; later: string[]; wakes?: boolean;
+  continued: number; capped: boolean; sendBacks: string[]; later: string[]; wakes?: boolean; sentBack?: string; woken?: number;
   notices?: string[];
-  /** The claims whose slow checks a stop wasn't held for (#39): each one's verdict goes with the next prompt after it ends. */
-  slowClaims?: string[];
   /** Its waiter is the agent's own package, which places an answer itself, busy or idle, and says what became of each (#40). */
   places?: boolean; placing?: Set<string>;
   /** paseo's plugin, waiting to prompt a session deep-hook gates where deep-hook's own wake isn't there (#55). */

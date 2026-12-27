@@ -1,38 +1,9 @@
-use std::process::Command;
-
-fn fresh_home(home: std::path::PathBuf) -> std::path::PathBuf {
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".deepbuild")).unwrap();
-    home
-}
-
-fn feed(child: &mut std::process::Child, payload: &[u8]) {
-    use std::io::Write;
-    child.stdin.take().unwrap().write_all(payload).unwrap();
-}
-
-fn json_string(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
+mod common;
+use common::*;
 
 #[test]
 fn credential_stores_prints_and_flows_are_denied_with_the_hub_away() {
-    let home = fresh_home(format!("/tmp/dh1504-{}", std::process::id()).into());
-    std::fs::write(
-        home.join(".deepbuild/rules.json"),
-        include_str!("../default-rules.json"),
-    )
-    .unwrap();
+    let home = shipped_home("dh1504");
     let repo = home.join("w");
     let hub_id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     for (rel, body) in [
@@ -54,27 +25,7 @@ fn credential_stores_prints_and_flows_are_denied_with_the_hub_away() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
     }
-    let decide = |tool: &str, input: &str| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
-            .args(["claude-code", "PreToolUse"])
-            .env_clear()
-            .env("HOME", &home)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let payload = format!(
-            r#"{{"session_id":"s1504","hook_event_name":"PreToolUse","cwd":{},"tool_name":"{tool}","tool_input":{input}}}"#,
-            json_string(&repo.to_string_lossy()),
-        );
-        feed(&mut child, payload.as_bytes());
-        let output = child.wait_with_output().unwrap();
-        let said = String::from_utf8_lossy(&output.stdout).to_string()
-            + &String::from_utf8_lossy(&output.stderr);
-        (output.status.code(), said)
-    };
-    let bash = |cmd: &str| ("Bash", format!(r#"{{"command":{}}}"#, json_string(cmd)));
+    let bash = |cmd: &str| ("Bash", bash(cmd));
     let read = |rel: &str| {
         (
             "Read",
@@ -141,7 +92,7 @@ fn credential_stores_prints_and_flows_are_denied_with_the_hub_away() {
     ];
     let mut wrong = Vec::new();
     for ((tool, input), guard) in &denied {
-        let (code, said) = decide(tool, input);
+        let (code, said) = decide(&home, &repo, tool, input);
         if code != Some(2) || !said.contains(&format!("(guard {guard},")) {
             wrong.push(format!(
                 "{tool} {input} must be denied by {guard}: exit {code:?}, {said}"
@@ -149,7 +100,7 @@ fn credential_stores_prints_and_flows_are_denied_with_the_hub_away() {
         }
     }
     for (tool, input) in &allowed {
-        let (code, said) = decide(tool, input);
+        let (code, said) = decide(&home, &repo, tool, input);
         if code != Some(0) || said.contains("\"ask\"") {
             wrong.push(format!("{tool} {input} must run: exit {code:?}, {said}"));
         }

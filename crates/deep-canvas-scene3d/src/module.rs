@@ -7,9 +7,10 @@
 
 use std::sync::Arc;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::refs::{kind as names, Decl, Holds};
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
+use deep_canvas::registry::{Manifest, Module, Registrar};
 use deep_canvas::schedule::{Canonical, OpError, Val, View};
 use serde_json::{json, Value};
 
@@ -23,20 +24,15 @@ const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
     Decl::new("params/along/curve", Holds::Item, names::TARGET),
     Decl::new("params/of", Holds::Item, names::TARGET),
+    Decl::new("params/lines/*/curve", Holds::Item, names::TARGET),
+    Decl::new("params/meets/roads/*", Holds::Item, names::TARGET),
 ];
 
 /// The vertices a builder's item builds, counted from its params without building it (#1801:
 /// the meter charges its passes' per-vertex terms on them).
 fn built_vertices(doc: &Value, id: &str, item: &Value) -> Option<f64> {
     let kind = item.get("kind")?.as_str()?;
-    let ctx = crate::builders::Ctx {
-        doc,
-        id,
-        plants: Default::default(),
-        outlines: &[],
-        planted: None,
-        pool: None,
-    };
+    let ctx = crate::builders::Ctx::bare(doc, id);
     let n = crate::builders::estimate(kind, item.get("params")?, &ctx).ok()?;
     Some(n as f64)
 }
@@ -45,6 +41,15 @@ fn built_vertices(doc: &Value, id: &str, item: &Value) -> Option<f64> {
 const MATERIAL_REFS: &[Decl] = &[
     Decl::new("params/maps/*", Holds::Asset, names::MATERIAL),
     Decl::new("params/normal_map", Holds::Asset, names::MATERIAL),
+];
+
+const ASSET_REFS: &[Decl] = &[Decl::new("params/sha256", Holds::Asset, names::ASSET)];
+const SEQUENCE_REFS: &[Decl] = &[Decl::new("params/asset", Holds::Asset, names::ASSET)];
+const FUNCTION_REFS: &[Decl] = &[Decl::new("params/function", Holds::Item, names::TARGET)];
+
+const EMISSION_REFS: &[Decl] = &[
+    Decl::new("params/emission", Holds::Item, names::TARGET),
+    Decl::new("params/emission", Holds::Asset, names::ASSET),
 ];
 
 /// The pass that draws every 3D writer layer's batches into the linear, object-ID and depth
@@ -58,6 +63,8 @@ pub const MIRROR_PASS: &str = "scene3d.mirror";
 pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
+pub const LENS_RESAMPLE_PASS: &str = "scene3d.lens_resample";
+pub const HELD_PASS: &str = "scene3d.held";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
 pub const FROXEL_PASS: &str = "scene3d.froxels";
 pub const VOLUME_PASS: &str = "scene3d.volumes";
@@ -106,54 +113,16 @@ pub const SHADOW_STEPS: &[&str] = &["camera@1", "compose@1", "dot@1", "add@1", "
 /// one half (lines.wgsl's `line_fs`, scene3d_labels_sky.wgsl's `point_fs` and `text_fs`).
 pub const OBJECT_ID_STEPS: &[&str] = &["ge@1", "select@1"];
 
-fn manifest() -> Manifest {
-    Manifest {
-        name: "scene3d".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [(
-            "motion".to_string(),
-            Dependency {
-                range: Range::parse("^1").expect("a range"),
-                optional: false,
-            },
-        )]
-        .into_iter()
-        .collect(),
-        feature: "scene3d".into(),
-        license: "Apache-2.0".into(),
-        implements: "scene3d@1".into(),
-        implementation: deep_canvas::registry::Implementation::reference(
-            "scene3d",
-            deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
-}
-
 /// The scene3d module.
 pub fn module() -> Module {
     Module {
-        manifest: manifest(),
+        manifest: Manifest::first("scene3d", &["motion"], &[]),
         register,
     }
 }
 
 fn param(name: &'static str, ty: ParamType, default: Value) -> Param {
-    Param {
-        name,
-        ty,
-        unit: "",
-        default,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::new(name, ty, "", default)
 }
 
 /// A structured param with the forms its reader takes (#1973), as spec.rs declares the same field.
@@ -171,16 +140,7 @@ fn fog(default: bool) -> Param {
 }
 
 fn kind(name: &'static str, params: Vec<Param>) -> Entry {
-    Entry {
-        family: "mark",
-        name,
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: Vec::new(),
-    }
+    Entry::first("mark", name, params)
 }
 
 /// What every mark in 3D carries (Marks in 3D: common fields), with `open`, the deeper document
@@ -196,7 +156,11 @@ fn common(mut params: Vec<Param>) -> Vec<Param> {
 fn pass<'r>(r: &'r mut Registrar, name: &str, place: &str) -> &'r mut Registrar {
     r.pass(name, place)
         .pass_on(crate::passes::on(name))
-        .pass_declares(crate::passes::declared(name))
+        .pass_declares(crate::passes::declared(name));
+    if crate::passes::ON_THE_FLAT_VIEW.contains(&name) {
+        r.pass_spread(LENS_RESAMPLE_PASS, crate::mapped_lens::frame_flat_px);
+    }
+    r
 }
 
 fn register(r: &mut Registrar) {
@@ -238,15 +202,11 @@ impl Canonical for Lit {
 
 /// A document with a light.
 fn has_light(doc: &Value, _: &str, _: &Value) -> bool {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .is_some_and(|items| {
-            items.values().any(|i| {
-                i.get("kind")
-                    .and_then(Value::as_str)
-                    .is_some_and(|k| k.starts_with("light.") && !k.starts_with("light.probe@"))
-            })
-        })
+    entries_in(doc.get("items")).any(|(_, i)| {
+        i.get("kind")
+            .and_then(Value::as_str)
+            .is_some_and(|k| k.starts_with("light.") && !k.starts_with("light.probe@"))
+    })
 }
 
 /// The document's scene at t under the session's look, and its light policy at its camera,
@@ -292,9 +252,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         module: v.fills(),
         planted: v.planted(),
         memo: Some(&memo),
-        clock_ms: None,
-        logic: None,
-        bake: None,
+        ..Default::default()
     };
     let labels = &mut crate::scene::Labels::unplaced();
     let beside = crate::scene::Beside::default();
@@ -373,6 +331,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         .filter(|k| k.2)
         .map(|k| k.0)
         .collect();
+    r.further_views = Some(crate::views::counted);
     r.budget_caps(&[
         "puffs",
         "lod_px",
@@ -392,12 +351,24 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.rule("light.area", crate::emission::rule);
+    r.rule("camera", crate::leaves_out::refusals);
+    r.rule("camera", crate::mapped_lens::refusals);
+    r.document_rule(crate::held::refusals);
+    r.entry(
+        "logic.service@1",
+        crate::shade::NAME,
+        crate::shade::entry(),
+        "R6",
+    );
+    r.entry_described("whether a point sees a light and where a caster's shadow falls, which a logic item reads after its step, from the casters' drawn triangles at that step's poses");
     r.entry(
         "export.target@1",
         "exr",
         json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
         "R6",
     );
+    crate::profiles::register(r);
     r.entry(
         "export.target@1",
         "gltf",
@@ -450,12 +421,14 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                     "from",
                     "video {asset, frames, depth: luma | r, near, far, fov: [deg, deg], step}",
                 ),
+                json_param("vertices", "{of: ID (or ID#part)}"),
                 fog(true),
             ]),
         ),
         &[],
         "",
-    );
+    )
+    .refs(&[Decl::new("params/vertices/of", Holds::Item, names::TARGET)]);
     crate::descriptions::describe(r, "mark.point@1");
     r.kind(
         kind(
@@ -568,46 +541,40 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             if spec.kind != "curve@1" {
                 r.elements(name, crate::measures::elements);
             }
-        }
-        if spec.kind == "mesh.asset@1" {
-            r.kind(crate::spec::entry(&spec, "mesh", "asset"), &[], "")
-                .refs(&[Decl::new("params/sha256", Holds::Asset, names::ASSET)]);
-            crate::descriptions::describe(r, spec.kind);
-        }
-        if spec.kind == "mesh.sequence@1" {
-            r.kind(crate::spec::entry(&spec, "mesh", "sequence"), &[], "")
-                .refs(&[Decl::new("params/asset", Holds::Asset, names::ASSET)]);
-            crate::descriptions::describe(r, spec.kind);
+            continue;
         }
         // The local and area lights and the material (#421).
-        for (kind, family, name) in [
-            ("light.point@1", "light", "point"),
-            ("light.spot@1", "light", "spot"),
-            ("light.area@1", "light", "area"),
-            ("light.probe@1", "light", "probe"),
-            ("material@1", "", "material"),
-            ("sky@1", "", "sky"),
-            ("puff@1", "", "puff"),
-        ] {
-            if spec.kind == kind {
-                r.kind(crate::spec::entry(&spec, family, name), &[], "");
-                crate::descriptions::describe(r, kind);
-                if kind == "material@1" {
-                    r.refs(MATERIAL_REFS);
-                }
-            }
+        let (family, name, refs): (_, _, &[&[Decl]]) = match spec.kind {
+            "mesh.asset@1" => ("mesh", "asset", &[ASSET_REFS]),
+            "mesh.sequence@1" => ("mesh", "sequence", &[SEQUENCE_REFS]),
+            "light.point@1" => ("light", "point", &[FUNCTION_REFS]),
+            "light.spot@1" => ("light", "spot", &[FUNCTION_REFS]),
+            "light.area@1" => ("light", "area", &[FUNCTION_REFS, EMISSION_REFS]),
+            "light.probe@1" => ("light", "probe", &[]),
+            "material@1" => ("", "material", &[MATERIAL_REFS]),
+            light::slabs::KIND => ("material", "slabs", &[]),
+            "sky@1" => ("", "sky", &[]),
+            "puff@1" => ("", "puff", &[]),
+            _ => continue,
+        };
+        r.kind(crate::spec::entry(&spec, family, name), &[], "");
+        for decls in refs {
+            r.refs(decls);
         }
+        crate::descriptions::describe(r, spec.kind);
     }
     // #424: the cutaway and the instancer, read by the scene as data.
-    for (kind, name) in [
-        ("cutaway@1", "cutaway"),
-        ("instance@1", "instance"),
-        ("effect@1", "effect"),
-        (crate::inset::KIND, "inset"),
-        (crate::volume::KIND, "volume"),
+    for (kind, family, name) in [
+        ("cutaway@1", "", "cutaway"),
+        ("instance@1", "", "instance"),
+        ("effect@1", "", "effect"),
+        (crate::inset::KIND, "", "inset"),
+        (crate::volume::KIND, "", "volume"),
+        (crate::bars::KIND, "mark", "bar"),
+        (crate::logic_mesh::KIND, "mesh", "logic"),
     ] {
         if let Some(spec) = crate::spec::of(kind) {
-            r.kind(crate::spec::entry(&spec, "", name), &[], "");
+            r.kind(crate::spec::entry(&spec, family, name), &[], "");
             crate::descriptions::describe(r, kind);
             if kind == "instance@1" {
                 r.refs(&[
@@ -626,16 +593,10 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                     Decl::new("params/view/through", Holds::Item, names::TARGET),
                 ]);
             }
+            if kind == crate::bars::KIND {
+                r.refs(&[Decl::new("params/anchor", Holds::Item, names::INSTANCER)]);
+            }
         }
-    }
-    if let Some(spec) = crate::spec::of(crate::bars::KIND) {
-        r.kind(crate::spec::entry(&spec, "mark", "bar"), &[], "");
-        crate::descriptions::describe(r, crate::bars::KIND);
-        r.refs(&[Decl::new("params/anchor", Holds::Item, names::INSTANCER)]);
-    }
-    if let Some(spec) = crate::spec::of(crate::logic_mesh::KIND) {
-        r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
-        crate::descriptions::describe(r, crate::logic_mesh::KIND);
     }
     crate::flow3d::register(r);
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
@@ -688,7 +649,9 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     pass(r, FROXEL_PASS, "shadows");
     pass(r, VOLUME_PASS, "geometry");
     pass(r, DATA_VOLUME_PASS, "geometry");
-    pass(r, DOF_PASS, "effects");
+    pass(r, LENS_RESAMPLE_PASS, "geometry");
+    pass(r, DOF_PASS, "geometry");
+    pass(r, HELD_PASS, "geometry");
     pass(r, INSET_VIEW_PASS, "shadows");
     pass(r, INSET_UNLIT_PASS, "upscale");
     pass(r, FLARE_PASS, "bloom");
@@ -772,6 +735,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             ],
         },
     }));
+    light::slabs::register(r);
     // #486: the lobe outputs, occlusion and normal in gpu.output@1, core.bump@1 in gpu.function@1.
     crate::gpu::register(r);
     // #2776: every kind above draws in 3D, and says what each path does with it.

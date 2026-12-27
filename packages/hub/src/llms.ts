@@ -45,7 +45,7 @@ export function llmsText(cwd: string): string {
     '',
     '## Happy path',
     '',
-    '1. deep_status: where your session stands and what to call next.',
+    '1. deep_status: where your session stands and what is left to prove.',
     '2. Do the work. For a canvas piece, start from an example below and call deep_show with doc null and the document as a JSON object; the reply\'s doc names the new document, and dry_run true checks it without making a revision.',
     '3. Commit, then deep_claim at that commit with what you expect each spec check to show.',
     '4. deep_run each spec check for that claim: one name, fast, all, or several joined by commas.',

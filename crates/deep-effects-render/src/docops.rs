@@ -323,21 +323,23 @@ pub fn marks(doc: &Value) -> Vec<(String, f64)> {
     out
 }
 
+fn run_elsewhere(doc: &Value) -> BTreeSet<&str> {
+    let each = |held: &str| doc[held].as_object().into_iter().flat_map(|m| m.values());
+    let passes = each("items").flat_map(|i| i["params"]["passes"].as_array());
+    let in_groups = passes.flatten().filter_map(|p| p["op"].as_str());
+    let in_transitions = each("transitions").filter_map(|t| t["operator"]["op"].as_str());
+    in_groups.chain(in_transitions).collect()
+}
+
 /// The marks the document's fused passes run under (#432: pass fusion), each with its run's first
 /// member and its members' summed cost: pass items in chain order, fused as [`DocOps`] does.
 fn fused_marks(doc: &Value) -> Vec<(String, String, f64)> {
-    let in_groups: BTreeSet<&str> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .flat_map(|(_, i)| i["params"]["passes"].as_array().into_iter().flatten())
-        .filter_map(|p| p["op"].as_str())
-        .collect();
+    let elsewhere = run_elsewhere(doc);
     let mut chain: Vec<(String, String, Value)> = doc["items"]
         .as_object()
         .into_iter()
         .flatten()
-        .filter(|(id, _)| !in_groups.contains(id.as_str()))
+        .filter(|(id, _)| !elsewhere.contains(id.as_str()))
         .filter_map(|(id, item)| {
             let g = operator_of(id, item).filter(|g| g["kind"] == "pass")?;
             Some((
@@ -411,6 +413,8 @@ pub struct OutTex {
     made: bool,
 }
 
+type Planned = (Option<Arc<Pre>>, Arc<Plan>);
+
 /// A document's operators.
 pub struct DocOps {
     pub ops: Vec<Op>,
@@ -432,7 +436,8 @@ pub struct DocOps {
     /// Each pass operator's target in the last frame planned, by item.
     drawn: BTreeMap<String, String>,
     /// Each multi-dispatch operator's plan, made once its buffers are known.
-    plans: BTreeMap<String, (Option<Arc<Pre>>, Arc<Plan>)>,
+    plans: BTreeMap<String, Planned>,
+    plan_bytes: u64,
     /// Each indirect dispatch's arguments and the plan that writes them (#484).
     counted: BTreeMap<String, (Arc<Plan>, wgpu::Buffer)>,
     /// The word each storage output with a declared clear starts the frame at, as a buffer to
@@ -899,15 +904,3 @@ impl Rec {
 
 /// The item's seed (Operator input: `seed`), as the effects crate's bake reads it (#2485).
 pub use deep_canvas_effects::particles::item::item_seed;
-
-fn block<F: std::future::Future>(f: F) -> F::Output {
-    let waker = std::task::Waker::noop();
-    let mut cx = std::task::Context::from_waker(waker);
-    let mut f = std::pin::pin!(f);
-    loop {
-        if let std::task::Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-        std::thread::yield_now();
-    }
-}

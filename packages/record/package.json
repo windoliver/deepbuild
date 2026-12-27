@@ -19,6 +19,11 @@
       "types": "./src/meta.ts",
       "development": "./src/meta.ts",
       "default": "./dist/meta.js"
+    },
+    "./read-since": {
+      "types": "./src/read-since.ts",
+      "development": "./src/read-since.ts",
+      "default": "./dist/read-since.js"
     }
   },
   "scripts": { "build": "node build-versions.mjs && tsc -p tsconfig.json && node ../../scripts/built-escapes.mjs dist && node build-fold.mjs" },

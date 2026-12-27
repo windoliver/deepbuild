@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use super::fixtures::{fixture, material, world};
 use super::{
-    body_of, farthest, kind_is, path, reading, Fixture, Measure, Reading, Tolerance, Trace,
+    at_step, body_of, farthest, kind_is, path, reading, Fixture, Measure, Reading, Tolerance, Trace,
 };
 
 const SPEED: f64 = 5.0;
@@ -95,10 +95,7 @@ pub(super) fn slid(t: &Trace, body: &str, from: usize, answer: f64) -> Reading {
     let speeds = t.states.iter().enumerate().skip(from);
     let along = speeds.filter_map(|(k, s)| Some((k, body_of(s, body)?.linear[0])));
     let worst = farthest(along, answer);
-    let mut r = reading(
-        worst.map(|w| w.1),
-        json!({"body": body, "step": worst.map(|w| w.0)}),
-    );
+    let mut r = at_step(worst, "body", body);
     let off = states
         .iter()
         .enumerate()

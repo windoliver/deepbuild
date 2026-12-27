@@ -5,25 +5,32 @@ import type { Admission } from './admission.js';
 import type { Bare, Claim, Entry } from './claim-types.js';
 import type { GateOptions } from './gate-options.js';
 import { missingRun } from './shared-runs.js';
+import { ownCopy } from './shown-output.js';
 
-export interface BareJudged { directives: Silenced[]; counts: RecordedRun | null; reasons: string[] }
+interface BareJudged { directives: Silenced[]; counts: RecordedRun | null; reasons: string[] }
 type Raw = (query: string, params?: readonly (string | number | bigint | null)[]) => Promise<unknown[]>;
 
 const PROPOSED_TEXT = 4000;
 const TARGET = 'known-failure:';
 export const proposalQuestion = (target: string, change: string): string => `Apply this change an agent proposed to ${target}? ${change}`;
 export const PROPOSAL_OPTIONS = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
+export const YOURS_OPTIONS = [{ id: 'apply', label: 'I made the change', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
 export const isKnownFailure = (target: string): boolean => target.startsWith(TARGET);
+
+const cut = (text: string): string => text.slice(0, PROPOSED_TEXT).replace(/[\uD800-\uDBFF]$/, '');
+
+export function foundIn(bare: Bare, record: RecordedRun): NonNullable<Bare['found']> {
+  const un = unhidden(bare.mine, record.outcome === 'failed' ? record.failures : [], bare.dir);
+  return ownCopy({ directives: un.directives.map((d) => ({ ...d, hid: d.hid.map(cut) })), texts: un.texts.map(cut), failures: un.failures.map((f) => ({ ...f, stack: null, message: cut(f.message) })) });
+}
 
 function judgedBare(check: string, bare: Bare, record: RecordedRun, known: Waiver[], now: number): BareJudged {
   if (!bare.mine.length) return { directives: [], counts: record, reasons: record.failures.map((f) => f.message) };
   const failed = record.outcome === 'failed';
-  const un = unhidden(bare.mine, failed ? record.failures : [], bare.dir);
-  const cut = (text: string): string => text.slice(0, PROPOSED_TEXT).replace(/[\uD800-\uDBFF]$/, '');
-  const directives = un.directives.map((d) => ({ ...d, hid: d.hid.map(cut) }));
-  const approved = failed && un.texts.length > 0 && un.texts.every((t) => waivedByYou(known, check, cut(t), now));
+  const { directives, texts, failures } = bare.found ?? foundIn(bare, record);
+  const approved = failed && texts.length > 0 && texts.every((t) => waivedByYou(known, check, t, now));
   if (record.outcome === 'passed' || approved) return { directives, counts: null, reasons: [] };
-  return { directives, counts: failed ? { ...record, failures: un.failures.map((f) => ({ ...f, message: cut(f.message) })) } : record, reasons: hiddenReasons(check, directives, record.outcome) };
+  return { directives, counts: failed ? { ...record, failures } : record, reasons: hiddenReasons(check, directives, record.outcome) };
 }
 
 const DEFINITION = 'definition';

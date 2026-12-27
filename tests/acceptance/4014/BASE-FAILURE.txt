@@ -1,0 +1,30 @@
+Base commit 82944da9d027626a239ca761da160638e5788161 ("Merge pull request #6338 …"), macOS 27.2.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/4014/tsconfig.json
+(no output, exit 0: the suite type-checks)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs build --wait 20 -- cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+INCONCLUSIVE no grant: no build grant came within 20 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The suite is NOT RUN at the base: without that build nothing could be drawn, so no frame, no path-traced reference and
+no failing output exist here. It is INCONCLUSIVE, not a pass.
+
+Checked without a GPU, with node on the suite's own code: CIEDE2000 gives the published values on six of its authors'
+test pairs, and the judge of criterion 3 reads FAIL, INCONCLUSIVE, INCONCLUSIVE, INCONCLUSIVE and PASS on the five
+readings its test holds.
+
+Read from the base's source, each test that draws would fail there, and for the reason its criterion names:
+- ac1-corner-bounce, ac2-ac4-play-and-seek (AC2), ac3-gather-time: the light policy's parser
+  (crates/deep-canvas-scene3d/src/sets.rs) reads only `bounces` and `history` inside `gi` and ignores `mode`, `tile_px`
+  and `rays_per_probe`, so the frames draw with the old bounce light. passes_ms then lists scene3d.rays,
+  scene3d.ray_light and scene3d.probe_trace, and no pass whose name starts with scene3d.screen_probe, which each of these
+  tests asks for first.
+- ac2-ac4-play-and-seek (AC4): the table of planted names (crates/deep-scene3d-render/src/rays.rs) holds no
+  render_back_reads_previous_probe_radiance, so `deep-gpu run --planted` answers bad_input.
+- ac3-gather-time's second test holds the judge alone and passes at the base, as it would anywhere.
+
+Not known until a run: whether the corner looks as the README describes it, and how close the base's own bounce light
+comes to the path-traced final.

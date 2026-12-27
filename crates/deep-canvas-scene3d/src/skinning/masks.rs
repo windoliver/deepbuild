@@ -1,3 +1,4 @@
+use super::placed::Placed;
 use crate::gltf::skinned::Skeleton;
 
 pub const CHAINS: [(&str, &[&str]); 6] = [
@@ -58,28 +59,26 @@ pub fn is_below(skeleton: &Skeleton, mut n: usize, root: usize) -> bool {
     false
 }
 
-pub fn compiled(
-    skeleton: &Skeleton,
-    only: Option<&[String]>,
-    except: &[String],
-    with_descendants: bool,
-) -> Result<Option<Vec<bool>>, String> {
-    if only.is_none() && except.is_empty() {
+pub fn compiled(skeleton: &Skeleton, placed: &Placed) -> Result<Option<Vec<bool>>, String> {
+    if placed.only.is_none() && placed.mask.is_none() && placed.except.is_empty() {
         return Ok(None);
     }
     let n = skeleton.bones.len();
-    let mut bits = vec![only.is_none(); n];
-    let bones = |name: &&String| !super::faces::morph_name(skeleton, bare(name));
-    if let Some(list) = only {
+    let within = |list: &[String], below: bool| {
+        let mut bits = vec![false; n];
+        let bones = |name: &&String| !super::faces::morph_name(skeleton, bare(name));
         for name in list.iter().filter(bones) {
-            let roots = named(skeleton, name)?;
-            with_below(skeleton, &mut bits, &roots, with_descendants);
+            with_below(skeleton, &mut bits, &named(skeleton, name)?, below);
         }
-    }
-    let mut out = vec![false; n];
-    for name in except.iter().filter(bones) {
-        let roots = named(skeleton, name)?;
-        with_below(skeleton, &mut out, &roots, with_descendants);
-    }
-    Ok(Some((0..n).map(|k| bits[k] && !out[k]).collect()))
+        Ok::<_, String>(bits)
+    };
+    let kept = |list: &Option<Vec<String>>, below: bool| match list {
+        Some(list) => within(list, below),
+        None => Ok(vec![true; n]),
+    };
+    let only = kept(&placed.only, placed.with_descendants)?;
+    let mask = kept(&placed.mask, false)?;
+    let except = within(&placed.except, placed.with_descendants)?;
+    let on = |k: usize| only[k] && mask[k] && !except[k];
+    Ok(Some((0..n).map(on).collect()))
 }

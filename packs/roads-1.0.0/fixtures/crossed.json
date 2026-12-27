@@ -1,0 +1,159 @@
+{
+  "name": "crossed",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "b65ef92112e4df7446dc5b99b461a3919251562fab4d323f6b95fc1b60b745f2",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "9d3e9ef68aa8055907767ef2e752ac76daa1f0ed26787431b2e1164af83935f4",
+        "junctions": [
+          {
+            "id": "cross",
+            "at": [
+              10.002543662110595,
+              45
+            ],
+            "signals": true
+          }
+        ],
+        "restrictions": [
+          {
+            "from": "west",
+            "via": "cross",
+            "to": "north"
+          },
+          {
+            "from": "south",
+            "via": "cross",
+            "to": "east"
+          }
+        ],
+        "plans": [
+          {
+            "junction": "cross",
+            "phases": [
+              {
+                "movements": [
+                  [
+                    "west",
+                    "east"
+                  ]
+                ],
+                "green": 60,
+                "amber": 4,
+                "all_red": 2
+              },
+              {
+                "movements": [
+                  [
+                    "south",
+                    "north"
+                  ]
+                ],
+                "green": 60,
+                "amber": 4,
+                "all_red": 2
+              }
+            ]
+          }
+        ]
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 15,
+  "expect": {
+    "arrays": {
+      "14": {
+        "alive": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "entered": [
+          7
+        ],
+        "left": [
+          0
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "Seven cars at 8 m/s with a green light, the seventh seated 5 m before the stop line: 1.4 s later it is past the line, and all seven are still there."
+}

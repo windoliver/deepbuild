@@ -1,0 +1,13 @@
+{
+  "issue": 1371,
+  "criterion": "#1371.5b3f5aee",
+  "verdict": "looks_wrong",
+  "who": "Claude, on the owner's standing delegation of taste calls; the owner can overrule it on the PR",
+  "when": "2026-12-21T01:28:03Z",
+  "screenshots": {
+    "thematic-grid.png": "e203dab6c3f38166e5a7fdf884e97b6d7c9fbb1dd740ea16548ac32c6a0876ac",
+    "draped-plate.png": "e614a5675443c983ad14d8ff3dc206714663d500601f5e8e7b89e00c7b7adbcd",
+    "spike-map.png": "cfef5fb68f4f78e4e49c52c99a9bb187369db9de7e48a91f6e20404bd541cec9"
+  },
+  "note": "Thematic grid: each cell its class color, the masked cell left white; the key's longer rows run off the 160 u page. Draped plate: flat swatches on the cone, the masked cell showing the plate. Spike map: four spikes stand on bare sky with no ground, one place and the whole key are out of frame, and the clamp caption is faint on the sky, so a person can't judge a spike map with its key from it."
+}

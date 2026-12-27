@@ -8416,6 +8416,51 @@ export interface AskAnsweredV7 {
   evidence?: Array<string>;
 }
 
+export type AskAnsweredV8PinnedTo = {
+  kind: "commit";
+  ref: string;
+} | {
+  kind: "doc_revision";
+  ref: string;
+} | {
+  kind: "evidence";
+  ref: string;
+};
+
+/** ask.answered@8 */
+export interface AskAnsweredV8 {
+  v: 8;
+  id: string;
+  kind: "ask.answered";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    answer: string;
+    plan_hash: string | null;
+    decision: "allow" | "deny" | "none";
+    via: "card" | "inbox" | "session" | "channel";
+    verified: boolean;
+    on: AskAnsweredV8PinnedTo;
+    token: string | null;
+    steps?: Array<number>;
+    words: string | null;
+    image: string | null;
+    option: string | null;
+    pictures?: Array<{
+      sha256: string;
+      shown: boolean;
+      scale: number;
+      ms: number;
+    }>;
+  };
+  evidence?: Array<string>;
+}
+
 /** ask.batched@1 */
 export interface AskBatched {
   v: 1;
@@ -10942,6 +10987,40 @@ export interface CredentialLoaded {
   evidence?: Array<string>;
 }
 
+/** dead_end.recorded@1 */
+export interface DeadEndRecorded {
+  v: 1;
+  id: string;
+  kind: "dead_end.recorded";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    step: "recorded" | "marked wrong";
+    entry: string;
+    issue: number;
+    attempt: number;
+    run: string;
+    agent: string;
+    approach: string | null;
+    lines: Array<{
+      req: string;
+      outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "pending";
+      line: string;
+      evidence: Array<string>;
+      runs: Array<string>;
+    }>;
+    check: boolean;
+    by: string | null;
+  };
+  evidence?: Array<string>;
+}
+
 /** deadline.moved@1 */
 export interface DeadlineMoved {
   v: 1;
@@ -11250,6 +11329,80 @@ export interface DefinitionLockedV10 {
       }>;
       timing?: boolean;
       settled_by?: "budget-window";
+    }>;
+    deliverables: Array<string>;
+    hash: string;
+    issue_rev: string;
+    base_commit: string;
+    budget: {
+      runs: number;
+      cap_usd: number;
+    } | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** definition.locked@11 */
+export interface DefinitionLockedV11 {
+  v: 11;
+  id: string;
+  kind: "definition.locked";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    definition: string;
+    task_ref: string;
+    requirements: Array<{
+      id: string;
+      text: string;
+      source_line: string;
+      refuted_by: string;
+      check: string | null;
+      check_sha256: string | null;
+      on_base: "fails" | "fails_sometimes" | "passes";
+      asserts: Array<string>;
+      depth: string;
+      oracle: "code" | "model" | "person";
+      near_misses: Array<string>;
+      author: {
+        handle: string;
+        role: "you" | "owner" | "collaborator" | "outside";
+        automated?: boolean;
+      };
+      expected_ms?: number;
+      deadline_ms?: number;
+      surface: {
+        kind: string;
+        routes?: Array<string>;
+        format?: string;
+        name?: string;
+        path?: string;
+        exports?: Array<string>;
+      } | null;
+      references?: Array<{
+        path: string;
+        sha256: string;
+      }>;
+      command?: string;
+      criterion?: string;
+      targets?: Array<string>;
+      paid?: "live call" | "hosted browser run" | "model job";
+      runs?: number;
+      held_out?: Array<{
+        files: { [key: string]: string };
+      }>;
+      timing?: boolean;
+      settled_by?: "budget-window";
+      score?: {
+        unit: string;
+        better: "lower" | "higher";
+        honest_bound: number | null;
+      };
     }>;
     deliverables: Array<string>;
     hash: string;
@@ -12278,6 +12431,32 @@ export interface ForgeRefused {
   evidence?: Array<string>;
 }
 
+/** goal.locked@1 */
+export interface GoalLocked {
+  v: 1;
+  id: string;
+  kind: "goal.locked";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    by: string;
+    version: number;
+    checks: Array<{
+      check: string;
+      sha256: string;
+      request: string;
+      task: string;
+    }>;
+  };
+  evidence?: Array<string>;
+}
+
 /** guard.overridden@1 */
 export interface GuardOverridden {
   v: 1;
@@ -12801,6 +12980,35 @@ export interface JobRecorded {
     waiting: Array<string>;
     inputs?: Array<{
       kind: "issue" | "design" | "base" | "criterion";
+      ref: string;
+      sha256?: string;
+    }>;
+  };
+  evidence?: Array<string>;
+}
+
+/** job.recorded@2 */
+export interface JobRecordedV2 {
+  v: 2;
+  id: string;
+  kind: "job.recorded";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    job: string;
+    kind: string;
+    agent: string;
+    account: string | null;
+    folder: string;
+    prompt: string;
+    waiting: Array<string>;
+    inputs?: Array<{
+      kind: "issue" | "design" | "base" | "criterion" | "result" | "reference";
       ref: string;
       sha256?: string;
     }>;
@@ -15261,6 +15469,53 @@ export interface RunFinishedV4 {
   evidence?: Array<string>;
 }
 
+/** run.finished@5 */
+export interface RunFinishedV5 {
+  v: 5;
+  id: string;
+  kind: "run.finished";
+  subject?: string;
+  writer: string;
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    run: string;
+    outcome: "passed" | "failed" | "ran_nothing" | "missing" | "overran" | "stopped" | "uncounted";
+    tests_run: number;
+    passed: number;
+    runs: number;
+    evidence: Array<string>;
+    check: string;
+    assertion: string | null;
+    expected: string | null;
+    actual: string | null;
+    step: string | null;
+    points_to: string | null;
+    findings: Array<string>;
+    environment: string;
+    key?: {
+      id: string;
+      stem: string;
+      paths: Array<string>;
+      claim: string;
+      session: string;
+      base: boolean;
+      withheld: boolean;
+      plain: boolean;
+    };
+    exit?: number | null;
+    used?: {
+      memory_peak_mb: number | null;
+      cpu_s: number | null;
+    };
+    score: number | null;
+  };
+  evidence?: Array<string>;
+}
+
 /** run.kept@1 */
 export interface RunKept {
   v: 1;
@@ -16676,6 +16931,102 @@ export interface StartApprovalV3 {
   evidence?: Array<string>;
 }
 
+/** start.approval@4 */
+export interface StartApprovalV4 {
+  v: 4;
+  id: string;
+  kind: "start.approval";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    repo: string;
+    issues: Array<number>;
+    rule: {
+      words: string;
+      labels: Array<string>;
+      milestone: string | null;
+      epic: number | null;
+      roles: Array<"OWNER" | "MEMBER" | "COLLABORATOR">;
+    } | null;
+    agents: Array<string>;
+    homes: { [key: string]: string };
+    modes: { [key: string]: string };
+    at_once: number;
+    plan_share: number;
+    until: number | null;
+    check_wait_ms: number;
+    hosts: Array<string>;
+    sandbox: { [key: string]: {
+      sandboxed: boolean;
+      walls: {
+        writes: boolean;
+        credentials: boolean;
+        network: boolean;
+      };
+    } };
+    attempts?: number;
+  };
+  evidence?: Array<string>;
+}
+
+/** start.approval@5 */
+export interface StartApprovalV5 {
+  v: 5;
+  id: string;
+  kind: "start.approval";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    repo: string;
+    issues: Array<number>;
+    rule: {
+      words: string;
+      labels: Array<string>;
+      milestone: string | null;
+      epic: number | null;
+      roles: Array<"OWNER" | "MEMBER" | "COLLABORATOR">;
+    } | null;
+    agents: Array<string>;
+    homes: { [key: string]: string };
+    modes: { [key: string]: string };
+    at_once: number;
+    plan_share: number;
+    until: number | null;
+    check_wait_ms: number;
+    hosts: Array<string>;
+    sandbox: { [key: string]: {
+      sandboxed: boolean;
+      walls: {
+        writes: boolean;
+        credentials: boolean;
+        network: boolean;
+      };
+    } };
+    attempts?: number;
+    reference: {
+      kind: "program" | "recording" | "implementation";
+      handle: string;
+      name: string;
+      command: string;
+      runs: string | null;
+      file: string | null;
+    };
+  };
+  evidence?: Array<string>;
+}
+
 /** start.paused@1 */
 export interface StartPaused {
   v: 1;
@@ -16707,6 +17058,28 @@ export interface StartRefused {
   data: {
     caller: string;
     bound: "approval" | "set" | "agent" | "mode" | "end" | "at_once" | "plan_share" | "version" | "caller";
+    reason: string;
+    repo: string | null;
+    issue: number | null;
+    agent: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** start.refused@2 */
+export interface StartRefusedV2 {
+  v: 2;
+  id: string;
+  kind: "start.refused";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    caller: string;
+    bound: "approval" | "set" | "agent" | "mode" | "end" | "at_once" | "plan_share" | "version" | "caller" | "same_try";
     reason: string;
     repo: string | null;
     issue: number | null;
@@ -18827,6 +19200,38 @@ export interface WorkAttemptV2 {
   evidence?: Array<string>;
 }
 
+/** work.attempt@3 */
+export interface WorkAttemptV3 {
+  v: 3;
+  id: string;
+  kind: "work.attempt";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    step: "started" | "ended";
+    issue: number;
+    attempt: number;
+    run: string;
+    agent: string;
+    model: string | null;
+    worktree: string | null;
+    branch: string | null;
+    reason: string | null;
+    cause: "none" | "PASS" | "landed with the budget window open" | "landed with your call open" | "gave up its slot" | "replaced by you" | "sent back past its rounds" | "stalled" | "context full" | "plan window or spend cap" | "crashed or interrupted" | "passed in its race" | "replaced by a better score";
+    verdict: string | null;
+    brief: string | null;
+    score: number | null;
+    claim: string | null;
+  };
+  evidence?: Array<string>;
+}
+
 /** work.broke@1 */
 export interface WorkBroke {
   v: 1;
@@ -18842,6 +19247,44 @@ export interface WorkBroke {
   data: {
     ask: string;
     cause: "revert" | "follow_up_fix" | "is_it_done" | "issue";
+  };
+  evidence?: Array<string>;
+}
+
+/** work.compared@1 */
+export interface WorkCompared {
+  v: 1;
+  id: string;
+  kind: "work.compared";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    commit: string;
+    reference: string;
+    landed: Array<string>;
+    job: string | null;
+    run: string | null;
+    requests: number;
+    more: number;
+    refused: string | null;
+    candidates: Array<{
+      key: string;
+      request: string;
+      answer: string | null;
+      check: string | null;
+      sha256: string | null;
+      outcome: "proposed" | "dropped" | "kept";
+      why: string | null;
+      result: string | null;
+      against: string | null;
+      decision: string | null;
+    }>;
   };
   evidence?: Array<string>;
 }

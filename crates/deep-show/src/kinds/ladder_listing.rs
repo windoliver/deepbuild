@@ -20,17 +20,6 @@ pub(crate) struct Held<'a> {
     pub(crate) packed: Vec<&'static [u8]>,
 }
 
-fn named_hashes<'a>(value: &'a Value, into: &mut BTreeSet<&'a str>) {
-    match value {
-        Value::String(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) => {
-            into.insert(s);
-        }
-        Value::Array(list) => list.iter().for_each(|v| named_hashes(v, into)),
-        Value::Object(map) => map.values().for_each(|v| named_hashes(v, into)),
-        _ => {}
-    }
-}
-
 fn program_of(corpus: &Corpus, example: &Example, sha: &str) -> Option<Vec<u8>> {
     let beside = example.source.as_deref().and_then(|source| {
         let stem = source.rsplit_once('.').map_or(source, |(stem, _)| stem);
@@ -82,8 +71,8 @@ pub(crate) fn held(corpus: &Corpus) -> (Vec<Held<'_>>, Vec<Value>) {
             })
             .collect();
         let uses = ladder::uses(&document, &programs, &interfaces);
-        let mut hashes = BTreeSet::new();
-        named_hashes(&document, &mut hashes);
+        let mut hashes: BTreeSet<&str> = BTreeSet::new();
+        crate::evidence::named(&document, &mut hashes);
         let packed = hashes
             .into_iter()
             .filter_map(deep_logic::first_party::asset)
@@ -116,7 +105,7 @@ pub(crate) fn parts(run: &Value) -> [(&'static str, &Value); 6] {
     ]
 }
 
-fn blocked(ask: &str) -> Value {
+pub(super) fn blocked(ask: &str) -> Value {
     json!({"verdict": "BLOCKED", "ask": ask})
 }
 
@@ -143,7 +132,7 @@ impl Hub<'_> {
             row["status"] = json!("not_run");
             row["verdict"] = json!("INCONCLUSIVE");
             row["reason"] = json!("no corpus run on this core's module-set digest");
-            row["determinism"] = json!({"cross_machine": blocked(ladder::CROSS_MACHINE_ASK), "web": blocked(ladder::WEB_ASK)});
+            row["determinism"] = json!({"cross_machine": blocked(ladder::CROSS_MACHINE_ISSUE), "web": blocked(ladder::WEB_ISSUE)});
             return row;
         };
         let played = run["played"].as_u64().unwrap_or(0);
@@ -152,7 +141,7 @@ impl Hub<'_> {
             listed if listed["verdict"].is_string() => listed.clone(),
             _ => blocked(ask),
         };
-        row["determinism"] = json!({"cross_machine": mode("cross_machine", ladder::CROSS_MACHINE_ASK), "web": mode("web", ladder::WEB_ASK)});
+        row["determinism"] = json!({"cross_machine": mode("cross_machine", ladder::CROSS_MACHINE_ISSUE), "web": mode("web", ladder::WEB_ISSUE)});
         let open: Vec<(&str, &Value)> = parts(run)
             .into_iter()
             .filter(|(_, v)| *v != "PASS")

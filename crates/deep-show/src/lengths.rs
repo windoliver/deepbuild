@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::lengths::{moved, shown_at, MAPPERS, SLOTS};
 use deep_canvas::template::{self, Part};
 use deep_canvas_motion::lengths::{self as rule, Mapping, Outcome};
@@ -46,6 +47,26 @@ fn refusal(m: &Mapping) -> Value {
     })
 }
 
+fn plated(e: deep_canvas_geo::map::Exaggerated) -> Mapping {
+    let exaggerate = e.disclose.map(|d| (e.factor, d));
+    Mapping {
+        mapping: format!("items/{}/params/placement/plate/exaggerate", e.map),
+        var: None,
+        reads: None,
+        unit: None,
+        target: format!("items/{}", e.plate),
+        item: e.plate,
+        assembly: None,
+        shown_at: 1.0,
+        outcome: match exaggerate {
+            Some(_) => Outcome::Exaggerated,
+            None => Outcome::Undeclared,
+        },
+        exaggerate,
+        ratio: Some(e.factor),
+    }
+}
+
 /// Whether a box `[x, y, w, h]` meets a frame of `size`.
 fn meets(b: &[f64; 4], size: [f64; 2]) -> bool {
     b[0] < size[0] && b[0] + b[2] > 0.0 && b[1] < size[1] && b[1] + b[3] > 0.0
@@ -55,7 +76,12 @@ impl Hub<'_> {
     /// The length rule on deliverable `doc`, whose document is `document`.
     pub(crate) fn lengths(&self, doc: &str, document: &Value) -> Lengths {
         let one_value = self.scenario.module_planted.as_deref() == Some(rule::ONE_VALUE);
-        let mappings = rule::mappings(document, one_value);
+        let mut mappings = rule::mappings(document, one_value);
+        mappings.extend(
+            deep_canvas_geo::map::exaggerated(document)
+                .into_iter()
+                .map(plated),
+        );
         let mut out = Lengths::default();
         for m in &mappings {
             let mut entry = m.to_json();
@@ -88,10 +114,7 @@ impl Hub<'_> {
     /// Each exaggerated mapping's disclosure over the transport: on every frame its item is on
     /// screen, the overlay reads; the first frame it doesn't raises one issue.
     fn disclosures(&self, form: &Value, exaggerated: &[&Mapping], out: &mut Lengths) {
-        let (p, q) = form
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
+        let (p, q) = crate::time::rate_of(form);
         let Ok(frame) = deep_canvas::time::frame_length(p, q) else {
             return;
         };
@@ -181,53 +204,57 @@ impl Hub<'_> {
 /// it reads: an exaggeration's factor, or the assembly's `shown_at`.
 fn shown(doc: &Value) -> Vec<Value> {
     let mut out = Vec::new();
+    for e in deep_canvas_geo::map::exaggerated(doc) {
+        let Some(overlay) = &e.disclose else { continue };
+        let field = format!("items/{}/params/placement/plate/exaggerate/factor", e.map);
+        listed(doc, overlay, &|_| field.clone(), &mut out);
+    }
     for section in MAPPERS {
-        for (id, entry) in doc
-            .get(section)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, entry) in entries_in(doc.get(section)) {
             let Some((_, overlay)) = deep_canvas::lengths::exaggerate(entry) else {
                 continue;
             };
-            let t = doc
-                .pointer(&format!("/items/{overlay}/params/template"))
-                .and_then(Value::as_str);
-            for part in t.and_then(|t| template::parts(t).ok()).unwrap_or_default() {
-                let Part::Slot(slot, d) = part else { continue };
-                let Some(v) = SLOTS
-                    .contains(&slot)
-                    .then(|| template::value_in(doc, overlay, slot))
-                    .flatten()
-                else {
-                    continue;
-                };
-                let field = match slot {
-                    "factor" => format!("{section}/{id}/exaggerate/factor"),
-                    _ => {
-                        let target = entry
-                            .get("target")
-                            .and_then(Value::as_str)
-                            .and_then(moved)
-                            .unwrap_or_default();
-                        shown_at(doc, target)
-                            .0
-                            .map_or("shown_at".into(), |a| format!("assemblies/{a}/shown_at"))
-                    }
-                };
-                let text = template::to_decimals(v, d).text;
-                let listed = json!({"item": overlay, "text": text, "source": {"path": field}});
-                if !out
-                    .iter()
-                    .any(|n: &Value| n["item"] == listed["item"] && n["text"] == listed["text"])
-                {
-                    out.push(listed);
+            let field = |slot: &str| match slot {
+                "factor" => format!("{section}/{id}/exaggerate/factor"),
+                _ => {
+                    let target = entry
+                        .get("target")
+                        .and_then(Value::as_str)
+                        .and_then(moved)
+                        .unwrap_or_default();
+                    shown_at(doc, target)
+                        .0
+                        .map_or("shown_at".into(), |a| format!("assemblies/{a}/shown_at"))
                 }
-            }
+            };
+            listed(doc, overlay, &field, &mut out);
         }
     }
     out
+}
+
+fn listed(doc: &Value, overlay: &str, field: &dyn Fn(&str) -> String, out: &mut Vec<Value>) {
+    let t = doc
+        .pointer(&format!("/items/{overlay}/params/template"))
+        .and_then(Value::as_str);
+    for part in t.and_then(|t| template::parts(t).ok()).unwrap_or_default() {
+        let Part::Slot(slot, d) = part else { continue };
+        let Some(v) = SLOTS
+            .contains(&slot)
+            .then(|| template::value_in(doc, overlay, slot))
+            .flatten()
+        else {
+            continue;
+        };
+        let text = template::to_decimals(v, d).text;
+        let listed = json!({"item": overlay, "text": text, "source": {"path": field(slot)}});
+        if !out
+            .iter()
+            .any(|n: &Value| n["item"] == listed["item"] && n["text"] == listed["text"])
+        {
+            out.push(listed);
+        }
+    }
 }
 
 #[cfg(test)]

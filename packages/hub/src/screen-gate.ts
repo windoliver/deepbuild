@@ -15,9 +15,9 @@ export function offScreen(leases: LeaseView[], session: string, current: string 
   const screens = keys('screen');
   const windows = keys('window');
   const leased = screens.length ? `it leases ${screens.join(', ')}` : 'it leases no screen; deep env up leases one when the environment names a screen pool';
-  const why = (what: string) => `DeepBuild blocked this: computer use acts only on a screen and windows its session leases, so your own are never touched. This step ${what}, and ${leased}${windows.length ? ` and the windows of ${windows.join(', ')}` : ''}.`;
+  const why = (what: string) => `DeepBuild blocked this: computer use acts only on a screen and windows its session leases, so the person's own are never touched. This step ${what}, and ${leased}${windows.length ? ` and the windows of ${windows.join(', ')}` : ''}.`;
   // Claude in Chrome acts in your own Chrome profile, with your sign-ins, which no window lease covers.
-  if (action.startsWith(CHROME)) return why('acts in your own Chrome, which no lease covers');
+  if (action.startsWith(CHROME)) return why("acts in the person's own Chrome, which no lease covers");
   if (/(^|_)switch_display$/.test(action)) {
     const display = String(input.display ?? '');
     // The screen counts as the session's once the switch has run (`leasesScreen`, at its PostToolUse), never on the asking alone.

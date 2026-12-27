@@ -26,7 +26,8 @@ pub const PLANTED: &str = "subsurface_spread_64_times";
 /// count: the share over the exit factor, and 1; ℓ ÷ s per channel in mm, and the exit factor; the
 /// pixel's size on the surface in mm.
 const SHARE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const PROFILE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(crate) const PER_PX: u64 = 20;
+const PROFILE: wgpu::TextureFormat = crate::ao::NORMAL;
 const SIZE: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 /// The taps.
@@ -257,7 +258,9 @@ impl Target {
         samples: u32,
         format: wgpu::TextureFormat,
     ) -> (Target, wgpu::TextureView) {
-        let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+        let read = wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC;
         let one = texture2d(d, SHARE_PASS, size, format, read).counted_view(&Default::default());
         let target = if samples > 1 {
             let transient =
@@ -428,6 +431,11 @@ impl Subsurface {
         }
     }
 
+    pub fn idle_until_shared(&self) -> [&wgpu::TextureView; 2] {
+        let [share, profile, _] = &self.targets;
+        [share, profile].map(|t| t.resolved.as_ref().unwrap_or(&t.drawn))
+    }
+
     /// Writes the taps, and the planted pass that takes every tap (`across`: its scale and pixel
     /// size in mm where a pixel holds no subsurface part).
     pub fn write(&self, queue: &deep_gpu::counted::Queue, across: Option<(f64, f64)>) {
@@ -543,6 +551,36 @@ impl Subsurface {
 }
 
 impl crate::Renderer {
+    pub(crate) fn share_draws(&self) -> Vec<ShareDraw> {
+        let mut draws = Vec::new();
+        for id in &self.order {
+            for ((shape, maps, op, _), set) in &self.batches[id].solids {
+                let (true, None, Some(buffer), Some(mesh)) = (
+                    set.subsurface,
+                    &set.cull,
+                    &set.buffer,
+                    self.meshes.peek(shape),
+                ) else {
+                    continue;
+                };
+                let (group, own) = match self.see_through_op(*op, *maps) {
+                    Some((m, g)) if m.share.is_some() => (g.clone(), m.share.clone()),
+                    _ => (self.maps.by_index(*maps & crate::MAPS_INDEX).clone(), None),
+                };
+                draws.push((
+                    mesh.vertices.clone(),
+                    mesh.indices.clone(),
+                    mesh.count,
+                    buffer.clone(),
+                    set.len(),
+                    group,
+                    own,
+                ));
+            }
+        }
+        draws
+    }
+
     pub fn subsurface_on(&self) -> bool {
         self.subsurface.is_some() && self.targets.is_some()
     }

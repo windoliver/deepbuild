@@ -8,14 +8,6 @@
 
 use super::*;
 
-/// The planted programs this file runs.
-pub const PLANTED: [&str; 4] = [
-    "centre_of_mass_ignored",
-    "centre_of_mass_parallel_axis",
-    "check_accepts_centre_outside",
-    "pose_reads_centre_of_mass",
-];
-
 /// The planted check or output, if any.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Plant {
@@ -23,18 +15,6 @@ pub enum Plant {
     None,
     CheckAcceptsOutside,
     PoseReadsCentre,
-}
-
-/// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
-pub fn planted(name: &str, run: &mut Run) -> bool {
-    match name {
-        "centre_of_mass_ignored" => run.twin = Twin::CentreIgnored,
-        "centre_of_mass_parallel_axis" => run.twin = Twin::CentreParallelAxis,
-        "check_accepts_centre_outside" => run.centre = Plant::CheckAcceptsOutside,
-        "pose_reads_centre_of_mass" => run.centre = Plant::PoseReadsCentre,
-        _ => return false,
-    }
-    true
 }
 
 /// The world check (contact.rs); the planted check holds no dynamic body's `centre_of_mass` to

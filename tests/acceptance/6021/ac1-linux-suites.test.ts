@@ -8,7 +8,7 @@ import { linuxPin, onLinuxX64, ownFetched } from './engines.ts';
 import { BEFORE_THE_CHANGE } from './host.ts';
 
 interface Report { testResults: { name: string; assertionResults: { title: string; status: string; failureMessages: string[] }[] }[] }
-interface KnownFailures { failures: { id: string; retired?: boolean }[] }
+interface KnownFailures { skips: { id: string; retired?: boolean }[] }
 
 const git = (...args: string[]): string => {
   const run = spawnSync('git', ['-C', REPO, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -26,7 +26,7 @@ it.each(['5965', '5965-redraft-scripts', '5518'])('#6021.3e1c0fb0 on Linux x86_6
   expect(files.length, `${folder} held tests before the change`).toBeGreaterThan(0);
   expect(git('diff', '--stat', BEFORE_THE_CHANGE, '--', ...files.map((name) => `${folder}/${name}`)), `every test file of ${folder} is as it was at ${BEFORE_THE_CHANGE}`).toBe('');
 
-  const retired = new Set((JSON.parse(readFileSync(join(REPO, 'scripts', 'known-failures.json'), 'utf8')) as KnownFailures).failures.filter((entry) => entry.retired === true).map((entry) => entry.id));
+  const retired = new Set((JSON.parse(readFileSync(join(REPO, 'scripts', 'known-failures.json'), 'utf8')) as KnownFailures).skips.filter((entry) => entry.retired === true).map((entry) => entry.id));
   const out = join(tempFolder('suite-report'), 'report.json');
   const run = spawnSync('npx', ['vitest', 'run', '--root', folder, '--no-file-parallelism', '--testTimeout=1800000', '--hookTimeout=600000', '--reporter=json', `--outputFile=${out}`], {
     cwd: REPO, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, maxBuffer: 256 * 1024 * 1024, timeout: TIMEOUT, killSignal: 'SIGKILL',

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: replicas and a hub, as #923's folder: every replica file starts deep-drive replicas, some with DEEP_DRIVE_PLANT, and the files build deep-logic, deep-drive with env-plants and #416's assembler with cargo; ac7 starts headless Chrome", "slow": ["ac2-pass.test.ts", "ac3-stopped-car.test.ts", "ac4-field.test.ts", "ac5-catch-up.test.ts"] }

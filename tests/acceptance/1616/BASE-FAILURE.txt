@@ -1,0 +1,38 @@
+Base commit: 658b8cd64158f2614387fa0854ac6945eecf2e83.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1616 --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000
+
+Result at the base: FAIL, 13 of 13. No grant came on December 22, so it was run on December 24, 2026 at 20:12 and 20:34 PST on
+main's fa2746682c with this folder added (macOS 27.2 arm64, Node v26.14.0, load 30 to 180).
+  vehicle-job.test.ts, all 10 tests: deep_job {op: list} lists no asset-vehicle@1.0.0 for asset.game, only asset-game@1.1.0
+  typed-radius.test.ts, 1 test: the hub doesn't start, DEEP_HUB_PLANT=game-types-wheel-radius names no planted program
+  wheel-roll.test.ts, 2 tests: wheel.roll comes back BLOCKED with module_missing, where PASS and FAIL are wanted
+  At 20:12 the hub had no deep-hook built beside it, so the ten failed on that alone. They were run again at 20:34 with it built.
+
+What the run should print, by reading the base: none of asset-vehicle, wheel.roll, vehicle.parts, wheel.pivot, wheel.physics,
+vehicle.symmetry and game-types-wheel-radius occurs in crates, packages, scripts or docs.
+  vehicle-job.test.ts (10 tests) and typed-radius.test.ts (1): each fails with
+    deep_job {op: list} lists no asset-vehicle@1.0.0 for asset.game, only <the base's tools>
+  wheel-roll.test.ts (2 tests): the base has no check kind wheel.roll, so its requirement can't come back PASS or FAIL. What
+  deep-show answers in its place wasn't read.
+
+Checked in plain Node, with no hub and no test runner, on this suite's own fixture, measures and physics helper:
+  The base's unwrap and simplify tools take the clean car: 65% of one 2,048 px atlas at 323 px/m, levels of 6,516, 3,258, 1,652
+  and 872 triangles, errors rising strictly.
+  A stand-in for the job, written from the contract, delivers the clean car and refuses the four spoiled ones and the typed
+  radius with the findings the tests ask for. On its delivery every reading the tests take is right: 1/16 turn 0.00000001 m,
+  axle to pivot 0, radius and mount exact, the three rows exact, agree PASS on 20,480 rays with 0 failing, sag off 0.00%, body
+  off its mirror image 0.
+  Seven wrong deliveries are each caught by at least one of those readings:
+    a wheel's pivot moved 2 cm           1/16 turn 0.0075 m off, axle 0.0200 m from the node
+    every mount 3 cm high                mount 0.0300 m off, sag 48% short
+    every mount at the drawn hub         mount 0.238 m off
+    a wheel's radius typed as 0.25 m     radius 27% off, sag 81% short on that wheel
+    the track row 0.2 m wide             track 0.2 m off
+    a body of 1 hull                     agree FAIL, 15,774 of 20,480 rays
+    the mass 0.3 m forward               sag 24% short on both rear wheels
+  The rolling shot's keys, read frame by frame with forward, backward and central differences: in the passing shot no wheel that
+  touches the ground is off its hub's speed by 2%; in the failing one the two half-rate wheels are off from 1 s, the slow one
+  from 0.5 s, and the fourth never. deep-show has not read this document.
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1616/tsconfig.json reports no error.
+node scripts/comment-ratchet.mjs and node scripts/public-text.mjs: PASS. alone-lint, wait-ratchet, twins-lint and repo-rules: the
+base's own findings, none in this folder.

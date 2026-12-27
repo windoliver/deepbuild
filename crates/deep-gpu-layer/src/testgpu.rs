@@ -618,7 +618,7 @@ impl Items {
         if self.burns.is_empty() || !frame.effects {
             return;
         }
-        let size = crate::liveview::scaled(frame.internal, frame.resolution);
+        let size = deep_scene3d_render::surface::scaled(frame.internal, frame.resolution);
         if self.effect.as_ref().is_none_or(|e| e.size != size) {
             let (texture, bytes) = memory::across(device, || {
                 device.device.create_texture(&wgpu::TextureDescriptor {

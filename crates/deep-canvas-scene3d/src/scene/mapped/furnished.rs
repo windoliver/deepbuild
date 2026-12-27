@@ -100,7 +100,12 @@ fn located(
         return Ok(Placed::Unseen);
     }
     let size = frame_size(doc);
-    let main = camera(params, size, (&[], &[]), &format!("items/{main}/params"))?;
+    let main = camera(
+        params,
+        size,
+        (&[], &[], &[]),
+        &format!("items/{main}/params"),
+    )?;
     let Some(origin) = viewed.ground.world([0.0; 2]) else {
         return Ok(Placed::Unseen);
     };

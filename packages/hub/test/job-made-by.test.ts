@@ -1,18 +1,13 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { License } from '@deepbuild/evidence';
-import { Jobs } from '../src/jobs.js';
+import { jobsOn } from './jobs-host.js';
 
-const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 
 function jobsWritingOneOutput(licenses: Record<string, License> = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'job-made-by-'));
-  dirs.push(root);
   const tool = { tool: 'convert-a@1.2.3', plugin: 'test', build: 'b', descriptor: { tool: 'convert-a@1.2.3', params: {}, run: { dir: 'tool', entry: 'convert.mjs' }, qualification: null } };
   const host = {
     jobs: () => [{ kind: 'test.convert', plugin: 'test', descriptor: { schema: { params: {}, inputs: { file: {}, side: { many: true } } }, outputs: { out: {} }, key: [], output_checks: [], qualification: { fixtures: [] } }, tools: [tool] }],
@@ -20,11 +15,9 @@ function jobsWritingOneOutput(licenses: Record<string, License> = {}) {
     runJobTool: async () => ({ out: new TextEncoder().encode('converted') }),
   };
   const kept: Record<string, License | undefined> = {};
-  const jobs = new Jobs({
-    root, now: Date.now, triple: 'arm64-darwin', host: () => host as never, keep: async (b: Uint8Array, _s: string, license?: License) => { kept[sha(b)] = license; return sha(b); }, has: async () => true,
-    licenseOf: async (h: string) => licenses[h],
-    read: async (h: string) => new TextEncoder().encode(h === sha('the input') ? 'the input' : h === sha('a texture') ? 'a texture' : ''), adopt: async () => {}, send: async () => { throw Error('nothing is sent'); }, raise: async () => 'ask:none',
-    row: () => {}, reserve: async () => { throw Error('nothing is reserved'); }, charge: async () => {}, approve: async () => undefined,
+  const { jobs, root } = jobsOn(host, {
+    keep: async (b: Uint8Array, _s: string, license?: License) => { kept[sha(b)] = license; return sha(b); }, licenseOf: async (h: string) => licenses[h],
+    read: async (h: string) => new TextEncoder().encode(h === sha('the input') ? 'the input' : h === sha('a texture') ? 'a texture' : ''),
   });
   return { jobs, root, kept };
 }

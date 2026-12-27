@@ -1,7 +1,6 @@
 // The verdict engine (#28): a claim's checks, runs, coverage and definition in, one verdict out. Every rule
 // that applies is a row; the highest by precedence wins. Pure: every input, the time included, is an argument.
-import { createHash } from 'node:crypto';
-import { stableText } from '@deepbuild/contracts';
+import { sha256Hex, stableText } from '@deepbuild/contracts';
 import { moreRuns, runsNeeded } from './runs.js';
 import type {
   CheckResult, ClaimCheck, ClaimInput, Contradiction, Depth, Failure, FixTask, OpenItem, OpenItemScope, PointsTo, Prediction,
@@ -27,11 +26,10 @@ const sorted = (items: Iterable<string>): string[] => unique(items).sort();
 const normalize = (text: string): string =>
   text.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '').trim();
 const canonical = stableText;
-const sha256 =(text: string): string => createHash('sha256').update(text).digest('hex');
 
 /** An open item's ID: a hash of its normalized text and its scope. */
 export function openItemId(text: string, scope: OpenItemScope): string {
-  return sha256(canonical({ text: normalize(text), repo: scope.repo, task: scope.task, req: scope.req }));
+  return sha256Hex(canonical({ text: normalize(text), repo: scope.repo, task: scope.task, req: scope.req }));
 }
 
 // ---- Which runs count, and which carry from an earlier commit.
@@ -628,6 +626,12 @@ function requirementOutcome(
       closes = 'a run whose setup writes nothing the code outside the test, fixture and script folders doesn\'t, or your answer';
     } else own = 'PASS';
   }
+  const unscored = q.score && own === 'PASS' && covering.every((j) => j.result.outcome !== 'pending') ? scoreWhy(q, atDepth) : null;
+  if (unscored) {
+    own = 'INVALID';
+    why = unscored;
+    closes = 'a run of its score check that reports one score its honest bound allows';
+  }
 
   const outcome = highest([own, ...covering.map((j) => j.result.outcome)]);
   if (why && own !== 'PASS') {
@@ -657,6 +661,22 @@ function requirementOutcome(
   };
   if (q.oracle === 'person' && q.ask) outcomeRow.ask = q.ask;
   return outcomeRow;
+}
+
+export function scoreOf(scores: readonly number[]): number | undefined {
+  const s = [...scores].sort((a, b) => a - b);
+  return s[Math.floor((s.length - 1) / 2)];
+}
+
+function scoreWhy(q: Requirement, judged: Judged[]): string | null {
+  const runs = judged.flatMap((j) => j.runs).filter((r) => r.outcome === 'passed' || r.outcome === 'failed');
+  if (!runs.length) return null;
+  const silent = runs.filter((r) => typeof r.score !== 'number');
+  if (silent.length) return `${q.req}'s score check reported no score in ${sorted(silent.map((r) => r.run)).join(', ')}`;
+  const { unit, better, honest_bound: bound } = q.score!;
+  const reading = scoreOf(runs.map((r) => r.score as number))!;
+  const past = bound !== null && (better === 'lower' ? reading < bound : reading > bound);
+  return past ? `${q.req}'s score ${reading} ${unit} is past its honest bound of ${bound} ${unit}` : null;
 }
 
 function key(claim: ClaimInput): VerdictKey {
@@ -730,7 +750,7 @@ export function predictionContradictions(
 
 /** The verdict record's hash, leaving out display fields: reasons, their codes, open item words, ask questions and contradictions. */
 export function verdictHash(v: Verdict): string {
-  return sha256(canonical({
+  return sha256Hex(canonical({
     ...v,
     reasons: undefined,
     why: undefined,

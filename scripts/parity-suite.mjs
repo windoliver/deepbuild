@@ -2,11 +2,11 @@
 // parity suite and Kit hygiene). A suite file lists the fixtures, each with the lanes that run it, the backends it
 // names, its owner and its planted-fault twins, and each lane's runner; scripts/parity-suite.json is the shipped one.
 //
-//   node scripts/parity-suite.mjs run <lane>        one run of quick, full, cross, oracle or import: the lane's record
+//   node scripts/parity-suite.mjs run <lane>        one run of quick, full, cross, oracle, import or truth: the lane's record
 //   node scripts/parity-suite.mjs report            the release report of a commit; exits 0 only when the bar holds
 //   node scripts/parity-suite.mjs promote <fixture> must-pass, once every backend the fixture names ran clean
 //   node scripts/parity-suite.mjs list              the shipped suite
-//   [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>]
+//   [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>] [--manifest <file>]
 //
 // A lane's runner is started once, asked for each fixture and then each of its twins, one JSON line each, and never
 // asked twice. A fixture passes only when its own run passed and every twin failed: a twin that passes, or no twin,
@@ -21,21 +21,22 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const LANES = ['quick', 'full', 'cross', 'oracle', 'import'];
+const LANES = ['quick', 'full', 'cross', 'oracle', 'import', 'truth'];
 /** The wrong suites criterion 8 names, each reachable only through `--planted`. */
-const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promoted_on_one_backend', 'widens_tolerance', 'trusts_exit_zero', 'report_ours_only', 'scores_without_light_fixtures', 'transforms_by_name', 'asks_on_final_alone', 'review_decides', 'flip_test_shifted'];
+const PLANTED = ['expected_failure_kept', 'expected_failure_by_backend', 'promoted_on_one_backend', 'widens_tolerance', 'trusts_exit_zero', 'report_ours_only', 'scores_without_light_fixtures', 'transforms_by_name', 'asks_on_final_alone', 'review_decides', 'flip_test_shifted',
+  'tone_maps_differ', 'shadow_edge_hardened', 'lit_pixels_off', 'lobe_dropped', 'ambient_dropped', 'reference_denoised', 'reference_stopped', 'coat_share_twice', 'coat_base_undimmed', 'published_bare_lobes', 'radius_in_centimetres'];
 /** Worst first: what a fixture reads when its lanes disagree. */
 const RANK = ['FAIL', 'INVALID', 'INCONCLUSIVE', 'BLOCKED', 'PASS'];
 
 function usage() {
-  console.error('usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle|import> [--base <commit>] | report | promote <fixture> | baseline <fixture> --via you | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>]');
+  console.error('usage: node scripts/parity-suite.mjs run <quick|full|cross|oracle|import|truth> [--base <commit>] | report | promote <fixture> | baseline <fixture> --via you | list  [--suite <file>] [--store <dir>] [--commit <id>] [--now <time>] [--planted <name>] [--manifest <file>]');
   process.exit(2);
 }
 const words = [], options = {};
 for (let args = process.argv.slice(2); args.length;) {
   const arg = args.shift();
   if (!arg.startsWith('--')) words.push(arg);
-  else if (['--suite', '--store', '--commit', '--now', '--planted', '--base', '--via'].includes(arg) && args.length) options[arg.slice(2)] = args.shift();
+  else if (['--suite', '--store', '--commit', '--now', '--planted', '--base', '--via', '--manifest'].includes(arg) && args.length) options[arg.slice(2)] = args.shift();
   else usage();
 }
 const [command, subject] = words;
@@ -120,8 +121,8 @@ function report() {
 
 /** `run <lane>`: the lane's runner asked once for each fixture and twin, and the lane's record. */
 function run(lane) {
-  const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane));
-  const context = { suite: suiteFile, store, commit, planted: options.planted ?? null, base: options.base ?? null };
+  const fixtures = suite.fixtures.filter((f) => f.lanes.includes(lane)).map((f) => ({ twins: [], ...f }));
+  const context = { suite: suiteFile, store, commit, planted: options.planted ?? null, base: options.base ?? null, manifest: options.manifest ? resolve(options.manifest) : null };
   const requests = fixtures.flatMap((f) => [{ lane, fixture: f.name, twin: null, ...context }, ...f.twins.map((twin) => ({ lane, fixture: f.name, twin, ...context }))]);
   const runner = suite.lanes?.[lane]?.runner ?? [];
   const started = runner.length ? spawnSync(runner[0], runner.slice(1), { cwd: root, input: requests.map((r) => `${JSON.stringify(r)}\n`).join(''), encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['pipe', 'pipe', 'inherit'] }) : { error: Error('no runner') };
@@ -171,7 +172,7 @@ function run(lane) {
       const compared = twin.comparison && reply.comparisons?.find((c) => c.name === twin.comparison);
       return compared ? compared.verdict === 'PASS' : reply.verdict === 'PASS';
     };
-    const judged = ['oracle', 'cross', 'import'].includes(lane);
+    const judged = ['oracle', 'cross', 'import', 'truth'].includes(lane);
     const twins = f.twins.map((twin, i) => ({
       name: twin.name, verdict: passed(twin, twinReplies[i]) ? 'PASS' : ['BLOCKED', 'INCONCLUSIVE'].includes(twinReplies[i].verdict) ? twinReplies[i].verdict : 'FAIL',
       ...(judged ? { reason: twinReplies[i].reason ?? null, guards: twinReplies[i].guards ?? [] } : {}),
@@ -227,7 +228,7 @@ function run(lane) {
       since: began, age_days: began === null ? null : Math.floor((now - Date.parse(began)) / 86_400_000),
       twins, comparisons, results: kept, reading,
       ...(own.backend ? { backend: own.backend } : {}), ...(own.adapter ? { adapter: own.adapter } : {}),
-      ...(own.oracle ? { oracle: own.oracle } : {}), ...(own.formula ? { formula: own.formula } : {}), ...(failedOn ? { failed_on: failedOn } : {}),
+      ...(own.oracle ? { oracle: own.oracle } : {}), ...(own.formula ? { formula: own.formula } : {}), ...(own.truth ? { truth: own.truth } : {}), ...(failedOn ? { failed_on: failedOn } : {}),
     });
   }
   rowsOfCommit[lane] = Object.fromEntries(rows.map((row) => [row.fixture, row]));

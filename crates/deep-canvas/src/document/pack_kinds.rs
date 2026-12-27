@@ -19,6 +19,7 @@ use super::packs::{
 };
 use super::{member, Issue};
 use crate::budget::Class;
+use crate::document::{elements_in, entries_in};
 use crate::interval::Iv;
 use crate::registry::Sealed;
 
@@ -75,10 +76,7 @@ fn envelope_of(assets: &[Value], sha: &str, kind: &str) -> Map<String, Value> {
         .iter()
         .filter_map(|k| member(&doc, k).map(|v| (k.to_string(), v.clone())))
         .collect();
-    let beside: Map<String, Value> = member(&doc, "items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let beside: Map<String, Value> = entries_in(member(&doc, "items"))
         .filter(|(_, item)| super::kind_text(item) != Some(kind))
         .map(|(id, item)| (id.clone(), item.clone()))
         .collect();
@@ -111,10 +109,7 @@ fn read_response(v: &Value, recipe: &Recipe) -> Result<Response, String> {
     if !MEASURES.contains(&measure) {
         return Err(format!("`measure` is one of {}", MEASURES.join(", ")));
     }
-    let band: Vec<f64> = list(v.get("band"))
-        .iter()
-        .filter_map(Value::as_f64)
-        .collect();
+    let band: Vec<f64> = (elements_in(v.get("band")).filter_map(Value::as_f64)).collect();
     match band[..] {
         [lo, hi] if lo <= hi => Ok(Response {
             ablate: ablate.into(),
@@ -268,7 +263,7 @@ pub(super) fn check_kinds(
         let mut examples = Vec::new();
         let mut envelopes = Vec::new();
         let mut texts = BTreeMap::new();
-        for (i, sha) in list(fields.get("examples")).iter().enumerate() {
+        for (i, sha) in elements_in(fields.get("examples")).enumerate() {
             let sha = sha.as_str().unwrap_or_default();
             match read(sha, format!("{path}/examples/{i}")) {
                 Some((p, text)) => {
@@ -280,7 +275,7 @@ pub(super) fn check_kinds(
             }
         }
         let mut twins = Vec::new();
-        for (i, twin) in list(fields.get("twins")).iter().enumerate() {
+        for (i, twin) in elements_in(fields.get("twins")).enumerate() {
             let sha = twin
                 .get("example")
                 .and_then(Value::as_str)
@@ -336,8 +331,7 @@ pub(super) fn check_kinds(
                 name: name.clone(),
                 minor: fields.get("minor").and_then(Value::as_u64).unwrap_or(0),
                 recipe: recipe.id.clone(),
-                children: list(fields.get("children"))
-                    .iter()
+                children: elements_in(fields.get("children"))
                     .filter_map(Value::as_str)
                     .map(str::to_string)
                     .collect(),
@@ -370,10 +364,6 @@ fn own_name(pack: &str, name: &str) -> Option<u64> {
     let ok = matches!(chars.next(), Some(c) if c.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     ok.then_some(major)
-}
-
-fn list(value: Option<&Value>) -> Vec<Value> {
-    value.and_then(Value::as_array).cloned().unwrap_or_default()
 }
 
 /// The document the asset of `sha` holds, as the loader read it, and its bytes.
@@ -598,12 +588,8 @@ fn over_rule(
         issue.fix = rule.fix.clone();
         issue
     };
-    let hooks = ctx
-        .sealed
-        .modules
-        .iter()
-        .flat_map(|m| m.shapes.rule_reads.cue_rows.iter());
-    let Some(read) = hooks.into_iter().next() else {
+    let mut modules = ctx.sealed.modules.iter();
+    let Some(read) = modules.find_map(|m| m.shapes.rule_reads.cue_rows.first()) else {
         run.issues.push(refuse(
             "not_run",
             path,
@@ -638,14 +624,9 @@ fn over_rule(
     };
     let pairs = expr.names().iter().any(|n| n == "other");
     let targets = |row: &Map<String, Value>| -> Vec<String> {
-        row.get("targets")
-            .and_then(Value::as_array)
-            .map(|l| {
-                l.iter()
-                    .filter_map(|t| t.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
+        elements_in(row.get("targets"))
+            .filter_map(|t| t.as_str().map(str::to_string))
+            .collect()
     };
     for (k, row) in rows.iter().enumerate() {
         let others: Vec<Option<&Map<String, Value>>> = if pairs {
@@ -784,12 +765,7 @@ pub(super) fn alias_effect(pack: &Pack, sealed: &Sealed, alone: &Packs) -> Resul
             });
             let checked = super::check_packed(&doc, sealed, alone);
             let clean = !checked.issues.iter().any(|i| i.severity == "error");
-            let derived: Vec<&Value> = checked
-                .lowered
-                .get("items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flat_map(|m| m.iter())
+            let derived: Vec<&Value> = entries_in(checked.lowered.get("items"))
                 .filter(|(k, _)| k.as_str() != "kit")
                 .map(|(_, v)| v)
                 .collect();
@@ -851,8 +827,7 @@ fn kit_doc(
         for (k, v) in env.iter().filter(|(k, _)| k.as_str() != BESIDE) {
             doc[k.as_str()] = v.clone();
         }
-        let beside = env.get(BESIDE).and_then(Value::as_object);
-        for (id, item) in beside.into_iter().flatten() {
+        for (id, item) in entries_in(env.get(BESIDE)) {
             let mut item = item.clone();
             item["id"] = json!(id);
             item["layer"] = json!("main");
@@ -883,15 +858,15 @@ fn kit_check(
         .map(|a| crate::cost::estimate(a, sealed, &sealed.costs));
     let base = beside_cost.as_ref().unwrap_or(base);
     let beside = around.as_ref().and_then(|a| a.get("items")?.as_object());
-    let derived: Vec<&Value> = checked
-        .lowered
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|m| m.iter())
+    let derived: Vec<&Value> = entries_in(checked.lowered.get("items"))
         .filter(|(k, _)| k.as_str() != instance && !beside.is_some_and(|b| b.contains_key(*k)))
         .map(|(_, v)| v)
         .collect();
+    let rules = |raised: fn(&Issue) -> bool| -> Vec<String> {
+        (checked.issues.iter().filter(|i| raised(i)))
+            .filter_map(|i| i.actual.get("rule")?.as_str().map(str::to_string))
+            .collect()
+    };
     Run {
         // Valid means no error but its class: a cost over the class is the cost part's.
         errors: checked
@@ -904,28 +879,8 @@ fn kit_check(
             })
             .map(Issue::to_json)
             .collect(),
-        rules: checked
-            .issues
-            .iter()
-            .filter(|i| i.code == super::packs::KIND_RULE)
-            .filter_map(|i| {
-                i.actual
-                    .get("rule")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            })
-            .collect(),
-        unread: checked
-            .issues
-            .iter()
-            .filter(|i| matches!(i.code, "not_run" | "sweep_unbounded"))
-            .filter_map(|i| {
-                i.actual
-                    .get("rule")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            })
-            .collect(),
+        rules: rules(|i| i.code == super::packs::KIND_RULE),
+        unread: rules(|i| matches!(i.code, "not_run" | "sweep_unbounded")),
         over: checked
             .issues
             .iter()
@@ -968,18 +923,12 @@ fn kit_one(
     let first = kind.examples.first().filter(|_| required);
     let at_defaults = first.map_or_else(Map::new, |(_, p)| p.clone());
     let defaults = check("kit", &at_defaults);
-    let cases = std::iter::once(("defaults".to_string(), Map::new(), defaults.errors.clone()))
-        .chain(
-            kind.examples
-                .iter()
-                .map(|(sha, p)| (sha.clone(), p.clone(), check("kit", p).errors)),
-        )
-        .chain(
-            kind.twins
-                .iter()
-                .map(|(sha, p, _)| (sha.clone(), p.clone(), check("kit", p).errors)),
-        );
-    for (example, _, errors) in cases {
+    let examples = kind.examples.iter().map(|(sha, p)| (sha, p));
+    let twins = kind.twins.iter().map(|(sha, p, _)| (sha, p));
+    let cases = examples
+        .chain(twins)
+        .map(|(sha, p)| (sha.as_str(), check("kit", p).errors));
+    for (example, errors) in std::iter::once(("defaults", defaults.errors.clone())).chain(cases) {
         if !errors.is_empty() {
             return Err(kit_fail(
                 name,

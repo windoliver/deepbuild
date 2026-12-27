@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use deep_canvas::document::entries_in;
 use deep_logic::world::{handed, track_of, Entry, Record, World};
 use serde_json::{json, Value};
 
@@ -22,10 +23,7 @@ pub(crate) struct Previewer {
 
 /// Whether `form` has a logic item with a preview.
 fn previews(form: &Value) -> bool {
-    form.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(form.get("items"))
         .any(|(_, i)| i["kind"] == "logic@1" && i.pointer("/params/preview").is_some())
 }
 
@@ -33,7 +31,7 @@ impl Hub<'_> {
     /// Writes the preview arrays a live frame of `doc` in `panel` at `t` draws into `form`, and
     /// reads its columns again so its readers draw them.
     pub(crate) fn preview_into(&mut self, doc: &str, panel: &str, t: i64, form: &mut Value) {
-        let Some(base) = self.forms.get(doc).cloned().filter(previews) else {
+        let Some(base) = (self.forms.get(doc).cloned()).filter(|form| previews(form)) else {
             return;
         };
         let track = self.track_read(doc);

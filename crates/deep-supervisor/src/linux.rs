@@ -1,13 +1,13 @@
-use crate::{
-    format_lstart, path_under, sha256_hex, trim_dir, MemoryPressure, OpenProcess, ProcEntry,
-    TokenRead,
-};
 use std::collections::{HashMap, HashSet};
 use std::ffi::CString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::raw::c_int;
 use std::sync::OnceLock;
+
+use crate::{
+    format_lstart, path_under, sha256_hex, spellings, MemoryPressure, OpenProcess, ProcEntry,
+    TokenRead,
+};
 
 const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1;
 
@@ -58,6 +58,7 @@ struct ProcStat {
     pgid: i32,
     utime: u64,
     stime: u64,
+    children: u64,
     starttime: u64,
 }
 
@@ -93,7 +94,12 @@ fn read_proc_stat(pid: i32) -> io::Result<ProcStat> {
     }
     let utime = it.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
     let stime = it.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-    for _ in 0..6 {
+    let children = it
+        .by_ref()
+        .take(2)
+        .filter_map(|s| s.parse::<u64>().ok())
+        .sum();
+    for _ in 0..4 {
         let _ = it.next();
     }
     let starttime = it.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
@@ -103,6 +109,7 @@ fn read_proc_stat(pid: i32) -> io::Result<ProcStat> {
         pgid,
         utime,
         stime,
+        children,
         starttime,
     })
 }
@@ -162,11 +169,7 @@ pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {
             Err(e)
                 if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => {
             }
-            Err(e) if pids.is_none() => {
-                if e.kind() != io::ErrorKind::PermissionDenied {
-                    let _ = e;
-                }
-            }
+            Err(_) if pids.is_none() => {}
             Err(e) => return Err(e),
         }
     }
@@ -198,6 +201,20 @@ pub fn group_members(pgid: i32) -> io::Result<Vec<i32>> {
         }
     }
     Ok(out)
+}
+
+pub fn spent(pids: &[i32]) -> io::Result<u64> {
+    let tick_ns = 1_000_000_000u64 / clk_tck().max(1);
+    let mut ticks = 0u64;
+    for &pid in pids {
+        match read_proc_stat(pid) {
+            Ok(st) => ticks += st.utime + st.stime + st.children,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) if e.raw_os_error() == Some(libc::ESRCH) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(ticks * tick_ns)
 }
 
 pub fn group_cpu(pgid: i32) -> io::Result<String> {
@@ -276,16 +293,7 @@ fn fd_matches(pid: i32, dirs: &[Vec<u8>]) -> bool {
 }
 
 pub fn open_under(dir: &str, exclude_pid: i32) -> io::Result<Vec<OpenProcess>> {
-    let trimmed = trim_dir(dir);
-    let mut dirs = vec![trimmed.as_bytes().to_vec()];
-    if let Ok(canon) = fs::canonicalize(trimmed) {
-        if let Some(s) = canon.to_str() {
-            let ct = trim_dir(s).as_bytes().to_vec();
-            if ct != dirs[0] {
-                dirs.push(ct);
-            }
-        }
-    }
+    let dirs = spellings(dir);
     let self_pid = std::process::id() as i32;
     let mut found = Vec::new();
     for pid in proc_pids()? {
@@ -484,42 +492,11 @@ fn opens_device(node: &std::ffi::CStr) -> bool {
     true
 }
 
-pub fn devices_cmd(file: &str) -> i32 {
-    let mut out = match OpenOptions::new().create(true).append(true).open(file) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("{}: {}", file, e);
-            return 2;
-        }
-    };
-    let items: [(&str, &std::ffi::CStr); 4] = [
-        ("camera", c"/dev/video0"),
-        ("microphone", c"/dev/snd/controlC0"),
-        ("audio-output", c"/dev/snd/controlC0"),
-        ("screen-capture", c"/dev/dri/card0"),
-    ];
-    for (name, node) in items {
-        let _ = writeln!(
-            out,
-            "{{\"device\":\"{}\",\"sandbox\":\"{}\"}}",
-            name,
-            if opens_device(node) { "allow" } else { "deny" }
-        );
-    }
-    let _ = out.flush();
-    0
-}
-
-pub fn c_errno_string(err: c_int) -> String {
-    if err == libc::EPERM {
-        return "EPERM".to_string();
-    }
-    if err == libc::EACCES {
-        return "EACCES".to_string();
-    }
-    unsafe {
-        std::ffi::CStr::from_ptr(libc::strerror(err))
-            .to_string_lossy()
-            .into_owned()
-    }
+pub fn devices() -> [(&'static str, bool); 4] {
+    [
+        ("camera", !opens_device(c"/dev/video0")),
+        ("microphone", !opens_device(c"/dev/snd/controlC0")),
+        ("audio-output", !opens_device(c"/dev/snd/controlC0")),
+        ("screen-capture", !opens_device(c"/dev/dri/card0")),
+    ]
 }

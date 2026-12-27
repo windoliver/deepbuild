@@ -1,0 +1,38 @@
+#6136 acceptance suite, run once at the base a98f272d5d ("Merge pull request #6162 ..."), 2026-12-20 03:10 PST, on this Mac
+
+Built first, under scripts/lease, into the checkout's own target/:
+  npm run build --workspaces
+  cargo build --locked -p deep-show -p deep-hook -p deep-evidence; cargo build --locked --bin deep-show; cargo build --locked -p deep-hook --bin deep-hook
+  cargo build --locked --release -p deep-app --bin deep-app --features canvas-fixture
+
+Command:
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6136 --testTimeout=3600000 --reporter=verbose
+
+Outcome: BLOCKED, both tests skipped. The screen was locked (ioreg: CGSSessionScreenIsLocked true), so the app's window draws nothing.
+The honest test got as far as the window: in 4.2 s the hub started in its temporary home, deep show presented the
+document (outcome presented, no error), canvas.drawn gave its revision and 3D writer layer, and the hub took the rate
+and both seek-and-play inputs; then it skipped. The planted test skipped at the same check.
+
+Expected at the base once the screen is unlocked, from the issue's measurement and the code read (not seen here):
+  - the app: both plays read "holds one frame" where "advances at the session rate" is asked, and the test fails naming
+    the view frames and the times they were evaluated at (one frame each play, a few ms of document time after 0);
+  - planted reads_unread_asset_span: the plant's name is unknown at the base, whose program is the one it plants, so
+    both plays read "holds one frame" and the twin passes at the base.
+
+Changed after the run: an off-macOS skip (onMacos) was added as the file's first step; on macOS it does nothing.
+
+Output:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-6136-d88ae2/agent-afb99eee95e547d26/tests/acceptance/6136
+
+ ↓ ac1-asset-clip-plays.test.ts > AC1 #6136.dacaddbd a document whose only motion is a from_asset placement presents frames whose time advances at the session rate in the app's window > AC1 #6136.dacaddbd a figure walking through its glTF animation, placed from 0 s over a 1.2 s transport, presents frames whose time advances at the session rate of 0.25 each time it is played from 0 4168ms [BLOCKED: the screen is locked, so the app window draws nothing]
+ ↓ ac1-asset-clip-plays.test.ts > AC1 #6136.dacaddbd a document whose only motion is a from_asset placement presents frames whose time advances at the session rate in the app's window > AC1 #6136.dacaddbd planted reads_unread_asset_span: a valid_until that reads the clip's unread span holds one frame per play 14ms [BLOCKED: the screen is locked, so the app window draws nothing]
+
+ Test Files  1 passed (1)
+      Tests  2 skipped (2)
+   Start at  03:09:33
+   Duration  4.78s (tests 100%)
+
+JSON report written to <tmp>
+base-run exit 0

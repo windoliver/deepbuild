@@ -1,4 +1,6 @@
 pub mod furniture;
+pub mod grid;
+pub mod spikes;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -13,9 +15,10 @@ use deep_canvas_geo::{Atlas, Placement};
 use serde_json::{json, Map, Value};
 
 use super::encode::{lon_lat, Encoded, Props};
-use super::{dashed, role, rows, BoundRows, Drawing};
+use super::{dash_of, dashed, role, rows, BoundRows, Drawing};
 use crate::path::{self, Verb};
-use crate::scene::{object_or_empty, refuse, Fill, Geometry, Line, Mark, Palette, Refused, Rgb};
+use crate::places::View;
+use crate::scene::{object_or_empty, refuse, Fill, Line, Mark, Palette, Refused, Rgb};
 use crate::story::{self, Rows};
 
 pub const MARK: &str = "regions";
@@ -26,7 +29,9 @@ pub enum Wrong {
     StraightGeodesic,
     StrokesEachRing,
     GhostsEveryBorder,
+    BilinearGrid,
     Furniture(deep_canvas_geo::furniture::Wrong),
+    Grouped(super::grouped::Wrong),
 }
 
 impl Wrong {
@@ -35,7 +40,12 @@ impl Wrong {
             "straight_geodesic" => Wrong::StraightGeodesic,
             "strokes_each_ring" => Wrong::StrokesEachRing,
             "ghosts_every_border" => Wrong::GhostsEveryBorder,
-            _ => return deep_canvas_geo::furniture::Wrong::named(name).map(Wrong::Furniture),
+            "bilinear_grid" => Wrong::BilinearGrid,
+            _ => {
+                let grouped = super::grouped::Wrong::named(name).map(Wrong::Grouped);
+                let furniture = deep_canvas_geo::furniture::Wrong::named(name);
+                return grouped.or_else(|| furniture.map(Wrong::Furniture));
+            }
         })
     }
 }
@@ -45,9 +55,17 @@ pub struct How<'a> {
     pub bucket: i32,
     pub wrong: Option<Wrong>,
     pub sheet: Option<&'a Atlas>,
+    pub view: View,
 }
 
 impl How<'_> {
+    pub(super) fn grouped_wrong(&self) -> Option<super::grouped::Wrong> {
+        match self.wrong {
+            Some(Wrong::Grouped(wrong)) => Some(wrong),
+            _ => None,
+        }
+    }
+
     fn dash(&self, dash: &[f64]) -> Vec<f64> {
         let unit = self
             .sheet
@@ -141,17 +159,7 @@ impl Lines<'_> {
             lon_lat(props.get("x2")?, rows, i)?,
         ];
         let d = written(&self.drawn(&ends, pos));
-        (!d.is_empty()).then(|| Mark::Path {
-            item,
-            geometry: Geometry {
-                verbs: path::parse(&d).unwrap_or_default(),
-                stroke: Some(width),
-                fill: false,
-            },
-            d,
-            offset: [0.0, 0.0],
-            color,
-        })
+        (!d.is_empty()).then(|| crate::ticks::stroked(item, d, width, color))
     }
 }
 
@@ -176,7 +184,13 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
     if item["kind"] != "marks@1" {
         return None;
     }
-    let scale = if is_regions(item) || deep_canvas_geo::furniture::is_furniture(item) {
+    let scale = if is_regions(item)
+        || grid::is_grid(item)
+        || deep_canvas_geo::furniture::is_furniture(item)
+    {
+        if let Some(map) = Atlas::beside(items, item) {
+            return Some(map);
+        }
         SCALE
     } else {
         deep_canvas_geo::map::lon_lat_scale(item.pointer("/params/encode/x")?)?.2
@@ -185,6 +199,20 @@ pub fn map_of<'a>(item: &'a Value, items: &'a Map<String, Value>) -> Option<&'a 
         deep_canvas_geo::map::is_map(item) && (scale == SCALE || *id == scale)
     };
     items.iter().find(held).map(|(id, _)| id.as_str())
+}
+
+pub fn map_ratio(id: &str, items: &Map<String, Value>) -> Option<f64> {
+    let ([wide, _], km) = across(id, items)?;
+    let mm = wide / deep_canvas::page::scale_at(items, id)?;
+    Some(km * 1e6 / mm).filter(|n| n.is_finite())
+}
+
+pub fn across(id: &str, items: &Map<String, Value>) -> Option<([f64; 2], f64)> {
+    let frame = items.get(id)?["parent"].as_str()?;
+    let ([x, y, w, h], map) = furniture::framed_map(items, frame)?;
+    let level = y + h / 2.0;
+    let km = deep_canvas::sphere::km(map.back([x, level])?, map.back([x + w, level])?);
+    (map.item == id).then_some(([w, h], km))
 }
 
 pub fn in_space(doc: &Map<String, Value>) -> bool {
@@ -224,7 +252,8 @@ impl Layer {
         else {
             return refuse("asset_missing", path);
         };
-        let Some(map) = Atlas::find(items, SCALE) else {
+        let map = Atlas::beside(items, item).and_then(|map| Atlas::read(map, &items[map]).ok());
+        let Some(map) = map else {
             return refuse("ref_unresolved", format!("{path}: no one projection item"));
         };
         Ok(Layer {
@@ -242,9 +271,11 @@ impl Layer {
     }
 
     fn unread<T>(&self, read: Result<T, String>) -> Result<T, Refused> {
-        read.map_err(|why| Refused {
-            code: BAD_SHAPES,
-            path: format!("items/{}/params/shapes: {why}", self.id),
+        read.map_err(|why| {
+            Refused::new(
+                BAD_SHAPES,
+                format!("items/{}/params/shapes: {why}", self.id),
+            )
         })
     }
 
@@ -402,9 +433,6 @@ fn pen(paint: &Value, palette: &Palette, path: &str) -> Result<Pen, Refused> {
     };
     let name = stroke.get("role").and_then(Value::as_str).unwrap_or("ink");
     let number = |k: &str| stroke.get(k).and_then(Value::as_f64);
-    let dash = (stroke.get("dash").and_then(Value::as_array))
-        .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-        .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
     Ok(Pen {
         line: Line {
             width: number("width").unwrap_or(1.0),
@@ -413,7 +441,7 @@ fn pen(paint: &Value, palette: &Palette, path: &str) -> Result<Pen, Refused> {
             dashes: None,
             profile: None,
         },
-        dash,
+        dash: dash_of(stroke.get("dash")),
     })
 }
 
@@ -626,8 +654,8 @@ pub fn anchors(
 fn column(cells: &Cells, picked: &[usize]) -> Value {
     match cells {
         Cells::Numbers(v) => {
-            let bytes: Vec<u8> = picked.iter().flat_map(|i| v[*i].to_le_bytes()).collect();
-            json!({"dtype": "f64", "len": picked.len(), "data": deep_canvas::base64::encode(&bytes)})
+            let values: Vec<f64> = picked.iter().map(|i| v[*i]).collect();
+            deep_canvas::columns::f64_column(&values)
         }
         Cells::Texts(v) => {
             let cells: Vec<&str> = picked.iter().map(|i| v[*i].as_str()).collect();
@@ -686,10 +714,8 @@ fn loaded(
     let Some(bytes) = read(sha) else {
         return refuse("asset_missing", format!("{path}/shapes: {sha}"));
     };
-    shapes::keep(sha, &bytes).map_err(|why| Refused {
-        code: BAD_SHAPES,
-        path: format!("{path}/shapes: {why}"),
-    })
+    shapes::keep(sha, &bytes)
+        .map_err(|why| Refused::new(BAD_SHAPES, format!("{path}/shapes: {why}")))
 }
 
 pub fn load(
@@ -699,6 +725,9 @@ pub fn load(
     for (id, item) in items {
         let content = item.get("params").and_then(|p| p.get("content"));
         load(object_or_empty(content), read)?;
+        if let Some(sha) = grid::is_grid(item).then(|| grid::sha_of(item)).flatten() {
+            grid::loaded(sha, read, &format!("items/{id}/params"))?;
+        }
         let Some(sha) = is_regions(item).then(|| item["params"]["shapes"]["sha256"].as_str())
         else {
             continue;
@@ -719,7 +748,10 @@ pub fn unread(doc: &Map<String, Value>) -> bool {
 }
 
 fn names_shapes(items: &Map<String, Value>) -> bool {
-    (items.values()).any(|item| is_regions(item) && item["params"]["shapes"].is_string())
+    (items.values()).any(|item| {
+        is_regions(item) && item["params"]["shapes"].is_string()
+            || grid::is_grid(item) && item["params"]["asset"].is_string()
+    })
 }
 
 pub fn with_shapes(
@@ -757,6 +789,10 @@ fn tabled(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<(), Refused> {
     for (id, item) in items.iter_mut() {
+        if grid::is_grid(item) {
+            grid::tabled((id, item), assets, read)?;
+            continue;
+        }
         let Some(name) = item
             .pointer("/params/shapes")
             .and_then(Value::as_str)

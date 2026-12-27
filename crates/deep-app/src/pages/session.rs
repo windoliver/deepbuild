@@ -151,7 +151,7 @@ impl Shipped {
             });
             (
                 problem,
-                table.readings(&session).to_vec(),
+                unsaid(table.readings(&session), listed.as_ref()),
                 listed,
                 doing,
                 flagged,
@@ -219,26 +219,21 @@ impl Shipped {
         .when(session.is_empty(), |heading| heading.invisible())
         .children(crate::icons::planted_18(chrome.ink_secondary));
         let content = content
-            .children(doing.map(|doing| label("session-doing", doing.line(now)).h_auto()))
+            .children(doing.map(|doing| whole("session-doing", doing.line(now))))
             .children(why.map(|line| {
-                label("session-why", crate::question::visible(&line))
-                    .h_auto()
+                whole("session-why", crate::question::visible(&line))
                     .text_color(chrome.ink_secondary)
             }))
             .children(flagged.map(|line| {
-                label("session-flag", crate::question::visible(&line))
-                    .h_auto()
+                whole("session-flag", crate::question::visible(&line))
                     .text_color(chrome.ink_secondary)
             }))
             .children(problem.into_iter().enumerate().map(|(n, line)| {
-                label(("session-problem", n), line)
-                    .h_auto()
-                    .text_color(chrome.ink_secondary)
+                whole(("session-problem", n), line).text_color(chrome.ink_secondary)
             }))
             .children(readings.into_iter().enumerate().map(|(n, reading)| {
-                label(("session-reading", n), reading)
+                whole(("session-reading", n), reading)
                     .typed(sizes().small)
-                    .h(sizes().small.line)
                     .text_color(chrome.ink_secondary)
             }))
             .children(details)
@@ -305,5 +300,35 @@ impl Shipped {
             content,
             true,
         ))
+    }
+}
+
+pub(crate) fn leaves_canvas(cx: &mut App) {
+    let session = crate::open::opened_session(cx);
+    if let Some(panel) = CANVAS.with(|canvas| canvas.borrow().clone()) {
+        panel.update(cx, |panel, cx| panel.opens(session.as_deref(), cx));
+    }
+}
+
+fn unsaid(readings: &[String], listed: Option<&[String; 3]>) -> Vec<String> {
+    let why = listed.map_or("", |[_, _, why]| why.as_str());
+    let unsaid = readings.iter().filter(|reading| !why.contains(*reading));
+    unsaid.cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsaid;
+
+    #[test]
+    fn a_reading_the_state_line_already_gives_as_its_reason_is_not_written_twice() {
+        let [idle, waiting] = ["at its prompt", "Waiting on its monitor"].map(str::to_owned);
+        let readings = [idle.clone(), waiting.clone()];
+        let listed = |why: &str| ["working", "running", why].map(str::to_owned);
+        for why in [waiting.clone(), format!("{waiting} · 2 replies unread")] {
+            assert_eq!(unsaid(&readings, Some(&listed(&why))), [idle.as_str()]);
+        }
+        assert_eq!(unsaid(&readings, Some(&listed(""))), readings);
+        assert_eq!(unsaid(&readings, None), readings);
     }
 }

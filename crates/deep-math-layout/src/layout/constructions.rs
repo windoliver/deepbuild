@@ -13,11 +13,7 @@ use crate::parse::Size;
 
 impl<'f> Layout<'f> {
     pub(super) fn text(&self, item: &Item, s: &str) -> R<Frag> {
-        let ssty = match item.size {
-            Size::Script => 1,
-            Size::ScriptScript => 2,
-            _ => 0,
-        };
+        let ssty = item.ssty();
         let fs = item.font_size;
         let mut x = 0.0;
         let (mut asc, mut desc) = (0.0f64, 0.0f64);
@@ -57,7 +53,7 @@ impl<'f> Layout<'f> {
         let display = item.size == Size::Display;
         let pick = |d: K, t: K| self.c(if display { d } else { t }, fs);
         let pad = FRAC_PADDING * fs;
-        let frame = if line {
+        let (width, height, baseline, rule) = if line {
             let axis = self.c(K::AxisHeight, fs);
             let thickness = self.c(K::FractionRuleThickness, fs);
             let shift_up = pick(
@@ -82,20 +78,8 @@ impl<'f> Layout<'f> {
                 (width - line_width) / 2.0,
                 num.h + num_gap + thickness / 2.0,
             );
-            let mut f = Frame::new(width, height);
-            f.baseline = Some(ly + axis);
-            let (nx, dx, dy) = ((width - num.w) / 2.0, (width - den.w) / 2.0, height - den.h);
-            f.push_frame(nx, 0.0, num);
-            f.push_frame(dx, dy, den);
-            f.items.push(Placed::Rule {
-                x0: lx,
-                y0: ly,
-                x1: lx + line_width,
-                y1: ly,
-                thickness,
-                part: item.part,
-            });
-            f
+            let rule = rule(lx, lx + line_width, ly, thickness, item.part);
+            (width, height, ly + axis, Some(rule))
         } else {
             let shift_up = pick(K::StackTopDisplayStyleShiftUp, K::StackTopShiftUp);
             let shift_down = pick(K::StackBottomDisplayStyleShiftDown, K::StackBottomShiftDown);
@@ -103,14 +87,16 @@ impl<'f> Layout<'f> {
             let gap = (shift_up - num.descent()) + (shift_down - den.ascent());
             let width = num.w.max(den.w) + 2.0 * pad;
             let height = num.h + gap.max(gap_min) + den.h;
-            let mut f = Frame::new(width, height);
-            f.baseline = Some(num.ascent() + shift_up + (gap_min - gap).max(0.0) / 2.0);
-            let (nx, dx, dy) = ((width - num.w) / 2.0, (width - den.w) / 2.0, height - den.h);
-            f.push_frame(nx, 0.0, num);
-            f.push_frame(dx, dy, den);
-            f
+            let baseline = num.ascent() + shift_up + (gap_min - gap).max(0.0) / 2.0;
+            (width, height, baseline, None)
         };
-        Ok(Frag::of_frame(item, frame))
+        let mut f = Frame::new(width, height);
+        f.baseline = Some(baseline);
+        let (nx, dx, dy) = ((width - num.w) / 2.0, (width - den.w) / 2.0, height - den.h);
+        f.push_frame(nx, 0.0, num);
+        f.push_frame(dx, dy, den);
+        f.items.extend(rule);
+        Ok(Frag::of_frame(item, f))
     }
 
     pub(super) fn radical(
@@ -165,14 +151,9 @@ impl<'f> Layout<'f> {
         }
         f.push_frame(sqrt_x, radicand_y - gap - thickness, sqrt);
         let ly = radicand_y - gap - thickness / 2.0;
-        f.items.push(Placed::Rule {
-            x0: radicand_x,
-            y0: ly,
-            x1: radicand_x + line_width,
-            y1: ly,
-            thickness,
-            part: item.part,
-        });
+        let end = radicand_x + line_width;
+        f.items
+            .push(rule(radicand_x, end, ly, thickness, item.part));
         f.push_frame(radicand_x, radicand_y, radicand);
         Ok(Frag::of_frame(item, f))
     }
@@ -235,7 +216,7 @@ impl<'f> Layout<'f> {
             let sub_down = self.c(K::SubscriptShiftDown, fs);
             let sub_top_max = self.c(K::SubscriptTopMax, fs);
             let sub_drop_min = self.c(K::SubscriptBaselineDropMin, fs);
-            let text_like = basef.is_text_like();
+            let text_like = basef.text_like;
             let (mut up, mut down) = (0.0f64, 0.0f64);
             if tr.is_some() {
                 up = up
@@ -346,7 +327,7 @@ impl<'f> Layout<'f> {
         out: &mut Vec<Frag>,
     ) -> R<()> {
         let mut frags = Vec::new();
-        self.entries(body, item.font_size, &mut frags)?;
+        self.entries(body, item.font_size, None, &mut frags)?;
         let relative_to = frags
             .iter()
             .map(|f| {
@@ -358,38 +339,10 @@ impl<'f> Layout<'f> {
                 }
             })
             .fold(0.0f64, f64::max);
-        let has_mid = body.iter().any(|e| {
-            matches!(
-                e,
-                Entry::Item(Item {
-                    kind: Kind::Glyph { mid: true, .. },
-                    ..
-                })
-            )
-        });
-        if has_mid {
+        let mid = |e: &Entry| matches!(e, Entry::Item(i) if matches!(i.kind, Kind::Glyph { mid: true, .. }));
+        if body.iter().any(mid) {
             frags.clear();
-            for e in body {
-                match e {
-                    Entry::Item(
-                        i @ Item {
-                            kind: Kind::Glyph { mid: true, .. },
-                            ..
-                        },
-                    ) => {
-                        if let Some(l) = i.lspace.filter(|l| *l != 0.0) {
-                            frags.push(Frag::space(l * i.font_size, i.font_size));
-                        }
-                        frags.push(self.glyph(i, Some(relative_to))?);
-                        if let Some(r) = i.rspace.filter(|r| *r != 0.0) {
-                            frags.push(Frag::space(r * i.font_size, i.font_size));
-                        }
-                    }
-                    Entry::Item(i) => self.realized(i, &mut frags)?,
-                    Entry::Spacing(w) => frags.push(Frag::space(*w, item.font_size)),
-                    Entry::Align => {}
-                }
-            }
+            self.entries(body, item.font_size, Some(relative_to), &mut frags)?;
         }
         if let Some(o) = open {
             out.push(self.glyph(o, Some(relative_to))?);
@@ -467,7 +420,7 @@ impl<'f> Layout<'f> {
                 .into_iter()
                 .enumerate()
                 .map(|(r, (subs, h))| (subs, h, Some(heights[r])));
-            let (size, frames) = stack(rows, &widths, !start, start, gy, 0.0);
+            let (size, frames) = stack(rows, &widths, start, gy);
             for (f, px, py) in frames {
                 frame.push_frame(px + x, py, f);
             }
@@ -560,14 +513,8 @@ impl<'f> Layout<'f> {
         f.baseline = Some(baseline);
         let (text_like, italics) = (content.text_like, content.italics);
         f.push_frame(0.0, content_y, content.frame);
-        f.items.push(Placed::Rule {
-            x0: 0.0,
-            y0: line_y,
-            x1: width + adjust,
-            y1: line_y,
-            thickness,
-            part: item.part,
-        });
+        f.items
+            .push(rule(0.0, width + adjust, line_y, thickness, item.part));
         let mut out = Frag::of_frame(item, f);
         out.italics = italics;
         out.text_like = text_like;
@@ -591,13 +538,24 @@ impl<'f> Layout<'f> {
         } else {
             TIGHT_LEADING
         } * item.font_size;
-        let ((w, h), frames) = stack(laid, &widths, true, false, leading, 0.0);
+        let ((w, h), frames) = stack(laid, &widths, false, leading);
         let mut f = Frame::new(w, h);
         for (sub, x, y) in frames {
             f.push_frame(x, y, sub);
         }
         f.baseline = Some(h / 2.0 + self.c(K::AxisHeight, item.font_size));
         Ok(Frag::of_frame(item, f))
+    }
+}
+
+fn rule(x0: f64, x1: f64, y: f64, thickness: f64, part: u32) -> Placed {
+    Placed::Rule {
+        x0,
+        y0: y,
+        x1,
+        y1: y,
+        thickness,
+        part,
     }
 }
 
@@ -608,10 +566,8 @@ type Stacked = ((f64, f64), Vec<(Frame, f64, f64)>);
 fn stack(
     rows: impl IntoIterator<Item = Row>,
     widths: &[f64],
-    right_first: bool,
     start: bool,
     leading: f64,
-    start_y: f64,
 ) -> Stacked {
     let (points, total) = if widths.len() <= 1 {
         (Vec::new(), widths.first().copied().unwrap_or(0.0))
@@ -627,9 +583,9 @@ fn stack(
         (points, acc)
     };
     let mut frames = Vec::new();
-    let (mut w, mut y) = (0.0f64, start_y);
+    let (mut w, mut y) = (0.0f64, 0.0);
     for (i, (cells, height, row_height)) in rows.into_iter().enumerate() {
-        let sub = line_frame(cells, &points, right_first, Some(height));
+        let sub = line_frame(cells, &points, !start, Some(height));
         let (ra, rd) = row_height.unwrap_or(height);
         if i > 0 {
             y += leading;

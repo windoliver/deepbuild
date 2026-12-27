@@ -25,18 +25,17 @@ pub struct Seen {
     main_frame: Option<String>,
     requests: HashMap<String, usize>,
     next_slot: u128,
-    pub slots: u64,
 }
 
 impl Seen {
-    pub fn new(report: Value, page: String, encoder: Option<String>) -> Seen {
+    pub fn new(report: Value, page: String) -> Seen {
         Seen {
             report,
             t0: Instant::now(),
             current: Value::Null,
             url: "about:blank".into(),
             page,
-            encoder,
+            encoder: None,
             encoding: false,
             frames: Vec::new(),
             encoder_error: None,
@@ -45,7 +44,6 @@ impl Seen {
             main_frame: None,
             requests: HashMap::new(),
             next_slot: 0,
-            slots: 0,
         }
     }
 
@@ -74,7 +72,6 @@ impl Seen {
                 json!({ "expression": format!("__deepEncoder.frame({jpeg}, {})", self.next_slot) }),
             ));
             self.next_slot += FRAME_US;
-            self.slots += 1;
         }
     }
 
@@ -119,14 +116,10 @@ impl Seen {
                 let Some(e) = self.entry(p) else { return };
                 e["status"] = p["response"]["status"].clone();
                 e["size"] = json!(0);
-                let (url, kind, step) = (
-                    e["url"].clone(),
-                    e["type"].as_str().unwrap_or_default().to_owned(),
-                    e["step"].clone(),
-                );
                 let status = p["response"]["status"].as_u64().unwrap_or_default();
-                if status >= 400 && ASSETS.contains(&kind.as_str()) {
-                    self.error(json!({ "kind": "request", "url": url, "status": status, "unfinished": false, "at": now, "step": step }));
+                if status >= 400 {
+                    let asset = asset_error(e, Some(status), now);
+                    asset.into_iter().for_each(|e| self.error(e));
                 }
             }
             "Network.dataReceived" => {
@@ -152,13 +145,9 @@ impl Seen {
                 let failed = p["errorText"].as_str().unwrap_or("failed").to_owned();
                 e["ended"] = json!(now);
                 e["failed"] = json!(failed);
-                let (url, kind, step) = (
-                    e["url"].clone(),
-                    e["type"].as_str().unwrap_or_default().to_owned(),
-                    e["step"].clone(),
-                );
-                if ASSETS.contains(&kind.as_str()) && !failed.contains("ERR_ABORTED") {
-                    self.error(json!({ "kind": "request", "url": url, "status": null, "unfinished": true, "at": now, "step": step }));
+                if !failed.contains("ERR_ABORTED") {
+                    let asset = asset_error(e, None, now);
+                    asset.into_iter().for_each(|e| self.error(e));
                 }
             }
             _ => {}
@@ -235,6 +224,11 @@ impl Seen {
             data: unbase64(v["data"].as_str().unwrap_or_default()),
         });
     }
+}
+
+fn asset_error(e: &Value, status: Option<u64>, at: u64) -> Option<Value> {
+    let asset = ASSETS.contains(&e["type"].as_str()?);
+    asset.then(|| json!({ "kind": "request", "url": e["url"], "status": status, "unfinished": status.is_none(), "at": at, "step": e["step"] }))
 }
 
 fn pathname(url: &str) -> String {

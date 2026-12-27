@@ -3,17 +3,15 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, send, withHub } from './hub.js';
+import { bashCall, hookLine, rows, send, sendAndHangUp, withHub } from './hub.js';
+import { onBranch, RIGHT, WRONG } from './on-branch.js';
 
 const SESSION = '6f1c2b9e-1111-4222-8333-444455556666';
 
 /** A hook request as deep-hook writes it, for a Bash call. */
-function request(id: string, command: string, extra: Record<string, unknown> = {}): string {
-  const payload = { session_id: SESSION, cwd: '/tmp', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: `toolu_${id}` };
-  return hookLine(id, 'PreToolUse', payload, extra);
-}
+const request = (id: string, command: string, extra?: Record<string, unknown>) => bashCall(SESSION, id, command, extra);
 
 describe('a running hub', () => {
   it('says so when deep-hook spooled as late a call the hub had answered and recorded', async () => {
@@ -23,12 +21,7 @@ describe('a running hub', () => {
       // The hub answers and records the call, but deep-hook gave up on the acknowledgement and spooled it late.
       expect(await send(join(root, 'hub.sock'), live)).toContain('"ack"');
       // The hub acknowledges before it records: the spooled copy comes once the live one is in the record.
-      const recorded = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        for (const until = Date.now() + 3000; Date.now() < until && !recorded.prepare('SELECT 1 FROM events WHERE id = ?').get(id); await new Promise((r) => setTimeout(r, 10)));
-      } finally {
-        recorded.close();
-      }
+      for (const until = Date.now() + 3000; Date.now() < until && !rows(root, 'SELECT 1 FROM events WHERE id = ?', id).length; await new Promise((r) => setTimeout(r, 10)));
       mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
       writeFileSync(join(root, 'spool', 'spool.jsonl'), `${live.slice(0, -2)},"late":true}\n`.replace('"matched":[]', '"matched":["no-kill-by-name"]'), { mode: 0o600 });
       expect(await send(join(root, 'hub.sock'), request('01K74FKZVKZGATTBZAEGPRET71', 'ls'))).toContain('"ack"');
@@ -99,6 +92,49 @@ describe('a running hub', () => {
       expect(left, 'the replayed spool is removed').toEqual([]);
     });
   }, 30_000);
+
+  it('records, marked late, the call it read from a deep-hook that hung up unanswered and could spool nothing', async () => {
+    await withHub(async (root) => {
+      const id = '01K74FKZVKZGATTBZAEGPRET90';
+      await sendAndHangUp(join(root, 'hub.sock'), request(id, 'ls late', { matched: ['listing-noted'] }));
+      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+      try {
+        await expect.poll(() => db.prepare("SELECT v, json_extract(data, '$.late') AS late, json_extract(data, '$.matched') AS matched FROM events WHERE id = ?").get(id), { timeout: 10_000 })
+          .toEqual({ v: 3, late: 1, matched: '["listing-noted"]' });
+      } finally {
+        db.close();
+      }
+    });
+  }, 30_000);
+
+  it('records such a hook once, and says nothing of it, when deep-hook did spool it', async () => {
+    await withHub(async (root) => {
+      const [spooled, unspooled] = ['01K74FKZVKZGATTBZAEGPRET91', '01K74FKZVKZGATTBZAEGPRET92'];
+      const start = hookLine(spooled, 'SessionStart', { session_id: SESSION, cwd: '/tmp', hook_event_name: 'SessionStart', source: 'startup' });
+      await sendAndHangUp(join(root, 'hub.sock'), start);
+      mkdirSync(join(root, 'spool'), { recursive: true, mode: 0o700 });
+      writeFileSync(join(root, 'spool', 'spool.jsonl'), `${start.slice(0, -2)},"late":true}\n`, { mode: 0o600 });
+      await sendAndHangUp(join(root, 'hub.sock'), request(unspooled, 'ls after'));
+      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+      const count = (query: string, value: string) => (db.prepare(query).get(value) as { n: number }).n;
+      try {
+        await expect.poll(() => count('SELECT count(*) AS n FROM events WHERE id = ?', unspooled), { timeout: 10_000 }).toBe(1);
+        expect(count('SELECT count(*) AS n FROM events WHERE id = ?', spooled)).toBe(1);
+        expect(count("SELECT count(*) AS n FROM events WHERE kind = 'session.reading' AND instr(data, ?)", spooled)).toBe(0);
+      } finally {
+        db.close();
+      }
+    });
+  }, 30_000);
+
+  it('starts the slow checks of a turn whose stop came from such a deep-hook', async () => {
+    await onBranch(RIGHT, async (agent) => {
+      await agent.edits(WRONG);
+      agent.commits();
+      await agent.hangsUp();
+      await vi.waitFor(() => expect(agent.about(agent.newest()).map((e) => e.outcome)).toContain('FAIL'), { timeout: 60_000 });
+    }, 5);
+  }, 180_000);
 
   it('replays a kept file before the spool after it, whatever the clock says', async () => {
     await withHub(async (root) => {

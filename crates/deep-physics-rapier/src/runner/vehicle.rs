@@ -2,78 +2,13 @@
 //! `bake` and `restore` replies carry `vehicles`, each vehicle body's own state beside `bodies`,
 //! for the bodies `read` names; an output on a wheel's address `<body>#<wheel>` samples its `pose`
 //! (`{pos, rot}`, positions lerped and rotations nlerped between steps) or its `contact_count`
-//! (held from the step at or before the frame) into `outputs.series`; and #251's, #2306's and
-//! #2307's planted names.
+//! (held from the step at or before the frame) into `outputs.series`.
 
+pub use super::PLANTED;
 use super::*;
 use crate::VehiclePlant;
-use deep_canvas_physics::backend::VehicleState;
+use deep_canvas_physics::backend::{DriveState, VehicleState};
 use deep_canvas_physics::cut;
-use deep_canvas_physics::kit::Planted;
-
-/// #251's, #2306's, #2307's and #2035's planted wrong programs, by name.
-pub const PLANTED: [&str; 21] = [
-    "place_blends",
-    "place_blends_rotation",
-    "place_blends_wheels",
-    "restore_forgets_place",
-    "spring_on_whole_mass",
-    "brake_whole_force_each_wheel",
-    "steer_clamps_angle",
-    "steer_parallel",
-    "contact_names_body_only",
-    "checkpoint_drops_steer",
-    "check_counts_wheels_only",
-    "kit_counts_excluded_passed",
-    "place_keeps_spin_rate",
-    "place_keeps_angular_velocity",
-    "controller_as_is",
-    "grip_reads_chassis_only",
-    "controller_without_hold",
-    "hold_ignores_brake_limit",
-    "hold_takes_out_side_slip",
-    "controller_runs_asleep",
-    "leaves_asleep_on_moving_ground",
-];
-
-/// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
-pub fn planted(name: &str, run: &mut Run) -> bool {
-    let twin = match name {
-        "place_blends" => Some(Twin::PlaceBlends),
-        "place_blends_rotation" => Some(Twin::PlaceBlendsRotation),
-        "place_blends_wheels" => Some(Twin::PlaceBlendsWheels),
-        "restore_forgets_place" => Some(Twin::RestoreForgetsPlace),
-        _ => None,
-    };
-    if let Some(twin) = twin {
-        run.twin = twin;
-        return true;
-    }
-    run.vehicle = match name {
-        "spring_on_whole_mass" => VehiclePlant::WholeMassSprings,
-        "brake_whole_force_each_wheel" => VehiclePlant::WholeBrake,
-        "steer_clamps_angle" => VehiclePlant::ClampSteer,
-        "steer_parallel" => VehiclePlant::ParallelSteer,
-        "contact_names_body_only" => VehiclePlant::BodyOnly,
-        "checkpoint_drops_steer" => VehiclePlant::DropSteer,
-        "check_counts_wheels_only" => VehiclePlant::WheelsOnly,
-        "place_keeps_spin_rate" => VehiclePlant::PlaceKeepsSpinRate,
-        "place_keeps_angular_velocity" => VehiclePlant::PlaceKeepsAngular,
-        "controller_as_is" => VehiclePlant::GroundTakesNothing,
-        "grip_reads_chassis_only" => VehiclePlant::GripChassisOnly,
-        "controller_without_hold" => VehiclePlant::NoHold,
-        "hold_ignores_brake_limit" => VehiclePlant::HoldPastBrake,
-        "hold_takes_out_side_slip" => VehiclePlant::HoldTakesSlip,
-        "controller_runs_asleep" => VehiclePlant::RunsAsleep,
-        "leaves_asleep_on_moving_ground" => VehiclePlant::StaysAsleep,
-        "kit_counts_excluded_passed" => {
-            run.kit_planted = Planted::CountsExcludedPassed;
-            return true;
-        }
-        _ => return false,
-    };
-    true
-}
 
 /// The world check; under the planted `check_counts_wheels_only`, a vehicle body's only refusal
 /// is a wheel too many: not a 2D world, not a follow channel.
@@ -112,13 +47,54 @@ pub(super) fn named(call: &Value, b: &Rapier) -> Map<String, Value> {
         .collect()
 }
 
-fn state(v: &VehicleState) -> Value {
+pub(super) fn state(v: &VehicleState, d: Option<&DriveState>) -> Value {
     let wheels: Vec<Value> = v
         .wheels
         .iter()
         .map(|w| json!({"name": w.name, "spin": w.spin, "spin_rate": w.spin_rate, "touching": w.touching}))
         .collect();
-    json!({"wheels": wheels, "drive": v.drive, "steer": v.steer, "brake": v.brake})
+    let mut out = json!({"wheels": wheels, "drive": v.drive, "steer": v.steer, "brake": v.brake});
+    if let Some(b) = v.balance {
+        out["lean"] = json!(b.lean);
+        out["roll_rate"] = json!(b.roll_rate);
+        for (w, s) in (out["wheels"].as_array_mut().into_iter().flatten()).zip(&v.wheels) {
+            w["steer"] = json!(s.steer);
+        }
+    }
+    let Some(d) = d else { return out };
+    out["handbrake"] = json!(d.handbrake);
+    if let Some(rpm) = d.engine_speed {
+        out["throttle"] = json!(d.throttle);
+        out["gear"] = json!(d.gear);
+        out["engine_speed"] = json!(rpm);
+    }
+    for (w, t) in out["wheels"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .zip(&d.wheels)
+    {
+        if t.tyre {
+            w["slip_ratio"] = json!(t.slip_ratio);
+            w["slip_angle"] = json!(t.slip_angle);
+        }
+    }
+    out
+}
+
+fn driven(w: &World, drives: &[DriveState], from: &str, read: Read) -> Option<f64> {
+    let (body, wheel) = from
+        .split_once('#')
+        .map_or((from, None), |(b, n)| (b, Some(n)));
+    let d = drives.iter().find(|d| d.id == body)?;
+    let t = || d.wheels.iter().find(|t| Some(t.name.as_str()) == wheel);
+    w.bodies.get(body)?.vehicle.as_ref()?;
+    Some(match read {
+        Read::SlipRatio => t()?.slip_ratio,
+        Read::SlipAngle => t()?.slip_angle,
+        Read::EngineSpeed => d.engine_speed?,
+        _ => f64::from(d.gear),
+    })
 }
 
 /// The wheel outputs of `w`: (output ID, wheel address, whether it reads pose).
@@ -127,6 +103,7 @@ fn wheel_outputs(w: &World) -> Vec<(&String, &String, bool)> {
         .iter()
         .filter(|(_, o)| {
             o.from.contains('#')
+                && !o.read.of_tyre()
                 && w.bodies
                     .contains_key(o.from.split('#').next().unwrap_or(""))
         })
@@ -137,12 +114,18 @@ fn wheel_outputs(w: &World) -> Vec<(&String, &String, bool)> {
 /// After step `k` of a run from `start`: each named vehicle body's state every `every` steps, and
 /// each wheel output's reading.
 pub(super) fn take(b: &Rapier, w: &World, t: &mut Trace, (k, start, every): (u64, u64, u64)) {
+    let drives = b.drivetrains();
     if !t.vehicles.is_empty() && (k - start).is_multiple_of(every) {
         for v in b.vehicles() {
             if let Some(Value::Array(list)) = t.vehicles.get_mut(&v.id) {
-                list.push(state(&v));
+                list.push(state(&v, drives.iter().find(|d| d.id == v.id)));
             }
         }
+    }
+    let read = |o: &&deep_canvas_physics::doc::Output| o.read.of_tyre() || o.read.of_engine();
+    for (id, o) in w.outputs.iter().filter(|(_, o)| read(o)) {
+        let v = driven(w, &drives, &o.from, o.read).unwrap_or(0.0);
+        t.wheels.entry(id.clone()).or_default().push(vec![v]);
     }
     let outputs = wheel_outputs(w);
     if outputs.is_empty() {

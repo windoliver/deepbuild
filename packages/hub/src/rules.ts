@@ -12,7 +12,7 @@ import type { RubricRule } from './review-port.js';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { callAsYou } from './client.js';
-import { agentOf, foldsCase, hearsScopedRules, indexFile, loaders, lostIn, marksOf, previewFolds, type Lost, type Marks } from './rule-load.js';
+import { agentOf, foldsCase, hearsScopedRules, importedIn, indexFile, lostIn, marksOf, previewFolds, shipped, type Lost, type Marks } from './rule-load.js';
 import { visible } from './visible.js';
 import type { Draft, HookMeta, Scoped } from './wire.js';
 
@@ -34,6 +34,7 @@ export interface RuleFile {
   repo?: string;
   /** An agent's own memory index (#1514): its lines go to no other agent, and to its own only past the index limit. */
   index?: true;
+  imports?: string[];
   fold?: true;
 }
 export interface Rule {
@@ -143,7 +144,7 @@ export function rulesInFile(path: string): string[] {
 
 const SKIP = new Set(['.git', 'node_modules', 'target', 'dist', 'build', 'vendor', '.venv']);
 /** The rule files under a repo, repo-relative: AGENTS.md and CLAUDE.md at any depth, Copilot's, Cursor's, Claude Code's. */
-function repoFiles(repo: string): string[] {
+function repoFiles(repo: string, above?: ReadonlySet<string>): string[] {
   const out: string[] = [];
   let seen = 0;
   const walk = (dir: string): void => {
@@ -152,7 +153,7 @@ function repoFiles(repo: string): string[] {
     for (const e of entries) {
       if (++seen > 50_000) return;
       const rel = dir ? `${dir}/${e.name}` : e.name;
-      if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith('.')) walk(rel); continue; }
+      if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith('.') && (!above || above.has(rel))) walk(rel); continue; }
       if (e.name === 'AGENTS.md' || e.name === 'CLAUDE.md') out.push(rel);
     }
   };
@@ -176,14 +177,15 @@ function fileOf(text: string, path: string, file: string, scopeOf: (fields: Map<
   for (const b of bulletLines(body)) if (!at.has(b.text)) at.set(b.text, b.line + before);
   const scope = scopeOf(fields);
   const own = file.startsWith('.claude/rules/') && scope !== 'all' ? undefined : native;
-  return { file, path, scope, tokens: tokensOf(text), rules: [...at.keys()], lines: [...at.values()], ...(own ? { native: own } : {}), ...(repo ? { repo } : {}), ...(foldsCase(file) ? { fold: true as const } : {}) };
+  const imports = own === 'claude-code' ? importedIn(path, body) : [];
+  return { file, path, scope, tokens: tokensOf(text), rules: [...at.keys()], lines: [...at.values()], ...(imports.length ? { imports } : {}), ...(own ? { native: own } : {}), ...(repo ? { repo } : {}), ...(foldsCase(file) ? { fold: true as const } : {}) };
 }
 /**
  * A repo's memory indexes (#1514): each agent's whose facts name one, as a rule file, its bullets the rules, so the
  * page can mark the lines past its limit. Read from the agent's own folder for the repo; none when it has no index.
  */
 export function indexFiles(repo: string): RuleFile[] {
-  return loaders().flatMap((l) => {
+  return shipped.flatMap((l) => {
     const path = indexFile(l, repo);
     const read = path ? readFile(path, path.replace(homedir(), '~'), () => 'all', l.agent as RuleFile['native'], repo) : undefined;
     return read ? [{ ...read, index: true as const }] : [];
@@ -217,11 +219,11 @@ export function ruleFilesAt(dir: string, commit: string, repo: string): RuleFile
   });
 }
 /** One repo's rule files, and your user-level ones (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) unless `home` is null. */
-export function readRuleFiles(repo: string | undefined, home: string | null = homedir()): RuleFile[] {
+export function readRuleFiles(repo: string | undefined, home: string | null = homedir(), above?: ReadonlySet<string>, known: readonly RuleFile[] = []): RuleFile[] {
   const out: RuleFile[] = [];
-  for (const rel of repo ? repoFiles(repo) : []) {
+  for (const rel of repo ? repoFiles(repo, above) : []) {
     const { scopeOf, native } = repoScope(rel);
-    const read = readFile(join(repo!, rel), rel, scopeOf, native, repo);
+    const read = known.find((f) => f.file === rel) ?? readFile(join(repo!, rel), rel, scopeOf, native, repo);
     if (read) out.push(read);
   }
   for (const [rel, native] of home === null ? [] : [['.claude/CLAUDE.md', 'claude-code'], ['.codex/AGENTS.md', 'codex']] as const) {
@@ -230,23 +232,20 @@ export function readRuleFiles(repo: string | undefined, home: string | null = ho
   }
   return out;
 }
+export const ruleFolderFiles = (cwd: string): string[] => readRuleFiles(repoRoot(cwd), null, new Set()).filter((f) => f.file.startsWith('.')).map((f) => f.path);
 
 /** Every rule: each file's, the ones held after an agent removed their line, and the ones you typed; each with its enforcer. */
-export function rulesOf(o: { files: readonly RuleFile[]; typed: readonly { target: string; text: string }[]; held: readonly Held[]; guards: readonly { name: string; rule: string }[] }): Rule[] {
+export function rulesOf(o: { files: readonly RuleFile[]; typed: readonly { target: string; text: string }[]; held: readonly Held[]; guards: readonly { name: string; rule: string }[]; repo?: string | undefined }): Rule[] {
   const enforcer = (text: string): Enforcer => {
     const g = o.guards.find((x) => sameRule(x.rule) === sameRule(text));
     return g ? { kind: 'guard', name: g.name } : { kind: 'text' };
   };
   const out: Rule[] = [];
   const at = new Set<string>();
-  const repos = new Set(o.files.map((f) => f.repo).filter(Boolean));
-  for (const f of o.files) {
-    const repo = f.repo;
-    f.rules.forEach((text, i) => {
-      const id = ruleId(f.file, text);
-      at.add(id);
-      out.push({ id, text, file: f.file, scope: f.scope, known: 'repo', tokens: tokensOf(text), enforcer: enforcer(text), ...(repo ? { repo } : {}), ...(f.native ? { native: f.native } : {}), path: f.path, ...(f.lines?.[i] ? { line: f.lines[i] } : {}), ...(f.index ? { index: true as const } : {}), ...(f.fold ? { fold: true as const } : {}) });
-    });
+  const repos = new Set([o.repo, ...o.files.map((f) => f.repo)].filter(Boolean));
+  for (const r of o.files.flatMap(writtenIn)) {
+    at.add(r.id);
+    out.push({ ...r, enforcer: enforcer(r.text) });
   }
   for (const h of o.held) {
     if (at.has(h.id) || !repos.has(h.repo)) continue;
@@ -261,6 +260,13 @@ export function rulesOf(o: { files: readonly RuleFile[]; typed: readonly { targe
     out.push({ id, text: t.text, file: 'typed by you', scope: 'all', known: 'you', tokens: tokensOf(t.text), enforcer: enforcer(t.text), target: t.target });
   }
   return out;
+}
+
+const written = new WeakMap<RuleFile, Rule[]>();
+function writtenIn(f: RuleFile): Rule[] {
+  let rules = written.get(f);
+  if (!rules) written.set(f, rules = f.rules.map((text, i) => ({ id: ruleId(f.file, text), text, file: f.file, scope: f.scope, known: 'repo', tokens: tokensOf(text), enforcer: { kind: 'text' }, ...(f.repo ? { repo: f.repo } : {}), ...(f.native ? { native: f.native } : {}), path: f.path, ...(f.lines?.[i] ? { line: f.lines[i] } : {}), ...(f.index ? { index: true as const } : {}), ...(f.fold ? { fold: true as const } : {}) })));
+  return rules;
 }
 
 /** The paths a diff from `from` to `to` touches in the git repo `dir`: each side of a rename, a deleted file's too. */
@@ -316,9 +322,11 @@ export const RULE_EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit',
  * each is heard once, at its first call inside its scope. Never one for every path (the start slice has those), and
  * never a file the session's own agent reads by itself. Marks each in `heard`.
  */
-export function noticesFor(rules: readonly Rule[], paths: readonly string[], agent: string, heard: Set<string>, lost: readonly Lost[] = []): Rule[] {
+export function noticesFor(rules: readonly Rule[], paths: readonly string[], agent: string, heard: Set<string>, lost: (own: string) => readonly Lost[] = () => []): Rule[] {
   const own = agentOf(agent);
-  const out = rules.filter((r) => r.scope !== 'all' && reaches(r, own, lost) && !heard.has(r.id) && paths.some((p) => covers(r.scope, p, r.fold)));
+  const met = rules.filter((r) => r.scope !== 'all' && !heard.has(r.id) && paths.some((p) => covers(r.scope, p, r.fold)));
+  const missed = met.some((r) => r.native === own) ? lost(own) : [];
+  const out = met.filter((r) => reaches(r, own, missed));
   for (const r of out) heard.add(r.id);
   return out;
 }
@@ -332,23 +340,42 @@ export function reaches(r: Rule, own: string, lost: readonly Lost[]): boolean {
   return r.index ? r.native === own && gone : r.native !== own || gone;
 }
 /** What each agent loses of a repo's files, read again at most every few seconds, so the hook path walks no folder each time. */
-export function cachedLost(cache: Map<string, { at: number; lost: Lost[] }>, repo: string, files: readonly RuleFile[]): Lost[] {
-  const hit = cache.get(repo);
-  if (hit && Date.now() - hit.at < 3000) return hit.lost;
-  const lost = lostIn(repo, files.filter((f) => f.repo === repo && !f.index).map((f) => dirname(f.path)));
-  cache.set(repo, { at: Date.now(), lost });
+export function cachedLost(cache: Map<string, LostRead>, repo: string, files: readonly RuleFile[], own?: string): Lost[] {
+  const key = `${own ?? ''}\u0000${repo}`;
+  const kept = cache.get(key);
+  const hit = kept && fresh(kept) ? kept : undefined;
+  const unread = [repo, ...files.filter((f) => f.repo === repo && !f.index).map((f) => dirname(f.path))].filter((folder) => !hit?.folders.has(folder));
+  if (hit && !unread.length) return hit.lost;
+  const lost = [...hit?.lost ?? [], ...lostIn(repo, unread, {}, shipped.filter((l) => !own || l.agent === own))];
+  keepFresh(cache, key, { at: hit?.at ?? Date.now(), folders: new Set([...hit?.folders ?? [], ...unread]), lost });
   return lost;
 }
+export interface LostRead { at: number; folders: ReadonlySet<string>; lost: Lost[] }
 export const noticeText = (rules: readonly Pick<Rule, 'scope' | 'file' | 'text'>[]): string => rules.map((r) => `DeepBuild: a rule you wrote for ${r.scope} (${r.file}): ${r.text}`).join('\n');
 
 /** A repo's rule files, read again at most every few seconds, so a call's notice doesn't walk the tree each time. */
-export function cachedRuleFiles(cache: Map<string, { at: number; files: RuleFile[] }>, repo: string): RuleFile[] {
-  const hit = cache.get(repo);
-  if (hit && Date.now() - hit.at < 3000) return hit.files;
-  const files = [...readRuleFiles(repo, null), ...indexFiles(repo)];
-  cache.set(repo, { at: Date.now(), files });
+export function cachedRuleFiles(cache: Map<string, FilesRead>, repo: string, above?: readonly string[]): RuleFile[] {
+  const kept = cache.get(repo);
+  const hit = kept && fresh(kept) ? kept : undefined;
+  if (hit && (!hit.above || above?.every((folder) => hit.above!.has(folder)))) return hit.files;
+  const read = readRuleFiles(repo, null, above && new Set(above), hit?.files);
+  const added = read.filter((f) => !hit?.files.includes(f));
+  const files = !hit ? [...read, ...indexFiles(repo)] : added.length ? [...hit.files, ...added].sort(asListed) : hit.files;
+  keepFresh(cache, repo, { at: hit?.at ?? Date.now(), files, ...(above ? { above: new Set([...hit?.above ?? [], ...above]) } : {}) });
   return files;
 }
+const inRuleFolder = (f: RuleFile): boolean => f.index === true || /^\.(github\/instructions|cursor\/rules|claude\/rules)\//.test(f.file);
+const asListed = (a: RuleFile, b: RuleFile): number => Number(inRuleFolder(a)) - Number(inRuleFolder(b)) || (inRuleFolder(a) || a.file === b.file ? 0 : a.file < b.file ? -1 : 1);
+const fresh = (read: { at: number }): boolean => Date.now() - read.at < 3000;
+const keepFresh = <T extends { at: number }>(cache: Map<string, T>, key: string, read: T): void => {
+  for (const [other, old] of cache) if (!fresh(old)) cache.delete(other);
+  cache.set(key, read);
+};
+export interface FilesRead { at: number; files: RuleFile[]; above?: ReadonlySet<string> }
+export const foldersAbove = (path: string): string[] => {
+  const folder = dirname(path);
+  return folder === '.' ? [] : [folder, ...foldersAbove(folder)];
+};
 
 // ---- What the hub keeps beside the pages: the page's lines (the wiki writes them with the page) and the held rules.
 const pageFile = (dir: string): string => join(dir, 'rules-page.json');
@@ -362,8 +389,8 @@ export const readHeld = (dir: string): Held[] => readJson<Held[]>(heldFile(dir),
 export const saveHeld = (dir: string, held: readonly Held[]): void => writeJson(heldFile(dir), held);
 
 const noticed = (meta: HookMeta): boolean => Boolean(meta.session) && hearsScopedRules(meta.agent);
-const scopedFiles = new Map<string, { at: number; files: RuleFile[] }>();
-const scopedLost = new Map<string, { at: number; lost: Lost[] }>();
+const scopedFiles = new Map<string, FilesRead>();
+const scopedLost = new Map<string, LostRead>();
 /** The rules of a file list, built once for it and for the held file as it is: `saveHeld` renames a new file in. */
 const scopedBuilt = new WeakMap<RuleFile[], { held: string; rules: Rule[] }>();
 /**
@@ -378,12 +405,12 @@ export function scopedAt(meta: HookMeta, dir: string, drafts: readonly Draft[] =
   const paths = repo ? [...new Set([...callPaths(meta.call.input, meta.cwd, repo), ...mapped.flatMap((p) => inRepo(p, meta.cwd, repo) ?? [])])] : [];
   if (!repo || !paths.length) return undefined;
   try {
-    const files = cachedRuleFiles(scopedFiles, repo);
+    const files = cachedRuleFiles(scopedFiles, repo, paths.flatMap(foldersAbove));
     const before = RULE_EDITS.has(meta.call.tool)
       ? paths.filter(isRuleFile).map((file) => ({ file, scope: files.find((f) => f.file === file)?.scope ?? 'all', rules: rulesInFile(join(repo, file)) }))
       : [];
     if (before.length) scopedFiles.delete(repo);
-    const rules = noticesFor(builtRules(files, dir), paths, meta.agent, new Set(), cachedLost(scopedLost, repo, files)).map(({ id, scope, file, text, path }) => ({ id, scope, file, text, path: path ?? file }));
+    const rules = noticesFor(builtRules(files, dir, repo), paths, meta.agent, new Set(), (own) => cachedLost(scopedLost, repo, files, own)).map(({ id, scope, file, text, path }) => ({ id, scope, file, text, path: path ?? file }));
     return rules.length || before.length ? { rules, before } : undefined;
   } catch (error) {
     process.stderr.write(`deep hub: rules at ${meta.session}'s call: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -391,22 +418,12 @@ export function scopedAt(meta: HookMeta, dir: string, drafts: readonly Draft[] =
   }
 }
 
-function builtRules(files: RuleFile[], dir: string): Rule[] {
+function builtRules(files: RuleFile[], dir: string, repo: string): Rule[] {
   let held = 'none';
   try { const s = statSync(heldFile(dir)); held = `${s.ino}:${s.size}:${s.mtimeMs}`; } catch { /* no rule is held */ }
   let built = scopedBuilt.get(files);
-  if (!built || built.held !== held) scopedBuilt.set(files, built = { held, rules: rulesOf({ files, typed: [], held: readHeld(dir), guards: [] }) });
+  if (!built || built.held !== held) scopedBuilt.set(files, built = { held, rules: rulesOf({ files, typed: [], held: readHeld(dir), guards: [], repo }) });
   return built.rules;
-}
-export function warmRules(meta: HookMeta, dir: string): void {
-  if (!noticed(meta) || meta.event === 'PreToolUse') return;
-  const repo = repoRoot(meta.cwd);
-  if (!repo) return;
-  try {
-    const files = cachedRuleFiles(scopedFiles, repo);
-    builtRules(files, dir);
-    cachedLost(scopedLost, repo, files);
-  } catch { return; }
 }
 
 /** The repo-relative paths a tool call names: a file, a notebook or a folder, absolute or from the session's folder. */
@@ -519,7 +536,7 @@ function said(method: string, params: Record<string, unknown>, r: Record<string,
   if (method === 'rules.sync') return `The rules page lists ${String(r.rules)} rules from ${String(r.files)} files.`;
   if (method === 'rules.draft') {
     const entries = Object.entries(r.entries as Record<string, { match: string }>);
-    return `${entries.length} guard entr${entries.length === 1 ? 'y' : 'ies'} drafted from your rules${entries.length ? `: ${entries.map(([n, e]) => `${n} (${e.match})`).join(', ')}` : ''}; ${(r.text_only as unknown[]).length} rules stay text only. Approve them with deep guard add on the --json output.`;
+    return `${entries.length} guard entr${entries.length === 1 ? 'y' : 'ies'} drafted from your rules${entries.length ? `: ${entries.map(([n, e]) => `${n} (${e.match})`).join(', ')}` : ''}; ${(r.text_only as unknown[]).length} rules stay text only.${entries.length ? ' Approve them with deep guard add on the --json output.' : ''}`;
   }
   if (method === 'rules.reach') {
     const sessions = r.sessions as { handle: string; tool_calls: number }[];

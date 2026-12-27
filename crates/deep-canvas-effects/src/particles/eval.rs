@@ -10,7 +10,7 @@ use super::regions::{self, Draws};
 use super::solve::{self, Arc, Ground};
 use super::spec::{Launch, Motion, Shape, Spec, Then};
 use super::{
-    add, bursts, dot, heightmap, landmaps, len, scale, sub, surface, turbulence, Planted, V3,
+    add, bursts, cross, dot, heightmap, landmaps, len, scale, sub, surface, turbulence, Planted, V3,
 };
 use crate::interp::{hash, hash1};
 
@@ -44,7 +44,7 @@ pub struct Baked {
     /// The bursts, when the item bursts rather than emitting at its rate.
     pub bursts: Option<bursts::Table>,
     /// The turbulence table, when the item has turbulence.
-    pub turbulence: Option<turbulence::Table>,
+    pub turbulence: Option<std::sync::Arc<turbulence::Table>>,
     /// The emitted count, when a channel keys the rate.
     pub births: Option<Births>,
     /// The surface it emits on, when its shape is one.
@@ -76,6 +76,10 @@ impl Baked {
             drawn: Vec::new(),
             planted: Planted::default(),
         }
+    }
+
+    pub(crate) fn emitter_at(&self, born: f64) -> V3 {
+        self.anchors.as_ref().map_or(self.origin, |a| a.at(born))
     }
 
     pub fn map_bytes(&self) -> u64 {
@@ -151,25 +155,69 @@ pub(crate) struct Birth {
     pub(crate) age: f64,
 }
 
+impl Birth {
+    fn burst(b: &Baked, row: usize, r: &bursts::Row, j: u32, age: f64) -> Birth {
+        let inherit = b.spec.inherit;
+        Birth {
+            generation: row as u32,
+            born: r.t,
+            h: hash(&[b.seed, j, row as u32, 0xb0b5]),
+            at: r.point,
+            push: add(
+                scale(r.normal, inherit[0] * r.speed),
+                scale(r.velocity, inherit[1]),
+            ),
+            age,
+        }
+    }
+
+    fn emitted(b: &Baked, slot: u32, generation: u32, born: f64, age: f64) -> Birth {
+        Birth {
+            generation,
+            born,
+            h: hash(&[b.seed, slot, generation]),
+            at: b.emitter_at(born),
+            push: [0.0; 3],
+            age,
+        }
+    }
+}
+
+fn emitted(b: &Baked, until: f64, mut goes_on: impl FnMut(u32, Birth) -> bool) {
+    let spec = &b.spec;
+    let whole = [Lane {
+        first: 0,
+        slots: spec.count,
+        rate: spec.rate,
+    }];
+    let (lanes, keyed) = if b.lanes.is_empty() {
+        (&whole[..], b.births.as_ref())
+    } else {
+        (&b.lanes[..], None)
+    };
+    for l in lanes.iter().filter(|l| l.slots > 0) {
+        let n = |t: f64| keyed.map_or(l.rate * t, |bt| bt.n(t));
+        let last = n(until).floor().min(last_birth(n(spec.span))).min(1e7);
+        for k in 0..=last.max(-1.0) as i64 {
+            let k = k as u64;
+            let born = keyed.map_or(k as f64 / l.rate, |bt| bt.time_of(k as f64));
+            let row = l.first + (k % u64::from(l.slots)) as u32;
+            let generation = (k / u64::from(l.slots)) as u32;
+            if !goes_on(row, Birth::emitted(b, row, generation, born, 0.0)) {
+                break;
+            }
+        }
+    }
+}
+
 /// Slot `e`'s latest birth at t, from the bursts or from the emitter's rate.
 pub(crate) fn birth(b: &Baked, e: u32, t: f64) -> Option<Birth> {
     let spec = &b.spec;
     match &b.bursts {
         Some(table) => {
             let (row, j) = table.slot(e, spec.count, t)?;
-            let r = table.rows[row];
-            let push = add(
-                scale(r.normal, spec.inherit[0] * r.speed),
-                scale(r.velocity, spec.inherit[1]),
-            );
-            Some(Birth {
-                generation: row as u32,
-                born: r.t,
-                h: hash(&[b.seed, j, row as u32, 0xb0b5]),
-                at: r.point,
-                push,
-                age: t - r.t,
-            })
+            let r = &table.rows[row];
+            Some(Birth::burst(b, row, r, j, t - r.t))
         }
         None => {
             let (generation, age) = match lane_of(b, e) {
@@ -177,14 +225,7 @@ pub(crate) fn birth(b: &Baked, e: u32, t: f64) -> Option<Birth> {
                 None if !b.lanes.is_empty() => return None,
                 None => born(spec, b.births.as_ref(), e, t)?,
             };
-            Some(Birth {
-                generation,
-                born: t - age,
-                h: hash(&[b.seed, e, generation]),
-                at: b.anchors.as_ref().map_or(b.origin, |a| a.at(t - age)),
-                push: [0.0; 3],
-                age,
-            })
+            Some(Birth::emitted(b, e, generation, t - age, age))
         }
     }
 }
@@ -530,7 +571,6 @@ pub(crate) fn particle(
 /// The first `max` births (`death` false) or deaths of an item's particles, in time order: when,
 /// where, and the velocity there. Every one is the closed form's, so nothing reads live state.
 pub fn fates(b: &Baked, death: bool, max: usize) -> Vec<(f64, V3, V3)> {
-    let spec = &b.spec;
     let mut out: Vec<(f64, V3, V3)> = Vec::new();
     let take = |birth: Birth, e: u32, out: &mut Vec<(f64, V3, V3)>| {
         let s = if death {
@@ -550,7 +590,7 @@ pub fn fates(b: &Baked, death: bool, max: usize) -> Vec<(f64, V3, V3)> {
         }
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
         out.truncate(max);
-        !death || next_birth > out[max - 1].0
+        out.last().is_none_or(|last| next_birth > last.0)
     };
     match &b.bursts {
         Some(table) => {
@@ -558,46 +598,18 @@ pub fn fates(b: &Baked, death: bool, max: usize) -> Vec<(f64, V3, V3)> {
                 if enough(&mut out, r.t) {
                     break;
                 }
-                let push = add(
-                    scale(r.normal, spec.inherit[0] * r.speed),
-                    scale(r.velocity, spec.inherit[1]),
-                );
                 for j in 0..r.count {
-                    let birth = Birth {
-                        generation: row as u32,
-                        born: r.t,
-                        h: hash(&[b.seed, j, row as u32, 0xb0b5]),
-                        at: r.point,
-                        push,
-                        age: 0.0,
-                    };
-                    take(birth, j, &mut out);
+                    take(Birth::burst(b, row, r, j, 0.0), j, &mut out);
                 }
             }
         }
-        None if spec.rate > 0.0 && spec.count > 0 => {
-            let last = last_birth(spec.rate * spec.span).min(1e7);
-            for k in (0..=last.max(0.0) as u64).take_while(|_| last >= 0.0) {
-                let born = k as f64 / spec.rate;
-                if enough(&mut out, born) {
-                    break;
-                }
-                let (e, generation) = (
-                    (k % u64::from(spec.count)) as u32,
-                    (k / u64::from(spec.count)) as u32,
-                );
-                let birth = Birth {
-                    generation,
-                    born,
-                    h: hash(&[b.seed, e, generation]),
-                    at: b.origin,
-                    push: [0.0; 3],
-                    age: 0.0,
-                };
-                take(birth, e, &mut out);
+        None => emitted(b, b.spec.span, |row, birth| {
+            let more = !enough(&mut out, birth.born);
+            if more {
+                take(birth, row, &mut out);
             }
-        }
-        None => {}
+            more
+        }),
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out.truncate(max);
@@ -685,87 +697,17 @@ pub fn records(b: &Baked, until: f64) -> Vec<Record> {
     match &b.bursts {
         Some(table) => {
             for (row_i, r) in table.rows.iter().enumerate().filter(|(_, r)| r.t <= until) {
-                let push = add(
-                    scale(r.normal, spec.inherit[0] * r.speed),
-                    scale(r.velocity, spec.inherit[1]),
-                );
                 for j in 0..r.count {
                     let g = r.first + u64::from(j);
                     let row = (g % u64::from(spec.count.max(1))) as u32;
-                    one(
-                        row,
-                        Birth {
-                            generation: row_i as u32,
-                            born: r.t,
-                            h: hash(&[b.seed, j, row_i as u32, 0xb0b5]),
-                            at: r.point,
-                            push,
-                            age: 0.0,
-                        },
-                    );
+                    one(row, Birth::burst(b, row_i, r, j, 0.0));
                 }
             }
         }
-        None if !b.lanes.is_empty() => {
-            for l in &b.lanes {
-                if l.slots == 0 || l.rate <= 0.0 {
-                    continue;
-                }
-                let last = (l.rate * until)
-                    .floor()
-                    .min(last_birth(l.rate * spec.span))
-                    .min(1e7);
-                for k in 0..=last.max(-1.0) as i64 {
-                    let k = k as u64;
-                    let row = l.first + (k % u64::from(l.slots)) as u32;
-                    let generation = (k / u64::from(l.slots)) as u32;
-                    let born = k as f64 / l.rate;
-                    one(
-                        row,
-                        Birth {
-                            generation,
-                            born,
-                            h: hash(&[b.seed, row, generation]),
-                            at: b.anchors.as_ref().map_or(b.origin, |a| a.at(born)),
-                            push: [0.0; 3],
-                            age: 0.0,
-                        },
-                    );
-                }
-            }
-        }
-        None if spec.count > 0 => {
-            let (n_end, n_span) = match &b.births {
-                Some(bt) => (bt.n(until), bt.n(spec.span)),
-                None => (spec.rate * until, spec.rate * spec.span),
-            };
-            let last = n_end.floor().min(last_birth(n_span)).min(1e7);
-            if last < 0.0 {
-                return out;
-            }
-            for k in 0..=last as u64 {
-                let born = match &b.births {
-                    Some(bt) => bt.time_of(k as f64),
-                    None => k as f64 / spec.rate,
-                };
-                let (row, generation) = (
-                    (k % u64::from(spec.count)) as u32,
-                    (k / u64::from(spec.count)) as u32,
-                );
-                one(
-                    row,
-                    Birth {
-                        generation,
-                        born,
-                        h: hash(&[b.seed, row, generation]),
-                        at: b.anchors.as_ref().map_or(b.origin, |a| a.at(born)),
-                        push: [0.0; 3],
-                        age: 0.0,
-                    },
-                );
-            }
-        }
-        None => {}
+        None => emitted(b, until, |row, birth| {
+            one(row, birth);
+            true
+        }),
     }
     out
 }
@@ -790,14 +732,6 @@ fn start_point(b: &Baked, birth: &Birth) -> V3 {
             on_curve,
         ),
     )
-}
-
-pub(crate) fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 /// Every slot's columns at t, `count × 8` floats in the draw's layout: a slot with no live

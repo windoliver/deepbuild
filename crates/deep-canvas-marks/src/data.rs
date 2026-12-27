@@ -16,17 +16,22 @@ pub mod classes;
 mod dash;
 mod encode;
 pub mod geo;
+pub mod grouped;
 pub mod holds;
 mod legend;
+mod number_runs;
 mod series_rows;
 
-use dash::dashed;
-use encode::{base_of, encoded, prop_number, set_role, Encoded, Props};
+use dash::{dash_of, dashed};
+use encode::{base_of, encoded, prop_number, scaled_color, set_role, Encoded, Props};
+pub use legend::legend;
+use number_runs::number_runs;
 use series_rows::{series_box, series_len, series_numbers, series_window};
 
 use serde_json::{json, Map, Value};
 
 use deep_canvas::color::Oklab;
+use deep_canvas::document::{dtype_numbers, dtype_width};
 use deep_canvas::ops;
 
 use crate::path;
@@ -74,6 +79,7 @@ impl Column {
 }
 
 pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refused> {
+    let written = c;
     let Value::Object(c) = c else {
         return refuse("bad_column", path);
     };
@@ -81,9 +87,7 @@ pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refus
         return Ok(Column::Const(v.clone()));
     }
     // #538: a copy column no frame has looked up yet shows nothing; a frame rewrites it.
-    if crate::copy::is_copy_column(&Value::Object(c.clone()))
-        || crate::entries::is_entry(&Value::Object(c.clone()))
-    {
+    if crate::copy::is_copy_column(written) || crate::entries::is_entry(written) {
         return Ok(Column::Texts(vec![String::new(); n]));
     }
     // A table column reaches the module inlined by whoever holds the evidence store, and a
@@ -125,29 +129,13 @@ pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refus
     else {
         return refuse("bad_column", format!("{path}/data"));
     };
-    // A bool is a byte, 0 or 1; a role an index into the set's roles, one byte.
-    let width = match dtype {
-        "f64" | "i64" => 8,
-        "f32" | "i32" | "u32" => 4,
-        "u16" => 2,
-        "u8" | "bool" | "role" => 1,
-        _ => return refuse("bad_column", format!("{path}/dtype")),
+    let Some(width) = dtype_width(dtype) else {
+        return refuse("bad_column", format!("{path}/dtype"));
     };
     if bytes.len() != n * width {
         return refuse("bad_column", format!("{path}/data"));
     }
-    let values: Vec<f64> = bytes
-        .chunks_exact(width)
-        .map(|b| match dtype {
-            "f64" => f64::from_le_bytes(b.try_into().unwrap_or([0; 8])),
-            "i64" => i64::from_le_bytes(b.try_into().unwrap_or([0; 8])) as f64,
-            "f32" => f64::from(f32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "i32" => f64::from(i32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "u32" => f64::from(u32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "u16" => f64::from(u16::from_le_bytes(b.try_into().unwrap_or([0; 2]))),
-            _ => f64::from(b[0]),
-        })
-        .collect();
+    let values = dtype_numbers(&bytes, dtype, width);
     // #3236: a NaN is a missing value (Scale and encode), whose row doesn't draw; not an infinity.
     if values.iter().any(|v| v.is_infinite()) {
         return refuse("out_of_range", format!("{path}/data"));
@@ -393,10 +381,7 @@ impl Scale {
                     .iter()
                     .map(|v| v.as_str().map(str::to_string))
                     .collect::<Option<Vec<_>>>()
-                    .ok_or(Refused {
-                        code: "bad_scale",
-                        path: format!("{path}/{k}"),
-                    }),
+                    .ok_or(Refused::new("bad_scale", format!("{path}/{k}"))),
                 _ => refuse("bad_scale", format!("{path}/{k}")),
             }
         };
@@ -731,10 +716,10 @@ pub(crate) fn scale_named(
 }
 
 pub(super) fn role(palette: &Palette, name: &str, path: &str) -> Result<[u8; 3], Refused> {
-    palette.get(name).copied().ok_or(Refused {
-        code: "role_unresolved",
-        path: format!("{path}: {name}"),
-    })
+    palette
+        .get(name)
+        .copied()
+        .ok_or(Refused::new("role_unresolved", format!("{path}: {name}")))
 }
 
 /// A rule from `a` to `b` in `color`: a rect where it runs along an axis, else a stroked path.
@@ -759,18 +744,7 @@ fn rule(item: String, a: [f64; 2], b: [f64; 2], width: f64, color: [u8; 3]) -> M
             fill: Fill::Solid(color),
         };
     }
-    let d = format!("M {} {} L {} {}", a[0], a[1], b[0], b[1]);
-    Mark::Path {
-        item,
-        geometry: Geometry {
-            verbs: path::parse(&d).unwrap_or_default(),
-            stroke: Some(width),
-            fill: false,
-        },
-        d,
-        offset: [0.0, 0.0],
-        color,
-    }
+    crate::ticks::line(item, a, b, width, color)
 }
 
 /// `#head`'s place in document u, `None` before the first row.
@@ -931,7 +905,8 @@ pub fn rows(
         let source = match of.as_str().and_then(|s| Some((s, items.get(s)?))) {
             Some((s, set))
                 if set.get("kind").and_then(Value::as_str) == Some("marks@1")
-                    && story::rows_of(set).is_none() =>
+                    && story::rows_of(set).is_none()
+                    && !grouped::is_grouped(set) =>
             {
                 (s, set)
             }
@@ -942,7 +917,8 @@ pub fn rows(
             let column = column_of(c, rows.keys.len(), &format!("{path}/columns/{name}"))?;
             rows.columns.insert(name.clone(), column);
         }
-        rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
+        let read = read_columns(item);
+        rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
         return Ok(rows);
     }
     if p.get("transforms").is_none() {
@@ -963,7 +939,8 @@ pub fn base_rows(
 ) -> Result<Rows, Refused> {
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
-    if (p.contains_key("rows") && !p.contains_key("n")) || geo::furniture::is_furniture(item) {
+    let tableless = geo::furniture::is_furniture(item) || geo::grid::is_grid(item);
+    if (p.contains_key("rows") && !p.contains_key("n")) || tableless {
         return Ok(Rows::default());
     }
     let columns = object_or_empty(p.get("columns"));
@@ -1012,10 +989,7 @@ pub fn base_rows(
         Some(k) => Some(
             decoded
                 .get(k)
-                .ok_or(Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/key"),
-                })
+                .ok_or(Refused::new("ref_unresolved", format!("{path}/key")))
                 .map(|c| (k, c))?,
         ),
     };
@@ -1049,8 +1023,19 @@ pub fn base_rows(
         hidden,
         ..Rows::default()
     };
-    rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
+    let read = read_columns(item);
+    rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
     Ok(rows)
+}
+
+fn read_columns(item: &Value) -> Option<Value> {
+    let encode = item.pointer("/params/encode").cloned();
+    if !geo::spikes::is_spikes(item) {
+        return encode;
+    }
+    let mut read = encode.unwrap_or_else(|| json!({}));
+    read["#height"] = item["params"]["height"].clone();
+    Some(read)
 }
 
 /// A mark set's rows as marks, each named `<id>#<key>`; `bound` holds its cells' bound readings.
@@ -1072,6 +1057,9 @@ pub fn mapped_set(
     bound: &BoundRows,
     how: geo::How,
 ) -> Result<Drawing, Refused> {
+    if let Some(held) = grouped::read((id, item, items), Some(palette), pos, bound, how)? {
+        return held.drawn(&how.view);
+    }
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
     let rows = rows(id, item, items, bound)?;
@@ -1159,17 +1147,9 @@ pub fn mapped_set(
                 scale: Some(scale),
             }) => {
                 let c = decoded.get(column);
-                if scale.ramp() {
-                    return match c.and_then(|c| c.number(i)) {
-                        Some(v) => Ok(crate::paint::rgb_of(scale.lab(v, palette, &rpath)?)),
-                        None => refuse("bad_encode", rpath),
-                    };
-                }
                 let text = c.and_then(|c| c.text(i));
-                match scale.role(c.and_then(|c| c.number(i)), text.as_deref()) {
-                    Some(r) => role(palette, r, &rpath),
-                    None => refuse("bad_encode", rpath),
-                }
+                let number = c.and_then(|c| c.number(i));
+                scaled_color(scale, number, text.as_deref(), palette, &rpath)
             }
             Some(_) => refuse("bad_encode", rpath),
         }
@@ -1179,14 +1159,9 @@ pub fn mapped_set(
         return geo::regions(of, (&rows, bound), (palette, pos), how, &color_of);
     }
     let lines = geo::lines(mark, p, &props, how, &path)?;
-    let dash = paint
-        .and_then(|pt| pt.get("stroke"))
-        .and_then(|s| s.get("dash"))
-        .and_then(Value::as_array)
-        .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-        .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
-    let stroke_width = paint
-        .and_then(|pt| pt.get("stroke"))
+    let stroke = paint.and_then(|pt| pt.get("stroke"));
+    let dash = dash_of(stroke.and_then(|s| s.get("dash")));
+    let stroke_width = stroke
         .and_then(|s| s.get("width"))
         .and_then(Value::as_f64)
         .unwrap_or(1.0);
@@ -1299,7 +1274,7 @@ pub fn mapped_set(
                 let Some(asset) = column_text("asset", i) else {
                     return refuse("bad_doc", format!("{path}/columns/asset"));
                 };
-                if asset.len() != 64 || !asset.bytes().all(|b| b.is_ascii_hexdigit()) {
+                if !deep_canvas::refs::is_sha256(&asset) {
                     return refuse("bad_asset", format!("{path}/columns/asset"));
                 }
                 if column_text("alt", i).is_none_or(|a| a.is_empty()) {
@@ -1421,10 +1396,8 @@ pub fn decimated(id: &str, item: &Value, how: Decimate) -> Result<Decimated, Ref
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
     let n = series_len(p, &path)?;
-    let t = series_numbers(p, "t", n, &path)?.ok_or(Refused {
-        code: "bad_column",
-        path: format!("{path}/t"),
-    })?;
+    let t =
+        series_numbers(p, "t", n, &path)?.ok_or(Refused::new("bad_column", format!("{path}/t")))?;
     if let Some(i) = t.windows(2).position(|w| w[1] <= w[0]) {
         return refuse("out_of_range", format!("{path}/t/{}", i + 1));
     }
@@ -1552,10 +1525,8 @@ pub fn series(
         }]);
     }
     let n = series_len(p, &path)?;
-    let t = series_numbers(p, "t", n, &path)?.ok_or(Refused {
-        code: "bad_column",
-        path: format!("{path}/t"),
-    })?;
+    let t =
+        series_numbers(p, "t", n, &path)?.ok_or(Refused::new("bad_column", format!("{path}/t")))?;
     if let Some(i) = t.windows(2).position(|w| w[1] <= w[0]) {
         return refuse("out_of_range", format!("{path}/t/{}", i + 1));
     }
@@ -1624,29 +1595,6 @@ pub fn series(
         }
     }
     Ok(out)
-}
-
-/// The numbers in a shown string: each run of digits, with the separators between them.
-fn number_runs(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        if !chars[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < chars.len()
-            && (chars[i].is_ascii_digit()
-                || (matches!(chars[i], '.' | ',')
-                    && chars.get(i + 1).is_some_and(char::is_ascii_digit)))
-        {
-            i += 1;
-        }
-        out.push(chars[start..i].iter().collect());
-    }
-    out
 }
 
 /// What a table column's cell traces to: the table, its column and data row, the cell's byte
@@ -1994,20 +1942,6 @@ pub fn axis(
         });
     }
     Ok(Drawing { marks, fades })
-}
-
-pub fn legend(
-    id: &str,
-    item: &Value,
-    items: &Map<String, Value>,
-    palette: &Palette,
-    pos: [f64; 2],
-) -> Result<Vec<Mark>, Refused> {
-    if !classes::classed(item) {
-        return legend::ordinal(id, item, items, palette, pos);
-    }
-    let scale = Scale::read(id, item, items)?;
-    Ok(classes::key(id, &scale, items, palette, pos)?.0)
 }
 
 #[cfg(test)]

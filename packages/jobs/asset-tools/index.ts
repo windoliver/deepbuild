@@ -134,13 +134,13 @@ async function meshJobs(deep: any): Promise<void> {
   await deep.registerCheck('convex.hulls', meshCheck('convex.hulls', (p, s) => hulls(p, bytes(s.outputs?.shapes))));
   await deep.registerCheck('bone_map.required', meshCheck('bone_map.required', (p, s) => bones(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.bone_map), s.job?.plant)));
   const kinds = [
-    { kind: 'impostor', tool: 'impostor-ring@1.0.0', entry: 'run-impostor.mjs', params: IMPOSTOR, inputs: MESH, outputs: { atlas: { media: 'image/png' }, receipt: { media: 'application/json' } }, checks: ['impostor.coverage'],
+    { kind: 'impostor', tool: 'impostor-ring@1.1.0', entry: 'run-impostor.mjs', params: IMPOSTOR, inputs: MESH, outputs: { atlas: { media: 'image/png' }, receipt: { media: 'application/json' } }, checks: ['impostor.coverage'],
       fixtures: [{ name: 'l-shape-4', params: { views: 4, size: 256, maps: ['base_color'] }, inputs: { mesh: fixture('l-shape.glb') }, expect: { receipt: expected('l-shape-4.impostor.json') } }] },
-    { kind: 'convex', tool: 'coacd-wasm@1.0.11', entry: 'run-convex.mjs', params: CONVEX, inputs: MESH, outputs: { hulls: { media: 'model/gltf-binary' }, shapes: { media: 'application/json' } }, checks: ['convex.hulls'],
+    { kind: 'convex', tool: 'coacd-wasm@1.1.0', entry: 'run-convex.mjs', params: CONVEX, inputs: MESH, outputs: { hulls: { media: 'model/gltf-binary' }, shapes: { media: 'application/json' } }, checks: ['convex.hulls'],
       fixtures: [{ name: 'l-shape', params: { max_hulls: 4, max_points: 32, threshold: 0.05 }, inputs: { mesh: fixture('l-shape.glb') }, expect: { shapes: expected('l-shape.convex.json') } }] },
-    { kind: 'bone_map', tool: 'humanoid-map@1.0.0', entry: 'run-bone-map.mjs', params: BONE_MAP, inputs: MESH, outputs: { bone_map: { media: 'application/json' } }, checks: ['bone_map.required'], data: { 'profile.humanoid': PROFILE },
+    { kind: 'bone_map', tool: 'humanoid-map@1.1.0', entry: 'run-bone-map.mjs', params: BONE_MAP, inputs: MESH, outputs: { bone_map: { media: 'application/json' } }, checks: ['bone_map.required'], data: { 'profile.humanoid': PROFILE },
       fixtures: [{ name: 'small', params: { profiles: ['humanoid'], require: REQUIRED }, inputs: { mesh: fixture('small.glb') }, expect: { bone_map: expected('small.bone_map.json') } }] },
-    { kind: 'retarget', tool: 'deep-retarget@1.0.0', entry: 'run-retarget.mjs', params: RETARGET, inputs: { from: MESH.mesh, to: MESH.mesh, from_map: { media: 'application/json' }, to_map: { media: 'application/json' } },
+    { kind: 'retarget', tool: 'deep-retarget@1.1.0', entry: 'run-retarget.mjs', params: RETARGET, inputs: { from: MESH.mesh, to: MESH.mesh, from_map: { media: 'application/json' }, to_map: { media: 'application/json' } },
       outputs: { clip: { media: 'model/gltf-binary' }, receipt: { media: 'application/json' } }, checks: ['animation.loop', 'animation.contacts', 'animation.limits'], data: { 'profile.humanoid': PROFILE },
       fixtures: [{
         name: 'walker-to-small',
@@ -229,17 +229,17 @@ async function modelingJobs(deep: any): Promise<void> {
   await deep.registerCheck('fracture.hulls', meshCheck('fracture.hulls', (p, s) => fractureHolds(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.fracture), bytes(s.outputs?.source))));
   const simple = (name: string, params: Record<string, unknown>, input: Record<string, string | { base64: string }>) => [{ name, params, inputs: input, expect: {} }];
   const kinds = [
-    { kind: 'boolean', tool: 'manifold-boolean@3.5.5', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.shading', 'boolean.result'],
+    { kind: 'boolean', tool: 'manifold-boolean@3.6.0', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.shading', 'boolean.result'],
       toolParams: { ...BOOLEAN, properties: { ...BOOLEAN.properties, solver: { enum: ['manifold'], default: 'manifold' } } },
       fixtures: [
         { name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } },
         { name: 'block-slot-exact', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }], solver: 'exact' }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: {} },
       ] },
-    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error', 'remesh.textures'],
+    { kind: 'remesh', tool: 'deep-remesh@1.1.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error', 'remesh.textures'],
       fixtures: simple('block-quad', { mode: 'quad', faces: 96 }, { mesh: fixture('block.glb') }) },
-    { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.shading', 'fracture.hulls'],
+    { kind: 'fracture', tool: 'deep-fracture@1.1.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.shading', 'fracture.hulls'],
       fixtures: simple('block-4', { method: 'voronoi', sites: 4, seed: 1, hulls: { max_points: 16 } }, { mesh: fixture('block.glb') }) },
-    { kind: 'light', tool: 'deep-light@1.1.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
+    { kind: 'light', tool: 'deep-light@1.2.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
       fixtures: simple('block-2', { probe: 'probe', rays: 8, bounces: 1, seed: 1 }, { scene: fixture('block.glb'), probe: expected('block.probe.json') }) },
   ];
   for (const k of kinds) {

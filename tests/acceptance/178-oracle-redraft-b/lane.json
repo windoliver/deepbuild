@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files build deep-gpu with the test seam through scripts/lease and trace path-traced finals with ray queries on the Metal GPU, and read the upstream scenes through the private scene-read runner", "slow": ["ac8-metal-furnace.test.ts", "ac9-glass-furnace.test.ts"] }

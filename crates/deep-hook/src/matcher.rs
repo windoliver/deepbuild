@@ -106,7 +106,7 @@ pub struct Call {
     pub counts: Option<String>,
     pub content: Option<String>,
     pub edit: Vec<(String, String)>,
-    linked: std::sync::Mutex<std::collections::HashMap<PathBuf, Vec<PathBuf>>>,
+    on_disk: std::sync::Mutex<paths::OnDisk>,
 }
 
 /// The run a path comes from, by its index, and whether by a redirection.
@@ -272,7 +272,7 @@ impl Call {
             counts: None,
             content: None,
             edit: Vec::new(),
-            linked: Default::default(),
+            on_disk: Default::default(),
         }
     }
 

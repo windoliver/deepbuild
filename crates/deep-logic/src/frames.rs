@@ -21,7 +21,6 @@ pub(crate) fn frames(
     if len == 0 || !piece.items.windows(2).all(|w| w[0].step == w[1].step) {
         return Err(bad("frames need every item at one step rate"));
     }
-    let what = |w: String| json!({"ok": false, "code": "bad_input", "what": w});
     let mut out = Vec::new();
     for span in spans.as_array().ok_or_else(|| bad("frames"))? {
         let (Some(from), Some(count), Some(names)) = (
@@ -71,7 +70,7 @@ pub(crate) fn frames(
                 .map(|n| Some((n.to_string(), all.as_ref()?.get(*n)?.clone())))
                 .collect::<Option<_>>()
                 .ok_or_else(|| {
-                    what(format!(
+                    bad(format!(
                         "no step this run reports wrote {names:?} at or before flick {t}"
                     ))
                 })?;

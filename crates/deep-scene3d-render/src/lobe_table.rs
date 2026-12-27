@@ -1,11 +1,11 @@
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::light;
+use deep_canvas_scene3d::{light, scene::Solid};
 
 pub(crate) const LOBE_ENTRIES: usize = 512;
 
-deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry;
+deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry; "hair_table.wgsl", Fiber;
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub(crate) struct LobeEntry {
     pub(crate) v: [[f32; 4]; 8],
 }
@@ -43,12 +43,13 @@ pub(crate) fn lobe_entry(l: &light::Lobes, seed: u32, scale: f64, apart: bool) -
             [
                 f32::from_bits(seed),
                 l.amount as f32,
-                if l.hair.is_some() {
-                    -1.0
-                } else {
-                    l.subsurface as f32
+                match (&l.slabs, &l.hair) {
+                    (Some(_), _) => -2.0,
+                    (_, Some(_)) => -1.0,
+                    _ => l.subsurface as f32,
                 },
-                l.sheen_weight as f32,
+                l.slabs
+                    .map_or(l.sheen_weight as f32, |s| s.bottom_up().len() as f32),
             ],
         ],
     }
@@ -76,7 +77,9 @@ pub(crate) fn fallbacks_of(
     off: bool,
 ) -> Vec<(String, &'static str)> {
     let mut out: Vec<(String, &'static str)> = Vec::new();
-    for s in scene.layers.iter().flat_map(|l| &l.solids).filter(|_| off) {
+    let own = scene.layers.iter().flat_map(|l| &l.solids).filter(|_| off);
+    let held = scene.held.iter().flat_map(|h| &h.layer.solids);
+    for s in own.chain(held.filter(|s| off || crate::spreads(s))) {
         let Some(m) = s.material.as_ref() else {
             continue;
         };
@@ -96,9 +99,13 @@ pub(crate) fn fallbacks_of(
     out
 }
 
-pub(crate) fn subsurface_entry(l: &light::Lobes) -> Option<LobeEntry> {
+fn subsurface_entry(l: &light::Lobes, hairs: &[LobeEntry]) -> Option<LobeEntry> {
+    if let Some(s) = &l.slabs {
+        return Some(slab_entry(s, 0.0));
+    }
     if let Some(h) = &l.hair {
-        return Some(hair_entry(h));
+        let fiber = hair_entry(h);
+        return Some(crate::hair::laid_among(hairs, &fiber).unwrap_or(fiber));
     }
     let c = |v: [f64; 3], w: f32| [v[0] as f32, v[1] as f32, v[2] as f32, w];
     (l.subsurface > 0.0).then(|| {
@@ -112,6 +119,23 @@ pub(crate) fn subsurface_entry(l: &light::Lobes) -> Option<LobeEntry> {
     })
 }
 
+pub(crate) fn lobe_entries(
+    s: &Solid,
+    m: &light::Material,
+    l: &light::Lobes,
+    hairs: &[LobeEntry],
+) -> (LobeEntry, Option<LobeEntry>) {
+    let scale = match s.mesh {
+        Some(_) => crate::det::det(&s.model).abs().cbrt(),
+        None => 1.0,
+    };
+    let apart = crate::op_writes(s, crate::gpu::SHEEN);
+    (
+        lobe_entry(l, m.pattern_seed, scale, apart),
+        subsurface_entry(l, hairs),
+    )
+}
+
 pub(crate) fn lobes_at(
     table: &[LobeEntry],
     e: &LobeEntry,
@@ -123,6 +147,35 @@ pub(crate) fn lobes_at(
     })
 }
 
+pub(crate) fn reads_sheen(s: &Solid) -> bool {
+    s.material().is_some_and(|m| {
+        m.lobes.sheen.iter().any(|c| *c > 0.0)
+            || (m.lobes.slabs).is_some_and(|s| s.holds(light::Layer::Sheen))
+    })
+}
+
+pub(crate) fn flake_spread(l: &light::Lobes) -> f64 {
+    let c = l.flake_cos_tilt;
+    2.0 * (1.0 - (1.0 + c + c * c) / 3.0)
+}
+
+pub(crate) fn slab_entry(s: &light::Slabs, flakes_spread: f64) -> LobeEntry {
+    let part = |x: f64| (x * 8191.0).round() as u32;
+    let mut v = [[0.0; 4]; 8];
+    for (row, c) in v.as_chunks_mut::<2>().0.iter_mut().zip(s.bottom_up()) {
+        let rough = match c.layer {
+            light::Layer::Flake => (c.roughness.powi(4) + flakes_spread).min(1.0).powf(0.25),
+            _ => c.roughness,
+        };
+        let bits = 1 << 29 | (c.layer as u32) << 26 | part(c.coverage) << 13 | part(rough);
+        let [r, g, b] = c.color.map(|x| x as f32);
+        let [dr, dg, db] = c.absorption.map(|a| (a * c.thickness) as f32);
+        row[0] = [r, g, b, c.ior as f32];
+        row[1] = [dr, dg, db, f32::from_bits(bits)];
+    }
+    LobeEntry { v }
+}
+
 pub(crate) fn hair_entry(h: &light::Hair) -> LobeEntry {
     let m = h.roughness;
     let n = h.azimuthal_roughness;
@@ -131,6 +184,7 @@ pub(crate) fn hair_entry(h: &light::Hair) -> LobeEntry {
     let a = h.tilt;
     let sigma = h.absorption();
     let f = |x: f64| x as f32;
+    let whole = |v: f64| f(1.0 / v + v.ln() + (1.0 - (-2.0 / v).exp()).ln());
     LobeEntry {
         v: [
             [f(sigma[0]), f(sigma[1]), f(sigma[2]), f(h.ior)],
@@ -138,7 +192,7 @@ pub(crate) fn hair_entry(h: &light::Hair) -> LobeEntry {
             [f(a.sin()), f((2.0 * a).sin()), f((4.0 * a).sin()), 0.0],
             [f(a.cos()), f((2.0 * a).cos()), f((4.0 * a).cos()), 0.0],
             [0.0; 4],
-            [0.0; 4],
+            [whole(v), whole(v / 4.0), whole(4.0 * v), 0.0],
             [0.0; 4],
             [0.0; 4],
         ],

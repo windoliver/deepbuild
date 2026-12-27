@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::film_audit::{self as audit, Count, Flicker, Hold, Readable, Seen};
 use deep_canvas_marks::animated;
 use deep_canvas_marks::scene::{Fill, Mark, Scope};
@@ -20,8 +20,11 @@ use deep_text::unicode::Reading;
 use serde_json::{json, Map, Value};
 use vello_cpu::kurbo::{Affine, Point};
 
+use crate::films::Reel;
 use crate::hub::{Claim, Hub, Planted};
+use crate::pixels::unkept;
 use crate::shared::FLICKS;
+use crate::snapshot::Unfit;
 
 pub(crate) mod craft;
 mod lens;
@@ -99,6 +102,17 @@ pub(crate) struct Audited {
     pub lens: Vec<Value>,
 }
 
+impl Audited {
+    fn unread(u: &Unfit) -> Audited {
+        Audited {
+            blocked: vec![unkept(u)],
+            ..Audited::default()
+        }
+    }
+}
+
+type Holds = (Vec<HoldOf>, Vec<Value>, Option<Played>);
+
 /// One text's hold in one rendition.
 struct HoldOf {
     item: String,
@@ -132,7 +146,7 @@ fn time_of(doc: &Value, v: Option<&Value>) -> Option<i64> {
 impl Hub<'_> {
     /// `drawn` played through every frame of its span in one rendition, each frame read as
     /// evaluated data. None when it has no frame rate a frame can be cut from.
-    fn film_played(&mut self, drawn: &Value, reduced: bool) -> Option<Played> {
+    fn film_played(&mut self, drawn: &Value, reduced: bool) -> Result<Option<Played>, Unfit> {
         self.film_played_at(drawn, reduced, None)
     }
 
@@ -142,12 +156,11 @@ impl Hub<'_> {
         drawn: &Value,
         reduced: bool,
         only: Option<i64>,
-    ) -> Option<Played> {
-        let (p, q) = drawn
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
-        let frame = deep_canvas::time::frame_length(p, q).ok()?;
+    ) -> Result<Option<Played>, Unfit> {
+        let (p, q) = crate::time::rate_of(drawn);
+        let Ok(frame) = deep_canvas::time::frame_length(p, q) else {
+            return Ok(None);
+        };
         let span = time_of(drawn, drawn.pointer("/transport/span")).unwrap_or(0);
         let start = time_of(drawn, drawn.pointer("/transport/start")).unwrap_or(0);
         // #507: the clock runs on through the path's holds to where the timeline ends.
@@ -160,10 +173,7 @@ impl Hub<'_> {
             drawn["size"][1].as_f64().unwrap_or(1.0),
         ];
         let safe = drawn["safe"].as_f64().unwrap_or(24.0);
-        let revealed: Vec<String> = drawn["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let revealed: Vec<String> = entries_in(drawn.get("items"))
             .filter(|(_, i)| i.pointer("/params/reveal").is_some_and(|r| !r.is_null()))
             .map(|(id, _)| id.clone())
             .collect();
@@ -236,33 +246,37 @@ impl Hub<'_> {
             }
             frames.push(self.disclosed_at(drawn, t, at));
         }
-        Some(Played {
+        self.work_unfailed()?;
+        Ok(Some(Played {
             frame,
             start,
             size,
             safe,
             frames,
-        })
+        }))
+    }
+
+    fn reading_rules(&self, input: &Value) -> (Hold, Readable) {
+        let sizes = self.look.sizes.as_ref();
+        let look_min = sizes
+            .and_then(|s| s.text.values().map(|r| r.size).reduce(f64::min))
+            .unwrap_or(0.0);
+        (
+            Hold::from_input(input, HOLD_FLOOR),
+            Readable::from_input(input, look_min),
+        )
     }
 
     /// Each text's hold in each rendition, and the texts in a script with no stated rate, BLOCKED
     /// naming it.
-    fn holds(&mut self, drawn: &Value, input: &Value) -> (Vec<HoldOf>, Vec<Value>, Option<Played>) {
-        let hold = Hold::from_input(input, HOLD_FLOOR);
-        // The look's minimum size: its smallest text role, where it gives sizes.
-        let look_min = self
-            .look
-            .sizes
-            .as_ref()
-            .and_then(|s| s.text.values().map(|r| r.size).reduce(f64::min))
-            .unwrap_or(0.0);
-        let readable = Readable::from_input(input, look_min);
+    fn holds(&mut self, drawn: &Value, input: &Value) -> Result<Holds, Unfit> {
+        let (hold, readable) = self.reading_rules(input);
         let cards = title_cards(drawn);
         let mut out = Vec::new();
         let mut blocked: Vec<Value> = Vec::new();
         let mut original = None;
         for (rendition, reduced) in RENDITIONS {
-            let Some(played) = self.film_played(drawn, reduced) else {
+            let Some(played) = self.film_played(drawn, reduced)? else {
                 continue;
             };
             let seen = seen_by_item(&played, &readable);
@@ -302,24 +316,17 @@ impl Hub<'_> {
                 original = Some(played);
             }
         }
-        (out, blocked, original)
+        Ok((out, blocked, original))
     }
 
     /// #507: how long a hold at clock `t` must last for the text shown there, by the hold rule
     /// under `input`, in whole frames of flicks.
-    pub(crate) fn hold_need(&mut self, drawn: &Value, input: &Value, t: i64) -> i64 {
-        let hold = Hold::from_input(input, HOLD_FLOOR);
-        let look_min = self
-            .look
-            .sizes
-            .as_ref()
-            .and_then(|s| s.text.values().map(|r| r.size).reduce(f64::min))
-            .unwrap_or(0.0);
-        let readable = Readable::from_input(input, look_min);
+    pub(crate) fn hold_need(&mut self, drawn: &Value, input: &Value, t: i64) -> Result<i64, Unfit> {
+        let (hold, readable) = self.reading_rules(input);
         let cards = title_cards(drawn);
         let (mut need, mut frame) = (hold.needed(0, 0, false), FLICKS);
         for (_, reduced) in RENDITIONS {
-            let Some(played) = self.film_played_at(drawn, reduced, Some(t)) else {
+            let Some(played) = self.film_played_at(drawn, reduced, Some(t))? else {
                 continue;
             };
             frame = played.frame;
@@ -332,7 +339,7 @@ impl Hub<'_> {
         }
         // To the nearest flick first, so 1.5 + 51 ÷ 15 s is 4.9 s and not a frame more.
         let flicks = (need * FLICKS as f64).round() as i64;
-        (flicks + frame - 1).div_euclid(frame.max(1)) * frame
+        Ok((flicks + frame - 1).div_euclid(frame.max(1)) * frame)
     }
 
     /// The film audit on one document for the check input `input`, under the claim's brief: on
@@ -343,8 +350,10 @@ impl Hub<'_> {
         input: &Value,
         brief: Option<&Value>,
     ) -> Audited {
-        let Some(tracks) = self.audit_tracks(drawn, input) else {
-            return self.film_audit_path(drawn, input, brief);
+        let tracks = match self.audit_tracks(drawn, input) {
+            Ok(Some(tracks)) => tracks,
+            Ok(None) => return self.film_audit_path(drawn, input, brief),
+            Err(u) => return Audited::unread(&u),
         };
         let mut all = Audited::default();
         for (k, track) in tracks.iter().enumerate() {
@@ -367,7 +376,10 @@ impl Hub<'_> {
     /// The film audit on one path of a document.
     fn film_audit_path(&mut self, drawn: &Value, input: &Value, brief: Option<&Value>) -> Audited {
         let mut a = Audited::default();
-        let (holds, blocked, played) = self.holds(drawn, input);
+        let (holds, blocked, played) = match self.holds(drawn, input) {
+            Ok(read) => read,
+            Err(u) => return Audited::unread(&u),
+        };
         a.blocked.extend(blocked);
         for h in holds.iter().filter(|h| h.held + 1e-9 < h.need) {
             let mut i = issue("film.hold_short", &[&h.item], h.t,
@@ -389,11 +401,7 @@ impl Hub<'_> {
             Ok(found) => a.issues.extend(found),
             Err(b) => a.blocked.push(b),
         }
-        let sources: Vec<(String, String)> = brief
-            .and_then(|b| b.get("sources"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let sources: Vec<(String, String)> = elements_in(brief.and_then(|b| b.get("sources")))
             .filter_map(|s| {
                 Some((
                     s.get("id")?.as_str()?.to_string(),
@@ -417,10 +425,7 @@ impl Hub<'_> {
         if drawn.get("script").is_none() {
             return Ok(Vec::new());
         }
-        let (p, q) = drawn
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
+        let (p, q) = crate::time::rate_of(drawn);
         let frame = deep_canvas::time::frame_length(p, q).unwrap_or(FLICKS / 60);
         let laid = match self.captions_of(drawn, frame, None) {
             Ok(Some(l)) => l,
@@ -462,10 +467,7 @@ impl Hub<'_> {
     /// beyond the motion it made the frame before that; a cut the input lists in `except` is
     /// declared and lets its items change.
     fn boundaries(&mut self, drawn: &Value, input: &Value, p: &Played) -> Vec<Value> {
-        let declared: Vec<&str> = input["except"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let declared: Vec<&str> = elements_in(input.get("except"))
             .filter_map(Value::as_str)
             .collect();
         let mut cuts: Vec<(String, i64, Vec<String>)> = Vec::new();
@@ -480,14 +482,7 @@ impl Hub<'_> {
             {
                 continue;
             }
-            let carry: Vec<String> = drawn
-                .pointer(&format!("/transitions/{}/carry", tr.id))
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect();
+            let carry = crate::strings_in(drawn.pointer(&format!("/transitions/{}/carry", tr.id)));
             cuts.push((tr.id.clone(), tr.cut, carry));
         }
         let mut out = Vec::new();
@@ -590,20 +585,12 @@ impl Hub<'_> {
         let Some(brief) = c.brief.as_ref() else {
             return Vec::new();
         };
-        let list = |k: &str| -> Vec<String> {
-            brief[k]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        };
+        let list = |k: &str| crate::strings_in(brief.get(k));
         let input = json!({"kind": audit::FILM_AUDIT});
         let mut docs = Vec::new();
         for doc in &c.deliverables {
             if let Some(r) = self.query_revision(doc, None) {
-                let (holds, _, _) = self.holds(&r.drawn, &input);
+                let holds = self.holds(&r.drawn, &input).map(|(holds, _, _)| holds);
                 let session = self.evaluated(&r.drawn, 0);
                 let windows: Vec<(i64, i64)> = crate::film::program_of(&self.sched, &session)
                     .as_deref()
@@ -649,7 +636,17 @@ impl Hub<'_> {
         }
         for id in list("holds") {
             let mut issues = Vec::new();
+            let mut blocked = Vec::new();
             for (doc, _, holds, _) in &docs {
+                let holds = match holds {
+                    Ok(holds) => holds,
+                    Err(u) => {
+                        let mut why = unkept(u);
+                        why["doc"] = json!(doc);
+                        blocked.push(why);
+                        continue;
+                    }
+                };
                 let mine: Vec<&HoldOf> = holds.iter().filter(|h| h.item == id).collect();
                 if mine.is_empty() {
                     let mut i = issue(
@@ -680,7 +677,12 @@ impl Hub<'_> {
                     issues.push(i);
                 }
             }
-            rows.push(row("hold", &id, issues));
+            let mut row = row("hold", &id, issues);
+            if !blocked.is_empty() {
+                row["result"] = json!("BLOCKED");
+                row["blocked"] = json!(blocked);
+            }
+            rows.push(row);
         }
         for id in list("cues") {
             let mut issues = Vec::new();
@@ -726,23 +728,31 @@ impl Hub<'_> {
             let mut issues = Vec::new();
             let mut counters = Vec::new();
             let mut failed = None;
-            for doc in &c.deliverables {
-                let Some(revision) = self.query_revision(doc, None) else {
+            'films: for doc in &c.deliverables {
+                let Some((_, document)) = self.query_doc(doc, None) else {
                     continue;
                 };
+                let mut form = self.opened_form(&document).1;
+                self.sandbox.inline_layouts(doc, &mut form);
+                let boils = form.pointer("/look/asset").is_some() && self.has_boil(&form);
+                let reel = self.flicker_reel(form);
                 for (rendition, reduced) in RENDITIONS {
-                    let Some(Lit {
+                    let Lit {
                         frames,
                         per_second,
                         frame,
                         start,
                         analyzed,
                         reseeded,
-                    }) = self.film_luminance(&revision.drawn, reduced)
-                    else {
-                        failed =
-                            Some(json!({"code": "not_drawn", "doc": doc, "rendition": rendition}));
-                        continue;
+                    } = match (reel.as_ref().map_err(Unfit::clone))
+                        .and_then(|reel| self.film_luminance(reel, reduced))
+                    {
+                        Ok(lit) => lit,
+                        Err(u) => {
+                            failed = Some(json!({"code": "not_drawn", "doc": doc,
+                                "rendition": rendition, "reason": u.code, "path": u.path}));
+                            break 'films;
+                        }
                     };
                     counters.push(json!({"doc": doc, "rendition": rendition, "frames": frames.len(), "analyzed": analyzed}));
                     if analyzed < frames.len() {
@@ -752,13 +762,7 @@ impl Hub<'_> {
                             "fix": "analyze every frame the check judges; a result served to other frames isn't theirs"}));
                     }
                     if let Some(t) = reseeded {
-                        let path = if revision.drawn.pointer("/look/asset").is_some()
-                            && self.has_boil(&revision.drawn)
-                        {
-                            "look/time/boil"
-                        } else {
-                            "look"
-                        };
+                        let path = if boils { "look/time/boil" } else { "look" };
                         issues.push(json!({"check": audit::FILM_FLICKER, "code": "film.reseed", "severity": "error", "ids": [],
                             "doc": doc, "t": t, "rendition": rendition, "path": path,
                             "what": format!("the frame at {:.3} s draws otherwise sought than played: a seed at {path} follows playback, not time and IDs", seconds(t)),
@@ -783,91 +787,68 @@ impl Hub<'_> {
         out
     }
 
-    /// `drawn` played through every frame of its span in one rendition, each frame rastered on the
-    /// CPU at [`FLICKER_WIDTH`] under the document's own look and read as relative luminance in
+    fn flicker_reel(&self, form: Value) -> Result<Reel, Unfit> {
+        let [w, h] = [0, 1].map(|k| form["size"][k].as_f64().unwrap_or(1.0).max(1.0));
+        let k = (FLICKER_WIDTH / w).min(1.0);
+        let px = [w, h].map(|side| (side * k).round().max(1.0) as u16);
+        self.reel(form, px)
+    }
+
+    /// `reel` played through every frame of its span in one rendition, each frame drawn at
+    /// [`FLICKER_WIDTH`] under the document's own look and read as relative luminance in
     /// linear light; with the frames a second, flicks a frame, the first frame's time and how
     /// many frames were analyzed from their own raster.
-    fn film_luminance(&mut self, drawn: &Value, reduced: bool) -> Option<Lit> {
-        let (p, q) = drawn
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
-        let frame = deep_canvas::time::frame_length(p, q).ok()?;
-        let span = time_of(drawn, drawn.pointer("/transport/span")).unwrap_or(0);
-        let start = time_of(drawn, drawn.pointer("/transport/start")).unwrap_or(0);
-        let count = (span / frame).max(1) as usize;
-        let w = drawn["size"][0].as_f64().unwrap_or(1.0).max(1.0);
-        let h = drawn["size"][1].as_f64().unwrap_or(1.0).max(1.0);
-        let k = (FLICKER_WIDTH / w).min(1.0);
-        let px = [
-            ((w * k).round().max(1.0)) as u16,
-            ((h * k).round().max(1.0)) as u16,
-        ];
+    fn film_luminance(&mut self, reel: &Reel, reduced: bool) -> Result<Lit, Unfit> {
+        let form = &*reel.form;
+        let (p, q) = crate::time::rate_of(form);
+        let frame = deep_canvas::time::frame_length(p, q).map_err(|_| Unfit {
+            code: "out_of_range",
+            path: "transport/frame_rate".into(),
+        })?;
+        let span = time_of(form, form.pointer("/transport/span")).unwrap_or(0);
+        let start = time_of(form, form.pointer("/transport/start")).unwrap_or(0);
+        let count = (span / frame).max(1);
+        let times: Vec<i64> = (0..count).map(|n| start + n * frame).collect();
         // The document's own look, as a show of it draws it.
-        let kept = self.with_look_of(drawn);
-        let mut session = self.evaluated(drawn, start);
-        let mut view = deep_canvas::schedule::default_view(drawn);
-        view[deep_canvas::schedule::REDUCED_MOTION] = Value::Bool(reduced);
-        let program = crate::film::program_of(&self.sched, &session);
-        let mut out: Vec<Vec<f32>> = Vec::with_capacity(count);
-        let mut ok = true;
+        let kept = self.with_look_of(form);
+        let lit = self.reel_lit(reel, reduced, &times, frame);
+        self.look_back(kept);
+        lit
+    }
+
+    fn reel_lit(
+        &mut self,
+        reel: &Reel,
+        reduced: bool,
+        times: &[i64],
+        frame: i64,
+    ) -> Result<Lit, Unfit> {
+        let (mut sched, mut session) = self.loaded_held(&reel.form);
         let once = self.planted(Planted::FlickerAnalyzesOnce);
+        let mut frames: Vec<Vec<f32>> = Vec::with_capacity(times.len());
         let mut analyzed = 0;
-        for n in 0..count {
+        for &t in times {
             // Planted (#1399): one analysis served to every frame.
-            if once && n > 0 {
-                out.push(out[0].clone());
+            if once && analyzed > 0 {
+                frames.push(frames[0].clone());
                 continue;
             }
-            let t = start + n as i64 * frame;
-            session.frame(&mut self.sched, t, &view);
-            let Some(painted) = crate::frames::drawing_of(&self.sched, &session) else {
-                ok = false;
-                break;
-            };
-            let painted = self.boiled(drawn, t, reduced, painted);
-            let sides = program
-                .as_deref()
-                .and_then(|p| crate::film::sides(p, drawn, t, reduced));
-            let rgba = match &sides {
-                Some(s) => self
-                    .film_rgba(&painted, Some(px), s, drawn, (true, None))
-                    .map(|r| r.0),
-                None => (self.canonical_rgba(&painted, drawn, Some(px), true)).map(|r| r.0),
-            };
-            let Ok(rgba) = rgba else {
-                ok = false;
-                break;
-            };
-            out.push(
-                rgba.as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|c| audit::luminance(c[0], c[1], c[2]))
-                    .collect(),
-            );
+            let rgba = self.reel_frame(reel, (&mut sched, &mut session), (t, reduced))?;
+            frames.push(audit::luminances(&rgba));
             analyzed += 1;
         }
         // #466: the reseed rule: sampled frames drawn again cold draw what played.
-        let times: Vec<i64> = (0..out.len()).map(|n| start + n as i64 * frame).collect();
-        let reseeded = if ok && !once {
-            self.reseeded(drawn, &out, &times, px, reduced)
-                .map(|k| times[k])
-        } else {
-            None
+        let reseeded = match once {
+            true => None,
+            false => self.reseeded(reel, reduced, &frames, times)?,
         };
-        if let Some((look, def)) = kept {
-            self.look = look;
-            self.look_def = def;
-        }
-        let per_second = (FLICKS as f64 / frame as f64).round().max(1.0) as usize;
-        ok.then_some(Lit {
-            frames: out,
-            per_second,
+        Ok(Lit {
+            frames,
+            per_second: (FLICKS as f64 / frame as f64).round().max(1.0) as usize,
             frame,
-            start,
+            start: times[0],
             analyzed,
-            reseeded,
+            reseeded: reseeded.map(|k| times[k]),
         })
     }
 
@@ -898,13 +879,7 @@ impl Hub<'_> {
                 .iter()
                 .filter_map(|i| {
                     let code = CODES.iter().find(|c| i["code"] == **c)?;
-                    let ids: Vec<String> = i["ids"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect();
+                    let ids = crate::strings_in(i.get("ids"));
                     let mut actual = i.clone();
                     if let Some(m) = actual.as_object_mut() {
                         for k in ["check", "code", "severity", "ids", "what", "fix"] {
@@ -949,7 +924,7 @@ impl Hub<'_> {
             if revision.drawn.pointer("/transport/span").is_none() {
                 continue;
             }
-            let Some(p) = self.film_played(&revision.drawn, false) else {
+            let Ok(Some(p)) = self.film_played(&revision.drawn, false) else {
                 continue;
             };
             let mut times = BTreeMap::new();
@@ -1003,14 +978,20 @@ impl Hub<'_> {
         let was_def = std::mem::replace(&mut self.look_def, def);
         Some((was, was_def))
     }
+
+    pub(crate) fn look_back(
+        &mut self,
+        was: Option<(deep_canvas_marks::look::Look, Option<Value>)>,
+    ) {
+        if let Some((look, def)) = was {
+            (self.look, self.look_def) = (look, def);
+        }
+    }
 }
 
 /// The texts each a title card: the one item a shot keeps, when it is a text.
 fn title_cards(drawn: &Value) -> Vec<String> {
-    drawn["shots"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    entries_in(drawn.get("shots"))
         .filter_map(|(_, s)| {
             let keep = s.pointer("/frame/keep")?.as_array()?;
             let [only] = keep.as_slice() else { return None };
@@ -1045,7 +1026,7 @@ fn frame_of(
     // Solid fills drawn so far, topmost last, in the frame's pixels.
     let mut fills: Vec<([f64; 4], [u8; 3])> = Vec::new();
     let mut out = FrameAt::default();
-    for drawn in d.frame.layers.iter().flat_map(|l| (&l.marks).into_iter()) {
+    for drawn in deep_canvas_marks::fields::own_marks(&d.frame) {
         let alpha: f64 = drawn
             .scopes
             .iter()
@@ -1258,12 +1239,7 @@ fn line_limits(drawn: &Value, p: &Played) -> Vec<Value> {
         let Some(params) = item.get("params").and_then(Value::as_object) else {
             continue;
         };
-        for (locale, table) in drawn
-            .pointer("/data/copy")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (locale, table) in entries_in(drawn.pointer("/data/copy")) {
             let Some(words) = table.get(key).and_then(Value::as_str) else {
                 continue;
             };
@@ -1308,11 +1284,7 @@ fn cursor_crossings(input: &Value, p: &Played) -> Vec<Value> {
     let Some(cursor) = input.pointer("/cursor_path/item").and_then(Value::as_str) else {
         return Vec::new();
     };
-    let presses: Vec<&str> = input
-        .pointer("/cursor_path/presses")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let presses: Vec<&str> = elements_in(input.pointer("/cursor_path/presses"))
         .filter_map(Value::as_str)
         .collect();
     let mut seen: Vec<String> = Vec::new();
@@ -1368,10 +1340,6 @@ fn claims(
                  t: i64,
                  ids: &[&str],
                  out: &mut Vec<Value>| {
-        let list: Vec<&Value> = cites
-            .and_then(Value::as_array)
-            .map(|l| l.iter().collect())
-            .unwrap_or_default();
         let cited = match cites {
             Some(Value::Array(l)) => !l.is_empty() || empty_passes,
             _ => false,
@@ -1389,7 +1357,7 @@ fn claims(
             return;
         }
         let mut quotes = Vec::new();
-        for c in list {
+        for c in elements_in(cites) {
             let source = c.get("source").and_then(Value::as_str).unwrap_or_default();
             let quote = c.get("quote").and_then(Value::as_str).unwrap_or_default();
             let found = sources
@@ -1433,12 +1401,7 @@ fn claims(
             out.push(i);
         }
     };
-    for (id, line) in drawn
-        .pointer("/script/lines")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, line) in entries_in(drawn.pointer("/script/lines")) {
         let Some(words) = line.get("text").and_then(Value::as_str) else {
             continue;
         };
@@ -1455,10 +1418,7 @@ fn claims(
     }
     let cards = title_cards(drawn);
     let stages: Vec<(i64, String)> = {
-        let mut s: Vec<(i64, String)> = drawn["markers"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let mut s: Vec<(i64, String)> = entries_in(drawn.get("markers"))
             .filter(|(_, m)| m["kind"] == "stage")
             .filter_map(|(id, m)| Some((time_of(drawn, m.get("t"))?, id.clone())))
             .collect();

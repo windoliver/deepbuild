@@ -1,0 +1,12 @@
+{
+  "packages/config-eval/src/launcher.ts": [
+    {
+      "find": [
+        "    const confined = execute ? launch : await sandbox().confine(launch, grant, `run:replay-${box.slice(-6)}`);"
+      ],
+      "wrong": [
+        "    const confined = execute ? launch : (sandbox(), launch);"
+      ]
+    }
+  ]
+}

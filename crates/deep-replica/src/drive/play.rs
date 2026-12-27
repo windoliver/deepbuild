@@ -16,13 +16,15 @@
 use std::path::{Path, PathBuf};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use deep_canvas::document::{elements_in, entries_in};
 use deep_logic::play::{piece_of, play_bound, Bound, Plants};
 use deep_logic::world::World;
 use image::{GrayImage, ImageFormat, Luma};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
-use super::{fail, Fail, Plant};
+use super::{fail, sha256, Fail, Plant};
+
+mod seen;
 
 /// A frame's size in pixels.
 const SIZE: (u32, u32) = (640, 360);
@@ -32,11 +34,11 @@ const ROW: usize = (SIZE.0 / CELL) as usize;
 const RECORDING_FPS: u16 = 2;
 
 /// The call's piece, and its programs by hash: inline `assets`, the piece's own, or the evidence store.
-struct Stored {
+pub(super) struct Stored {
     piece: Value,
     inline: Value,
     own: Value,
-    evidence: Option<PathBuf>,
+    pub(super) evidence: Option<PathBuf>,
 }
 
 impl Stored {
@@ -47,7 +49,11 @@ impl Stored {
                 .ok_or_else(|| fail("refused", "the document has no logic item to play"))?,
             _ => return Err(fail("bad_input", "play takes a document or a piece")),
         };
-        Ok(Stored {
+        Ok(Stored::new(call, piece))
+    }
+
+    pub(super) fn new(call: &Value, piece: Value) -> Stored {
+        Stored {
             inline: call.get("assets").cloned().unwrap_or(json!({})),
             own: piece.get("assets").cloned().unwrap_or(json!({})),
             evidence: call
@@ -55,9 +61,10 @@ impl Stored {
                 .and_then(Value::as_str)
                 .map(PathBuf::from),
             piece,
-        })
+        }
     }
-    fn get(&self, sha: &str) -> Option<Vec<u8>> {
+
+    pub(super) fn get(&self, sha: &str) -> Option<Vec<u8>> {
         if let Some(b) = self
             .inline
             .get(sha)
@@ -104,13 +111,15 @@ fn refusal(e: Value) -> Fail {
 
 fn shaped_sticks(call: &Value, piece: &Value, plant: Option<Plant>) -> Result<Value, Fail> {
     let mut call = call.clone();
-    let Some(keys) = call
-        .pointer_mut("/bot/policy/keys")
-        .and_then(Value::as_object_mut)
-    else {
-        return Ok(call);
+    let bots = match call.pointer_mut("/bot/local") {
+        Some(Value::Array(bots)) => bots.iter_mut().collect(),
+        _ => Vec::from_iter(call.get_mut("bot")),
     };
-    for (control, pairs) in keys.iter_mut() {
+    let keys = bots.into_iter().filter_map(|bot| {
+        let keys = bot.pointer_mut("/policy/keys")?;
+        keys.as_object_mut()
+    });
+    for (control, pairs) in keys.flat_map(|keys| keys.iter_mut()) {
         for v in pairs
             .as_array_mut()
             .into_iter()
@@ -157,7 +166,11 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if call.get("shell").is_some_and(|s| !s.is_null()) {
         return super::game_shell::run(call, plant, out).map_err(refusal);
     }
-    let s = Stored::of(call)?;
+    let mut s = Stored::of(call)?;
+    if let Some(p) = plant {
+        super::race::planted(&mut s.piece, p);
+        s.own = s.piece.get("assets").cloned().unwrap_or(json!({}));
+    }
     let (piece, stored) = (&s.piece, |sha: &str| s.get(sha));
     let side = SideView::of(call, &s);
     let plants = Plants {
@@ -189,6 +202,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             presses_once: plant == Some(Plant::WalkerPressesOnce),
             jitter_by_step: plant == Some(Plant::WalkerJitterByStep),
             boards_closed: plant == Some(Plant::WalkerBoardsClosedRide),
+            boards_from_afar: plant == Some(Plant::WalkerBoardsFromAfar),
         },
         walker_in_piece: plant == Some(Plant::WalkerInPiece),
         roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),
@@ -202,6 +216,9 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             ignores_curvature: plant == Some(Plant::PilotIgnoresCurvature),
             ignores_turn_use: plant == Some(Plant::PilotIgnoresTurnUse),
             wings_level: plant == Some(Plant::PilotWingsLevel),
+        },
+        playmaker: deep_logic::playmaker::Plants {
+            never_plays: plant == Some(Plant::PlaymakerNeverPlays),
         },
         fighter: deep_logic::fighter::Plants {
             skips_sight: plant == Some(Plant::FighterSkipsSight),
@@ -225,16 +242,15 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         )
         .map_err(refusal);
     }
-    let asked: Vec<i64> = call
-        .get("frames")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let asked: Vec<i64> = elements_in(call.get("frames"))
         .filter_map(Value::as_i64)
         .collect();
     let dir = out.join("frames");
+    let seeing = seen::Seeing::of(call, &stored, dir.clone())?;
+    let mut seen = Vec::new();
     let mut error = None;
     let mut frame = |k: i64, world: &World| -> Option<Value> {
+        seen.extend(seeing.as_ref().and_then(|s| s.at(k, world)));
         let keep = asked.contains(&k);
         if !keep && !cfg!(feature = "test-renders-unkept-frames") {
             return None;
@@ -246,7 +262,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         if !keep {
             return None;
         }
-        let sha = format!("{:x}", Sha256::digest(&png));
+        let sha = sha256(&png);
         if let Err(e) = std::fs::create_dir_all(&dir)
             .and_then(|_| std::fs::write(dir.join(format!("{sha}.png")), &png))
         {
@@ -256,23 +272,38 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let call = &shaped_sticks(call, piece, plant)?;
     let document = call.get("document").filter(|d| !d.is_null());
+    let sourced = document.map(|d| deep_physics_rapier::source::sourced(d, &stored));
+    let document = sourced.as_deref();
     let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
-    let mut physics = match (document, vehicle) {
-        (Some(d), Some(_)) => super::vehicle::Physics::of(d, &call["play"]).map_err(refusal)?,
-        _ => None,
+    let ride = call.pointer("/play/space/ride").filter(|v| !v.is_null());
+    let seatless = plant == Some(Plant::RideGateSkipsSeat);
+    let mut physics = match document {
+        Some(d) => {
+            super::vehicle::Physics::of(d, &call["play"], piece, seatless).map_err(refusal)?
+        }
+        None => None,
     };
     let mut piece = piece.clone();
     if let (Some(p), Some(d)) = (&physics, document) {
         p.fields(d, &mut piece);
     }
-    let mut beside = match (document, &physics) {
-        (Some(d), None) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
-        _ => None,
+    let alone = physics.as_ref().is_some_and(|p| !p.reads_scene());
+    let mut beside = match document.filter(|_| !alone) {
+        Some(d) => deep_play::beside::Beside::of(d, &mut piece).map_err(refusal)?,
+        None => None,
+    };
+    if let Some(p) = &mut physics {
+        p.step_in_scene(beside.take());
+    }
+    let local = call.pointer("/bot/local").and_then(Value::as_array);
+    let bot = |kind: &str| match local {
+        Some(bots) => bots.iter().find(|bot| bot.get(kind).is_some()),
+        None => call.get("bot"),
     };
     let bound = Bound {
         course: match (document, vehicle) {
             (Some(d), Some(_)) => {
-                super::vehicle::course(d, &call["play"], call.get("bot")).map_err(refusal)?
+                super::vehicle::course(d, &call["play"], bot("driver")).map_err(refusal)?
             }
             _ => None,
         },
@@ -280,8 +311,14 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             document,
             call.pointer("/play/craft").filter(|c| !c.is_null()),
         ) {
-            (Some(d), Some(_)) => super::vehicle::path(d, call.get("bot")).map_err(refusal)?,
+            (Some(d), Some(_)) => super::vehicle::path(d, bot("pilot")).map_err(refusal)?,
             _ => None,
+        },
+        rides: match (document, ride) {
+            (Some(d), Some(_)) => {
+                super::vehicle::rides(d, &call["play"], bot("walker")).map_err(refusal)?
+            }
+            _ => Default::default(),
         },
         worlds: match (physics.as_mut(), beside.as_mut()) {
             (Some(p), _) => Some(p as &mut dyn deep_logic::driver::Worlds),
@@ -291,6 +328,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     };
     let mut reply =
         play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;
+    if let Some(p) = &physics {
+        reply["tracks"] = p.tracks();
+    }
+    if let Some(raced) = physics.as_ref().and_then(super::vehicle::Physics::raced) {
+        reply["race"] = raced;
+    }
     let piece = &piece;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));
@@ -302,14 +345,14 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if call.get("recording").and_then(Value::as_bool) == Some(true) {
         reply["recording"] = json!(recording(&reply, &dir)?);
     }
+    if !seen.is_empty() {
+        reply["seen"] = Value::Array(seen.into_iter().collect::<Result<_, Fail>>()?);
+    }
     Ok(reply)
 }
 
 fn recording(reply: &Value, dir: &Path) -> Result<String, Fail> {
-    let kept: Vec<PathBuf> = reply["frames"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let kept: Vec<PathBuf> = elements_in(reply.get("frames"))
         .filter_map(|f| Some(dir.join(format!("{}.png", f.get("sha256")?.as_str()?))))
         .collect();
     if kept.is_empty() {
@@ -320,7 +363,7 @@ fn recording(reply: &Value, dir: &Path) -> Result<String, Fail> {
     }
     let apng =
         super::animated_png::animated_png(&kept, RECORDING_FPS).map_err(|e| fail("blocked", e))?;
-    let sha = format!("{:x}", Sha256::digest(&apng));
+    let sha = sha256(&apng);
     std::fs::write(dir.join(format!("{sha}.png")), &apng)
         .map_err(|e| fail("blocked", format!("{}: {e}", dir.display())))?;
     Ok(sha)
@@ -393,11 +436,7 @@ impl SideView {
             let n = |k: &str| b.get(k).and_then(Value::as_f64);
             Some([n("x0")?, n("y0")?, n("x1")?, n("y1")?])
         };
-        let regions = side
-            .get("regions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let regions = entries_in(side.get("regions"))
             .filter_map(|(_, b)| boxed(b))
             .collect();
         let half = |k: &str| Some(side.pointer(k)?.as_f64()? / 2.0);

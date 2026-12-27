@@ -1,0 +1,26 @@
+INCONCLUSIVE: issue #6296's acceptance suite did not run at the base 0f03ae920f, 2026-12-22.
+
+No grant came in the job's 30 minutes, so nothing was built and no test ran. This is not a failure at the base and not
+a pass; the run below is still owed, and its output replaces this file.
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTC_WRAPPER= \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/6296 --testTimeout=600000 --no-file-parallelism
+
+Asked for and not granted, on Mac17,10 (18 cores, load averages 131 to 194 while waiting), both with --wait 60:
+- build, from 22:42 PST: cargo build --locked -p deep-show --bin deep-show -p deep-logic. At 23:02 four builds held
+  the class's slots and six requests stood before it.
+- test, from 22:49 PST: the command above. At 23:02 two runs held the class's slots and eight requests stood before it.
+
+Checked without a grant:
+- the type check (tsc --noEmit -p tests/acceptance/6296/tsconfig.json): exit 0;
+- no finding in this folder from wait-ratchet, comment-ratchet, alone-lint, bounded-wait-lint, public-text or repo-rules.
+
+What the run is expected to show, read from the issue and the base's code, not seen: deep_show answers `refused` with
+`logic_refused` at `rivals`, "logic.step can't evaluate this", so the test fails at its first assertion, "the lone car
+is presented". The issue quotes that refusal, and the logic module's reason for it:
+
+  race.line names line, no curve@1 item of the document
+
+Never seen on any build: that this suite's own document (its marks, its driver, its world output) draws no other
+refusal at the base, and that the test passes on a program that carries the race to the canvas.

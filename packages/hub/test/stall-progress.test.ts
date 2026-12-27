@@ -7,6 +7,7 @@ import { fixtures } from '@deepbuild/contracts';
 import { openRecord, ulid, type EventInput } from '@deepbuild/record';
 import { freshCount, judgeStop } from '@deepbuild/gate';
 import { AskTasks } from '../src/ask-tasks.js';
+import { OpenItems } from '../src/open-items.js';
 import { GateRunner } from '../src/gate-runner.js';
 import { McpOperations } from '../src/mcp-operations.js';
 import { SizeScope } from '../src/scope.js';
@@ -29,7 +30,8 @@ async function setup() {
     tasks: new AskTasks({ raw } as ConstructorParameters<typeof AskTasks>[0]),
     gate: new GateRunner({} as ConstructorParameters<typeof GateRunner>[0]),
     sizing: new SizeScope({ raw } as ConstructorParameters<typeof SizeScope>[0]),
-  }, mcp: () => new McpOperations({} as ConstructorParameters<typeof McpOperations>[0]),
+    openItems: new OpenItems({ raw } as ConstructorParameters<typeof OpenItems>[0]),
+  }, state: () => ({ live: new Map() }), mcp: () => new McpOperations({} as ConstructorParameters<typeof McpOperations>[0]),
     events: { append: async (c: typeof core, e: EventInput) => { await record.append(c, e); }, connection: (_writer: string, extra = {}) => ({ ...core, ...extra }), appendReading: async () => undefined },
   } as unknown as StopJudgingOptions);
   const meta = (session: string) => ({ session, agent: 'claude-code', cwd: dir } as HookMeta);
@@ -83,4 +85,31 @@ it('an old funded ask does not hide the missing ask of a later stalled episode',
   expect(await w.record.read({ after: 0, kinds: ['ask.created'] }), 'the later stalled episode reaches the person').toHaveLength(2);
   await w.judging.stallGate(w.meta('S1'), later, 'send back');
   expect(await w.record.read({ after: 0, kinds: ['ask.created'] }), 'the repaired episode is not asked twice').toHaveLength(2);
+}));
+
+async function onItem42(w: Awaited<ReturnType<typeof setup>>): Promise<void> {
+  await w.record.append({ ...w.core, writer: 'hook', session: 'S1', agent: 'claude-code' }, { v: 1, id: ulid(w.now()), kind: 'session.start', ts: w.now(), data: { agent: 'claude-code', worktree: w.dir, branch: 'fix', thread: 'S1' } });
+  await w.record.append(w.core, { v: 1, id: ulid(w.now()), kind: 'task.created', ts: w.now(), data: { task_ref: w.task, thread: 'S1', owner: 'you', title: 'Retry dropped connections' } });
+  const locked = fixtures('definition.locked@1')[0] as unknown as { data: object };
+  await w.record.append(w.core, { v: 1, id: ulid(w.now()), kind: 'definition.locked', ts: w.now(), data: { ...locked.data, task_ref: w.task } as unknown as EventInput['data'] });
+}
+
+it('once you accept what is proven, nothing that is left keeps the issue from closing', async () => world(async (w) => {
+  await onItem42(w);
+  await w.stalled(await w.claim('S1'));
+  expect((await w.judging.unproven('S1', 42))?.left, 'before your answer').not.toEqual([]);
+  await w.asks.answer({ ...w.core, writer: 'app' }, await w.ask(), { option: 'accept' });
+  expect((await w.judging.unproven('S1', 42))?.left).toEqual([]);
+}));
+
+it('a stalled claim nobody answers for stays open, with nothing moved out of it', async () => world(async (w) => {
+  await onItem42(w);
+  const claim = await w.claim('S1');
+  await w.stalled(claim);
+  w.judging.lastMessage.set('S1', 'Still open:\n- A dropped connection is retried');
+  await w.judging.stallGate(w.meta('S1'), claim, 'send back');
+  const [ask] = (await w.record.raw('SELECT id, default_option FROM asks')) as { id: string; default_option: string }[];
+  await w.record.append(w.core, { v: 1, id: ulid(w.now()), kind: 'ask.defaulted', subject: `ask:${ask!.id}`, ts: w.now(), data: { answer: JSON.parse(ask!.default_option) as string, plan_hash: null, decision: 'none' } });
+  await w.judging.recoverGateAnswers();
+  expect(await w.record.read({ after: 0, kinds: ['issue.drafted'] })).toEqual([]);
 }));

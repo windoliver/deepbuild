@@ -11,6 +11,8 @@ pub struct AssetPlay {
     pub local: i64,
     pub weight: f64,
     pub add: bool,
+    pub mix: bool,
+    pub phase: Option<f64>,
 }
 
 impl Program {
@@ -27,7 +29,7 @@ impl Program {
                 continue;
             };
             for b in &placement.bindings {
-                let mut land = |local: i64, start: i64| {
+                let mut land = |local: i64, start: i64, phase: Option<f64>| {
                     out.push(AssetPlay {
                         placement: placement.id.clone(),
                         clip: clip.id.clone(),
@@ -37,22 +39,22 @@ impl Program {
                         local,
                         weight: self.weight(p, start, timeline),
                         add: placement.blending.blend == Blend::Add,
+                        mix: placement.blending.blend == Blend::Mix,
+                        phase,
                     })
                 };
-                let mut overlaps = false;
-                for start in placement.overlapping(motion, timeline, b.delay) {
-                    land(placement.local_in_run(motion, timeline, start).local, start);
-                    overlaps = true;
-                }
-                if overlaps {
+                if let Some(path) = &placement.phase {
+                    let phase = crate::blend2::read(&motion.arrays, path, timeline);
+                    let local = match phase.is_finite() {
+                        true => (phase.rem_euclid(1.0) * clip.span as f64).round() as i64,
+                        false => 0,
+                    };
+                    land(local, 0, Some(phase));
                     continue;
                 }
-                if let Some(l) = placement.local_after(motion, timeline, b.delay) {
-                    let start = placement
-                        .run_start(timeline, b.delay)
-                        .unwrap_or(placement.start + b.delay);
-                    land(l.local, start);
-                }
+                placement.each_run(motion, timeline, b.delay, |local, start| {
+                    land(local, start, None);
+                });
             }
         }
         out

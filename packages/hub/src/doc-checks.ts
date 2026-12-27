@@ -103,7 +103,7 @@ export async function playedCheck(spec: DocSpec, o: { modules: () => Promise<str
     const key = sha256Hex(new TextEncoder().encode(`${name}\0${file}`));
     await o.blocked({
       kind: 'unblock', may_answer: 'verified_channel', question: `${spec.kind} can't play ${file}: this build's canvas core lacks the ${name} module, which ${landedBy} lands. Install a build with it?`,
-      options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done',
+      options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait',
       steps: [`Install a build of DeepBuild whose canvas core has the ${name} module (${landedBy})`, `Run the ${spec.kind} check on ${file} again`],
       where: 'this machine', why: `${spec.kind} plays ${file} live through the ${name} module's play mode`, fallback: 'you', provisional: false, owner: 'you', key, pinned_to: { kind: 'evidence', ref: key },
     });

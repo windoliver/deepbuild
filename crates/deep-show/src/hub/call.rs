@@ -289,7 +289,7 @@ pub enum Call {
     /// opened.
     Net(Box<crate::net::NetCall>),
     /// A panel's interaction scope, with no input (#383).
-    Scope(String),
+    Scope(String, Option<String>),
     /// The frames a panel presented up to now (#383).
     Presented(String),
     CameraPaths(String),
@@ -471,6 +471,7 @@ pub struct Eval {
     pub shown: bool,
     /// #169: the core's carried-state list as the frame leaves it.
     pub carried: bool,
+    pub full_hash: bool,
     /// #903: the tour pointer as the frame draws it.
     pub tour_pointer: bool,
     pub rows: BTreeMap<String, Vec<String>>,

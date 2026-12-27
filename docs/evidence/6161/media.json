@@ -1,0 +1,32 @@
+[
+  {
+    "name": "app-imported-after.png",
+    "bytes": 1072888,
+    "sha256": "e41912597f6d680b192aa9111f42d331af61fc85a0506fbbdfc0c9000adfb67b",
+    "commit": "92335c98fafadc5d5f4fde4e0bef1bb421f57472"
+  },
+  {
+    "name": "atlases-compared.png",
+    "bytes": 334148,
+    "sha256": "8586d41a9ac0dd91a42f0ae6c06357ebb97a56443d12f8196cf2995b0fcf745e",
+    "commit": "92335c98fafadc5d5f4fde4e0bef1bb421f57472"
+  },
+  {
+    "name": "canvas-before-after.gif",
+    "bytes": 336264,
+    "sha256": "aca8777c2c2aaa05d5c380698b098a27bc428771a3fa4600831a382301f85e06",
+    "commit": "92335c98fafadc5d5f4fde4e0bef1bb421f57472"
+  },
+  {
+    "name": "canvas-before-after.mp4",
+    "bytes": 742266,
+    "sha256": "c8c622739c74c68be6e36fab203af40eae4d6856afcbad0a6fa975f4eb317f23",
+    "commit": "92335c98fafadc5d5f4fde4e0bef1bb421f57472"
+  },
+  {
+    "name": "install-before-after.png",
+    "bytes": 189130,
+    "sha256": "bcfe0161beb2ca6fdcc1f3de0c83efc40f271354f3067b85f59d74ce7d755154",
+    "commit": "92335c98fafadc5d5f4fde4e0bef1bb421f57472"
+  }
+]

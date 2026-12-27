@@ -1,0 +1,9 @@
+{
+  "#5984.d3063714": ["world_steps_scaled_length", "world_ignores_rate"],
+  "#5984.11f2a9b4": ["remap_sums_frame_lengths"],
+  "#5984.616138a0": ["world_keeps_one_entry_a_step"],
+  "#5984.c4a5186e": ["character_steps_with_world"],
+  "#5984.53024836": ["remap_slows_every_placement"],
+  "#5984.ac25fc90": ["checkpoint_drops_child_time"],
+  "#5984.2d48ebd0": ["remap_clamps_rate"]
+}

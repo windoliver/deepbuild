@@ -82,9 +82,10 @@ export class SessionFlags {
   /**
    * An event was appended (#2648) that may change a reach: a watch-only hold; a step `deep setup` took, once it has
    * written the files the reach reads, which may be new, and a new file's folder watch may never report it; or a
-   * session other than its agent's newest seen.
+   * session other than its agent's newest seen. What a landing round judged is pushed, so its session's flag goes at once.
    */
   appended(kind: string, session: string | undefined): void {
+    if (kind === 'landing.made') void this.unpushedAgain().catch(() => undefined);
     if (kind === 'holds.watch' || kind === 'setup.step' || (session !== undefined && !UNSEEN.has(kind) && !this.newest.has(session))) this.reachSoon();
   }
   /**
@@ -277,7 +278,7 @@ export class SessionFlags {
    * and each minute: a push from anywhere clears its flag, and a hub started on a record no stop of it reached reads them.
    */
   async unpushedAgain(): Promise<void> {
-    const open = (await this.options.services.record.raw(`SELECT DISTINCT c.session_id, s.agent FROM commits c JOIN sessions s ON s.id = c.session_id WHERE s.status NOT IN ('working', 'waiting', 'running') AND s.last_seen >= ? AND COALESCE((SELECT json_extract(e.data, '$.commits') FROM events e WHERE e.kind = 'commits.unpushed' AND e.session_id = c.session_id ORDER BY e.log_pos DESC LIMIT 1), -1) <> 0`, [this.options.services.now() - DAY])) as { session_id: string; agent: string | null }[];
+    const open = (await this.options.services.record.raw(`SELECT DISTINCT c.session_id, s.agent FROM commits c JOIN sessions s ON s.id = c.session_id WHERE s.status NOT IN ('working', 'waiting', 'running') AND s.last_seen >= ? AND COALESCE((SELECT json_extract(e.data, '$.commits') FROM events e INDEXED BY events_session WHERE e.kind = 'commits.unpushed' AND e.session_id = c.session_id ORDER BY e.log_pos DESC LIMIT 1), -1) <> 0`, [this.options.services.now() - DAY])) as { session_id: string; agent: string | null }[];
     for (const s of open) await this.unpushed(s.session_id, s.agent ?? 'claude-code');
   }
 

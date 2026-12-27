@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both tests build deep-show with cargo under scripts/lease and run it, one through deep-show run and one through the import lane, which reads it from the target folder", "timed": [], "slow": ["ac7-decisions.test.ts"] }

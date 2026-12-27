@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex};
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use crate::geom::{add, cross, dot, scale, sub, unit, V3};
+use crate::geom::{add, box_of, cross, dot, first_word, scale, sub, unit, V3};
 use crate::gltf::skinned::{skin_primitive, IDENTITY};
-use crate::scene::{num, Assets, Refused};
+use crate::scene::{apply, bad, num, Assets, Refused};
 
 pub const MOST_STRANDS: usize = 100_000;
 pub const MOST_POINTS: usize = 32;
@@ -28,6 +28,7 @@ pub struct Bound {
     pub offsets: Vec<u32>,
     pub sources: Vec<usize>,
     pub local: Vec<V3>,
+    pub by_root: Vec<u32>,
     pub material: Option<usize>,
     pub reach: f64,
 }
@@ -53,9 +54,39 @@ impl PartialEq for Strands {
     }
 }
 
+pub fn by_root(roots: &[V3]) -> Vec<u32> {
+    const CELLS: f64 = 1023.0;
+    let ends = |k: usize| {
+        (roots.iter()).fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], r| {
+            [lo.min(r[k]), hi.max(r[k])]
+        })
+    };
+    let ends = [0, 1, 2].map(ends);
+    let extent = ends
+        .map(|[lo, hi]| hi - lo)
+        .into_iter()
+        .fold(1e-12, f64::max);
+    let along = |r: V3| {
+        let cell = [0, 1, 2].map(|k| ((r[k] - ends[k][0]) / extent * CELLS) as u32);
+        (0..30).fold(0, |c, bit| c | (cell[bit % 3] >> (bit / 3) & 1) << bit)
+    };
+    let mut order: Vec<u32> = (0..roots.len() as u32).collect();
+    order.sort_by_cached_key(|&k| along(roots[k as usize]));
+    order
+}
+
 impl Bound {
     pub fn count(&self) -> usize {
         self.tris.len()
+    }
+
+    pub fn one_in(&self, n: usize) -> Vec<usize> {
+        match n {
+            0 | 1 => (0..self.count()).collect(),
+            _ => (self.by_root.iter().step_by(n))
+                .map(|&k| k as usize)
+                .collect(),
+        }
     }
 
     pub fn points(&self) -> usize {
@@ -105,8 +136,7 @@ pub fn reading(scene: &crate::scene::Scene, item: &str, previous: bool) -> Optio
         false => now,
     };
     let (m, points) = (&solid.model, b.posed(&scalp));
-    let placed =
-        |p: &V3| [0, 1, 2].map(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3]);
+    let placed = |p: &V3| apply(m, *p);
     let rows = (0..b.count()).map(|s| {
         let span = &points[b.offsets[s] as usize..b.offsets[s + 1] as usize];
         json!({"primitive": b.sources[s], "points": span.iter().map(placed).collect::<Vec<V3>>()})
@@ -136,10 +166,7 @@ pub fn asked(params: &Value, path: &str) -> Result<Option<Asked>, Refused> {
     let Some(s) = params.get("strands").filter(|s| !s.is_null()) else {
         return Ok(None);
     };
-    let bad = |k: &str| Refused {
-        code: "out_of_range",
-        path: format!("{path}/strands/{k}"),
-    };
+    let bad = |k: &str| bad("out_of_range", format!("{path}/strands/{k}"));
     let word = |k: &str| s.get(k).and_then(Value::as_str).map(str::to_string);
     let width = match s.get("width") {
         None | Some(Value::Null) => WIDTH,
@@ -173,10 +200,7 @@ pub fn bound(
     {
         return Ok(b);
     }
-    let refused = |code: &'static str, k: &str| Refused {
-        code,
-        path: format!("{path}/strands/{k}"),
-    };
+    let refused = |code: &'static str, k: &str| bad(code, format!("{path}/strands/{k}"));
     let bytes = read(sha).ok_or_else(|| refused("asset_missing", "from"))?;
     let reader = |s: &str| read(s);
     let lines = crate::gltf::lines::lines(&bytes, sha, &asked.from, &reader)
@@ -208,6 +232,7 @@ fn bind(lines: &crate::gltf::lines::Lines, scalp: &crate::gltf::lines::Triangles
         offsets: vec![0],
         sources: lines.sources.clone(),
         local: Vec::new(),
+        by_root: by_root(&lines.strands.iter().map(|s| s[0]).collect::<Vec<_>>()),
         material: lines.material,
         reach: 0.0,
     };
@@ -291,14 +316,7 @@ struct Grid<'a> {
 impl<'a> Grid<'a> {
     fn new(positions: &'a [V3], indices: &'a [u32]) -> Grid<'a> {
         let tris = indices.len() / 3;
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
-        for p in positions {
-            for k in 0..3 {
-                lo[k] = lo[k].min(p[k]);
-                hi[k] = hi[k].max(p[k]);
-            }
-        }
+        let [lo, hi] = box_of(positions.iter().copied());
         let extent = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max).max(1e-9);
         let cell = extent / (ops::cbrt(tris as f64).clamp(1.0, 64.0));
         let mut g = Grid {
@@ -401,14 +419,13 @@ pub fn solid(
     {
         h.bytes(&v.to_le_bytes());
     }
-    let moved = first_word(&h.finish().0);
+    let moved = first_word(h.finish().0);
     let mut shape = deep_canvas::schedule::Hasher::new("scene3d.strands.shape");
     shape.text(&format!(
         "{id}#{}#{}#{}",
         asked.from, asked.root, asked.width
     ));
     shape.bytes(&bound.offsets.len().to_le_bytes());
-    let key = shape.finish().0;
     let mut proxy = crate::geom::Mesh {
         positions: vec![bounds[0], bounds[1], bounds[0]],
         normals: vec![[0.0, 1.0, 0.0]; 3],
@@ -419,32 +436,15 @@ pub fn solid(
     proxy.part("strands", 0);
     crate::scene::Solid {
         id: format!("{id}#{}", asked.from),
-        shape: crate::scene::Shape::Built(first_word(&key)),
+        shape: crate::scene::Shape::Built(first_word(shape.finish().0)),
         model: scalp.model,
         color,
-        stroke: None,
         mesh: Some(Arc::new(proxy)),
         cast_shadow: true,
         receive_shadow: true,
         emission: material.as_ref().map_or([0.0; 3], |m| m.emission),
         material,
-        sort_bias: 0.0,
         alpha: 1.0,
-        maps: None,
-        lod: None,
-        mask: None,
-        receiver_sets: 0,
-        caster_sets: 0,
-        cast_only: false,
-        inset: 0.0,
-        op: None,
-        cut: false,
-        per_pixel: false,
-        adjust: None,
-        batch: 0,
-        row: 0,
-        skin: None,
-        sway: None,
         strands: Some(Arc::new(Strands {
             item: id.to_string(),
             asked,
@@ -453,9 +453,6 @@ pub fn solid(
             bounds,
             moved,
         })),
+        ..Default::default()
     }
-}
-
-fn first_word(key: &[u8]) -> u64 {
-    u64::from_le_bytes(std::array::from_fn(|k| key[k]))
 }

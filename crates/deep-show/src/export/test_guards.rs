@@ -6,16 +6,12 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use deep_canvas::document::frame_rate_of;
 use deep_canvas::time as clock;
 use serde_json::Value;
 
 /// The frame index of time `t` at the document's own rate.
 pub(crate) fn frame_of(doc: &Value, t: i64) -> i64 {
-    let (p, q) = doc
-        .get("transport")
-        .and_then(frame_rate_of)
-        .unwrap_or((60, 1));
+    let (p, q) = crate::time::rate_of(doc);
     clock::frame_length(p, q).map_or(0, |f| clock::index(t, f))
 }
 

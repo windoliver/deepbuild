@@ -3,6 +3,7 @@
 //! column's sidecar data
 //! (Mark set and columns: `data: base64 | sidecar sha256`). A document never names a path.
 
+use deep_canvas::document::entries_in;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -347,11 +348,7 @@ pub fn page_issues(
 ) -> Vec<deep_canvas::document::Issue> {
     let store = store_of(store);
     let size = |asset: &str| images().size(&store, &deep_images::hash_of(asset)?).ok();
-    let items = doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
+    let items = entries_in(doc.get("items"));
     let mut out = Vec::new();
     for (id, item) in items {
         let Some(page) = deep_canvas_marks::light::normal_of(item) else {
@@ -441,12 +438,7 @@ pub type Animated = ([u8; 32], Arc<Animation>, Timing);
 /// the service can't read or decode is refused, naming it.
 pub fn animated_items(doc: &Value, store: &Store) -> Result<BTreeMap<String, Animated>, Value> {
     let mut out = BTreeMap::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let (Some(frames), Some(asset)) = (
             item.pointer("/params/frames"),
             item.pointer("/params/asset").and_then(Value::as_str),

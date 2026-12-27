@@ -64,6 +64,9 @@ impl Scope {
     }
 
     pub fn snap_view(&mut self) {
+        if !self.moved() {
+            return;
+        }
         let numbers = self.view_numbers();
         self.put_view(&numbers);
     }

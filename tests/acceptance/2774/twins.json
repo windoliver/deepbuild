@@ -1,0 +1,8 @@
+{
+  "#2774.74005527": ["final_catcher_draws_lit_ground"],
+  "#2774.58cb8b4a": ["final_shadow_catch_counts_environment"],
+  "#2774.f97d8513": ["final_catch_alpha_on_display_values"],
+  "#2774.a673a83b": ["final_catcher_blocks_paths"],
+  "#2774.bda44655": ["final_ignores_catch_strength"],
+  "#2774.9118e2ab": ["denoiser_reads_previous_frame"]
+}

@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 pub const EMOTIONS: [&str; 6] = ["neutral", "calm", "happy", "sad", "excited", "serious"];
@@ -70,11 +71,7 @@ pub fn asked(direction: Option<&Value>) -> Result<Option<Value>, Refused> {
 }
 
 pub fn tags(asked: Option<&Value>) -> Vec<String> {
-    asked
-        .and_then(|a| a.get("tags"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(asked.and_then(|a| a.get("tags")))
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect()

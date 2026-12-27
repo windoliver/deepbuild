@@ -1,6 +1,6 @@
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+mod common;
+
+use std::path::Path;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -8,40 +8,6 @@ use sha2::{Digest, Sha256};
 const FLICKS: i64 = 705_600_000;
 const RATE: usize = 48_000;
 const DOC: &str = "01JB511R0000000000000000001";
-
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn put(evidence: &Path, bytes: &[u8]) -> String {
-    let sha = hex(Sha256::digest(bytes));
-    let dir = evidence.join(&sha[..2]);
-    std::fs::create_dir_all(&dir).expect("the evidence folder");
-    std::fs::write(dir.join(&sha[2..]), bytes).expect("the file");
-    sha
-}
-
-fn half_second_tone() -> (Vec<u8>, Vec<u8>) {
-    let samples: Vec<f32> = (0..RATE / 2)
-        .map(|i| 0.2 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / RATE as f32).sin())
-        .collect();
-    let pcm: Vec<u8> = samples.iter().flat_map(|x| x.to_le_bytes()).collect();
-    let mut wav = Vec::new();
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
-    wav.extend_from_slice(b"WAVEfmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&3u16.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&(RATE as u32).to_le_bytes());
-    wav.extend_from_slice(&(RATE as u32 * 4).to_le_bytes());
-    wav.extend_from_slice(&4u16.to_le_bytes());
-    wav.extend_from_slice(&32u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
-    wav.extend_from_slice(&pcm);
-    (wav, pcm)
-}
 
 fn film(asset: &str, attached: &[&String]) -> Value {
     let license =
@@ -68,38 +34,23 @@ fn replies(root: &Path, document: Value, paths: &[String]) -> Vec<Value> {
             {"call": "deep_query", "plugin": {"id": "deepbuild/lipsync", "docs": [DOC]}, "doc": DOC, "paths": paths},
         ],
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
+    let answer = common::run(&scenario);
     assert_eq!(answer["ok"], json!(true), "{answer}");
     answer["replies"].as_array().expect("replies").clone()
 }
 
-fn root(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("deep-show-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("evidence")).expect("the root");
-    root
-}
-
 #[test]
 fn a_query_reads_what_a_strip_plays_a_lines_words_and_only_the_records_an_asset_lists() {
-    let root = root("media-reads");
+    let root = common::root("media-reads");
     let evidence = root.join("evidence");
-    let (wav, pcm) = half_second_tone();
-    let asset = put(&evidence, &wav);
-    let words_record = json!({"kind": "bake.words", "analyzer": "charsiu-aligner@1.0.0", "weights": [], "pcm_sha256": hex(Sha256::digest(&pcm)), "frame": FLICKS / 100,
+    let (wav, pcm) = common::tone(0.2);
+    let asset = common::put(&evidence, &wav);
+    let words_record = json!({"kind": "bake.words", "analyzer": "charsiu-aligner@1.0.0", "weights": [], "pcm_sha256": format!("{:x}", Sha256::digest(&pcm)), "frame": FLICKS / 100,
         "words": [{"text": "one", "start": FLICKS / 20, "end": FLICKS / 5, "phonemes": []}, {"text": "two", "start": FLICKS / 4, "end": 2 * FLICKS / 5, "phonemes": []}]});
     let track_record = json!({"kind": "face.track", "model": "m@1.0.0", "weights": "0".repeat(64), "asset_sha256": asset, "rate": [24, 1], "open": [0.0, 0.5], "found": [true, true]});
-    let words = put(&evidence, words_record.to_string().as_bytes());
-    let track = put(&evidence, track_record.to_string().as_bytes());
-    let unlisted = put(
+    let words = common::put(&evidence, words_record.to_string().as_bytes());
+    let track = common::put(&evidence, track_record.to_string().as_bytes());
+    let unlisted = common::put(
         &evidence,
         json!({"kind": "face.track", "model": "m@2.0.0"})
             .to_string()

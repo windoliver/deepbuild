@@ -1,7 +1,12 @@
 //! A look's drawn fields as read and checked, each refusal naming its field by path (Look
 //! `look@1`: light; paper; line profiles; drawn fills; Paint: noise fill).
 
+use std::collections::BTreeMap;
+
+use deep_canvas::document::{elements_in, entries_in, STATUS_STATES};
 use serde_json::{Map, Value};
+
+use crate::hand::{hands, ruled, Hand, Ruled};
 
 /// Why a drawn field is refused: a code and the field's path.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,14 +15,21 @@ pub struct Refused {
     pub path: String,
 }
 
-fn bad<T>(path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code: "bad_look",
-        path: path.into(),
-    })
+impl Refused {
+    pub fn new(code: &'static str, path: impl Into<String>) -> Refused {
+        let path = path.into();
+        Refused { code, path }
+    }
 }
 
-fn object<'a>(v: Option<&'a Value>, path: &str) -> Result<Option<&'a Map<String, Value>>, Refused> {
+pub(crate) fn bad<T>(path: impl Into<String>) -> Result<T, Refused> {
+    Err(Refused::new("bad_look", path))
+}
+
+pub(crate) fn object<'a>(
+    v: Option<&'a Value>,
+    path: &str,
+) -> Result<Option<&'a Map<String, Value>>, Refused> {
     match v {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Object(m)) => Ok(Some(m)),
@@ -35,7 +47,7 @@ fn number(m: &Map<String, Value>, name: &str, or: f64, path: &str) -> Result<f64
     }
 }
 
-fn between(
+pub(crate) fn between(
     m: &Map<String, Value>,
     name: &str,
     or: f64,
@@ -44,19 +56,25 @@ fn between(
 ) -> Result<f64, Refused> {
     let n = number(m, name, or, path)?;
     if n < range.0 || n > range.1 {
-        return Err(Refused {
-            code: "out_of_range",
-            path: format!("{path}/{name}"),
-        });
+        return Err(Refused::new("out_of_range", format!("{path}/{name}")));
     }
     Ok(n)
 }
 
-fn unit(m: &Map<String, Value>, name: &str, or: f64, path: &str) -> Result<f64, Refused> {
+pub(crate) fn unit(
+    m: &Map<String, Value>,
+    name: &str,
+    or: f64,
+    path: &str,
+) -> Result<f64, Refused> {
     between(m, name, or, (0.0, 1.0), path)
 }
 
-fn text<'a>(m: &'a Map<String, Value>, name: &str, path: &str) -> Result<Option<&'a str>, Refused> {
+pub(crate) fn text<'a>(
+    m: &'a Map<String, Value>,
+    name: &str,
+    path: &str,
+) -> Result<Option<&'a str>, Refused> {
     match m.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s)),
@@ -64,7 +82,7 @@ fn text<'a>(m: &'a Map<String, Value>, name: &str, path: &str) -> Result<Option<
     }
 }
 
-fn choice<T: Copy>(
+pub(crate) fn choice<T: Copy>(
     m: &Map<String, Value>,
     name: &str,
     or: T,
@@ -94,29 +112,19 @@ fn seed(m: &Map<String, Value>, path: &str) -> Result<u64, Refused> {
 
 /// A status role is `status.<state>` or a state's name: no drawn field may use one.
 pub fn is_status_role(role: &str) -> bool {
-    const STATES: [&str; 9] = [
-        "pass",
-        "fail",
-        "invalid",
-        "blocked",
-        "inconclusive",
-        "running",
-        "needs_you",
-        "stale",
-        "idle",
-    ];
-    STATES.contains(&role.strip_prefix("status.").unwrap_or(role))
+    STATUS_STATES.contains(&role.strip_prefix("status.").unwrap_or(role))
 }
 
-fn role(m: &Map<String, Value>, name: &str, path: &str) -> Result<Option<String>, Refused> {
+pub(crate) fn role(
+    m: &Map<String, Value>,
+    name: &str,
+    path: &str,
+) -> Result<Option<String>, Refused> {
     let Some(r) = text(m, name, path)? else {
         return Ok(None);
     };
     if is_status_role(r) {
-        return Err(Refused {
-            code: "status_role",
-            path: format!("{path}/{name}: {r}"),
-        });
+        return Err(Refused::new("status_role", format!("{path}/{name}: {r}")));
     }
     Ok(Some(r.to_string()))
 }
@@ -212,20 +220,14 @@ pub fn light(look: &Map<String, Value>) -> Result<Option<Light>, Refused> {
         return Ok(None);
     };
     if look.get("basis").and_then(Value::as_str) == Some("physical") {
-        return Err(Refused {
-            code: "light_on_physical",
-            path: "light".into(),
-        });
+        return Err(Refused::new("light_on_physical", "light"));
     }
     let rims = match l.get("rim") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Object(r)) => vec![rim(r, "light/rim")?],
         Some(Value::Array(list)) => {
             if list.len() > MAX_RIMS {
-                return Err(Refused {
-                    code: "out_of_range",
-                    path: "light/rim".into(),
-                });
+                return Err(Refused::new("out_of_range", "light/rim"));
             }
             let mut out = Vec::new();
             for (i, r) in list.iter().enumerate() {
@@ -392,31 +394,19 @@ fn age(a: &Map<String, Value>) -> Result<Age, Refused> {
         Some(t) => {
             let at = format!("{path}/tarnish");
             let mut ramp = Vec::new();
-            for r in t
-                .get("ramp")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for r in elements_in(t.get("ramp")) {
                 let Some(r) = r.as_str() else {
                     return bad(format!("{at}/ramp"));
                 };
                 if is_status_role(r) {
-                    return Err(Refused {
-                        code: "status_role",
-                        path: format!("{at}/ramp: {r}"),
-                    });
+                    return Err(Refused::new("status_role", format!("{at}/ramp: {r}")));
                 }
                 ramp.push(r.to_string());
             }
             Some((ramp, number(t, "width", 8.0, &at)?))
         }
     };
-    let tape = a
-        .get("tape")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let tape = elements_in(a.get("tape"))
         .filter_map(|r| {
             let r = r.as_array()?;
             Some([
@@ -542,10 +532,7 @@ const MAX_REACH: f64 = 1024.0;
 fn above_zero(m: &Map<String, Value>, name: &str, or: f64, path: &str) -> Result<f64, Refused> {
     match number(m, name, or, path)? {
         n if n > 0.0 => Ok(n),
-        _ => Err(Refused {
-            code: "out_of_range",
-            path: format!("{path}/{name}"),
-        }),
+        _ => Err(Refused::new("out_of_range", format!("{path}/{name}"))),
     }
 }
 
@@ -602,10 +589,7 @@ fn line_in(
     };
     if let Some(r) = text(l, "role", &path)? {
         if is_status_role(r) {
-            return Err(Refused {
-                code: "status_role",
-                path: format!("{path}/role: {r}"),
-            });
+            return Err(Refused::new("status_role", format!("{path}/role: {r}")));
         }
     }
     let profile = match object(l.get("profile"), &format!("{path}/profile"))? {
@@ -632,6 +616,8 @@ pub fn check(look: &Map<String, Value>) -> Result<(), Refused> {
 fn check_in(look: &Map<String, Value>, unguarded: bool) -> Result<(), Refused> {
     light(look)?;
     paper(look)?;
+    ruled(look)?;
+    hands(look)?;
     for name in look
         .get("lines")
         .and_then(Value::as_object)
@@ -640,12 +626,7 @@ fn check_in(look: &Map<String, Value>, unguarded: bool) -> Result<(), Refused> {
     {
         line_in(look, name, unguarded)?;
     }
-    for (name, f) in look
-        .get("fills")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, f) in entries_in(look.get("fills")) {
         if !f.is_object() {
             return bad(format!("fills/{name}"));
         }
@@ -948,10 +929,7 @@ pub fn strokes(look: &Map<String, Value>) -> Result<Option<Strokes>, Refused> {
             .filter_map(Value::as_str)
         {
             if is_status_role(r) {
-                return Err(Refused {
-                    code: "status_role",
-                    path: format!("{path}/palette: {r}"),
-                });
+                return Err(Refused::new("status_role", format!("{path}/palette: {r}")));
             }
             palette.push(r.to_string());
         }
@@ -1002,13 +980,7 @@ pub const MAX_OCTAVES: f64 = 8.0;
 /// A paint's `noise` at `path`.
 pub fn noise(n: &Map<String, Value>, path: &str) -> Result<Noise, Refused> {
     let mut stops = Vec::new();
-    for (i, s) in n
-        .get("stops")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (i, s) in elements_in(n.get("stops")).enumerate() {
         let at = format!("{path}/stops/{i}");
         let Value::Object(s) = s else { return bad(at) };
         let Some(r) = text(s, "role", &at)? else {
@@ -1017,10 +989,7 @@ pub fn noise(n: &Map<String, Value>, path: &str) -> Result<Noise, Refused> {
         stops.push((unit(s, "at", 0.0, &at)?, r.to_string()));
     }
     if stops.is_empty() || stops.len() > MAX_STOPS {
-        return Err(Refused {
-            code: "out_of_range",
-            path: format!("{path}/stops"),
-        });
+        return Err(Refused::new("out_of_range", format!("{path}/stops")));
     }
     let cycle = match n.get("cycle") {
         None | Some(Value::Null) => 0,
@@ -1087,29 +1056,20 @@ pub const MAX_DITHER_STOPS: usize = 4;
 /// A paint's `dither` at `path`.
 pub fn dither(n: &Map<String, Value>, path: &str) -> Result<Dither, Refused> {
     let mut stops = Vec::new();
-    for (i, s) in n
-        .get("stops")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (i, s) in elements_in(n.get("stops")).enumerate() {
         let Value::String(r) = s else {
             return bad(format!("{path}/stops/{i}"));
         };
         if is_status_role(r) {
-            return Err(Refused {
-                code: "status_role",
-                path: format!("{path}/stops/{i}: {r}"),
-            });
+            return Err(Refused::new(
+                "status_role",
+                format!("{path}/stops/{i}: {r}"),
+            ));
         }
         stops.push(r.clone());
     }
     if stops.len() < 2 || stops.len() > MAX_DITHER_STOPS {
-        return Err(Refused {
-            code: "out_of_range",
-            path: format!("{path}/stops"),
-        });
+        return Err(Refused::new("out_of_range", format!("{path}/stops")));
     }
     Ok(Dither {
         stops,
@@ -1138,6 +1098,8 @@ pub struct Look {
     pub light: Option<Light>,
     pub paper: Option<Paper>,
     pub strokes: Option<Strokes>,
+    pub ruled: Option<Ruled>,
+    pub hands: BTreeMap<String, Hand>,
     /// Planted (#1857): its line profiles are read by the parser that admits a break of 0.
     pub unguarded: bool,
 }
@@ -1156,6 +1118,8 @@ impl Look {
             light: light(def)?,
             paper: paper(def)?,
             strokes: strokes(def)?,
+            ruled: ruled(def)?,
+            hands: hands(def)?,
             unguarded,
         })
     }

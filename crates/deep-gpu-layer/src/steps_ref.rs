@@ -854,6 +854,7 @@ fn frame() -> Frame {
         eye: [0.5, -1.25, 2.0, 0.1],
         t: 1.375,
         seed: 0x1a2b_3c4d,
+        lens: [0.0; 3],
         window: None,
     }
 }
@@ -983,11 +984,7 @@ fn gpu(
             None,
         );
     }
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(d)),
-    );
+    deep_gpu::readback::submit(d, &device.queue, enc);
     let _ = deep_gpu::wait::poll(d, "steps_ref::gpu");
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());

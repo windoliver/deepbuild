@@ -10,19 +10,28 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use deep_canvas::document::{check_packed, Issue, Notice, CHECK};
+use deep_canvas::document::{check_packed, elements_in, entries_in, Issue, Notice, CHECK};
 use deep_canvas::registry::{Raised, CORE_CHECK_KINDS};
 use deep_canvas_media::profiles::MIX_LOUDNESS;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
+use crate::pixels::unkept;
+use crate::scene3d::LightCost;
+use crate::snapshot::{Unfit, GPU_FAILED};
 use crate::{evidence::keep_pictures, shared::knows};
 
+mod brief_sweeps;
 mod certainty;
 mod changes;
+mod film_row;
+mod import_question;
 mod missing;
+mod story_voices;
 mod stylized;
+use brief_sweeps::with_brief_sweeps;
+use film_row::film_row;
 use missing::{blocked_rows, missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
@@ -41,6 +50,7 @@ struct Timing {
 
 /// The core's honest-numbers check kind (canvas primitives: Honest numbers, the check).
 const HONEST: &str = "honest_numbers";
+const HIDDEN_CLAMP: &str = "hidden_clamp";
 
 /// The core's determinism check kind (Check input).
 const DETERMINISM: &str = "document.determinism";
@@ -288,6 +298,7 @@ impl<'a> Hub<'a> {
         shapes.extend(self.scene_relations_runs(c));
         shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
+        shapes.extend(self.story_voices_runs(c));
         shapes.extend(self.chamfer_rows(c, &mut read));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
@@ -474,12 +485,7 @@ impl<'a> Hub<'a> {
                 .filter(|r| r["result"] == "PASS" || r["result"] == "FAIL")
             {
                 for i in r["issues"].as_array().into_iter().flatten() {
-                    let mut ids: Vec<String> = i["ids"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect();
+                    let mut ids = crate::strings_in(i.get("ids"));
                     ids.sort();
                     let doc = i["doc"].as_str().unwrap_or(sole).to_string();
                     let code = i["code"].as_str().unwrap_or_default().to_string();
@@ -606,21 +612,17 @@ impl<'a> Hub<'a> {
     /// is not the one the key names, by revision and hash (Pinned to a commit). A key with no
     /// revision (the planted one) can't go stale; a key with no hash always has.
     fn with_stale(&self, mut verdict: Value) -> Value {
-        let stale = verdict["key"]["revisions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|r| {
-                let Some(rev) = r["rev"].as_u64() else {
-                    return false;
-                };
-                let hash = r["hash"].as_str().unwrap_or_default();
-                let doc = r["doc"].as_str().unwrap_or_default();
-                hash.is_empty()
-                    || self
-                        .current_of(doc)
-                        .is_none_or(|c| c.rev != rev || c.hash != hash)
-            });
+        let stale = elements_in(verdict["key"].get("revisions")).any(|r| {
+            let Some(rev) = r["rev"].as_u64() else {
+                return false;
+            };
+            let hash = r["hash"].as_str().unwrap_or_default();
+            let doc = r["doc"].as_str().unwrap_or_default();
+            hash.is_empty()
+                || self
+                    .current_of(doc)
+                    .is_none_or(|c| c.rev != rev || c.hash != hash)
+        });
         verdict["stale"] = json!(stale);
         verdict
     }
@@ -644,20 +646,16 @@ impl<'a> Hub<'a> {
                 continue;
             };
             let session = self.evaluated(&revision.drawn, 0);
-            let ids: Vec<String> = revision
-                .drawn
-                .get("items")
-                .and_then(Value::as_object)
-                .map(|i| i.keys().cloned().collect())
-                .unwrap_or_default();
+            let ids: Vec<String> = entries_in(revision.drawn.get("items"))
+                .map(|(id, _)| id.clone())
+                .collect();
             let mut by_array = Map::new();
             for array in &arrays {
                 let values: Map<String, Value> = ids
                     .iter()
                     .filter_map(|id| {
                         let (v, _) = session.read(&self.sched, array, Some(id))?;
-                        let hex: String = v.bytes().iter().map(|b| format!("{b:02x}")).collect();
-                        Some((id.clone(), json!(hex)))
+                        Some((id.clone(), json!(crate::export::hex(v.bytes()))))
                     })
                     .collect();
                 by_array.insert(array.clone(), Value::Object(values));
@@ -702,6 +700,11 @@ impl<'a> Hub<'a> {
                             Some("compared") => issues.extend(list_of(&compared["issues"])),
                             _ if compared["code"] == "gpu_unavailable" => issues.push(json!({"code": "gpu_unavailable",
                                 "blocked": true, "doc": doc, "ask": "run the check on a machine with a GPU to export on"})),
+                            _ if compared["code"] == GPU_FAILED => {
+                                let failed = &compared["issues"][0];
+                                issues.push(json!({"code": "not_presented", "reason": GPU_FAILED, "blocked": true, "doc": doc,
+                                    "path": failed["buffer"], "frame": failed["frame"]}));
+                            }
                             _ => issues.push(json!({"check": DETERMINISM, "code": "not_drawn", "severity": "error",
                                 "ids": [], "doc": doc, "what": format!("the revision couldn't be exported: {}", compared["code"])})),
                         }
@@ -731,6 +734,11 @@ impl<'a> Hub<'a> {
                 if compared["code"] == "gpu_unavailable" {
                     issues.push(json!({"code": "gpu_unavailable", "blocked": true, "doc": doc,
                         "ask": "run the check on a machine with a GPU to hash the canonical renders on"}));
+                    continue;
+                }
+                if compared["code"] == GPU_FAILED {
+                    issues.push(json!({"code": "not_presented", "reason": GPU_FAILED, "blocked": true, "doc": doc,
+                        "path": compared["path"]}));
                     continue;
                 }
                 let Some(frames) = compared["frames"].as_array() else {
@@ -807,6 +815,12 @@ impl<'a> Hub<'a> {
         done(row, "PASS", Vec::new())
     }
 
+    fn counted(&self) -> LightCost {
+        let cost = self.light_cost.lock();
+        cost.map(|mut c| std::mem::take(&mut *c))
+            .unwrap_or_default()
+    }
+
     /// One requirement's row: its check input's kind run on every deliverable, with the machines
     /// its result holds on and the determinism class of what it read (#411).
     #[allow(clippy::too_many_arguments)]
@@ -862,6 +876,10 @@ impl<'a> Hub<'a> {
         }
         if let Some(judged) = self.material_plausible(r, docs, &row) {
             return judged;
+        }
+        if let Some(question) = self.import_question(&kind, &r.check) {
+            let b = json!({"code": "decision_needed", "question": question});
+            return done(row, "BLOCKED", vec![b]);
         }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };
@@ -932,10 +950,13 @@ impl<'a> Hub<'a> {
             // Checked with the pack store, so a deliverable that names an installed pack resolves
             // it, as its show did (#200).
             let checked = check_packed(cur.doc, sealed, &self.packs);
+            let lists_gltf = kind == "export" && r.check["target"] == "gltf";
             if !self.planted(Planted::ChecksSkipUnknownKind) {
                 let reads_particles =
                     kind == deep_canvas_effects::audit::KIND && crate::probe::draws_3d(cur.doc);
-                unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                if !lists_gltf {
+                    unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
+                }
                 blocked.extend(missing_rows(&checked.notices));
             }
             // A document that requires a canvas module the build lacks is BLOCKED, never a
@@ -1115,9 +1136,7 @@ impl<'a> Hub<'a> {
                             Default::default()
                         }
                         (Some((draws, run)), Some(crate::pixels::Drawn::Frames(f, fp))) => {
-                            if let Ok(mut c) = self.light_cost.lock() {
-                                *c = [0.0; 3];
-                            }
+                            let _ = self.counted();
                             add_timing(
                                 &mut timing,
                                 "times",
@@ -1135,13 +1154,20 @@ impl<'a> Hub<'a> {
                                 f,
                             );
                             // What its reductions added on the GPU and read back.
-                            if let Ok(c) = self.light_cost.lock() {
-                                if c[2] > 0.0 {
-                                    add_timing(&mut timing, "gpu_ms", c[0]);
-                                    add_timing(&mut timing, "readback_bytes", c[1]);
+                            let cost = self.counted();
+                            if cost.runs > 0 {
+                                add_timing(&mut timing, "gpu_ms", cost.gpu_ms);
+                                add_timing(&mut timing, "readback_bytes", cost.readback_bytes);
+                            }
+                            match cost.failed {
+                                None => out,
+                                Some(path) => {
+                                    let code = GPU_FAILED;
+                                    let mut b = in_doc(unkept(&Unfit { code, path }));
+                                    b["kind"] = json!(kind);
+                                    unread(undrawn(), b, &mut blocked, &mut results)
                                 }
                             }
-                            out
                         }
                         (Some(_), Some(crate::pixels::Drawn::Elsewhere(e))) => {
                             elsewhere.push(in_doc(e.clone()));
@@ -1176,7 +1202,7 @@ impl<'a> Hub<'a> {
                                     }
                                     return out;
                                 }
-                                run(&played, &input)
+                                run(&self.sourced(&played), &input)
                             })
                             .unwrap_or_default(),
                     };
@@ -1204,6 +1230,14 @@ impl<'a> Hub<'a> {
                         &checked.lowered,
                         &input,
                     ));
+                    if lists_gltf {
+                        let unheld = self.gltf_deliverable(doc, cur.doc, &input);
+                        raised.extend(
+                            unheld
+                                .into_iter()
+                                .map(|(id, r)| raised_json(self, &kind, &m.name, &id, r)),
+                        );
+                    }
                 }
             }
             if honest {
@@ -1328,9 +1362,26 @@ impl<'a> Hub<'a> {
         if let Err(r) = self.inline_tables(&mut doc) {
             return Err(json!({"code": r.code, "kind": HONEST, "ids": [], "path": r.path}));
         }
+        if std::env::var("DEEP_1371_PLANT").as_deref() == Ok(HIDDEN_CLAMP) {
+            for item in doc["items"]
+                .as_object_mut()
+                .into_iter()
+                .flat_map(|i| i.values_mut())
+            {
+                if let Some(clamp) = item
+                    .pointer_mut("/params/height/clamp")
+                    .and_then(Value::as_object_mut)
+                {
+                    clamp.remove("disclose");
+                }
+            }
+        }
         let empty = serde_json::Map::new();
-        let (mut numbers, issues) =
-            deep_canvas_marks::check::numbers(doc.as_object().unwrap_or(&empty));
+        let shown = doc.as_object().unwrap_or(&empty);
+        let (mut numbers, mut issues) = deep_canvas_marks::check::numbers(shown);
+        let (counts, wrong) = deep_canvas_marks::check::density::numbers(shown, 1.0, None);
+        numbers.extend(counts);
+        issues.extend(wrong);
         // #1967: a cell grid that plays a recording quotes it, so its digits are quotation.
         for (id, item) in doc["items"].as_object().into_iter().flatten() {
             let played = (item["kind"] == "cells@1")
@@ -1356,13 +1407,7 @@ impl<'a> Hub<'a> {
     /// holds, in base64 by hash (#453).
     pub(crate) fn assets_of(&self, lowered: &Value, named: &[Option<&str>]) -> Value {
         let mut shas: Vec<&str> = Vec::new();
-        for item in lowered
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(_, v)| v)
-        {
+        for item in entries_in(lowered.get("items")).map(|(_, v)| v) {
             // #548: a logic item's program and its debug sidecar, beside a media item's bytes.
             // #457: an image's or a video's own pixels, which camera.framing's raster reads.
             for at in [
@@ -1389,11 +1434,7 @@ impl<'a> Hub<'a> {
     /// #194: the record of each catalog among the data assets a lowered document's logic items
     /// name, by hash, as `catalog_import` kept it beside the bytes (`catalogs/<sha256>.json`).
     fn catalogs_of(&self, lowered: &Value) -> Value {
-        let items = lowered
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten();
+        let items = entries_in(lowered.get("items"));
         let dir = self.scenario.evidence.join("catalogs");
         let records = items.flat_map(|(_, i)| data_assets(i)).filter_map(|sha| {
             let text = std::fs::read_to_string(dir.join(format!("{sha}.json"))).ok()?;
@@ -1409,57 +1450,10 @@ fn data_assets(item: &Value) -> impl Iterator<Item = &str> {
     list.into_iter().flatten().filter_map(Value::as_str)
 }
 
-/// #457: camera.framing's `sweeps: from_brief` (its default) as the claim's brief's own
-/// `sweeps`, which it runs across; a brief with none sweeps nothing.
-fn with_brief_sweeps(r: &Requirement, brief: Option<&Value>) -> Requirement {
-    let mut check = r.check.clone();
-    if check["kind"] == deep_canvas_loop::framing::KIND
-        && check.get("sweeps").is_none_or(|s| s == "from_brief")
-    {
-        if let Some(m) = check.as_object_mut() {
-            match brief
-                .and_then(|b| b.get("sweeps"))
-                .filter(|s| s.is_object())
-            {
-                Some(s) => m.insert("sweeps".into(), s.clone()),
-                None => m.remove("sweeps"),
-            };
-        }
-    }
-    Requirement {
-        id: r.id.clone(),
-        check,
-    }
-}
-
 /// Adds `ms` (or a count) to a row's timing `key`, summed over its deliverables (#457).
 fn add_timing(timing: &mut Map<String, Value>, key: &str, v: f64) {
     let was = timing.get(key).and_then(Value::as_f64).unwrap_or(0.0);
     timing.insert(key.into(), json!(was + v));
-}
-
-/// #407: a film audit's or flicker check's row: BLOCKED where it can't decide (a script with no
-/// stated rate, a locale no caption profile covers), FAIL on any error, else PASS, with the parts
-/// it didn't run listed and never passed.
-fn film_row(r: &Requirement, issues: &[Value], blocked: &[Value], not_run: &[&str]) -> Value {
-    let mut row = Map::new();
-    row.insert("id".into(), json!(r.id));
-    row.insert("kind".into(), r.check["kind"].clone());
-    row.insert("machines".into(), json!("any"));
-    row.insert("determinism".into(), json!("exact"));
-    row.insert("issues".into(), json!(issues));
-    if !not_run.is_empty() {
-        row.insert("not_run".into(), json!(not_run));
-    }
-    if !blocked.is_empty() {
-        return done(row, "BLOCKED", blocked.to_vec());
-    }
-    let result = if issues.iter().any(|i| i["severity"] == "error") {
-        "FAIL"
-    } else {
-        "PASS"
-    };
-    done(row, result, Vec::new())
 }
 
 /// A module's check kind run on the lowered document for the check input `input`: its errors

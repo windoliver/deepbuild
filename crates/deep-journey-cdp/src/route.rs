@@ -53,11 +53,11 @@ fn placeholder(s: &str) -> String {
     let digits = |s: &str| all(s, |c| c.is_ascii_digit());
     let b = s.as_bytes();
     let dated = b.len() >= 11
-        && digits(&s[0..4])
+        && s.get(0..4).is_some_and(digits)
         && b[4] == b'-'
-        && digits(&s[5..7])
+        && s.get(5..7).is_some_and(digits)
         && b[7] == b'-'
-        && digits(&s[8..10])
+        && s.get(8..10).is_some_and(digits)
         && (b[10] == b'T' || b[10] == b't')
         && !s[11..].contains('/');
     if dated || ((10..=13).contains(&n) && digits(s)) {
@@ -84,12 +84,12 @@ fn form_decode(s: &str) -> String {
     while i < b.len() {
         match b[i] {
             b'+' => out.push(b' '),
-            b'%' if i + 2 < b.len() => match u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                Ok(v) => {
+            b'%' => match s.get(i + 1..i + 3).map(|hex| u8::from_str_radix(hex, 16)) {
+                Some(Ok(v)) => {
                     out.push(v);
                     i += 2;
                 }
-                Err(_) => out.push(b'%'),
+                _ => out.push(b'%'),
             },
             c => out.push(c),
         }
@@ -320,6 +320,15 @@ mod tests {
             route_of("about:blank"),
             json!({ "path": "about:blank", "query": "", "raw": "about:blank" })
         );
+    }
+
+    #[test]
+    fn a_search_for_words_past_ascii_reads_as_it_was_typed() {
+        assert_eq!(
+            route_of("http://h/find?q=%E6%9D%B1%E4%BA%AC%E9%83%BD%E5%BA%81")["query"],
+            "q=東京都庁"
+        );
+        assert_eq!(route_of("http://h/find?q=5%aé")["query"], "q=5%aé");
     }
 
     #[test]

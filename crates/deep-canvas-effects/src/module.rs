@@ -2,19 +2,18 @@
 //! registered through the registry and seal (#305): its manifest and the passes its shipped
 //! operators add to the frame, glow into the bloom place and the rest into the effects chain.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param};
 use deep_canvas::refs::{kind as names, Decl, Holds};
-use deep_canvas::registry::{
-    Dependency, Manifest, Module, Raised, Range, Registrar, Semver, Services,
-};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar, Services};
+use deep_canvas_scene3d::{gpu, light::is_material};
 use serde_json::{json, Map, Value};
 
-use crate::audit;
-use crate::check;
 use crate::fx::Named;
 use crate::graph::{self, Class, Kind, Origin};
 use crate::source::FrontEnd;
+use crate::{audit, check, light_function as lamp};
 
+pub mod group;
 mod pack_fields;
 pub mod passes;
 use pack_fields::{pack_functions, pack_operators};
@@ -52,33 +51,7 @@ pub const PASSES: &[(&str, &str)] = &[
 ];
 
 fn manifest() -> Manifest {
-    Manifest {
-        name: "effects".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [(
-            "scene3d".to_string(),
-            Dependency {
-                range: Range::parse("^1").expect("a range"),
-                // Its operators reach scene3d's GPU registry entries through the core's
-                // registries, so a build without scene3d holds effects (#485).
-                optional: true,
-            },
-        )]
-        .into_iter()
-        .collect(),
-        feature: "effects".into(),
-        license: "Apache-2.0".into(),
-        implements: "effects@1".into(),
-        implementation: deep_canvas::registry::Implementation::reference(
-            "effects",
-            deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
+    Manifest::first("effects", &[], &["scene3d"])
 }
 
 /// The effects module.
@@ -116,7 +89,7 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     ("about", "string ≤ 400 (chars)"),
     (
         "inputs",
-        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | array | time | seed}; texture: sha256 | {layers: [sha256] ≤ 64}; array: {source: <logic>.<name>, as: f32 | i32 | u32 | vec2 | vec4, count: u32 ≤ 256})",
+        "{name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | array | bind | bone | time | seed}; texture: sha256 | {layers: [sha256] ≤ 64}; array: {source: <logic>.<name>, as: f32 | i32 | u32 | vec2 | vec4, count: u32 ≤ 256})",
     ),
     (
         "steps",
@@ -145,34 +118,16 @@ const OPERATOR_FIELDS: &[(&str, &str)] = &[
     // Whether a pixel-wise pass may fuse with its neighbours (#432: pass fusion).
     ("fuse", "pixel_wise | none"),
     ("offset_max", "m"),
+    ("depth_max", "m"),
+    ("vertex_space", "object | bind"),
     ("light", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
     ("ambient", "<response>@<major> | {steps, outputs: {radiance: step ID}}"),
 ];
 
 fn operator_entry(name: &'static str) -> Entry {
-    Entry {
-        family: "gpu",
-        name,
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: OPERATOR_FIELDS
-                .iter()
-                .map(|&(field, form)| Param {
-                    name: field,
-                    ty: ParamType::Json(form),
-                    unit: "",
-                    default: Value::Null,
-                    min: None,
-                    max: None,
-                    minor: 0,
-                    module: "",
-                    operator: "",
-                })
-                .collect(),
-        }],
-        migrations: Vec::new(),
-    }
+    let fields = OPERATOR_FIELDS.iter();
+    let params = fields.map(|&(field, form)| Param::json(field, form, Value::Null));
+    Entry::first("gpu", name, params.collect())
 }
 
 const PAINT_FIELDS: [(&str, &str); 5] = [
@@ -184,29 +139,9 @@ const PAINT_FIELDS: [(&str, &str); 5] = [
 ];
 
 fn paint_entry() -> Entry {
-    Entry {
-        family: "paint",
-        name: "layer",
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params: PAINT_FIELDS
-                .iter()
-                .map(|&(field, form)| Param {
-                    name: field,
-                    ty: ParamType::Json(form),
-                    unit: "",
-                    default: Value::Null,
-                    min: None,
-                    max: None,
-                    minor: 0,
-                    module: "",
-                    operator: "",
-                })
-                .collect(),
-        }],
-        migrations: Vec::new(),
-    }
+    let fields = PAINT_FIELDS.iter();
+    let params = fields.map(|&(field, form)| Param::json(field, form, Value::Null));
+    Entry::first("paint", "layer", params.collect())
 }
 
 /// An operator item as the operator check reads it: its ID, its kind and its params' fields.
@@ -222,22 +157,11 @@ pub fn operator_of(id: &str, item: &Value) -> Option<Value> {
     Some(Value::Object(op))
 }
 
-fn raised(code: &'static str, path: String, what: String) -> Raised {
-    Raised {
-        actual: None,
-        code,
-        severity: "error",
-        path,
-        what,
-        fix_ops: None,
-    }
-}
-
 /// #449's rule over a particles@1 item: its count against its class's cap (Particles
 /// `particles@1`: `count`), refused at check, naming the item, its count and the cap.
 fn particles_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     crate::particles::rule::count(doc, id, item, None)
-        .map(|r| raised(r.code, r.path, r.what))
+        .map(|r| Raised::error(r.code, r.path, r.what))
         .into_iter()
         .collect()
 }
@@ -246,7 +170,7 @@ fn particles_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 fn effect_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     crate::effect::refusals(doc, id, item)
         .into_iter()
-        .map(|r| raised(r.code, r.path, r.what))
+        .map(|r| Raised::error(r.code, r.path, r.what))
         .collect()
 }
 
@@ -274,16 +198,16 @@ fn rule_with(
     mut options: check::CheckOptions,
     services: &Services,
 ) -> Vec<Raised> {
-    let Some(op) = operator_of(id, item) else {
+    let Some(op) = group::operator_in(doc, id, item) else {
         return Vec::new();
     };
     let front = services.get::<FrontEnd>();
     options.table = front.and_then(|f| (f.op_table)());
     let source = |why: &str| {
-        vec![raised(
+        vec![Raised::error(
             "operator_source",
             format!("items/{id}/params/source"),
-            why.into(),
+            why,
         )]
     };
     let op = match crate::source::asset(&op).map(|(_, sha)| (front, sha)) {
@@ -297,7 +221,7 @@ fn rule_with(
                     return issues
                         .into_iter()
                         .map(|i| {
-                            raised(
+                            Raised::error(
                                 i.code,
                                 format!("items/{id}/params/source"),
                                 i.to_json().to_string(),
@@ -309,7 +233,7 @@ fn rule_with(
         },
     };
     let at = |p: &str| format!("items/{id}/params/{p}");
-    let checked = match graph::read(&op).and_then(|o| check::check_with(&o, options)) {
+    let checked = match graph::read(&op).and_then(|o| check::check_with(&lamp::given(o), options)) {
         Ok(c) => c,
         Err(issues) => {
             return issues
@@ -320,7 +244,7 @@ fn rule_with(
                         (None, Some(p)) => at(p),
                         (None, None) => format!("items/{id}"),
                     };
-                    raised(i.code, path, i.message)
+                    Raised::error(i.code, path, i.message)
                 })
                 .collect();
         }
@@ -333,7 +257,7 @@ fn rule_with(
         _ => &[Kind::Material, Kind::Pass, Kind::Compute],
     };
     if checked.op.origin != Origin::Shipped && !allowed.contains(&checked.op.kind) {
-        out.push(raised(
+        out.push(Raised::error(
             "operator_budget_class",
             format!("items/{id}"),
             format!(
@@ -369,7 +293,7 @@ fn rule_with(
         .into_iter()
         .flatten()
         .filter_map(|(k, v)| {
-            let o = graph::read(&operator_of(k, v)?).ok()?;
+            let o = graph::read(&group::operator_in(doc, k, v)?).ok()?;
             Some((k.clone(), held(&o)))
         })
         .collect();
@@ -379,7 +303,7 @@ fn rule_with(
         .max_by_key(|(k, b)| (*b, std::cmp::Reverse(k.clone())))
         .map(|(k, _)| k.as_str());
     if own > cap_mb << 20 || (total > cap_mb << 20 && largest == Some(id)) {
-        out.push(raised(
+        out.push(Raised::error(
             "over_budget",
             format!("items/{id}/params/outputs"),
             format!(
@@ -393,7 +317,7 @@ fn rule_with(
     for (cid, c) in doc["checks"].as_object().into_iter().flatten() {
         let reads = c["probe"].as_str().is_some_and(|p| p.starts_with(&probe));
         if reads && c["machines"] == "any" && checked.class != Class::Exact {
-            out.push(raised(
+            out.push(Raised::error(
                 "not_exact",
                 format!("checks/{cid}/probe"),
                 format!(
@@ -421,20 +345,29 @@ fn binding_rules(doc: &Value, id: &str, op: &graph::Operator) -> Vec<Raised> {
     let filters = op.outputs.contains_key("shadow_filter");
     for (mid, m) in doc["items"].as_object().into_iter().flatten() {
         let p = &m["params"];
-        if m["kind"] != "material@1" || p["op"].as_str() != Some(id) {
+        if !is_material(m["kind"].as_str()) || p["op"].as_str() != Some(id) {
             continue;
         }
+        out.extend(op.outputs.keys().filter_map(|name| {
+            let why = gpu::misplaced(m, name)?;
+            let what = format!("{id}'s output {name} {why}, and material {mid} names {id}");
+            let path = at(&format!("outputs/{name}"));
+            Some(Raised::error("operator_kind_rule", path, what))
+        }));
         let blend = p["alpha_mode"] == "blend";
         let see_through = blend || p["transmission"].as_f64().is_some_and(|t| t > 0.0);
         if let (Some(step), false) = (&reads, see_through) {
-            out.push(raised(
+            out.push(Raised::error(
                 "operator_kind_rule",
                 at(&format!("steps/{step}")),
                 format!("{id}'s step {step} reads the backdrop, which only a see-through part's material has: {mid} is neither alpha_mode blend nor transmission above 0"),
             ));
         }
+        if m["kind"] != "material@1" {
+            continue;
+        }
         if filters && !(see_through && p["shadow"] == "colored") {
-            out.push(raised(
+            out.push(Raised::error(
                 "operator_kind_rule",
                 at("outputs/shadow_filter"),
                 format!("{id}'s output shadow_filter runs only in a see-through part's shadow passes under shadow: colored, and material {mid} isn't one"),
@@ -442,13 +375,13 @@ fn binding_rules(doc: &Value, id: &str, op: &graph::Operator) -> Vec<Raised> {
         }
         // #486: a lobe output replaces a lobe the material has; it never turns one on.
         for name in op.outputs.keys() {
-            if let Some(field) = deep_canvas_scene3d::gpu::lacks(doc, mid, name) {
+            if let Some(field) = gpu::lacks(doc, mid, name) {
                 let off = if field == "specular_color" {
                     "white"
                 } else {
                     "0"
                 };
-                out.push(raised(
+                out.push(Raised::error(
                     "operator_kind_rule",
                     at(&format!("outputs/{name}")),
                     format!("{id}'s output {name} replaces a lobe material {mid} lacks: its {field} is {off}, and no channel, driver, control or variant moves it"),
@@ -465,7 +398,7 @@ fn binding_rules(doc: &Value, id: &str, op: &graph::Operator) -> Vec<Raised> {
 pub fn binding_refusals(doc: &Value) -> Vec<Value> {
     let mut out = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
-        let Some(o) = operator_of(id, item).and_then(|v| graph::read(&v).ok()) else {
+        let Some(o) = group::operator_in(doc, id, item).and_then(|v| graph::read(&v).ok()) else {
             continue;
         };
         for r in binding_rules(doc, id, &o) {
@@ -702,7 +635,7 @@ pub fn passes_over_budget(doc: &Value) -> Option<Value> {
         }
     }
     let drawn: std::collections::BTreeSet<&str> = (items.values())
-        .filter(|i| i["kind"] == "material@1")
+        .filter(|i| is_material(i["kind"].as_str()))
         .filter_map(|m| m["params"]["op"].as_str())
         .filter(|op| {
             items
@@ -775,14 +708,14 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     let field = |f: &str| format!("items/{id}/params/{f}");
     let mut out = Vec::new();
     if passes.len() > 8 {
-        out.push(raised(
+        out.push(Raised::error(
             "operator_limit",
             field("passes"),
             format!("{id} holds {} passes, past 8", passes.len()),
         ));
     }
     if params["backdrop"] == "below" && passes.is_empty() {
-        out.push(raised(
+        out.push(Raised::error(
             "operator_kind_rule",
             field("backdrop"),
             format!("{id}: a backdrop runs its passes, and it has none"),
@@ -792,7 +725,7 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         .as_object()
         .and_then(|items| depth_child(items, id, item))
     {
-        out.push(raised(
+        out.push(Raised::error(
             "operator_kind_rule",
             format!("items/{child}/parent"),
             format!("{child} draws in depth, so {id} can't composite it"),
@@ -800,7 +733,7 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     }
     let class = doc["budget"]["class"].as_str().unwrap_or("figure");
     if !passes.is_empty() && matches!(class, "core_view" | "data_view") {
-        out.push(raised(
+        out.push(Raised::error(
             "operator_budget_class",
             field("passes"),
             format!("{id}: a group's passes can't run in a {class}"),
@@ -815,7 +748,7 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     for (i, p) in passes.iter().enumerate() {
         let at = field(&format!("passes/{i}/op"));
         let Some(op) = p["op"].as_str() else {
-            out.push(raised(
+            out.push(Raised::error(
                 "operator_type",
                 at,
                 format!("{id}: pass {i} names no op"),
@@ -824,7 +757,7 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         };
         let pack = op.split_once('.').map(|(pack, _)| pack);
         if pack == Some("fx") && !named("fx") {
-            out.push(raised(
+            out.push(Raised::error(
                 "operator_unknown_op",
                 at,
                 format!("{op}: the document names no fx@1 pack"),
@@ -842,12 +775,12 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
                         out.extend(
                             issues
                                 .into_iter()
-                                .map(|e| raised(e.code, at.clone(), e.message)),
+                                .map(|e| Raised::error(e.code, at.clone(), e.message)),
                         );
                     }
                 }
             }
-            Err(code) => out.push(raised(
+            Err(code) => out.push(Raised::error(
                 code,
                 at,
                 format!("{op} is no pass this group can run"),
@@ -886,13 +819,16 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     for (name, kind) in OPERATOR_KINDS {
         r.kind(operator_entry(name), &[], "")
             .described(operator_description(name));
+        r.refs(group::called_by(name));
         r.host_rule(&kind[..kind.len() - 2], rule);
     }
+    group::register(r);
     // #2776: a GPU operator draws into the 3D frame, and says what each path does with it.
     r.in_3d(include_str!("paths.json"));
     r.rule("group", group_rule);
     // #449: a particles@1 item's count against its budget class's cap, wherever the check runs.
     r.rule("particles", particles_rule);
+    lamp::register(r);
     // #508: effect@1's film kinds, each number ranged, refused naming its field.
     r.rule("effect", effect_rule);
     r.kind(paint_entry(), &[], "")
@@ -1082,7 +1018,7 @@ fn audit_fixtures(r: &mut Registrar) {
 }
 
 /// A figure of one box, its camera and `extra` items, in budget class `class`.
-fn box_figure(title: &str, class: &str, extra: Value) -> Value {
+pub(crate) fn box_figure(title: &str, class: &str, extra: Value) -> Value {
     let mut items = json!({
         "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
                 "params": {"projection": "perspective", "position": [0, 2, 6], "target": [0, 0, 0], "fov": 40}},

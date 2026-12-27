@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/plays.ts": [
+    {
+      "find": [
+        "  return { at_once: Math.min(want as number, n), why: `the replica lease allows ${n} at once on this machine, the lesser of its performance cores less two and its free memory over 500 MB, never under one; checks running at once take turns for them` };"
+      ],
+      "wrong": [
+        "  return { at_once: Math.min(want as number, 1), why: `the replica lease allows ${n} at once on this machine, the lesser of its performance cores less two and its free memory over 500 MB, never under one; checks running at once take turns for them` };"
+      ]
+    }
+  ]
+}

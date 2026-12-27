@@ -1,0 +1,19 @@
+Base: a98f272d5d (with the first draft's tests/acceptance/178/ and tests/acceptance/178-oracle/ on top, 566629c7d4), Mac17,10, macOS 27.2, 2026-12-20.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/178-redraft-a/tsconfig.json
+(no output)
+tsc exit 0
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/178-redraft-a \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The suite did not run: no test grant within the 60-minute wait, so this is INCONCLUSIVE, not a pass, and it was not
+run bare. The hour for testing is spent.
+
+What the base would show: its crates name none of path_traced, final_lobe, path_cut_short, roulette_without_reweight,
+specular_pdf_without_jacobian or fiber_draws_uniform_sphere (grep -rl over crates/ --include='*.rs' finds 0 files for
+each), so every test here fails at the base on its first final or lobe probe, or on the planted name deep-gpu refuses.

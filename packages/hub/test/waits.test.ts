@@ -37,8 +37,8 @@ describe('expected times', () => {
     expect(historyKey('shell', pair, 'Bash')).toBe(historyKey('shell', pair.slice(0, 8191), 'Bash'));
   });
   it('know a command that never ends on its own', () => {
-    for (const c of ['tail -f /var/log/x', 'kubectl logs -f pod', 'npm run dev', 'cd app && tail -F log | grep x', 'ping example.com', 'vitest --watch', 'sleep infinity']) expect(neverEnds(c), c).toBe(true);
-    for (const c of ['ls -la', 'tail -n 5 file', 'vitest run', 'ping -c 3 example.com', 'npm test', 'git log -5', 'find . -name x']) expect(neverEnds(c), c).toBe(false);
+    for (const c of ['tail -f /var/log/x', 'kubectl logs -f pod', 'npm run dev', 'cd app && tail -F log | grep x', 'ping example.com', 'vitest --watch', 'npx vitest --watch', 'sleep infinity', 'false || cat', 'heroku logs -t', 'heroku logs --tail']) expect(neverEnds(c), c).toBe(true);
+    for (const c of ['ls -la', 'tail -n 5 file', 'vitest run', 'ping -c 3 example.com', 'npm test', 'git log -5', 'find . -name x', 'docker logs -t app', 'journalctl -t app', 'npx vitest example.test.ts', 'echo "ready; tail -f app.log"']) expect(neverEnds(c), c).toBe(false);
   });
   it('say a span in words', () => {
     expect(span(40_000)).toBe('40 s');
@@ -68,6 +68,17 @@ describe('an overrun', () => {
     expect(w.nextDue()).toBeNull();
     // The run taught the next call its time.
     expect(w.history.expected(historyKey('shell', 'npm test', 'Bash'), 'shell')).toBe(150_000);
+  });
+  it('is not called on a repeat that takes a little longer than before, only on one far past it', () => {
+    const w = waits();
+    w.hook(seen('UserPromptSubmit', { prompt: 'run the suite' }), T0);
+    const ran = (id: string, at: number, ms: number) => {
+      w.hook(seen('PreToolUse', { call: shell(id, 'npm test') }), at);
+      return w.hook(seen('PostToolUse', { call: shell(id, 'npm test') }), at + ms);
+    };
+    ran('c1', T0, 40_000);
+    expect(ran('c2', T0 + 100_000, 44_000)).toEqual({});
+    expect(ran('c3', T0 + 200_000, 90_000).context).toContain('ran 2 min, past the 42 s expected for it');
   });
   it('is not recorded for a call that ends in time, and a failed call teaches nothing', () => {
     const w = waits();

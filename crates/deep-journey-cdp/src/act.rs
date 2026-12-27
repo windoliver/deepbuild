@@ -20,11 +20,11 @@ pub fn failure(step: &Value, line: &Value, assertion: bool, message: &str, extra
     Value::Object(f)
 }
 
-fn probe(d: &mut Driver, l: &Value) -> Result<Value, Fail> {
+pub fn probe(d: &mut Driver, l: &Value) -> Result<Value, Fail> {
     Ok(d.dj("probe", l)?.unwrap_or_else(|| json!({ "count": 0 })))
 }
 
-fn count(p: &Value) -> u64 {
+pub fn count(p: &Value) -> u64 {
     p["count"].as_u64().unwrap_or_default()
 }
 
@@ -269,13 +269,9 @@ fn act_inner(
             });
         }
     }
-    let refused = |m: String| refused(step, a, timeout, m);
     if let Some(to) = a["goto"].as_str() {
         let deadline = step["deadlineMs"].as_u64().unwrap_or(30_000);
-        return goto(d, to, deadline).map_err(|e| match e {
-            Fail::Plain(m) => refused(m),
-            e => e,
-        });
+        return goto(d, to, deadline);
     }
     if let Some(ms) = a["wait"].as_u64() {
         d.sleep(ms.min(timeout));
@@ -301,7 +297,7 @@ fn act_inner(
         return Ok(());
     }
     if a["click"].is_object() || a["hover"].is_object() {
-        let (x, y) = pointed(d, &t, timeout)?.map_err(refused)?;
+        let (x, y) = pointed(d, &t, timeout)?.map_err(Fail::Plain)?;
         mouse(d, "mouseMoved", x, y, false)?;
         if a["click"].is_object() {
             mouse(d, "mousePressed", x, y, true)?;
@@ -310,7 +306,7 @@ fn act_inner(
         return Ok(());
     }
     let text = typed(d, step, a, &t)?;
-    ready(d, &t, timeout, "editable")?.map_err(refused)?;
+    ready(d, &t, timeout, "editable")?.map_err(Fail::Plain)?;
     if text.is_empty() {
         d.dj("empty", &t)?;
     } else {
@@ -425,7 +421,7 @@ fn keys_walk(
 ) -> Result<(), Fail> {
     let reached = tab_to(d, t, timeout, fact)?;
     if !reached && d.job["keys"]["pointer"] == true && a["click"].is_object() {
-        let (x, y) = pointed(d, t, timeout)?.map_err(|m| refused(step, a, timeout, m))?;
+        let (x, y) = pointed(d, t, timeout)?.map_err(Fail::Plain)?;
         mouse(d, "mouseMoved", x, y, false)?;
         mouse(d, "mousePressed", x, y, true)?;
         mouse(d, "mouseReleased", x, y, true)?;
@@ -528,11 +524,7 @@ pub fn expect_one(
                 ),
                 Err(other) => return Err(other),
             };
-            let spent = if d.virtual_time {
-                waited
-            } else {
-                started.elapsed().as_millis() as u64
-            };
+            let spent = d.spent(started, waited);
             if spent >= timeout {
                 return Err(fail(d, &last.1, last.0, Some(last.2)));
             }
@@ -549,15 +541,9 @@ pub fn expect_one(
             return Ok(Some(Err(refusal(&l, count(&p)).unwrap_or_default())));
         }
         let shown = count(&p) == 1 && p["visible"] == true;
-        if hidden {
-            return Ok((!shown).then_some(Ok(p)));
-        }
-        if !shown {
-            return Ok(None);
-        }
-        Ok(Some(Ok(p)))
+        Ok((shown != hidden).then_some(Ok(p)))
     })?;
-    let p = match got {
+    let mut p = match got {
         Some(Ok(p)) => p,
         Some(Err(why)) => return Err(fail(d, &why, true, None)),
         None => {
@@ -566,7 +552,6 @@ pub fn expect_one(
             return Err(fail(d, &why, true, None));
         }
     };
-    let mut p = p;
     if let (false, Some(want)) = (hidden, e["text"].as_str()) {
         let started = Instant::now();
         let mut waited = 0;
@@ -575,11 +560,7 @@ pub fn expect_one(
             if text.contains(want) {
                 break;
             }
-            let spent = if d.virtual_time {
-                waited
-            } else {
-                started.elapsed().as_millis() as u64
-            };
+            let spent = d.spent(started, waited);
             if spent >= timeout {
                 let found: String = text.trim().chars().take(80).collect();
                 return Err(fail(

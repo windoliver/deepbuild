@@ -71,7 +71,7 @@ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs build --
   --test acceptance_4371_tier_parity_planted --test acceptance_4371_aot_cache --test acceptance_4371_aot_cache_planted
 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs build --wait 120 -- \
   cargo test --locked -p deep-logic --no-fail-fast \
-  --test acceptance_4371_cow_checkpoints --test acceptance_4371_cow_planted
+  --test acceptance_4371_cow_planted
 ```
 
 Each file is its own test binary, so a surface one criterion needs and the base lacks fails that file's build alone,

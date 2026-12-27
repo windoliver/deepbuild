@@ -6,6 +6,7 @@ export interface Pin {
   program: string;
   selfContained: string;
   ownErrors: readonly string[];
+  docsCache: string;
 }
 
 const MACOS: Pin = {
@@ -16,6 +17,7 @@ const MACOS: Pin = {
   program: 'Godot.app/Contents/MacOS/Godot',
   selfContained: '_sc_',
   ownErrors: ['ERROR: Condition "ret != noErr" is true. Returning: "" at: get_system_ca_certificates (platform/macos/os_macos.mm:991)'],
+  docsCache: 'UlNSQwAAAAAAAAAABAAAAAUAAAAGAAAACQAAAFJlc291cmNlAAAAAAAAAAAAAwAAAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAAAAGAAAAHJlc291cmNlX2xvY2FsX3RvX3NjZW5lAA4AAAByZXNvdXJjZV9uYW1lAAcAAABzY3JpcHQAFgAAAG1ldGFkYXRhL3ZlcnNpb25faGFzaAARAAAAbWV0YWRhdGEvY2xhc3NlcwAAAAAAAQAAABcAAABsb2NhbDovL1Jlc291cmNlXzdlZHBlAPwAAAAAAAAACQAAAFJlc291cmNlAAMAAAACAAAAAQAAAAMAAAAFAAAANQAAADEwNDA2MzgyMjQvMjIxMzk1MDQ5OC8zODI1MjE2NDM3LzQyMzE4OTY0MTAyNTI0NTg2NDYABAAAAB4AAAAAAAAAUlNSQw==',
 };
 
 const LINUX_X86_64: Pin = {
@@ -26,6 +28,7 @@ const LINUX_X86_64: Pin = {
   program: 'Godot_v4.5-stable_linux.x86_64',
   selfContained: '_sc_',
   ownErrors: [],
+  docsCache: 'UlNSQwAAAAAAAAAABAAAAAUAAAAGAAAACQAAAFJlc291cmNlAAAAAAAAAAAAAwAAAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAAAAGAAAAHJlc291cmNlX2xvY2FsX3RvX3NjZW5lAA4AAAByZXNvdXJjZV9uYW1lAAcAAABzY3JpcHQAFgAAAG1ldGFkYXRhL3ZlcnNpb25faGFzaAARAAAAbWV0YWRhdGEvY2xhc3NlcwAAAAAAAQAAABcAAABsb2NhbDovL1Jlc291cmNlXzdlZHBlAPwAAAAAAAAACQAAAFJlc291cmNlAAMAAAACAAAAAQAAAAMAAAAFAAAANQAAADEwNDA2MzgyMjQvMjIxMzk1MDQ5OC8zODI1MjE2NDM3LzU4MDg2MjE2NTAyMDM3MzYxNjkABAAAAB4AAAAAAAAAUlNSQw==',
 };
 
 export const PINS: Readonly<Record<string, Pin>> = { 'darwin arm64': MACOS, 'darwin x64': MACOS, 'linux x64': LINUX_X86_64 };
@@ -35,10 +38,7 @@ export const ENGINE = {
   cacheFolder: '.godot',
   binaryExtensions: ['anim', 'atlastex', 'curvetex', 'dpitex', 'fontdata', 'lmbake', 'material', 'mesh', 'meshlib', 'meshtex', 'mp3str', 'multimesh', 'occ', 'oggvorbisstr', 'phymat', 'repl', 'res', 'sample', 'scn', 'shape', 'stylebox', 'tex', 'theme', 'translation'],
   editorData: 'editor_data',
-  docsCache: {
-    path: 'editor_data/cache/editor_doc_cache-4.5.res',
-    base64: 'UlNSQwAAAAAAAAAABAAAAAUAAAAGAAAACQAAAFJlc291cmNlAAAAAAAAAAAAAwAAAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAAAAGAAAAHJlc291cmNlX2xvY2FsX3RvX3NjZW5lAA4AAAByZXNvdXJjZV9uYW1lAAcAAABzY3JpcHQAFgAAAG1ldGFkYXRhL3ZlcnNpb25faGFzaAARAAAAbWV0YWRhdGEvY2xhc3NlcwAAAAAAAQAAABcAAABsb2NhbDovL1Jlc291cmNlXzdlZHBlAPwAAAAAAAAACQAAAFJlc291cmNlAAMAAAACAAAAAQAAAAMAAAAFAAAANQAAADEwNDA2MzgyMjQvMjIxMzk1MDQ5OC8zODI1MjE2NDM3LzQyMzE4OTY0MTAyNTI0NTg2NDYABAAAAB4AAAAAAAAAUlNSQw==',
-  },
+  docsCache: 'editor_data/cache/editor_doc_cache-4.5.res',
   loadEveryScript: [
     'extends SceneTree',
     '',

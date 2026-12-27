@@ -25,6 +25,7 @@ mod frames;
 mod grips;
 mod laws;
 mod pairs;
+mod ragdolls;
 pub mod rates;
 mod rolls;
 mod scales;
@@ -40,6 +41,7 @@ mod tilted;
 mod turns;
 mod vehicles;
 pub mod walks;
+mod wings;
 
 pub use fixtures::{all, test_capped};
 pub use vehicles::car_world;
@@ -162,6 +164,8 @@ pub enum Measure {
         body: &'static str,
         step: usize,
     },
+    Tyres(vehicles::TyreMeasure),
+    Bikes(vehicles::BikeMeasure),
     /// #251: the radius of the circle `point` on `body` traces from step `step`, over one turn.
     Circle {
         body: &'static str,
@@ -204,6 +208,7 @@ pub enum Measure {
     Turn {
         body: &'static str,
     },
+    Rotated(ragdolls::Rotated),
     /// #2241: how far `body` has moved along `along` by the end of step `step`, m, signed.
     Along {
         body: &'static str,
@@ -477,6 +482,10 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
     let rank = occurrence::ranks(w);
     let rate = w.step_rate;
     let start = b.read();
+    let placed = |id: &str| {
+        let body = body_of(&start, id).ok_or_else(|| format!("{id} isn't a body"))?;
+        Ok::<_, String>(body.pos)
+    };
     let mut t = Trace {
         rate,
         states: vec![start.clone()],
@@ -499,18 +508,14 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
             .collect();
         let mut targets = Targets::default();
         for (id, v) in &f.moves {
-            let from = body_of(&start, id)
-                .ok_or_else(|| format!("{id} isn't a body"))?
-                .pos;
+            let from = placed(id)?;
             let s = k as f64 / rate;
             targets
                 .poses
                 .insert((*id).into(), [0, 1, 2].map(|i| from[i] + v[i] * s));
         }
         for (id, a, steps) in &f.lifts {
-            let from = body_of(&start, id)
-                .ok_or_else(|| format!("{id} isn't a body"))?
-                .pos;
+            let from = placed(id)?;
             let (s, held) = (k as f64 / rate, *steps as f64 / rate);
             let rise = if s <= held {
                 0.5 * a * s * s
@@ -693,9 +698,7 @@ fn met(t: &Trace, m: &walks::Meet) -> Reading {
             }
         }
     }
-    if !broke.is_empty() {
-        r.broke = Some(broke.join("; "));
-    }
+    r.broke = joined(&broke);
     r
 }
 
@@ -730,6 +733,15 @@ fn reading(value: Option<f64>, extra: Value) -> Reading {
         extra: extra.as_object().cloned().unwrap_or_default(),
         broke: None,
     }
+}
+
+fn at_step(found: Option<(usize, f64)>, what: &str, id: &str) -> Reading {
+    let step = found.map(|f| f.0);
+    reading(found.map(|f| f.1), json!({what: id, "step": step}))
+}
+
+fn joined(broke: &[String]) -> Option<String> {
+    (!broke.is_empty()).then(|| broke.join("; "))
 }
 
 fn farthest(values: impl Iterator<Item = (usize, f64)>, answer: f64) -> Option<(usize, f64)> {
@@ -843,10 +855,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                     Some((k, js.iter().find(|j| j.id == *joint)?.coordinate?.abs()))
                 })
                 .reduce(|best, x| if x.1 > best.1 { x } else { best });
-            reading(
-                top.map(|x| x.1),
-                json!({"joint": joint, "step": top.map(|x| x.0)}),
-            )
+            at_step(top, "joint", joint)
         }
         Measure::When { kind, a, b } => {
             let row = t.rows.iter().find(|r| kind_is(r, kind) && between(r, a, b));
@@ -998,6 +1007,8 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             vehicles::speed_of(&t.states, body, *step),
             json!({"body": body}),
         ),
+        Measure::Tyres(m) => vehicles::measured(m, &t.states, &t.vehicles, t.rate),
+        Measure::Bikes(m) => vehicles::balanced(m, &t.states, &t.vehicles, t.rate),
         Measure::Circle { body, point, step } => reading(
             vehicles::circle_of(&t.states, body, *point, *step),
             json!({"body": body}),
@@ -1012,10 +1023,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             let loads =
                 steps.filter_map(|(k, s)| Some((k, body_of(s, body)?.contact_impulse * t.rate)));
             let worst = farthest(loads, f.answer);
-            reading(
-                worst.map(|w| w.1),
-                json!({"body": body, "step": worst.map(|w| w.0)}),
-            )
+            at_step(worst, "body", body)
         }
         Measure::Force { output, from, to } => {
             let o = w.outputs.get(*output);
@@ -1033,26 +1041,13 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                 Some((k, v[0]))
             });
             let worst = farthest(forces, f.answer);
-            reading(
-                worst.map(|w| w.1),
-                json!({"output": output, "step": worst.map(|w| w.0)}),
-            )
+            at_step(worst, "output", output)
         }
         Measure::Angle { joint, from } => {
             let at = t.joints.iter().enumerate().skip(*from);
             let angles =
                 at.filter_map(|(k, js)| Some((k, js.iter().find(|j| j.id == *joint)?.coordinate?)));
-            let worst = angles.reduce(|a, b| {
-                if (b.1 - f.answer).abs() > (a.1 - f.answer).abs() {
-                    b
-                } else {
-                    a
-                }
-            });
-            reading(
-                worst.map(|w| w.1),
-                json!({"joint": joint, "step": worst.map(|w| w.0)}),
-            )
+            at_step(farthest(angles, f.answer), "joint", joint)
         }
         Measure::Carried { body, ground, step } => {
             let (p, q) = (path(t, body), path(t, ground));
@@ -1068,21 +1063,8 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             let sink = p.get(*step).zip(p.first()).map(|(a, z)| z[1] - a[1]);
             reading(sink, json!({"body": body}))
         }
-        Measure::Turn { body } => {
-            let rots: Vec<[f64; 4]> = t
-                .states
-                .iter()
-                .filter_map(|s| body_of(s, body).map(|b| b.rot))
-                .collect();
-            let turns = rots.iter().map(|q| centres::turn_between(rots[0], *q));
-            let most = turns
-                .enumerate()
-                .reduce(|a, b| if b.1 > a.1 { b } else { a });
-            reading(
-                most.map(|m| m.1),
-                json!({"body": body, "step": most.map(|m| m.0)}),
-            )
-        }
+        Measure::Turn { body } => centres::most_turned(t, body),
+        Measure::Rotated(m) => m.read(t),
         Measure::Along { body, along, step } => {
             let p = path(t, body);
             let ends = p.get(*step).zip(p.first());
@@ -1097,10 +1079,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             });
             let off = |x: &(usize, f64)| (x.1 - f.answer).abs();
             let worst = speeds.max_by(|a, b| off(a).total_cmp(&off(b)));
-            reading(
-                worst.map(|w| w.1),
-                json!({"body": body, "step": worst.map(|w| w.0)}),
-            )
+            at_step(worst, "body", body)
         }
         Measure::Meet(m) => met(t, m),
         Measure::Slide { body, from } => seams::slid(t, body, *from, f.answer),
@@ -1227,6 +1206,8 @@ fn named_measure(m: &Measure) -> String {
             format!("distance {body} travels from step {step} until it stops, m")
         }
         Measure::Speed { body, step } => format!("speed of {body} after step {step}, m/s"),
+        Measure::Tyres(m) => m.what(),
+        Measure::Bikes(m) => m.what(),
         Measure::Circle { body, .. } => {
             format!("radius of the circle {body}'s rear axle traces over one turn, m")
         }
@@ -1249,6 +1230,7 @@ fn named_measure(m: &Measure) -> String {
             format!("how far {body} is below where it started after step {step}, m")
         }
         Measure::Turn { body } => format!("most {body} turned from how it was built, deg"),
+        Measure::Rotated(m) => m.named(),
         Measure::Along { body, step, .. } => {
             format!("how far {body} has moved along its belt by step {step}, m")
         }

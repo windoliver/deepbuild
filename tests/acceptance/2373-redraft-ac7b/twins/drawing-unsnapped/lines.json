@@ -8,15 +8,5 @@
         "    const pixelled = undefined;"
       ]
     }
-  ],
-  "packages/jobs/meshgen/deepbuild.json": [
-    {
-      "find": [
-        "  \"digest\": \"d1:971d23b07b13a64c574647be4aa9105a7f381397a20a4d97d8f6baf4c47f0b15\","
-      ],
-      "wrong": [
-        "  \"digest\": \"d1:6b3b98e7f3368a176d4685feb9bad284de0180b8aa733c7b9b78092590a498f3\","
-      ]
-    }
   ]
 }

@@ -1,74 +1,74 @@
 [
   {
     "name": "scene3d_01_lighthouse.png",
-    "bytes": 120481,
-    "sha256": "18a13a21cc7d43a3d48f44e8e01715839944d4a66c220e40ad43722adfb2bb27",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 152341,
+    "sha256": "f3f8f18e79168877c085222077f63a5dd7711afb434bda1bf363b0f969c1274f",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_01_lighthouse.webm",
-    "bytes": 224845,
-    "sha256": "8f436022b55b5988514cc733db52b4d27d94b1d199f044604eb944e31bac6733",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 203802,
+    "sha256": "7a8d2978c9328916b593282a451ad5a37275ed0b8c7d5fb3bde6ef53f2aa1576",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_02_potter.png",
-    "bytes": 84669,
-    "sha256": "508a40e8bbcbffdbf98d657a219f93e4ff8616f85d44a3f1119f69e98541d873",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 85605,
+    "sha256": "1296ac2f1b1b13f34780ecb04c9b0edaa1c47b82e16abf53092184765c02442d",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_02_potter.webm",
-    "bytes": 225502,
-    "sha256": "e0fb0f048d69b5888a1c131f00736a9711a350e21ce6aed5f829de97131ca740",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 193070,
+    "sha256": "37634a51173b80271b467b92fb17102b0b5e8fdcdd56787ee634944633ff01c7",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_03_orchard.png",
     "bytes": 162339,
     "sha256": "9f595502daa9a22dcf828a4e6549ce5a0b2dac673a38c329d37f61ec23a9d664",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_03_orchard.webm",
-    "bytes": 163287,
-    "sha256": "29ff4620f3dc428b5f275fa96fef73642a56d4a42878e0dda35574ebb857cf57",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 157146,
+    "sha256": "011a9086216a35ce155fd3049f3f012133cefaa0e77734fd371be2ad5a4e4bae",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_04_swan.png",
     "bytes": 106189,
     "sha256": "c3e08a0669ff3850b62d94c96f35cd3551047e038f1759a8176089081d83843d",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_04_swan.webm",
-    "bytes": 90187,
-    "sha256": "ac0ead5534c42796a5fecc1411fa7f8f189ca82e334d0e40279101a765681c0f",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 90219,
+    "sha256": "1df9533a9165886417eb0a8b90beabc738e59d7f7bd7c7615a13b7bf1beed3a0",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_05_boiler.png",
-    "bytes": 187377,
-    "sha256": "005f15e9b995f35ac802ae2c445163e795c2694d43c79248705c4985414e9c27",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 187389,
+    "sha256": "be8ec84cb8ce8368f66e26f84831fd629237626f8a310dbdd2b66840167d2459",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_05_boiler.webm",
-    "bytes": 195083,
-    "sha256": "646485c90d2b341c3fd4b1b4e2127c5da30f44accacc9220284434a0d2f670c5",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 194141,
+    "sha256": "fc5634b0c6cbcc05b09b1e220264e6b9a0d1b60ec585ac3e4d361b394b999e16",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_06_mill.png",
-    "bytes": 61084,
-    "sha256": "5b75f42a33fdd9008953e999cf611e7816093f146e26ff5a333f7dda546a2778",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 61069,
+    "sha256": "e97d8a1fc3788b6f55f382bd2072455444955b112cf0b368ddbd7375396e176d",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   },
   {
     "name": "scene3d_06_mill.webm",
-    "bytes": 424010,
-    "sha256": "8edff029d04acb882ebecd5f8a11db082c570f4fbeb24643a93c2876727205c5",
-    "commit": "ba05b335dfd27d7d79931468735f8b3ace79f67a"
+    "bytes": 414355,
+    "sha256": "0314bcc577c4c97dfd90c6a9059d8e383d00c1cef3613aefe65155bcb42156a4",
+    "commit": "31d05382be547e99855776221982529ff99db7c5"
   }
 ]

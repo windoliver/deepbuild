@@ -1,10 +1,10 @@
 {
  "fixture": "art.mosaic.3d",
  "fingerprint": {
-  "os": "27.2 (26B8119)",
-  "gpu": "Apple M5 Max",
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
   "driver": "Metal",
   "wgpu": "30.0.1"
  },
- "pixels": "ff46e2d3c00008579f00352893e93a08b48a9442313dc0e52c2eff52f7bab047"
+ "pixels": "d4cb563d0af9791834df2ca5880fa1a3411283520770ba7c103ffb566c82a1d5"
 }

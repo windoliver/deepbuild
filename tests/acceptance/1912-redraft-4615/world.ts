@@ -14,7 +14,7 @@ const BAKE = join(REPO, 'packages/jobs/bake');
 const UNWRAP = join(REPO, 'packages/jobs/unwrap');
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 export const BAKE_TOOL = 'deep-bake@1.0.0';
-export const UNWRAP_TOOL = 'planar-unwrap@1.0.0';
+export const UNWRAP_TOOL = 'planar-unwrap@1.0.1';
 
 export type Line = { [key: string]: any };
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

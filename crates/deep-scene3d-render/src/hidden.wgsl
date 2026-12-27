@@ -26,7 +26,7 @@ const HIDDEN_STACKS: bool = false;
 @fragment
 fn hidden_depth_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @builtin(frag_depth) f32 {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        || !band_keeps(vec2<u32>(in.pos.xy), in.mask.x) {
         discard;
     }
     if (in.flags & MATERIAL) != 0u {

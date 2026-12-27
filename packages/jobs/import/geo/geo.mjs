@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gridImport } from './grid.mjs';
 import { plateHeights } from './heights.mjs';
 import { buildLayer } from './layer.mjs';
 import { geojsonFeatures, topojsonFeatures } from './read.mjs';
@@ -7,6 +8,7 @@ import { encodeShapes } from './shapes.mjs';
 import { readTiff } from './tiff.mjs';
 
 const PLANT = process.env.DEEP_899_PLANT;
+const GRID_PLANT = process.env.DEEP_1371_PLANT;
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
@@ -104,10 +106,16 @@ function heightImport(params, inputs) {
   };
 }
 
+function dataImport(params, inputs) {
+  const bytes = filesOf(inputs).get(params.file);
+  if (!bytes) throw new Refused('geo.input', `file names ${params.file}, which no input holds`);
+  return gridImport(readTiff(bytes, 'data'), params, listed(inputs?.document), GRID_PLANT);
+}
+
 function convert(params, inputs) {
   switch (params?.from) {
     case 'geojson': case 'topojson': return layerImport(params, inputs);
-    case 'geotiff': return heightImport(params, inputs);
+    case 'geotiff': return params.role === 'data' ? dataImport(params, inputs) : heightImport(params, inputs);
     default: throw new Refused('geo.params', `from is ${JSON.stringify(params?.from)}, and this tool imports geojson, topojson and geotiff`);
   }
 }

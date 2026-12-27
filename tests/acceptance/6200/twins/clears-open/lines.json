@@ -1,0 +1,12 @@
+{
+  "scripts/main-watch.mjs": [
+    {
+      "find": [
+        "    const open = new Set(lsof.stdout.split('\\n').filter((line) => line.startsWith(`n${real}/`)).map((line) => line.slice(1)));"
+      ],
+      "wrong": [
+        "    const open = new Set();"
+      ]
+    }
+  ]
+}

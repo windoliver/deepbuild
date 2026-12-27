@@ -2,12 +2,20 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use deep_canvas_scene3d::look::Look3;
+use deep_gpu::device::Device;
 use deep_gpu::meter::Rung;
 use serde_json::Value;
 
 use super::{pair, stub_of, Args, Event, Moved, Open, Purpose, Reports, MOVED_SHAPES};
 use crate::liveview::surface_of;
 use crate::refused;
+
+impl Args {
+    pub(super) fn on(mut self, device: &Device) -> Args {
+        self.look.traces = deep_scene3d_render::rays::allowed(device);
+        self
+    }
+}
 
 pub(super) fn parse(call: &Value, out: &str) -> Result<Args, Value> {
     let bad = |what: &str| refused("bad_input", what);

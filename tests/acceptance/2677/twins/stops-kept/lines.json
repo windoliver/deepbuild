@@ -1,0 +1,11 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "    this.stops.set(stop.session, (this.stops.get(stop.session) ?? []).filter((s) => s !== stop));",
+        "    this.stopIds.delete(stop.id);"
+      ],
+      "wrong": ["    this.stops.set(stop.session, (this.stops.get(stop.session) ?? []).filter((s) => s !== stop));"]
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 use super::*;
 
+mod series_read;
+use series_read::reading_max;
+pub(crate) use series_read::series_read;
+
 /// The fields each item declares, before its program is checked.
 pub(super) struct Declared {
     program: String,
@@ -39,6 +43,8 @@ pub(super) struct Declared {
     /// `circuit`: its nodes and parts, built into a table at check (#1181).
     circuit: Option<Value>,
     tiles: Option<Value>,
+    race: Option<Value>,
+    roads: Option<Value>,
     /// The item's fields as given, for its bake key.
     given: String,
     live: Option<Value>,
@@ -82,7 +88,11 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "separation",
             "circuit",
             "tiles",
+            "race",
+            "roads",
             "behave",
+            "story",
+            "team",
             "source",
             "live",
         ]
@@ -109,28 +119,11 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
     let step = hz
         .ok_or_else(|| bad("step_rate", "step_rate is a number of hertz".into()))
         .and_then(|hz| deep_canvas::time::step_length(hz).map_err(|e| bad("step_rate", e)))?;
-    let reads: Vec<String> = match params.get("reads") {
-        None => Vec::new(),
-        Some(Value::Array(a)) => a
-            .iter()
-            .map(|r| r.as_str().map(str::to_string))
-            .collect::<Option<_>>()
-            .ok_or_else(|| bad("reads", "reads is a list of IDs and array paths".into()))?,
-        Some(_) => {
-            return Err(bad(
-                "reads",
-                "reads is a list of IDs and array paths".into(),
-            ))
-        }
-    };
+    let reads = crate::interfaces::strings(params.get("reads"))
+        .ok_or_else(|| bad("reads", "reads is a list of IDs and array paths".into()))?;
     let mut writes = Vec::new();
     let mut refused = Vec::new();
-    for (name, w) in params
-        .get("writes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, w) in deep_canvas::document::entries_in(params.get("writes")) {
         if !own_name(name) {
             refused.push(refusal(
                 "write",
@@ -294,16 +287,9 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             )
         })?,
     };
-    let assets: Vec<String> = match params.get("assets") {
-        None => Vec::new(),
-        Some(Value::Array(a)) => a
-            .iter()
-            .map(|r| r.as_str().map(str::to_string))
-            .collect::<Option<_>>()
-            .ok_or_else(|| bad("assets", "assets is a list of asset IDs".into()))?,
-        Some(_) => return Err(bad("assets", "assets is a list of asset IDs".into())),
-    };
-    let links = links::declared(params.get("links"))
+    let assets = crate::interfaces::strings(params.get("assets"))
+        .ok_or_else(|| bad("assets", "assets is a list of asset IDs".into()))?;
+    let links = links::pairs(params.get("links"))
         .ok_or_else(|| bad("links", "links is a list of {name, asset}".into()))?;
     let fires = super::fires::declared(params.get("fires")).map_err(|e| bad("fires", e))?;
     let services =
@@ -381,6 +367,8 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         separation: params.get("separation").cloned(),
         circuit: params.get("circuit").cloned(),
         tiles: params.get("tiles").cloned(),
+        race: params.get("race").cloned(),
+        roads: params.get("roads").cloned(),
         given: Value::Object(params.clone()).to_string(),
         live: params.get("live").cloned(),
     })
@@ -393,10 +381,7 @@ pub(super) fn preview_of(v: &Value) -> Result<(Vec<String>, Vec<Write>), Vec<Val
     let Some(o) = v.as_object() else {
         return Err(vec![what("preview is {reads, writes}".into())]);
     };
-    if let Some(k) = o
-        .keys()
-        .find(|k| !["reads", "writes"].contains(&k.as_str()))
-    {
+    if let Some(k) = unknown(v, &["reads", "writes"]) {
         return Err(vec![what(format!("preview has no field {k}"))]);
     }
     let reads: Vec<String> = o
@@ -406,12 +391,7 @@ pub(super) fn preview_of(v: &Value) -> Result<(Vec<String>, Vec<Write>), Vec<Val
         .ok_or_else(|| vec![what("preview.reads is a list of control IDs".into())])?;
     let mut writes = Vec::new();
     let mut refused = Vec::new();
-    for (name, w) in o
-        .get("writes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, w) in deep_canvas::document::entries_in(o.get("writes")) {
         let ty = w.get("type").and_then(Value::as_str).and_then(Ty::named);
         let count = w
             .get("count")
@@ -489,6 +469,12 @@ pub(super) fn region_map(
             (crate::draws::SIZE, "draws".to_string(), Read::Draws)
         } else if r == crate::world::seats::READ {
             (crate::world::seats::SIZE, "seats".to_string(), Read::Seats)
+        } else if r == crate::world::seats::LOCAL {
+            (
+                crate::world::seats::LOCAL_SIZE,
+                "u8".to_string(),
+                Read::LocalSeats,
+            )
         } else if let Some((size, ty)) = controls.get(r) {
             (*size, ty.to_string(), Read::Control)
         } else if let Some(read) = series_read(r, sources) {
@@ -690,7 +676,7 @@ pub(super) fn region_map(
     }
     // Then each input it fires: its i32 count and its number fields, end to end from fires_at.
     let mut at = 0u32;
-    for f in &d.fires {
+    for f in d.fires.iter().filter(|f| f.on_emit.is_none()) {
         entries.push(Region {
             region: "fires",
             name: format!("{}.{}", f.world, f.input),
@@ -710,6 +696,14 @@ pub(super) fn region_map(
         entries,
     };
     (layout, refused, mirrors)
+}
+
+fn kept<T>(
+    field: &Option<Value>,
+    refused: &mut Vec<Value>,
+    read: impl FnOnce(&Value) -> Result<T, Value>,
+) -> Option<T> {
+    read(field.as_ref()?).map_err(|e| refused.push(e)).ok()
 }
 
 /// A piece's controls, its logic items' declared fields by ID, and the IDs of its same-machine
@@ -741,7 +735,8 @@ pub(super) fn declarations(piece: &Value) -> Result<Declarations, Refused> {
             continue;
         }
         // A floor path steps nothing: a lane graph is built from it (#981).
-        if item.get("kind").and_then(Value::as_str) == Some("path@1") {
+        let kind = item["kind"].as_str();
+        if matches!(kind, Some("path@1" | "curve@1" | "projection@1")) {
             continue;
         }
         if item.get("kind").and_then(Value::as_str) == Some(crate::pages::cells::KIND) {
@@ -792,31 +787,6 @@ pub fn region_maps(
     Ok(out)
 }
 
-/// A read of one series of a series source, `reading:<source>#<series>`: a scalar reading
-/// delivered as its source's are.
-pub(crate) fn series_read(r: &str, sources: &Sources) -> Option<Read> {
-    let (src, series) = r.split_once('#')?;
-    match sources.get(src)? {
-        Read::Reading {
-            each,
-            max,
-            shape: Shape::Series(_),
-        } if !series.is_empty() => Some(Read::Reading {
-            each: *each,
-            max: *max,
-            shape: Shape::Scalar,
-        }),
-        _ => None,
-    }
-}
-
-fn reading_max(r: &Read) -> u32 {
-    match r {
-        Read::Reading { max, .. } => *max,
-        _ => 0,
-    }
-}
-
 pub fn setting_read(name: &str) -> String {
     format!("settings.{name}")
 }
@@ -850,16 +820,15 @@ pub(super) type Sources = BTreeMap<String, Read>;
 
 pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
     let mut sources = BTreeMap::new();
-    for name in piece
-        .get("world_reads")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
+    for name in
+        deep_canvas::document::elements_in(piece.get("world_reads")).filter_map(Value::as_str)
     {
         let read = match name.rsplit('.').next() {
             Some("pos") => Read::Centre,
-            Some("yaw" | "speed") => Read::Number,
+            Some(
+                "yaw" | "speed" | "lean" | "engine_speed" | "gear" | "dent" | "lift" | "drag"
+                | "alpha",
+            ) => Read::Number,
             _ => Read::World,
         };
         sources.insert(name.to_string(), read);
@@ -870,17 +839,11 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
         ("occurrence_reads", Read::Rows),
     ];
     for (field, read) in published {
-        let names = piece.get(field).and_then(Value::as_array);
-        for name in names.into_iter().flatten().filter_map(Value::as_str) {
+        for name in deep_canvas::document::elements_in(piece.get(field)).filter_map(Value::as_str) {
             sources.insert(name.to_string(), read.clone());
         }
     }
-    for (name, src) in piece
-        .get("sources")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, src) in deep_canvas::document::entries_in(piece.get("sources")) {
         sources.insert(format!("reading:{name}"), source(name, src)?);
     }
     Ok(sources)
@@ -905,23 +868,16 @@ pub fn check_bound(
     history: &mut History,
     services: &[crate::services::Service],
 ) -> Result<Piece, Refused> {
-    let assets = piece
-        .get("assets")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+    check_in(piece, planted, history, &carried(piece), services)
+}
+
+pub(crate) fn carried(piece: &Value) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     // The build's first-party packs' assets come with them (#416).
     let first_party = crate::first_party::assets();
-    check_in(
-        piece,
-        planted,
-        history,
-        &|sha| {
-            B64.decode(assets.get(sha).or(first_party.get(sha))?.as_str()?)
-                .ok()
-        },
-        services,
-    )
+    move |sha| {
+        let held = piece["assets"].get(sha).or(first_party.get(sha))?;
+        B64.decode(held.as_str()?).ok()
+    }
 }
 
 /// [`check`], each asset's bytes read by `stored` (a document's from the evidence store, #544)
@@ -1112,8 +1068,8 @@ pub fn check_in(
         }
         // #194: the fire region, each input's count and fields, in declaration order.
         let fires_at = global_at(&given, "fires_at");
-        if !d.fires.is_empty() {
-            let size = u64::from(super::fires::size(&d.fires));
+        let size = u64::from(super::fires::size(&d.fires));
+        if size > 0 {
             match fires_at {
                 None => refused.push(refusal(
                     "region",
@@ -1193,14 +1149,10 @@ pub fn check_in(
                         .map(|e| e.offset)
                 };
                 let write = |name: &str| {
-                    layout
-                        .entries
-                        .iter()
-                        .find(|e| e.region == "writes" && e.name == name)
-                        .map(|e| {
-                            let size = if e.ty == "f64" { 8 } else { 4 };
-                            (e.offset, writes_at + e.offset, e.ty.clone(), e.size / size)
-                        })
+                    layout.write(name).map(|e| {
+                        let size = if e.ty == "f64" { 8 } else { 4 };
+                        (e.offset, writes_at + e.offset, e.ty.clone(), e.size / size)
+                    })
                 };
                 let look = crate::circuit::Lookup {
                     slot: &slot,
@@ -1218,6 +1170,19 @@ pub fn check_in(
                 let t = crate::tiles::build(v).map_err(|r| logic_refused(id, r))?;
                 assets.push((rewrite::hash(&t.bytes), t.bytes.clone()));
                 Some(std::sync::Arc::new(t))
+            }
+        };
+        if let Some(v) = &d.race {
+            let race = crate::race::build(v, piece, d.step).map_err(|r| logic_refused(id, r))?;
+            assets.push((rewrite::hash(&race.bytes), race.bytes));
+        }
+        let roads = match &d.roads {
+            None => None,
+            Some(v) => {
+                let r = crate::roads::of(v, piece, d.step, &asset, &layout)
+                    .map_err(|r| logic_refused(id, r))?;
+                assets.push((rewrite::hash(&r.bytes), r.bytes.clone()));
+                Some(std::sync::Arc::new(r))
             }
         };
         for sha in &d.assets {
@@ -1257,64 +1222,22 @@ pub fn check_in(
             }
             Ok(_) => {}
         }
-        let saves = match d
-            .saves
-            .as_ref()
-            .map(|v| saves_of(v, &layout, memory, &asset, planted))
-        {
-            None => None,
-            Some(Ok(s)) => Some(s),
-            Some(Err(r)) => {
-                refused.push(r);
-                None
-            }
-        };
+        let saves = kept(&d.saves, &mut refused, |v| {
+            saves_of(v, &layout, memory, &asset, planted)
+        });
         // #211: the page region, after every other region, and init's pages.
-        let pages = match &d.pages {
-            None => None,
-            Some(v) => match crate::pages::of(v, &given, memory, &regions, &segments, &asset) {
-                Ok(p) => Some(p),
-                Err(r) => {
-                    refused.push(r);
-                    None
-                }
-            },
-        };
-        let parallel =
-            match d.parallel.as_ref().map(|v| {
-                crate::world::step_blocks::of(v, &given, memory, d.fuel, planted.step_blocks)
-            }) {
-                None => None,
-                Some(Ok(p)) => Some(p),
-                Some(Err(r)) => {
-                    refused.push(r);
-                    None
-                }
-            };
-        let carry = match d
-            .carry
-            .as_ref()
-            .map(|v| crate::carry::carry_of(v, &layout, &d.writes))
-        {
-            None => None,
-            Some(Ok(c)) => Some(c),
-            Some(Err(r)) => {
-                refused.push(r);
-                None
-            }
-        };
-        let profile = match d
-            .profile
-            .as_ref()
-            .map(|v| crate::profile::profile_of(v, &layout, &d.writes, d.seats))
-        {
-            None => None,
-            Some(Ok(p)) => Some(p),
-            Some(Err(r)) => {
-                refused.push(r);
-                None
-            }
-        };
+        let pages = kept(&d.pages, &mut refused, |v| {
+            crate::pages::of(v, &given, memory, &regions, &segments, &asset)
+        });
+        let parallel = kept(&d.parallel, &mut refused, |v| {
+            crate::world::step_blocks::of(v, &given, memory, d.fuel, planted.step_blocks)
+        });
+        let carry = kept(&d.carry, &mut refused, |v| {
+            crate::carry::carry_of(v, &layout, &d.writes)
+        });
+        let profile = kept(&d.profile, &mut refused, |v| {
+            crate::profile::profile_of(v, &layout, &d.writes, d.seats)
+        });
         if !refused.is_empty() {
             return Err(logic_refused(id, refused));
         }
@@ -1339,14 +1262,10 @@ pub fn check_in(
             given,
             step: d.step,
             turn: d.turn,
-            due: d.due.as_ref().map(|n| {
-                layout
-                    .entries
-                    .iter()
-                    .find(|e| e.region == "writes" && &e.name == n)
-                    .expect("due names a write")
-                    .offset
-            }),
+            due: d
+                .due
+                .as_ref()
+                .map(|n| layout.write(n).expect("due names a write").offset),
             reads: d
                 .reads
                 .iter()
@@ -1392,6 +1311,7 @@ pub fn check_in(
             separation,
             circuit,
             tiles,
+            roads,
             cells: Vec::new(),
         });
     }
@@ -1412,11 +1332,7 @@ pub fn check_in(
             )],
         ));
     }
-    let limits = piece
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let limits = deep_canvas::document::entries_in(piece.get("controls"))
         .filter_map(|(id, c)| {
             let choice = c.get("kind").and_then(Value::as_str) == Some("choice");
             let options = || deep_canvas::document::variants::option_names(piece, c);
@@ -1452,9 +1368,7 @@ pub fn check_in(
 /// count 1 a logic item writes, `depth` is 1 to 512 stops, `seen` names an array a logic item
 /// writes, and every logic item steps at one rate, since a rewind returns them all to one step.
 fn rewind_of(r: &Value, items: &[Item]) -> Result<Rewind, Refused> {
-    let bad = |what: String| {
-        Refused(json!({"ok": false, "code": "bad_input", "what": format!("rewind: {what}")}))
-    };
+    let bad = |what: String| Refused(crate::bad(format!("rewind: {what}")));
     let array = |field: &str| -> Result<(usize, &Write, u32, u32), Refused> {
         let path = r.get(field).and_then(Value::as_str).unwrap_or_default();
         let found = path.split_once('.').and_then(|(id, name)| {

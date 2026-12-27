@@ -33,6 +33,7 @@ pub struct Sparks {
     pub cost_ns: Option<f64>,
     pub rows: Option<(String, String)>,
     pub baked: Option<(Arc<Vec<u8>>, u64)>,
+    pub local: Option<f64>,
 }
 
 type Closed = (Vec<Vec<u32>>, Arc<Vec<u32>>, Vec<f32>);
@@ -83,6 +84,7 @@ pub struct Effects {
     pub(crate) linear: wgpu::TextureFormat,
     pub(crate) used: usize,
     pub(crate) crop: Option<[u32; 4]>,
+    pub(crate) lens: [f32; 2],
     pub(crate) window: Option<(Rect, [u32; 2], Vec<wgpu::TextureView>)>,
     pub(crate) bound: Vec<Option<(String, Bound)>>,
     pub(crate) passes: usize,
@@ -152,6 +154,17 @@ impl Effects {
         if let Some(ops) = self.docops.as_mut().filter(|_| replaced) {
             ops.rebuild_after_loss();
         }
+    }
+
+    pub(crate) fn free_targets(&mut self) {
+        self.targets.clear();
+        self.bound.clear();
+        self.sparked.clear();
+        self.upsampled.clear();
+        self.wrote.clear();
+        (self.stroked, self.checked) = (None, None);
+        (self.half, self.window) = (None, None);
+        self.docops.iter_mut().for_each(|ops| ops.free_targets());
     }
 
     pub(crate) fn operator_marks(&self) -> Vec<(String, f64, bool)> {
