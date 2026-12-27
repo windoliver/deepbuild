@@ -18,6 +18,7 @@ const text = readFileSync(file, 'utf8'), planMd5 = md5(text), { plan, errors } =
 if (!plan) refuse(...errors);
 if (verb !== 'check' && process.platform !== 'linux') refuse(`${verb} runs on Linux only`);
 const usedBefore = ['out', 'repo', 'trees'].filter((made) => existsSync(join(folder, made)));
+const runnerNow = () => gitIn(CHECKOUT, ['rev-parse', '--short=10', 'HEAD']).text + gitIn(CHECKOUT, ['status', '--porcelain', '--', 'scripts']).text;
 const orders = () => ordersOf(name, readFileSync(queue, 'utf8'));
 const otherPlan = (ask) => ask?.match(/\bplan ([0-9a-f]{8})\b/)?.[1] !== planMd5.slice(0, 8);
 
@@ -39,13 +40,18 @@ if (verb === 'arm') {
 }
 
 if (verb === 'wait') {
-  const run = new Run({ folder, queue: resolve(queue), plan, planMd5 }), since = Date.now();
+  const run = new Run({ folder, queue: resolve(queue), plan, planMd5 }), since = Date.now(), runner = runnerNow();
   let started = false;
   const close = (why, code) => {
     run.say('END', `exit ${code}; ${why}; nothing started, nothing ran, nothing written`);
     process.exit(code);
   };
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => (started ? run.halt(`${signal}, a stop from outside the run`) : close(`stopped by ${signal} before its GO`, 143)));
+  process.on('uncaughtException', (error) => {
+    if (!started) close(`the wait for its GO failed: ${error.message}`, 1);
+    run.finish('BLOCKED', `the runner itself failed: ${error.message}`);
+    process.exit(1);
+  });
   if (usedBefore.length) close(`the run folder holds ${usedBefore.join(' and ')} of an earlier run`, 1);
   console.log(`WAITING ${name}: for a GO after its newest ASK`);
   const look = setInterval(async () => {
@@ -53,6 +59,7 @@ if (verb === 'wait') {
     if (/\bplan [0-9a-f]{8}\b/.test(ask ?? '') && otherPlan(ask)) close('the newest ASK names another plan', 1);
     if (!go) return Date.now() - since > LIMITS.gateSeconds * 1000 && close(`no GO in ${LIMITS.gateSeconds / 3600} h`, 1);
     clearInterval(look);
+    if (runnerNow() !== runner) close('the checkout this runs from changed while it waited', 1);
     started = true;
     await run.work();
     process.exit(run.code);
