@@ -67,8 +67,9 @@ state: () => Pick<SessionStatePort, "live">;
 
 export class HubReadings {
  constructor(private readonly options: HubReadingsOptions) {}
+  private token: Promise<string | undefined> | undefined;
   private readonly ready = new Ready({
-    forge: async () => new Forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(), READING_MS),
+    forge: async () => new Forge(this.options.settings.forge, await (this.token ??= Promise.resolve(process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? ghToken())), READING_MS),
     live: () => this.options.state().live, plant: () => this.options.settings.plant, now: () => this.options.services.now(),
     appendCore: (kind, data) => this.options.events.appendCore(kind, data as Obj),
   });

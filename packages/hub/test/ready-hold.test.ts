@@ -1,7 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { Forge as Fixture } from '../../../tests/acceptance/3471/forge.js';
+import { issueOf, twelve } from '../../../tests/acceptance/3471/helpers.js';
+import { Forge } from '../src/forge.js';
 import type { Raw, Task } from '../src/forge.js';
 import { Ready } from '../src/ready.js';
 import { SessionState } from '../src/session-state.js';
@@ -126,4 +129,24 @@ it('a session\'s own start, prompts and stops warm the reading, and no tool hook
   expect(hook('s1', 'Stop', { agent_id: 'sub-1' })).toBe(0);
   expect(hook('s1', 'Stop')).toBe(1);
   expect(hook('s1', 'UserPromptSubmit', { prompt: 'fix the price' })).toBe(1);
+});
+
+it('long after the hub\'s first minute, the reading still reads the forge: an issue closed then leaves the reading and the session\'s answer', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const spec = twelve();
+  const fixture = await Fixture.start(spec);
+  try {
+    const cwd = checkout('claude/issue-24-price');
+    const ready = new Ready({ forge: async () => new Forge(fixture.url, undefined, 60_000), live: () => [], plant: () => undefined, now: () => Date.now(), appendCore: async () => undefined });
+    ready.warm(cwd);
+    expect((await ready.first('acme/widgets'))?.number).toBe(24);
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    issueOf(spec, 24).state = 'closed';
+    ready.warm(cwd);
+    await vi.waitFor(async () => expect((await ready.first('acme/widgets'))?.number).toBe(22));
+    await vi.waitFor(async () => expect(await ready.whatsNext('me', cwd)).toContain('#22'));
+  } finally {
+    vi.useRealTimers();
+    await fixture.close();
+  }
 });

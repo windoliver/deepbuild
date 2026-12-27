@@ -77,7 +77,6 @@ export class Ready {
   private readonly closed = new Set<string>();
   private readonly checked = new Map<string, number>();
   private readonly origins = new Map<string, string | undefined>();
-  private forged: Promise<Pick<Forge, 'ready' | 'issueState'>> | undefined;
   private planted = false;
   constructor(private readonly o: ReadyOptions) {}
 
@@ -91,7 +90,7 @@ export class Ready {
     if (h && this.o.now() - h.at < REFRESH_MS) return h.raw;
     const next: { at: number; raw: Raw | undefined; pending?: Promise<Raw | undefined> } = { at: this.o.now(), raw: h?.raw };
     this.held.set(repo, next);
-    next.pending = new Promise<Raw | undefined>((done) => setImmediate(() => void (this.forged ??= this.o.forge()).then((f) => f.ready(repo)).then((raw) => {
+    next.pending = new Promise<Raw | undefined>((done) => setImmediate(() => void this.o.forge().then((f) => f.ready(repo)).then((raw) => {
       if (raw) next.raw = raw;
       done(next.raw);
     }, () => done(next.raw))));
@@ -112,12 +111,9 @@ export class Ready {
     if (this.closed.has(key)) return false;
     if (this.o.now() - (this.checked.get(key) ?? -Infinity) < OWN_MS) return true;
     this.checked.set(key, this.o.now());
-    setImmediate(() => void (this.forged ??= this.o.forge()).then((f) => f.issueState(repo, own)).then((state) => {
+    setImmediate(() => void this.o.forge().then((f) => f.issueState(repo, own)).then((state) => {
       if (state !== 'closed') return;
       this.closed.add(key);
-      const h = this.held.get(repo);
-      if (h) h.at = 0;
-      this.reading(repo);
     }, () => undefined));
     return true;
   }
