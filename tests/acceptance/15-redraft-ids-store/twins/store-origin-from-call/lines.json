@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "        origin: fromAgent || peer.role === 'agent' || earlier?.origin === 'agent' ? 'agent' : peer.role,"
+      ],
+      "wrong": [
+        "        origin: request.origin ?? (fromAgent || peer.role === 'agent' || earlier?.origin === 'agent' ? 'agent' : peer.role),"
+      ]
+    }
+  ]
+}

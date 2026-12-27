@@ -1,0 +1,13 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "          record.origin === 'agent' && 'an agent put it there',"
+      ],
+      "wrong": [
+        "          record.origin === 'agent' && 'an agent put it there',",
+        "          'every file asks',"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "        return save(peer, request, request.bytes, found, request.redaction, missingEnd(found, request.bytes));"
+      ],
+      "wrong": [
+        "        void missingEnd;",
+        "        return save(peer, request, request.bytes, found, request.redaction);"
+      ]
+    }
+  ]
+}
