@@ -9,6 +9,7 @@ const SHADER: &str = concat!(
     include_str!("sheen_table.wgsl"),
     include_str!("bare.wgsl"),
     include_str!("bare_terms.wgsl"),
+    include_str!("hair_fiber.wgsl"),
     include_str!("hair.wgsl"),
     include_str!("brush.wgsl"),
     include_str!("brush_shade.wgsl"),

@@ -3,9 +3,9 @@ use deep_canvas_scene3d::{light, scene::Solid};
 
 pub(crate) const LOBE_ENTRIES: usize = 512;
 
-deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry;
+deep_gpu::paired! { lobe_entry: "scene3d.wgsl", LobeEntry; "hair_table.wgsl", Fiber;
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub(crate) struct LobeEntry {
     pub(crate) v: [[f32; 4]; 8],
 }
@@ -99,12 +99,13 @@ pub(crate) fn fallbacks_of(
     out
 }
 
-pub(crate) fn subsurface_entry(l: &light::Lobes) -> Option<LobeEntry> {
+fn subsurface_entry(l: &light::Lobes, hairs: &[LobeEntry]) -> Option<LobeEntry> {
     if let Some(s) = &l.slabs {
         return Some(slab_entry(s, 0.0));
     }
     if let Some(h) = &l.hair {
-        return Some(hair_entry(h));
+        let fiber = hair_entry(h);
+        return Some(crate::hair::laid_among(hairs, &fiber).unwrap_or(fiber));
     }
     let c = |v: [f64; 3], w: f32| [v[0] as f32, v[1] as f32, v[2] as f32, w];
     (l.subsurface > 0.0).then(|| {
@@ -116,6 +117,23 @@ pub(crate) fn subsurface_entry(l: &light::Lobes) -> Option<LobeEntry> {
         v[1] = c(l.subsurface_radius, f32::from(u8::from(l.subsurface_thin)));
         LobeEntry { v }
     })
+}
+
+pub(crate) fn lobe_entries(
+    s: &Solid,
+    m: &light::Material,
+    l: &light::Lobes,
+    hairs: &[LobeEntry],
+) -> (LobeEntry, Option<LobeEntry>) {
+    let scale = match s.mesh {
+        Some(_) => crate::det::det(&s.model).abs().cbrt(),
+        None => 1.0,
+    };
+    let apart = crate::op_writes(s, crate::gpu::SHEEN);
+    (
+        lobe_entry(l, m.pattern_seed, scale, apart),
+        subsurface_entry(l, hairs),
+    )
 }
 
 pub(crate) fn lobes_at(
@@ -166,6 +184,7 @@ pub(crate) fn hair_entry(h: &light::Hair) -> LobeEntry {
     let a = h.tilt;
     let sigma = h.absorption();
     let f = |x: f64| x as f32;
+    let whole = |v: f64| f(1.0 / v + v.ln() + (1.0 - (-2.0 / v).exp()).ln());
     LobeEntry {
         v: [
             [f(sigma[0]), f(sigma[1]), f(sigma[2]), f(h.ior)],
@@ -173,7 +192,7 @@ pub(crate) fn hair_entry(h: &light::Hair) -> LobeEntry {
             [f(a.sin()), f((2.0 * a).sin()), f((4.0 * a).sin()), 0.0],
             [f(a.cos()), f((2.0 * a).cos()), f((4.0 * a).cos()), 0.0],
             [0.0; 4],
-            [0.0; 4],
+            [whole(v), whole(v / 4.0), whole(4.0 * v), 0.0],
             [0.0; 4],
             [0.0; 4],
         ],

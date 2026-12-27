@@ -56,6 +56,7 @@ pub mod flare;
 mod forward_draw;
 mod glass;
 mod grids;
+mod hair;
 pub mod hdr;
 pub mod held;
 pub mod held_items;
@@ -72,6 +73,7 @@ mod left_out;
 mod lend;
 pub mod lens_resample;
 mod lights_bind;
+mod live_geometry;
 pub mod local;
 pub mod local_tone;
 mod lut;
@@ -149,11 +151,12 @@ use crate::forward_draw::{clear_air, pierced, LOBES, PLAIN, ROWS};
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices, vertices_packed};
 use crate::mesh::{Mesh, MESHES};
+use crate::module::{compute_writes, Clocked};
 pub use crate::module::{
-    draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
-    PostFrame, Profiler, Shared, LIGHT,
+    draw_offscreen, draw_offscreen_texture, read_passes, timed, AfterFrame, Clock, Counts,
+    HdrFrame, Module3, PostFrame, Profiler, Shared, LIGHT,
 };
-pub use crate::op::reads_backdrop;
+pub use crate::op::{answers_light, reads_backdrop};
 pub use crate::op::{
     fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
     SCENE_FRAGMENT_STORAGE_BUFFERS,
@@ -1046,6 +1049,7 @@ struct Batch {
     clouds: Vec<(wgpu::Buffer, u32)>,
     /// One record per inked glyph of its labels.
     labels: Set,
+    labels_on_screen: bool,
     /// One record per image mark (#1992); each one's picture in the same order, with what it was
     /// made from (its hash, and whether its texels were here); and how often they were made.
     images: Set,
@@ -1075,6 +1079,7 @@ struct Batch {
 struct Targets {
     size: [u32; 2],
     rect: Option<rect::Rect>,
+    in_tile: bool,
     linear: wgpu::Texture,
     linear_view: wgpu::TextureView,
     ids: wgpu::Texture,
@@ -1105,6 +1110,7 @@ struct Drawn {
         Arc<AtomicBool>,
     )>,
     color_resolve: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    in_tile: bool,
     at: Option<[u32; 4]>,
     alone: Option<rect::Alone>,
 }
@@ -1189,7 +1195,7 @@ struct Uniforms {
 }
 
 mod lobe_table;
-use lobe_table::{lobe_entry, lobes_at, subsurface_entry, LobeEntry, LOBE_ENTRIES};
+use lobe_table::{lobe_entries, lobes_at, LobeEntry, LOBE_ENTRIES};
 mod renderer;
 use cascades::{cascade_stub, Cascaded};
 pub(crate) use clear::{fade_pipelines, shaded_clear_pipeline};
@@ -2022,6 +2028,7 @@ impl Renderer {
             adjusts: Vec::new(),
             lobe_buffer,
             lobe_table: Vec::new(),
+            hairs: Vec::new(),
             glass: None,
             glass_stub,
             subsurface: None,
@@ -2211,11 +2218,16 @@ impl Renderer {
         p
     }
 
-    fn ensure_targets(&mut self, device: &Device, size: [u32; 2]) {
+    fn ensure_targets(&mut self, device: &Device, size: [u32; 2], samples_read: bool) {
+        let in_tile = self.drawn_below()
+            && !samples_read
+            && self.in_hand.is_empty()
+            && self.accumulate.is_none()
+            && self.color_resolve.is_some();
         if self
             .targets
             .as_ref()
-            .is_some_and(|t| t.size == size && t.rect == self.rect)
+            .is_some_and(|t| t.size == size && t.rect == self.rect && t.in_tile == in_tile)
         {
             return;
         }
@@ -2254,7 +2266,12 @@ impl Renderer {
         };
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let color = if samples > 1 {
-            let ms = ms("scene3d linear ms", format, read);
+            let in_tile_only = wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
+            let usage = match in_tile {
+                true => wgpu::TextureUsages::RENDER_ATTACHMENT | in_tile_only,
+                false => read,
+            };
+            let ms = ms("scene3d linear ms", format, usage);
             (ms, Some(linear_view.clone()))
         } else {
             (linear_view.clone(), None)
@@ -2269,7 +2286,7 @@ impl Renderer {
             binding: 4,
             resource: origin.as_entire_binding(),
         };
-        let color_resolve = self.color_resolve.clone().map(|p| {
+        let color_resolve = self.color_resolve.clone().filter(|_| !in_tile).map(|p| {
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(RESOLVE_PASS),
                 layout: &p.get_bind_group_layout(0),
@@ -2315,12 +2332,14 @@ impl Renderer {
             resolve: (self.resolve.clone(), resolve_bind, self.cut_clear),
             accumulates,
             color_resolve,
+            in_tile,
             at,
         };
         self.lens.rest();
         self.targets = Some(Targets {
             size,
             rect: self.rect,
+            in_tile,
             ids_view,
             depth_view,
             linear,
@@ -2418,25 +2437,6 @@ impl Renderer {
 
     pub fn plant_upscale(&mut self, planted: surface::Planted) {
         self.planted.upscale = planted;
-    }
-
-    /// The frame's internal size: its full size at the surface's scale, once the upscale's
-    /// pipelines are there to return it to full size.
-    fn internal(&self) -> [u32; 2] {
-        self.internal_size(self.size)
-    }
-
-    pub fn internal_size(&self, size: [u32; 2]) -> [u32; 2] {
-        if self.surface.scale != 1.0 && (self.upscale.is_some() || self.history) {
-            surface::scaled(size, self.surface.scale)
-        } else {
-            size
-        }
-    }
-
-    /// What the targets below scale 1 hold on the device, as it reported them; 0 at scale 1.
-    pub fn low_bytes(&self) -> u64 {
-        self.low.as_ref().map_or(0, |_| self.low_bytes.unwrap_or(0))
     }
 
     /// The shadowed local lights' maps at this view (#446; Light policy: local shadows): each
@@ -3092,6 +3092,7 @@ impl Renderer {
             self.ensure_rows(device, scene);
         }
         self.see_held(scene);
+        self.hairs = hair::laid(scene, &self.in_hand);
         // Each solid's rank by ID across the frame: coplanar opaque ties go to the first (#421).
         if !self.planted.ties_by_submission {
             self.ties.rank(&scene.layers, None);
@@ -3202,6 +3203,9 @@ impl Renderer {
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, scene);
+        if self.planted.rays.traces_still {
+            self.grids.forget();
+        }
         let remade = remade | self.covers.upload(device, scene) | self.grids.upload(device, scene);
         if self.tints.upload(device, &scene.tints, keep) | remade {
             self.rebind_lights(device);
@@ -3404,6 +3408,9 @@ impl Renderer {
         let dof = (dof::DOF_PASS, PassSet::DOF);
         self.spent(device, dof, scene.dof.is_some(), from);
         self.prepare_rays(device, scene);
+        if self.log.warming {
+            self.forget_undrawn_shadow_maps();
+        }
         self.log_new();
     }
 
@@ -3552,13 +3559,8 @@ impl Renderer {
         let (Some(m), Some(lobes)) = (s.material.as_ref(), lobes.filter(on)) else {
             return Some(0);
         };
-        let scale = if s.mesh.is_some() {
-            det(&s.model).abs().cbrt()
-        } else {
-            1.0
-        };
-        let e = lobe_entry(&lobes, m.pattern_seed, scale, op_writes(s, gpu::SHEEN));
-        let k = lobes_at(&self.lobe_table, &e, subsurface_entry(&lobes).as_ref())?;
+        let (e, sub) = lobe_entries(s, m, &lobes, &self.hairs);
+        let k = lobes_at(&self.lobe_table, &e, sub.as_ref())?;
         Some((k as u32 + 1) << LOBES_SHIFT)
     }
 
@@ -3981,7 +3983,7 @@ impl Renderer {
 
     /// The camera's occlusion step this frame (#1637): its occluders' depth, the pyramid built
     /// from it, and each list's test; `None` when no list is culled by occlusion.
-    fn occlusion_job(&mut self) -> Option<Job> {
+    fn occlusion_job(&mut self) -> Option<(String, Clocked)> {
         let tests = std::mem::take(&mut self.occlude_runs);
         let occluders = std::mem::take(&mut self.occluders);
         if tests.is_empty() {
@@ -3990,21 +3992,28 @@ impl Renderer {
         let pyramid = self.pyramid.clone()?;
         let pipelines = self.rows.as_ref()?.prepass.clone();
         let frame = self.frame_bind.clone();
-        let profiler = self.profiler.clone();
         let previous = self.planted.pyramid_from_previous_frame;
         self.counts.pyramid = true;
-        Some(Box::new(move |encoder| {
+        let job: Clocked = Box::new(move |clock, encoder| {
+            let test = |clock: &mut dyn Clock, encoder: &mut wgpu::CommandEncoder| {
+                clock.timed(CULL_PASS, encoder, &mut |encoder, writes| {
+                    let writes = compute_writes(writes);
+                    for (k, t) in tests.iter().enumerate() {
+                        let part =
+                            deep_gpu::structural::spanned(writes.as_ref(), k, tests.len() - 1);
+                        t.record(encoder, &pyramid, part);
+                    }
+                });
+            };
             // Every clear before the timed passes: on Metal a pass's timestamps read 0 right after one.
             for t in &tests {
                 t.clear(encoder);
             }
             // The planted program tests against what the pyramid holds from the frame before.
             if previous {
-                for t in &tests {
-                    t.record(encoder, &pyramid);
-                }
+                test(clock, encoder);
             }
-            timed(&profiler, OCCLUDER_PASS, encoder, |encoder, timestamps| {
+            clock.timed(OCCLUDER_PASS, encoder, &mut |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(OCCLUDER_PASS),
                     color_attachments: &[],
@@ -4030,21 +4039,27 @@ impl Renderer {
                     pass.draw_indexed_indirect(args, 0);
                 }
             });
-            match &profiler {
-                Some(p) => {
-                    let p = lock(p);
-                    let q = p.begin_pass_query(cull::PYRAMID_PASS, encoder);
-                    pyramid.record(encoder, q.compute_pass_timestamp_writes());
-                    p.end_query(encoder, q);
-                }
-                None => pyramid.record(encoder, None),
-            }
+            clock.timed(cull::PYRAMID_PASS, encoder, &mut |encoder, writes| {
+                pyramid.record(encoder, compute_writes(writes));
+            });
             if !previous {
-                for t in &tests {
-                    t.record(encoder, &pyramid);
-                }
+                test(clock, encoder);
             }
-        }))
+        });
+        Some((cull::PYRAMID_PASS.into(), job))
+    }
+
+    fn cull_job(&mut self) -> Option<(String, Clocked)> {
+        let runs = std::mem::take(&mut self.cull_runs);
+        if runs.is_empty() {
+            return None;
+        }
+        let job: Clocked = Box::new(move |clock, encoder| {
+            clock.timed(CULL_PASS, encoder, &mut |encoder, writes| {
+                cull::Run::record_all(&runs, encoder, compute_writes(writes));
+            });
+        });
+        Some((CULL_PASS.into(), job))
     }
 
     /// The frame's uniforms, outlines and shadow, and its atlas pages.
@@ -4074,7 +4089,7 @@ impl Renderer {
         // them, and the upscale returns the frame to `scene.size` (#386).
         self.size = scene.size;
         let internal = self.internal();
-        self.ensure_targets(device, internal);
+        self.ensure_targets(device, internal, held::reads_samples(scene, self.recorded));
         self.ensure_framed(device);
         let reads = lobe_table::reads_sheen;
         let mut solids = scene.layers.iter().flat_map(|l| &l.solids);
@@ -4165,7 +4180,10 @@ impl Renderer {
         self.forward = cam.forward;
         let rays = self.rays_wanted(device, scene);
         self.plan_ray_ao(look.ao, scene);
-        let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits()));
+        let rays = rays.then_some((self.rays.ao.is_some(), self.lit_bits(), self.rays.tinted));
+        self.ao.lent = (self.subsurface.as_ref())
+            .filter(|_| !self.recorded.has(PassSet::READ_BACK))
+            .map(|s| s.idle_until_shared()[1].clone());
         self.compiled += self.ao.prepare(
             device,
             &self.scene_module,
@@ -4322,15 +4340,8 @@ impl Renderer {
         }
         self.prepare_locals(device, scene, &frame, &shadowed.kept, &casters);
         self.casters = casters;
-        // A warm-up's prepare (#432) records no pass, so its maps stay undrawn: keyed as drawn,
-        // the frame after it would sample empty maps (#2186). The next frame draws them.
-        if self.log.warming {
-            self.cascaded.keys = [None; 4];
-            self.locals.forget();
-            self.shadow.drawn = None;
-        }
         let dropped = shadowed.dropped;
-        if self.ies.upload(device, &scene.distributions) {
+        if (self.ies).upload(device, &scene.distributions, &self.hairs) {
             self.rebind_lights(device);
         }
         let plan = self.plan_volumes(scene);
@@ -4654,7 +4665,7 @@ impl Renderer {
         }
         for s in &layer.solids {
             match &s.mesh {
-                Some(m) if skins::strands::deformed(s) => self.skinned_mesh(device, s, m),
+                Some(m) if skins::strands::deformed(s) => self.skinned_mesh(device, s, m, scene),
                 Some(m) => self.built_mesh(device, s.shape, m),
                 None => self.mesh(device, s.shape),
             }
@@ -4836,7 +4847,7 @@ impl Renderer {
             k as u32 + 1
         };
         // Its lobes' entry in the frame's lobe table, 0 for none (#428), above the adjust's.
-        let (lobe_table, off) = (&mut self.lobe_table, self.volumes_off);
+        let (lobe_table, hairs, off) = (&mut self.lobe_table, &self.hairs, self.volumes_off);
         let mut lobes_of = |s: &Solid| -> u32 {
             let off = off || through.is_some() && spreads(s);
             let lobes = s.material.as_ref().map(|m| drawn_lobes(s, &m.lobes, off));
@@ -4847,13 +4858,7 @@ impl Renderer {
             // The flakes hash the material's pattern seed with the cell.
             // Thickness scales with the part as glTF's does: a mesh's model, never a primitive
             // mark's size.
-            let scale = if s.mesh.is_some() {
-                det(&s.model).abs().cbrt()
-            } else {
-                1.0
-            };
-            let e = lobe_entry(&lobes, m.pattern_seed, scale, op_writes(s, gpu::SHEEN));
-            let sub = subsurface_entry(&lobes);
+            let (e, sub) = lobe_entries(s, m, &lobes, hairs);
             let k = match lobes_at(lobe_table, &e, sub.as_ref()) {
                 Some(k) => k,
                 None if lobe_table.len() + usize::from(sub.is_some()) < LOBE_ENTRIES => {
@@ -5158,6 +5163,7 @@ impl Renderer {
         }
         batch.points.finish(device, &mut next, &mut written);
         batch.labels.begin();
+        batch.labels_on_screen = false;
         for l in layer.labels.iter().filter(|l| cam.draws(&l.id)) {
             let facing = match l.facing {
                 Facing::Camera => 0,
@@ -5165,6 +5171,7 @@ impl Renderer {
                 Facing::Fixed => 2,
             };
             let half = half_fraction(l.bounds).map(f64::from);
+            batch.labels_on_screen |= !(l.world || l.fog);
             for g in &l.glyphs {
                 let Some(a) = g.atlas else { continue };
                 let texel = |v: u32| v as f32 / PAGE as f32;
@@ -5869,7 +5876,7 @@ impl Renderer {
         only: Option<&BTreeSet<String>>,
         cull_view: Option<usize>,
         tile: Option<([u32; 3], wgpu::RenderPipeline)>,
-    ) -> (Job, u32) {
+    ) -> (Clocked, u32) {
         // A cull's list holds no owners, so a caster set picks its elements from the instances;
         // a local map has no cull of its own and draws all it holds.
         let culled = cull_view.filter(|_| only.is_none());
@@ -5879,10 +5886,9 @@ impl Renderer {
         let row_pipeline = self.rows.as_ref().map(|r| r.shadow.clone());
         let pipeline = self.shadow.pipeline[local].clone();
         let mask_pipeline = self.shadow.mask[local].clone();
-        let profiler = self.profiler.clone();
         let count = (draws.len() + rows.len()) as u32;
-        let job: Job = Box::new(move |encoder| {
-            timed(&profiler, &label, encoder, |encoder, timestamp_writes| {
+        let job: Clocked = Box::new(move |clock, encoder| {
+            clock.timed(&label, encoder, &mut |encoder, timestamp_writes| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(&label),
                     color_attachments: &[],
@@ -5950,7 +5956,9 @@ impl Renderer {
         after: Option<&mut dyn After>,
     ) -> Vec<(String, Job)> {
         let shadow = match post.as_deref() {
-            Some(p) if p.shadows() => self.shadow_job(device),
+            Some(p) if p.shadows() => self
+                .shadow_job(device)
+                .map(|job| self.profiled((SHADOW_PASS.into(), job))),
             _ => {
                 // A frame no post module reads the key light's map in lets go of it.
                 self.shadow.view = None;
@@ -5959,6 +5967,7 @@ impl Renderer {
             }
         };
         let cascades = self.cascade_jobs();
+        let cascades: Vec<_> = cascades.into_iter().map(|j| self.profiled(j)).collect();
         // #290: the hidden views; the planted hidden_view_after_status draws them last.
         let (hidden_last, hidden) = match self.hidden_frame(device) {
             h if self.planted.hidden.after_status => (h, None),
@@ -6210,38 +6219,19 @@ impl Renderer {
         });
         let mut jobs: Vec<(String, Job)> = Vec::new();
         // The stale views' culls, before anything draws from their counts (#484).
-        if !self.cull_runs.is_empty() {
-            let runs = std::mem::take(&mut self.cull_runs);
-            let profiler = self.profiler.clone();
-            jobs.push((
-                CULL_PASS.into(),
-                Box::new(move |encoder| match &profiler {
-                    Some(p) => {
-                        let p = lock(p);
-                        let q = p.begin_pass_query(CULL_PASS, encoder);
-                        cull::Run::record_all(&runs, encoder, q.compute_pass_timestamp_writes());
-                        p.end_query(encoder, q);
-                    }
-                    None => cull::Run::record_all(&runs, encoder, None),
-                }),
-            ));
-        }
+        jobs.extend(self.cull_job().map(|j| self.profiled(j)));
         // #1637: the camera's occluders, its pyramid and the occlusion tests, before anything draws
         // from the lists they keep.
-        if let Some(job) = self.occlusion_job() {
-            jobs.push((cull::PYRAMID_PASS.into(), job));
-        }
-        if let Some(s) = shadow {
-            jobs.push((SHADOW_PASS.into(), s));
-        }
+        jobs.extend(self.occlusion_job().map(|j| self.profiled(j)));
+        jobs.extend(shadow);
         jobs.extend(cascades);
         let ao_frame = self.ao_frame();
         self.skinning_per_pass(ao_frame.is_some());
         if let Some(ao) = ao_frame {
-            let profiler = self.profiler.clone();
+            let mut profiler = self.profiler.clone();
             jobs.push((
                 ao::OCCLUSION.into(),
-                Box::new(move |encoder| ao.record(&profiler, encoder)),
+                Box::new(move |encoder| ao.record(&mut profiler, encoder)),
             ));
         }
         // #506: each view inset's view up to its output, before the geometry reads its picture.
@@ -6262,7 +6252,7 @@ impl Renderer {
             self.counts.fill_walked = self.fill.walked;
             jobs.push((fill::PASS.into(), job));
         }
-        jobs.extend(self.froxel_job(device));
+        jobs.extend(self.froxel_job(device).map(|j| self.profiled(j)));
         jobs.push((GEOMETRY_PASS.into(), geometry));
         let painted = jobs.len();
         let mut traced = self.path_job(device, &linear_for_paths);
@@ -6303,24 +6293,9 @@ impl Renderer {
                 jobs.push((WATER_PASS.into(), job));
             }
         }
-        if let (true, Some(s), Some(t)) = (
-            rastered && self.shafting,
-            self.shafter.as_mut(),
-            self.targets.as_ref(),
-        ) {
-            let job = s.job(
-                device,
-                t.size,
-                &t.depth_view,
-                &t.linear_view,
-                &self.frame_bind,
-                &self.lights_bind,
-                &self.profiler,
-            );
-            jobs.push((shafts::SHAFTS_PASS.into(), job));
-        }
         if rastered {
-            jobs.extend(self.volume_job(device));
+            jobs.extend(self.shafts_job(device).map(|j| self.profiled(j)));
+            jobs.extend(self.volume_job(device).map(|j| self.profiled(j)));
             jobs.extend(self.data_volume_job(device));
         }
         let post = self.bend(device, post, bent_motion.filter(|_| rastered), &mut jobs);
@@ -6508,7 +6483,6 @@ impl Renderer {
             let early = self.outline_draw(true);
             let (profiler, slot) = (self.profiler.clone(), slot.clone());
             let resolves = w.resolve.is_some();
-            let lines_follow = self.outline_draw(false).is_some() || self.label_draw().is_some();
             jobs.push((
                 history::RESOLVE_PASS.into(),
                 Box::new(move |encoder| {
@@ -6519,7 +6493,7 @@ impl Renderer {
                     w.copy.record(encoder);
                     if let Some(r) = &w.resolve {
                         timed(&profiler, history::RESOLVE_PASS, encoder, |e, ts| {
-                            r.record(e, &slot, lines_follow, ts)
+                            r.record(e, &slot, ts)
                         });
                     }
                 }),
@@ -6953,63 +6927,6 @@ impl Renderer {
             let spent = device.device.counts().read().since(from);
             let recorded = self.recorded.has(pass.1);
             self.counts.prepared.push((pass.0, recorded, spent));
-        }
-    }
-
-    /// The geometry pass recorded into `encoder` on the calling thread (the live path, issue
-    /// #379), with its timestamp writes when given.
-    pub fn record_geometry(
-        &mut self,
-        device: &Device,
-        encoder: &mut wgpu::CommandEncoder,
-        timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
-    ) {
-        for run in std::mem::take(&mut self.cull_runs) {
-            run.record(encoder);
-        }
-        if let Some(job) = self.occlusion_job() {
-            job(encoder);
-        }
-        // #290: the hidden views, which the live path draws as a snapshot does.
-        let hidden = self.hidden_frame(device);
-        if self.targets.is_none() {
-            return;
-        }
-        for (_, job) in self.cascade_jobs() {
-            job(encoder);
-        }
-        let Some(t) = self.targets.as_ref() else {
-            return;
-        };
-        if let Some(ao) = self.ao_frame() {
-            ao.record(&None, encoder);
-        }
-        let bundles = self
-            .order
-            .iter()
-            .filter_map(|id| self.batches.get(id)?.bundle.as_ref());
-        geometry_pass(
-            encoder,
-            &t.drawn,
-            self.ground,
-            self.clear_depth(),
-            [self.sky_draw(), self.fog_draw()],
-            bundles,
-            self.puff_draw().as_ref(),
-            timestamps,
-            None,
-        );
-        resolve_samples(encoder, &t.drawn, self.clear_depth(), &None);
-        if let Some(core) = self.core_draws() {
-            core.record(encoder);
-        }
-        if let Some(h) = &hidden {
-            let crop = self.crop.map(|c| crop_px(c, t.size));
-            let over = [&t.linear_view, &t.drawn.ids];
-            h.record(encoder, over, self.clear_depth(), crop, &self.profiler);
-        }
-        if let Some(held) = self.held_frame(device) {
-            held.record(encoder, hidden.is_some(), &None);
         }
     }
 

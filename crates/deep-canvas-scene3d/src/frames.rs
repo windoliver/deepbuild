@@ -7,6 +7,7 @@
 //! evaluated whole every frame, which gives the same scene and allocates.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use deep_canvas::camera::{Offsets, Rig, Spec, Vec3};
 use deep_canvas::kinds::with_defaults;
@@ -14,6 +15,7 @@ use deep_canvas_motion::eval::Validity;
 use deep_canvas_motion::program::{Program, State, TRANSFORM};
 use serde_json::{Map, Value};
 
+use crate::bake::Ready;
 use crate::look::Look3;
 use crate::scene::{
     before, corners8, corners_into, evaluate_any, evaluate_compiled, local_of, matmul, near_far,
@@ -172,6 +174,10 @@ impl Frames {
         &self.scene
     }
 
+    pub fn light_by(&mut self, grids: Vec<(Arc<Ready>, f32)>) {
+        self.scene.grids = grids;
+    }
+
     /// The solids (layer, index) a frame on the fast path may rewrite: everything else in its
     /// scene but the size and the camera is as [`Frames::new`] evaluated it. `None` when every
     /// frame is evaluated whole.
@@ -193,6 +199,7 @@ impl Frames {
         offsets: &Offsets,
         labels: &mut Labels,
     ) -> Result<&Scene, Refused> {
+        self.scene.grids.clear();
         let Some(Fast {
             solids,
             overrides,
