@@ -564,7 +564,7 @@ async function recordClaude(out, bin, facts, only, version) {
       results.at(-1).job = (ran.stdout ?? '').split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
       const result = results.at(-1).job.find(({ type }) => type === 'result');
       if (!result) results.at(-1).blocked ??= `the -p job wrote no result line (${ran.error?.message ?? `exit ${ran.status}`})`;
-      else if ((result.terminal_reason ?? 'completed') === 'completed') results.at(-1).blocked ??= `the -p job's turn ended ${result.terminal_reason ? 'completed' : 'with no terminal_reason'}, not on its context limit`;
+      else if (facts.jobResult?.versions?.[version]?.stops?.[result.terminal_reason] !== 'context_overflow') results.at(-1).blocked ??= `the -p job's turn ended ${result.terminal_reason ?? 'with no terminal_reason'}, which ${version}'s jobResult facts don't read as its context limit`;
     }
     // A resume of the first session: the same session ID, a new process, SessionStart from "resume".
     if (scenario.name === 'tools') {
