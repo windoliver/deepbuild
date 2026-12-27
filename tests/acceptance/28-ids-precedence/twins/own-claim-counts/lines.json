@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["  } else if (!claim.requirements.length && claim.checks.every((c) => c.source === 'own')) {"],"wrong":["  } else if (!claim.requirements.length && claim.checks.every((c) => c.source === 'own') && claim.checks.length < 0) {"]}]}
