@@ -47,7 +47,7 @@ pub(crate) fn declared(piece: &Value, item: &Item) -> Result<Option<Life>, Value
             .and_then(Value::as_u64)
             .and_then(|i| item.assets.get(i as usize))
             .map(|(_, b)| b.clone())
-            .ok_or_else(|| bad(&format!("life.{what} is an index of the item's assets")))
+            .ok_or_else(|| bad(format!("life.{what} is an index of the item's assets")))
     };
     let state = match d.get("state") {
         None => None,
@@ -76,15 +76,15 @@ fn table(b: &[u8]) -> Result<Table, Value> {
     if b.len() as u64 > layout.cap(layouts::Planted::default()) {
         return Err(bad("life.table passes life.table@1's cap"));
     }
-    match judged(&layout, b).map_err(|e| bad(&format!("life.table: {e}")))? {
+    match judged(&layout, b).map_err(|e| bad(format!("life.table: {e}")))? {
         Judged::Valid => {}
         Judged::Bad(o) => {
             let field = (layout.field)(b, o.max(0) as u64);
-            return Err(bad(&format!(
+            return Err(bad(format!(
                 "life.table@1 refuses life.table at offset {o}, {field}"
             )));
         }
-        Judged::Trap(t) => return Err(bad(&format!("life.table@1's validator trapped: {t}"))),
+        Judged::Trap(t) => return Err(bad(format!("life.table@1's validator trapped: {t}"))),
     }
     let (needs, temperaments, offers) = (
         u32_at(b, 40) as usize,
@@ -257,7 +257,7 @@ fn number(params: &Value, name: &str, or: f64) -> Result<f64, Value> {
         None => Ok(or),
         Some(v) => (v.as_f64())
             .filter(|x| x.is_finite())
-            .ok_or_else(|| bad(&format!("life.bound.{name} is a number"))),
+            .ok_or_else(|| bad(format!("life.bound.{name} is a number"))),
     }
 }
 
