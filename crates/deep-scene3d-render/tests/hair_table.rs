@@ -156,7 +156,7 @@ fn each_hair_keeps_its_own_color_as_other_hairs_and_lamp_patterns_come_and_go() 
     let both = of(blond().into_iter().chain(red()).collect());
     let [blond_alone, red_alone] = alone.each_ref().map(|s| drawn(device, s));
     let half = |picture: &[u8], from: usize| -> Vec<u8> {
-        (picture.chunks_exact(4 * SIZE[0] as usize))
+        (picture.as_chunks::<{ 4 * SIZE[0] as usize }>().0.iter())
             .flat_map(|row| row[4 * from..][..2 * SIZE[0] as usize].to_vec())
             .collect()
     };
