@@ -1,4 +1,4 @@
-import { ACTION_INDEX, BRAKE_N, DRIVE_N, FULL, ROW_NAMES, SEATED_WITHIN, STEER_FULL, WALK_SPEED } from './fixtures.ts';
+import { ACTION_INDEX, BRAKE_N, DRIVE_N, FULL, ROW_NAMES, STEER_FULL, WALK_SPEED } from './fixtures.ts';
 
 export const MEMORY_PAGES = 256;
 export const READS_AT = 0;
@@ -8,8 +8,16 @@ export const WRITES_AT = 16384;
 export const ASSETS_AT = 4 * 1024 * 1024;
 
 export interface Slot { at: number; size: number }
-export interface Reads { pad: number; heroPos: number; carPos: number }
+export interface Reads { pad: number; heroPos: number; carPos: number; heroSeated: Slot }
 export const PAD_ENTRY_BYTES = 16;
+export const ROW_I32S = 3;
+
+const seatedFlag = (s: Slot): string => {
+  if (s.size === 8) return `(f64.ne (f64.load ${i(s.at)}) ${c(0)})`;
+  if (s.size === 4) return `(i32.ne (i32.load ${i(s.at)}) (i32.const 0))`;
+  if (s.size === 1) return `(i32.ne (i32.load8_u ${i(s.at)}) (i32.const 0))`;
+  throw Error(`the read of seated takes ${s.size} bytes, none of a bool, an i32 or an f64`);
+};
 export interface PlayProgram { writes: Record<string, Slot>; reads: Reads }
 
 const i = (v: number): string => `(i32.const ${v})`;
@@ -39,11 +47,12 @@ export function playProgram(p: PlayProgram): string {
   const [pos, yaw, alive, side, hp, seated, at, rows, count] = ['pos', 'yaw', 'alive', 'side', 'hp', 'seated', 'at', 'rows', 'count'].map(w) as Slot[];
   const press = (index: number, slot: number): string => `(if (i32.and (i32.eqz (local.get $tag)) (i32.eq (local.get $of) ${i(index)})) (then (i32.store ${i(slot)} (i32.const 1))))`;
   const release = (index: number, slot: number): string => `(if (i32.and (i32.eq (local.get $tag) (i32.const 3)) (i32.eq (local.get $of) ${i(index)})) (then (i32.store ${i(slot)} (i32.const 0))))`;
+  if (rows!.size < 4 * ROW_I32S * ROW_NAMES.length) throw Error(`the rows write holds ${rows!.size} bytes, under ${ROW_NAMES.length} rows of ${ROW_I32S} i32`);
   const row = (k: number): string => `(i32.store ${i(rows!.at + 12 * k)} ${i(k)}) (i32.store ${i(rows!.at + 12 * k + 4)} (i32.const 0)) (i32.store ${i(rows!.at + 12 * k + 8)} (i32.const 0))`;
   return `(module ${header()}
   (func (export "init") (param $seed i64))
   (func (export "step") (param $k i64)
-    (local $q i32) (local $e i32) (local $tag i32) (local $of i32) (local $dx f64) (local $dz f64)
+    (local $q i32) (local $e i32) (local $tag i32) (local $of i32)
     (i32.store ${i(BOARD)} (i32.const 0))
     (i32.store ${i(LEAVE)} (i32.const 0))
     (block $read (loop $each
@@ -82,11 +91,7 @@ export function playProgram(p: PlayProgram): string {
     (i32.store ${i(alive!.at)} (i32.const 1))
     (i32.store ${i(side!.at)} (i32.const 0))
     (i32.store ${i(hp!.at)} (i32.const 1))
-    (local.set $dx (f64.sub (f64.load ${i(p.reads.heroPos)}) (f64.load ${i(p.reads.carPos)})))
-    (local.set $dz (f64.sub (f64.load ${i(p.reads.heroPos + 16)}) (f64.load ${i(p.reads.carPos + 16)})))
-    (i32.store ${i(seated!.at)} (i32.and
-      (f64.lt (f64.add (f64.mul (local.get $dx) (local.get $dx)) (f64.mul (local.get $dz) (local.get $dz))) ${c(SEATED_WITHIN * SEATED_WITHIN)})
-      (f64.gt (f64.load ${i(p.reads.heroPos + 8)}) (f64.load ${i(p.reads.carPos + 8)}))))
+    (i32.store ${i(seated!.at)} ${seatedFlag(p.reads.heroSeated)})
     ${ROW_NAMES.map((_, k) => row(k)).join('\n    ')}
     (i32.store ${i(count!.at)} ${i(ROW_NAMES.length)})))`;
 }

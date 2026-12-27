@@ -12,7 +12,8 @@ space form, the walker and a nav graph baked by #271's navigate tool. One file, 
 |---|---|---|
 | a 30 m walk from the hero's start to the car's `exit_left` | `fixtures.ts` `WALK_TO_CAR`, `HERO_START` | issue, criterion 5: "a 30 m walk to a parked car" |
 | a closed `curve@1` loop 400 m long (a circle of radius 400 ÷ 2π) | `fixtures.ts` `LOOP_LENGTH`, `loopLine` | criterion 5: "a 400 m loop of four gates" |
-| four gates, counted in order from the unit's positions, a gate counting at the first step its box holds the unit and only as the next one | `fixtures.ts` `GATES`; `helpers.ts` `gatesInOrder` | criterion 5: "its gates counted in order from the unit's positions"; design, the driver and the vehicle form: "a gate counts on the first step of a stay in its box, and only when it is the next one" |
+| four gates, counted in order from the unit's positions, a gate counting at the first step its box holds the unit and only as the next one | `fixtures.ts` `GATES` and the gate goal `loop` `{gates: [g1..g4], laps: 1}`, `each: true`, which the playtest counts; `helpers.ts` `gatesInOrder`, this suite's own count over the seated span | criterion 5: "its gates counted in order from the unit's positions"; design, the driver and the vehicle form: "A gate goal `{gates, laps: 1, unit}` is judged from the unit's positions: a gate counts on the first step of a stay in its box, and only when it is the next one"; issue, Scope: "gate goals (#923) may name it" |
+| the unit lies in the stop region when it leaves, and the four gates fall between its board and its leave | test 1 | issue, Scope: "drives … along the leg's line until its unit lies in the leg's region, brakes to rest, leaves and walks on" |
 | a stop region; a goal 20 m beyond it | `fixtures.ts` `REGIONS.stop`, `GOAL_BEYOND_STOP` | criterion 5: "a stop region and a goal 20 m beyond it" |
 | 20 of 20 seeded runs reach the goal | test 1 | criterion 5: "reaches the goal in 20 of 20 seeded runs" |
 | a region `{min, max}`, both corners inclusive; a region goal reached at the first step the unit lies in it | `fixtures.ts` | design, the walker and the roamer: "A region is `{min: [x, y, z], max: [x, y, z]}`, both corners inclusive" |
@@ -21,7 +22,7 @@ space form, the walker and a nav graph baked by #271's navigate tool. One file, 
 | inputs `move {velocity}`, `board {body}`, `leave`; `drive {force}`, `steer {angle}`, `brake {force}`, each declared with `on: {logic}` | `fixtures.ts` `cityWorld` | design, Input track entries: "On a declared input: `on: … \| {logic: ID}`"; Body character, Inputs |
 | `board`'s `body` written beside the input's kind and targets | `fixtures.ts` | design, Input track entries: "`inputs: {ID → {kind, targets: [ID \| pattern], and the kind's defaults}}`" |
 | the world reads `<world>.<body>.pos` | `fixtures.ts` `WORLD_READS` | design, the driver and the vehicle form: "A world's output `{from, read: pos \| …}` … is the logic read `<world>.<body>.pos`" |
-| a seated body's pose is its seat's world position | `programs.ts` (`seated` from positions) | issue, Scope: "its pose is the seat anchor's world position with the boarded body's rotation at every step" |
+| the character's `read: seated` output, read by the piece as `city.hero.seated` and published as `play.seated` (1 while seated in the one vehicle, index 0, else 0) | `fixtures.ts` `WORLD_READS`, outputs; `programs.ts` `seatedFlag` | issue, Fields: "Output: `read: seated`" and "`seated: name (an i32 a unit: 0 on foot, else 1 + the index of its vehicle)`"; design, Body character: "Outputs: `read: … \| seated`" |
 | the ride part `{seated, vehicles, at, board, leave, throttle, brake, steer, steer_full}`, `seated` 0 on foot, else 1 + vehicle index | `fixtures.ts` `rideIface` | issue, Fields: "Space form: `ride: …`" |
 | walker `to: [{drive: {body, line, until}}, region]` | `fixtures.ts` `DRIVE_LEG` | issue, Fields: "Walker: `to: …`" |
 | action indices: `board` 0, `brake` 1, `leave` 2, `throttle` 3 | `fixtures.ts` `ACTION_INDEX` | design, Control: actions: "an action's index in `actions` by name, in code-point order as canonical JSON sorts keys, never as written (#6075)" |
@@ -30,7 +31,7 @@ space form, the walker and a nav graph baked by #271's navigate tool. One file, 
 | a stick's x and y run from −64 to 64; +x is right and +y is pushed away from the player | `programs.ts` `FULL` | design, Control: actions, Values and Semantics |
 | `legal.rows` index the interface's `actions` in declaration order | `fixtures.ts` `ROW_NAMES` | design, `game.play@1`: "`action` an index into `actions` in declaration order" |
 | a stick action names `left` or `right`; a look action names `look` | `fixtures.ts` `rideIface` | design, `game.play@1`: "On an action whose args is `stick`, `action` names the actions control's `left` or `right` stick" |
-| planted walker: never seated, ends near the car beyond `reach` of its seat and exit, passes no gate, and each run fails `playtest.stuck` naming the leg (`leg 0`) and its body (`car`) | test 2 | criterion 5: "ends every run stuck at the car, naming the leg" |
+| planted walker: never seated, ends near the car beyond `reach` of its seat and both exits, passes no gate, and each run fails `playtest.stuck` naming the leg (`leg 0`) and its body (`car`) | test 2 | criterion 5: "ends every run stuck at the car, naming the leg" |
 
 ## The planted program
 
@@ -55,14 +56,31 @@ sits and the stuck rule fires at the car.
 - **The leg in a stuck failure**: `packages/checks/playtest/run.ts` (`told`, `legAt`) ends a run's `playtest.stuck`
   with "the walker was on its leg <n>, the drive of <drive>". `types.ts` gives `legs: {step, leg: number, drive?:
   string}`. Test 2 asserts `leg 0` (the drive leg is `to[0]`) and `car`.
+- **The `seated` read**: `crates/deep-canvas-physics/src/reading.rs` gives `Read::Seated` as one number, 1 when the
+  character sits in a body and 0 otherwise, the same as `grounded`. A logic item reads it as `<world>.<body>.seated`,
+  as #182's `ac6-readers` reads `course.hero.grounded`. The piece takes the read's size from the probe's layout and
+  loads it as an f64, an i32 or a bool, the three types #182's test accepts for `grounded`. It doesn't guess one.
+- **`count` on a logic write**: it counts the write's elements, not its rows. #923's piece writes 3 rows of (action, a,
+  b) into `rows: {type: 'i32', count: 9}`. This piece writes 7 rows of 3 i32, so `count` is 21, and the program
+  refuses to build if the slot is smaller.
+- **The steer sign**: #923's piece fires steer = +stick x ÷ 64 × `steer_full`. Its README says "a positive x is a
+  positive (left) steer angle", and its driver criterion 2 holds that sign. This piece fires steer the same way, so a
+  driver turning right along this loop writes a negative x and the body turns right, as #923's driver does on its own
+  oval. The walk keeps #273's own-frame sign, "a stick's +x moves it right", which at yaw 0 is −X. These are two
+  conventions: the driver's for a steer, the walker's for a walk.
+- **Occurrences in a play**: `packages/checks/playtest/types.ts` `PlayAnswer` carries no occurrence list. So test 2
+  can't read the world's `board_refused` rows with why `far`. It holds the plant by the unit never seated, ending
+  beyond `reach` of the seat and both exits, and the stuck failure naming the leg.
+- **`values` on a reply**: `Obj` is `{ [key: string]: any }` (`../184/helpers.ts`), so `reply['values']?.[name]`
+  type-checks, as #923's `positions` does.
 - **The pad read's header**: the count at the read's offset, with entries from 16 B past it. This is #923's
-  `programs.ts`. It was not checked in the code this round.
+  `programs.ts`. It wasn't checked in the code.
 
 ## Readings that are this suite's own
 
-- `seated` is worked out in the piece from the hero's and the car's positions (within 5 cm horizontally, the hero above
-  the car), from the issue's Scope sentence above. The world's `read: seated` isn't used, because how a body ID lies in
-  a logic read is given nowhere.
+- The gate goal names no `unit`, so it judges `units.self`: the walker's own unit, which the ride part keeps across
+  walking and driving. Neither the issue nor the design says how a gate goal "names" the ride part beyond that.
+- "Lies in the stop region when it leaves" is read at the last seated step before `play.seated` turns 0.
 - The piece never turns (`yaw` 0). The design says "A piece's logic turns dx and dy into its own turn", and this
   piece's own turn is none.
 - The stuck rule `{measure, by: 1, within: {steps: 600}}` takes #273's shape. The 600 steps and the 240 s span are this

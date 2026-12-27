@@ -33,8 +33,7 @@ export const PAD = 'pad';
 export const POS = `${PLAY}.pos`;
 export const SEATED = `${PLAY}.seated`;
 export const AT = `${PLAY}.at`;
-export const WORLD_READS = [`${WORLD}.${HERO}.pos`, `${WORLD}.${CAR}.pos`];
-export const SEATED_WITHIN = 0.05;
+export const WORLD_READS = [`${WORLD}.${HERO}.pos`, `${WORLD}.${CAR}.pos`, `${WORLD}.${HERO}.seated`];
 
 export const ACTION_INDEX = { board: 0, brake: 1, leave: 2, throttle: 3 } as const;
 export const ROW_NAMES = ['move', 'turn', 'board', 'leave', 'throttle', 'brake', 'steer'];
@@ -56,7 +55,8 @@ export const EXIT_LEFT_LOCAL: V3 = [HALF[0] + 0.7, 0, 0];
 export const EXIT_RIGHT_LOCAL: V3 = [-(HALF[0] + 0.7), 0, 0];
 export const SEAT_LOCAL: V3 = [0, 0.6, 0];
 export const EXIT_LEFT_WORLD: V3 = [0, 0, -EXIT_LEFT_LOCAL[0]];
-export const HERO_START: V3 = [0, standing(0), EXIT_LEFT_WORLD[2] - WALK_TO_CAR];
+export const EXIT_RIGHT_WORLD: V3 = [0, 0, -EXIT_RIGHT_LOCAL[0]];
+export const HERO_START: V3 =[0, standing(0), EXIT_LEFT_WORLD[2] - WALK_TO_CAR];
 
 const round6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 export const onLoop = (deg: number): V3 => {
@@ -110,7 +110,7 @@ export function cityWorld(): JsonObject {
       walk: { kind: 'move', targets: [HERO], on },
     },
     outputs: {
-      hero_pos: { from: HERO, read: 'pos' }, car_pos: { from: CAR, read: 'pos' },
+      hero_pos: { from: HERO, read: 'pos' }, car_pos: { from: CAR, read: 'pos' }, hero_seated: { from: HERO, read: 'seated' },
     },
     checkpoint: { every: 60 },
   };
@@ -146,5 +146,9 @@ export function rideIface(graphSha: string): JsonObject {
 export const DRIVE_LEG = { drive: { body: CAR, line: LINE, until: 'stop' } };
 export const walkerWithDrive = (): JsonObject => ({ walker: { to: [DRIVE_LEG, 'goal'] } });
 export const GOAL = 'goal';
-export const goals = (): JsonObject[] => [{ name: GOAL, when: { region: GOAL }, each: true }];
+export const LOOP_GOAL = 'loop';
+export const goals = (): JsonObject[] => [
+  { name: LOOP_GOAL, when: { gates: GATE_NAMES, laps: 1 }, each: true },
+  { name: GOAL, when: { region: GOAL }, each: true },
+];
 export const STUCK = { measure: POS, by: 1, within: { steps: 600 } };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AC, CAR_AT, EXIT_LEFT_WORLD, GATES, GATE_NAMES, REACH, REGIONS, RUNS, SEED, SPAN, STUCK, goals, rideIface, walkerWithDrive } from './fixtures.ts';
+import { AC, CAR_AT, EXIT_LEFT_WORLD, EXIT_RIGHT_WORLD, GATES, GATE_NAMES, REACH, REGIONS, RUNS, SEED, SPAN, STUCK, goals, rideIface, walkerWithDrive } from './fixtures.ts';
 import {
-  CAR, DRIVE_PLANTS, TIMEOUT, distanceTo, failureOf, firstStepIn, gatesInOrder, lockPlay, logicBin, navGraph, none, piece, planted, playtest,
+  CAR, DRIVE_PLANTS, TIMEOUT, distanceTo, failureOf, firstStepIn, gatesInOrder, inBox, lockPlay, logicBin, navGraph, none, piece, planted, playtest,
   positions, prebuild, seatedOf, shown, stage, walkerRuns, type Stage,
 } from './helpers.ts';
 
@@ -28,19 +28,18 @@ describe(`${AC[5]} the walker walks to the car, drives the loop's gates, leaves 
     none(runs.flatMap((x) => {
       const pos = positions(x.run.reply);
       const seated = seatedOf(x.run.reply);
-      const gates = gatesInOrder(pos, GATES);
       const boarded = seated.findIndex((v) => v !== 0);
       const left = boarded < 0 ? -1 : seated.findIndex((v, k) => k > boarded && v === 0);
-      const stop = firstStepIn(pos, REGIONS['stop']!, boarded < 0 ? 0 : boarded);
-      const goal = firstStepIn(pos, REGIONS['goal']!, left < 0 ? 0 : left);
       const wrong: string[] = [];
-      if (gates.length !== GATE_NAMES.length) wrong.push(`run ${x.i}: its unit passes ${gates.join(', ') || 'no gate'} in order, not ${GATE_NAMES.join(', ')}`);
-      if (boarded < 0) wrong.push(`run ${x.i}: its unit is never seated`);
-      if (left < 0) wrong.push(`run ${x.i}: its unit never leaves the car`);
-      if (stop < 0 || (left >= 0 && stop > left)) wrong.push(`run ${x.i}: its unit leaves the car at step ${left} before it lies in the stop region (step ${stop})`);
-      if (goal < 0) wrong.push(`run ${x.i}: its unit never reaches the goal after leaving the car`);
+      if (boarded < 0) return [`run ${x.i}: its unit is never seated`];
+      if (left < 0) return [`run ${x.i}: its unit boards at step ${boarded} and never leaves the car`];
+      const gates = gatesInOrder(pos.slice(boarded, left), GATES);
+      if (gates.length !== GATE_NAMES.length) wrong.push(`run ${x.i}: while seated (steps ${boarded} to ${left - 1}) its unit passes ${gates.join(', ') || 'no gate'} in order, not ${GATE_NAMES.join(', ')}`);
+      const from = pos[left - 1]!;
+      if (!inBox(from, REGIONS['stop']!)) wrong.push(`run ${x.i}: at step ${left - 1}, the last seated step before it leaves, its unit lies at ${from.map((v) => v.toFixed(2)).join(', ')}, outside the stop region`);
+      if (firstStepIn(pos, REGIONS['goal']!, left) < 0) wrong.push(`run ${x.i}: its unit never reaches the goal after leaving the car at step ${left}`);
       return wrong;
-    }), 'every run boards, drives the four gates in order, leaves after the stop and walks to the goal, by the unit\'s own positions');
+    }), 'every run boards, passes the four gates in order while seated, leaves from inside the stop region and walks to the goal, by the unit\'s own positions');
   }, TIMEOUT);
 
   it(`${AC[5]} a planted walker that presses board from beyond reach ends every run stuck at the car, naming the leg`, async () => {
@@ -53,7 +52,7 @@ describe(`${AC[5]} the walker walks to the car, drives the loop's gates, leaves 
       const pos = positions(x.run.reply);
       expect(seatedOf(x.run.reply).every((v) => v === 0), `run ${x.i}: its unit is never seated`).toBe(true);
       const last = pos[pos.length - 1]!;
-      expect(distanceTo(last, EXIT_LEFT_WORLD) > REACH && distanceTo(last, CAR_AT) > REACH, `run ${x.i}: its unit ends beyond reach of the car's exit and seat`).toBe(true);
+      expect(Math.min(...[EXIT_LEFT_WORLD, EXIT_RIGHT_WORLD, CAR_AT].map((p) => distanceTo(last, p))), `run ${x.i}: its unit ends beyond reach of the car's seat and both exits`).toBeGreaterThan(REACH);
       expect(distanceTo(last, CAR_AT), `run ${x.i}: its unit ends at the car, not on the loop`).toBeLessThan(10);
       expect(gatesInOrder(pos, GATES), `run ${x.i}: its unit passes no gate`).toEqual([]);
       const message = failureOf(r, 'playtest.stuck', `bot 0 run ${x.i}`, [CAR], `run ${x.i}`);

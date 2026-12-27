@@ -6,10 +6,10 @@ import { worldOf } from '../271/level.ts';
 import { assemble } from '../939/wat.ts';
 import { DOC, Pool, lockPlay, macOnly, openHub, playtestSpec, runCheck, runSeed, shown, word, type Hub, type Obj, type Result } from '../556/helpers.ts';
 import {
-  CAR, CONTROLS, GATE_NAMES, LINE, NAV_PARAMS, NAV_SOLIDS, PAD, PLAY, POS, RATE, SEATED, SEED, WORLD, WORLD_READS,
+  CAR, CONTROLS, GATE_NAMES, LINE, NAV_PARAMS, NAV_SOLIDS, PAD, PLAY, POS, RATE, ROW_NAMES, SEATED, SEED, WORLD, WORLD_READS,
   cityWorld, curveItem, loopLine, type Box3, type V3,
 } from './fixtures.ts';
-import { ASSETS_AT, WRITES_AT, playProgram, probeText, type Reads, type Slot } from './programs.ts';
+import { ASSETS_AT, ROW_I32S, WRITES_AT, playProgram, probeText, type Reads, type Slot } from './programs.ts';
 
 export { TIMEOUT, logicBin, none, prebuild } from '../190/helpers.ts';
 export { lockPlay, macOnly, runSeed, shown, word, type Obj, type Result };
@@ -18,7 +18,7 @@ export const DRIVE_PLANTS = { boardsFromAfar: 'walker-boards-from-afar' } as con
 
 const WRITES: JsonObject = {
   pos: { type: 'vec3' }, yaw: { type: 'f64' }, alive: { type: 'i32' }, side: { type: 'i32' }, hp: { type: 'i32' },
-  seated: { type: 'i32' }, at: { type: 'vec3' }, rows: { type: 'i32', count: 7 }, count: { type: 'i32' },
+  seated: { type: 'i32' }, at: { type: 'vec3' }, rows: { type: 'i32', count: ROW_I32S * ROW_NAMES.length }, count: { type: 'i32' },
 };
 const FIRES_EXPANDED: JsonObject = { [WORLD]: { board: [], brake: ['force'], drive: ['force'], leave: [], steer: ['angle'], walk: ['velocity.0', 'velocity.1', 'velocity.2'] } };
 const FIRES: JsonObject = { [WORLD]: ['board', 'brake', 'drive', 'leave', 'steer', 'walk'] };
@@ -49,7 +49,9 @@ function layoutOf(): Layout {
   };
   const writes = Object.fromEntries(entries.filter((e) => e.region === 'writes').map((e) => [e.name, { at: WRITES_AT + e.offset, size: e.size }]));
   expect(Math.max(...Object.values(writes).map((x) => x.at + x.size)), 'the writes end before the assets').toBeLessThanOrEqual(ASSETS_AT);
-  layout = { writes, reads: { pad: read(PAD, 16), heroPos: read(WORLD_READS[0]!, 24), carPos: read(WORLD_READS[1]!, 24) } };
+  const seatedRead = entries.find((x) => x.region === 'reads' && x.name === WORLD_READS[2]);
+  if (!seatedRead) throw Error(`the probe's layout has no reads entry ${WORLD_READS[2]}: ${JSON.stringify(entries)}`);
+  layout = { writes, reads: { pad: read(PAD, 16), heroPos: read(WORLD_READS[0]!, 24), carPos: read(WORLD_READS[1]!, 24), heroSeated: { at: seatedRead.offset, size: seatedRead.size } } };
   return layout;
 }
 
