@@ -1,14 +1,12 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { envWithout, median, ready, startHub, stop } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
+import { asApp } from './hub-socket.mjs';
 
-const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
 const FILES = 200;
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 function skillFiles() {
   const files = { 'SKILL.md': '---\nname: shipnotes\ndescription: Writes the release notes for each change you ship.\n---\n\nWrite a short entry for each change.\n' };
@@ -19,40 +17,11 @@ function skillFiles() {
   return files;
 }
 
-function asApp(home, socket) {
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(socket);
-    const waiting = new Map();
-    let buffer = '';
-    let n = 0;
-    const app = {
-      call: (method, params) => new Promise((done, fail) => {
-        const id = `b${++n}`;
-        waiting.set(id, (line) => (line.error ? fail(Error(`${method}: ${JSON.stringify(line.error)}`)) : done(line.result)));
-        sock.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
-      }),
-      close: () => sock.destroy(),
-    };
-    sock.setEncoding('utf8');
-    sock.on('error', reject);
-    sock.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
-        else if (line.role) resolve(app);
-        else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
-      }
-    });
-  });
-}
-
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-skill-audit-bench-')));
+const dir = tempFolder('deep-skill-audit-bench-');
 const home = join(dir, 'home');
 const repo = join(dir, 'source');
 const loginPath = '/usr/bin:/bin';
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE') && !k.startsWith('GIT_'))), HOME: home, LC_ALL: 'C' };
+const env = { ...envWithout('GIT_'), HOME: home, LC_ALL: 'C' };
 mkdirSync(join(home, '.deepbuild'), { recursive: true, mode: 0o700 });
 writeFileSync(join(home, '.deepbuild', 'config.json'), JSON.stringify({ runner: { login_path: loginPath } }));
 for (const [rel, text] of Object.entries(skillFiles())) {
@@ -66,9 +35,9 @@ git('add', '-A');
 git('commit', '-q', '-m', 'skill');
 const commit = git('rev-parse', 'HEAD');
 
-const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const hub = startHub(env);
 try {
-  await new Promise((resolve, reject) => { hub.stdout.once('data', resolve); hub.once('exit', () => reject(Error('the hub did not start'))); });
+  await ready(hub);
   const app = await asApp(home, join(home, '.deepbuild', 'hub.sock'));
   const runs = [];
   for (let i = 0; i <= 5; i++) {
@@ -81,7 +50,6 @@ try {
   app.close();
   console.log(JSON.stringify({ proposeMs: median(runs), files: FILES }));
 } finally {
-  hub.kill('SIGTERM');
-  await Promise.race([new Promise((resolve) => (hub.exitCode !== null ? resolve() : hub.once('exit', resolve))), sleep(10_000)]);
+  await Promise.race([stop(hub), sleep(10_000)]);
   rmSync(dir, { recursive: true, force: true });
 }

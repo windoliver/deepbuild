@@ -6,7 +6,7 @@ use exr::meta::attribute::SampleType;
 use exr::prelude::Compression;
 use serde_json::{json, Value};
 
-use crate::{over_cap, refused, Image, Kind, Limits};
+use crate::{fits, refused, Image, Kind, Limits};
 
 const COMPRESSIONS: [&str; 12] = [
     "NONE", "RLE", "ZIPS", "ZIP", "PIZ", "PXR24", "B44", "B44A", "DWAA", "DWAB", "HTJ2K256",
@@ -37,6 +37,10 @@ struct Channel {
 struct Scan<'a> {
     bytes: &'a [u8],
     at: usize,
+}
+
+fn i32s<const N: usize>(b: &[u8]) -> [i32; N] {
+    std::array::from_fn(|i| i32::from_le_bytes(std::array::from_fn(|j| b[4 * i + j])))
 }
 
 impl Scan<'_> {
@@ -71,14 +75,13 @@ impl Scan<'_> {
     }
 
     fn i32(&mut self) -> Result<i32, Value> {
-        let b = self.take(4)?;
-        Ok(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        let [v] = i32s(self.take(4)?);
+        Ok(v)
     }
 }
 
 fn boxi(v: &[u8]) -> Option<[i32; 4]> {
-    (v.len() == 16)
-        .then(|| [0, 4, 8, 12].map(|i| i32::from_le_bytes([v[i], v[i + 1], v[i + 2], v[i + 3]])))
+    (v.len() == 16).then(|| i32s(v))
 }
 
 fn channels(v: &[u8]) -> Vec<Channel> {
@@ -93,10 +96,9 @@ fn channels(v: &[u8]) -> Vec<Channel> {
         let Some(rest) = v.get(at..at + 16) else {
             break;
         };
-        let int = |i: usize| i32::from_le_bytes([rest[i], rest[i + 1], rest[i + 2], rest[i + 3]]);
         out.push(Channel {
             name,
-            sampling: [int(8), int(12)],
+            sampling: i32s(&rest[8..]),
         });
         at += 16;
     }
@@ -263,13 +265,7 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Image, Value> {
         false => first.display.and_then(window_size),
     }
     .ok_or_else(|| unreadable("display window"))?;
-    if let Some(r) = over_cap(
-        display,
-        crate::store::bytes_per_texel(&limits.planted) as f64,
-        limits,
-    ) {
-        return Err(r);
-    }
+    fits(display, limits)?;
     let rows = u64::from(data[0]) * lines_per_chunk(compression) * 16;
     if u64::from(data[0]) * u64::from(data[1]) > limits.cap || rows > limits.cap {
         return Err(refused(

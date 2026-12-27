@@ -9,42 +9,14 @@
 //
 // objects/, fixtures/, data/, src/*.wat and pack.json are written whole each run; src/mods.rs is kept. A changed fixture
 // or export changes mods.lib@1's digest, which takes a new major.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { digestOf, json, libraryPack, sig } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/modslib-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'modslib-1.0.0');
-for (const d of ['objects', 'fixtures', 'data']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-/** One canonical form before a hash: sorted keys, no white space (the values here hold no floats). */
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'modslib-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 // ---------------------------------------------------------------------------------------------------
 // The library: rustc's relocatable object of src/mods.rs, functions only, importing nothing but the caller's memory.
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
 const EXPORTS = [
   { name: 'attach', params: ['i32', 'i32', 'i32', 'i32'], results: [] },
   { name: 'detach', params: ['i32', 'i32'], results: [] },
@@ -53,26 +25,9 @@ const EXPORTS = [
   { name: 'tick', params: ['i32', 'i32'], results: [] },
   { name: 'total', params: ['i32', 'i32', 'i32'], results: ['i64'] },
 ];
-function library(name, planted) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'mods', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', '--check-cfg', 'cfg(planted)', ...(planted ? ['--cfg', 'planted'] : []),
-      '-o', out, join(OUT, 'src', 'mods.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('mods_tree', false);
-const planted = library('mods_stale', true);
+const { OUT, assets, fixture, library, program, put, write } = libraryPack('modslib-1.0.0', 'mods', assembler, { known: ['planted'] });
+const reference = library('mods_tree');
+const planted = library('mods_stale', 'planted');
 
 // ---------------------------------------------------------------------------------------------------
 // The catalog the fixtures' nodes take their rows from: one table.layout@1 table, `units`, laid out as #194's packer lays
@@ -186,17 +141,6 @@ class World {
 
 const WRITES_AT = 4096, VARS_AT = 32768, TREE_AT = 65536, ASSETS_AT = TREE_AT + (1 << 20) + 65536, PAGES = 24;
 const SCRIPT_AT = ASSETS_AT + 4;
-const sig = (e) => `${e.params.length ? `(param ${e.params.join(' ')})` : ''}${e.results.length ? ` (result ${e.results.join(' ')})` : ''}`;
-function program(name, text) {
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
-}
 /** The driver importing mods.lib@1's exports from `module`, its writes `totals` R × f64 at 4096 and `last` after them. */
 const driver = (name, module, reads) => program(name, `
 (module
@@ -287,7 +231,6 @@ function scriptBytes(stats, steps) {
   parts.push(words(7));
   return Buffer.concat(parts);
 }
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 /** A fixture of `steps` (each its edits, then every stat of its first `nodes` nodes read), its totals from the rule. */
 function scene(name, stats, nodes, steps, module, answer, links) {
   const world = new World(stats);
@@ -404,10 +347,10 @@ const manifest = {
   description: 'mods.lib@1 (#953): stat modifiers on a tree of nodes with reach down, side or all, filters on the receiving node\'s catalog row, (base + adds) × (1 + percents ÷ 100), the last set by source and row, the lowest cap and one rounding toward zero, kept in cached totals that a change marks only where it can reach. Its fixtures\' expected totals are recomputed from the whole tree after every edit; its planted library leaves a moved node\'s descendants\' totals stale, and fails the seeded edits. Written by scripts/modslib-pack.mjs; the library is src/mods.rs and each program\'s text is in src/.',
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {
-    'mods.lib@1': { exports: EXPORTS, fixtures, planted: [planted], digest: sha256(canonical({ exports: EXPORTS, layout: null, fixtures })) },
+    'mods.lib@1': { exports: EXPORTS, fixtures, planted: [planted], digest: digestOf({ exports: EXPORTS, layout: null, fixtures }) },
   },
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [own.fixture], implements: ['mods.lib@1'] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; mods.lib@1 digest ${manifest.interfaces['mods.lib@1'].digest}`);

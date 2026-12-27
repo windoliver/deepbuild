@@ -4,7 +4,9 @@ use std::rc::Rc;
 
 use base64::Engine as _;
 use deep_canvas::expr::{Expr, Nothing};
-use deep_policy::{draw, run_seed, sha256_hex, shown, shown_names, train_seed, Learner, Row, Turn};
+use deep_policy::{
+    draw, row_of, run_seed, sha256_hex, shown, shown_names, train_seed, Learner, Row, Turn,
+};
 use serde_json::{json, Value};
 
 use crate::driver::Worlds;
@@ -13,8 +15,8 @@ use crate::module::STORED;
 use crate::piece::{History, Piece};
 use crate::play::{checkpoints, fired_at, gesture, piece_of, worlds_to, WORLD};
 use crate::trained::{number, observed, place, Place};
-use crate::world::{track_of, Entry, Record, World};
-use crate::Planted;
+use crate::world::{Entry, Record, World};
+use crate::{bad, Planted};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Plant {
@@ -49,19 +51,14 @@ struct Trainer {
 
 thread_local!(static OPEN: RefCell<Option<Trainer>> = const { RefCell::new(None) });
 
-fn bad(what: &str) -> Value {
-    json!({"ok": false, "code": "bad_input", "what": what})
-}
-
 fn compiled(
     text: &str,
     whose: &str,
     play: &Value,
     piece: &Piece,
 ) -> Result<(Expr, Vec<Place>), Value> {
-    let e = Expr::compile(text, &Nothing, 256).map_err(|r| {
-        json!({"ok": false, "code": "bad_input", "what": format!("the {whose} {text}: {}", r.why)})
-    })?;
+    let e = Expr::compile(text, &Nothing, 256)
+        .map_err(|r| bad(format!("the {whose} {text}: {}", r.why)))?;
     shown(play, &e.vars, &format!("the {whose} {text}"))?;
     let places = e
         .vars
@@ -76,7 +73,7 @@ fn open(call: &Value, beside: Beside) -> Result<Trainer, Value> {
         .as_str()
         .ok_or_else(|| bad("piece: the piece's JSON text"))?;
     let given: Value =
-        serde_json::from_str(text).map_err(|e| bad(&format!("piece: not JSON: {e}")))?;
+        serde_json::from_str(text).map_err(|e| bad(format!("piece: not JSON: {e}")))?;
     let mut document = given.clone();
     let mut stepped = None;
     if let Some(form) = given.get("document") {
@@ -124,7 +121,7 @@ fn open(call: &Value, beside: Beside) -> Result<Trainer, Value> {
                 .map_or(0, |d| d.as_nanos() as u64),
         ),
         Some("copy-steps-logic-only") => Plant::SkipsWorlds,
-        Some(other) => return Err(bad(&format!("plant: no plant {other}"))),
+        Some(other) => return Err(bad(format!("plant: no plant {other}"))),
     };
     Ok(Trainer {
         step: piece.items.first().map_or(705_600_000 / 60, |i| i.step),
@@ -165,12 +162,6 @@ fn hex(k: u64) -> String {
 
 fn unhex(v: &Value) -> Option<u64> {
     v.as_str().and_then(|h| u64::from_str_radix(h, 16).ok())
-}
-
-fn row_of(v: &Value) -> Option<Row> {
-    let a = v.as_array()?;
-    let n = |i: usize| a.get(i)?.as_i64().and_then(|x| i32::try_from(x).ok());
-    Some([n(0)?, n(1)?, n(2)?])
 }
 
 fn rows_of(v: &Value) -> Option<Vec<Row>> {
@@ -244,14 +235,7 @@ impl Trainer {
             },
             (false, false) => Record::none(),
         };
-        let mut world = World::new(
-            self.piece.clone(),
-            track_of(&[]),
-            false,
-            Planted::default(),
-            &mut rec,
-            None,
-        )?;
+        let mut world = World::fresh(&self.piece, &[], false, Planted::default(), &mut rec)?;
         let mut turns = Vec::new();
         let mut pending: Option<(u64, Row)> = None;
         let (mut acc, mut gained, mut k) = (0.0, 0.0, 0);
@@ -331,17 +315,7 @@ impl Trainer {
     fn press(&self, world: &mut World, row: Row, at: i64) -> Result<(), Value> {
         let action = &self.iface.actions[row[0] as usize];
         for value in gesture(&self.controls, action, row, crate::play::Plants::default()) {
-            let seq = world.track.get(&action.control).map_or(0, Vec::len) as u32;
-            world.append(Entry {
-                t: at * self.step,
-                seq,
-                control: action.control.clone(),
-                value,
-                writer: "bot".into(),
-                player: 1,
-                as_of: None,
-                arrived: 0,
-            })?;
+            world.push(Entry::by("bot", at * self.step, &action.control, value))?;
         }
         Ok(())
     }

@@ -250,6 +250,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         lights,
         sky,
         others,
+        anchors,
         curves,
         pages,
         motion: _,
@@ -306,6 +307,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *lights == b.lights
         && *sky == b.sky
         && *others == b.others
+        && *anchors == b.anchors
         && *curves == b.curves
         && *pages == b.pages
         && *readouts == b.readouts

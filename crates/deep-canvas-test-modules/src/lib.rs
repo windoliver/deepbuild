@@ -4,11 +4,9 @@
 //! one array, a read of a later phase, a cycle and a missing dependency. Each is one manifest and
 //! one register call; `deep-show` puts each in a build under its own Cargo feature.
 
-use std::collections::BTreeMap;
-
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::kinds::{Entry, Param, ParamType};
 use deep_canvas::registry::fields::{Closure, NOTHING};
-use deep_canvas::registry::{Dependency, Manifest, Module, Raised, Range, Registrar, Semver};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
@@ -31,79 +29,35 @@ pub mod tone;
 pub mod weight;
 
 fn manifest(name: &str, deps: &[(&str, bool)]) -> Manifest {
-    let one = Semver {
-        major: 1,
-        minor: 0,
-        patch: 0,
+    let on = |optional: bool| -> Vec<&str> {
+        let named = deps.iter().filter(|d| d.1 == optional);
+        named.map(|d| d.0).collect()
     };
-    let any = Range::parse("*").expect("`*` is a range");
-    let mut depends_on = BTreeMap::new();
-    for (dep, optional) in deps {
-        depends_on.insert(
-            dep.to_string(),
-            Dependency {
-                range: Range::parse("^1").expect("`^1` is a range"),
-                optional: *optional,
-            },
-        );
-    }
     Manifest {
-        name: name.into(),
-        version: one,
-        core: any,
-        depends_on,
         feature: name.replace('.', "-"),
-        license: "Apache-2.0".into(),
-        implements: format!("{name}@1"),
-        implementation: deep_canvas::registry::Implementation::reference(
-            name,
-            Semver::parse("1.0.0").expect("a version"),
-        ),
+        ..Manifest::first(name, &on(false), &on(true))
+    }
+}
+
+fn test_module(name: &str, deps: &[(&str, bool)], register: fn(&mut Registrar)) -> Module {
+    Module {
+        manifest: manifest(name, deps),
+        register,
     }
 }
 
 /// `rect@1`'s box: `[x, y, w, h]` in u.
 fn box_param() -> Param {
-    Param {
-        name: "box",
-        ty: ParamType::Json("[x, y, w, h]"),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::json("box", "[x, y, w, h]", Value::Null)
 }
 
 fn kind(family: &'static str, name: &'static str, params: Vec<Param>) -> Entry {
-    Entry {
-        family,
-        name,
-        versions: vec![Version {
-            major: 1,
-            minor: 0,
-            params,
-        }],
-        migrations: vec![],
-    }
+    Entry::first(family, name, params)
 }
 
 fn register_a(r: &mut Registrar) {
-    let value = Param {
-        name: "value",
-        ty: ParamType::F32,
-        unit: "u",
-        default: json!(0),
-        min: Some(-1.0e6),
-        max: Some(1.0e6),
-        minor: 0,
-        module: "",
-        operator: "",
-    };
     r.kind(
-        kind("test", "a", vec![box_param(), value]),
+        kind("test", "a", vec![box_param(), number("value")]),
         &["test.a.value"],
         "rect@1",
     );
@@ -113,25 +67,16 @@ fn register_a(r: &mut Registrar) {
 
 /// `test.a`: a kind `test.a@1` with a `box` and a `value` its array `test.a.value` carries.
 pub fn a() -> Module {
-    Module {
-        manifest: manifest("test.a", &[]),
-        register: register_a,
-    }
+    test_module("test.a", &[], register_a)
 }
 
 fn register_b(r: &mut Registrar) {
     // `echo` is what the operator `test.b.echo` evaluates, reading `test.a.value`: the one
     // feature of b that reads a.
     let echo = Param {
-        name: "echo",
-        ty: ParamType::Json("number"),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
         module: "test.b",
         operator: "echo",
+        ..json_param("echo", "number")
     };
     r.kind(
         kind("test", "b", vec![box_param(), echo]),
@@ -149,18 +94,12 @@ fn register_b(r: &mut Registrar) {
 
 /// `test.b`, with `test.a` optional: without a, the seal leaves `test.b.echo` out.
 pub fn b() -> Module {
-    Module {
-        manifest: manifest("test.b", &[("test.a", true)]),
-        register: register_b,
-    }
+    test_module("test.b", &[("test.a", true)], register_b)
 }
 
 /// The same `test.b` with `test.a` required: a build without a refuses to start.
 pub fn b_requires_a() -> Module {
-    Module {
-        manifest: manifest("test.b", &[("test.a", false)]),
-        register: register_b,
-    }
+    test_module("test.b", &[("test.a", false)], register_b)
 }
 
 fn register_shared(r: &mut Registrar) {
@@ -170,14 +109,8 @@ fn register_shared(r: &mut Registrar) {
 /// `test.w1` and `test.w2`, each the writer of `test.shared`: two writers of one array.
 pub fn two_writers() -> [Module; 2] {
     [
-        Module {
-            manifest: manifest("test.w1", &[]),
-            register: register_shared,
-        },
-        Module {
-            manifest: manifest("test.w2", &[]),
-            register: register_shared,
-        },
+        test_module("test.w1", &[], register_shared),
+        test_module("test.w2", &[], register_shared),
     ]
 }
 
@@ -189,10 +122,7 @@ fn register_late(r: &mut Registrar) {
 
 /// `test.late`: an operator in `items` reads an array written in `render`, a later phase.
 pub fn later_phase() -> Module {
-    Module {
-        manifest: manifest("test.late", &[]),
-        register: register_late,
-    }
+    test_module("test.late", &[], register_late)
 }
 
 fn register_c1(r: &mut Registrar) {
@@ -208,23 +138,14 @@ fn register_c2(r: &mut Registrar) {
 /// `test.c1` and `test.c2`, each reading the other's array in `items`: a cycle.
 pub fn cycle() -> [Module; 2] {
     [
-        Module {
-            manifest: manifest("test.c1", &[("test.c2", false)]),
-            register: register_c1,
-        },
-        Module {
-            manifest: manifest("test.c2", &[("test.c1", false)]),
-            register: register_c2,
-        },
+        test_module("test.c1", &[("test.c2", false)], register_c1),
+        test_module("test.c2", &[("test.c1", false)], register_c2),
     ]
 }
 
 /// `test.orphan`, which requires `test.absent`, a module no build holds.
 pub fn missing_dep() -> Module {
-    Module {
-        manifest: manifest("test.orphan", &[("test.absent", false)]),
-        register: |_| {},
-    }
+    test_module("test.orphan", &[("test.absent", false)], |_| {})
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -232,31 +153,15 @@ pub fn missing_dep() -> Module {
 
 fn number(name: &'static str) -> Param {
     Param {
-        name,
-        ty: ParamType::F32,
-        unit: "u",
-        default: json!(0),
         min: Some(-1.0e6),
         max: Some(1.0e6),
-        minor: 0,
-        module: "",
-        operator: "",
+        ..Param::new(name, ParamType::F32, "u", json!(0))
     }
 }
 
 /// A structured param and the forms its reader takes (#1973).
 fn json_param(name: &'static str, form: &'static str) -> Param {
-    Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    Param::json(name, form, Value::Null)
 }
 
 fn of_kind(item: &Value, kind: &str) -> bool {
@@ -370,10 +275,7 @@ pub fn moved_by(d: [f64; 3]) -> Val {
 /// `test.nudge`: its items move by `[dx, dy]`, contributed to the core's transform, which never
 /// names it.
 pub fn nudge() -> Module {
-    Module {
-        manifest: manifest("test.nudge", &[]),
-        register: register_nudge,
-    }
+    test_module("test.nudge", &[], register_nudge)
 }
 
 /// One step: this module's count one up from what its last step left, and the other module's
@@ -399,16 +301,8 @@ fn stepper(
     reads: &str,
     run: deep_canvas::registry::Run,
 ) {
-    let (family, rest) = name.split_once('.').expect("a dotted name");
-    let short: &'static str = match rest {
-        "step.a" => "step.a",
-        "step.b" => "step.b",
-        "step.y" => "step.y",
-        "step.x" => "step.x",
-        "loop.p" => "loop.p",
-        _ => "loop.q",
-    };
-    r.kind(kind(leak(family), short, vec![]), &[], "");
+    let (family, short) = name.split_once('.').expect("a dotted name");
+    r.kind(kind(family, short, vec![]), &[], "");
     let count = format!("{name}.count");
     r.array(&count, "i64", "document", "time", "simulate");
     r.operator("step", "simulate", &[reads], &[&count])
@@ -424,33 +318,20 @@ fn stepper(
         .run(run);
 }
 
-fn leak(family: &str) -> &'static str {
-    match family {
-        "test" => "test",
-        _ => "",
-    }
-}
-
 /// `test.step.a` (60 Hz) and `test.step.b` (120 Hz): b reads a's count at its own step's time,
 /// a reads b's as earlier steps left it.
 pub fn steps() -> [Module; 2] {
     [
-        Module {
-            manifest: manifest("test.step.a", &[("test.step.b", false)]),
-            register: |r| {
-                stepper(r, "test.step.a", 60, "earlier(test.step.b.count)", |v| {
-                    step(v, "test.step.a.count", "test.step.b.count", false)
-                })
-            },
-        },
-        Module {
-            manifest: manifest("test.step.b", &[("test.step.a", false)]),
-            register: |r| {
-                stepper(r, "test.step.b", 120, "test.step.a.count", |v| {
-                    step(v, "test.step.b.count", "test.step.a.count", true)
-                })
-            },
-        },
+        test_module("test.step.a", &[("test.step.b", false)], |r| {
+            stepper(r, "test.step.a", 60, "earlier(test.step.b.count)", |v| {
+                step(v, "test.step.a.count", "test.step.b.count", false)
+            })
+        }),
+        test_module("test.step.b", &[("test.step.a", false)], |r| {
+            stepper(r, "test.step.b", 120, "test.step.a.count", |v| {
+                step(v, "test.step.b.count", "test.step.a.count", true)
+            })
+        }),
     ]
 }
 
@@ -458,22 +339,16 @@ pub fn steps() -> [Module; 2] {
 /// b's.
 pub fn steps_renamed() -> [Module; 2] {
     [
-        Module {
-            manifest: manifest("test.step.y", &[("test.step.x", false)]),
-            register: |r| {
-                stepper(r, "test.step.y", 60, "earlier(test.step.x.count)", |v| {
-                    step(v, "test.step.y.count", "test.step.x.count", false)
-                })
-            },
-        },
-        Module {
-            manifest: manifest("test.step.x", &[("test.step.y", false)]),
-            register: |r| {
-                stepper(r, "test.step.x", 120, "test.step.y.count", |v| {
-                    step(v, "test.step.x.count", "test.step.y.count", true)
-                })
-            },
-        },
+        test_module("test.step.y", &[("test.step.x", false)], |r| {
+            stepper(r, "test.step.y", 60, "earlier(test.step.x.count)", |v| {
+                step(v, "test.step.y.count", "test.step.x.count", false)
+            })
+        }),
+        test_module("test.step.x", &[("test.step.y", false)], |r| {
+            stepper(r, "test.step.x", 120, "test.step.y.count", |v| {
+                step(v, "test.step.x.count", "test.step.y.count", true)
+            })
+        }),
     ]
 }
 
@@ -481,22 +356,16 @@ pub fn steps_renamed() -> [Module; 2] {
 /// cycle the seal refuses.
 pub fn steps_cycle() -> [Module; 2] {
     [
-        Module {
-            manifest: manifest("test.loop.p", &[("test.loop.q", false)]),
-            register: |r| {
-                stepper(r, "test.loop.p", 60, "test.loop.q.count", |v| {
-                    step(v, "test.loop.p.count", "test.loop.q.count", true)
-                })
-            },
-        },
-        Module {
-            manifest: manifest("test.loop.q", &[("test.loop.p", false)]),
-            register: |r| {
-                stepper(r, "test.loop.q", 60, "test.loop.p.count", |v| {
-                    step(v, "test.loop.q.count", "test.loop.p.count", true)
-                })
-            },
-        },
+        test_module("test.loop.p", &[("test.loop.q", false)], |r| {
+            stepper(r, "test.loop.p", 60, "test.loop.q.count", |v| {
+                step(v, "test.loop.p.count", "test.loop.q.count", true)
+            })
+        }),
+        test_module("test.loop.q", &[("test.loop.p", false)], |r| {
+            stepper(r, "test.loop.q", 60, "test.loop.p.count", |v| {
+                step(v, "test.loop.q.count", "test.loop.p.count", true)
+            })
+        }),
     ]
 }
 
@@ -512,6 +381,15 @@ impl deep_canvas::schedule::Canonical for Points {
 
 fn points_val(points: Vec<[f64; 2]>) -> Val {
     Val::typed(Points(points))
+}
+
+fn box_of(item: &Value) -> [f64; 4] {
+    let b: Vec<f64> = item
+        .pointer("/params/box")
+        .and_then(Value::as_array)
+        .map(|b| b.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    <[f64; 4]>::try_from(b.as_slice()).unwrap_or([0.0; 4])
 }
 
 fn register_scatter(r: &mut Registrar) {
@@ -551,11 +429,7 @@ fn register_scatter(r: &mut Registrar) {
                 .cloned()
                 .unwrap_or(Value::Null)
         };
-        let b: Vec<f64> = p("box")
-            .as_array()
-            .map(|b| b.iter().filter_map(Value::as_f64).collect())
-            .unwrap_or_default();
-        let [x, y, w, h] = <[f64; 4]>::try_from(b.as_slice()).unwrap_or([0.0; 4]);
+        let [x, y, w, h] = box_of(item);
         let n = p("n").as_u64().unwrap_or(0) as usize;
         let name = format!(
             "{}.{}",
@@ -586,13 +460,7 @@ fn register_scatter(r: &mut Registrar) {
     )
     .applies(|_, _, item| of_kind(item, "test.scatter@1"))
     .run(|v| {
-        let item = v.item()?;
-        let b: Vec<f64> = item
-            .pointer("/params/box")
-            .and_then(Value::as_array)
-            .map(|b| b.iter().filter_map(Value::as_f64).collect())
-            .unwrap_or_default();
-        let [x, y, w, h] = <[f64; 4]>::try_from(b.as_slice()).unwrap_or([0.0; 4]);
+        let [x, y, w, h] = box_of(v.item()?);
         let points = v
             .typed::<Points>("test.scatter.positions")?
             .map(|p| p.0.clone())
@@ -609,10 +477,7 @@ fn register_scatter(r: &mut Registrar) {
 /// `test.scatter`: a mark set of `n` points whose positions a layout operator places from a
 /// source's column, and a draw operator that reads them.
 pub fn scatter() -> Module {
-    Module {
-        manifest: manifest("test.scatter", &[]),
-        register: register_scatter,
-    }
+    test_module("test.scatter", &[], register_scatter)
 }
 
 fn register_peek(r: &mut Registrar) {
@@ -631,18 +496,11 @@ fn register_peek(r: &mut Registrar) {
 
 /// `test.peek`: an operator that reads what it didn't declare.
 pub fn peek() -> Module {
-    Module {
-        manifest: manifest("test.peek", &[]),
-        register: register_peek,
-    }
+    test_module("test.peek", &[], register_peek)
 }
 
 fn str_param(name: &'static str, default: &str) -> Param {
-    Param {
-        ty: ParamType::Str,
-        default: json!(default),
-        ..json_param(name, "text")
-    }
+    Param::new(name, ParamType::Str, "", json!(default))
 }
 
 /// The pass that draws `test.texture@1` and `test.mesh@1` items into the 3D linear target.
@@ -719,10 +577,7 @@ fn register_test_gpu(r: &mut Registrar) {
 /// `test.pipeline` (#1413), a labeled buffer and pipeline built as a revision latches. Only
 /// `deep-gpu`'s `test-meter` build holds it.
 pub fn test_gpu() -> Module {
-    Module {
-        manifest: manifest("test.gpu", &[]),
-        register: register_test_gpu,
-    }
+    test_module("test.gpu", &[], register_test_gpu)
 }
 
 // Issue #371: the test canvas modules of the #371 acceptance README (Test builds).
@@ -735,14 +590,11 @@ fn title_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     if text.chars().count() <= TITLE_CAP {
         return Vec::new();
     }
-    vec![Raised {
-        actual: None,
-        code: "title_too_long",
-        severity: "error",
-        path: format!("items/{id}/params/text"),
-        what: format!("a title of over {TITLE_CAP} characters"),
-        fix_ops: None,
-    }]
+    vec![Raised::error(
+        "title_too_long",
+        format!("items/{id}/params/text"),
+        format!("a title of over {TITLE_CAP} characters"),
+    )]
 }
 
 fn register_title_cap(r: &mut Registrar) {
@@ -758,10 +610,7 @@ fn register_title_cap(r: &mut Registrar) {
 /// `test.titlecap`: a new release's stricter rule, an error on every `text@1` over 20
 /// characters.
 pub fn title_cap() -> Module {
-    Module {
-        manifest: manifest("test.titlecap", &[]),
-        register: register_title_cap,
-    }
+    test_module("test.titlecap", &[], register_title_cap)
 }
 
 fn register_deprecated(r: &mut Registrar) {
@@ -773,10 +622,7 @@ fn register_deprecated(r: &mut Registrar) {
 /// `test.deprecated`: `test.old@1`, deprecated since 1.1.0 for `test.new@1`; each draws its `box`
 /// as a `rect@1`.
 pub fn deprecated() -> Module {
-    Module {
-        manifest: manifest("test.deprecated", &[]),
-        register: register_deprecated,
-    }
+    test_module("test.deprecated", &[], register_deprecated)
 }
 
 // Issue #403: the test canvas module of the #403 acceptance README (Test builds).
@@ -789,14 +635,11 @@ fn named_check(doc: &Value, _input: &Value) -> Vec<(String, Raised)> {
         if name == "TODO" {
             out.push((
                 id.clone(),
-                Raised {
-                    actual: None,
-                    code: "test.checks.todo",
-                    severity: "error",
-                    path: format!("items/{id}/name"),
-                    what: "an item still named TODO".into(),
-                    fix_ops: None,
-                },
+                Raised::error(
+                    "test.checks.todo",
+                    format!("items/{id}/name"),
+                    "an item still named TODO",
+                ),
             ));
         } else if name.len() >= 8 && name.bytes().all(|b| b.is_ascii_uppercase()) {
             out.push((
@@ -854,10 +697,7 @@ fn register_checks(r: &mut Registrar) {
 
 /// `test.checks`: registers the document check kind `test.checks.named` and no item kind.
 pub fn checks() -> Module {
-    Module {
-        manifest: manifest("test.checks", &[]),
-        register: register_checks,
-    }
+    test_module("test.checks", &[], register_checks)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -881,17 +721,7 @@ fn label_box(v: &mut View<'_>) -> Result<(), OpError> {
 }
 
 fn register_label(r: &mut Registrar) {
-    let text = Param {
-        name: "text",
-        ty: ParamType::Str,
-        unit: "",
-        default: json!(""),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let text = str_param("text", "");
     r.kind(kind("test", "label", vec![box_param(), text]), &[], "")
         .draws(&["glyphs"]);
     r.contribution(
@@ -908,10 +738,7 @@ fn register_label(r: &mut Registrar) {
 
 /// `test.label` (#408's `test-glyph-label`): the kind `test.label@1`, a glyph box and its text.
 pub fn label() -> Module {
-    Module {
-        manifest: manifest("test.label", &[]),
-        register: register_label,
-    }
+    test_module("test.label", &[], register_label)
 }
 
 fn register_guards(r: &mut Registrar) {
@@ -972,8 +799,5 @@ fn register_guards(r: &mut Registrar) {
 /// in `fill`, then in `again`) and `test.divide@1` (a ledgered operator adding 0 ÷ 0 over each rect
 /// of a settled 3D frame, or 0 ÷ max(0, 1e-6) guarded).
 pub fn guards() -> Module {
-    Module {
-        manifest: manifest("test.guards", &[]),
-        register: register_guards,
-    }
+    test_module("test.guards", &[], register_guards)
 }

@@ -1,18 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { canonicalize, type JsonValue } from '@deepbuild/contracts';
+import { shippedOrBuilt } from './canvas-binary.js';
 import { markRelease, released, Spend, type Cap } from './live-ledger.js';
 
 export type Obj = Record<string, unknown>;
 type State = 'ready' | 'refused' | 'failed';
 interface Ran { status?: unknown; outputs?: unknown; receipt?: unknown }
-export interface LiveOptions {
+interface LiveOptions {
   plant(): string | undefined;
   evidence(): string;
   run(args: Obj, caller: string): Promise<Ran> | undefined;
@@ -30,15 +30,6 @@ interface Asked { request: number; template: string; prompt: string; state: Stat
 const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 export const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
 const MINUTE_MS = 60_000;
-
-function logicBinary(): string | undefined {
-  const name = process.platform === 'win32' ? 'deep-logic.exe' : 'deep-logic';
-  const shipped = fileURLToPath(new URL(`./${name}`, import.meta.url));
-  if (existsSync(shipped)) return shipped;
-  const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, name)).filter((p) => existsSync(p));
-  return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
-}
 
 export class Logic {
   private readonly waiting: ((line: string) => void)[] = [];
@@ -263,7 +254,7 @@ export class LivePlay {
     if (!Number.isSafeInteger(steps) || steps < 1) return { status: 'refused', reason: 'steps is a whole number of steps, at least 1' };
     const tool = this.tool(model);
     if (!model || !tool) return { status: 'BLOCKED', model, reason: `no image model ${model || '(none named)'} is registered through images@1 to draw for the drawing kind` };
-    const bin = logicBinary();
+    const bin = shippedOrBuilt('deep-logic');
     if (!bin) return { status: 'BLOCKED', model, reason: 'no deep-logic is built; run cargo build --bin deep-logic first' };
     const asked = new Map<number, Asked>();
     const { send, ledger } = this.drawings(model, tool, templatesOf(piece));
@@ -326,7 +317,7 @@ export class LivePlay {
     const inPiece = new Set(Object.keys(obj(piece.assets)));
     const missing = (Array.isArray(file.hashes) ? file.hashes : []).map(String).find((h) => !inPiece.has(h) && !this.stored(h));
     if (missing && this.o.plant() !== 'live-replay-draws-missing') return { status: 'BLOCKED', hash: missing, reason: `the picture ${missing} the run drew isn't in the evidence store, so the replay draws nothing in its place` };
-    const bin = logicBinary();
+    const bin = shippedOrBuilt('deep-logic');
     if (!bin) return { status: 'BLOCKED', hash: null, reason: 'no deep-logic is built; run cargo build --bin deep-logic first' };
     const logic = Logic.start(bin, this.planted());
     try {

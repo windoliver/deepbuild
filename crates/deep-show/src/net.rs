@@ -71,18 +71,9 @@ pub fn given(input: &Map<String, Value>) -> Option<Given> {
             links.insert(doc.clone(), link.as_str()?.to_string());
         }
     }
-    let relay_ca = match input.get("relay_ca") {
-        None => None,
-        Some(c) => Some(PathBuf::from(c.as_str()?)),
-    };
-    let chrome = match input.get("chrome") {
-        None => None,
-        Some(c) => Some(PathBuf::from(c.as_str()?)),
-    };
-    let source_ca = match input.get("source_ca") {
-        None => None,
-        Some(c) => Some(PathBuf::from(c.as_str()?)),
-    };
+    let relay_ca = crate::optional(input.get("relay_ca"), |c| Some(PathBuf::from(c.as_str()?)))?;
+    let chrome = crate::optional(input.get("chrome"), |c| Some(PathBuf::from(c.as_str()?)))?;
+    let source_ca = crate::optional(input.get("source_ca"), |c| Some(PathBuf::from(c.as_str()?)))?;
     Some(Given {
         links,
         relay_ca,
@@ -201,15 +192,12 @@ fn plays_of(v: &Value) -> Option<Vec<Play>> {
                 control: p.get("control")?.as_str()?.to_string(),
                 value: p.get("value")?.clone(),
                 // #550: the players whose copies it goes to, over a direct path.
-                to: match p.get("to") {
-                    None => None,
-                    Some(to) => Some(
-                        to.as_array()?
-                            .iter()
-                            .map(|q| q.as_u64().filter(|q| (1..=8).contains(q)).map(|q| q as u8))
-                            .collect::<Option<_>>()?,
-                    ),
-                },
+                to: crate::optional(p.get("to"), |to| {
+                    to.as_array()?
+                        .iter()
+                        .map(|q| q.as_u64().filter(|q| (1..=8).contains(q)).map(|q| q as u8))
+                        .collect()
+                })?,
             })
         })
         .collect()
@@ -239,48 +227,32 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
         Some(p) => plays_by(p)?,
     };
     let steps_of = |v: &Value| v.as_i64().filter(|n| (1..=100_000).contains(n));
-    let start = match c.get("start") {
-        None => None,
-        Some(s) => Some(Start {
+    let start = crate::optional(c.get("start"), |s| {
+        Some(Start {
             joined: (1..=player(s.get("joined")?)?).collect(),
             click: s.get("click").map_or(Some(true), Value::as_bool)?,
-        }),
-    };
-    let joins = match c.get("join") {
-        None => Vec::new(),
-        Some(j) => j
-            .as_array()?
-            .iter()
-            .map(|j| {
-                Some(Joins {
-                    player: player(j.get("player")?)?,
-                    step: j.get("step")?.as_i64().filter(|s| *s >= 0)?,
-                })
-            })
-            .collect::<Option<_>>()?,
-    };
-    let next = match c.get("next") {
-        None => None,
-        Some(n) => Some(Next {
+        })
+    })?;
+    let joins = crate::listed(c.get("join"), |j| {
+        Some(Joins {
+            player: player(j.get("player")?)?,
+            step: j.get("step")?.as_i64().filter(|s| *s >= 0)?,
+        })
+    })?;
+    let next = crate::optional(c.get("next"), |n| {
+        Some(Next {
             steps: steps_of(n.get("steps")?)?,
             plays: n.get("plays").map_or(Some(BTreeMap::new()), plays_by)?,
-        }),
-    };
+        })
+    })?;
     let relay = c.get("relay");
-    let holds = match relay.and_then(|r| r.get("hold")) {
-        None => Vec::new(),
-        Some(h) => h
-            .as_array()?
-            .iter()
-            .map(|h| {
-                Some(Hold {
-                    player: player(h.get("player")?)?,
-                    at: flicks(h.get("at")?.as_f64().filter(|t| *t >= 0.0)?),
-                    len: flicks(h.get("for")?.as_f64().filter(|t| *t >= 0.0)?),
-                })
-            })
-            .collect::<Option<_>>()?,
-    };
+    let holds = crate::listed(relay.and_then(|r| r.get("hold")), |h| {
+        Some(Hold {
+            player: player(h.get("player")?)?,
+            at: flicks(h.get("at")?.as_f64().filter(|t| *t >= 0.0)?),
+            len: flicks(h.get("for")?.as_f64().filter(|t| *t >= 0.0)?),
+        })
+    })?;
     // #277: `kill`, `freeze` (`[{player, step}]`) and `hide` (`[{player, step, for}]`, seconds).
     let mut fates = Vec::new();
     for (name, list) in ["kill", "freeze", "hide"]
@@ -303,33 +275,19 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
             });
         }
     }
-    let withhold = match relay.and_then(|r| r.get("withhold")) {
-        None => Vec::new(),
-        Some(w) => w
-            .as_array()?
-            .iter()
-            .map(|w| {
-                Some(Withhold {
-                    player: player(w.get("player")?)?,
-                    to: player(w.get("to")?)?,
-                    last: w.get("last")?.as_i64().filter(|n| *n >= 0)?,
-                })
-            })
-            .collect::<Option<_>>()?,
-    };
-    let renders = match c.get("render_back") {
-        None => Vec::new(),
-        Some(r) => r
-            .as_array()?
-            .iter()
-            .map(|r| {
-                Some((
-                    player(r.get("player")?)?,
-                    r.get("t")?.as_f64().filter(|t| *t >= 0.0)?,
-                ))
-            })
-            .collect::<Option<_>>()?,
-    };
+    let withhold = crate::listed(relay.and_then(|r| r.get("withhold")), |w| {
+        Some(Withhold {
+            player: player(w.get("player")?)?,
+            to: player(w.get("to")?)?,
+            last: w.get("last")?.as_i64().filter(|n| *n >= 0)?,
+        })
+    })?;
+    let renders = crate::listed(c.get("render_back"), |r| {
+        Some((
+            player(r.get("player")?)?,
+            r.get("t")?.as_f64().filter(|t| *t >= 0.0)?,
+        ))
+    })?;
     Some(MatchCall {
         doc: c.get("doc")?.as_str()?.to_string(),
         steps: c
@@ -347,55 +305,35 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
             holds,
             back: 0,
             // #551: `{up_to: n}` or `{exactly: n}` match steps.
-            held: match relay.and_then(|r| r.get("back")) {
-                None => None,
-                Some(b) => Some(match (b.get("up_to"), b.get("exactly")) {
+            held: crate::optional(relay.and_then(|r| r.get("back")), |b| {
+                Some(match (b.get("up_to"), b.get("exactly")) {
                     (Some(n), None) => Held::UpTo(n.as_i64().filter(|n| *n >= 0)?),
                     (None, Some(n)) => Held::Exactly(n.as_i64().filter(|n| *n >= 0)?),
                     _ => return None,
-                }),
-            },
-            deliver: match relay.and_then(|r| r.get("deliver")) {
-                None => Vec::new(),
-                Some(d) => d
-                    .as_array()?
-                    .iter()
-                    .map(|d| {
-                        Some(Deliver {
-                            player: player(d.get("player")?)?,
-                            step: d.get("step")?.as_i64()?,
-                            to: player(d.get("to")?)?,
-                            at: d.get("at")?.as_i64()?,
-                        })
-                    })
-                    .collect::<Option<_>>()?,
-            },
+                })
+            })?,
+            deliver: crate::listed(relay.and_then(|r| r.get("deliver")), |d| {
+                Some(Deliver {
+                    player: player(d.get("player")?)?,
+                    step: d.get("step")?.as_i64()?,
+                    to: player(d.get("to")?)?,
+                    at: d.get("at")?.as_i64()?,
+                })
+            })?,
             // #551: each player's one-way latency to the relay, in ms.
-            latency: match relay.and_then(|r| r.get("latency")) {
-                None => Vec::new(),
-                Some(l) => l
-                    .as_array()?
-                    .iter()
-                    .map(|ms| Some(flicks(ms.as_f64().filter(|m| *m >= 0.0)? / 1000.0)))
-                    .collect::<Option<_>>()?,
-            },
+            latency: crate::listed(relay.and_then(|r| r.get("latency")), |ms| {
+                Some(flicks(ms.as_f64().filter(|m| *m >= 0.0)? / 1000.0))
+            })?,
             direct: relay.and_then(|r| r.get("direct")).and_then(Value::as_bool) == Some(true),
             profile: None,
             // #280: `[{player, to, steps}]`.
-            late: match relay.and_then(|r| r.get("late")) {
-                None => Vec::new(),
-                Some(l) => l
-                    .as_array()?
-                    .iter()
-                    .map(|l| {
-                        Some(deep_net::play::Late {
-                            player: player(l.get("player")?)?,
-                            to: player(l.get("to")?)?,
-                            steps: l.get("steps")?.as_i64().filter(|n| *n >= 0)?,
-                        })
-                    })
-                    .collect::<Option<_>>()?,
-            },
+            late: crate::listed(relay.and_then(|r| r.get("late")), |l| {
+                Some(deep_net::play::Late {
+                    player: player(l.get("player")?)?,
+                    to: player(l.get("to")?)?,
+                    steps: l.get("steps")?.as_i64().filter(|n| *n >= 0)?,
+                })
+            })?,
             fates,
             withhold,
             limits: match relay.and_then(|r| r.get("limits")) {
@@ -413,30 +351,23 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
             },
         },
         log: relay.and_then(|r| r.get("log")).and_then(Value::as_bool) == Some(true),
-        check: match c.get("check") {
-            None => None,
-            Some(k) => Some(k.as_str()?.to_string()),
-        },
+        check: crate::optional(c.get("check"), |k| Some(k.as_str()?.to_string()))?,
         seed: c.get("seed").map_or(Some(0), Value::as_u64)?,
-        plant: match c.get("plant") {
-            None => None,
-            Some(p) => Some((
+        plant: crate::optional(c.get("plant"), |p| {
+            Some((
                 player(p.get("player")?)?,
                 Defect {
                     step: p.get("step")?.as_i64().filter(|s| *s >= 0)?,
                     field: p.get("field")?.as_str()?.to_string(),
-                    at: match p.get("at") {
-                        None => None,
-                        Some(a) => Some(u32::try_from(a.as_u64()?).ok()?),
-                    },
+                    at: crate::optional(p.get("at"), |a| u32::try_from(a.as_u64()?).ok())?,
                     change: match (p.get("flip"), p.get("add")) {
                         (Some(b), None) => Change::Flip(b.as_u64().filter(|b| *b < 64)? as u32),
                         (None, add) => Change::Add(add.map_or(Some(1.0), Value::as_f64)?),
                         _ => return None,
                     },
                 },
-            )),
-        },
+            ))
+        })?,
         renders,
         on: match c.get("on") {
             None => vec!["app".to_string()],
@@ -450,19 +381,12 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
                 })
                 .collect::<Option<_>>()?,
         },
-        seeks: match c.get("seek") {
-            None => Vec::new(),
-            Some(s) => s
-                .as_array()?
-                .iter()
-                .map(|s| {
-                    Some((
-                        player(s.get("player")?)?,
-                        s.get("step")?.as_i64().filter(|k| *k >= 0)?,
-                    ))
-                })
-                .collect::<Option<_>>()?,
-        },
+        seeks: crate::listed(c.get("seek"), |s| {
+            Some((
+                player(s.get("player")?)?,
+                s.get("step")?.as_i64().filter(|k| *k >= 0)?,
+            ))
+        })?,
         saves_dirs: match c.get("saves_dirs") {
             None => BTreeMap::new(),
             Some(d) => d
@@ -484,22 +408,13 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
                 .is_some()
                 .then_some(true)?,
         },
-        secure: match c.get("secure") {
-            None => None,
-            Some(s) => Some(s.get("seed")?.as_u64()?),
-        },
+        secure: crate::optional(c.get("secure"), |s| s.get("seed")?.as_u64())?,
         views: match c.get("views") {
             None => Vec::new(),
             Some(v) => crate::matched::views_of(v)?,
         },
-        on_panel: match c.get("on_panel") {
-            None => None,
-            Some(p) => Some(player(p)?),
-        },
-        saves_dir: match c.get("saves_dir") {
-            None => None,
-            Some(d) => Some(PathBuf::from(d.as_str()?)),
-        },
+        on_panel: crate::optional(c.get("on_panel"), player)?,
+        saves_dir: crate::optional(c.get("saves_dir"), |d| Some(PathBuf::from(d.as_str()?)))?,
         feel: match c.get("feel") {
             None => None,
             Some(f) => {
@@ -515,6 +430,47 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
     })
 }
 
+fn copy_report(
+    c: &deep_net::Copy<crate::voiced::Voiced<Logic>>,
+    saves_dirs: &BTreeMap<u8, PathBuf>,
+    track: &[Value],
+) -> Map<String, Value> {
+    let mut report = c.report();
+    // #276: the profile records its confirmed steps wrote, into its own folder.
+    if let Some(dir) = saves_dirs.get(&c.me) {
+        let upto = c.record()["confirmed"].as_i64().unwrap_or(-1);
+        let written: Vec<Value> = c
+            .sim()
+            .inner
+            .profiles(upto)
+            .into_iter()
+            .map(|r| match deep_logic::profile::write(dir, &r["record"]) {
+                Ok((hash, file)) => {
+                    json!({"item": r["item"], "step": r["step"], "hash": hash, "file": file})
+                }
+                Err(e) => {
+                    json!({"ok": false, "code": "profile_failed", "step": r["step"], "what": e})
+                }
+            })
+            .collect();
+        report.insert("profiles".into(), json!(written));
+    }
+    report.insert("steps".into(), json!(c.sim().inner.rows));
+    report.insert("track".into(), json!(track));
+    // #297: a refusal of an entry text's range names its reason and grapheme.
+    if let Some(Value::Array(rows)) = report.get_mut("refused") {
+        for row in rows.iter_mut() {
+            let why = row["why"].clone();
+            for k in ["reason", "grapheme", "code_points"] {
+                if let Some(v) = why.get(k) {
+                    row[k] = v.clone();
+                }
+            }
+        }
+    }
+    report
+}
+
 /// #278: the reply of a room's next match: each copy's report with its logic items' steps, the
 /// relay's report, and the match after it the same way when the room played one.
 fn match_reply(
@@ -526,34 +482,7 @@ fn match_reply(
     let copies: Vec<Value> = played
         .copies
         .iter()
-        .map(|c| {
-            let mut report = c.report();
-            // #276: the profile records its confirmed steps wrote, into its own folder.
-            if let Some(dir) = saves_dirs.get(&c.me) {
-                let upto = c.record()["confirmed"].as_i64().unwrap_or(-1);
-                let written: Vec<Value> = c.sim().inner.profiles(upto).into_iter().map(|r| {
-                    match deep_logic::profile::write(dir, &r["record"]) {
-                        Ok((hash, file)) => json!({"item": r["item"], "step": r["step"], "hash": hash, "file": file}),
-                        Err(e) => json!({"ok": false, "code": "profile_failed", "step": r["step"], "what": e}),
-                    }
-                }).collect();
-                report.insert("profiles".into(), json!(written));
-            }
-            report.insert("steps".into(), json!(c.sim().inner.rows));
-            report.insert("track".into(), json!(track));
-            // #297: a refusal of an entry text's range names its reason and grapheme.
-            if let Some(Value::Array(rows)) = report.get_mut("refused") {
-                for row in rows.iter_mut() {
-                    let why = row["why"].clone();
-                    for k in ["reason", "grapheme", "code_points"] {
-                        if let Some(v) = why.get(k) {
-                            row[k] = v.clone();
-                        }
-                    }
-                }
-            }
-            Value::Object(report)
-        })
+        .map(|c| Value::Object(copy_report(c, saves_dirs, track)))
         .collect();
     let mut reply = json!({"copies": copies, "relay": played.relay(log)});
     if let Some(next) = &played.next {
@@ -582,14 +511,8 @@ fn parse_play(c: &Map<String, Value>) -> Option<PlayCall> {
             None => Vec::new(),
             Some(p) => plays_of(p)?,
         },
-        link_to: match c.get("link_to") {
-            None => None,
-            Some(p) => Some(PathBuf::from(p.as_str()?)),
-        },
-        watch: match c.get("watch") {
-            None => None,
-            Some(w) => Some(w.as_str()?.to_string()),
-        },
+        link_to: crate::optional(c.get("link_to"), |p| Some(PathBuf::from(p.as_str()?)))?,
+        watch: crate::optional(c.get("watch"), |w| Some(w.as_str()?.to_string()))?,
     })
 }
 
@@ -936,20 +859,7 @@ impl Hub<'_> {
         let reads = (s.piece.items.iter()).any(|i| !i.emits.is_empty());
         let mut copies = Vec::new();
         for c in &played.copies {
-            let mut report = c.report();
-            // #276: the profile records its confirmed steps wrote, into its own folder.
-            if let Some(dir) = m.saves_dirs.get(&c.me) {
-                let upto = c.record()["confirmed"].as_i64().unwrap_or(-1);
-                let written: Vec<Value> = c.sim().inner.profiles(upto).into_iter().map(|r| {
-                    match deep_logic::profile::write(dir, &r["record"]) {
-                        Ok((hash, file)) => json!({"item": r["item"], "step": r["step"], "hash": hash, "file": file}),
-                        Err(e) => json!({"ok": false, "code": "profile_failed", "step": r["step"], "what": e}),
-                    }
-                }).collect();
-                report.insert("profiles".into(), json!(written));
-            }
-            report.insert("steps".into(), json!(c.sim().inner.rows));
-            report.insert("track".into(), json!(s.track));
+            let mut report = copy_report(c, &m.saves_dirs, &s.track);
             // #553: the voices its media module started, its audio thread, and its saves.
             if let Some(v) = c.sim().voices() {
                 report.insert("voices".into(), v);
@@ -967,17 +877,6 @@ impl Hub<'_> {
             }
             if let Some(ports) = outer.report(c.me, &c.sim().ports) {
                 report.insert("ports".into(), ports);
-            }
-            // #297: a refusal of an entry text's range names its reason and grapheme.
-            if let Some(Value::Array(rows)) = report.get_mut("refused") {
-                for row in rows.iter_mut() {
-                    let why = row["why"].clone();
-                    for k in ["reason", "grapheme", "code_points"] {
-                        if let Some(v) = why.get(k) {
-                            row[k] = v.clone();
-                        }
-                    }
-                }
             }
             // Every burst and voice this copy's readers made, through its own fog.
             if reads {
@@ -1013,6 +912,7 @@ impl Hub<'_> {
                 Err(e) => return e,
             };
             let panel = self.scenario.docs.get(&m.doc).cloned().unwrap_or_default();
+            self.turn_to(&panel, Some(&m.doc));
             let lags = played.copies.iter().find(|c| c.me == me);
             let lags = lags.map(|c| c.last_lags_ms()).unwrap_or_default();
             // That copy joined its match: the panel shows it playing, not the Join prompt.

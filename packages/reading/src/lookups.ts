@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { transcriptReaders } from '@deepbuild/adapters';
 import { openEvidenceStore } from '@deepbuild/evidence';
-import { foldText, openRecordReader, type FoundMessage } from '@deepbuild/record';
+import { foldText, letters, openRecordReader, type FoundMessage } from '@deepbuild/record';
 import { lookup, type LookupRecord } from './lookup.js';
 
 const [root, folder] = process.argv.slice(2);
@@ -15,7 +15,6 @@ await live.backup(join(folder, 'ledger.db'));
 live.close();
 const record = openRecordReader({ path: join(folder, 'ledger.db'), evidence, readers: transcriptReaders });
 
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 const filesUnder = (dir: string): string[] => {
   try { return readdirSync(dir, { withFileTypes: true, recursive: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)); } catch { return []; }
 };

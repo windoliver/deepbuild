@@ -11,8 +11,9 @@ use deep_canvas::ops::{rad, tan};
 use serde_json::{json, Value};
 
 use crate::look::Look3;
-use crate::scene::{apply, num, origin, paint, Affine3, Point, PointShape, Refused};
-use crate::spec::{common, fog, item, p, Spec, G, S};
+use crate::params::is_sha;
+use crate::scene::{apply, num, origin, paint, refused, Affine3, Point, PointShape, Refused};
+use crate::spec::{common, fog, from_default, item, without_default, Spec, G, S};
 
 /// A step leaves one point per `step`-th pixel of each row and column, at most this far apart.
 pub const MAX_STEP: u64 = 8;
@@ -58,10 +59,7 @@ pub fn count(size: [u32; 2], step: u32) -> u64 {
 }
 
 fn out_of_range<T>(path: impl Into<String>) -> Result<T, Refused> {
-    Err(Refused {
-        code: "out_of_range",
-        path: path.into(),
-    })
+    refused("out_of_range", path)
 }
 
 /// A point's `from: video` under the item's world `model`, or `None` for a point at its own
@@ -96,7 +94,7 @@ pub fn parse(params: &Value, path: &str, model: Affine3) -> Result<Option<Cloud>
         return out_of_range(at(k));
     }
     let asset = match video.get("asset").and_then(Value::as_str) {
-        Some(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) => s,
+        Some(s) if is_sha(s) => s,
         _ => return out_of_range(at("asset")),
     };
     let red = match video
@@ -188,30 +186,20 @@ pub(crate) fn spec() -> Spec {
         kind: "mark.point@1",
         module: "scene3d",
         params: common(vec![
-            p("size", "px", "px", json!(4), G, json!(4), json!(6)),
-            p(
-                "shape",
-                "dot | square | diamond",
-                "",
-                json!("dot"),
-                S,
-                json!("dot"),
-                json!("square"),
-            ),
-            p(
+            from_default("size", "px", "px", G, 4, 6),
+            from_default("shape", "dot | square | diamond", "", S, "dot", "square"),
+            without_default(
                 "from",
                 "video {asset, frames, depth: luma | r, near, far, fov: [deg, deg], step}",
                 "",
-                Value::Null,
                 G,
                 video(5),
                 video(6),
             ),
-            p(
+            without_default(
                 "vertices",
                 "{of: ID (or ID#part)}",
                 "",
-                Value::Null,
                 G,
                 json!({"of": "it"}),
                 json!({"of": "it#body"}),

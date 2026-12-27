@@ -443,13 +443,8 @@ pub fn handle(ask: &Value) -> String {
 /// and no agent closes an ask.
 pub fn closes(event: &Value, handle: &str) -> bool {
     let writer = event["writer"].as_str().unwrap_or_default();
-    let ask = if event["kind"] == "decision.applied" {
-        &event["data"]["ask"]
-    } else {
-        &event["subject"]
-    };
     closing().iter().any(|kind| event["kind"] == kind.as_str())
-        && ask == handle
+        && ask_of(event) == handle
         && writer != "hook"
         && !writer.starts_with("mcp:")
 }
@@ -500,6 +495,9 @@ impl Reading {
 
     /// One event about this ask, in log order.
     fn read(&mut self, event: &Value, handle: &str) {
+        let core = |kind: &str| {
+            event["kind"] == kind && event["writer"] == "core" && event["subject"] == handle
+        };
         if self.closed.is_none() && crate::handed::away(event, handle) {
             self.closed = Some("ask.handed");
         } else if self.closed.is_none() && closes(event, handle) {
@@ -507,24 +505,12 @@ impl Reading {
                 .iter()
                 .find(|kind| event["kind"] == kind.as_str())
                 .map(String::as_str);
-        } else if self.closed.is_none()
-            && event["kind"] == "deadline.moved"
-            && event["writer"] == "core"
-            && event["subject"] == handle
-        {
+        } else if self.closed.is_none() && core("deadline.moved") {
             self.deadline = event["data"]["deadline"].as_u64().or(self.deadline);
-        } else if self.closed == Some("ask.answered")
-            && event["kind"] == "approval.withdrawn"
-            && event["writer"] == "core"
-            && event["subject"] == handle
-        {
+        } else if self.closed == Some("ask.answered") && core("approval.withdrawn") {
             // Your yes withdrawn inside the hub's hold, before its steps started (#1101): the ask is open again.
             self.closed = None;
-        } else if self.closed == Some("ask.defaulted")
-            && event["kind"] == "default.undone"
-            && event["writer"] == "core"
-            && event["subject"] == handle
-        {
+        } else if self.closed == Some("ask.defaulted") && core("default.undone") {
             if let Some(again) = event["data"]["deadline"].as_u64() {
                 self.closed = None;
                 self.deadline = Some(again);
@@ -556,12 +542,17 @@ fn readings(events: &[Value]) -> BTreeMap<&str, Reading> {
 
 /// The one ask an event can be about: a decision applied names its ask in its data, any other its subject.
 fn about(event: &Value) -> Option<&str> {
-    let about = if event["kind"] == "decision.applied" {
+    ask_of(event)
+        .as_str()
+        .filter(|handle| handle.starts_with("ask:"))
+}
+
+fn ask_of(event: &Value) -> &Value {
+    if event["kind"] == "decision.applied" {
         &event["data"]["ask"]
     } else {
         &event["subject"]
-    };
-    about.as_str().filter(|handle| handle.starts_with("ask:"))
+    }
 }
 
 /// The readings a session's row shows beside it, newest last.
@@ -650,6 +641,7 @@ struct Session {
     passed: HashMap<String, Vec<Option<u64>>>,
     /// Its newest readings (#990), oldest first: what the hub saw beside it, such as its terminal's program status.
     readings: Vec<String>,
+    waits_on_monitor: Option<String>,
     /// How long each check's clean runs took, shortest first.
     took: HashMap<String, Vec<u64>>,
     /// Its newest run's failure when that run failed (#1348): what it gave, its trace included, else its assertion.
@@ -724,6 +716,7 @@ impl Table {
             }
         }
         let kind = event["kind"].as_str().unwrap_or_default();
+        let told = |key: &str| event["data"][key].as_str().unwrap_or_default();
         if kind == "ask.created" {
             self.rows.touch(&handle(event));
         }
@@ -731,11 +724,10 @@ impl Table {
             self.asks.push(event.clone());
         }
         // A taste call answered where none of the pictures it judges was drawn reads so beside it (#3234).
-        if kind == "ask.created" && event["data"]["kind"] == "taste" {
+        if kind == "ask.created" && told("kind") == "taste" {
             if let Some(session) = event["session"].as_str() {
-                let question = event["data"]["question"].as_str().unwrap_or_default();
-                self.tastes
-                    .insert(handle(event), (session.to_owned(), question.to_owned()));
+                let asked = (session.to_owned(), told("question").to_owned());
+                self.tastes.insert(handle(event), asked);
             }
         }
         if kind == "ask.answered" && event["writer"] == "core" {
@@ -779,17 +771,14 @@ impl Table {
             }
         }
         if let ("commit.made", Some(session)) = (kind, event["session"].as_str()) {
-            let sha = event["data"]["sha"].as_str().unwrap_or_default();
-            self.commits.insert(sha.to_owned(), session.to_owned());
+            self.commits.insert(told("sha").into(), session.into());
         }
-        if kind == "landing.made" && event["writer"] == "core" && event["data"]["step"] == "landed"
-        {
-            let head = event["data"]["head"].as_str().unwrap_or_default();
-            let claim = event["data"]["claim"].as_str().unwrap_or_default();
+        if kind == "landing.made" && event["writer"] == "core" && told("step") == "landed" {
+            let claim = told("claim");
             let judged = self.sessions.iter().find(|(_, own)| {
                 own.claim.as_ref().is_some_and(|c| c.0 == claim) || own.verdicts.contains_key(claim)
             });
-            let made = self.commits.get(head).or(judged.map(|(id, _)| id));
+            let made = self.commits.get(told("head")).or(judged.map(|(id, _)| id));
             if let (Some(session), Some(at)) = (made.cloned(), event["ts"].as_u64()) {
                 self.landed.insert(session, at);
             }
@@ -1179,14 +1168,14 @@ impl Table {
             .map_or(&[], Vec::as_slice)
     }
 
+    fn start_of(&self, session: &str) -> Option<&Start> {
+        self.starts.get(self.started.get(session)?)
+    }
+
     /// The real names a session's page shows of a session a work run started (#1348): the session, and its start's
     /// issue, branch and repo. None for a session no start names.
     pub fn names(&self, session: &str) -> Vec<String> {
-        let Some(start) = self
-            .started
-            .get(session)
-            .and_then(|run| self.starts.get(run))
-        else {
+        let Some(start) = self.start_of(session) else {
             return Vec::new();
         };
         let mut names = vec![copy::fill("states.name_session", &[&session])];
@@ -1209,11 +1198,7 @@ impl Table {
     pub fn ended_runs(&self) -> Vec<(String, Vec<String>)> {
         let mut runs: Vec<(String, Vec<String>)> = Vec::new();
         for session in &self.order {
-            let Some(start) = self
-                .started
-                .get(session)
-                .and_then(|run| self.starts.get(run))
-            else {
+            let Some(start) = self.start_of(session) else {
                 continue;
             };
             match runs.iter_mut().find(|(ask, _)| *ask == start.ask) {
@@ -1247,7 +1232,14 @@ impl Session {
         }
         // A reading is shown beside the session and moves nothing about it (#990): no state, no sign of life.
         if kind == "session.reading" {
+            let code = data["code"].as_str().unwrap_or_default();
+            if ["monitor_waiting", "monitor_ended"].contains(&code) {
+                self.wait_is_over();
+            }
             if let Some(reading) = text(&data["reading"]) {
+                if code == "monitor_waiting" {
+                    self.waits_on_monitor = Some(reading.clone());
+                }
                 self.readings.push(reading);
                 let over = self.readings.len().saturating_sub(READINGS);
                 self.readings.drain(..over);
@@ -1307,9 +1299,11 @@ impl Session {
             "verdict.stale" => self.stale.extend(text(&data["verdict"])),
             // A child's stop ends no turn of the session's own; a turn that ended well names no cause to show.
             "agent.stop" if data["child"].is_null() => {
+                self.wait_is_over();
                 self.stopped =
                     (data["outcome"] == "failed").then(|| text(&data["cause"]).unwrap_or_default());
             }
+            "session.end" => self.wait_is_over(),
             "claim.sent_back" => {
                 if let Some(claim) = text(&data["claim"]) {
                     self.rounds.insert(claim, data["round"].as_u64());
@@ -1348,6 +1342,12 @@ impl Session {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn wait_is_over(&mut self) {
+        if let Some(said) = self.waits_on_monitor.take() {
+            self.readings.retain(|reading| *reading != said);
         }
     }
 

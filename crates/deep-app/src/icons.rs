@@ -93,9 +93,7 @@ pub(crate) fn mark_at(entry: &str, size: Pixels, turns: usize, dark: bool) -> Di
     slot.child(if turns == 0 {
         drawn
     } else {
-        drawn.with_transformation(Transformation::rotate(radians(
-            std::f32::consts::FRAC_PI_2 * turns as f32,
-        )))
+        drawn.rotate(std::f32::consts::FRAC_PI_2 * turns as f32)
     })
 }
 

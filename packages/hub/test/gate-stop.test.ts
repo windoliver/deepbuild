@@ -65,6 +65,22 @@ function stdoutOf(hub: Hub, run: Ev, events: readonly Ev[]): string {
   return hashes.map((h) => readFileSync(join(hub.root, 'evidence', h.slice(0, 2), h.slice(2)), 'utf8')).join('\n');
 }
 
+async function judgedOnBase(hub: Hub, s: Session, ref: string, repo: string, outcome: string) {
+  const base = readFileSync(join(repo, '.git/refs/heads/main'), 'utf8').trim();
+  await s.read('src/auth.ts');
+  await s.edit('src/auth.ts', 'token.exp > 0', 'token.exp > Date.now()');
+  const r = await s.stop('checkToken now compares `src/auth.ts:2` with the clock.');
+  expect(JSON.parse(r.stdout || '{}').decision, `${outcome} is no send-back: ${r.stdout}`).toBeUndefined();
+  const events = await settle(hub, (e) => e.some((x) => x.kind === 'stop.held'), HELD_WAIT);
+  const [claim] = claimsOf(events, ref);
+  const runs = events.filter((e) => e.kind === 'run.started' && e.data.claim === `claim:${claim!.id}`);
+  expect(runs.map((e) => e.data.commit), 'on the snapshot, then on the merge base').toEqual([expect.not.stringMatching(base), base]);
+  const verdicts = (await settle(hub, (e) => e.some((x) => x.kind === 'verdict.made' && x.subject === `claim:${claim!.id}`), 30_000)).filter((e) => e.kind === 'verdict.made' && e.subject === `claim:${claim!.id}`);
+  const reasons = verdicts.at(-1)?.data.reasons;
+  expect(verdicts.at(-1)?.data.outcome, `the verdict: ${JSON.stringify(reasons)}`).toBe(outcome);
+  return { events, runs, reasons };
+}
+
 describe('the gate runner at a real stop', () => {
   it('a claim citing a file the session never read goes back naming it, and no check runs', async () => {
     const { hub, s, ref } = await world();
@@ -143,37 +159,17 @@ describe('the gate runner at a real stop', () => {
   it('a fix check proven by its run on the merge base, which fails there on its assertion, is PASS (#31)', async () => {
     const { hub, s, ref, repo } = await world();
     try {
-      const base = readFileSync(join(repo, '.git/refs/heads/main'), 'utf8').trim();
-      await s.read('src/auth.ts');
-      await s.edit('src/auth.ts', 'token.exp > 0', 'token.exp > Date.now()');
-      const r = await s.stop('checkToken now compares `src/auth.ts:2` with the clock.');
-      expect(JSON.parse(r.stdout || '{}').decision, `a PASS is no send-back: ${r.stdout}`).toBeUndefined();
-      const events = await settle(hub, (e) => e.some((x) => x.kind === 'stop.held'), HELD_WAIT);
-      const [claim] = claimsOf(events, ref);
-      const runs = events.filter((e) => e.kind === 'run.started' && e.data.claim === `claim:${claim!.id}`);
-      expect(runs.map((e) => e.data.commit), 'on the snapshot, then on the merge base').toEqual([expect.not.stringMatching(base), base]);
+      const { events, runs } = await judgedOnBase(hub, s, ref, repo, 'PASS');
       const finished = runs.map((run) => events.find((e) => e.kind === 'run.finished' && e.data.run === run.data.run)?.data.outcome);
       expect(finished, 'passed on the snapshot, failed on the base').toEqual(['passed', 'failed']);
-      const verdicts = (await settle(hub, (e) => e.some((x) => x.kind === 'verdict.made' && x.subject === `claim:${claim!.id}`), 30_000)).filter((e) => e.kind === 'verdict.made' && e.subject === `claim:${claim!.id}`);
-      expect(verdicts.at(-1)?.data.outcome, `the verdict: ${JSON.stringify(verdicts.at(-1)?.data.reasons)}`).toBe('PASS');
     } finally { await stopHub(hub); }
   }, 240_000);
 
   it('a fix check that passes on the merge base makes the claim INVALID, recorded for a person and never sent back, and its checkouts are gone (#31)', async () => {
     const { hub, s, ref, repo } = await world({}, 'assert.ok(true);');
     try {
-      const base = readFileSync(join(repo, '.git/refs/heads/main'), 'utf8').trim();
-      await s.read('src/auth.ts');
-      await s.edit('src/auth.ts', 'token.exp > 0', 'token.exp > Date.now()');
-      const r = await s.stop('checkToken now compares `src/auth.ts:2` with the clock.');
-      expect(JSON.parse(r.stdout || '{}').decision, `an INVALID is no send-back: ${r.stdout}`).toBeUndefined();
-      const events = await settle(hub, (e) => e.some((x) => x.kind === 'stop.held'), HELD_WAIT);
-      const [claim] = claimsOf(events, ref);
-      const runs = events.filter((e) => e.kind === 'run.started' && e.data.claim === `claim:${claim!.id}`);
-      expect(runs.map((e) => e.data.commit), 'on the snapshot, then on the merge base').toEqual([expect.not.stringMatching(base), base]);
-      const verdicts = (await settle(hub, (e) => e.some((x) => x.kind === 'verdict.made' && x.subject === `claim:${claim!.id}`), 30_000)).filter((e) => e.kind === 'verdict.made' && e.subject === `claim:${claim!.id}`);
-      expect(verdicts.at(-1)?.data.outcome, `the verdict: ${JSON.stringify(verdicts.at(-1)?.data.reasons)}`).toBe('INVALID');
-      expect(JSON.stringify(verdicts.at(-1)?.data.reasons)).toContain('passes on the merge base');
+      const { reasons } = await judgedOnBase(hub, s, ref, repo, 'INVALID');
+      expect(JSON.stringify(reasons)).toContain('passes on the merge base');
       await settle(hub, () => readdirSync(join(hub.root, 'checkouts')).length === 0, HELD_WAIT);
       expect(readdirSync(join(hub.root, 'checkouts')), 'no checkout is left once no run is on it').toEqual([]);
     } finally { await stopHub(hub); }

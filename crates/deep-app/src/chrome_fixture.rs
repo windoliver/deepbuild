@@ -310,6 +310,10 @@ fn color(c: &Value) -> Option<Rgba> {
     })
 }
 
+fn placed([x, y, w, h]: [f32; 4]) -> Div {
+    div().absolute().left(px(x)).top(px(y)).w(px(w)).h(px(h))
+}
+
 fn rect(n: &Value) -> [f32; 4] {
     floats(&n["rect"], "rect").unwrap_or([0.; 4])
 }
@@ -540,16 +544,7 @@ fn node(n: &Value, parent: [f32; 2], up: &[String]) -> AnyElement {
             let ink = Hsla { a: 1.0, ..ink };
             rects
                 .into_iter()
-                .map(|[tx, ty, tw, th]| {
-                    div()
-                        .absolute()
-                        .left(px(tx - x))
-                        .top(px(ty - y))
-                        .w(px(tw))
-                        .h(px(th))
-                        .bg(ink)
-                        .into_any_element()
-                })
+                .map(|[tx, ty, tw, th]| placed([tx - x, ty - y, tw, th]).bg(ink).into_any_element())
                 .collect()
         } else {
             Vec::new()
@@ -625,12 +620,7 @@ fn node(n: &Value, parent: [f32; 2], up: &[String]) -> AnyElement {
         .as_array()
         .map(|c| c.iter().map(|c| node(c, [x, y], &path)).collect::<Vec<_>>())
         .unwrap_or_default();
-    let element = div()
-        .absolute()
-        .left(px(x - parent[0]))
-        .top(px(y - parent[1]))
-        .w(px(w))
-        .h(px(h))
+    let element = placed([x - parent[0], y - parent[1], w, h])
         .children(first)
         .children(fill)
         .children(scene_slot(n))
@@ -699,21 +689,16 @@ impl Render for ChromeView {
                 crate::lit_chrome::tiles(look, self.fixture.window, &surfaces)
                     .into_iter()
                     .enumerate()
-                    .map(|(i, ([x, y, w, h], near))| {
+                    .map(|(i, (tile, near))| {
                         let effect = crate::lit_chrome::ground(
                             &format!("lit-ground-{i}"),
                             look,
                             window.scale_factor(),
-                            [x, y],
+                            [tile[0], tile[1]],
                             background,
                             &near,
                         );
-                        div()
-                            .absolute()
-                            .left(px(x))
-                            .top(px(y))
-                            .w(px(w))
-                            .h(px(h))
+                        placed(tile)
                             .child(chrome_fx::slots(effect).0)
                             .into_any_element()
                     })
@@ -858,11 +843,11 @@ pub(crate) mod live {
 
     use deep_shell::ui::*;
     use deep_shell::ui::{gpu_ledger, layer_colorspace};
-    use objc2_app_kit::{NSView, NSWindowOcclusionState};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use serde_json::{json, Value};
 
     use super::{apply_plants, ChromeView, Fixture, Live};
+    use crate::footprint::thread_cpu_ms;
+    use crate::shown::{native_view, once_visible};
 
     /// The process's package-idle wakeups so far, every thread's, as the kernel counts them.
     fn wakeups() -> u64 {
@@ -878,20 +863,22 @@ pub(crate) mod live {
         info.ri_pkg_idle_wkups
     }
 
-    /// This thread's CPU time, in ms.
-    pub(crate) fn thread_cpu_ms() -> f64 {
-        // SAFETY: a zeroed timespec for clock_gettime to fill.
-        let mut t: libc::timespec = unsafe { std::mem::zeroed() };
-        unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
-        t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
-    }
-
     fn report(mode: &str, scale: f32, rest: Value) {
         let mut line = json!({"chrome": 1434, "mode": mode, "scale": scale});
         if let (Some(line), Value::Object(rest)) = (line.as_object_mut(), rest) {
             line.extend(rest);
         }
         println!("{line}");
+    }
+
+    fn effect_states(fixture: &Fixture) -> Vec<Value> {
+        let painted = crate::chrome_fx::states();
+        let state = |id: &str| painted.iter().find(|(name, _)| *name == id).map(|(_, s)| s);
+        fixture
+            .effects()
+            .iter()
+            .map(|id| json!({"id": id, "state": state(id).copied().unwrap_or("unpainted")}))
+            .collect()
     }
 
     pub fn run(fixture: Fixture, live: Live, cx: &mut App) {
@@ -928,7 +915,7 @@ pub(crate) mod live {
         let setup = move |window: &mut Window, cx: &mut App| {
             if counting {
                 // Nor does it take the pointer: a click or a drag passing over it would redraw it too.
-                if let Some(native) = window_view(window).window() {
+                if let Some(native) = native_view(window).and_then(|view| view.window()) {
                     native.setIgnoresMouseEvents(true);
                     // SAFETY: GPUI makes a pop-up an NSPanel, which has this property.
                     let _: () = unsafe { msg_send![&*native, setBecomesKeyOnlyIfNeeded: true] };
@@ -937,7 +924,7 @@ pub(crate) mod live {
             }
             fixture.present_card(window, cx);
             let view = fixture.clone();
-            visible(window, 0, move |window, cx| match live {
+            once_visible(window, move |window, cx| match live {
                 Live::AfterFirst(seconds) => {
                     after_first(window, cx, fixture, seconds, Instant::now())
                 }
@@ -980,34 +967,6 @@ pub(crate) mod live {
         }
     }
 
-    pub(crate) fn window_view(window: &Window) -> &NSView {
-        let handle = HasWindowHandle::window_handle(window).expect("the window's handle");
-        let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-            panic!("an AppKit window");
-        };
-        // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
-        unsafe { handle.ns_view.cast::<NSView>().as_ref() }
-    }
-
-    /// Runs `then` on the first frame after AppKit reports the window visible, or after 240 frames.
-    fn visible(
-        window: &mut Window,
-        frames: u32,
-        then: impl FnOnce(&mut Window, &mut App) + 'static,
-    ) {
-        window.on_next_frame(move |window, cx| {
-            let shown = window_view(window)
-                .window()
-                .is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
-            if shown || frames > 240 {
-                then(window, cx);
-            } else {
-                window.refresh();
-                visible(window, frames + 1, then);
-            }
-        });
-    }
-
     thread_local! {
         /// Whether GPUI has been told the counted window's screen.
         static SCREENED: Cell<bool> = const { Cell::new(false) };
@@ -1037,18 +996,7 @@ pub(crate) mod live {
             return;
         }
         let scale = window.scale_factor();
-        let painted = crate::chrome_fx::states();
-        let effects: Vec<Value> = fixture
-            .effects()
-            .into_iter()
-            .map(|id| {
-                let state = painted
-                    .iter()
-                    .find(|(n, _)| *n == id)
-                    .map_or("unpainted", |(_, s)| s);
-                json!({"id": id, "state": state})
-            })
-            .collect();
+        let effects = effect_states(&fixture);
         // The first frame commits its command buffers after this callback returns, so the count starts in the task.
         cx.spawn(async move |cx| {
             let first = gpu_ledger::read().committed;
@@ -1098,17 +1046,7 @@ pub(crate) mod live {
                 });
             }
             Live::Idle(seconds) => {
-                let states: Vec<Value> = fixture
-                    .effects()
-                    .into_iter()
-                    .map(|id| {
-                        let state = crate::chrome_fx::states()
-                            .into_iter()
-                            .find(|(name, _)| *name == id)
-                            .map_or("unpainted", |(_, s)| s);
-                        json!({"id": id, "state": state})
-                    })
-                    .collect();
+                let states = effect_states(&fixture);
                 cx.spawn(async move |cx| {
                     // The hold starts once the window has stopped drawing (no frame committed for 2 s), or after
                     // 10 s of a window that never stops, whose frames the hold then counts.

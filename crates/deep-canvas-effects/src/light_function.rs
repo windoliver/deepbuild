@@ -397,14 +397,8 @@ fn filters(
         inputs.insert(name.clone(), Val::N(sc, vec![value]));
     }
     let env = Env {
-        t,
-        seed,
-        clip: [0.0; 16],
-        inverse_clip: [0.0; 16],
-        eye: [0.0; 4],
-        inputs,
-        textures: images.clone(),
         normals: [[0.0, 0.0, 1.0]; 3],
+        ..Env::new(t, seed, inputs, images.clone())
     };
     let lit = |x: f64| if x > 0.0 { x.min(BRIGHTEST) } else { 0.0 };
     let read = interp::filters::filters(c, &env, samples)?;

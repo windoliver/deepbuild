@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::shaper::Pending;
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use deep_canvas::schedule::{
     default_view, HashVersion, OpIssue, Session as DocSession, Target, Val,
 };
@@ -39,11 +39,7 @@ pub fn op_issue(hub: &Hub<'_>, i: &OpIssue) -> Issue {
     let actual = i.actual.clone().unwrap_or(Value::Null);
     // #544: a read a logic item doesn't declare names its close declared names as the canvas
     // does an unknown kind's.
-    let close = actual
-        .get("close")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let close = elements_in(actual.get("close"))
         .map(|n| json!({"name": n}))
         .collect();
     let issue = match &i.item {
@@ -544,9 +540,7 @@ impl<'a> Hub<'a> {
         }
         if !e.paths.is_empty() {
             let planted = self.scenario.module_planted.as_deref();
-            let shown = &mut self.shown_before.entry(e.doc.clone()).or_default().rows;
-            reply["values"] =
-                crate::query::values(&self.sched, evaluated, &e.paths, planted, shown);
+            reply["values"] = crate::query::values(&self.sched, evaluated, &e.paths, planted);
         }
         if e.data_hash {
             reply["data_hash"] = json!(crate::data_hash::of(&self.sched, evaluated));
@@ -642,7 +636,13 @@ impl<'a> Hub<'a> {
                     ),
                 }
             }
-            texts.extend(self.disclosed_texts(document.as_deref(), t));
+            match self.disclosed_texts(document.as_deref(), t) {
+                Ok(disclosed) => texts.extend(disclosed),
+                Err(u) => reply["issues"]
+                    .as_array_mut()
+                    .expect("issues")
+                    .push(json!({"code": u.code, "severity": "error", "path": u.path, "ids": []})),
+            }
             reply["texts"] = Value::Object(texts);
         }
         // #297: what each entry text draws at t.
@@ -672,13 +672,12 @@ impl<'a> Hub<'a> {
             .map(|h| json!({"of": h.of, "bytes": h.bytes}))
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
-            let folded = document.as_deref().filter(|doc| {
-                crate::geometry::popup::has_spreads(doc)
-                    || (sides.is_none() && crate::geometry::popup::draws_3d(doc))
-            });
+            let folded = (document.as_deref()).filter(|doc| crate::geometry::popup::draws_3d(doc));
+            let folded = folded.map(|stood| self.arranged(&e.doc, stood));
+            let scene_t = crate::film::scene_time(program.as_deref(), t, reduced);
             let drawn = match (&folded, &sides, &document) {
                 (Some(stood), _, _) => self
-                    .rgba3d(stood, t, &drawing, e.size, Class::Back)
+                    .rgba3d(stood, (scene_t, reduced), &drawing, e.size, Class::Back)
                     .and_then(|(rgba, size)| Ok((self.put_png(rgba, size)?, None, size))),
                 (_, Some(sides), Some(doc)) => self
                     .film_png(&drawing, e.size, sides, doc)
@@ -768,7 +767,8 @@ impl<'a> Hub<'a> {
     }
 
     /// A PNG of `rgba` in the evidence store, its SHA-256; a store that takes no write is unfit.
-    pub(crate) fn put_png(&self, rgba: Vec<u8>, size: [u16; 2]) -> Result<String, Unfit> {
+    pub(crate) fn put_png(&mut self, rgba: Vec<u8>, size: [u16; 2]) -> Result<String, Unfit> {
+        self.work_unfailed()?;
         evidence::put(&self.scenario.evidence, &snapshot::png(rgba, size)).map_err(|_| Unfit {
             code: "evidence_unwritable",
             path: "snapshots".into(),
@@ -810,7 +810,7 @@ impl<'a> Hub<'a> {
             Some(crate::film::Mix::Dip { role, .. }) => role.as_str(),
             _ => "ink",
         };
-        let Some(ink) = self.look.light.get(role).copied() else {
+        let Some(ink) = self.look.palette_of(doc).get(role).copied() else {
             return Err(Unfit {
                 code: "role_unresolved",
                 path: "transitions".into(),
@@ -854,6 +854,19 @@ impl<'a> Hub<'a> {
         Ok((rgba, status, size))
     }
 
+    pub(crate) fn shown_rgba(
+        &mut self,
+        drawing: &Painted,
+        size: Option<[u16; 2]>,
+        sides: Option<&crate::film::Sides>,
+        doc: &Value,
+    ) -> Result<(Vec<u8>, Drawn, [u16; 2]), Unfit> {
+        match sides {
+            Some(sides) => self.film_rgba(drawing, size, sides, doc, (true, None)),
+            None => self.canonical_rgba(drawing, doc, size, true),
+        }
+    }
+
     /// #466: an operator transition's pass over the two finished sides, or `None` for a mix of
     /// another kind.
     fn transition_pass(
@@ -889,7 +902,7 @@ impl<'a> Hub<'a> {
     pub(crate) fn rgba3d(
         &mut self,
         doc: &Value,
-        t: i64,
+        (t, reduced): (i64, bool),
         drawing: &Painted,
         size: Option<[u16; 2]>,
         class: Class,
@@ -897,15 +910,16 @@ impl<'a> Hub<'a> {
         let size = size.unwrap_or_else(|| snapshot::px(drawing.size));
         // #506: with its insets' pictures, its overlay frames at their anchors and its view
         // overlays (over3d.rs).
-        let mut rgba = self
-            .frame3d(doc, t, size, Some(drawing), class)
-            .map_err(|u| match u.code {
-                "unsupported_platform" => Unfit {
-                    code: "gpu_unavailable",
-                    path: "snapshots".into(),
-                },
-                _ => u,
-            })?;
+        self.reduced_motion = reduced;
+        let drawn = self.frame3d(doc, t, size, Some(drawing), class);
+        self.reduced_motion = false;
+        let mut rgba = drawn.map_err(|u| match u.code {
+            "unsupported_platform" => Unfit {
+                code: "gpu_unavailable",
+                path: "snapshots".into(),
+            },
+            _ => u,
+        })?;
         self.caption_over(&mut rgba, size);
         Ok((rgba, size))
     }
@@ -1005,8 +1019,7 @@ impl<'a> Hub<'a> {
             if reported {
                 ui = thread_cpu_ns().saturating_sub(cpu).saturating_sub(mapping);
             }
-            let shown = &mut self.shown_before.entry(f.doc.clone()).or_default().rows;
-            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step, shown);
+            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step);
             if let Some(all) = frame["remaps"].as_array_mut() {
                 all.extend(appeared);
             }
@@ -1032,22 +1045,24 @@ impl<'a> Hub<'a> {
                 #[cfg(target_os = "macos")]
                 let drawn = drawing.as_ref().and_then(|d| self.drawn_png(&f.doc, t, d));
                 #[cfg(not(target_os = "macos"))]
-                let drawn: Option<Option<String>> = None;
+                let drawn: Option<Result<String, Unfit>> = None;
                 let hash = match (drawn, &last, drawing) {
-                    (Some(sha), ..) => sha,
+                    (Some(kept), ..) => Some(kept),
                     (None, Some((before, hash)), Some(d))
                         if *before == held && d.boxes.is_empty() && !self.has_boil(&shown) =>
                     {
-                        Some(hash.clone())
+                        Some(Ok(hash.clone()))
                     }
                     (None, _, Some(d)) => {
                         let d = self.boiled(&shown, t, false, d);
-                        self.canonical_png(&d, &shown, None)
-                            .ok()
-                            .map(|(sha, _, _)| sha)
+                        Some(self.canonical_png(&d, &shown, None).map(|(sha, _, _)| sha))
                     }
                     (None, _, None) => None,
                 };
+                if let Some(Err(u)) = hash.as_ref() {
+                    frame["undrawn"] = json!({"code": u.code, "path": u.path});
+                }
+                let hash = hash.and_then(Result::ok);
                 if let Some(hash) = &hash {
                     last = Some((held, hash.clone()));
                 }
@@ -1375,7 +1390,6 @@ fn row_updates(
     session: &deep_canvas::schedule::Session,
     t: i64,
     since: i64,
-    shown: &mut deep_canvas_motion::rows::Shown,
 ) -> Vec<Value> {
     use deep_canvas_motion::rows::{sets, shown_params};
     let held = session.value(sched, "motion.program", None);
@@ -1385,8 +1399,8 @@ fn row_updates(
     let Some(program) = program else {
         return Vec::new();
     };
-    let mut count = |at: i64, set: &str| {
-        shown_params(&program, set, at, shown).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
+    let count = |at: i64, set: &str| {
+        shown_params(&program, set, at).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
     };
     let update = |set: &&str| {
         let before = count(since, set);
@@ -1456,18 +1470,10 @@ impl Hub<'_> {
         let items = form["items"].as_object().into_iter().flatten();
         let named: Vec<&str> = items
             .filter(|(_, i)| i["kind"] == "logic@1")
-            .flat_map(|(_, i)| {
-                i.pointer("/params/assets")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-            })
+            .flat_map(|(_, i)| elements_in(i.pointer("/params/assets")))
             .filter_map(Value::as_str)
             .collect();
-        let catalogs: Vec<(String, String)> = form["assets"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let catalogs: Vec<(String, String)> = entries_in(form.get("assets"))
             .filter(|(_, a)| a["kind"] == "catalog")
             .filter_map(|(_, a)| {
                 Some((

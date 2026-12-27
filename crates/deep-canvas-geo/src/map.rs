@@ -29,7 +29,7 @@ pub struct Atlas {
     pub placement: Placement,
 }
 
-fn numbers<const N: usize>(v: Option<&Value>) -> Option<[f64; N]> {
+pub(crate) fn numbers<const N: usize>(v: Option<&Value>) -> Option<[f64; N]> {
     let list = v?.as_array().filter(|l| l.len() == N)?;
     let mut out = [0.0; N];
     for (slot, v) in out.iter_mut().zip(list) {

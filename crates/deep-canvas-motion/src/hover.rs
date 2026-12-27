@@ -5,6 +5,7 @@
 //! Goldens, exports and checks never carry a hover, so they evaluate it as none. The value rides
 //! beside the controls' defaults, so a frame keys by it.
 
+use deep_canvas::document::elements_in;
 use serde_json::{Map, Value};
 
 use crate::doc::DriverInput;
@@ -26,10 +27,7 @@ pub(crate) fn input(text: &str) -> Option<DriverInput> {
 
 /// Control `id`'s hover components, keyed `<id>/hover/<k>`, as a live view wrote them.
 pub(crate) fn defaults(id: &str, control: &Map<String, Value>) -> Vec<(String, f64)> {
-    let cell = control.get("hover").and_then(Value::as_array);
-    let mut out: Vec<(String, f64)> = cell
-        .into_iter()
-        .flatten()
+    let mut out: Vec<(String, f64)> = elements_in(control.get("hover"))
         .enumerate()
         .map(|(k, v)| (format!("{id}/hover/{k}"), v.as_f64().unwrap_or(f64::NAN)))
         .collect();

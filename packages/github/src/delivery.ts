@@ -9,13 +9,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitEnv, headTrust } from '@deepbuild/gate';
-import { commitsOf, defaultBranch, firstPushes, ForgeRefused, githubPushReader, missedBy, namesRef, openPulls, pushesOf, pushesWithForks, refChanges, refused, repoOf, restOf, type Push, type PushReads, type RefChange, type Rest } from './pushes.js';
+import { commitsOf, defaultBranch, firstPushes, ForgeRefused, githubPushReader, isObj, missedBy, namesRef, openPulls, pushesOf, pushesWithForks, refChanges, refused, repoOf, restOf, type Obj, type Push, type PushReads, type RefChange, type Rest } from './pushes.js';
 import { changeOf, heldIn, type Store } from './change.js';
 import { postComment, type GitHubSettings } from './comment.js';
 import { CONTEXT } from './rules.js';
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** GitHub refuses a longer description. */
 const DESCRIPTION_MAX = 140;
 const SHA = /^[0-9a-f]{40}$/;

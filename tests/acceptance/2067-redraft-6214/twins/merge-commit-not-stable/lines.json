@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/release.ts": [
+    {
+      "find": [
+        "  const commit = await git(cwd, ['commit-tree', id, '-p', head, '-p', main, '-m', `DeepBuild: ${head} merged with main ${main}`], fixed);"
+      ],
+      "wrong": [
+        "  const commit = await git(cwd, ['commit-tree', id, '-p', head, '-p', main, '-m', `DeepBuild: ${head} merged with main ${main} at ${Date.now()}`], fixed);"
+      ]
+    }
+  ]
+}

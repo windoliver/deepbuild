@@ -1,8 +1,5 @@
 import { posix } from 'node:path';
-import type { JsonValue } from '@deepbuild/contracts';
-
-type Obj = { [key: string]: JsonValue };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+import { isObject as isObj, type JsonObject as Obj } from '@deepbuild/contracts/json';
 
 interface Turn {
   id: string; text: string; outside: boolean; role?: string; tool?: string;

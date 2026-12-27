@@ -8,11 +8,6 @@ const MACHINES: Record<string, () => boolean> = {
 const PLANNED = /^[ \t]*(?:[-*][ \t]+)?\**Planned paths\**:\**[ \t]*(.*)$/im;
 const GLOB = /^(?:`([^`{}]+)`|([^\s`{}]+?))\.?$/;
 
-export function dependsOn(body: string): number[] {
-  const m = /^#+\s*depends on\s*$([\s\S]*?)(?=^#+\s|(?![\s\S]))/im.exec(body);
-  return m ? [...m[1]!.matchAll(/^\s*[-*]\s*#(\d+)\b/gm)].map((x) => Number(x[1])) : [];
-}
-
 export function unserved(body: string): string | undefined {
   const line = /^\s*\**Runs on:?\**:?\s*(.+)$/im.exec(body)?.[1];
   if (!line) return undefined;

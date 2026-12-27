@@ -3,8 +3,8 @@
 //! question card's slot, every cell at its exact size with room for its highlights' marks, and
 //! its captions, one node per item.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
+use deep_canvas::kinds::{Entry, Param};
+use deep_canvas::registry::{Manifest, Module, Registrar};
 use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
@@ -28,53 +28,23 @@ impl deep_canvas::schedule::Canonical for Sheet {
 /// The sheet module: its manifest and its one register call.
 pub fn module() -> Module {
     Module {
-        manifest: Manifest {
-            name: "sheet".into(),
-            version: Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: Range::parse("*").expect("a range"),
-            depends_on: [(
-                "marks2d".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            feature: "sheet".into(),
-            license: "Apache-2.0".into(),
-            implements: "sheet@1".into(),
-            implementation: deep_canvas::registry::Implementation::reference(
-                "sheet",
-                deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-            ),
-        },
+        manifest: Manifest::first("sheet", &["marks2d"], &[]),
         register,
     }
 }
 
 fn register(r: &mut Registrar) {
-    r.kind(Entry {
-        family: "", name: "sheet", migrations: Vec::new(),
-        versions: vec![Version {
-            major: 1, minor: 0,
-            params: [
-                ("view", "[w: u32, h: u32]", Value::Null),
-                ("card", "[w: u32, h: u32]", Value::Null),
-                ("cells", "[{id: ID, size: [w: u32, h: u32], label?: string, look?: name, highlights?: [[x: u32, y: u32, w: u32, h: u32]]}]", json!([])),
-                ("columns", "u32", Value::Null),
-                ("gap", "u32", json!(8)),
-            ].into_iter().map(|(name, form, default)| Param {
-                name, ty: ParamType::Json(form), unit: "", default, min: None, max: None,
-                minor: 0, module: "", operator: "",
-            }).collect(),
-        }],
-    }, &[], "").drawn(Value::clone)
-    .described("a contact sheet: cells side by side, each a render at exact device pixels, with highlights");
+    let params = [
+        ("view", "[w: u32, h: u32]", Value::Null),
+        ("card", "[w: u32, h: u32]", Value::Null),
+        ("cells", "[{id: ID, size: [w: u32, h: u32], label?: string, look?: name, highlights?: [[x: u32, y: u32, w: u32, h: u32]]}]", json!([])),
+        ("columns", "u32", Value::Null),
+        ("gap", "u32", json!(8)),
+    ];
+    let param = |(name, form, default)| Param::json(name, form, default);
+    r.kind(Entry::first("", "sheet", params.map(param).into()), &[], "")
+        .drawn(Value::clone)
+        .described("a contact sheet: cells side by side, each a render at exact device pixels, with highlights");
     r.array("sheet.placed", "placed", "item", "geometry", "items");
     r.operator("place", "items", &["core.fields"], &["sheet.placed"])
         .applies(is_sheet)

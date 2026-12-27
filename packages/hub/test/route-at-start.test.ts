@@ -1,9 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, recorded, send, session, withHub } from './hub.js';
+import { hookLine, recorded, rows, send, session, withHub } from './hub.js';
 
 const PROXIED = '3b9f1c2e-1886-4222-8333-44445555aaaa';
 const OWN = '3b9f1c2e-1886-4222-8333-44445555bbbb';
@@ -69,29 +68,24 @@ describe('the route a session started on', () => {
       const old = session(home, UNREPORTED);
       expect(await send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'SessionStart', old.payload('SessionStart', { source: 'startup' }), { ppid: process.pid, billing: { ANTHROPIC_API_KEY: false } }))).toContain('"ack"');
       expect(await recorded(root, UNREPORTED, 'session.start', 1), 'the unreported session.start is recorded').toBe(1);
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        const routeOf = (id: string): unknown => JSON.parse((db.prepare("SELECT data FROM events WHERE kind = 'session.start' AND session_id = ?").get(id) as { data: string }).data).route;
-        expect(routeOf(PROXIED), 'Claude Code\'s route behind a base URL').toEqual({ ANTHROPIC_BASE_URL: true, ANTHROPIC_AUTH_TOKEN: false, CLAUDE_CODE_USE_BEDROCK: false, CLAUDE_CODE_USE_VERTEX: false });
-        expect(routeOf(CODEX), 'Codex\'s route on its home\'s model provider').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(LITERAL), 'Codex\'s route on a provider named in a literal string').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(QUOTED), 'Codex\'s route on a provider under a quoted key').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(PROFILE), 'Codex\'s route on a provider its selected profile names').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(OPENAI), 'Codex\'s own provider').toEqual({ OPENAI_BASE_URL: false, model_provider: false });
-        expect(routeOf(NO_CONFIG), 'Codex with no config').toEqual({ OPENAI_BASE_URL: false, model_provider: false });
-        expect(routeOf(AFTER_ARRAY), 'Codex\'s route on a provider after a bracketed value').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(BASE_URL), 'Codex\'s route on OpenAI\'s provider at another base URL').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        for (const m of MOVED) expect(routeOf(m.id), `Codex's route under ${JSON.stringify(m.config)}`).toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(UNREADABLE), 'Codex\'s route on a config it can\'t read').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(TYPICAL), 'Codex\'s own route under an ordinary config').toEqual({ OPENAI_BASE_URL: false, model_provider: false });
-        expect(routeOf(NO_ROLLOUT), 'Codex\'s route with no home its rollout names').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        for (const g of GATEWAYS) expect(routeOf(g.id), `Claude Code's route behind ${g.key}`).toEqual({ ANTHROPIC_BASE_URL: true, ANTHROPIC_AUTH_TOKEN: false, CLAUDE_CODE_USE_BEDROCK: false, CLAUDE_CODE_USE_VERTEX: false });
-        expect(routeOf(NAMED_HOME), 'Codex\'s route when a reported key names CODEX_HOME').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
-        expect(routeOf(UNREPORTED), 'a start that reported no route').toBeUndefined();
-        expect(routeOf(OWN), 'Claude Code\'s own route').toEqual({ ANTHROPIC_BASE_URL: false, ANTHROPIC_AUTH_TOKEN: false, CLAUDE_CODE_USE_BEDROCK: false, CLAUDE_CODE_USE_VERTEX: false });
-      } finally {
-        db.close();
-      }
+      const routeOf = (id: string): unknown => JSON.parse(rows<{ data: string }>(root, "SELECT data FROM events WHERE kind = 'session.start' AND session_id = ?", id)[0]!.data).route;
+      expect(routeOf(PROXIED), 'Claude Code\'s route behind a base URL').toEqual({ ANTHROPIC_BASE_URL: true, ANTHROPIC_AUTH_TOKEN: false, CLAUDE_CODE_USE_BEDROCK: false, CLAUDE_CODE_USE_VERTEX: false });
+      expect(routeOf(CODEX), 'Codex\'s route on its home\'s model provider').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(LITERAL), 'Codex\'s route on a provider named in a literal string').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(QUOTED), 'Codex\'s route on a provider under a quoted key').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(PROFILE), 'Codex\'s route on a provider its selected profile names').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(OPENAI), 'Codex\'s own provider').toEqual({ OPENAI_BASE_URL: false, model_provider: false });
+      expect(routeOf(NO_CONFIG), 'Codex with no config').toEqual({ OPENAI_BASE_URL: false, model_provider: false });
+      expect(routeOf(AFTER_ARRAY), 'Codex\'s route on a provider after a bracketed value').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(BASE_URL), 'Codex\'s route on OpenAI\'s provider at another base URL').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      for (const m of MOVED) expect(routeOf(m.id), `Codex's route under ${JSON.stringify(m.config)}`).toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(UNREADABLE), 'Codex\'s route on a config it can\'t read').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(TYPICAL), 'Codex\'s own route under an ordinary config').toEqual({ OPENAI_BASE_URL: false, model_provider: false });
+      expect(routeOf(NO_ROLLOUT), 'Codex\'s route with no home its rollout names').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      for (const g of GATEWAYS) expect(routeOf(g.id), `Claude Code's route behind ${g.key}`).toEqual({ ANTHROPIC_BASE_URL: true, ANTHROPIC_AUTH_TOKEN: false, CLAUDE_CODE_USE_BEDROCK: false, CLAUDE_CODE_USE_VERTEX: false });
+      expect(routeOf(NAMED_HOME), 'Codex\'s route when a reported key names CODEX_HOME').toEqual({ OPENAI_BASE_URL: false, model_provider: true });
+      expect(routeOf(UNREPORTED), 'a start that reported no route').toBeUndefined();
+      expect(routeOf(OWN), 'Claude Code\'s own route').toEqual({ ANTHROPIC_BASE_URL: false, ANTHROPIC_AUTH_TOKEN: false, CLAUDE_CODE_USE_BEDROCK: false, CLAUDE_CODE_USE_VERTEX: false });
     });
   }, 60_000);
 });

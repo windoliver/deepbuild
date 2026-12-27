@@ -163,12 +163,7 @@ pub fn of(rec: &Record, items: &[Item]) -> Vec<Value> {
     for item in items.iter().filter(|i| !i.fires.is_empty()) {
         let name = format!("{}.fires", item.id);
         for (k, (_, arrays)) in &rec.steps {
-            for f in arrays
-                .get(&name)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            for f in deep_canvas::document::elements_in(arrays.get(&name)) {
                 let t = k * item.step + f["offset"].as_i64().unwrap_or(0);
                 let mut row = json!({"item": item.id, "step": k, "t": t});
                 if let (Some(o), Some(fire)) = (row.as_object_mut(), f.as_object()) {
@@ -189,7 +184,7 @@ mod tests {
     use serde_json::json;
 
     use crate::piece::{check, History};
-    use crate::world::{track_of, Record, World};
+    use crate::world::{Record, World};
 
     /// A program that marks a fire of `lab.jump` at step 3 with a height of 1.5, and at no other.
     const FIRES_AT_3: &str = r#"(module (memory (export "memory") 1 1)
@@ -212,15 +207,8 @@ mod tests {
             check(&piece, &Default::default(), &mut History::new()).expect("it checks"),
         );
         let mut rec = Record::default();
-        let mut w = World::new(
-            piece.clone(),
-            track_of(&[]),
-            false,
-            Default::default(),
-            &mut rec,
-            None,
-        )
-        .expect("a world");
+        let mut w =
+            World::fresh(&piece, &[], false, Default::default(), &mut rec).expect("a world");
         w.run(10, &mut rec, &mut |_, _| {});
         let fires = super::of(&rec, &piece.items);
         let len = piece.items[0].step;

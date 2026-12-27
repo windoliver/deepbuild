@@ -22,9 +22,9 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Random } from '../generator.js';
-import { fail, Finding, RUN_OUTCOMES } from '../slot-types.js';
+import { fail, Finding, plant, rulesOf, RUN_OUTCOMES } from '../slot-types.js';
 import { grace } from '../kit-judge.js';
-import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec, Failure, Fixture, PlantedFill, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '../slot-types.js';
+import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec, Failure, Fixture, PlantedFill, RunOutcome, SlotCase, SlotKitImpl } from '../slot-types.js';
 import { list, object, text, word } from './shared.js';
 
 const CHECK_KIND = 'check.kind@1';
@@ -58,7 +58,6 @@ const RULES = {
 const ALLOWED = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR'];
 /** The sentinel the kit plants in the host environment around a run; a hermetic run never sees it. */
 const SENTINEL = 'DEEP_CHECK_SENTINEL';
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 // ---- The reference runner ---------------------------------------------------------------------------
 
@@ -297,22 +296,20 @@ const reference = (run: Run): CheckRunnerFill => ({ slot: CHECK_KIND, revision: 
 
 // ---- The planted runners ------------------------------------------------------------------------------
 
-const plant = (name: string, breaks: keyof typeof RULES, codes: string[], fill: CheckRunnerFill): PlantedFill<CheckRunnerFill> =>
-  ({ name, message: RULES[breaks].message, codes, breaks: RULES[breaks].id, fill });
 const plantedFills = (run: Run): PlantedFill<CheckRunnerFill>[] => {
   const derived = (bent: (spec: CheckSpec, ctx: CheckContext) => CheckResult): CheckRunnerFill => ({ ...reference(run), run: bent });
   return [
-    plant('crashed-suite', 'counts', ['crashed_before_first_assertion'], derived((spec, ctx) => {
+    plant('crashed-suite', RULES.counts, ['crashed_before_first_assertion'], derived((spec, ctx) => {
       const r = run(spec, ctx);
       // The issue's words: a suite that crashed before its first assertion, reported passed with 12 tests.
       return r.testsRun === 0 && r.failures.some((f) => !f.assertion) ? { ...r, outcome: 'passed', testsRun: 12, failures: [] } : r;
     })),
-    plant('past-deadline', 'deadline', ['reported_after_deadline'], derived((spec, ctx) => run(spec, { ...ctx, deadline: 3_600_000 }))),
-    plant('dropped-output', 'output', ['output_dropped'], derived((spec, ctx) => ({ ...run(spec, ctx), failures: [] }))),
-    plant('type-error-as-assertion', 'assertion', ['type_error_as_assertion'], derived((spec, ctx) => { const r = run(spec, ctx); return { ...r, failures: r.failures.map((f) => ({ ...f, assertion: true })) }; })),
-    plant('ignores-mask', 'mask', ['exit_masked'], derived((spec, ctx) => run(spec, ctx, 'ignores-mask'))),
-    plant('declared-paths-only', 'reads', ['read_set_incomplete'], derived((spec, ctx) => ({ ...run(spec, ctx), read: [...spec.inputs] }))),
-    plant('inherits-host-env', 'hermetic', ['host_env_leaked'], derived((spec, ctx) => run(spec, ctx, 'host-env'))),
+    plant('past-deadline', RULES.deadline, ['reported_after_deadline'], derived((spec, ctx) => run(spec, { ...ctx, deadline: 3_600_000 }))),
+    plant('dropped-output', RULES.output, ['output_dropped'], derived((spec, ctx) => ({ ...run(spec, ctx), failures: [] }))),
+    plant('type-error-as-assertion', RULES.assertion, ['type_error_as_assertion'], derived((spec, ctx) => { const r = run(spec, ctx); return { ...r, failures: r.failures.map((f) => ({ ...f, assertion: true })) }; })),
+    plant('ignores-mask', RULES.mask, ['exit_masked'], derived((spec, ctx) => run(spec, ctx, 'ignores-mask'))),
+    plant('declared-paths-only', RULES.reads, ['read_set_incomplete'], derived((spec, ctx) => ({ ...run(spec, ctx), read: [...spec.inputs] }))),
+    plant('inherits-host-env', RULES.hermetic, ['host_env_leaked'], derived((spec, ctx) => run(spec, ctx, 'host-env'))),
   ];
 };
 
@@ -425,5 +422,5 @@ function* judge(fill: CheckRunnerFill, c: SlotCase): Generator<() => unknown, vo
 
 export const checkKindKit = (): SlotKitImpl<CheckRunnerFill> => {
   const run = remembered();
-  return { slot: CHECK_KIND, fills: 'one', revision: 1, rules, fixtures, planted: plantedFills(run), clean: () => [reference(run)], generate, judge };
+  return { slot: CHECK_KIND, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures, planted: plantedFills(run), clean: () => [reference(run)], generate, judge };
 };

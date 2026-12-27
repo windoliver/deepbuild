@@ -12,8 +12,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use deep_canvas::camera::{leading_three, Vec3};
+use deep_policy::path_of;
 use serde_json::{json, Value};
 
+use crate::bad;
 use crate::piece::{h64, Piece, Ty};
 use crate::world::World;
 
@@ -89,16 +92,6 @@ pub struct Iface {
     names: Vec<(String, At)>,
 }
 
-/// A declared name's array path: the name itself, or an object's `name`, `path` or `at` when the
-/// name carries a unit, a range or a step.
-pub fn path_of(v: &Value) -> Option<&str> {
-    v.as_str().or_else(|| {
-        ["name", "path", "at"]
-            .iter()
-            .find_map(|k| v.get(*k).and_then(Value::as_str))
-    })
-}
-
 /// What a declared name must be, by where the interface puts it.
 #[derive(Clone, Copy)]
 enum Want {
@@ -117,6 +110,33 @@ enum Want {
 
 pub(crate) fn missing(name: &str, what: String) -> Value {
     json!({"ok": false, "code": "play.missing", "name": name, "what": format!("{name}: {what}")})
+}
+
+pub type Seat<'a> = (
+    &'a Value,
+    Option<&'a Iface>,
+    Option<&'a Value>,
+    &'a Piece,
+    u64,
+);
+
+pub(crate) fn plays<'a>(
+    bot: &str,
+    form: &str,
+    iface: Option<&'a Iface>,
+    play: Option<&'a Value>,
+) -> Result<(&'a Iface, &'a Value), Value> {
+    let both = iface.zip(play.and_then(|p| p.get(form)));
+    both.ok_or_else(|| {
+        bad(format!(
+            "the {bot} bot plays the {form} form of a play interface, and the play gives none"
+        ))
+    })
+}
+
+pub(crate) fn me(form: &Value) -> usize {
+    let own = form.pointer("/units/self").and_then(Value::as_u64);
+    own.unwrap_or(0) as usize
 }
 
 /// The array a declared name names, checked for its type.
@@ -185,12 +205,12 @@ fn side_names(
             .iter()
             .map(|(sha, _)| sha.as_str())
             .collect();
-        return Err(json!({"ok": false, "code": "bad_input", "what": format!(
+        return Err(bad(format!(
             "the side interface's level is {}, and the logic item {} that publishes units.pos names {}",
             level.map_or("no asset".to_string(), |l| format!("the asset {l}")),
             publisher.id,
             if named.is_empty() { "no asset".to_string() } else { format!("the asset {}", named.join(", ")) },
-        )}));
+        )));
     }
     let mut names = vec![("units.pos".to_string(), pos)];
     if let Some(v) = unit("facing") {
@@ -540,11 +560,7 @@ impl Iface {
                     .unwrap_or("none")
                     .to_string(),
                 button: a.get("button").and_then(Value::as_str).map(str::to_string),
-                mods: a
-                    .get("mods")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
+                mods: deep_canvas::document::elements_in(a.get("mods"))
                     .filter_map(Value::as_str)
                     .map(str::to_string)
                     .collect(),
@@ -556,10 +572,7 @@ impl Iface {
             score,
             grid,
             unit_cell,
-            me: play
-                .pointer("/units/self")
-                .and_then(Value::as_u64)
-                .unwrap_or(0) as usize,
+            me: me(play),
             names,
         })
     }
@@ -577,13 +590,18 @@ impl Iface {
             .collect()
     }
 
-    /// The listed rows now (#1048: rules.legal puts each).
-    pub fn listed(&self, world: &World) -> Vec<[i32; 3]> {
-        self.rows(world)
+    pub(crate) fn must_list(&self, bot: &str) -> Result<(), Value> {
+        if self.legal.is_some() {
+            return Ok(());
+        }
+        Err(missing(
+            "legal",
+            format!("the {bot} bot acts only through listed rows, and the interface declares no legal list"),
+        ))
     }
 
-    pub(crate) fn lists(&self) -> bool {
-        self.legal.is_some()
+    pub(crate) fn action(&self, name: &str) -> Option<usize> {
+        self.actions.iter().position(|a| a.name == name)
     }
 
     pub(crate) fn publisher(&self, label: &str) -> Option<usize> {
@@ -604,17 +622,21 @@ impl Iface {
     }
 
     pub(crate) fn unit(&self, world: &World, label: &str, row: usize) -> Option<Value> {
-        self.named(world, label)?.get(row).cloned()
+        self.array(world, label)?.get(row).cloned()
     }
 
-    pub(crate) fn named(&self, world: &World, label: &str) -> Option<Vec<Value>> {
-        let at = &self.names.iter().find(|(l, _)| l == label)?.1;
-        world.array(at.item, &at.array)
+    pub(crate) fn pos(&self, world: &World, me: usize) -> Option<Vec3> {
+        leading_three(&self.unit(world, "units.pos", me)?)
+    }
+
+    pub(crate) fn alive(&self, world: &World, me: usize) -> bool {
+        let alive = self.unit(world, "units.alive", me);
+        alive.is_none_or(|v| v.as_f64().or(v.as_bool().map(f64::from)) != Some(0.0))
     }
 
     /// The rows the piece lists now, `legal.count` of them, each naming a declared action; a row
     /// naming none is no gesture a player could make, so no bot plays it.
-    fn rows(&self, world: &World) -> Vec<[i32; 3]> {
+    pub fn listed(&self, world: &World) -> Vec<[i32; 3]> {
         let Some((rows, count)) = &self.legal else {
             return Vec::new();
         };
@@ -695,11 +717,7 @@ impl Grid {
                 ))
             })
             .collect();
-        let locks = g
-            .get("locks")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let locks = deep_canvas::document::entries_in(g.get("locks"))
             .filter_map(|(k, v)| Some((k.parse().ok()?, v.as_i64()? as i32)))
             .collect();
         Ok(Grid {
@@ -846,18 +864,12 @@ impl Bot {
             Some(found) => found,
             None => return Ok(None),
         };
-        let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
         let iface = iface.ok_or_else(|| {
-            refuse(format!(
+            bad(format!(
                 "the {name} bot plays a play interface, and the play gives none"
             ))
         })?;
-        if iface.legal.is_none() {
-            return Err(missing(
-                "legal",
-                format!("the {name} bot acts only through listed rows, and the interface declares no legal list"),
-            ));
-        }
+        iface.must_list(name)?;
         let kind = match name {
             "legal" => Kind::Legal {
                 greedy: match params.get("pick").and_then(Value::as_str).unwrap_or("seeded") {
@@ -869,11 +881,11 @@ impl Bot {
                             "a greedy legal bot reads it, and the interface declares none".into(),
                         ))
                     }
-                    other => return Err(refuse(format!("a legal bot's pick is seeded or greedy, not {other}"))),
+                    other => return Err(bad(format!("a legal bot's pick is seeded or greedy, not {other}"))),
                 },
             },
             _ if iface.grid.is_none() || iface.unit_cell.is_none() => {
-                return Err(refuse(format!(
+                return Err(bad(format!(
                     "the {name} walks the interface's grid from the self unit's cell, and it declares {}",
                     if iface.grid.is_none() { "no grid" } else { "no units.cell" }
                 )))
@@ -881,20 +893,16 @@ impl Bot {
             "explorer" => Kind::Explorer,
             _ => {
                 let action = params.get("action").and_then(Value::as_str).unwrap_or("");
-                let i = iface
-                    .actions
-                    .iter()
-                    .position(|a| a.name == action)
-                    .ok_or_else(|| {
-                        json!({"ok": false, "code": "action_undeclared", "action": action,
-                               "what": format!("the descender names the action {action}, which the play interface doesn't declare")})
-                    })?;
+                let i = iface.action(action).ok_or_else(|| {
+                    json!({"ok": false, "code": "action_undeclared", "action": action,
+                           "what": format!("the descender names the action {action}, which the play interface doesn't declare")})
+                })?;
                 Kind::Descender { action: i }
             }
         };
         let every = params.get("every").and_then(Value::as_i64).unwrap_or(1);
         if every < 1 {
-            return Err(refuse(format!(
+            return Err(bad(format!(
                 "a {name} bot's every is a count of steps, 1 or more"
             )));
         }
@@ -934,7 +942,7 @@ impl Bot {
         if self.last.is_some_and(|l| k - l < self.every) {
             return None;
         }
-        let rows = iface.rows(world);
+        let rows = iface.listed(world);
         if rows.is_empty() {
             return None;
         }

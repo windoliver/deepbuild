@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use super::{bounds, boxes, cross, depth, dot, len, sub, Shape, Solid, V3};
+use crate::camera::{add, scale};
 use crate::ops::{cos, sin, sqrt};
+use crate::plate;
 
 type P2 = [f64; 2];
 
@@ -16,14 +18,6 @@ pub(super) fn unit(v: V3) -> V3 {
     } else {
         [0.0, -1.0, 0.0]
     }
-}
-
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn scale(a: V3, k: f64) -> V3 {
-    a.map(|x| x * k)
 }
 
 pub(super) fn moved_by(s: &Shape, v: V3) -> Shape {
@@ -62,14 +56,6 @@ fn corners_of(lo: V3, hi: V3) -> Vec<V3> {
             ]
         })
         .collect()
-}
-
-fn heights_of(pts: &[V3], up: V3) -> (f64, f64) {
-    pts.iter()
-        .map(|p| dot(*p, up))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), h| {
-            (lo.min(h), hi.max(h))
-        })
 }
 
 fn box_corners(c: V3, axes: &[V3; 3], half: V3) -> Vec<V3> {
@@ -147,7 +133,7 @@ impl Plane {
                 corners_of(lo, hi)
             }
         };
-        let (low, _) = heights_of(&pts, self.up);
+        let (low, _) = plate::span(&pts, self.up);
         pts.into_iter()
             .filter(|p| dot(*p, self.up) <= low + level)
             .collect()
@@ -195,8 +181,8 @@ pub(super) fn gap_along(solids: &[Solid], i: usize, down: V3, from_under: bool) 
                 corners_of(lo, hi)
             };
             let (xo, yo) = (around(x), around(y));
-            let (xl, _) = heights_of(&xo, up);
-            let (yl, _) = heights_of(&yo, up);
+            let (xl, _) = plate::span(&xo, up);
+            let (yl, _) = plate::span(&yo, up);
             let (xf, yf): (Vec<P2>, Vec<P2>) = (
                 xo.iter().map(|p| plane.flat(*p)).collect(),
                 yo.iter().map(|p| plane.flat(*p)).collect(),
@@ -360,7 +346,7 @@ pub(super) fn centre(s: &Solid) -> Centre {
 }
 
 fn extreme(pts: &[V3], toward: V3, level: f64) -> Vec<V3> {
-    let (_, top) = heights_of(pts, toward);
+    let (_, top) = plate::span(pts, toward);
     pts.iter()
         .copied()
         .filter(|p| dot(*p, toward) >= top - level)

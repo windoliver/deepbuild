@@ -20,11 +20,7 @@ pub(crate) fn read_back(
     });
     let mut encoder = d.create_command_encoder(&Default::default());
     copy(&mut encoder, &staging);
-    device.queue.submit(
-        [encoder.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(d)),
-    );
+    deep_gpu::readback::submit(d, &device.queue, encoder);
     let (tx, rx) = mpsc::channel();
     staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         let _ = tx.send(r);

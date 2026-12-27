@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
 import { seamsHold } from '../packages/jobs/asset-tools/check/pixel.mjs';
 import { encodeRgba } from '../packages/jobs/asset-tools/pixel/png.mjs';
-import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { fiveMedians, judgeInput, report } from './one-target.mjs';
 
-const RUNS = 5;
-const LIMITS = { seams_ms: 50 };
+const [TASK, TARGET, LIMIT] = ['tiles-seams-200', 'seams_ms', 50];
 const [SIDE, COUNT] = [16, 200];
 const PALETTE = JSON.parse(readFileSync(new URL('../packages/jobs/asset-tools/pixel/pixel.json', import.meta.url), 'utf8')).palettes.dawn16;
 
@@ -25,13 +23,8 @@ function tiles() {
   }));
 }
 
-if (process.argv[2] === 'judge') {
-  const { current } = JSON.parse(readFileSync(0, 'utf8'));
-  const read = current?.targets?.seams_ms;
-  const targets = { seams_ms: judgeLimit({ limit: LIMITS.seams_ms, runs: read?.runs, loads: read?.loads, idle: read?.idle, fingerprint: current?.fingerprint }) };
-  const { status, reason } = targets.seams_ms;
-  console.log(JSON.stringify({ task: 'tiles-seams-200', status, targets, ...(status === 'PASS' ? {} : { reason: `seams_ms ${status}: ${reason}` }) }));
-} else {
+if (process.argv[2] === 'judge') judgeInput(TASK, TARGET, LIMIT);
+else {
   const set = tiles();
   const bases = Object.keys(set);
   const timed = () => {
@@ -42,13 +35,5 @@ if (process.argv[2] === 'judge') {
     return ms;
   };
   timed();
-  const readings = Array.from({ length: RUNS }, () => {
-    const mark = idleMark();
-    const load = loadavg()[0];
-    const taken = [];
-    while (taken.length < 5 || performance.now() - mark.at < 150) taken.push(timed());
-    return { ms: taken.sort((a, b) => a - b)[taken.length >> 1], idle: idleSince(mark), load: { start: load, end: loadavg()[0] } };
-  });
-  const seams_ms = { runs: readings.map((r) => Math.round(r.ms * 100) / 100), idle: readings.map((r) => r.idle), loads: readings.map((r) => r.load) };
-  console.log(JSON.stringify({ task: 'tiles-seams-200', fingerprint: fingerprint(), side: SIDE, tiles: COUNT, targets: { seams_ms } }));
+  report(TASK, TARGET, fiveMedians(timed), (ms) => Math.round(ms * 100) / 100, { side: SIDE, tiles: COUNT });
 }

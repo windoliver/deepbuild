@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/release.ts": [
+    {
+      "find": [
+        "  for (const ref of ['refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master']) {"
+      ],
+      "wrong": [
+        "  for (const ref of ['refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/remotes/origin/HEAD']) {"
+      ]
+    }
+  ]
+}

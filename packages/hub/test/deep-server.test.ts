@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hubWorld, REPO, type HubWorld } from '../../../tests/acceptance/363/hub.ts';
 import { toolList } from '../src/tools.js';
+import { mcpHub } from './mcp-stand-in.js';
 
 type Line = { [key: string]: any };
 const HOOK = join(REPO, 'target/debug/deep-hook');
@@ -89,34 +90,20 @@ class FixtureHub {
   private readonly held = new Map<string, net.Socket>();
   private readonly events = new EventEmitter();
   constructor(dir: string, private readonly holding: string[] = [], private readonly refusing = false) {
-    const server = net.createServer((sock) => {
-      let buffer = '';
-      let greeted = false;
-      sock.on('error', () => undefined);
-      sock.write('{"v":1,"hello":"hub"}\n');
-      sock.setEncoding('utf8').on('data', (d: string) => {
-        buffer += d;
-        for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-          const message = JSON.parse(buffer.slice(0, i)) as Line;
-          buffer = buffer.slice(i + 1);
-          if (!greeted) { greeted = true; sock.write('{"v":1,"role":"mcp"}\n'); continue; }
-          if (message.method === 'mcp.cancel') this.cancels.push(message);
-          if (message.method === 'mcp.tools') sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tools: [{ name: 'deep_hub_listed', inputSchema: { type: 'object' } }] } })}\n`);
-          if (message.method === 'mcp.call') {
-            this.calls.push(message);
-            const { tool, arguments: args, client } = message.params as Line;
-            const refusal = this.refusing ? REFUSALS[tool] : undefined;
-            const { next, ...error } = refusal ?? {};
-            if (refusal) sock.write(`${JSON.stringify({ v: 1, id: message.id, error, ...(next ? { next } : {}) })}\n`);
-            else if (this.holding.includes(tool)) this.held.set(message.id, sock);
-            else sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tool, arguments: args, client, status: tool === 'deep_env' ? 'BLOCKED' : 'ok' } })}\n`);
-          }
-          this.events.emit('message');
-        }
-      });
-    });
-    hubs.push(server);
-    server.listen(join(dir, '.deepbuild', 'hub.sock'));
+    hubs.push(mcpHub(dir, (message, sock) => {
+      if (message.method === 'mcp.cancel') this.cancels.push(message);
+      if (message.method === 'mcp.tools') sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tools: [{ name: 'deep_hub_listed', inputSchema: { type: 'object' } }] } })}\n`);
+      if (message.method === 'mcp.call') {
+        this.calls.push(message);
+        const { tool, arguments: args, client } = message.params as Line;
+        const refusal = this.refusing ? REFUSALS[tool] : undefined;
+        const { next, ...error } = refusal ?? {};
+        if (refusal) sock.write(`${JSON.stringify({ v: 1, id: message.id, error, ...(next ? { next } : {}) })}\n`);
+        else if (this.holding.includes(tool)) this.held.set(message.id, sock);
+        else sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tool, arguments: args, client, status: tool === 'deep_env' ? 'BLOCKED' : 'ok' } })}\n`);
+      }
+      this.events.emit('message');
+    }));
   }
   answer(id: string, result: Line): void {
     this.held.get(id)?.write(`${JSON.stringify({ v: 1, id, result })}\n`);

@@ -37,6 +37,16 @@ pub type Light = deep_effects_render::frame::Settings;
 #[cfg(feature = "full")]
 use deep_effects_render::particles;
 
+#[cfg(feature = "full")]
+pub(crate) fn is_scene(doc: &serde_json::Value) -> bool {
+    has_3d(doc) || deep_play::popup::has_spreads(doc)
+}
+
+#[cfg(not(feature = "full"))]
+pub(crate) fn is_scene(_: &serde_json::Value) -> bool {
+    false
+}
+
 /// What a frame draws.
 pub enum Frame {
     /// A 2D frame's pixels.
@@ -161,7 +171,7 @@ impl Draw {
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
         let [r, g, b] = p.ground;
         #[cfg(feature = "full")]
-        if has_3d(p.document()) || deep_play::popup::has_spreads(p.document()) {
+        if is_scene(p.document()) {
             return self
                 .scene(p, px, maps, viewed, &|| fill([0, 0, 0, 0]))
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
@@ -183,7 +193,7 @@ impl Draw {
         if let (Some(look), Some(d)) = (&self.drawn, painted.drawing.as_mut()) {
             let boil = hand::boil_of(look, deep_canvas::document::seed(p.document()));
             let boil = boil.map(|boil| (boil, boil.drawing(p.t(), false)));
-            *d = Arc::new(hand::still(d, look, p.document(), boil));
+            *d = Arc::new(hand::still(d, look, &p.shown(), boil));
         }
         Some(painted)
     }
@@ -196,23 +206,19 @@ impl Draw {
         ground: Option<[u8; 3]>,
         viewed: Option<&deep_canvas::camera::Pose>,
     ) -> Option<Vec<u8>> {
-        self.shapes(p.document())?;
-        let mut painted = self.painted(p)?;
-        let own = painted.camera.is_some() || p.document().get("camera").is_none();
-        if let Some(pose) = viewed.filter(|_| own) {
-            let [w, h] = painted.size;
-            painted.camera = Some(deep_canvas_marks::drawn::View {
-                target: [pose.target[0], pose.target[1]],
-                k: w / pose.view_width,
-                center: [w / 2.0, h / 2.0],
-            });
-        }
+        self.shapes(&p.shown())?;
+        let painted = self.painted(p)?;
         let mut drawn = self.renderer.prepare_drawing(&painted, &self.store).ok()?;
+        if let Some(pose) = viewed {
+            let [x, y, _] = pose.target;
+            drawn.turn([x, y], pose.view_width);
+        }
         if let (Some(look), Some(_)) = (&self.drawn, ground) {
-            let camera = painted.camera.as_ref();
-            let paper = hand::paper(look, &p.look.light, camera, painted.size).ok()?;
+            let camera = drawn.camera();
+            let roles = p.look.palette_of(p.document());
+            let paper = hand::paper(look, &roles, camera.as_ref(), painted.size).ok()?;
             if let Some(paper) = paper {
-                drawn = drawn.over(hand::unseen(paper, camera));
+                drawn = drawn.over(hand::unseen(paper, camera.as_ref()));
             }
         }
         Some(self.renderer.raster(&drawn, px, ground))
@@ -253,7 +259,8 @@ impl Draw {
             Some(program)
                 if stood.is_none()
                     && doc.get("size") == Some(&serde_json::json!(px))
-                    && !deep_canvas_physics::written::writes(doc) =>
+                    && !deep_canvas_physics::written::writes(doc)
+                    && deep_canvas_scene3d::logic_mesh::skins(doc).is_empty() =>
             {
                 let look = deep_play::scene::exposed(doc, look);
                 deep_canvas_scene3d::scene::evaluate_posed(
@@ -425,6 +432,7 @@ impl Draw {
                     center: origin.map(|v| v / scale),
                 }),
                 evaluated: painting.evaluated.clone(),
+                noise: painting.noise.clone(),
             };
             let mut part = self
                 .renderer
@@ -546,7 +554,7 @@ impl Draw {
         px: [u16; 2],
     ) -> Option<(Scene, Light)> {
         let seconds = p.t() as f64 / crate::play::FLICKS as f64;
-        if let Some(fed) = particles::meshes(doc, &scene, seconds, Default::default()).ok()? {
+        if let Some(fed) = particles::meshes(doc, doc, &scene, seconds, Default::default()).ok()? {
             scene = self.evaluate(p, &fed, px, None)?.0;
         }
         self.paint_pictures(p, &mut scene)?;
@@ -618,9 +626,7 @@ mod lesson_tests {
     #[test]
     fn a_static_overlay_keeps_its_pixels_until_a_mark_moves_or_the_canvas_resizes() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"2s","frame_rate":[60,1]},
@@ -658,11 +664,131 @@ mod lesson_tests {
     }
 
     #[test]
-    fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
+    fn a_piece_that_ends_with_its_clip_holds_the_picture_of_its_last_flick() {
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
+            "transport":{"span":"1s","frame_rate":[60,1]},
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","layer":"main","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","layer":"main","order":"a1","at":{"pos":[-2,0,0]},
+                    "params":{"size":[1,1,1],"paint":{"fill":{"role":"ink"}}}}
+            },
+            "clips":{"slide":{"slots":{"target":{"type":"mark.box@1","required":true}},"span":"1s",
+                "channels":{"x":{"target":"slot:target/at/pos/0","type":"f32","keys":{
+                    "k0":{"t":"0s","value":-2,"interp":"linear"},"k1":{"t":"1s","value":2,"interp":"linear"}}}}}},
+            "placements":{"p":{"clip":"slide","slots":{"target":"card"},"start":"0s"}}
+        });
+        let mut played = board(&doc, &[]);
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let mut frame = |t| {
+            played.frame(t);
+            let Frame::Scene(scene, _, _, _) = draw.frame(&played, [160, 120], &Maps::new(), None)
+            else {
+                panic!("expected a 3D scene");
+            };
+            scene.layers.clone()
+        };
+        let start = frame(0);
+        let last = frame(crate::play::FLICKS - 1);
+        let end = frame(crate::play::FLICKS);
+        assert!(start != last, "the clip slides the box");
+        assert!(end == last, "at the span the box is back at its own place");
+    }
+
+    fn board(doc: &serde_json::Value, track: &[serde_json::Value]) -> Played {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
         let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
         let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
         let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        Played::new(sealed, doc, track, &|_| None, look).expect("played")
+    }
+
+    fn pixels(draw: &mut Draw, played: &Played) -> Vec<u8> {
+        let Frame::Pixels(pixels) = draw.frame(played, [160, 90], &Maps::new(), None) else {
+            panic!("expected a 2D frame");
+        };
+        pixels
+    }
+
+    fn layers(draw: &mut Draw, played: &Played) -> impl PartialEq {
+        let Frame::Scene(scene, _, _, _) = draw.frame(played, [160, 120], &Maps::new(), None)
+        else {
+            panic!("expected a 3D scene");
+        };
+        scene.layers.clone()
+    }
+
+    #[test]
+    fn a_control_used_after_a_piece_ended_moves_what_it_drives() {
+        let doc = json!({
+            "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
+            "transport":{"span":"1s","frame_rate":[60,1]},
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "controls":{"push":{"kind":"toggle","class":"document","default":false,
+                "role":"switch","label":"Push the box"}},
+            "items":{
+                "cam":{"id":"cam","kind":"camera@1","layer":"main","order":"a0","params":{
+                    "projection":"perspective","position":[0,0,8],"target":[0,0,0],"fov":40}},
+                "card":{"id":"card","kind":"mark.box@1","layer":"main","order":"a1","at":{"pos":[0,0,0]},
+                    "params":{"size":[1,1,1],"paint":{"fill":{"role":"ink"}}}}
+            },
+            "drivers":{"x":{"target":"items/card/at/pos/0","expr":"2*v",
+                "vars":{"v":"controls/push/value"}}}
+        });
+        let mut played = board(&doc, &[]);
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        played.frame(crate::play::FLICKS);
+        let ended = layers(&mut draw, &played);
+        let sealed = played.sealed;
+        played
+            .enter(sealed, "push", json!(true), &|_| None)
+            .expect("the control is used");
+        let moved = layers(&mut draw, &played);
+        assert!(moved != ended, "the box stays where it was");
+    }
+
+    #[test]
+    fn a_reading_that_came_at_the_span_shows_there_and_not_a_flick_before() {
+        const READING: &str = "reading:01JB6220R00000000000000001";
+        let doc = json!({
+            "format":1, "profile":"board", "title":"Gauge",
+            "description":"A number that follows a source.", "size":[160,90],
+            "transport":{"span":"1s","frame_rate":[60,1]},
+            "layers":{"main":{"order":"a0","writer":"author","title":"Main"}},
+            "items":{"n":{"id":"n","kind":"text@1","name":"N","layer":"main","order":"a1",
+                "at":{"pos":[16,16,0]},
+                "params":{"text":{"counter":{"source":"v"}},"size":13,"box":{"w":100,"h":20},
+                    "widest":"88"}}},
+            "bound_values":{"v":{"target":"items/n/params/text","source":READING}}
+        });
+        let at_the_span = json!({"t":crate::play::FLICKS,"seq":0,"reading":READING,"value":20,
+            "as_of":2_000_000,"writer":"you","player":1});
+        let mut played = board(&doc, &[at_the_span]);
+        played.set_recorded([(READING.into(), json!({"value":10,"as_of":1000}))].into());
+        let mut draw = Draw::new(Arc::new(deep_images::Store::memory()));
+        let mut frame = |t| {
+            played.frame(t);
+            pixels(&mut draw, &played)
+        };
+        let before = frame(crate::play::FLICKS - 1);
+        let ended = frame(crate::play::FLICKS);
+        let back = frame(crate::play::FLICKS - 1);
+        let ground = &before[..4];
+        assert!(
+            before.chunks(4).any(|p| p != ground),
+            "the number draws: {}",
+            played.issues()
+        );
+        assert!(ended != before, "the span still shows the recorded number");
+        assert!(back == before, "the number stays after a seek back");
+    }
+
+    #[test]
+    fn a_driven_hinge_reports_its_angle_when_open_and_after_seeking_back() {
+        let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "items":{},
             "transport":{"span":"2s","frame_rate":[60,1]},
@@ -688,9 +814,7 @@ mod lesson_tests {
     #[test]
     fn a_shot_frames_the_printed_face_of_a_card() {
         let sealed = Box::leak(Box::new(crate::seal::sealed().expect("sealed set")));
-        let bundled: Vec<_> = deep_text::FACES.iter().map(|f| f.file).collect();
-        let clean = deep_canvas_marks::look::shipped("clean").expect("clean look");
-        let look = deep_canvas_marks::look::resolve(&clean, &bundled).expect("resolved look");
+        let look = deep_canvas_marks::modules::clean();
         let doc = json!({
             "format":1, "profile":"scene", "size":[160,120], "camera":"cam",
             "transport":{"span":"2s","frame_rate":[60,1]},

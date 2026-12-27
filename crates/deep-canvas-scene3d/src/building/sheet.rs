@@ -1,88 +1,12 @@
 use crate::geom::V2;
+use crate::png::{chunks, pixels, SIGNATURE};
 
-const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 pub(super) const MAX_PIXELS: usize = 1 << 26;
 
 pub struct Raster {
     pub w: usize,
     pub h: usize,
     pub luma: Vec<f32>,
-}
-
-struct Chunks<'b> {
-    head: &'b [u8],
-    palette: &'b [u8],
-    data: Vec<u8>,
-}
-
-fn chunks(bytes: &[u8]) -> Option<Chunks<'_>> {
-    if bytes.get(..8)? != SIGNATURE {
-        return None;
-    }
-    let mut at = 8;
-    let mut out = Chunks {
-        head: &[],
-        palette: &[],
-        data: Vec::new(),
-    };
-    loop {
-        let len = u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize;
-        let body = bytes.get(at + 8..(at + 8).checked_add(len)?)?;
-        match bytes.get(at + 4..at + 8)? {
-            b"IHDR" => out.head = body,
-            b"PLTE" => out.palette = body,
-            b"IDAT" => out.data.extend_from_slice(body),
-            b"IEND" => return (out.head.len() == 13).then_some(out),
-            _ => {}
-        }
-        at += 12 + len;
-    }
-}
-
-fn paeth(a: u8, b: u8, c: u8) -> u8 {
-    let p = i16::from(a) + i16::from(b) - i16::from(c);
-    let (pa, pb, pc) = (
-        (p - i16::from(a)).abs(),
-        (p - i16::from(b)).abs(),
-        (p - i16::from(c)).abs(),
-    );
-    if pa <= pb && pa <= pc {
-        a
-    } else if pb <= pc {
-        b
-    } else {
-        c
-    }
-}
-
-fn unfilter(raw: &[u8], rows: usize, stride: usize, bpp: usize) -> Option<Vec<u8>> {
-    let mut out = vec![0u8; rows * stride];
-    for r in 0..rows {
-        let line = raw.get(r * (stride + 1)..(r + 1) * (stride + 1))?;
-        for i in 0..stride {
-            let a = if i >= bpp {
-                out[r * stride + i - bpp]
-            } else {
-                0
-            };
-            let b = if r > 0 { out[(r - 1) * stride + i] } else { 0 };
-            let c = if r > 0 && i >= bpp {
-                out[(r - 1) * stride + i - bpp]
-            } else {
-                0
-            };
-            let x = line[i + 1];
-            out[r * stride + i] = match line[0] {
-                0 => x,
-                1 => x.wrapping_add(a),
-                2 => x.wrapping_add(b),
-                3 => x.wrapping_add(((u16::from(a) + u16::from(b)) / 2) as u8),
-                4 => x.wrapping_add(paeth(a, b, c)),
-                _ => return None,
-            };
-        }
-    }
-    Some(out)
 }
 
 fn srgb(v: f32) -> f32 {
@@ -110,17 +34,7 @@ pub fn read(bytes: &[u8]) -> Option<Raster> {
         _ => return None,
     };
     let stride = (w * channels * depth).div_ceil(8);
-    let size = h.checked_mul(stride + 1)?;
-    let options = zune_inflate::DeflateOptions::default()
-        .set_limit(size)
-        .set_size_hint(size);
-    let raw = zune_inflate::DeflateDecoder::new_with_options(&c.data, options)
-        .decode_zlib()
-        .ok()?;
-    if raw.len() != size {
-        return None;
-    }
-    let px = unfilter(&raw, h, stride, (channels * depth).div_ceil(8))?;
+    let px = pixels(&c.data, h, stride, (channels * depth).div_ceil(8))?;
     let top = ((1u32 << depth) - 1) as f32;
     let sample = |row: &[u8], k: usize| -> f32 {
         let v = match depth {
@@ -138,37 +52,17 @@ pub fn read(bytes: &[u8]) -> Option<Raster> {
         let row = &px[r * stride..(r + 1) * stride];
         for x in 0..w {
             let k = x * channels;
+            let rgb = || [0, 1, 2].map(|c| sample(row, k + c) / top);
             let y = match color {
                 0 => luminance([sample(row, k) / top; 3], 1.0),
-                2 => luminance(
-                    [
-                        sample(row, k) / top,
-                        sample(row, k + 1) / top,
-                        sample(row, k + 2) / top,
-                    ],
-                    1.0,
-                ),
+                2 => luminance(rgb(), 1.0),
                 3 => {
                     let i = sample(row, k) as usize * 3;
                     let p = c.palette.get(i..i + 3)?;
-                    luminance(
-                        [
-                            f32::from(p[0]) / 255.0,
-                            f32::from(p[1]) / 255.0,
-                            f32::from(p[2]) / 255.0,
-                        ],
-                        1.0,
-                    )
+                    luminance([0, 1, 2].map(|c| f32::from(p[c]) / 255.0), 1.0)
                 }
                 4 => luminance([sample(row, k) / top; 3], sample(row, k + 1) / top),
-                _ => luminance(
-                    [
-                        sample(row, k) / top,
-                        sample(row, k + 1) / top,
-                        sample(row, k + 2) / top,
-                    ],
-                    sample(row, k + 3) / top,
-                ),
+                _ => luminance(rgb(), sample(row, k + 3) / top),
             };
             luma.push(y);
         }

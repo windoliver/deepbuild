@@ -95,7 +95,7 @@ pub fn key(arrays: &[&[Value]]) -> u64 {
     h
 }
 
-fn path_of(v: &Value) -> Option<&str> {
+pub fn path_of(v: &Value) -> Option<&str> {
     v.as_str().or_else(|| {
         ["name", "path", "at"]
             .iter()
@@ -200,7 +200,7 @@ pub fn shown(play: &Value, names: &[String], whose: &str) -> Result<(), Value> {
     }
 }
 
-fn row_of(v: &Value) -> Option<Row> {
+pub fn row_of(v: &Value) -> Option<Row> {
     let a = v.as_array()?;
     let n = |i: usize| a.get(i)?.as_i64().and_then(|x| i32::try_from(x).ok());
     Some([n(0)?, n(1)?, n(2)?])

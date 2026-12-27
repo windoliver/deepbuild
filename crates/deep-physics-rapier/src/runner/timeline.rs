@@ -105,13 +105,8 @@ impl Run {
         read: Option<(Map<String, Value>, Map<String, Value>)>,
     ) -> Result<Trace, Value> {
         let plan = Plan {
-            steps,
             scene,
-            every: 1,
-            guard: false,
-            ftz_at: None,
-            shift: None,
-            track,
+            ..Plan::of(steps, track)
         };
         let (bodies, particles) = read.unwrap_or_default();
         let mut t = Trace {
@@ -135,10 +130,7 @@ impl Run {
     /// the frame starts from, steps on to the next one, and answers each output's sample at that
     /// frame under `outputs`, laid out as the bake's series holds it.
     pub(super) fn seek(&self, call: &Value) -> Option<Value> {
-        let (world, scene) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
+        let (world, scene) = or_answer!(self.subject(call)?);
         let world = &world;
         let (steps, dir) = (call.get("steps")?.as_u64()?, call.get("store")?.as_str()?);
         let frame = match call.get("frame") {
@@ -238,10 +230,7 @@ impl Run {
 
     /// physics.determinism over `world` and its track for `steps` steps, sampled at `at_times`.
     pub(super) fn determinism(&self, call: &Value) -> Option<Value> {
-        let (world, scene) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
+        let (world, scene) = or_answer!(self.subject(call)?);
         let (world, on) = (&world, scene.as_ref());
         let steps = call.get("steps")?.as_u64()?;
         let at_times: Vec<f64> = call

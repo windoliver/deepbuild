@@ -1,3 +1,4 @@
+use deep_canvas::document::elements_in;
 use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::registry::Registrar;
 use serde_json::{json, Map, Value};
@@ -11,11 +12,6 @@ const FORMATS: [&str; 10] = [
     "glb", "gltf", "fbx", "usdz", "usda", "usdc", "3mf", "stl", "obj", "ply",
 ];
 
-struct Field {
-    path: &'static str,
-    form: Form,
-}
-
 enum Form {
     Words(&'static [&'static str]),
     Axis,
@@ -26,88 +22,43 @@ enum Form {
     Options,
 }
 
-const FIELDS: &[Field] = &[
-    Field {
-        path: "reader",
-        form: Form::Text,
-    },
-    Field {
-        path: "up",
-        form: Form::Axis,
-    },
-    Field {
-        path: "front",
-        form: Form::Axis,
-    },
-    Field {
-        path: "units",
-        form: Form::Words(&["m", "cm", "mm"]),
-    },
-    Field {
-        path: "textures.format",
-        form: Form::Words(&["png", "ktx2", "jpeg"]),
-    },
-    Field {
-        path: "textures.color",
-        form: Form::Words(&["etc1s", "uastc"]),
-    },
-    Field {
-        path: "textures.data",
-        form: Form::Words(&["etc1s", "uastc"]),
-    },
-    Field {
-        path: "textures.max_size",
-        form: Form::Count,
-    },
-    Field {
-        path: "textures.size_rule",
-        form: Form::Words(&["any", "pow2"]),
-    },
-    Field {
-        path: "textures.orm",
-        form: Form::Words(&["rgb", "mask_map", "separate"]),
-    },
-    Field {
-        path: "textures.normal",
-        form: Form::Words(&["+y", "-y"]),
-    },
-    Field {
-        path: "geometry.compress",
-        form: Form::Words(&["none", "meshopt", "draco"]),
-    },
-    Field {
-        path: "geometry.quantize",
-        form: Form::Flag,
-    },
-    Field {
-        path: "geometry.tangents",
-        form: Form::Flag,
-    },
-    Field {
-        path: "geometry.max_influences",
-        form: Form::Count,
-    },
-    Field {
-        path: "geometry.max_triangles",
-        form: Form::Count,
-    },
-    Field {
-        path: "geometry.refuses",
-        form: Form::Texts,
-    },
-    Field {
-        path: "lods",
-        form: Form::Words(&[
+const FIELDS: &[(&str, Form)] = &[
+    ("reader", Form::Text),
+    ("up", Form::Axis),
+    ("front", Form::Axis),
+    ("units", Form::Words(&["m", "cm", "mm"])),
+    ("textures.format", Form::Words(&["png", "ktx2", "jpeg"])),
+    ("textures.color", Form::Words(&["etc1s", "uastc"])),
+    ("textures.data", Form::Words(&["etc1s", "uastc"])),
+    ("textures.max_size", Form::Count),
+    ("textures.size_rule", Form::Words(&["any", "pow2"])),
+    (
+        "textures.orm",
+        Form::Words(&["rgb", "mask_map", "separate"]),
+    ),
+    ("textures.normal", Form::Words(&["+y", "-y"])),
+    (
+        "geometry.compress",
+        Form::Words(&["none", "meshopt", "draco"]),
+    ),
+    ("geometry.quantize", Form::Flag),
+    ("geometry.tangents", Form::Flag),
+    ("geometry.max_influences", Form::Count),
+    ("geometry.max_triangles", Form::Count),
+    ("geometry.refuses", Form::Texts),
+    (
+        "lods",
+        Form::Words(&[
             "lod0_only",
             "named",
             "from_file",
             "generated_on_import",
             "as_objects",
         ]),
-    },
-    Field {
-        path: "collision",
-        form: Form::Words(&[
+    ),
+    (
+        "collision",
+        Form::Words(&[
             "none",
             "extras",
             "prefix",
@@ -115,47 +66,20 @@ const FIELDS: &[Field] = &[
             "mesh_colliders",
             "omi_physics",
         ]),
-    },
-    Field {
-        path: "omi.radius",
-        form: Form::Flag,
-    },
-    Field {
-        path: "omi.capsule_height",
-        form: Form::Words(&["full", "mid"]),
-    },
-    Field {
-        path: "sockets",
-        form: Form::Words(&["empty_nodes", "prefix"]),
-    },
-    Field {
-        path: "clips",
-        form: Form::Words(&["sampled", "legacy", "loop_suffix"]),
-    },
-    Field {
-        path: "skin.humanoid",
-        form: Form::Flag,
-    },
-    Field {
-        path: "skin.min_bones",
-        form: Form::Count,
-    },
-    Field {
-        path: "skin.pose",
-        form: Form::Words(&["rest", "bind", "t_pose"]),
-    },
-    Field {
-        path: "sequences",
-        form: Form::Words(&["morph_targets", "vertex_texture", "none"]),
-    },
-    Field {
-        path: "sequence_cap",
-        form: Form::Count,
-    },
-    Field {
-        path: "import",
-        form: Form::Options,
-    },
+    ),
+    ("omi.radius", Form::Flag),
+    ("omi.capsule_height", Form::Words(&["full", "mid"])),
+    ("sockets", Form::Words(&["empty_nodes", "prefix"])),
+    ("clips", Form::Words(&["sampled", "legacy", "loop_suffix"])),
+    ("skin.humanoid", Form::Flag),
+    ("skin.min_bones", Form::Count),
+    ("skin.pose", Form::Words(&["rest", "bind", "t_pose"])),
+    (
+        "sequences",
+        Form::Words(&["morph_targets", "vertex_texture", "none"]),
+    ),
+    ("sequence_cap", Form::Count),
+    ("import", Form::Options),
 ];
 
 const META: [&str; 6] = ["name", "format", "check", "sources", "unknowns", "import"];
@@ -167,8 +91,8 @@ fn at<'v>(row: &'v Value, path: &str) -> Option<&'v Value> {
 fn stated(row: &Value) -> Vec<&'static str> {
     FIELDS
         .iter()
-        .filter(|f| f.path != "import" && at(row, f.path).is_some())
-        .map(|f| f.path)
+        .filter(|(path, _)| *path != "import" && at(row, path).is_some())
+        .map(|(path, _)| *path)
         .collect()
 }
 
@@ -193,7 +117,7 @@ fn in_form(v: &Value, form: &Form) -> bool {
 fn known_keys(row: &Map<String, Value>) -> Result<(), String> {
     let tops: Vec<&str> = FIELDS
         .iter()
-        .map(|f| f.path.split('.').next().unwrap_or(f.path))
+        .map(|(path, _)| path.split('.').next().unwrap_or(path))
         .chain(META)
         .collect();
     if let Some(k) = row.keys().find(|k| !tops.contains(&k.as_str())) {
@@ -207,7 +131,7 @@ fn known_keys(row: &Map<String, Value>) -> Result<(), String> {
         }
         for k in inner.as_object().into_iter().flatten().map(|(k, _)| k) {
             let path = format!("{top}.{k}");
-            if !FIELDS.iter().any(|f| f.path == path) {
+            if !FIELDS.iter().any(|(p, _)| *p == path) {
                 return Err(format!(
                     "a profile row holds `{path}`, which no profile field is"
                 ));
@@ -237,10 +161,10 @@ pub fn form(row: &Value) -> Result<(), String> {
             FORMATS.join(", ")
         ));
     }
-    for f in FIELDS {
-        if let Some(v) = at(row, f.path) {
-            if !in_form(v, &f.form) {
-                return Err(format!("`{}` holds {v}, outside its form", f.path));
+    for (path, form) in FIELDS {
+        if let Some(v) = at(row, path) {
+            if !in_form(v, form) {
+                return Err(format!("`{path}` holds {v}, outside its form"));
             }
         }
     }
@@ -270,12 +194,7 @@ fn calendar_date(text: &str) -> bool {
 }
 
 pub fn sourced(row: &Value) -> Result<(), String> {
-    let sources: Vec<&Value> = row
-        .get("sources")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .collect();
+    let sources: Vec<&Value> = elements_in(row.get("sources")).collect();
     let text = |s: &Value, k: &str| s.get(k).and_then(Value::as_str).map(str::to_string);
     for s in &sources {
         if text(s, "page").is_none_or(|p| p.trim().is_empty()) {
@@ -301,11 +220,7 @@ pub fn sourced(row: &Value) -> Result<(), String> {
             "`{path}` has no source: no entry of `sources` names it"
         ));
     }
-    let unknown: Vec<&str> = row
-        .get("unknowns")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let unknown: Vec<&str> = elements_in(row.get("unknowns"))
         .filter_map(Value::as_str)
         .collect();
     if let Some(u) = unknown

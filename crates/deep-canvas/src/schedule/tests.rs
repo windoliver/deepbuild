@@ -11,7 +11,7 @@ use super::{
     Val,
 };
 use crate::grammar::Seeded;
-use crate::registry::{BuildSet, Manifest, Module, Range, Registrar, Registry, Semver};
+use crate::registry::{BuildSet, Manifest, Module, Registrar, Registry};
 
 fn register_boom(r: &mut Registrar) {
     r.array("boom.out", "f64", "item", "geometry", "items");
@@ -26,23 +26,7 @@ fn register_boom(r: &mut Registrar) {
 
 fn module(name: &str, register: fn(&mut Registrar)) -> Module {
     Module {
-        manifest: Manifest {
-            name: name.into(),
-            version: Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: Range::parse("*").expect("a range"),
-            depends_on: BTreeMap::new(),
-            feature: name.into(),
-            license: "Apache-2.0".into(),
-            implements: format!("{name}@1"),
-            implementation: crate::registry::Implementation::reference(
-                name,
-                crate::registry::Semver::parse("1.0.0").expect("a version"),
-            ),
-        },
+        manifest: Manifest::first(name, &[], &[]),
         register,
     }
 }
@@ -443,6 +427,21 @@ fn register_parent_marks(r: &mut Registrar) {
         .run(|v| v.write("parents.mark", Val::typed(1.0f64)));
 }
 
+fn marked(session: &Session, s: &Scheduler<'_>, operator: &str) -> Vec<String> {
+    let nodes = session.nodes(s).into_iter();
+    let mut marked: Vec<String> = nodes
+        .filter(|n| n.operator == operator)
+        .filter_map(|n| n.item)
+        .collect();
+    marked.sort();
+    marked
+}
+
+fn every_parent() -> Vec<String> {
+    let parents = (0..300).filter(|i| i % 3 == 1);
+    parents.map(|i| format!("i{i:03}")).collect()
+}
+
 #[test]
 fn a_compile_finds_the_items_an_operator_applies_to_in_one_pass_not_one_per_item() {
     let sealed = Registry::new(BuildSet::Core)
@@ -463,18 +462,7 @@ fn a_compile_finds_the_items_an_operator_applies_to_in_one_pass_not_one_per_item
         session.frame(&mut s, 0, &default_view(&doc));
         let passes = PARENTS_FOUND.load(std::sync::atomic::Ordering::SeqCst);
         assert!(passes <= 4, "{passes} passes over 300 items");
-        let mut marked: Vec<String> = session
-            .nodes(&s)
-            .into_iter()
-            .filter(|n| n.operator == "parents.mark")
-            .filter_map(|n| n.item)
-            .collect();
-        marked.sort();
-        let expected: Vec<String> = (0..300)
-            .filter(|i| i % 3 == 1)
-            .map(|i| format!("i{i:03}"))
-            .collect();
-        assert_eq!(marked, expected);
+        assert_eq!(marked(&session, &s, "parents.mark"), every_parent());
     }
 }
 
@@ -529,18 +517,7 @@ fn an_operator_with_only_applies_ids_has_nodes_on_those_items_alone() {
     let mut session = Session::new(0, BTreeMap::new());
     session.load(&mut s, &doc);
     session.frame(&mut s, 0, &default_view(&doc));
-    let mut marked: Vec<String> = session
-        .nodes(&s)
-        .into_iter()
-        .filter(|n| n.operator == "ids.mark")
-        .filter_map(|n| n.item)
-        .collect();
-    marked.sort();
-    let expected: Vec<String> = (0..300)
-        .filter(|i| i % 3 == 1)
-        .map(|i| format!("i{i:03}"))
-        .collect();
-    assert_eq!(marked, expected);
+    assert_eq!(marked(&session, &s, "ids.mark"), every_parent());
 }
 
 thread_local! {

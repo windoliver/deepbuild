@@ -4,8 +4,8 @@
 import type { ProviderPush, PushRecordReader } from '@deepbuild/gate';
 import { forgeFetch } from './rest.js';
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+export type Obj = Record<string, unknown>;
+export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ZERO = '0'.repeat(40);
 
 /** A forge's answer that isn't a 2xx: its status, and when it may be asked again if it's a rate limit. */
