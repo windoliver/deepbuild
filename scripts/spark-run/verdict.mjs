@@ -50,9 +50,9 @@ function counted(step, code, text) {
   const load = (text.match(LOAD_ERROR) ?? text.match(ENVIRONMENT))?.[0];
   if (!tests || tests.passed + tests.failed === 0) return load ? ['BLOCKED', `no test ran: ${load}`] : ['INCONCLUSIVE', 'no test ran'];
   if (step.fails !== undefined) {
-    if (load) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${load}`];
+    if (load) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside a file that did not load`];
     if (code === 0 || !tests.failed) return ['FAIL', `UNEXPECTED: it passes where it was to fail; ${tests.says}`];
-    if (![1, 101].includes(code) || !asserts(text, step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}`];
+    if (![1, 101].includes(code) || !text.includes(step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}`];
     return ['RED', `fails as the plan expects; ${tests.says}`];
   }
   const shown = `${tests.says}${failedNames(step, text)}`;
