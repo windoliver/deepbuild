@@ -204,6 +204,7 @@ export class Run {
   keep(step, at) {
     const changed = this.dirty(at), sha = this.trees[at], git = (...args) => this.git(args, this.folderAt(at));
     if (!changed.length && git('rev-parse', 'HEAD').text === sha) return null;
+    if (changed.length) return 'it left the tree changed';
     const ref = `refs/kept/${this.name}/${step.name}`;
     const committed = !changed.length || (git('add', '-A').ok && git('commit', '-q', '--no-verify', '-m', `${this.name}: what step ${step.name} wrote`).ok);
     if (!committed || !git('update-ref', ref, 'HEAD').ok) {

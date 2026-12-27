@@ -197,7 +197,7 @@ export function readPlan(text) {
   } catch (error) {
     return { errors: [`the plan is not JSON: ${error.message}`] };
   }
-  const errors = [], twice = undefined;
+  const errors = [], twice = repeatedKey(text);
   if (twice !== undefined) errors.push(`the plan has the key ${twice} twice`);
   keysOf('the plan', plan, TOP, {}, errors);
   if (errors.length) return { errors };
