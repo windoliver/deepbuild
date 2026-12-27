@@ -1024,6 +1024,7 @@ impl Live {
                 control: spec.id.clone(),
                 value: json!({"key": code}),
                 serial,
+                player: None,
             }));
         }
         out.extend(self.press(doc, pressed, 0, t, serial));
