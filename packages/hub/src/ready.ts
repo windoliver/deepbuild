@@ -17,7 +17,7 @@ interface ReadyOptions {
 
 const REFRESH_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
-const OWN_MS = 1_500;
+const OWN_MS = 30_000;
 const SHOWN = 3;
 const STARTS_FIRST = new Set(['reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready']);
 
@@ -76,6 +76,7 @@ function nextText(r: Ordered, repo: string): string {
 export class Ready {
   private readonly held = new Map<string, { at: number; raw: Raw | undefined; pending?: Promise<Raw | undefined> }>();
   private readonly closed = new Set<string>();
+  private readonly checked = new Map<string, number>();
   private readonly origins = new Map<string, string | undefined>();
   private forged: Promise<Pick<Forge, 'ready' | 'issueState'>> | undefined;
   private planted = false;
@@ -108,15 +109,19 @@ export class Ready {
     return worked;
   }
 
-  private async stillOpen(repo: string, own: number): Promise<boolean> {
+  private stillOpen(repo: string, own: number): boolean {
     const key = `${repo}#${own}`;
     if (this.closed.has(key)) return false;
-    const state = await Promise.race([(this.forged ??= this.o.forge()).then((f) => f.issueState(repo, own)), new Promise<undefined>((done) => setTimeout(done, OWN_MS))]).catch(() => undefined);
-    if (state !== 'closed') return true;
-    this.closed.add(key);
-    this.held.get(repo)!.at = 0;
-    this.reading(repo);
-    return false;
+    if (this.o.now() - (this.checked.get(key) ?? -Infinity) < OWN_MS) return true;
+    this.checked.set(key, this.o.now());
+    void (this.forged ??= this.o.forge()).then((f) => f.issueState(repo, own)).then((state) => {
+      if (state !== 'closed') return;
+      this.closed.add(key);
+      const h = this.held.get(repo);
+      if (h) h.at = 0;
+      this.reading(repo);
+    }, () => undefined);
+    return true;
   }
 
   async first(repo: string): Promise<{ number: number; url: string } | null> {
@@ -127,7 +132,10 @@ export class Ready {
 
   warm(cwd: string): void {
     const repo = this.repoOf(cwd);
-    if (repo) this.reading(repo);
+    if (!repo) return;
+    this.reading(repo);
+    const own = issueOf(branchOf(cwd));
+    if (own !== null) this.stillOpen(repo, own);
   }
 
   async whatsNext(session: string, cwd: string): Promise<string | undefined> {
@@ -136,7 +144,7 @@ export class Ready {
     if (!repo || !raw) return undefined;
     const own = issueOf(branchOf(cwd));
     const listed = own !== null && raw.open.some((t) => t.number === own);
-    if (listed && this.o.plant() !== 'reading-answers-at-work' && await this.stillOpen(repo, own)) return undefined;
+    if (listed && this.o.plant() !== 'reading-answers-at-work' && this.stillOpen(repo, own)) return undefined;
     const shown = listed ? { ...raw, open: raw.open.filter((t) => t.number !== own) } : raw;
     const r = order(shown, this.worked(repo, session), this.o.plant());
     if (STARTS_FIRST.has(this.o.plant() ?? '') && r.ready[0] && !this.planted) {
