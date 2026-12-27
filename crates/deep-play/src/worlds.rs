@@ -8,13 +8,13 @@
 
 use std::sync::Mutex;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::Pool;
 use deep_canvas_physics::bake::read::Poses;
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
-use deep_canvas_physics::doc::World;
+use deep_canvas_physics::doc::{Refusal, World};
 use deep_canvas_physics::module::changed;
 use deep_canvas_physics::occurrence::{step_flicks, timed};
 use deep_canvas_physics::written;
@@ -88,6 +88,12 @@ pub fn span_of(doc: &Value, world: &Value, transport: i64) -> i64 {
         .map_or(transport, |s| s.min(transport))
 }
 
+pub fn transport_span(form: &Value) -> i64 {
+    deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
+        .unwrap_or(0)
+        .max(0)
+}
+
 /// The steps a world of `form` bakes over: its span's, within the transport's.
 pub fn steps_of(form: &Value, world: &Value, transport: i64, step: i64) -> i64 {
     (span_of(form, world, transport) + step - 1) / step
@@ -95,21 +101,11 @@ pub fn steps_of(form: &Value, world: &Value, transport: i64, step: i64) -> i64 {
 
 fn named(form: &Value, id: &str) -> std::collections::BTreeSet<String> {
     let mut named = std::collections::BTreeSet::new();
-    for p in form["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(_, i)| &i["params"])
-    {
-        let columns = p["columns"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(_, c)| &c["array"]);
-        for a in columns
-            .chain([&p["alive"]["array"]])
-            .filter_map(Value::as_str)
-        {
+    for (_, item) in entries_in(form.get("items")) {
+        let p = &item["params"];
+        let columns = entries_in(p.get("columns")).map(|(_, c)| &c["array"]);
+        let read = columns.chain([&p["alive"]["array"]]);
+        for a in read.filter_map(Value::as_str) {
             if a.strip_prefix(id).is_some_and(|r| r.starts_with('.')) {
                 named.insert(a.to_string());
             }
@@ -261,9 +257,7 @@ pub fn inline(
     let Some(worlds) = form.get("worlds").and_then(Value::as_object).cloned() else {
         return Ok(());
     };
-    let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
-        .unwrap_or(0)
-        .max(0);
+    let span = transport_span(form);
     let rate = form
         .pointer("/transport/frame_rate")
         .cloned()
@@ -296,6 +290,7 @@ pub fn inline(
     };
     let mut baking = Vec::new();
     let mut stopped = None;
+    let row = |r: &Refusal| json!({"code": r.code, "path": r.path, "what": r.what});
     for (id, doc) in &worlds {
         let w = deep_physics_rapier::bound::expand(Some(&scene), doc);
         let w = w.and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE));
@@ -307,13 +302,7 @@ pub fn inline(
         let w = match w {
             Ok(w) => w,
             Err(e) => {
-                stopped = Some(refused(
-                    id,
-                    json!(e
-                        .iter()
-                        .map(|r| json!({"code": r.code, "path": r.path, "what": r.what}))
-                        .collect::<Vec<_>>()),
-                ));
+                stopped = Some(refused(id, e.iter().map(row).collect()));
                 break;
             }
         };
@@ -328,10 +317,7 @@ pub fn inline(
             {
                 Ok(k) => k,
                 Err(r) => {
-                    stopped = Some(refused(
-                        id,
-                        json!([{"code": r.code, "path": r.path, "what": r.what}]),
-                    ));
+                    stopped = Some(refused(id, json!([row(&r)])));
                     break;
                 }
             };

@@ -150,14 +150,14 @@ impl Pass {
             );
         }
         let env = Env {
-            t: 0.0,
-            seed: 0,
             clip: identity(),
             inverse_clip: identity(),
-            eye: [0.0; 4],
-            inputs: interp::inputs(&self.drawn, &params, roles),
-            textures,
-            normals: [[0.0; 3]; 3],
+            ..Env::new(
+                0.0,
+                0,
+                interp::inputs(&self.drawn, &params, roles),
+                textures,
+            )
         };
         interp::pass_rows(&self.drawn, &env, size, rows)
     }

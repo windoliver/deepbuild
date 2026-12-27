@@ -144,8 +144,8 @@ pub fn items(
     let cx = safe + d.anchor[0] * inner_w;
     let cy = safe + d.anchor[1] * (size[1] - 2.0 * safe);
     let (x, y) = (
-        (cx - w / 2.0).clamp(safe, size[0] - safe - w),
-        (cy - h / 2.0).clamp(safe, size[1] - safe - h),
+        (cx - w / 2.0).min(size[0] - safe - w).max(safe),
+        (cy - h / 2.0).min(size[1] - safe - h).max(safe),
     );
     // The entrance's progress, and the text's within it.
     let e = if span > 0 {
@@ -158,7 +158,7 @@ pub fn items(
     } else {
         ((e - d.text_after) / (1.0 - d.text_after)).clamp(0.0, 1.0)
     };
-    let (mut px, mut py, mut pw, mut ph) = (x, y, w, h);
+    let (mut py, mut ph) = (y, h);
     let mut lift = 0.0;
     match d.entrance.as_str() {
         "unfold" => {
@@ -169,10 +169,6 @@ pub fn items(
         _ => {}
     }
     py += lift;
-    if !wide && d.entrance == "unfold" {
-        pw = w;
-        px = x;
-    }
     let mut out = Map::new();
     if let Some(role) = fill {
         let mut paint = json!({"fill": {"role": role}});
@@ -180,7 +176,7 @@ pub fn items(
             paint["stroke"] = json!({"role": o, "width": 1});
         }
         out.insert("plate".into(), json!({"id": "plate", "kind": "rect@1", "layer": "captions", "name": "Caption plate", "order": "a1",
-            "params": {"box": [px, py, pw, ph], "radius": radius * ph, "paint": paint}}));
+            "params": {"box": [x, py, w, ph], "radius": radius * ph, "paint": paint}}));
     }
     if q <= 0.0 {
         return out;
@@ -234,10 +230,7 @@ impl crate::hub::Hub<'_> {
     /// entered. A caption joins as its text, the item named for the caption (`<line>.<n>`), and its
     /// plate, `<line>.<n>.plate`, drawn over every other item.
     pub(crate) fn caption_frames(&mut self, doc: &Value, at: &[i64]) -> Vec<(i64, Value)> {
-        let (p, q) = doc
-            .get("transport")
-            .and_then(deep_canvas::document::frame_rate_of)
-            .unwrap_or((60, 1));
+        let (p, q) = crate::time::rate_of(doc);
         let frame = deep_canvas::time::frame_length(p, q).unwrap_or(FLICKS / 60);
         let Ok(Some(laid)) = self.captions_of(doc, frame, None) else {
             return at.iter().map(|&t| (t, doc.clone())).collect();
@@ -322,4 +315,25 @@ fn is_caption_name(id: &str) -> bool {
     id.rsplit_once('.').is_some_and(|(line, n)| {
         !line.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_caption_taller_than_its_frame_starts_at_the_margin() {
+        let look = json!({"captions": {"plate": "card"}});
+        let design = design_of(&look)
+            .expect("the design reads")
+            .expect("it is one");
+        let lines = [
+            "A small lamp glows".to_owned(),
+            "over the harbour".to_owned(),
+        ];
+        let (text, frame) = (("body", 60.0, None), ([320.0, 180.0], 24.0));
+        let drawn = items(&design, &lines, text, frame, (1, 1), false);
+        let plate = &drawn["plate"]["params"]["box"];
+        assert_eq!([&plate[0], &plate[1]], [24.0, 24.0], "{plate}");
+    }
 }

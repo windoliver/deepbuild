@@ -31,13 +31,6 @@ const INVALID: CMTime = CMTime {
 };
 
 #[repr(C)]
-struct CMSampleTimingInfo {
-    duration: CMTime,
-    pts: CMTime,
-    dts: CMTime,
-}
-
-#[repr(C)]
 struct DecodeCallback {
     callback: extern "C" fn(*mut c_void, *mut c_void, OSStatus, u32, CFTypeRef, CMTime, CMTime),
     refcon: *mut c_void,
@@ -145,7 +138,7 @@ extern "C" {
         fd: CFTypeRef,
         n: isize,
         nt: isize,
-        timing: *const CMSampleTimingInfo,
+        timing: *const c_void,
         ns: isize,
         sizes: *const usize,
         out: *mut CFTypeRef,
@@ -424,6 +417,7 @@ pub struct Picture {
     pub planes: Vec<u8>,
 }
 
+#[derive(Default)]
 struct Decoded {
     pictures: Vec<Picture>,
     error: Option<String>,
@@ -515,26 +509,21 @@ extern "C" fn on_picture(
     unsafe {
         CVPixelBufferLockBaseAddress(image, 1);
         let (w, h) = (CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image));
-        let mut planes = Vec::with_capacity(w * h * 3 / 2);
-        let count = CVPixelBufferGetPlaneCount(image);
-        let wide = [fourcc(b"sv22"), fourcc(b"xf20")];
-        if wide.contains(&CVPixelBufferGetPixelFormatType(image)) {
-            let planes = match out.kept_depth {
-                Some(depth) => kept_wide(image, w, h, depth),
-                None => reduced_to_8_bits(image, w, h, out),
-            };
-            CVPixelBufferUnlockBaseAddress(image, 1);
-            out.pictures.push(Picture {
-                sample: frame as usize,
-                width: w,
-                height: h,
-                planes,
-            });
-            return;
-        }
+        let format = CVPixelBufferGetPixelFormatType(image);
+        let wide = format == fourcc(b"sv22") || format == fourcc(b"xf20");
+        let count = if wide {
+            0
+        } else {
+            CVPixelBufferGetPlaneCount(image)
+        };
+        let mut planes = match (wide, out.kept_depth) {
+            (true, Some(depth)) => kept_wide(image, w, h, depth),
+            (true, None) => reduced_to_8_bits(image, w, h, out),
+            (false, _) => Vec::with_capacity(w * h * 3 / 2),
+        };
         // #157: ProRes 4444's 'y416' (A, Y', Cb, Cr at 16 bits) as Y, Cb, Cr and A planes of
         // 12 bits, little-endian, as FFmpeg's yuva444p12le holds them.
-        if CVPixelBufferGetPixelFormatType(image) == fourcc(b"y416") {
+        if format == fourcc(b"y416") {
             let (base, stride) = (
                 CVPixelBufferGetBaseAddress(image),
                 CVPixelBufferGetBytesPerRow(image),
@@ -608,12 +597,10 @@ pub fn decode_video(
         let format = i32_number(fourcc(format) as i32);
         let attrs = dict(&[(kCVPixelBufferPixelFormatTypeKey, format.0)]);
         let mut out = Box::new(Decoded {
-            pictures: Vec::new(),
-            error: None,
-            unkept: false,
             planar: true,
             wide_read_as_bytes,
             kept_depth: (keep_wide && depth > 8).then_some(depth),
+            ..Decoded::default()
         });
         let cb = DecodeCallback {
             callback: on_picture,
@@ -698,14 +685,7 @@ impl LiveDecoder {
                 (kCVPixelBufferWidthKey, w.0),
                 (kCVPixelBufferHeightKey, h.0),
             ]);
-            let mut out = Box::new(Decoded {
-                pictures: Vec::new(),
-                error: None,
-                unkept: false,
-                planar: false,
-                wide_read_as_bytes: false,
-                kept_depth: None,
-            });
+            let mut out: Box<Decoded> = Box::default();
             let cb = DecodeCallback {
                 callback: on_picture,
                 refcon: &mut *out as *mut Decoded as *mut c_void,

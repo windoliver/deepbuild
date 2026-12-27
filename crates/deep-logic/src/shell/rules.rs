@@ -2,8 +2,9 @@
 //! a completed level and a lost one do to which screen and level are active, `opened_by`, what is unlocked and the
 //! settings. Nothing here reads which device wrote an entry, focus or a prompt's glyph.
 
+use deep_canvas::canon::sha256_hex;
+use deep_canvas_input::keys::{FIRST_PAD_CODE, PAD_BUTTONS};
 use serde_json::{json, Value};
-use sha2::Digest as _;
 
 use super::{Does, Kind, Shell, DEPTH, GAME_OVER, IN_LEVEL, LAYERS, LEVELS, PAUSE, TITLE};
 
@@ -58,19 +59,16 @@ const KEYS: [&str; 14] = [
     "KeyJ",
     "KeyK",
 ];
-const PADS: [&str; 16] = [
-    "south", "east", "west", "north", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "up",
-    "down", "left", "right",
-];
 
 fn code(name: &str) -> i32 {
     KEYS.iter()
         .position(|k| *k == name)
         .map(|i| i as i32)
         .or_else(|| {
-            PADS.iter()
+            PAD_BUTTONS
+                .iter()
                 .position(|p| *p == name)
-                .map(|i| 1000 + i as i32)
+                .map(|i| FIRST_PAD_CODE + i as i32)
         })
         .unwrap_or(-1)
 }
@@ -89,10 +87,7 @@ pub fn hash(arrays: &[(&'static str, Value)], level: Option<&str>) -> String {
         b.extend(b"level=");
         b.extend(l.as_bytes());
     }
-    sha2::Sha256::digest(&b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
+    sha256_hex(&b)
 }
 
 impl State {

@@ -106,11 +106,25 @@ function world(o: {
   return { gate, started, finished, readings, held, claim, checkout, bases, variantStates };
 }
 
+const twoClaims = async (o: Parameters<typeof world>[0] = {}) => {
+  const w = world(o);
+  await w.claim('s1', 1);
+  await w.claim('s2', 2);
+  return w;
+};
+const kept = (ran: { run: string; check: string; key: KeyFacts }): KeptRow => ({ run: ran.run, check: ran.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran.key });
+async function restarted(o: Parameters<typeof world>[0] = {}, rows: (ran: KeptRow) => KeptRow[] = (ran) => [ran]) {
+  const before = world(o);
+  await before.claim('s1', 1);
+  const after = world({ dir: before.checkout });
+  after.gate.kept(rows(kept(before.finished[0]!)));
+  await after.claim('s2', 2);
+  return after;
+}
+
 describe('#1018 readings, per repo', () => {
   it('a check carried from another session records a run saved and the slot time its source run took', async () => {
-    const w = world();
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims();
     expect(w.started).toEqual([{ check: 'c.sh', claim: 'claim:1' }]);
     expect(w.readings.map((r) => [r.source.split(' · ')[0], r.value, r.unit])).toEqual([
       ['runs saved by carrying across sessions', 1, 'runs'], ['slot time saved by carrying across sessions', 4000, 'ms'],
@@ -134,9 +148,7 @@ describe('#1018 readings, per repo', () => {
 
 describe("#352 a timing check on another session's files", () => {
   it("lands on no key: the next session's claim on the same files runs its own, under its own load", async () => {
-    const w = world({ timing: true });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims({ timing: true });
     expect(w.started.map((s) => s.claim), 'each claim runs the timing check itself').toEqual(['claim:1', 'claim:2']);
     expect(w.finished, 'no run of it is keyed').toEqual([]);
   });
@@ -144,9 +156,7 @@ describe("#352 a timing check on another session's files", () => {
 
 describe('#1018 a result is pruned with its evidence', () => {
   it('a run whose evidence the store no longer keeps never carries: the next claim runs its own', async () => {
-    const w = world({ kept: false });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims({ kept: false });
     expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:2']);
     expect(w.readings).toEqual([]);
   });
@@ -155,16 +165,12 @@ describe('#1018 a result is pruned with its evidence', () => {
 describe('#1018 a workspace\'s state reading (#67) is part of the key', () => {
   it('a base run on another reading pinned at the lock never carries: each claim runs its own base', async () => {
     const readings: Record<string, string> = { s1: '{"open":1}', s2: '{"open":2}' };
-    const w = world({ onBase: 'fails', read: ['c.sh', 'src/a.ts'], state: (session) => pin(readings[session]!)() });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims({ onBase: 'fails', read: ['c.sh', 'src/a.ts'], state: (session) => pin(readings[session]!)() });
     expect(w.bases).toEqual(['claim:1', 'claim:2']);
   });
 
   it('a base run on the same pinned reading still runs once for both sessions', async () => {
-    const w = world({ onBase: 'fails', read: ['c.sh', 'src/a.ts'], state: pin('{"open":1}') });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims({ onBase: 'fails', read: ['c.sh', 'src/a.ts'], state: pin('{"open":1}') });
     expect(w.bases).toEqual(['claim:1']);
   });
 
@@ -232,15 +238,9 @@ describe('#1018 a journey on a warm stack (#580)', () => {
 
 describe('#1018 kept in the record, by key', () => {
   it('a restarted hub reads each kept key again as its own check\'s: copies under other checks never count for it', async () => {
-    const before = world();
-    await before.claim('s1', 1);
-    const [ran] = before.finished;
-    const row = (run: string, check: string) => ({ run, check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran!.key });
-    const after = world({ dir: before.checkout });
-    after.gate.kept([row(ran!.run, ran!.check), ...[1, 2, 3].map((n) => row(`run:k${n}`, `kept-${n}.sh`))]);
-    await after.claim('s2', 2);
+    const after = await restarted({}, (ran) => [ran, ...[1, 2, 3].map((n) => ({ ...ran, run: `run:k${n}`, check: `kept-${n}.sh` }))]);
     expect(after.started).toEqual([]);
-    expect(after.gate.verdictOf('claim:2')?.checks.find((c) => c.check === 'c.sh')?.counted).toEqual([ran!.run]);
+    expect(after.gate.verdictOf('claim:2')?.checks.find((c) => c.check === 'c.sh')?.counted).toEqual(['run:1']);
   });
 });
 
@@ -253,20 +253,8 @@ describe('#1018 what never carries', () => {
     expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:2']);
   });
 
-  it('a run that read only its check\'s own files saw no code under test, so the next claim runs its own', async () => {
-    const w = world({ read: ['test/a.test.ts'] });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
-    expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:2']);
-  });
-
   it('a kept run that read only its check\'s own files is never read again after a restart: the next claim runs its own', async () => {
-    const before = world({ read: ['c.sh', 'test/a.test.ts'] });
-    await before.claim('s1', 1);
-    const [ran] = before.finished;
-    const after = world({ dir: before.checkout });
-    after.gate.kept([{ run: ran!.run, check: ran!.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran!.key }]);
-    await after.claim('s2', 2);
+    const after = await restarted({ read: ['c.sh', 'test/a.test.ts'] });
     expect(after.started.map((s) => s.claim)).toEqual(['claim:2']);
   });
 
@@ -274,8 +262,7 @@ describe('#1018 what never carries', () => {
     const startedAfter = async (read: string[]): Promise<string[]> => {
       const before = world({ read });
       await before.claim('s1', 1);
-      const [ran] = before.finished;
-      const after = world({ dir: before.checkout, rows: [{ run: ran!.run, check: ran!.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran!.key }] });
+      const after = world({ dir: before.checkout, rows: [kept(before.finished[0]!)] });
       await after.claim('s2', 2);
       return after.started.map((s) => s.claim);
     };
@@ -295,12 +282,7 @@ describe('#1018 what never carries', () => {
   });
 
   it('after a restart, a kept run whose record isn\'t whole in the record (a retried test) is not read again', async () => {
-    const before = world();
-    await before.claim('s1', 1);
-    const [ran] = before.finished;
-    const after = world({ dir: before.checkout });
-    after.gate.kept([{ run: ran!.run, check: ran!.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: { ...ran!.key, plain: false } }]);
-    await after.claim('s2', 2);
+    const after = await restarted({}, (ran) => [{ ...ran, key: { ...ran.key, plain: false } }]);
     expect(after.started.map((s) => s.claim)).toEqual(['claim:2']);
   });
 });
@@ -310,25 +292,14 @@ describe('#1018 kept keys read again after a restart, review findings', () => {
   const tested = (): Partial<RecordedRun> => ({ attempts: [{ test: 't', outcome: 'passed' }] });
 
   it('a kept run whose tests each ran once is read again: the next session\'s claim carries it', async () => {
-    const before = world({ records: tested });
-    await before.claim('s1', 1);
-    const [ran] = before.finished;
-    const after = world({ dir: before.checkout });
-    after.gate.kept([{ run: ran!.run, check: ran!.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran!.key }]);
-    await after.claim('s2', 2);
+    const after = await restarted({ records: tested });
     expect(after.started).toEqual([]);
   });
 
   it('a key with a run that can\'t be read again carries nothing after a restart, though its other runs can', async () => {
-    const before = world();
-    await before.claim('s1', 1);
-    const [ran] = before.finished;
-    const after = world({ dir: before.checkout });
-    after.gate.kept([
-      { run: ran!.run, check: ran!.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran!.key },
-      { run: 'run:x', check: ran!.check, outcome: 'failed', tests_run: 1, findings: ['t (src/a.ts:1): boom'], evidence: [SHA, SHA], key: { ...ran!.key, claim: 'claim:3', session: 'session:s3', plain: false } },
-    ]);
-    await after.claim('s2', 2);
+    const after = await restarted({}, (ran) => [ran, {
+      ...ran, run: 'run:x', outcome: 'failed', findings: ['t (src/a.ts:1): boom'], key: { ...ran.key, claim: 'claim:3', session: 'session:s3', plain: false },
+    }]);
     expect(after.started.map((s) => s.claim)).toEqual(['claim:2']);
   });
 
@@ -364,24 +335,18 @@ describe('#1018 review findings on carrying', () => {
 
   it('a run pruned with its evidence counts for no claim, the one that runs its own beside it included', async () => {
     const PRUNED = 'c'.repeat(64);
-    const w = world({ runs: 2, kept: (evidence) => !evidence.includes(PRUNED), records: (n) => (n === 1 ? { output: { stdout: '', stderr: '', sha256: { stdout: PRUNED, stderr: SHA } } } : {}) });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims({ runs: 2, kept: (evidence) => !evidence.includes(PRUNED), records: (n) => (n === 1 ? { output: { stdout: '', stderr: '', sha256: { stdout: PRUNED, stderr: SHA } } } : {}) });
     expect(w.gate.verdictOf('claim:2')?.checks.find((c) => c.check === 'c.sh')?.counted).toEqual(['run:2']);
   });
 
   it('a run that read only its check\'s script and test files saw no code under test, so the next claim runs its own', async () => {
-    const w = world({ read: ['c.sh', 'test/a.test.ts'] });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims({ read: ['c.sh', 'test/a.test.ts'] });
     expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:2']);
   });
 
   it('a key whose check\'s own run was pruned carries nothing from its held-out variant\'s run alone', async () => {
     const PRUNED = 'c'.repeat(64);
-    const w = world({ variants: 'none', kept: (evidence) => !evidence.includes(PRUNED), records: (n) => (n === 1 ? { output: { stdout: '', stderr: '', sha256: { stdout: PRUNED, stderr: SHA } } } : {}) });
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims({ variants: 'none', kept: (evidence) => !evidence.includes(PRUNED), records: (n) => (n === 1 ? { output: { stdout: '', stderr: '', sha256: { stdout: PRUNED, stderr: SHA } } } : {}) });
     expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:1', 'claim:2', 'claim:2']);
   });
 
@@ -400,9 +365,7 @@ describe('#1018 review findings on carrying', () => {
   });
 
   it('a claim whose check is carried reaches the files its key\'s runs read', async () => {
-    const w = world();
-    await w.claim('s1', 1);
-    await w.claim('s2', 2);
+    const w = await twoClaims();
     expect(w.started.map((s) => s.claim)).toEqual(['claim:1']);
     expect(w.gate.reached('claim:2')).toEqual(['src/a.ts']);
   });
@@ -426,7 +389,7 @@ describe('#1018 review findings on carrying', () => {
 
 describe('keys let go (#1866)', () => {
   const facts = (n: number, paths = ['src/a.ts']): KeyFacts => ({ id: `key-${n}`, stem: `stem-${n}`, paths, claim: `claim-${n}`, session: 's', base: false, withheld: false, plain: true });
-  const row = (n: number, run: string): KeptRow => ({ run, check: 'done/a', outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: facts(n) });
+  const row = (n: number, run: string) => kept({ run, check: 'done/a', key: facts(n) });
   it("a key past the newest is the record's to read, one a claim reads stays, and what was let go reads the same", async () => {
     const rows = new Map<string, KeptRow[]>();
     const gone: string[] = [];

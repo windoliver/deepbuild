@@ -53,6 +53,47 @@ pub enum Planted {
 }
 
 impl Planted {
+    pub fn named(name: &str) -> Option<Planted> {
+        Some(match name {
+            "follow_steps_from_previous_frame" => Planted::FollowStepsFromPreviousFrame,
+            "schedules_whole_items" => Planted::SchedulesWholeItems,
+            "spring_drops_velocity" => Planted::SpringDropsVelocity,
+            "per_loop_rounds_period_to_flick" => Planted::PerLoopRoundsPeriod,
+            "transition_restarts_from_old_target" => Planted::TransitionRestarts,
+            "iris_center_at_window_start" => Planted::IrisCenterAtWindowStart,
+            "motif_beats_at_first_tempo" => Planted::MotifBeatsAtFirstTempo,
+            "table_form_samples_8" => Planted::TableFormSamples8,
+            "cells_seeded_from_t" => Planted::CellsSeededFromT,
+            "pulse_leaves_residue" => Planted::PulseLeavesResidue,
+            "back_ignores_params" => Planted::BackIgnoresParams,
+            "beat_grid_f32_seconds" => Planted::BeatGridF32,
+            "placement_f32_seconds" => Planted::PlacementF32Seconds,
+            "replay_at_rate_1" => Planted::ReplayAtRate1,
+            "blend_per_component" => Planted::BlendPerComponent,
+            "slerp_long_arc" => Planted::SlerpLongArc,
+            "unkeyed_resets_to_base" => Planted::UnkeyedResetsToBase,
+            "ramp_sums_per_frame" => Planted::RampSumsPerFrame,
+            "hitstop_matches_parent_time" => Planted::HitstopMatchesParentTime,
+            "log_zoom_eases_width" => Planted::LogZoomEasesWidth,
+            "framer_samples_30hz" => Planted::FramerSamples30Hz,
+            "framer_fits_samples" => Planted::FramerFitsSamples,
+            "lens_zoom_eases_fov_degrees" => Planted::LensZoomEasesFovDegrees,
+            "lens_zoom_dollies" => Planted::LensZoomDollies,
+            "whip_eases_halves" => Planted::WhipEasesHalves,
+            "shake_fresh_per_frame" => Planted::ShakeFreshPerFrame,
+            "shot_writes_roll_0" => Planted::ShotWritesRoll0,
+            "pan_ignores_angle" => Planted::PanIgnoresAngle,
+            "match_framer_ignores_match" => Planted::MatchFramerIgnoresMatch,
+            "kick_fresh_per_frame" => Planted::KickFreshPerFrame,
+            "stage_glide_moves_target_only" => Planted::StageGlideMovesTargetOnly,
+            "take_apart_all_at_once" => Planted::TakeApartAllAtOnce,
+            "framer_ignores_apart" => Planted::FramerIgnoresApart,
+            "readout_reads_document" => Planted::ReadoutReadsDocument,
+            "assembly_value_from_previous_frame" => Planted::AssemblyValueFromPreviousFrame,
+            _ => return None,
+        })
+    }
+
     pub(super) fn arc(self) -> crate::quat::Arc {
         match self {
             Planted::BlendPerComponent => crate::quat::Arc::Chord,

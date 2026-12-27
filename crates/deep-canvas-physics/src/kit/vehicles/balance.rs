@@ -1,8 +1,8 @@
 use serde_json::{json, Value};
 
 use super::super::fixtures::{fixture, material, world, G, HZ};
-use super::super::{reading, Fixture, Measure, Reading, Tolerance};
-use super::{body, RADIUS};
+use super::super::{body_of, reading, Fixture, Measure, Reading, Tolerance};
+use super::RADIUS;
 use crate::backend::{State, VehicleState};
 use deep_canvas::ops;
 
@@ -59,7 +59,7 @@ impl BikeMeasure {
 }
 
 fn leans(states: &[State]) -> Option<Vec<f64>> {
-    let lean = |s| body(s, "bike").map(|b| crate::reading::lean(b.rot));
+    let lean = |s| body_of(s, "bike").map(|b| crate::reading::lean(b.rot));
     states.iter().map(lean).collect()
 }
 

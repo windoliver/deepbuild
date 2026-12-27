@@ -1,15 +1,12 @@
 // Runtime selection must exercise the same installed environment that passed its kit, and unload must stop it.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
-import { openRecord, openTrust } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, packageDigest } from '@deepbuild/extension-host';
-import { cleanup, closing, pkgOf, temp } from './package.js';
+import { packageDigest } from '@deepbuild/extension-host';
+import { cleanup, openCore, openHost, pkgOf, temp } from './package.js';
 
 afterAll(cleanup);
 it('starts and stops its kitted provider, and disabling it cleans up the active handle', async () => {
@@ -30,15 +27,8 @@ export default function(deep) {
   });
 }`;
   const folder = pkgOf('test/runtime-env', code, { environments: ['local'] });
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 60000 } } } });
-  closing.push(record, supervisor);
-  const home = join(dir, 'host'); mkdirSync(home);
-  const host = await openExtensionHost({ record, asks, supervisor, trust: await openTrust({ record, now: Date.now }), home,
-    release: [{ id: 'test/runtime-env', version: '1.0.0', digest: packageDigest(folder) }], now: Date.now });
-  closing.push(host);
-  await host.ready();
+  const core = await openCore();
+  const host = await openHost(core, { asks: core.asks, release: [{ id: 'test/runtime-env', version: '1.0.0', digest: packageDigest(folder) }] });
   const pkg = await host.install({ from: folder, builtBy: null });
   expect(pkg.kits).toContainEqual({ slot: 'environment@1', fill: 'local', verdict: 'PASS' });
   expect((await host.check(pkg)).passed).toBe(true);
@@ -63,8 +53,9 @@ export default function(deep) {
     expect(stopped).toEqual([running.handle]);
     await expect(host.environment('local')).rejects.toThrow(/no loaded.*environment/);
     await expect(runtime.up(spec, lease, checkout, 10_000)).rejects.toThrow(/no loaded.*environment/);
-    await running.down();
+    await Promise.all([running.down(), running.down()]);
     expect(readFileSync(seen, 'utf8').split('\n').filter(Boolean).length).toBe(before + 1);
+    await expect(fetch(`http://127.0.0.1:${port}/health`)).rejects.toThrow();
   } finally {
     // The test owns the process returned by its own reference fill; cleanup uses that exact handle only.
     await running.down().catch(() => undefined);

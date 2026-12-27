@@ -3,6 +3,7 @@
 //! floors to a whole flick; a `ramp`'s child time is the integral of its eased rate, never a sum
 //! per frame. `hitstop` reads its matches in child time, and `replay` starts only while none runs.
 
+use deep_canvas::document::variants::class_of;
 use deep_canvas::ease::{Family, Named, Side};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 
@@ -372,13 +373,9 @@ pub(crate) fn ends_of(
     controls: Option<&serde_json::Map<String, serde_json::Value>>,
     deaf: bool,
 ) -> Vec<i64> {
-    let writes_document = |control: &serde_json::Value| match control["class"].as_str() {
-        Some(class) => class == "document",
-        None => control.get("variant").is_none() && control["kind"] != "scroll",
-    };
     let ends = |e: &&crate::input::Entry| {
         let control = controls.and_then(|c| c.get(&e.control));
-        !deaf && control.is_some_and(writes_document)
+        !deaf && control.is_some_and(|c| class_of(c) == "document")
     };
     input.iter().filter(ends).map(|e| e.t).collect()
 }

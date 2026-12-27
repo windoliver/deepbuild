@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use deep_canvas::camera::{add, cross, dot, scale as scaled, sub};
 use deep_canvas::geometry_audit::{depth, Shape, V3};
 use deep_canvas::ops::sqrt;
 use deep_canvas::registry::Registrar;
@@ -26,25 +27,6 @@ const CREEP: f64 = 5e-4;
 /// The most steps one cast takes.
 const STEPS: usize = 20_000;
 
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn scaled(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
 fn unit(a: V3) -> Option<V3> {
     let l = sqrt(dot(a, a));
     (l > 1e-12).then(|| scaled(a, 1.0 / l))

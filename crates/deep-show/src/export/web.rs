@@ -31,6 +31,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use deep_canvas::canon::sha256_hex;
+use deep_canvas::document::entries_in;
 use deep_canvas::registry::Sealed;
 use deep_canvas_export::page::{share, write};
 use serde_json::{json, Map, Value};
@@ -128,12 +129,7 @@ fn modules_used(doc: &Value, sealed: &Sealed) -> BTreeMap<String, String> {
         used.entry(module.to_string()).or_insert(at);
     };
     let kinds = sealed.kinds();
-    let section = |name: &str| {
-        doc.get(name)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-    };
+    let section = |name: &str| entries_in(doc.get(name));
     for (id, item) in section("items") {
         let Some((full, major)) = item
             .get("kind")
@@ -148,12 +144,7 @@ fn modules_used(doc: &Value, sealed: &Sealed) -> BTreeMap<String, String> {
         let Some(version) = kinds.entry(&full).and_then(|e| e.version(major)) else {
             continue;
         };
-        for (name, value) in item
-            .get("params")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (name, value) in entries_in(item.get("params")) {
             if let Some(p) = version.param(name).filter(|p| !p.module.is_empty()) {
                 if !value.is_null() {
                     add(p.module, format!("items/{id}/params/{name}"));
@@ -172,12 +163,7 @@ fn modules_used(doc: &Value, sealed: &Sealed) -> BTreeMap<String, String> {
     for (id, _) in section("strips") {
         add("media", format!("strips/{id}"));
     }
-    for (module, _) in doc
-        .pointer("/requires/modules")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (module, _) in entries_in(doc.pointer("/requires/modules")) {
         add(module, format!("requires/modules/{module}"));
     }
     used
@@ -326,12 +312,7 @@ fn refusals(doc: &Value, missing: &BTreeMap<String, String>, set: &str) -> Vec<V
             ),
         );
     }
-    for (id, c) in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(doc.get("controls")) {
         if c.get("kind").and_then(Value::as_str) == Some("device") {
             let class = c
                 .pointer("/device/class")
@@ -344,12 +325,7 @@ fn refusals(doc: &Value, missing: &BTreeMap<String, String>, set: &str) -> Vec<V
             );
         }
     }
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, item) in entries_in(doc.get("items")) {
         let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
         let p = &item["params"];
         if p.pointer("/background/video").is_some() {
@@ -486,7 +462,7 @@ fn renamed(manifest: &mut Value, names: &BTreeMap<String, String>) {
 }
 
 /// Escapes text for HTML.
-fn escape(s: &str) -> String {
+pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -697,7 +673,7 @@ impl Hub<'_> {
         let view: [Value; 6] = Default::default();
         let (painted, ..) = self
             .evaluate(doc, &view, &[0], false)
-            .map_err(|code| json!({"code": code}))?;
+            .map_err(|u| json!({"code": u.code}))?;
         let evidence = self.scenario.evidence.clone();
         let drawn = self
             .renderer

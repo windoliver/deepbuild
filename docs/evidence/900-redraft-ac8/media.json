@@ -3,18 +3,18 @@
     "name": "card-xian.png",
     "bytes": 101925,
     "sha256": "77b2f49648b8ee200da1360c7c139aa13d9dc63f4a283d12b719714c93dc8ac0",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "commit": "cb6f9ba0cb7c82cfbc59afe646dce603c40d9490"
   },
   {
     "name": "find-chang.png",
-    "bytes": 73650,
-    "sha256": "5537e6d4db6aa2c25d81fb7424ff48bb2bc3988835e5c94b8d6a09a057f07fd3",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 73576,
+    "sha256": "16a67444c5f35cc0e25e5c9830cd046a310eb7d29ff8d3541a17038913329e6b",
+    "commit": "cb6f9ba0cb7c82cfbc59afe646dce603c40d9490"
   },
   {
     "name": "type-pick-goto.apng",
-    "bytes": 1096389,
-    "sha256": "c963d6653c437c93a665821ea05fd3ea5c1aa4026ee74a49dd21103ed321e16e",
-    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+    "bytes": 1094706,
+    "sha256": "cada5fc631d112f34cad648f5d3c27d57e8053cc71eaf92b6b276613b323ef12",
+    "commit": "cb6f9ba0cb7c82cfbc59afe646dce603c40d9490"
   }
 ]

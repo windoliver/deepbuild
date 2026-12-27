@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "    if (hashOf(bytes) !== sha) throw new EvidenceError('corrupt', `evidence ${sha} is corrupt: its bytes no longer match its hash`, sha);"
+      ],
+      "wrong": [
+        "    void hashOf;"
+      ]
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -78,22 +78,10 @@ fn traced(dir: &Path, doc: &Value, assets: Value) -> Vec<f32> {
     let call = json!({"call": "view3d", "class": "export", "doc": path, "look": look, "size": SIZE, "fps": 30,
                       "from": 0, "frames": 1, "capture": "every", "targets": ["linear"], "assets": assets,
                       "export": {"frames": "path_traced", "path": {"samples": 1024}, "match": {"iou": 0, "exposure": 100}}});
-    let line = json!({"out": dir, "calls": [call]}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
-    let reply = &answer["replies"][0];
+    let reply = common::run(dir, &[], json!([call])).remove(0);
     let name = reply["frames"][0]["linear"]
         .as_str()
-        .unwrap_or_else(|| panic!("the final's linear frame: {answer}"));
+        .unwrap_or_else(|| panic!("the final's linear frame: {reply}"));
     std::fs::read(dir.join(format!("{name}.f32")))
         .expect("the linear frame")
         .as_chunks::<4>()

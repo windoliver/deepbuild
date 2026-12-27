@@ -6,7 +6,6 @@ use deep_text::{Atlas, Shaped, Shaper, Spec};
 
 use super::element::SharedString;
 use super::geometry::{px, AbsoluteLength, Pixels};
-use super::headless::PlatformTextSystem;
 use super::style::{TextAlign, TextStyle, WhiteSpace};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -42,9 +41,9 @@ pub struct TextSystem {
 }
 
 impl TextSystem {
-    pub fn new(platform: Arc<dyn PlatformTextSystem>) -> TextSystem {
+    pub(crate) fn new() -> TextSystem {
         TextSystem {
-            shaper: Mutex::new(platform.shaper()),
+            shaper: Mutex::new(Shaper::new()),
             fonts: Mutex::new(Vec::new()),
         }
     }
@@ -310,7 +309,6 @@ impl WrappedLine {
 pub struct WindowTextSystem {
     text_system: Arc<TextSystem>,
     pub atlas: Atlas,
-    pub glyphs_left_out: u64,
 }
 
 impl WindowTextSystem {
@@ -318,7 +316,6 @@ impl WindowTextSystem {
         WindowTextSystem {
             text_system,
             atlas: Atlas::new(),
-            glyphs_left_out: 0,
         }
     }
 

@@ -433,19 +433,25 @@ impl Occlude {
     }
 
     /// The test against `pyramid`, then the compaction and the draw's count.
-    pub fn record(&self, encoder: &mut wgpu::CommandEncoder, pyramid: &Pyramid) {
+    pub fn record(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        pyramid: &Pyramid,
+        writes: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
         {
             deep_gpu::counted::compute_pass();
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("scene3d occlusion"),
-                timestamp_writes: None,
+                timestamp_writes: deep_gpu::structural::spanned(writes.as_ref(), 0, 1),
             });
             pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, &pyramid.test, &[]);
             pass.dispatch_workgroups(self.groups, 1, 1);
         }
-        self.plan.dispatch(encoder, None);
+        let end = deep_gpu::structural::spanned(writes.as_ref(), 1, 1);
+        self.plan.dispatch_spanned(encoder, end);
         if let Some(draw_count) = &self.draw_count {
             draw_count.record(encoder);
         }
@@ -463,11 +469,6 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn record(&self, encoder: &mut wgpu::CommandEncoder) {
-        self.plan.clear(encoder);
-        self.passes(encoder, None);
-    }
-
     /// `runs` timed as one under `writes`, their clears first: on Metal a pass's timestamps read
     /// 0 right after a clear, and a query left unwritten starts the frame's span at 0.
     pub fn record_all(
@@ -522,6 +523,13 @@ impl Run {
         if let Some(draw_count) = &self.draw_count {
             draw_count.record(encoder);
         }
+    }
+}
+
+fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
     }
 }
 
@@ -669,12 +677,6 @@ impl Culled {
         };
         let n = self.made_for.1;
         let flags = storage(d, "scene3d occlusion flags", n, wgpu::BufferUsages::empty());
-        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: buffer.as_entire_binding(),
-            }
-        }
         let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d occlusion rows"),
             layout: &kernels.occlude_rows,
@@ -716,12 +718,6 @@ impl Culled {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: buffer.as_entire_binding(),
-            }
-        }
         let mut entries = vec![entry(0, &params), entry(1, records), entry(2, &self.flags)];
         if let Some((source, row_of)) = &self.kept {
             entries.extend([

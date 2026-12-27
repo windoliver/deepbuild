@@ -107,8 +107,7 @@ path = "../../tests/acceptance/5408/unchanged.rs"
 
 ```sh
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
-scripts/lease cargo test --locked -p deep-logic --test acceptance_5408_chains --test acceptance_5408_unchanged --no-run
-node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_5408_unchanged
+scripts/lease cargo test --locked -p deep-logic --test acceptance_5408_chains --no-run
 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_5408_chains -- --nocapture
 ```
 

@@ -1,26 +1,21 @@
+use deep_canvas_input::local::FIELD;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
 use super::{fail, Player};
+use crate::play::Played;
 
 #[wasm_bindgen]
 impl Player {
     pub fn input(&mut self, control: &str, value: &str) -> Result<(), JsValue> {
         let value: Value = serde_json::from_str(value).map_err(fail)?;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            if p.document().get(deep_canvas_input::local::FIELD).is_none() {
-                return p.enter(self.sealed, control, value, &read).map_err(fail);
-            }
-            let t = p.step_at() * p.step;
-            let Some(player) = self.pads.pointer(p.document(), t) else {
-                return Ok(());
-            };
-            let entry = json!({"t": t, "control": control, "value": value, "writer": "you", "player": player});
-            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
+        let read = |sha: &str| self.files.get(sha).cloned();
+        let alone = |p: &&mut Played| p.document().get(FIELD).is_none();
+        if let Some(p) = self.played.as_mut().filter(alone) {
+            return p.enter(self.sealed, control, value, &read).map_err(fail);
         }
-        Ok(())
+        self.pointed(json!({"control": control, "value": value}))
+            .map(drop)
     }
 
     pub fn look_control(&self) -> Option<String> {
@@ -37,18 +32,23 @@ impl Player {
             return Ok(());
         };
         let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
-        let files = &self.files;
-        let read = |sha: &str| files.get(sha).cloned();
-        if let Some(p) = self.played.as_mut() {
-            let t = p.step_at() * p.step;
-            let Some(player) = self.pads.pointer(p.document(), t) else {
-                return Ok(());
-            };
-            self.looks += 1;
-            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
-                "writer": "you", "serial": self.looks, "player": player});
-            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
-        }
+        let value = json!({"dx": units(dx), "dy": units(dy), "raw": raw});
+        let entry = json!({"control": control, "value": value, "serial": self.looks + 1});
+        self.looks += u32::from(self.pointed(entry)?);
         Ok(())
+    }
+}
+
+impl Player {
+    fn pointed(&mut self, mut entry: Value) -> Result<bool, JsValue> {
+        self.write(|pads, doc, t| {
+            let Some(player) = pads.pointer(doc, t) else {
+                return Vec::new();
+            };
+            entry["t"] = json!(t);
+            entry["writer"] = json!("you");
+            entry["player"] = json!(player);
+            vec![entry]
+        })
     }
 }

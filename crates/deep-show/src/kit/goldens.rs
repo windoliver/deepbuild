@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::schedule::{sha256_hex, Scheduler};
 use deep_canvas::show::WriterKind;
 use deep_canvas_marks::scene::{Fill, Mark};
@@ -49,16 +50,12 @@ fn passes(hub: &Hub<'_>) -> BTreeMap<String, &'static str> {
 /// Whether a document holds an item only a GPU pass fills.
 pub fn needs_gpu(hub: &Hub<'_>, doc: &Value) -> bool {
     let passes = passes(hub);
-    doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .any(|(_, i)| {
-            i["kind"]
-                .as_str()
-                .and_then(deep_canvas::kinds::parse_kind)
-                .is_some_and(|(full, _)| passes.contains_key(&full))
-        })
+    entries_in(doc.get("items")).any(|(_, i)| {
+        i["kind"]
+            .as_str()
+            .and_then(deep_canvas::kinds::parse_kind)
+            .is_some_and(|(full, _)| passes.contains_key(&full))
+    })
 }
 
 /// A fixture's frame at `t` on `backend`.
@@ -85,17 +82,11 @@ pub fn render(hub: &Hub<'_>, doc: &Value, backend: &str, t: i64) -> Render {
     let ground = hub.look.light.get("ground").copied().unwrap_or([255; 3]);
     let evidence = hub.scenario.evidence.clone();
     let size = instance::fit(doc, 4096.0);
-    let kinds: BTreeMap<String, String> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let kinds: BTreeMap<String, String> = entries_in(doc.get("items"))
         .map(|(k, v)| (k.clone(), v["kind"].as_str().unwrap_or("").to_string()))
         .collect();
     let passes = passes(hub);
-    let boxes: BTreeMap<String, [f64; 4]> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let boxes: BTreeMap<String, [f64; 4]> = entries_in(doc.get("items"))
         .filter_map(|(k, v)| {
             let b: Vec<f64> = v["params"]["box"]
                 .as_array()?
@@ -214,10 +205,7 @@ fn store_path(hub: &Hub<'_>) -> PathBuf {
 }
 
 fn load(path: &Path) -> Value {
-    std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_else(|| json!({"fixtures": {}, "decisions": []}))
+    super::read_json(path).unwrap_or_else(|| json!({"fixtures": {}, "decisions": []}))
 }
 
 /// The store to change and save back, empty when it has no file yet; `None` when its file is
@@ -239,12 +227,6 @@ fn save(path: &Path, store: &Value) -> std::io::Result<()> {
     let temp = dir.join(format!(".tmp-{}-store.json", std::process::id()));
     std::fs::write(&temp, serde_json::to_vec_pretty(store)?)?;
     std::fs::rename(&temp, path)
-}
-
-/// A fixture's frame on a backend, its digest, and the store's verdict on it.
-pub struct Judged {
-    pub verdict: &'static str,
-    pub reply: Value,
 }
 
 impl<'a> Hub<'a> {
@@ -269,7 +251,7 @@ impl<'a> Hub<'a> {
     }
 
     /// Judges a fixture's frame on `backend` against the store.
-    pub fn judge_golden(&self, f: &Entry, backend: &str) -> Judged {
+    pub fn judge_golden(&self, f: &Entry, backend: &str) -> Value {
         let (environment, fingerprint) = environment(self, backend);
         let commit = commit(self);
         let mut reply = json!({"verdict": "BLOCKED", "digest": null, "environment": environment,
@@ -280,35 +262,23 @@ impl<'a> Hub<'a> {
             Render::Blocked(probe) => {
                 reply["probe"] = json!(probe);
                 reply["reason"] = json!("probe");
-                return Judged {
-                    verdict: "BLOCKED",
-                    reply,
-                };
+                return reply;
             }
             Render::Unfit(code) => {
                 reply["verdict"] = json!("FAIL");
                 reply["reason"] = json!(code);
-                return Judged {
-                    verdict: "FAIL",
-                    reply,
-                };
+                return reply;
             }
             Render::Inconclusive(why) => {
                 reply["verdict"] = json!("INCONCLUSIVE");
                 reply["reason"] = json!(why);
-                return Judged {
-                    verdict: "INCONCLUSIVE",
-                    reply,
-                };
+                return reply;
             }
         };
         let digest = sha256_hex(&pixels);
         reply["digest"] = json!(digest);
         let store = load(&store_path(self));
-        let entries: Vec<Value> = store["fixtures"][&f.name]["digests"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let entries: Vec<Value> = elements_in(store["fixtures"][&f.name].get("digests"))
             .filter(|d| d["backend"] == backend)
             .cloned()
             .collect();
@@ -356,7 +326,7 @@ impl<'a> Hub<'a> {
         };
         reply["verdict"] = json!(verdict);
         reply["reason"] = json!(reason);
-        Judged { verdict, reply }
+        reply
     }
 
     /// `{"call": "golden"}`.
@@ -366,7 +336,7 @@ impl<'a> Hub<'a> {
         };
         let lease =
             (backend == "gpu").then(|| super::lease::kit(self.scenario.module_planted.as_deref()));
-        let out = self.judge_golden(&f, backend).reply;
+        let out = self.judge_golden(&f, backend);
         drop(lease);
         out
     }
@@ -440,10 +410,7 @@ impl<'a> Hub<'a> {
     /// The fixture whose expected value was set outside the implementation and whose check
     /// passes, for a golden of `f`'s kinds: its first oracle.
     fn first_oracle(&self, f: &Entry) -> Option<String> {
-        let kinds: Vec<String> = f.document["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let kinds: Vec<String> = entries_in(f.document.get("items"))
             .filter_map(|(_, i)| i["kind"].as_str().map(str::to_string))
             .collect();
         let manifest = Manifest::of(self);
@@ -452,15 +419,11 @@ impl<'a> Hub<'a> {
             .into_iter()
             .filter(|o| o.sidecar.get("expected_from").is_some() && o.name != f.name)
             .filter(|o| {
-                o.document["items"]
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .any(|(_, i)| {
-                        i["kind"]
-                            .as_str()
-                            .is_some_and(|k| kinds.iter().any(|x| x == k))
-                    })
+                entries_in(o.document.get("items")).any(|(_, i)| {
+                    i["kind"]
+                        .as_str()
+                        .is_some_and(|k| kinds.iter().any(|x| x == k))
+                })
             })
             .find(|o| {
                 o.checks()

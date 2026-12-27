@@ -185,12 +185,8 @@ impl Kind {
     }
 
     fn parse(s: &str) -> Option<Kind> {
-        Some(match s {
-            "main" => Kind::Main,
-            "popped" => Kind::Popped,
-            "full_screen" => Kind::FullScreen,
-            _ => return None,
-        })
+        let kinds = [Kind::Main, Kind::Popped, Kind::FullScreen];
+        kinds.into_iter().find(|k| k.name() == s)
     }
 }
 
@@ -405,6 +401,24 @@ struct Reports {
     hidden: Vec<(i64, String, bool)>,
     /// #140: a window the platform reported frontmost (`true`) or no longer frontmost.
     front: Vec<(i64, String, bool)>,
+}
+
+impl Reports {
+    fn keyed(&self, window: &str, t: i64) -> bool {
+        self.key
+            .iter()
+            .rev()
+            .find(|(at, _)| *at <= t)
+            .is_some_and(|(_, k)| k.as_deref() == Some(window))
+    }
+}
+
+fn latest(reports: &[(i64, String, bool)], window: &str, t: i64) -> bool {
+    reports
+        .iter()
+        .rev()
+        .find(|(at, w, _)| *at <= t && w == window)
+        .is_some_and(|(_, _, on)| *on)
 }
 
 /// The app's windows on the scenario's displays, and what the card's placement reads: your
@@ -695,20 +709,7 @@ impl Placement {
 
     /// Whether the platform's latest reports at `t` have `window` both key and frontmost.
     fn cleared(&self, window: &str, t: i64) -> bool {
-        let r = &self.reports;
-        let key = r
-            .key
-            .iter()
-            .rev()
-            .find(|(at, _)| *at <= t)
-            .is_some_and(|(_, k)| k.as_deref() == Some(window));
-        let front = r
-            .front
-            .iter()
-            .rev()
-            .find(|(at, w, _)| *at <= t && w == window)
-            .is_some_and(|(_, _, f)| *f);
-        key && front
+        self.reports.keyed(window, t) && latest(&self.reports.front, window, t)
     }
 
     /// `thermal`: the OS's report of the Mac's thermal state, `hot` at `serious` or `critical`.
@@ -746,23 +747,14 @@ impl Placement {
     /// after it.
     fn cap(&self, window: &str, t: i64) -> Option<i64> {
         let r = &self.reports;
-        let hidden = r
-            .hidden
-            .iter()
-            .rev()
-            .find(|(at, w, _)| *at <= t && w == window)
-            .is_some_and(|(_, _, h)| *h);
-        if hidden && !self.planted.presents_hidden {
+        if latest(&r.hidden, window, t) && !self.planted.presents_hidden {
             return Some(0);
         }
-        let key = |k: &Option<String>| k.as_deref() == Some(window);
-        let was_key = r.key.iter().any(|(at, k)| *at <= t && key(k));
-        let is_key = r
+        let was_key = r
             .key
             .iter()
-            .rev()
-            .find(|(at, _)| *at <= t)
-            .is_some_and(|(_, k)| key(k));
+            .any(|(at, k)| *at <= t && k.as_deref() == Some(window));
+        let is_key = r.keyed(window, t);
         let hot = r
             .hot
             .iter()

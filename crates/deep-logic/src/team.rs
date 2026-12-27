@@ -333,7 +333,7 @@ fn calls(seeded: &Seeded, item: &Item, params: &Value) -> Result<Value, Value> {
         .find(|(held, _)| Some(held.as_str()) == sha)
         .ok_or_else(|| bad("team.rules is an index of the item's assets"))?;
     let rules = Rules::read(bytes, FLICKS / item.step as f64)
-        .map_err(|why| bad(&format!("team.rules isn't a table: {why}")))?;
+        .map_err(|why| bad(format!("team.rules isn't a table: {why}")))?;
     let mut referee = Referee::new(&rules);
     let mut fails: Vec<Value> = Vec::new();
     let mut failed = None;

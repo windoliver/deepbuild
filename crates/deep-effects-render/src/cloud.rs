@@ -195,26 +195,13 @@ mod tests {
         });
         let mut enc = d.create_command_encoder(&Default::default());
         enc.copy_buffer_to_buffer(&out.buffer, 0, &back, 0, bytes);
-        device.queue.submit(
-            [enc.finish()]
-                .into_iter()
-                .chain(deep_gpu::readback::to_host(&device.device)),
-        );
-        back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = deep_gpu::wait::poll(d, "cloud::read");
-        let words = back
-            .slice(..)
-            .get_mapped_range()
-            .map(|v| {
-                v.as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|b| u32::from_le_bytes(*b))
-                    .collect()
-            })
-            .unwrap_or_default();
-        back.unmap();
-        words
+        deep_gpu::readback::submit(&device.device, &device.queue, enc);
+        deep_gpu::readback::mapped(d, &back, "cloud::read")
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| u32::from_le_bytes(*b))
+            .collect()
     }
 
     /// A 4 × 2 frame of grays with these codes.

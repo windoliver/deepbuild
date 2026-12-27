@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::{
-    glob, program, Ctx, Cursor, Feed, Part, Reader, Run, Stdin, Val, DEPTH, SEPARATORS, SHELLS,
+    glob, program, Ctx, Cursor, Feed, Part, Reader, Stdin, Val, DEPTH, SEPARATORS, SHELLS,
 };
 
 const MOST: usize = 256;
@@ -168,14 +168,7 @@ impl Reader {
             );
         }
         let writes: Vec<PathBuf> = scratch.runs.into_iter().flat_map(|r| r.writes).collect();
-        if !writes.is_empty() {
-            self.runs.push(Run {
-                cwd: ctx.cwd.clone(),
-                writes,
-                scripted: ctx.scripted,
-                ..Run::default()
-            });
-        }
+        self.touched(ctx, writes, Vec::new());
     }
 
     pub(super) fn guessed(&self, value: &Val, parts: &[Part], ctx: &Ctx) -> Option<PathBuf> {

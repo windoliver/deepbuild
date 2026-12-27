@@ -201,7 +201,7 @@
   },
   "providers": {
     "gear": {
-      "program": "f7b8bbd0eed939e972e8d64b868225f59078e0f05fea60a47f88b03724311e91",
+      "program": "11a8956331ad378df7ba90f28c5bf8a6d4e68f2a52c517d90ba2aadd3f2cbeab",
       "params": {
         "backlash": {
           "type": "f64",
@@ -295,7 +295,7 @@
       }
     },
     "cam": {
-      "program": "fe3c7bddefe5a0b04f7ba902b063ee361773380fc98b600e1eb3cf0e143e49bf",
+      "program": "d47c5c0230252e6070d6100d8996dde15d0cc3cbfcee9a4215c85d45f9e28c64",
       "params": {
         "base_radius": {
           "type": "f64",
@@ -394,8 +394,8 @@
     },
     {
       "path": "objects/gear.wasm",
-      "sha256": "f7b8bbd0eed939e972e8d64b868225f59078e0f05fea60a47f88b03724311e91",
-      "size": 18095,
+      "sha256": "11a8956331ad378df7ba90f28c5bf8a6d4e68f2a52c517d90ba2aadd3f2cbeab",
+      "size": 18023,
       "license": "Apache-2.0"
     },
     {
@@ -406,8 +406,8 @@
     },
     {
       "path": "objects/cam.wasm",
-      "sha256": "fe3c7bddefe5a0b04f7ba902b063ee361773380fc98b600e1eb3cf0e143e49bf",
-      "size": 11077,
+      "sha256": "d47c5c0230252e6070d6100d8996dde15d0cc3cbfcee9a4215c85d45f9e28c64",
+      "size": 11001,
       "license": "Apache-2.0"
     },
     {
@@ -418,14 +418,14 @@
     },
     {
       "path": "plants/straight_teeth/gear.wasm",
-      "sha256": "60314b4f28b26dd0694f493d1b1e4a13cb44a673fd1b09c07704b230c9d7a389",
-      "size": 18377,
+      "sha256": "146538d25365c9ca32891ff2a334a11de83d7ab597d445b9d139ba2e2380524f",
+      "size": 18305,
       "license": "Apache-2.0"
     },
     {
       "path": "plants/other_table/cam.wasm",
-      "sha256": "2787eb71522d91913d1296633b41fc4b52601a5a510532eefe7fcdd6e1f5d6b7",
-      "size": 11507,
+      "sha256": "8dbcc683d84de78c053e818eb2c5ad7aa478208cbf72759f06d94a9b3fe57193",
+      "size": 11431,
       "license": "Apache-2.0"
     }
   ]

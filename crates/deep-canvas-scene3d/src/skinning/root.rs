@@ -103,7 +103,7 @@ pub fn moved(
         if !mp.bindings.iter().any(|b| b.item == item) {
             continue;
         }
-        if let Root::Along { curve, speed, from } = placed(around.doc, &mp.id)?.root {
+        if let Root::Along { curve, speed, from } = placed(around.doc, &mp.id, item)?.root {
             along.push((mp, curve, speed, from));
         }
     }
@@ -121,7 +121,7 @@ pub fn moved(
         let active = mp.active_span(motion);
         let clip = motion.clip(&mp.clip).and_then(|c| c.asset.as_ref());
         let index = clip.and_then(|(_, a)| skeleton.clips.iter().position(|c| c.name == *a));
-        let mirrored = placed(around.doc, &mp.id)?.mirror;
+        let mirrored = placed(around.doc, &mp.id, item)?.mirror;
         let play = Play {
             clip: index.unwrap_or(0),
             seconds: 0.0,

@@ -627,6 +627,21 @@ pub fn comp(out: &mut Out, r: &mut Reader, ctx: &Ctx, comp: &Comp, seen: &mut BT
             );
         }
         let blend = f(layer, "bm", 0.0) as usize;
+        let at = Place {
+            time: ptime,
+            layer: &label,
+            shift,
+            orient,
+        };
+        let spot = Spot {
+            target: &id,
+            rank: &rank,
+            parent,
+            place: Place {
+                orient: false,
+                ..at
+            },
+        };
         let mut placed_kind = "group@1";
         match ty {
             4 => {
@@ -671,19 +686,7 @@ pub fn comp(out: &mut Out, r: &mut Reader, ctx: &Ctx, comp: &Comp, seen: &mut BT
                 if let Some(d) = one {
                     placed_kind = "drawn";
                     base(out, &id, "path@1", &name, &rank, parent);
-                    let placed = transform(
-                        out,
-                        r,
-                        &id,
-                        &ks,
-                        Place {
-                            time: ptime,
-                            layer: &label,
-                            shift,
-                            orient,
-                        },
-                        Holder::Drawn,
-                    );
+                    let placed = transform(out, r, &id, &ks, at, Holder::Drawn);
                     items::drawn(
                         out,
                         r,
@@ -697,19 +700,7 @@ pub fn comp(out: &mut Out, r: &mut Reader, ctx: &Ctx, comp: &Comp, seen: &mut BT
                     );
                 } else {
                     base(out, &id, "group@1", &name, &rank, parent);
-                    let placed = transform(
-                        out,
-                        r,
-                        &id,
-                        &ks,
-                        Place {
-                            time: ptime,
-                            layer: &label,
-                            shift,
-                            orient,
-                        },
-                        Holder::Group,
-                    );
+                    let placed = transform(out, r, &id, &ks, at, Holder::Group);
                     tree(out, r, &id, &label, ptime, &walked, placed.scaled);
                 }
             }
@@ -717,22 +708,7 @@ pub fn comp(out: &mut Out, r: &mut Reader, ctx: &Ctx, comp: &Comp, seen: &mut BT
                 let ref_id = s(layer, "refId");
                 let asset = ctx.assets.get(&ref_id).copied();
                 base(out, &id, "group@1", &name, &rank, parent);
-                let at = Place {
-                    time: ptime,
-                    layer: &label,
-                    shift,
-                    orient,
-                };
                 transform(out, r, &id, &ks, at, Holder::Group);
-                let spot = Spot {
-                    target: &id,
-                    rank: &rank,
-                    parent,
-                    place: Place {
-                        orient: false,
-                        ..at
-                    },
-                };
                 masks(out, r, ctx, layer, spot);
                 if layer.get("tm").is_some() {
                     out.issue("time_remap", &label, Some("tm"), "a precomp's time remap, which the import doesn't map; its layers play at its start and stretch");
@@ -787,35 +763,11 @@ pub fn comp(out: &mut Out, r: &mut Reader, ctx: &Ctx, comp: &Comp, seen: &mut BT
                     &["params"],
                     json!({"box": ns(&[0.0, 0.0, w, h]), "paint": {"fill": {"role": role}}}),
                 );
-                transform(
-                    out,
-                    r,
-                    &id,
-                    &ks,
-                    Place {
-                        time: ptime,
-                        layer: &label,
-                        shift,
-                        orient,
-                    },
-                    Holder::Drawn,
-                );
+                transform(out, r, &id, &ks, at, Holder::Drawn);
             }
             3 => {
                 base(out, &id, "group@1", &name, &rank, parent);
-                transform(
-                    out,
-                    r,
-                    &id,
-                    &ks,
-                    Place {
-                        time: ptime,
-                        layer: &label,
-                        shift,
-                        orient,
-                    },
-                    Holder::Null,
-                );
+                transform(out, r, &id, &ks, at, Holder::Null);
             }
             2 => {
                 out.issue(
@@ -854,25 +806,7 @@ pub fn comp(out: &mut Out, r: &mut Reader, ctx: &Ctx, comp: &Comp, seen: &mut BT
         } else if f(layer, "td", 0.0) != 1.0 {
             visibility(out, ctx, &id, layer, comp.time);
         }
-        if ty != 0 {
-            masks(
-                out,
-                r,
-                ctx,
-                layer,
-                Spot {
-                    target: &id,
-                    rank: &rank,
-                    parent,
-                    place: Place {
-                        time: ptime,
-                        layer: &label,
-                        shift,
-                        orient: false,
-                    },
-                },
-            );
-        }
+        masks(out, r, ctx, layer, spot);
         // A matte: its source is the layer `tp` names, or the one above.
         let tt = f(layer, "tt", 0.0) as i64;
         if (1..=4).contains(&tt) {

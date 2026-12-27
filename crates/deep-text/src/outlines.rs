@@ -103,12 +103,7 @@ pub fn outline_of(g: &Glyph) -> Option<Vec<Cmd>> {
 /// Every glyph of `run` with its outline, in logical pixels with y down from the first baseline;
 /// a glyph with no outline (a space) is left out.
 pub fn glyph_outlines(run: &Shaped) -> Vec<GlyphOutline> {
-    let starts = crate::unicode::grapheme_starts(&run.shown);
-    let grapheme = |k: usize| -> String {
-        let a = starts.get(k).copied().unwrap_or(run.shown.len());
-        let b = starts.get(k + 1).copied().unwrap_or(run.shown.len());
-        run.shown.get(a..b).unwrap_or_default().to_string()
-    };
+    let graphemes = crate::unicode::grapheme_clusters(&run.shown);
     let mut out = Vec::new();
     for g in &run.glyphs {
         let origin = [f64::from(g.x), f64::from(g.y)];
@@ -128,7 +123,11 @@ pub fn glyph_outlines(run: &Shaped) -> Vec<GlyphOutline> {
             .collect();
         if !cmds.is_empty() {
             out.push(GlyphOutline {
-                grapheme: grapheme(g.grapheme),
+                grapheme: graphemes
+                    .get(g.grapheme)
+                    .copied()
+                    .unwrap_or_default()
+                    .to_string(),
                 origin,
                 cmds,
             });

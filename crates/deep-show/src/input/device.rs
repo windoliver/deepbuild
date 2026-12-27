@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::registry::lists::{KitResult, SealedEntry};
 use deep_canvas::scope::Event;
 use deep_canvas_input::device::{self as classes, Class, Replica};
@@ -98,8 +99,7 @@ pub(crate) fn readers<'a>(
     class: &str,
     from: Option<&str>,
 ) -> Vec<(&'a str, bool)> {
-    let controls = form.get("controls").and_then(Value::as_object);
-    (controls.into_iter().flatten())
+    entries_in(form.get("controls"))
         .filter(|(_, c)| c.get("kind").and_then(Value::as_str) == Some("device"))
         .filter(|(_, c)| c.pointer("/device/class").and_then(Value::as_str) == Some(class))
         .filter(|(_, c)| {
@@ -184,20 +184,13 @@ impl Hub<'_> {
                 continue;
             }
             let entry = Entry {
-                t: now,
-                seq: 0,
-                control: id.to_string(),
-                value: value.clone(),
-                samples: None,
-                writer: Writer::You,
-                serial: Some(serial as u32),
-                player: None,
                 device: Some(Box::new(Device {
                     plugin: None,
                     bytes: bytes.clone(),
                 })),
+                ..Entry::new(now, id, value.clone(), Writer::You, Some(serial as u32))
             };
-            appended.push(self.append_device(&doc, entry));
+            appended.push(self.append_entry(&doc, entry));
         }
         if !appended.is_empty() {
             self.replay(&doc, now);
@@ -212,7 +205,7 @@ impl Hub<'_> {
         Some(json!({"serial": serial, "appended": appended}))
     }
 
-    fn append_device(&mut self, doc: &str, entry: Entry) -> Value {
+    pub(crate) fn append_entry(&mut self, doc: &str, entry: Entry) -> Value {
         let track = self.tracks.entry(doc.to_string()).or_default();
         track.append(entry);
         let last = track.len().checked_sub(1).and_then(|i| track.get(i));
@@ -241,13 +234,9 @@ impl Hub<'_> {
         let Some(devices) = manifest.get("devices") else {
             return Ok(json!([]));
         };
-        let words: Vec<&str> = (manifest
-            .pointer("/access/words")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten())
-        .filter_map(Value::as_str)
-        .collect();
+        let words: Vec<&str> = elements_in(manifest.pointer("/access/words"))
+            .filter_map(Value::as_str)
+            .collect();
         let devices = devices
             .as_object()
             .ok_or_else(|| json!({"code": "bad_input", "path": "devices"}))?;
@@ -378,6 +367,13 @@ impl Hub<'_> {
         Ok((name, class, bytes, value))
     }
 
+    fn device_dropped(&mut self, plugin: &str, class: &str) -> Value {
+        let key = (plugin.to_string(), class.to_string());
+        let n = self.ports.devices.dropped.entry(key).or_default();
+        *n += 1;
+        json!({"dropped": true, "issue": {"code": "device.dropped", "plugin": plugin, "class": class, "count": *n}})
+    }
+
     pub(crate) fn bridge_call(&mut self, c: &Map<String, Value>) -> Value {
         let started = Instant::now();
         let plugin = c
@@ -405,14 +401,7 @@ impl Hub<'_> {
                 .collect();
             for id in ids {
                 if focused.as_deref() != Some(doc.as_str()) {
-                    let n = self
-                        .ports
-                        .devices
-                        .dropped
-                        .entry((plugin.clone(), name.clone()))
-                        .or_default();
-                    *n += 1;
-                    out = json!({"dropped": true, "issue": {"code": "device.dropped", "plugin": plugin, "class": name, "count": *n}});
+                    out = self.device_dropped(&plugin, &name);
                     continue;
                 }
                 let key = (doc.clone(), id.clone());
@@ -431,33 +420,19 @@ impl Hub<'_> {
                 }
                 let waiting = ((t - first) / STEP) as u64 * class.max_per_step + held;
                 if waiting >= classes::MOST_WAITING as u64 {
-                    let n = self
-                        .ports
-                        .devices
-                        .dropped
-                        .entry((plugin.clone(), name.clone()))
-                        .or_default();
-                    *n += 1;
-                    out = json!({"dropped": true, "issue": {"code": "device.dropped", "plugin": plugin, "class": name, "count": *n}});
+                    out = self.device_dropped(&plugin, &name);
                     continue;
                 }
                 self.ports.devices.stamped.insert(key, (t, held + 1));
-                let serial = planted(ROUTER_PLANT).then(|| self.next_serial());
+                let serial = planted(ROUTER_PLANT).then(|| self.next_serial() as u32);
                 let entry = Entry {
-                    t,
-                    seq: 0,
-                    control: id.clone(),
-                    value: value.clone(),
-                    samples: None,
-                    writer: Writer::Plugin,
-                    serial: serial.map(|s| s as u32),
-                    player: None,
                     device: Some(Box::new(Device {
                         plugin: Some(plugin.clone()),
                         bytes: bytes.clone(),
                     })),
+                    ..Entry::new(t, id.clone(), value.clone(), Writer::Plugin, serial)
                 };
-                let mut shown = self.append_device(&doc, entry);
+                let mut shown = self.append_entry(&doc, entry);
                 shown["class"] = json!(name);
                 delivered.push((doc.clone(), shown));
             }

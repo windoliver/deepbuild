@@ -374,16 +374,12 @@ describe('the resolver gate reads every decision the record holds, however it wa
     await asks.answer(card, first, { option: 'green' });
     const decision = await asks.saveDecision(card, first, 'all');
     await append(core, 'decision.overruled', { decision }, decision);
-    const off = asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
-    try {
-      const again = await asks.raise(agent('S2'), 'deep_ask.taste', taste('header'));
-      expect((await events('decision.applied')).map((e) => e.data)).toEqual([]);
-      expect(await asks.refusals(again)).toMatchObject([{ ask: again, resolver: 'test/resolver', decision, reason: expect.stringContaining(decision) }]);
-      expect(await outcome(again)).toBe('unanswered');
-      await expect(asks.revokeDecision(card, decision)).rejects.toThrow(/already revoked/);
-    } finally {
-      off();
-    }
+    asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
+    const again = await asks.raise(agent('S2'), 'deep_ask.taste', taste('header'));
+    expect((await events('decision.applied')).map((e) => e.data)).toEqual([]);
+    expect(await asks.refusals(again)).toMatchObject([{ ask: again, resolver: 'test/resolver', decision, reason: expect.stringContaining(decision) }]);
+    expect(await outcome(again)).toBe('unanswered');
+    await expect(asks.revokeDecision(card, decision)).rejects.toThrow(/already revoked/);
   });
 
   it('a decision the hub saved as repo:<the ask\'s project> covers an ask of a session in that project', async () => {
@@ -392,15 +388,11 @@ describe('the resolver gate reads every decision the record holds, however it wa
     const decisionId = id(now);
     await appendAs({ ...core, session, project: 'shop' }, decisionId, 'decision.created', { key: sha('taste:header'), scope: 'repo:shop', answer: 'green', ask: `ask:${id(now)}` });
     const decision = `decision:${decisionId}`;
-    const off = asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
-    try {
-      const handle = await asks.raise({ ...agent(session), project: 'shop' }, 'deep_ask.taste', taste('header'));
-      expect(await asks.refusals(handle)).toEqual([]);
-      expect((await events('decision.applied')).map((e) => e.data)).toEqual([{ decision, ask: handle }]);
-      expect(await outcome(handle)).toBe('decided_for_you');
-    } finally {
-      off();
-    }
+    asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
+    const handle = await asks.raise({ ...agent(session), project: 'shop' }, 'deep_ask.taste', taste('header'));
+    expect(await asks.refusals(handle)).toEqual([]);
+    expect((await events('decision.applied')).map((e) => e.data)).toEqual([{ decision, ask: handle }]);
+    expect(await outcome(handle)).toBe('decided_for_you');
   });
 
   it('a decision the hub saved as session:<the session\'s letters and digits> covers that session\'s asks', async () => {
@@ -409,16 +401,12 @@ describe('the resolver gate reads every decision the record holds, however it wa
     const decisionId = id(now);
     await appendAs({ ...core, session }, decisionId, 'decision.created', { key: sha('choice:store'), scope: `session:${letters(session)}`, answer: 'files', ask: `ask:${id(now)}` });
     const decision = `decision:${decisionId}`;
-    const off = asks.registerResolver('test/resolver', () => ({ answer: 'files', because: decision }));
-    try {
-      const handle = await asks.raise(agent(session), 'deep_ask.choice', choice('store'));
-      expect(await asks.refusals(handle)).toEqual([]);
-      expect((await events('decision.applied')).map((e) => e.data)).toEqual([{ decision, ask: handle }]);
-      const other = await asks.raise(agent('S9'), 'deep_ask.choice', choice('store'));
-      expect(await asks.refusals(other)).toMatchObject([{ decision, reason: expect.stringContaining('cover') }]);
-    } finally {
-      off();
-    }
+    asks.registerResolver('test/resolver', () => ({ answer: 'files', because: decision }));
+    const handle = await asks.raise(agent(session), 'deep_ask.choice', choice('store'));
+    expect(await asks.refusals(handle)).toEqual([]);
+    expect((await events('decision.applied')).map((e) => e.data)).toEqual([{ decision, ask: handle }]);
+    const other = await asks.raise(agent('S9'), 'deep_ask.choice', choice('store'));
+    expect(await asks.refusals(other)).toMatchObject([{ decision, reason: expect.stringContaining('cover') }]);
   });
 
   it('forgets an ended session once 64 newer ones ended, but never one with an ask open (#824)', async () => {
@@ -533,14 +521,10 @@ describe('the resolver gate reads every decision the record holds, however it wa
       await append(hook(`E${i}`), 'session.end', { reason: 'other' });
     }
     await start('SRES', 'TRES');
-    const off = asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
-    try {
-      const again = await asks.raise(agent('SRES'), 'deep_ask.taste', taste('header'));
-      expect(await asks.refusals(again)).toEqual([]);
-      expect(await outcome(again)).toBe('decided_for_you');
-    } finally {
-      off();
-    }
+    asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
+    const again = await asks.raise(agent('SRES'), 'deep_ask.taste', taste('header'));
+    expect(await asks.refusals(again)).toEqual([]);
+    expect(await outcome(again)).toBe('decided_for_you');
   });
 
   it('revokes a decision whose session left memory, and the revocation holds when that session resumes (#824)', async () => {
@@ -556,14 +540,10 @@ describe('the resolver gate reads every decision the record holds, however it wa
     await asks.revokeDecision(card, decision);
     await expect(asks.revokeDecision(card, decision)).rejects.toThrow(/already revoked/);
     await start('SRES', 'TRES');
-    const off = asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
-    try {
-      const again = await asks.raise(agent('SRES'), 'deep_ask.taste', taste('header'));
-      expect(await asks.refusals(again)).toMatchObject([{ decision, reason: expect.stringContaining('revoked') }]);
-      expect(await outcome(again)).toBe('unanswered');
-    } finally {
-      off();
-    }
+    asks.registerResolver('test/resolver', () => ({ answer: 'green', because: decision }));
+    const again = await asks.raise(agent('SRES'), 'deep_ask.taste', taste('header'));
+    expect(await asks.refusals(again)).toMatchObject([{ decision, reason: expect.stringContaining('revoked') }]);
+    expect(await outcome(again)).toBe('unanswered');
   });
 
   it('a decision saved from an ask that left memory still carries the size bound of that ask\'s change (#824)', async () => {
@@ -589,17 +569,13 @@ describe('the resolver gate reads every decision the record holds, however it wa
     const decisionId = id(now);
     await record.append({ writer: 'core', ...who }, { v: 1, id: decisionId, kind: 'decision.created', subject: old, ts: now, data: { key, scope: 'all', answer: 'merge', ask: old } });
     const decision = `decision:${decisionId}`;
-    const off = asks.registerResolver('test/resolver', () => ({ answer: 'merge', because: decision }));
-    try {
-      await start('SNEW', 'TNEW');
-      const big = await asks.raise(coreOf('SNEW'), 'effect.merge', merge(400), plan);
-      expect(await asks.refusals(big)).toMatchObject([{ decision, reason: expect.stringContaining('50 lines') }]);
-      expect(await outcome(big)).toBe('unanswered');
-      const small = await asks.raise(coreOf('SNEW'), 'effect.merge', merge(40), plan);
-      expect(await outcome(small)).toBe('decided_for_you');
-    } finally {
-      off();
-    }
+    asks.registerResolver('test/resolver', () => ({ answer: 'merge', because: decision }));
+    await start('SNEW', 'TNEW');
+    const big = await asks.raise(coreOf('SNEW'), 'effect.merge', merge(400), plan);
+    expect(await asks.refusals(big)).toMatchObject([{ decision, reason: expect.stringContaining('50 lines') }]);
+    expect(await outcome(big)).toBe('unanswered');
+    const small = await asks.raise(coreOf('SNEW'), 'effect.merge', merge(40), plan);
+    expect(await outcome(small)).toBe('decided_for_you');
   });
 });
 
@@ -635,19 +611,17 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     expect((await events('decision.created')).map((e) => (e.data as Obj).answer), 'words at the limit answer as before').toEqual(['green']);
   });
 
-  it('settles only once the decision it saves is written, even when the record refuses the answer itself', async () => {
-    await start('S1', 'T1');
-    const handle = await asks.raise(agent('S1'), 'deep_ask.taste', taste('header'));
+  /** The record refuses one event of `act` at once and takes another only when let go. */
+  async function settlesLate(refused: string, late: string, act: () => Promise<unknown>, why: string): Promise<void> {
     let letGo!: () => void;
     const held = new Promise<void>((done) => { letGo = done; });
     let reached!: () => void;
     const asked = new Promise<void>((done) => { reached = done; });
     const real = record;
-    // The record refuses the answer at once and takes the decision only when let go.
     const refusing = new Proxy(real, {
       get(target, key) {
         if (key === 'append') {
-          return (c: Parameters<typeof real.append>[0], e: Parameters<typeof real.append>[1]) => e.kind === 'ask.answered' ? Promise.reject(Error('refused')) : e.kind === 'decision.created' ? (reached(), held.then(() => real.append(c, e))) : real.append(c, e);
+          return (c: Parameters<typeof real.append>[0], e: Parameters<typeof real.append>[1]) => e.kind === refused ? Promise.reject(Error('refused')) : e.kind === late ? (reached(), held.then(() => real.append(c, e))) : real.append(c, e);
         }
         const value = Reflect.get(target, key) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
@@ -655,13 +629,19 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     });
     asks = await openAsks({ record: refusing, now: () => now, deliver: () => undefined });
     let settled = false;
-    const answering = asks.answer(card, handle, { option: 'green' }).finally(() => { settled = true; });
-    answering.catch(() => undefined);
+    const acting = act().finally(() => { settled = true; });
+    acting.catch(() => undefined);
     await asked;
     await new Promise((done) => setImmediate(done));
-    expect(settled, 'the answer holds the asks until the decision it saves is through').toBe(false);
+    expect(settled, why).toBe(false);
     letGo();
-    await expect(answering).rejects.toThrow('refused');
+    await expect(acting).rejects.toThrow('refused');
+  }
+
+  it('settles only once the decision it saves is written, even when the record refuses the answer itself', async () => {
+    await start('S1', 'T1');
+    const handle = await asks.raise(agent('S1'), 'deep_ask.taste', taste('header'));
+    await settlesLate('ask.answered', 'decision.created', () => asks.answer(card, handle, { option: 'green' }), 'the answer holds the asks until the decision it saves is through');
   });
 
   it('an overrule settles only once the decision it overrules is written, even when the record refuses its new decision', async () => {
@@ -670,37 +650,10 @@ describe('an answer that saves a decision (#319.43d13eb3, #22)', () => {
     const decisionId = id(now);
     await record.append({ writer: 'core', ...who, session }, { v: 1, id: decisionId, kind: 'decision.created', ts: now, data: { key: sha('taste:header'), scope: `session:${session}`, answer: 'green', ask: `ask:${id(now)}` } });
     const off = asks.registerResolver('test/resolver', () => ({ answer: 'green', because: `decision:${decisionId}` }));
-    let handle: string;
-    try {
-      handle = await asks.raise(agent(session), 'deep_ask.taste', taste('header'));
-      expect(await outcome(handle)).toBe('decided_for_you');
-    } finally {
-      off();
-    }
-    let letGo!: () => void;
-    const held = new Promise<void>((done) => { letGo = done; });
-    let reached!: () => void;
-    const asked = new Promise<void>((done) => { reached = done; });
-    const real = record;
-    // The record refuses the new decision at once and takes the overruling only when let go.
-    const refusing = new Proxy(real, {
-      get(target, key) {
-        if (key === 'append') {
-          return (c: Parameters<typeof real.append>[0], e: Parameters<typeof real.append>[1]) => e.kind === 'decision.created' ? Promise.reject(Error('refused')) : e.kind === 'decision.overruled' ? (reached(), held.then(() => real.append(c, e))) : real.append(c, e);
-        }
-        const value = Reflect.get(target, key) as unknown;
-        return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-      },
-    });
-    asks = await openAsks({ record: refusing, now: () => now, deliver: () => undefined });
-    let settled = false;
-    const overruling = asks.overrule(card, handle, { option: 'blue' }).finally(() => { settled = true; });
-    overruling.catch(() => undefined);
-    await asked;
-    await new Promise((done) => setImmediate(done));
-    expect(settled, 'the overrule holds the asks until the overruling it writes is through').toBe(false);
-    letGo();
-    await expect(overruling).rejects.toThrow('refused');
+    const handle = await asks.raise(agent(session), 'deep_ask.taste', taste('header'));
+    expect(await outcome(handle)).toBe('decided_for_you');
+    off();
+    await settlesLate('decision.created', 'decision.overruled', () => asks.overrule(card, handle, { option: 'blue' }), 'the overrule holds the asks until the overruling it writes is through');
   });
 });
 

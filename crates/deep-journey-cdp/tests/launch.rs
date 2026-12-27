@@ -99,7 +99,7 @@ fn a_page_runs_under_the_journey_profile_and_the_browser_listens_on_no_tcp_port(
     let mut browser = Browser::launch(&installed_browser(), &dir).unwrap();
     let profile = Profile::from_json(&json!({ "width": 1280, "height": 720, "locale": "de-DE", "timezone": "Asia/Tokyo", "colorScheme": "dark", "reducedMotion": "reduce" })).unwrap();
     let page = browser.page(&profile).unwrap();
-    let s = Some(page.session.as_str());
+    let s = Some(page.as_str());
     let url = serve_one_page();
     browser
         .pipe

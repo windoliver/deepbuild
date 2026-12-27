@@ -9,22 +9,26 @@
 //! `world` bakes a scene's world on the track as the hub holds it, and `match` runs every copy
 //! of a lockstep match on it.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use deep_canvas::camera::{Projector, FLICKS_PER_SECOND};
+use deep_canvas::camera::FLICKS_PER_SECOND;
+use deep_canvas::document::elements_in;
 use deep_canvas::heights::Heights;
 use deep_canvas::scope::Event;
 use deep_canvas_input::point::{self as control, Drag, On, Point};
 use deep_canvas_marks::atlas;
+use deep_canvas_marks::scene::own_point;
 use deep_canvas_scene3d::follow::posed;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::pointer::{self, Ground, Ray};
 use deep_canvas_scene3d::road;
-use deep_canvas_scene3d::scene::{evaluate_with, placed_at, Labels, Scene};
+use deep_canvas_scene3d::scene::{evaluate_with, has_3d, mapped, placed_at, Labels, Scene};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use crate::spatial::regions;
 
 /// The button and modifiers an `input` event carries: `button`, and `mods` by name.
 #[derive(Clone, Debug, Default)]
@@ -42,6 +46,8 @@ pub struct Gesture {
     pub frame: Option<i64>,
     pub camera: Option<String>,
     pub replica: Option<String>,
+    pub doc: Option<String>,
+    pub late: Option<i64>,
 }
 
 type Plate = (String, [f64; 3], Arc<Heights>);
@@ -55,16 +61,14 @@ pub fn gesture_of(call: &Map<String, Value>) -> Option<Gesture> {
         timings: timings.unwrap_or(false),
         synthetic: g.synthetic || call.get("source").and_then(Value::as_str) == Some("synthetic"),
         replica: crate::optional(call.get("replica"), |r| Some(r.as_str()?.to_string()))?,
+        doc: crate::input::front::doc_named(call)?,
+        late: crate::optional(call.get("late"), Value::as_i64)?,
         ..g
     })
 }
 
 pub fn gesture(v: &Value) -> Gesture {
-    let mods: Vec<&str> = v
-        .get("mods")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let mods: Vec<&str> = elements_in(v.get("mods"))
         .filter_map(Value::as_str)
         .collect();
     let has = |names: &[&str]| names.iter().any(|n| mods.contains(n));
@@ -87,6 +91,8 @@ pub fn gesture(v: &Value) -> Gesture {
             .and_then(Value::as_str)
             .map(str::to_string),
         replica: None,
+        doc: None,
+        late: None,
     }
 }
 
@@ -97,6 +103,7 @@ pub(crate) struct Viewer {
     press: Option<Press>,
     pub(crate) hover: BTreeMap<String, Value>,
     kept: Vec<Kept>,
+    frame: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -180,6 +187,20 @@ fn surface_of(scene: &Scene, id: &str, ray: &Ray, planted: Option<&str>) -> Opti
     }
 }
 
+/// Page point `page` in `set`'s cell units.
+fn cell_units(set: &Value, page: [f64; 2]) -> Option<[f64; 2]> {
+    let grid = atlas::Grid::read(set.get("params")?.as_object()?, "").ok()?;
+    grid.cell_at(own_point(set, page)?)
+}
+
+/// Whether `cell` lies inside `set`'s `grid.size`, when it has one.
+fn in_grid(set: &Value, cell: [i64; 2]) -> bool {
+    let params = set.get("params").and_then(Value::as_object);
+    params.and_then(atlas::sized).is_none_or(|[cols, rows]| {
+        (0..cols as i64).contains(&cell[0]) && (0..rows as i64).contains(&cell[1])
+    })
+}
+
 impl Hub<'_> {
     fn planted_name(&self) -> Option<String> {
         self.scenario.module_planted.clone()
@@ -195,6 +216,18 @@ impl Hub<'_> {
         if let Some(s) = self.scopes.get_mut(panel) {
             s.points.press = press;
         }
+    }
+
+    pub(crate) fn point_let_go(&mut self, panel: &str) -> Vec<Value> {
+        let held = self.scopes.get(panel).and_then(|s| s.points.press.as_ref());
+        let (Some(last), Some((shown, _))) =
+            (held.map(|press| press.last), self.panel_document(panel))
+        else {
+            return Vec::new();
+        };
+        let (up, by) = (Event::Up(last), Gesture::default());
+        let released = self.point_pointer(panel, &shown, &up, &by, 0);
+        released.ok().flatten().unwrap_or_default()
     }
 
     /// A pointer event on a panel with point controls, before its scope takes it: `Some` with
@@ -213,7 +246,10 @@ impl Hub<'_> {
         let Some(id) = self.panel_doc(panel).filter(|_| !controls.is_empty()) else {
             return Ok(None);
         };
-        let held = self.scopes.get(panel).and_then(|s| s.points.press.clone());
+        let held = self.scopes.get_mut(panel).and_then(|s| {
+            s.points.frame = g.frame;
+            s.points.press.clone()
+        });
         let now = self.now;
         let find = |name: &str| controls.iter().find(|c| c.id == name).cloned();
         let aimed = self.look_aimed(panel, event);
@@ -296,14 +332,15 @@ impl Hub<'_> {
         }
         let now = self.now;
         if let On::Set(set) = &c.on {
-            let (Some(a), Some(b)) = (
-                self.cell_units(panel, doc, set, press.last),
-                self.cell_units(panel, doc, set, pos),
-            ) else {
+            let Some(set) = self.item_where_drawn(panel, doc, set) else {
+                return Ok(out);
+            };
+            let under = |at| cell_units(&set, self.page_point(panel, at)?);
+            let (Some(a), Some(b)) = (under(press.last), under(pos)) else {
                 return Ok(out);
             };
             for cell in control::crossed(a, b) {
-                if !self.in_grid(doc, set, cell) {
+                if !in_grid(&set, cell) {
                     continue;
                 }
                 let mut v = base(press, "move");
@@ -357,7 +394,7 @@ impl Hub<'_> {
         let t = if planted == Some("surface_at_rest") {
             0
         } else {
-            self.now
+            self.pointed_at(panel)
         };
         let Some((scene, look)) = self.scene_at(panel, doc, t)? else {
             return Ok(v);
@@ -383,7 +420,7 @@ impl Hub<'_> {
             }
         }
         if phase != "move" && !c.targets.is_empty() {
-            if let Some(picked) = self.picked(&scene, &look, c, px, planted) {
+            if let Some(picked) = self.picked(&scene, &look, c, px, planted)? {
                 let item = picked.split('#').next().unwrap_or_default();
                 let set = c.targets.iter().position(|t| t == item).unwrap_or(0);
                 let key = match picked.split_once('#') {
@@ -420,7 +457,7 @@ impl Hub<'_> {
                 let at_apply = planted == Some("box_keys_at_apply");
                 let rev = self.presented_doc(doc).unwrap_or_default();
                 let units_scene = if at_apply {
-                    self.scene_at(panel, doc, stamp(&rev, self.now))?
+                    self.scene_at(panel, doc, stamp(&rev, self.page_time(doc, self.now)))?
                         .map(|s| s.0)
                 } else {
                     Some(scene)
@@ -452,6 +489,7 @@ impl Hub<'_> {
         if self.point_jumps(panel, doc, &c.id, &value) {
             return Ok(Vec::new());
         }
+        let t = self.page_time(doc, t);
         let t = self.presented_doc(doc).map_or(t, |f| stamp(&f, t));
         if self
             .planted_name()
@@ -520,7 +558,7 @@ impl Hub<'_> {
         let r = self
             .scopes
             .get(panel)
-            .map_or([0.0, 0.0, 1.0, 1.0], |s| s.scope.rect());
+            .map_or([0.0, 0.0, 1.0, 1.0], |s| s.scope.drawn());
         let size = scene.camera.size;
         [
             (pos[0] - r[0]) * size[0] / r[2],
@@ -540,11 +578,10 @@ impl Hub<'_> {
         let Some(rev) = self.sessions.get(doc).and_then(|s| s.document().cloned()) else {
             return Ok(None);
         };
-        let shown = self.shown_at(doc, &self.with_outputs(doc, &rev), t);
-        let mut form = self.arranged(doc, &shown);
+        let mut form = self.frame_3d(doc, Cow::Borrowed(&rev), t);
         self.camera_of(panel, &form, t)?;
         if let Some(pose) = self.scopes.get(panel).map(|s| s.scope.pose()) {
-            posed(&mut form, &pose);
+            posed(form.to_mut(), &pose);
         }
         let look = Look3::from_roles(self.look.light.clone());
         let evidence = self.scenario.evidence.clone();
@@ -616,13 +653,18 @@ impl Hub<'_> {
         c: &Point,
         px: [f64; 2],
         planted: Option<&str>,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, Value> {
         let margin = if planted == Some("point_pick_one_pixel") {
             0
         } else {
             c.margin
         };
-        let targets = self.gpu3()?.draw_ids(scene, look)?;
+        let targets = self.gpu3().and_then(|g| g.draw_ids(scene, look));
+        self.work_unfailed()
+            .map_err(|u| json!({"code": u.code, "path": u.path}))?;
+        let Some(targets) = targets else {
+            return Ok(None);
+        };
         let ids = pointer::Ids {
             size: targets.size,
             ids: &targets.ids,
@@ -632,57 +674,67 @@ impl Hub<'_> {
             let item = id.split('#').next().unwrap_or_default();
             c.targets.iter().any(|t| t == item)
         };
-        pointer::topmost(scene, &ids, px, margin, &is_target, planted)
+        Ok(pointer::topmost(
+            scene, &ids, px, margin, &is_target, planted,
+        ))
     }
 
-    fn page_under(&self, panel: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
-        let s = self.scopes.get(panel)?;
-        let (pose, r) = (s.scope.pose(), s.scope.rect());
-        let page = Projector::new(&pose, [r[2], r[3]], [r[2], r[3]]);
-        Some(page.unproject_flat(pos[0] - r[0], pos[1] - r[1]))
+    fn pointed_at(&self, panel: &str) -> i64 {
+        let frame = self.scopes.get(panel).and_then(|s| s.points.frame);
+        frame.unwrap_or(self.now)
+    }
+
+    fn scene_pointed(&self, panel: &str, doc: &str) -> Option<(Value, i64)> {
+        let held = self.sessions.get(doc)?.document_held();
+        let (held, t) = (held.filter(|held| has_3d(held))?, self.pointed_at(panel));
+        let shown = self.frame_3d(doc, Cow::Borrowed(&held), t);
+        Some((shown.into_owned(), t))
+    }
+
+    fn item_where_drawn(&self, panel: &str, doc: &str, id: &str) -> Option<Value> {
+        let picture = match self.scene_pointed(panel, doc) {
+            Some((scene, t)) => {
+                let look = self.drawn_in(&scene);
+                Some((Arc::new(scene), look, t))
+            }
+            None => self.page_shown(doc, self.scopes.get(panel)?.points.frame),
+        };
+        let item = picture.and_then(|(shown, look, t)| self.item_pictured((shown, &look, t), id));
+        let written = || (self.forms.get(doc)?.pointer(&format!("/items/{id}"))).cloned();
+        item.unwrap_or_else(written)
     }
 
     fn geo_under(&mut self, panel: &str, doc: &str, map: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
-        use crate::spatial::regions;
         if self.scopes.get(panel)?.scope.pose().flat {
-            let page = self.page_under(panel, pos)?;
-            return regions::lon_lat(self.forms.get(doc)?, map, page);
+            let page = self.page_point(panel, pos)?;
+            return regions::lon_lat(&self.item_where_drawn(panel, doc, map)?, page);
         }
-        let ray = self.ray_at(panel, doc, (self.now, pos))?;
-        deep_canvas_scene3d::scene::mapped::lon_lat_under(self.forms.get(doc)?, map, self.now, &ray)
+        let ray = self.ray_at(panel, doc, (self.pointed_at(panel), pos))?;
+        let (scene, t) = self.scene_pointed(panel, doc)?;
+        mapped::lon_lat_under(&scene, map, t, &ray)
     }
 
-    /// Panel point `pos` in set `set`'s cell units, through the inverse of the 2D camera.
-    fn cell_units(&self, panel: &str, doc: &str, set: &str, pos: [f64; 2]) -> Option<[f64; 2]> {
-        let page = self.page_under(panel, pos)?;
-        let item = self.forms.get(doc)?.pointer(&format!("/items/{set}"))?;
-        let grid = atlas::Grid::read(item.get("params")?.as_object()?, "").ok()?;
-        let at = |k: usize| {
-            item.pointer(&format!("/at/pos/{k}"))
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0)
-        };
-        grid.cell_at([page[0] - at(0), page[1] - at(1)])
-    }
-
-    /// Whether `cell` lies inside set `set`'s `grid.size`, when it has one.
-    fn in_grid(&self, doc: &str, set: &str, cell: [i64; 2]) -> bool {
-        let size = self
-            .forms
-            .get(doc)
-            .and_then(|f| f.pointer(&format!("/items/{set}/params"))?.as_object())
-            .and_then(atlas::sized);
-        size.is_none_or(|[cols, rows]| {
-            (0..cols as i64).contains(&cell[0]) && (0..rows as i64).contains(&cell[1])
-        })
+    pub(crate) fn geo_place(
+        &self,
+        panel: &str,
+        doc: &str,
+        map: &str,
+        at: [f64; 2],
+    ) -> Option<[f64; 3]> {
+        if self.scopes.get(panel)?.scope.pose().flat {
+            return regions::place(&self.item_where_drawn(panel, doc, map)?, at);
+        }
+        let (scene, t) = self.scene_pointed(panel, doc)?;
+        mapped::place_of(&scene, map, t, at)
     }
 
     /// The cell of set `set` under panel point `pos`: the one whose area holds it; none outside
     /// its `grid.size`.
     fn cell(&self, panel: &str, doc: &str, set: &str, pos: [f64; 2]) -> Option<[i64; 2]> {
-        let u = self.cell_units(panel, doc, set, pos)?;
-        let cell = u.map(|v| (v + 0.5).floor() as i64);
-        self.in_grid(doc, set, cell).then_some(cell)
+        let set = self.item_where_drawn(panel, doc, set)?;
+        let units = cell_units(&set, self.page_point(panel, pos)?)?;
+        let cell = units.map(|v| (v + 0.5).floor() as i64);
+        in_grid(&set, cell).then_some(cell)
     }
 
     /// The planted twins that compute a point entry again when a replay reads `doc`'s track:
@@ -759,24 +811,19 @@ impl Hub<'_> {
     /// `world`: world `world` of `doc`'s scene baked again from step 0 over its span, on the
     /// track as the hub holds it now: its step hashes, every body's state after each step, and
     /// its occurrences.
-    pub(crate) fn world_call(&mut self, doc: &str, world: &str) -> Value {
+    pub(crate) fn world_call(
+        &mut self,
+        doc: &str,
+        world: &str,
+        series: crate::physics::Series,
+    ) -> Value {
         let track = self.track_read(doc);
         let bake = crate::physics::Bake {
             doc: doc.into(),
             world: world.into(),
             track,
         };
-        self.physics_bake_read(&bake, crate::physics::Series::All)
-    }
-
-    pub(crate) fn play_bake_call(&mut self, doc: &str, world: &str) -> Value {
-        let track = self.track_read(doc);
-        let bake = crate::physics::Bake {
-            doc: doc.into(),
-            world: world.into(),
-            track,
-        };
-        self.physics_bake_read(&bake, crate::physics::Series::Play)
+        self.physics_bake_read(&bake, series)
     }
 }
 

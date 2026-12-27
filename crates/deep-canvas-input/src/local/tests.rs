@@ -164,3 +164,30 @@ fn the_check_names_what_is_wrong_with_the_field() {
         one("ref_unresolved", "items/level/params/reads/1")
     );
 }
+
+#[test]
+fn a_stick_that_logic_reads_is_put_back_to_rest_when_its_page_is_left() {
+    let tilted = |x: i32| json!({"stick": "left", "x": x, "y": 0});
+    let mut seated = piece(2);
+    seated["controls"]["moves"]["sticks"] = json!({"left": {"dead_zone": 0}});
+    let mut alone = seated.clone();
+    alone.as_object_mut().expect("a document").remove(FIELD);
+    let moments = [5 * STEP, 20 * STEP + 1];
+    let cases = [&seated, &alone]
+        .into_iter()
+        .flat_map(|doc| moments.map(|left| (doc, left)));
+    for (doc, left) in cases {
+        let mut players = Players::of(doc, None);
+        players.by_pad(doc, 0, &pressed("start"), 0, 1);
+        let tilt = Reading::Stick {
+            stick: 0,
+            raw: [1.0, 0.0],
+        };
+        let mut wrote = players.by_pad(doc, 0, &tilt, 5 * STEP, 2);
+        wrote.extend(players.let_go(left));
+        let sticks: Vec<Value> = (wrote.into_iter().map(|w| w.value))
+            .filter(|value| value["stick"].is_string())
+            .collect();
+        assert_eq!(sticks, [tilted(64), tilted(0)], "left at {left}");
+    }
+}
