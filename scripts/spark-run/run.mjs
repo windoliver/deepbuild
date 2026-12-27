@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { LIMITS, isProof, pathsOf } from './plan.mjs';
@@ -28,6 +28,11 @@ const orElse = (read, other) => {
   } catch {
     return other;
   }
+};
+const entries = (folder) => orElse(() => readdirSync(folder).map((name) => join(folder, name)), []);
+const compiledIn = (tree, since) => {
+  const inTarget = entries(join(tree, 'target')), prints = [...inTarget, ...inTarget.flatMap(entries)].flatMap((folder) => entries(join(folder, '.fingerprint')));
+  return prints.filter((print) => entries(print).some((file) => statSync(file).mtimeMs >= since)).map((print) => basename(print).replace(/-[0-9a-f]+$/, ''));
 };
 const signalGroup = (pid, signal) => orElse(() => process.kill(-pid, signal), false);
 const processStart = (pid) => orElse(() => {
@@ -282,6 +287,8 @@ export class Run {
     if (step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) [state, says] = [worst([state, 'INVALID']), `${says}; this run's own sccache server never started, so what compiled is not known to have kept to its CPUs and memory`];
     if (swept) says += `; ${swept} processes it left were stopped by PID`;
     if (wrote) [state, says] = [worst([state, 'INVALID']), `${says}; ${wrote}`];
+    const compiled = tested && !isProof(step) ? compiledIn(this.folderAt(at), began) : [];
+    if (compiled.length) [state, says] = [worst([state, 'INVALID']), `${says}; compiled ${compiled.length} crates outside a build step: ${compiled.slice(0, 5).join(' ')}`];
     if (step.bare) says += `; built without sccache: ${step.bare}`;
     writeFileSync(join(this.out, `${step.name}.redacted.log`), redact(readFileSync(log, 'utf8')));
     return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - began) / 1000) };
