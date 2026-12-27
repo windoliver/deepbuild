@@ -13,7 +13,7 @@ export class Conn {
   /** For a deep mcp, the folder it runs in: which known worktree's spec an unbound deep_search reads. */
   cwd: string | undefined;
   /** For an app or cli connection, the process its hello names as its own: the peer check starts there. */
-  peer: { pid: number; start: string } | undefined;
+  peer: { pid: number; start: string; unproved?: true } | undefined;
   /** The person whose credential the connection presented (#1337); none for the owner. */
   person: string | undefined;
   credential: string | undefined;

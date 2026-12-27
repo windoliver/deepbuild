@@ -1172,7 +1172,7 @@ class Hub {
       conn.name = value.hello;
       const peer = value.peer;
       const named = isObj(peer) && Number.isSafeInteger(peer.pid) && typeof peer.start === 'string' ? { pid: peer.pid as number, start: peer.start } : undefined;
-      conn.peer = await conn.lendSocket((fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Conn['peer']>).catch(() => undefined);
+      conn.peer = await conn.lendSocket((fd) => this.core.request({ op: 'cli-peer', fd, named }) as Promise<Conn['peer']>).catch(() => named && { ...named, unproved: true as const });
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'mcp') {
