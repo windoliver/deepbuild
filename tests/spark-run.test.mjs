@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { appendFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { judge, worst } from '../scripts/spark-run/verdict.mjs';
+import { ask, builds, go, notes, ownLines, over, plan, queue, repository, shown, until, wait, words } from './acceptance/6405/helpers.mjs';
 
 const steps = {
   vitest: { kind: 'test', bound: 600, run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', 'a/'] },
@@ -49,3 +52,29 @@ test('a stop, a bound, a kill for memory and a missed grant read INCONCLUSIVE ov
 test('the run reads its worst step', () => {
   assert.deepEqual([worst([]), worst(['PASS', 'RED']), worst(['RED', 'INCONCLUSIVE']), worst(['BLOCKED', 'FAIL', 'PASS'])], ['PASS', 'RED', 'INCONCLUSIVE', 'FAIL']);
 });
+
+const linux = { skip: process.platform !== 'linux' && 'spark-run.mjs wait runs on Linux', timeout: 300_000 };
+async function closes(t, run, change, why) {
+  const box = repository(t, {});
+  plan(box, run, [builds]);
+  queue(box, ask(run, 60));
+  const child = wait(box, run);
+  assert.ok(await until(box, () => child.output().includes('WAITING'), 60_000), `it never began to wait${shown(box, child)}`);
+  change(box);
+  await until(box, () => over(child), 60_000);
+  assert.deepEqual(words(box, run), ['END'], `a run that was to close before it started wrote other lines${shown(box, child)}`);
+  assert.match(ownLines(box, run)[0].text, why);
+  assert.deepEqual([notes(box), child.exitCode], [[], 1]);
+}
+
+test('wait closes at its GO when the checkout it runs from has moved to another commit', linux, (t) => closes(t, 'moves', (box) => {
+  box.git('commit', '-q', '--allow-empty', '-m', 'the checkout moves on');
+  queue(box, go('moves', 1));
+}, /checkout .* changed/));
+
+test('wait closes at its GO when a script of its checkout has been edited', linux, (t) => closes(t, 'edited', (box) => {
+  appendFileSync(join(box.checkout, 'scripts/spark-run/inside.mjs'), '\n');
+  queue(box, go('edited', 1));
+}, /checkout .* changed/));
+
+test('wait writes END when it can no longer read the queue file', linux, (t) => closes(t, 'unread', (box) => rmSync(box.queue), /wait for its GO failed/));

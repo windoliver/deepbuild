@@ -47,6 +47,7 @@ if (verb === 'wait') {
   };
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => (started ? run.halt(`${signal}, a stop from outside the run`) : close(`stopped by ${signal} before its GO`, 143)));
   if (usedBefore.length) close(`the run folder holds ${usedBefore.join(' and ')} of an earlier run`, 1);
+  console.log(`WAITING ${name}: for a GO after its newest ASK`);
   const look = setInterval(async () => {
     const { ask, go } = orders();
     if (/\bplan [0-9a-f]{8}\b/.test(ask ?? '') && otherPlan(ask)) close('the newest ASK names another plan', 1);
