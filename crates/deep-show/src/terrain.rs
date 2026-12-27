@@ -9,14 +9,16 @@
 //! answers `drawn` from the solids a frame at `t` draws of it, lowered about the paths its items
 //! took; `physics` and `pick` read its samples as built, whatever its tracks.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
+use deep_canvas::camera::three;
 use deep_canvas::heights::{meet, Heights};
 use deep_canvas_physics::backend::Backend;
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_scene3d::geom::Mesh;
 use deep_canvas_scene3d::scene::Affine3;
-use deep_canvas_scene3d::{build, road, stack, terrain, tracks};
+use deep_canvas_scene3d::{build, road, terrain, tracks};
 use deep_physics_rapier::Rapier;
 use serde_json::{json, Map, Value};
 
@@ -32,11 +34,6 @@ pub struct TerrainRays {
     pub t: i64,
 }
 
-fn v3(v: &Value) -> Option<V3> {
-    let a = v.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-}
-
 pub fn parse(c: &Map<String, Value>) -> Option<TerrainRays> {
     Some(TerrainRays {
         doc: c.get("doc")?.as_str()?.to_string(),
@@ -45,7 +42,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<TerrainRays> {
             .get("rays")?
             .as_array()?
             .iter()
-            .map(|r| Some((v3(r.get("from")?)?, v3(r.get("dir")?)?)))
+            .map(|r| Some((three(r.get("from")?)?, three(r.get("dir")?)?)))
             .collect::<Option<_>>()?,
         t: match c.get("t") {
             None => 0,
@@ -104,8 +101,7 @@ impl Hub<'_> {
     /// frame then, its worlds' outputs and its logic's arrays among it, under the scenario's
     /// planted program; or the frame's refusal.
     fn drawn_at(&self, doc: &str, rev: &Value, item: &str, t: i64) -> Result<Drawn, Value> {
-        let shown = self.shown_at(doc, &self.with_outputs(doc, rev), t);
-        let form = self.arranged(doc, &shown);
+        let form = self.frame_3d(doc, Cow::Borrowed(rev), t);
         let planted = self.scenario.module_planted.as_deref();
         let sealed = &self.startup.sealed;
         let scene = crate::scene3d::scene_at(&form, t, &self.look.light, sealed, planted)
@@ -147,12 +143,7 @@ impl Hub<'_> {
                 [0.0, 1.0, 0.0, 0.0],
                 [0.0, 0.0, 1.0, 0.0],
             ]);
-        let run = stack::Run {
-            planted: self.scenario.module_planted.clone(),
-            outlines: self.startup.sealed.outlines.clone(),
-            fills: self.startup.sealed.fills.clone(),
-            ..Default::default()
-        };
+        let run = self.stack_run();
         let secs = r.t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
         let built = match build::built(&doc, &r.item, item, &run, secs) {
             Ok(b) => b,

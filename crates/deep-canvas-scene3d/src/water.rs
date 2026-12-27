@@ -12,10 +12,12 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use deep_canvas::camera::three;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use crate::scene::{Layer3, Refused, Scene};
+use crate::params::given;
+use crate::scene::{bad, ranged, Layer3, Refused, Scene};
 
 /// The most waves one water sums.
 pub const MAX_WAVES: usize = 4;
@@ -368,10 +370,6 @@ pub struct Water {
     pub t: f64,
 }
 
-fn bad(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
-
 impl Water {
     /// The rain's grid: each cell of side `cell` m holds one drop a slot of `slot` s, so drops
     /// fall at `rain` per m² per s; and how many slots back a ring still lives. A cell holds about
@@ -487,14 +485,8 @@ pub fn sea(wind: f64, direction: f64, spread: f64, seed: u32) -> Vec<Swell> {
 /// document's.
 pub fn parse(material: &str, spec: &Value, seed: u32, t: f64) -> Result<Water, Refused> {
     let at = |k: &str| format!("items/{material}/params/water/{k}");
-    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| -> Result<f64, Refused> {
-        match v {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-                .ok_or_else(|| bad("out_of_range", at(k))),
-        }
+    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| {
+        ranged(v, default, range, || at(k))
     };
     let mut drawn = None;
     let (waves, drift) = match spec.get("waves") {
@@ -585,14 +577,8 @@ pub fn parse(material: &str, spec: &Value, seed: u32, t: f64) -> Result<Water, R
     let absorption = spec.get("absorption");
     let color = match absorption.and_then(|a| a.get("color")) {
         None | Some(Value::Null) => [0.12, 0.42, 0.40],
-        Some(c) => c
-            .as_array()
-            .filter(|c| c.len() == 3)
-            .and_then(|c| {
-                let v: Vec<f64> = c.iter().filter_map(Value::as_f64).collect();
-                (v.len() == 3 && v.iter().all(|x| x.is_finite() && *x >= 0.0))
-                    .then(|| [v[0], v[1], v[2]])
-            })
+        Some(c) => three(c)
+            .filter(|c| c.iter().all(|x| *x >= 0.0))
             .ok_or_else(|| bad("out_of_range", at("absorption/color")))?,
     };
     let depth = num(
@@ -609,18 +595,16 @@ pub fn parse(material: &str, spec: &Value, seed: u32, t: f64) -> Result<Water, R
         1.0,
         [0.0, 1.0],
     )?;
-    let foam_speed = match spec.get("foam").and_then(|f| f.get("speed")) {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s == "none" => None,
+    let foam_speed = match given(spec.get("foam").and_then(|f| f.get("speed"))) {
+        None => None,
         Some(v) => Some(
             v.as_f64()
                 .filter(|x| x.is_finite() && *x >= 0.0)
                 .ok_or_else(|| bad("out_of_range", at("foam/speed")))?,
         ),
     };
-    let wake = match spec.get("wake") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s == "none" => None,
+    let wake = match given(spec.get("wake")) {
+        None => None,
         Some(w) => {
             let item = w
                 .get("item")
@@ -635,9 +619,8 @@ pub fn parse(material: &str, spec: &Value, seed: u32, t: f64) -> Result<Water, R
             })
         }
     };
-    let rings = match spec.get("rings") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s == "none" => None,
+    let rings = match given(spec.get("rings")) {
+        None => None,
         Some(r) => Some(Rings {
             on: r
                 .get("on")
@@ -683,17 +666,24 @@ fn wind_of(
     w: Option<&Value>,
     at: &dyn Fn(&str) -> String,
 ) -> Result<(Vec<Wave>, [f64; 2]), Refused> {
-    let get = |k: &str, default: f64, range: [f64; 2]| match w.and_then(|w| w.get(k)) {
-        None | Some(Value::Null) => Ok(default),
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-            .ok_or_else(|| bad("out_of_range", at(&format!("waves/{k}")))),
+    let get = |k: &str, default: f64, range: [f64; 2]| {
+        let path = || at(&format!("waves/{k}"));
+        ranged(w.and_then(|w| w.get(k)), default, range, path)
     };
     let speed = get("speed", 3.0, [0.0, 60.0])?;
     let direction = get("direction", 0.0, [-3600.0, 3600.0])?;
     let d = heading(direction);
     Ok((wind(speed, direction), [d[0] * speed, d[1] * speed]))
+}
+
+pub(crate) fn material_with<'a>(
+    s: &crate::scene::Solid,
+    field: &str,
+    get: &impl Fn(&str) -> Option<&'a Value>,
+) -> Option<(&'a str, &'a Value)> {
+    let name = get(crate::views::owner(&s.id))?.get("material")?.as_str()?;
+    let spec = get(name)?.get("params")?.get(field)?;
+    spec.is_object().then_some((name, spec))
 }
 
 /// The view's water at flick `t`, from the materials its solids name: the first in item order,
@@ -708,17 +698,7 @@ pub fn find<'a>(
     let seed = deep_canvas::document::seed(doc) as u32;
     let mut found: Option<Water> = None;
     for s in layers.iter().flat_map(|l| &l.solids) {
-        let owner = s.id.split_once('#').map_or(s.id.as_str(), |(o, _)| o);
-        let Some(name) = get(owner)
-            .and_then(|i| i.get("material"))
-            .and_then(Value::as_str)
-        else {
-            continue;
-        };
-        let Some(spec) = get(name)
-            .and_then(|m| m.pointer("/params/water"))
-            .filter(|w| w.is_object())
-        else {
+        let Some((name, spec)) = material_with(s, "water", &get) else {
             continue;
         };
         let first = found.is_none();

@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
+use deep_canvas::document::entries_in;
 use serde_json::{json, Value};
 
-use crate::gltf::{reads, Imported, Rows};
+use crate::gltf::{list, reads, Imported, Rows};
 
 const KEPT_ATTRIBUTES: [&str; 8] = [
     "POSITION",
@@ -29,11 +30,6 @@ fn row(path: String, kind: &str, state: &str, why: impl Into<String>) -> Value {
     json!({"path": path, "kind": kind, "state": state, "why": why.into()})
 }
 
-fn list<'a>(doc: &'a Value, k: &str) -> &'a [Value] {
-    doc.get(k)
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
-}
 fn sixteen_bit_png(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.get(24) == Some(&16)
 }
@@ -90,13 +86,7 @@ pub(super) fn refused(doc: &Value, why: &str) -> Vec<Value> {
 }
 fn walk(doc: &Value, visit: &mut dyn FnMut(String, &str)) {
     let extensions = |v: &Value, at: &str, visit: &mut dyn FnMut(String, &str)| {
-        for name in v
-            .get("extensions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, _)| k)
-        {
+        for name in entries_in(v.get("extensions")).map(|(k, _)| k) {
             visit(format!("{at}/extensions/{}", segment(name)), "extension");
         }
     };
@@ -183,13 +173,7 @@ pub(super) fn admitted(
         .materials
         .iter()
         .flat_map(|m| {
-            let maps = m
-                .params
-                .get("maps")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .map(|(_, v)| v);
+            let maps = entries_in(m.params.get("maps")).map(|(_, v)| v);
             let normal = m.params.get("normal_map").into_iter();
             maps.chain(normal).chain(m.lobes.iter().map(|l| &l.map))
         })

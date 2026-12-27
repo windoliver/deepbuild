@@ -5,6 +5,7 @@ import { cpus, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { ulid } from '../packages/record/src/ids.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const CLI = join(REPO, 'packages/cli/dist/main.js');
@@ -54,7 +55,7 @@ try {
   writeFileSync(transcript, '');
   let seq = BigInt(Date.now()) * 1_000_000n;
   const hook = (event, extra = {}) => {
-    const request = { v: 1, agent: 'claude-code', event, seq: String(seq += 1000n), id: ulid(), matched: [], payload: { session_id: session, transcript_path: transcript, cwd: worktree, hook_event_name: event, ...extra } };
+    const request = { v: 1, agent: 'claude-code', event, seq: String(seq += 1000n), id: ulid(Date.now()), matched: [], payload: { session_id: session, transcript_path: transcript, cwd: worktree, hook_event_name: event, ...extra } };
     const send = `const s=require('node:net').connect(${JSON.stringify(join(dir, '.deepbuild', 'hub.sock'))});let n=0;s.on('data',(d)=>{for(const l of String(d).split('\\n').filter(Boolean)){if(n++===0)s.write(JSON.stringify({...${JSON.stringify(request)},pid:process.pid,ppid:process.ppid})+'\\n');else if(/"(exit|error)"/.test(l)){s.destroy();process.exit(0)}}});setTimeout(()=>process.exit(1),10000);`;
     execFileSync(process.execPath, ['-e', send], { env });
   };
@@ -118,12 +119,4 @@ try {
     await exited;
   }
   rmSync(dir, { recursive: true, force: true });
-}
-
-function ulid() {
-  const crockford = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  let out = '';
-  for (let t = BigInt(Date.now()), i = 0; i < 10; i++, t >>= 5n) out = crockford[Number(t & 31n)] + out;
-  for (let i = 0; i < 16; i++) out += crockford[Math.floor(Math.random() * 32)];
-  return out;
 }

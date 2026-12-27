@@ -334,7 +334,17 @@ pub struct Gpu3 {
     planted: Option<String>,
     /// #1561: Vello GPU and the compositor a drawn look's 2D frames draw through, on this GPU.
     pub(crate) frames2: Option<deep_groups_render::frame2::Frames2>,
+    pub(crate) hash_pass: Option<deep_gpu::pixel_hash::PixelHash>,
+    pub(crate) reader: Option<deep_groups_render::indexed::Reader>,
     painting: Option<(String, paint::Paint)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LightCost {
+    pub gpu_ms: f64,
+    pub readback_bytes: f64,
+    pub runs: u32,
+    pub failed: Option<String>,
 }
 
 impl Gpu3 {
@@ -395,6 +405,8 @@ impl Gpu3 {
             fills: sealed.fills.clone(),
             planted,
             frames2: None,
+            hash_pass: None,
+            reader: None,
             painting: None,
         })
     }
@@ -813,7 +825,7 @@ impl Gpu3 {
     pub fn kept_light(
         &mut self,
         short: bool,
-        cost: Arc<std::sync::Mutex<[f64; 3]>>,
+        cost: Arc<std::sync::Mutex<LightCost>>,
     ) -> Option<Reduce> {
         let reducer = self.reducer();
         let (pre_tone, ids, size) = self.renderer.light_source()?;
@@ -822,12 +834,19 @@ impl Gpu3 {
         let rows = read_rows(size, short);
         let bytes = deep_scene3d_render::exposure::readback_bytes(rows) as f64;
         Some(Reduce(Arc::new(move |q| {
-            let (sums, gpu_ms) = kept.reduce(&device, &reducer, rows, q, true)?;
-            if let Ok(mut c) = cost.lock() {
-                c[0] += gpu_ms.unwrap_or(f64::NAN);
-                c[1] += bytes + if gpu_ms.is_some() { 16.0 } else { 0.0 };
-                c[2] += 1.0;
+            let read = kept.reduce(&device, &reducer, rows, q, true);
+            let failed = deep_gpu::failed::claim(&device, |_| true)
+                .into_iter()
+                .next();
+            let mut cost = cost.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(f) = failed {
+                cost.failed = Some(f.label.unwrap_or_default());
+                return None;
             }
+            let (sums, gpu_ms) = read?;
+            cost.gpu_ms += gpu_ms.unwrap_or(f64::NAN);
+            cost.readback_bytes += bytes + if gpu_ms.is_some() { 16.0 } else { 0.0 };
+            cost.runs += 1;
             Some(sums)
         })))
     }
@@ -866,9 +885,9 @@ impl Gpu3 {
         use deep_scene3d_render::print::{Coverage, Printer};
         let d = &self.device.device;
         let format = wgpu::TextureFormat::Rgba8Unorm;
-        let upload = |bytes: &[u8]| {
-            let t = d.create_texture(&wgpu::TextureDescriptor {
-                label: Some("print snapshot"),
+        let texture = |label, usage| {
+            d.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
                 size: wgpu::Extent3d {
                     width: size[0],
                     height: size[1],
@@ -878,9 +897,15 @@ impl Gpu3 {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage,
                 view_formats: &[],
-            });
+            })
+        };
+        let upload = |bytes: &[u8]| {
+            let t = texture(
+                "print snapshot",
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            );
             self.device.queue.write_texture(
                 t.as_image_copy(),
                 bytes,
@@ -895,20 +920,10 @@ impl Gpu3 {
         };
         let source = upload(base);
         let inks: Vec<wgpu::TextureView> = covs.iter().map(|c| upload(c)).collect();
-        let out = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("print snapshot out"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let out = texture(
+            "print snapshot out",
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        );
         let view = out.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.printer.get_or_insert_with(|| Printer::new(d)).record(

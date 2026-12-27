@@ -278,6 +278,31 @@ pub struct Waterer {
     sloped: bool,
 }
 
+fn grid<T: bytemuck::NoUninit>(
+    device: &Device,
+    label: &str,
+    format: wgpu::TextureFormat,
+    dims: [u32; 2],
+    cells: &[T],
+) -> wgpu::TextureView {
+    let texture = device.device.create_texture_with_data(
+        &device.queue,
+        &wgpu::TextureDescriptor {
+            label: Some(label),
+            size: crate::extent(dims),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        bytemuck::cast_slice(cells),
+    );
+    texture.counted_view(&Default::default())
+}
+
 /// The px rectangle [x, y, width, height] of `size` that holds the world box `[lo, hi]` under
 /// `clip` (column-major), padded by 2 px; the whole of `size` when a corner is behind the eye.
 fn screen_rect(clip: &[f64; 16], [lo, hi]: [[f64; 3]; 2], size: [u32; 2]) -> [u32; 4] {
@@ -842,22 +867,8 @@ impl Waterer {
             .and_then(|s| Some((s, s.field.as_ref()?)));
         if let Some((_, f)) = shore {
             if self.field.as_ref().is_none_or(|(k, _)| *k != f.key) {
-                let texture = d.create_texture_with_data(
-                    &device.queue,
-                    &wgpu::TextureDescriptor {
-                        label: Some("scene3d.water shore"),
-                        size: crate::extent(f.dims),
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: FIELD,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    },
-                    wgpu::util::TextureDataOrder::LayerMajor,
-                    bytemuck::cast_slice(&f.cells),
-                );
-                self.field = Some((f.key.clone(), texture.counted_view(&Default::default())));
+                let view = grid(device, "scene3d.water shore", FIELD, f.dims, &f.cells);
+                self.field = Some((f.key.clone(), view));
             }
         }
         let field_view = match (shore, &self.field) {
@@ -896,22 +907,8 @@ impl Waterer {
             .and_then(|f| Some((f, f.grid.as_ref()?)));
         if let Some((_, g)) = flow {
             if self.flow.as_ref().is_none_or(|(k, _)| *k != g.key) {
-                let texture = d.create_texture_with_data(
-                    &device.queue,
-                    &wgpu::TextureDescriptor {
-                        label: Some("scene3d.water flow"),
-                        size: crate::extent(g.dims),
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: FLOW,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    },
-                    wgpu::util::TextureDataOrder::LayerMajor,
-                    bytemuck::cast_slice(&g.cells),
-                );
-                self.flow = Some((g.key.clone(), texture.counted_view(&Default::default())));
+                let view = grid(device, "scene3d.water flow", FLOW, g.dims, &g.cells);
+                self.flow = Some((g.key.clone(), view));
             }
         }
         let flow_view = match (flow, &self.flow) {
@@ -941,22 +938,9 @@ impl Waterer {
             if self.ground.as_ref().is_none_or(|(k, _)| *k != g.key) {
                 let h = &g.heights;
                 let cells: Vec<f32> = h.h.iter().map(|y| (y + h.centre[1]) as f32).collect();
-                let texture = d.create_texture_with_data(
-                    &device.queue,
-                    &wgpu::TextureDescriptor {
-                        label: Some("scene3d.water ground"),
-                        size: crate::extent([h.cols as u32, h.rows as u32]),
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: GROUND,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    },
-                    wgpu::util::TextureDataOrder::LayerMajor,
-                    bytemuck::cast_slice(&cells),
-                );
-                self.ground = Some((g.key.clone(), texture.counted_view(&Default::default())));
+                let dims = [h.cols as u32, h.rows as u32];
+                let view = grid(device, "scene3d.water ground", GROUND, dims, &cells);
+                self.ground = Some((g.key.clone(), view));
             }
         }
         let ground_view = match (&water.ground, &self.ground) {

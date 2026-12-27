@@ -4,7 +4,7 @@
   "crates/deep-text/src/fonts.rs": 36,
   "crates/deep-text/src/lib.rs": 9,
   "crates/deep-text/src/outlines.rs": 14,
-  "crates/deep-text/src/shape.rs": 179,
+  "crates/deep-text/src/shape.rs": 176,
   "crates/deep-text/src/unicode.rs": 43,
   "crates/deep-text/src/vertical.rs": 79,
   "crates/deep-text/tests/shape.rs": 4

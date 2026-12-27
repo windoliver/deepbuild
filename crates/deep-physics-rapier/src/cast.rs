@@ -6,6 +6,7 @@
 //! each case's answer beside the check kind's on the state its step read. The hosts that run logic
 //! beside worlds bind a `Caster` as the logic module's service; this crate names no logic type.
 
+use deep_canvas::document::entries_in;
 use deep_canvas_physics::backend::{Hit, Query};
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
@@ -187,10 +188,9 @@ impl Caster {
     /// A caster on `scene`'s worlds and the core input track `track`; `late`, the planted service
     /// that answers from each world after its next step.
     pub fn new(scene: &Value, track: &[Value], late: bool) -> Caster {
-        let ids: Vec<String> = scene["worlds"]
-            .as_object()
-            .map(|w| w.keys().cloned().collect())
-            .unwrap_or_default();
+        let ids: Vec<String> = entries_in(scene.get("worlds"))
+            .map(|(id, _)| id.clone())
+            .collect();
         Caster {
             run: Run::new(None).expect("the unplanted runner"),
             scene: scene.clone(),
@@ -253,11 +253,9 @@ impl Caster {
     pub fn answer(&mut self, t: i64, requests: &[u8]) -> Result<Vec<u8>, String> {
         let mut out = Vec::with_capacity(requests.len() / REQUEST * RESULT);
         for r in requests.as_chunks::<REQUEST>().0 {
-            let mut hits = match request(r) {
-                Some((w, q, groups)) => self.at(w, t).map(|l| l.cast(&q, groups)),
-                None => None,
-            }
-            .unwrap_or_default();
+            let mut hits = request(r)
+                .and_then(|(w, q, groups)| Some(self.at(w, t)?.cast(&q, groups)))
+                .unwrap_or_default();
             if cfg!(feature = "test-cast-sorts-by-id") {
                 hits.sort_by_key(|(id, address, _)| (*id, *address));
             }
@@ -272,7 +270,7 @@ impl Caster {
 /// body its rank in its world's canonical order, as occurrence rows name it.
 pub fn handles(form: &Value) -> Value {
     let (mut worlds, mut bodies) = (Map::new(), Map::new());
-    for (i, (id, doc)) in form["worlds"].as_object().into_iter().flatten().enumerate() {
+    for (i, (id, doc)) in entries_in(form.get("worlds")).enumerate() {
         worlds.insert(id.clone(), json!(i));
         let w = crate::bound::expand(Some(form), doc)
             .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE));

@@ -9,7 +9,7 @@ import { connect, type AddressInfo, type Socket } from 'node:net';
 import { errorShape } from '@deepbuild/gate';
 import type { Made, RecordedCall } from './replay-types.js';
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * Programs whose run reaches another host, and git's subcommands that do. Any other command stays in the sandbox,
@@ -18,6 +18,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const NETWORK = /^(?:gh|curl|wget|ssh|scp|sftp|rsync|nc|ncat|telnet|ftp|http|https|xh)$/;
 const GIT_NETWORK = /^(?:push|pull|fetch|clone|ls-remote|send-email)$/;
 const PUBLISH = /^(?:npm|pnpm|yarn|bun|cargo|twine|gem)$/;
+const gitVerb = (words: string[]): string => words.find((w, i) => i > 0 && !w.startsWith('-') && words[i - 1] !== '-C' && words[i - 1] !== '-c') ?? '';
 /**
  * Programs that run the program after them, with their options that take a value; `timeout` takes its duration too,
  * and `command -v` only looks the program up.
@@ -59,7 +60,7 @@ export function reachesNetwork(command: string): boolean {
     const subcommands = program === 'git' || program === 'gh' || PUBLISH.test(program);
     if (asked === 1 || (asked > 1 && subcommands && words.slice(1, asked).every((w) => /^[a-z][a-z-]*$/.test(w)))) return false;
     if (NETWORK.test(program)) return true;
-    if (program === 'git') return GIT_NETWORK.test(words.find((w, i) => i > 0 && !w.startsWith('-') && words[i - 1] !== '-C' && words[i - 1] !== '-c') ?? '');
+    if (program === 'git') return GIT_NETWORK.test(gitVerb(words));
     return PUBLISH.test(program) && words.includes('publish');
   });
 }
@@ -98,7 +99,7 @@ export function writesFile(call: RecordedCall): boolean {
   return shell.split(/&&|\|\||[;|&\n()`]|\$\(/).some((piece) => {
     const words = fromProgram(piece);
     const program = (words[0] ?? '').replace(/^.*\//, '');
-    if (program === 'git') return GIT_WRITES.test(words.find((w, i) => i > 0 && !w.startsWith('-') && words[i - 1] !== '-C' && words[i - 1] !== '-c') ?? '');
+    if (program === 'git') return GIT_WRITES.test(gitVerb(words));
     if (IN_PLACE.test(program) && words.some((w) => /^-[a-zA-Z0-9]*i/.test(w) || w.startsWith('--in-place'))) return true;
     return (WRITERS.test(program) && words.length > 1) || (SCRIPTS.test(program) && SCRIPT_WRITES.test(command));
   });

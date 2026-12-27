@@ -53,16 +53,18 @@ const LEFT = /\b(?:left|leave|leaving|follow[- ]?ups?|separately|out of scope|la
 const FILED = /\b(?:filed|opened|created|raised|logged)\b.*?(?:\bissues?\b|#\d+)/i;
 const LIMIT = /\bknown limit(?:ation)?s?\b|\b(?:doesn't|does not|don't|do not|isn't|is not|can't|cannot|won't)\b[^.]*\byet\b|\bnot (?:yet )?supported\b/i;
 
-export function leftOpen(message: string): LeftOpen[] {
-  const out: LeftOpen[] = openSections(message).map((o) => ({ ...o, from: 'section' as const }));
+function leftIn(text: string, section: LeftFrom, from: (sentence: string) => LeftFrom | null): LeftOpen[] {
+  const out: LeftOpen[] = openSections(text).map((o) => ({ ...o, from: section }));
   const seen = new Set(out.map((o) => o.text.toLowerCase()));
-  for (const s of sentences(message)) {
-    if (seen.has(s.toLowerCase()) || heading(s)) continue;
-    const from: LeftFrom | null = FILED.test(s) && (BUG.test(s) || /\binstead\b/i.test(s)) ? 'issue' : BUG.test(s) && LEFT.test(s) ? 'bug' : null;
-    if (from) { out.push({ text: s, from }); seen.add(s.toLowerCase()); }
+  for (const s of sentences(text)) {
+    const kind = seen.has(s.toLowerCase()) || heading(s) ? null : from(s);
+    if (kind) { out.push({ text: s, from: kind }); seen.add(s.toLowerCase()); }
   }
   return out;
 }
+
+export const leftOpen = (message: string): LeftOpen[] =>
+  leftIn(message, 'section', (s) => (FILED.test(s) && (BUG.test(s) || /\binstead\b/i.test(s)) ? 'issue' : BUG.test(s) && LEFT.test(s) ? 'bug' : null));
 
 /** What an agent writes when it has nothing to say: Claude Code's "No response requested.", an empty model reply. */
 const NO_CONTENT = /^(?:no response requested|no content|empty response)$/i;
@@ -72,16 +74,7 @@ export function endsEmpty(message: string): boolean {
 }
 
 /** The limits a change writes into its PR body or its docs: their open sections, and each sentence naming a limit. */
-export function limitsIn(text: string): LeftOpen[] {
-  const out: LeftOpen[] = openSections(text).map((o) => ({ ...o, from: 'limit' as const }));
-  const seen = new Set(out.map((o) => o.text.toLowerCase()));
-  for (const s of sentences(text)) {
-    if (seen.has(s.toLowerCase()) || heading(s) || !LIMIT.test(s)) continue;
-    out.push({ text: s, from: 'limit' });
-    seen.add(s.toLowerCase());
-  }
-  return out;
-}
+export const limitsIn = (text: string): LeftOpen[] => leftIn(text, 'limit', (s) => (LIMIT.test(s) ? 'limit' : null));
 
 const PLACEHOLDER = /\b(?:TODO|FIXME|XXX)\b|\bnot (?:yet )?implemented\b/i;
 /** Placeholder text a change left: each added line of a changed file that holds one, by file and line. */

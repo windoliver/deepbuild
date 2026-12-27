@@ -20,15 +20,15 @@ window).
 
 ```sh
 export PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
-scripts/lease cargo test --locked -p deep-codecs --test acceptance_2663_proxy_peak --test acceptance_2663_proxy_bytes --test acceptance_2663_decode_allocs --no-run
+scripts/lease cargo test --locked -p deep-codecs --test acceptance_2663_proxy_peak --test acceptance_2663_decode_allocs --no-run
 scripts/lease cargo test --locked -p deep-relay --test acceptance_2663_relay_frame --no-run
-node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-codecs --test acceptance_2663_proxy_peak --test acceptance_2663_proxy_bytes --test acceptance_2663_decode_allocs
+node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-codecs --test acceptance_2663_proxy_peak --test acceptance_2663_decode_allocs
 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-relay --test acceptance_2663_relay_frame
 node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/2663/budget.test.mjs
 ```
 
-The Rust files are `[[test]]` targets of `deep-codecs` (`proxy_peak.rs`, `proxy_bytes.rs`, `decode_allocs.rs`, which
-share `clips.rs`) and of `deep-relay` (`relay_frame.rs`); cargo builds each into a binary of its own, so the allocator
+The Rust files are `[[test]]` targets of `deep-codecs` (`proxy_peak.rs`, `decode_allocs.rs`, which share
+`clips.rs`) and of `deep-relay` (`relay_frame.rs`); cargo builds each into a binary of its own, so the allocator
 one installs and the resident memory one reads are that file's alone. They need macOS (the codecs decode through
 VideoToolbox), ffmpeg with libx264 and libvpx-vp9 (`/opt/homebrew/bin/ffmpeg`, else `ffmpeg` on PATH) to make the clips,
 and the `openssl` CLI to make the relay's throwaway certificate. Everything runs on this machine: the relay listens on
@@ -42,7 +42,7 @@ after. A missing tool, clip or reading fails as `BLOCKED:`, never as a pass.
 | ID | Criterion | Test | Fails on |
 |---|---|---|---|
 | `#2663.aca05ba1` | AC1: a 60 s 1080p30 proxy peaks under 256 MB resident | `proxy_peak.rs`: `ac1_…` | the merge base, naming its peak (it holds every picture: about 5.6 GB) |
-| `#2663.56a05dc8` | AC2: the proxy's bytes equal the merge base's for every clip in the codecs' fixtures; a planted proxy that sizes every picture by the first fails on the last, naming the frame | `proxy_bytes.rs`: `ac2_the_proxys_bytes…` (a guard on a machine that decodes a size change; `BLOCKED` on the base run, below) and `ac2_a_planted_proxy…` | `proxy_sizes_by_first`; the merge base fails the second test, which finds no planted proxy to tell apart |
+| `#2663.56a05dc8` | AC2: the proxy's bytes equal the merge base's for every clip in the codecs' fixtures; a planted proxy that sizes every picture by the first fails on the last, naming the frame | `tests/acceptance/2663-redraft-ac2a` and `2663-redraft-ac2b`, which replaced this folder's `proxy_bytes.rs` | `proxy_sizes_by_first` |
 | `#2663.0d6ddc2c` | AC3: a decode of 300 frames at 1080p allocates at most one picture more than its output holds | `decode_allocs.rs`: `ac3_…` | the merge base: 600 pictures for an output of 300 |
 | `#2663.e0954011` | AC4: one 64 KB frame to a room of eight allocates one frame's bytes, each player receives the bytes sent; a planted relay that hands one player another room's frame fails, naming the player | `relay_frame.rs`: `ac4_one_64_kb…` and `ac4_a_planted_relay…` (a guard: the plant is at the base) | the merge base: seven frame copies; `forwards_to_other_match` |
 | `#2663.d5ea6402` | AC5: `media-soak` peaks no higher and retires no more instructions than on the merge base | `budget.test.mjs` | the merge base: `media-soak` names no criterion |
@@ -57,7 +57,7 @@ Rust test names carry the criterion as `ac<n>_` and each message its ID (`const 
 | `forwards_to_other_match` | AC4 | The base's planted relay: it forwards one frame to another match's seated copies too | `deep_relay::relay::serve(listener, tls, Planted::named("forwards_to_other_match"), settings)`, the same plant as `deep-relay --planted forwards_to_other_match` |
 | the merge base | AC1, AC3, AC4's count | It holds every decoded picture before a proxy scales one; it clones each picture a decode writes; it copies a frame once per recipient | the base build |
 
-`twins.json` maps the two planted names to their criteria.
+`twins.json` maps the planted relay to its criterion; the redraft folders of AC2 map theirs.
 
 ## Readings where the issue left a choice
 

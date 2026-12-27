@@ -65,9 +65,7 @@ export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs build --wait 120 -- \
   cargo test --locked -p deep-logic --no-fail-fast \
   --test acceptance_2662_step_bytes --test acceptance_2662_seek_compiles --test acceptance_2662_forks \
-  --test acceptance_2662_forks_planted --test acceptance_2662_live_record --test acceptance_2662_goldens
-CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs build --wait 120 -- \
-  cargo test --locked -p deep-canvas-sandbox --no-fail-fast --test acceptance_2662_check_allocations
+  --test acceptance_2662_forks_planted --test acceptance_2662_goldens
 ```
 
 Each file is its own test binary, so a surface one criterion needs and the base lacks fails that file's build alone.

@@ -1,34 +1,7 @@
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dataText, digestOf, gridGraph as navigationGrid, json, libraryPack, must, offsets } from './pack-build.mjs';
 
 const assembler = process.argv[2];
 if (!assembler) throw Error('usage: node scripts/navlib-pack.mjs <assembler>');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(REPO, 'packs', 'navlib-1.0.0');
-for (const d of ['objects', 'fixtures', 'data']) rmSync(join(OUT, d), { recursive: true, force: true });
-for (const f of readdirSync(join(OUT, 'src'))) if (f.endsWith('.wat')) rmSync(join(OUT, 'src', f));
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
-const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v !== null && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-  : JSON.stringify(v);
-const assets = [];
-function put(path, bytes) {
-  mkdirSync(dirname(join(OUT, path)), { recursive: true });
-  writeFileSync(join(OUT, path), bytes);
-  const sha = sha256(bytes);
-  if (!assets.some((a) => a.path === path)) assets.push({ path, sha256: sha, size: bytes.length });
-  return sha;
-}
-function scratch(f) {
-  const dir = mkdtempSync(join(tmpdir(), 'navlib-pack-'));
-  try { return f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-const must = (ok, what) => { if (!ok) throw Error(`a fixture's answer doesn't hold: ${what}`); };
 
 const INTERFACE = 'nav.lib@1';
 const REF = 'nav.astar@1.0.0';
@@ -44,53 +17,17 @@ const PLANTS = [
   'nav_follow_never_reports', 'nav_follow_to_next_waypoint', 'nav_follow_waits_for_arrival', 'nav_clamp_end_only',
 ];
 
-const channel = /channel\s*=\s*"([^"]+)"/.exec(readFileSync(join(REPO, 'rust-toolchain.toml'), 'utf8'))[1];
-function library(name, plant) {
-  const bytes = scratch((dir) => {
-    const out = join(dir, `${name}.o`);
-    const run = spawnSync('rustc', [
-      '--target', 'wasm32-unknown-unknown', '--crate-type=lib', '--crate-name', 'nav', '--edition', '2021', '--emit=obj',
-      '-C', 'opt-level=3', '-C', 'panic=abort', '-C', 'target-cpu=mvp', '-C', 'debuginfo=0',
-      '-C', 'target-feature=+bulk-memory,+sign-ext,+nontrapping-fptoint', '--check-cfg', `cfg(${PLANTS.join(',')})`,
-      ...(plant ? ['--cfg', plant] : []), '-o', out, join(OUT, 'src', 'nav.rs'),
-    ], { encoding: 'utf8', env: { ...process.env, RUSTUP_TOOLCHAIN: channel } });
-    if (run.status !== 0) throw Error(`${name} doesn't build: ${run.stderr}`);
-    return readFileSync(out);
-  });
-  const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes));
-  if (JSON.stringify(imports) !== JSON.stringify([{ module: 'env', name: '__linear_memory', kind: 'memory' }])) {
-    throw Error(`${name} imports ${JSON.stringify(imports)}: a library imports only the caller's memory`);
-  }
-  return put(`objects/${name}.wasm`, bytes);
-}
-const reference = library('nav_astar', null);
+const { OUT, assets, fixture, library, program, put, write } = libraryPack('navlib-1.0.0', 'nav', assembler, { known: PLANTS });
+const reference = library('nav_astar');
 const plants = Object.fromEntries(PLANTS.map((p) => [p, library(p, p)]));
 
 const PAGES = 256, WRITES_AT = 65_536, DATA_AT = 1 << 20, RECORDS_AT = 2 << 20, ASSETS_AT = 4 << 20, STATE_AT = 8 << 20;
 const GRAPH = ASSETS_AT + 4, QUERY = 96, UNIT = 64, OUT_BYTES = 32;
 const FUEL = 10_000_000;
 
-function program(name, text) {
-  writeFileSync(join(OUT, 'src', `${name}.wat`), text.trimStart());
-  const bytes = scratch((dir) => {
-    writeFileSync(join(dir, `${name}.wat`), text);
-    const run = spawnSync(assembler, [dir, '--program', join(dir, `${name}.wat`)], { encoding: 'utf8' });
-    if (run.status !== 0) throw Error(`${name} doesn't assemble: ${run.stderr}`);
-    return readFileSync(join(dir, `${name}.wasm`));
-  });
-  return put(`objects/${name}.wasm`, bytes);
-}
-const SIZE = { i32: 4, f64: 8, vec3: 24 };
-function offsets(writes) {
-  const at = {};
-  let off = 0;
-  for (const [name, w] of Object.entries(writes)) { at[name] = WRITES_AT + off; off = (off + SIZE[w.type] * w.count + 7) & ~7; }
-  return at;
-}
 const i32 = (x) => `(i32.const ${x})`;
 const f64 = (x) => `(f64.const ${Object.is(x, -0) ? '-0.0' : Number.isInteger(x) ? x.toFixed(1) : String(x)})`;
 const f64Bytes = (xs) => { const b = Buffer.alloc(8 * xs.length); xs.forEach((x, i) => b.writeDoubleLE(x, 8 * i)); return b; };
-const dataText = (b) => Array.from(b, (x) => `\\${x.toString(16).padStart(2, '0')}`).join('');
 const head = (module, uses) => `
 (module
   (import "env" "__linear_memory" (memory ${PAGES} ${PAGES}))
@@ -98,38 +35,11 @@ ${uses.map((n) => `  (import "${module}" "${n}" (func $${n} ${SIG[n]}))`).join('
   (global (export "reads_at") i32 (i32.const 0))
   (global (export "writes_at") i32 (i32.const ${WRITES_AT}))
   (global (export "assets_at") i32 (i32.const ${ASSETS_AT}))`;
-const fixture = (name, f) => put(`fixtures/${name}.json`, Buffer.from(`${JSON.stringify({ name, ...f }, null, 2)}\n`));
 const item = (prog, writes, graph, links) => ({ kind: 'logic@1', params: { program: prog, writes, assets: [graph], budget: { fuel: FUEL, memory: PAGES / 16 }, ...(links ? { links } : {}) } });
 
-function gridGraph(name, cellSize, radius, cells, diagonal) {
-  const sorted = [...cells].sort((p, q) => p[1] - q[1] || p[0] - q[0]);
-  const index = new Map(sorted.map((c, i) => [`${c[0]},${c[1]}`, i]));
-  const at = (x, z) => index.get(`${x},${z}`);
-  const links = [];
-  sorted.forEach(([x, z], a) => {
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dz) continue;
-      const b = at(x + dx, z + dz);
-      if (b === undefined) continue;
-      if (dx && dz && !(diagonal && at(x + dx, z) !== undefined && at(x, z + dz) !== undefined)) continue;
-      links.push({ a, b, cost: Math.fround(Math.hypot(dx, dz) * cellSize) });
-    }
-  });
-  links.sort((p, q) => p.a - q.a || p.b - q.b);
-  const headBytes = Buffer.alloc(72);
-  headBytes.write('NAVG', 0, 'latin1');
-  headBytes.writeUInt32LE(1, 4);
-  headBytes.writeUInt32LE(0, 8);
-  [radius, 1.8, 0.35, 45, cellSize].forEach((v, i) => headBytes.writeFloatLE(v, 12 + 4 * i));
-  headBytes.write(name.slice(0, 32), 32, 'latin1');
-  headBytes.writeUInt32LE(sorted.length, 64);
-  headBytes.writeUInt32LE(links.length, 68);
-  const nodes = Buffer.alloc(12 * sorted.length);
-  sorted.forEach(([x, z], i) => { nodes.writeFloatLE(0, 12 * i); nodes.writeInt32LE(x, 12 * i + 4); nodes.writeInt32LE(z, 12 * i + 8); });
-  const body = Buffer.alloc(16 * links.length);
-  links.forEach((l, i) => { body.writeUInt32LE(l.a, 16 * i); body.writeUInt32LE(l.b, 16 * i + 4); body.writeFloatLE(l.cost, 16 * i + 8); });
-  const bytes = Buffer.concat([headBytes, nodes, body]);
-  return { name, cell: cellSize, nodes: sorted, links, at, sha: put(`data/${name}.navg`, bytes) };
+function gridGraph(...spec) {
+  const { bytes, ...graph } = navigationGrid(...spec);
+  return { ...graph, sha: put(`data/${graph.name}.navg`, bytes) };
 }
 const centre = (g, i) => [(g.nodes[i][0] + 0.5) * g.cell, 0, (g.nodes[i][1] + 0.5) * g.cell];
 
@@ -184,7 +94,7 @@ const pointsData = (pts) => `(data ${i32(DATA_AT)} "${dataText(f64Bytes(pts.flat
 const ROUTES_AT = RECORDS_AT + 65_536, CAP = 1024;
 
 const pathsWrites = { count: { type: 'i32', count: pairs.length }, cost: { type: 'f64', count: pairs.length } };
-const pathsAt = offsets(pathsWrites);
+const pathsAt = offsets(pathsWrites, WRITES_AT);
 const pathsProgram = program('paths', `${head(`lib:${INTERFACE}`, ['path'])}
 ${queryInit(pairs.length, 1, ROUTES_AT, CAP)}
   (func (export "step") (param $k i64) (local $i i32) (local $q i32) (local $r i32)
@@ -207,7 +117,7 @@ for (let z = 0; z < OPEN; z++) for (let x = 0; x < OPEN; x++) openCells.push([x,
 const openGraph = gridGraph('open', 1, 0.3, openCells, false);
 const openCost = least(openGraph, 0, openGraph.nodes.length - 1);
 const budgetWrites = { done: { type: 'i32', count: 1 }, cost: { type: 'f64', count: 1 } };
-const budgetAt = offsets(budgetWrites);
+const budgetAt = offsets(budgetWrites, WRITES_AT);
 const budgetProgram = program('budget', `${head(`lib:${INTERFACE}`, ['path'])}
 ${queryInit(1, 1, ROUTES_AT, 4 * OPEN)}
   (func (export "step") (param $k i64) (local $r i32)
@@ -231,7 +141,7 @@ for (let x = 20; x < 30; x++) for (let z = 10; z < 30; z++) lCells.push([x, z]);
 const lGraph = gridGraph('corridor', L.cell, L.radius, lCells, false);
 const WAYS = 4;
 const funnelWrites = { ways: { type: 'f64', count: 3 * WAYS }, wcount: { type: 'i32', count: 1 } };
-const funnelAt = offsets(funnelWrites);
+const funnelAt = offsets(funnelWrites, WRITES_AT);
 const funnelProgram = program('funnel', `${head(`lib:${INTERFACE}`, ['path', 'funnel'])}
 ${queryInit(1, 1, ROUTES_AT, CAP)}
   (func (export "step") (param $k i64) (local $r i32)
@@ -282,7 +192,7 @@ const routes = [STRAIGHT, CORNER, HAIRPIN];
 const routeAt = (r) => ROUTE_DATA + 24 * routes.slice(0, routes.indexOf(r)).reduce((s, x) => s + x.length, 0);
 const unitBytes = (u) => { const b = Buffer.alloc(UNIT); [...u.at, u.speed, u.arrival, u.radius].forEach((x, i) => b.writeDoubleLE(x, 8 * i)); b.writeInt32LE(u.next, 48); return b; };
 const followWrites = { next: { type: 'i32', count: probes.length }, off: { type: 'i32', count: probes.length }, vel: { type: 'f64', count: 3 * probes.length } };
-const followAt = offsets(followWrites);
+const followAt = offsets(followWrites, WRITES_AT);
 const U = RECORDS_AT, O = RECORDS_AT + UNIT;
 const followProgram = program('follow', `${head(`lib:${INTERFACE}`, ['follow'])}
   (func (export "init") (param $seed i64))
@@ -309,7 +219,7 @@ const moves = [
 ];
 const clampProgram = (name, module, calls) => {
   const w = { cut: { type: 'i32', count: calls.length }, point: { type: 'f64', count: 3 * calls.length } };
-  const at = offsets(w);
+  const at = offsets(w, WRITES_AT);
   return { writes: w, prog: program(name, `${head(module, ['clamp'])}
   (func (export "init") (param $seed i64))
   (func (export "step") (param $k i64)${calls.map((c, i) => `
@@ -337,10 +247,10 @@ const manifest = {
   description: 'nav.lib@1 (#925): paths over a nav.graph@1 or @2 asset as a linked library, outside any genre kit. path(s, g, q, budget) searches by A* with the straight-line heuristic over the links\' costs from a query\'s from to its to, following the link kinds it names, skipping nodes its overlay blocks and wall links its link overlay leaves closed, ties by node index; it expands at most budget nodes a call and keeps its search in the state at s, so a long search splits across steps. funnel turns the route into waypoints on the shared edges of its cells or polygons, kept the graph\'s capsule radius off each corner; follow gives a unit\'s velocity toward its next waypoint, slowing inside arrival of the last, moving on once it reaches a waypoint or the route left to walk lies past it, and off_route past twice its radius; clamp cuts a straight move where its centre would leave the walkable nodes. It reads the graph\'s cell, radius and climb as the shortest decimals their binary32 values hold. Its fixtures\' expected values are worked here from first principles (a Dijkstra search, the corridor\'s corner, the follow rule, the strip\'s edges); its eight planted libraries each fail one. Written by scripts/navlib-pack.mjs; the library is src/nav.rs and each program\'s text is in src/.',
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {
-    [INTERFACE]: { exports: EXPORTS, fixtures, planted, plants, digest: sha256(canonical({ exports: EXPORTS, layout: null, fixtures })) },
+    [INTERFACE]: { exports: EXPORTS, fixtures, planted, plants, digest: digestOf({ exports: EXPORTS, layout: null, fixtures }) },
   },
   libs: { [REF]: { asset: reference, exports: EXPORTS.map((e) => e.name), fixtures: [ownFixture], implements: [INTERFACE] } },
   assets,
 };
-writeFileSync(join(OUT, 'pack.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write('pack.json', json(manifest));
 console.log(`wrote ${OUT}: ${assets.length} assets; ${INTERFACE} digest ${manifest.interfaces[INTERFACE].digest}`);

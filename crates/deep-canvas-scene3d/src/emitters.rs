@@ -7,7 +7,7 @@
 use deep_canvas::camera::Vec3;
 use serde_json::{Map, Value};
 
-use crate::scene::{placed_at, Refused};
+use crate::scene::{placed_at, refused, Refused};
 
 /// An emitter's distance models (Emitter), the field list `emitter.distance.model` (#2777).
 pub const DISTANCE_MODELS: [&str; 3] = ["inverse", "linear", "exponential"];
@@ -35,10 +35,6 @@ pub struct Emitter {
     pub rolloff: f64,
 }
 
-fn bad<T>(code: &'static str, path: String) -> Result<T, Refused> {
-    Err(Refused { code, path })
-}
-
 /// A number field of `obj`, its default when absent, refused outside `ok`.
 fn number(
     obj: Option<&Value>,
@@ -51,7 +47,7 @@ fn number(
         None => Ok(default),
         Some(v) => match v.as_f64() {
             Some(n) if ok(n) => Ok(n),
-            _ => bad("out_of_range", format!("{path}/{key}")),
+            _ => refused("out_of_range", format!("{path}/{key}")),
         },
     }
 }
@@ -63,7 +59,7 @@ pub fn emitters(doc: &Value, t: i64) -> Result<Vec<Emitter>, Refused> {
     let list = match doc.get("emitters") {
         None => return Ok(Vec::new()),
         Some(Value::Object(m)) => m,
-        Some(_) => return bad("out_of_range", "emitters".into()),
+        Some(_) => return refused("out_of_range", "emitters"),
     };
     let strips = doc
         .get("strips")
@@ -75,18 +71,18 @@ pub fn emitters(doc: &Value, t: i64) -> Result<Vec<Emitter>, Refused> {
         let path = format!("emitters/{id}");
         let item = e.get("item").and_then(Value::as_str).unwrap_or("");
         let Some((_, _, m)) = placed.iter().find(|(i, _, _)| i == item) else {
-            return bad("ref_unresolved", format!("{path}/item"));
+            return refused("ref_unresolved", format!("{path}/item"));
         };
         let src = e.get("src").and_then(Value::as_str).unwrap_or("");
         if !strips.contains_key(src) {
-            return bad("ref_unresolved", format!("{path}/src"));
+            return refused("ref_unresolved", format!("{path}/src"));
         }
         let distance = e.get("distance");
         let dpath = format!("{path}/distance");
         let model = match distance.and_then(|d| d.get("model")) {
             None => "inverse".to_string(),
             Some(Value::String(s)) if DISTANCE_MODELS.contains(&s.as_str()) => s.clone(),
-            Some(_) => return bad("out_of_range", format!("{dpath}/model")),
+            Some(_) => return refused("out_of_range", format!("{dpath}/model")),
         };
         let cone = e.get("cone");
         let cpath = format!("{path}/cone");
@@ -94,7 +90,7 @@ pub fn emitters(doc: &Value, t: i64) -> Result<Vec<Emitter>, Refused> {
         let inner = number(cone, "inner", 360.0, angle, &cpath)?;
         let outer = number(cone, "outer", 360.0, angle, &cpath)?;
         if outer < inner {
-            return bad("out_of_range", format!("{cpath}/outer"));
+            return refused("out_of_range", format!("{cpath}/outer"));
         }
         out.push(Emitter {
             id: id.clone(),

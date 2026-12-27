@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::document::frame_rate_of;
+use deep_canvas::document::{entries_in, frame_rate_of};
 use deep_canvas::grammar::{Seeded, Time, TimeContext, FLICKS_PER_SECOND};
 use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time::{self as clock, Rate, CHECKPOINT_EVERY};
@@ -19,6 +19,7 @@ use crate::frames::Painted;
 use crate::hub::{Call, EvalTime, Hub, Planted};
 use crate::optional;
 use crate::over3d::Class;
+use crate::snapshot::{self, Unfit};
 
 /// A `rate` call: the rule for one rate, with no document.
 pub struct RateCall {
@@ -150,15 +151,12 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<Call> {
                     _ => return None,
                 },
             };
-            let at_times = match c.get("at_times") {
-                None => None,
-                Some(v) => Some(
-                    v.as_array()?
-                        .iter()
-                        .map(Value::as_i64)
-                        .collect::<Option<Vec<_>>>()?,
-                ),
-            };
+            let at_times = optional(c.get("at_times"), |v| {
+                v.as_array()?
+                    .iter()
+                    .map(Value::as_i64)
+                    .collect::<Option<Vec<_>>>()
+            })?;
             let compare = match c.get("compare").map(Value::as_str) {
                 None | Some(Some("same_machine")) => Compare::SameMachine,
                 Some(Some("cross_machine")) => Compare::CrossMachine {
@@ -214,14 +212,17 @@ fn display_frame(hz: u32) -> Result<i64, Value> {
     })
 }
 
+pub(crate) fn rate_of(doc: &Value) -> (u32, u32) {
+    doc.get("transport")
+        .and_then(frame_rate_of)
+        .unwrap_or((60, 1))
+}
+
 /// The time grammar's context for a document: its transport's frame rate and its markers as
 /// motion resolves them (Marker: `t`, resolved at check).
 pub(crate) fn context_of(doc: &Value) -> TimeContext {
     let mut ctx = TimeContext {
-        frame_rate: doc
-            .get("transport")
-            .and_then(frame_rate_of)
-            .unwrap_or((60, 1)),
+        frame_rate: rate_of(doc),
         ..TimeContext::default()
     };
     // #222: a cue list's markers `cues.<id>` anchor narration, sound and literals too.
@@ -232,12 +233,7 @@ pub(crate) fn context_of(doc: &Value) -> TimeContext {
         }
     }
     // #509: the script's spoken times, as DeepBuild wrote them.
-    for (name, v) in doc
-        .pointer("/script/spoken")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, v) in entries_in(doc.pointer("/script/spoken")) {
         if let (Some(a), Some(b)) = (
             v.get(0).and_then(Value::as_i64),
             v.get(1).and_then(Value::as_i64),
@@ -463,10 +459,7 @@ impl Hub<'_> {
             Ok(doc) => doc,
             Err(reply) => return reply,
         };
-        let (p, q) = e
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
+        let (p, q) = e.frame_rate.unwrap_or_else(|| rate_of(&doc));
         let hz = e.sample_rate.unwrap_or_else(|| sample_rate_of(&doc));
         let frame = match self.length_of(Rate::Frame { p, q }) {
             Ok(frame) => frame,
@@ -524,7 +517,10 @@ impl Hub<'_> {
     /// operator steps, a change (Frame clock and scheduler: never unasked). With `presented`
     /// (#501), each vsync's display time, the time it evaluates and the hash of the frame shown.
     pub fn play(&mut self, doc: &str, display_hz: u32, to: i64, presented: bool) -> Value {
-        let document = match self.current_doc(doc).map(|d| self.played(doc, &d)) {
+        let document = match self
+            .current_doc(doc)
+            .map(|d| self.played(doc, &d).into_owned())
+        {
             Ok(doc) => doc,
             Err(reply) => return reply,
         };
@@ -596,7 +592,7 @@ impl Hub<'_> {
         let current = self.current_doc_on(&d.doc, d.track.as_deref().unwrap_or_default());
         let document = match current.map(|doc| match &d.track {
             Some(track) => crate::present::with_track_only(&doc, track),
-            None if d.session => self.played(&d.doc, &doc),
+            None if d.session => self.played(&d.doc, &doc).into_owned(),
             // #903: with no one's input, the document's tour plays.
             None => {
                 let mut doc = doc;
@@ -646,11 +642,11 @@ impl Hub<'_> {
             let seek_times = [t.saturating_add(FLICKS_PER_SECOND), t];
             let play = match self.side(&document, &view, &play_times, false) {
                 Ok(side) => side,
-                Err(code) => return refused(&code),
+                Err(u) => return snapshot::refused(&u),
             };
             let seek = match self.side(&document, &view, &seek_times, true) {
                 Ok(side) => side,
-                Err(code) => return refused(&code),
+                Err(u) => return snapshot::refused(&u),
             };
             frames.push(json!({"t": t, "play": play, "seek": seek}));
         }
@@ -665,7 +661,7 @@ impl Hub<'_> {
         view: &[Value; 6],
         times: &[i64],
         seek: bool,
-    ) -> Result<Evaluated, String> {
+    ) -> Result<Evaluated, Unfit> {
         let mut sched = Scheduler::new(&self.startup.sealed, self.options());
         let mut session: DocSession = self.new_session(doc);
         // #544's planted start_on: a run starts at the first frame the session evaluates.
@@ -688,8 +684,10 @@ impl Hub<'_> {
             self.renderer.videos = pictures;
             self.caption_at(doc, t);
         }
-        let drawing =
-            crate::frames::drawing_of(&sched, &session).ok_or_else(|| "no_drawing".to_string())?;
+        let drawing = crate::frames::drawing_of(&sched, &session).ok_or_else(|| Unfit {
+            code: "no_drawing",
+            path: "frames".into(),
+        })?;
         let nodes: Vec<Value> = session
             .nodes(&sched)
             .into_iter()
@@ -716,7 +714,7 @@ impl Hub<'_> {
         view: &[Value; 6],
         times: &[i64],
         seek: bool,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, Unfit> {
         let started = std::time::Instant::now();
         let (drawing, nodes, video, cells, sides, data_hash) =
             self.evaluate(doc, view, times, seek)?;
@@ -734,15 +732,10 @@ impl Hub<'_> {
         let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
             // A 3D writer layer: its 3D frame at the last time, its 2D items drawn over it (#1162).
             let last = times.last().copied().unwrap_or(0);
-            self.rgba3d(doc, last, &drawing, None, Class::Live)
-                .map_err(|u| u.code.to_string())?
+            self.rgba3d(doc, (last, false), &drawing, None, Class::Live)?
         } else {
             // A 2D film with shots: each side through its own camera and look, blended (#239).
-            let (rgba, _, size) = match &sides {
-                Some(sides) => self.film_rgba(&drawing, None, sides, doc, (true, None)),
-                None => self.canonical_rgba(&drawing, doc, None, true),
-            }
-            .map_err(|u| u.code.to_string())?;
+            let (rgba, _, size) = self.shown_rgba(&drawing, None, sides.as_ref(), doc)?;
             (rgba, size)
         };
         // #903: the tour's pointer is in what both sides hash.
@@ -750,7 +743,7 @@ impl Hub<'_> {
         let rendered = started.elapsed();
         let pixel_hash = self.render_hash(&rgba, size)?;
         let hashed = started.elapsed() - rendered;
-        let sha = self.put_png(rgba, size).map_err(|u| u.code.to_string())?;
+        let sha = self.put_png(rgba, size)?;
         // #405: what hashing adds to the render, each in ms.
         let timing = json!({"render_ms": rendered.as_secs_f64() * 1e3, "hash_ms": hashed.as_secs_f64() * 1e3});
         let mut side = json!({"pixels": sha, "nodes": nodes, "pixel_hash": pixel_hash, "timing": timing, "data_hash": data_hash,

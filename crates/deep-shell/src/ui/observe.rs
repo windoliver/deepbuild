@@ -68,9 +68,7 @@ impl WindowVisibility {
 pub enum WindowAppearance {
     #[default]
     Light,
-    VibrantLight,
     Dark,
-    VibrantDark,
 }
 
 impl Window {
@@ -113,18 +111,24 @@ impl Window {
 }
 
 impl<T: 'static> Context<'_, T> {
-    pub fn observe_window_activation(
+    fn watched(
         &self,
-        window: &mut Window,
+        observers: &WindowObservers,
         mut callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
     ) -> Subscription {
         let view = self.weak_entity();
-        window
-            .activation_observers
-            .insert(Box::new(move |window, cx| {
-                view.update(cx, |view, cx| callback(view, window, cx))
-                    .is_ok()
-            }))
+        observers.insert(Box::new(move |window, cx| {
+            view.update(cx, |view, cx| callback(view, window, cx))
+                .is_ok()
+        }))
+    }
+
+    pub fn observe_window_activation(
+        &self,
+        window: &mut Window,
+        callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
+    ) -> Subscription {
+        self.watched(&window.activation_observers, callback)
     }
 
     pub fn observe_window_visibility(
@@ -132,37 +136,24 @@ impl<T: 'static> Context<'_, T> {
         window: &mut Window,
         mut callback: impl FnMut(&mut T, WindowVisibility, &mut Window, &mut Context<T>) + 'static,
     ) -> Subscription {
-        let view = self.weak_entity();
-        window
-            .visibility_observers
-            .insert(Box::new(move |window, cx| {
-                let visibility = window.visibility();
-                view.update(cx, |view, cx| callback(view, visibility, window, cx))
-                    .is_ok()
-            }))
+        self.watched(&window.visibility_observers, move |view, window, cx| {
+            callback(view, window.visibility(), window, cx)
+        })
     }
 
     pub fn observe_window_display(
         &self,
         window: &mut Window,
-        mut callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
+        callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
     ) -> Subscription {
-        let view = self.weak_entity();
-        window.display_observers.insert(Box::new(move |window, cx| {
-            view.update(cx, |view, cx| callback(view, window, cx))
-                .is_ok()
-        }))
+        self.watched(&window.display_observers, callback)
     }
 
     pub fn observe_window_bounds(
         &self,
         window: &mut Window,
-        mut callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
+        callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
     ) -> Subscription {
-        let view = self.weak_entity();
-        window.bounds_observers.insert(Box::new(move |window, cx| {
-            view.update(cx, |view, cx| callback(view, window, cx))
-                .is_ok()
-        }))
+        self.watched(&window.bounds_observers, callback)
     }
 }

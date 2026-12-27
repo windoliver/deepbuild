@@ -10,11 +10,11 @@ use std::sync::Arc;
 
 use deep_canvas::columns::baked::{Arrays, Steps};
 use deep_canvas::columns::{self, Mapped, Read};
-use deep_canvas::document::Issue;
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
-use crate::scene::{OpArray, Refused};
+use crate::scene::{bad, OpArray, Refused};
 
 /// A column of a scene3d item that reads an array.
 pub(crate) struct Reader {
@@ -86,10 +86,7 @@ pub(crate) fn at_onto(
     t: i64,
     m: &mut Mapped,
 ) -> Result<(), Refused> {
-    let refused = |code| Refused {
-        code,
-        path: format!("{}/array", r.path),
-    };
+    let refused = |code| bad(code, format!("{}/array", r.path));
     let mut onto = |array: &dyn Steps| {
         let ty = array.shape().map_or("", |s| s.0);
         let read = r.read(ty).ok_or_else(|| refused("bad_column"))?;
@@ -105,14 +102,11 @@ pub(crate) fn operator_inputs(
     map: &Map<String, Value>,
     logic: Option<&Arrays>,
     t: i64,
+    whole: bool,
 ) -> BTreeMap<String, OpArray> {
     let mut out = BTreeMap::new();
-    let operators = map
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
-    for (id, item) in operators.filter(|(_, i)| i["kind"] == "gpu.material@1") {
+    let operators = entries_in(map.get("items"));
+    for (id, item) in operators.filter(|(_, i)| whole && i["kind"] == "gpu.material@1") {
         for (name, input) in item["params"]["inputs"].as_object().into_iter().flatten() {
             let from = &input["from"]["array"];
             let form = from["source"].as_str().unwrap_or_default();
@@ -185,20 +179,13 @@ pub(crate) fn every(map: &Map<String, Value>, r: &Reader) -> i64 {
 }
 
 pub fn column_paths(doc: &Value) -> Vec<String> {
-    let mut out: Vec<String> = (items(doc).flat_map(|(id, item)| readers(id, item)))
+    let mut out: Vec<String> = entries_in(doc.get("items"))
+        .flat_map(|(id, item)| readers(id, item))
         .map(|r| r.path)
         .collect();
     out.extend(crate::tints::grid_paths(doc));
     out.extend(crate::skinning::pose::paths(doc));
     out
-}
-
-/// The items of `doc`, by ID.
-fn items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    doc.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
 }
 
 /// At check: each scene3d reader of `doc` resolved through `entries` (the build's
@@ -210,7 +197,7 @@ pub fn check(doc: &Value, entries: &[SealedEntry]) -> Vec<Issue> {
     let arrays = doc.get("arrays").unwrap_or(&null);
     let worlds = doc.get("worlds").unwrap_or(&null);
     let mut issues = Vec::new();
-    for (id, item) in items(doc) {
+    for (id, item) in entries_in(doc.get("items")) {
         let mut counts = Vec::new();
         for r in readers(id, item) {
             let path = format!("{}/array", r.path);
@@ -267,7 +254,7 @@ pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
     out.extend(crate::surface::raised_at(doc, t));
     out.extend(crate::logic_mesh::raised_at(doc, t));
     out.extend(crate::skinning::pose::raised_at(doc, t));
-    for (id, item) in items(doc) {
+    for (id, item) in entries_in(doc.get("items")) {
         for r in readers(id, item) {
             let Some(array) = baked(map, &r) else {
                 continue;

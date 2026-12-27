@@ -4,7 +4,6 @@
 
 use crate::{Rapier, Recorder, RingPlant};
 use deep_canvas_physics::backend::{Backend, Targets};
-use deep_canvas_physics::caps::RAPIER3D;
 use rapier3d::math::Pose;
 use rapier3d::prelude::RigidBodyHandle;
 use serde_json::json;
@@ -14,7 +13,7 @@ const PAIRS: [&str; 4] = ["box1", "sphere1", "box2", "sphere2"];
 
 fn two_resting_pairs() -> Rapier {
     let dynamic = |shape: &str, pos: [f64; 3]| json!({"kind": "dynamic", "shapes": [{"shape": shape, "contact_material": "m"}], "pose": {"pos": pos}});
-    let doc = json!({
+    super::built(&json!({
         "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "substeps": 1, "gravity": [0, -9.81, 0], "mode": "dynamic",
         "capacity": {"bodies": 5, "shapes": 5, "joints": 0, "contacts": 64, "particles": 0},
         "backend": {"name": "rapier3d", "version": "=0.36.1"},
@@ -27,12 +26,7 @@ fn two_resting_pairs() -> Rapier {
             "box2": dynamic("box", [5.0, 1.0, 0.0]),
             "sphere2": dynamic("ball", [5.0, 1.0, 0.1])
         }
-    });
-    let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
-        .unwrap_or_else(|e| panic!("{e:?}"));
-    let mut b = Rapier::default();
-    b.build(&w).unwrap();
-    b
+    }))
 }
 
 fn handles(b: &Rapier) -> Vec<RigidBodyHandle> {

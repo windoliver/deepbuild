@@ -2,6 +2,7 @@ use deep_canvas::schedule::with_whole_zeros;
 
 use super::*;
 use crate::scene3d::look::EXPORT_IN_HELD;
+use deep_canvas::document::entries_in;
 
 impl Hub<'_> {
     /// `export` with an `out`: the job checked, the readiness gate passed before anything is
@@ -13,8 +14,12 @@ impl Hub<'_> {
             None => return json!({"outcome": "refused", "code": "no_revision"}),
         };
         // #409: what the hub's own frames draw, each recipe instance's derived items in its place.
-        let (form, _) = self.drawing_form(&doc);
+        let form = self.export_form(&doc);
         self.export_doc(job, form)
+    }
+
+    pub(crate) fn export_form(&self, doc: &Value) -> Value {
+        self.arranged_anew(self.drawing_form(doc).0)
     }
 
     /// [`Hub::export_run`] of a given document, under `job.doc` as its ID.
@@ -62,6 +67,7 @@ impl Hub<'_> {
         self.media.readings = Vec::new();
         self.media.frame = None;
         self.media.captions = None;
+        self.media.sent = None;
         // #518: an encode job the export opened and didn't finish is ended first, so its tool
         // has let go of what it wrote before that is removed.
         self.end_stale_encoder();
@@ -147,6 +153,7 @@ impl Hub<'_> {
         began: work::Began,
     ) -> Result<Value, Value> {
         let refuse = |code: &str| json!({"code": code});
+        let _ = self.work_unfailed();
         if job.software && !self.draws_on_software_adapter() {
             return Err(no_software_adapter());
         }
@@ -226,12 +233,7 @@ impl Hub<'_> {
             return Err(r);
         }
         // Rates, and what the check refuses before anything is drawn.
-        let (p, q) = job
-            .frame_rate
-            .or_else(|| doc.get("transport").and_then(frame_rate_of))
-            .unwrap_or((60, 1));
-        let frame = clock::frame_length(p, q)
-            .map_err(|why| json!({"code": "bad_rate", "frame_rate": [p, q], "why": why}))?;
+        let ((p, q), frame) = super::grid_of(job.frame_rate, &doc)?;
         self.media.frame = Some(frame);
         let tc = timecode::of_rate(p, q, job.drop_frame).map_err(|why| {
             json!({"code": "drop_frame_rate", "frame_rate": format!("{p}/{q}"), "why": format!("drop_frame: {why}")})
@@ -417,7 +419,7 @@ impl Hub<'_> {
             );
         }
         let mut doc = with_whole_zeros(Arc::new(doc));
-        self.begin_sent();
+        self.media.sent = Some(Vec::new());
         // #162: the Lottie target writes no frames: its writer reads the document as the frames show it.
         if target == "lottie" {
             return self.export_lottie(job, &doc, ((p, q), frame), frames, &out, &temp);
@@ -1027,11 +1029,7 @@ impl Hub<'_> {
     /// The readiness gate: every strip's asset, and every asset an item probes, in the store;
     /// the first missing one named, with the strip's start.
     pub(super) fn ready(&mut self, doc: &mut Value) -> Result<(), Value> {
-        let strips: Vec<(String, String, Option<i64>)> = doc
-            .get("strips")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let strips: Vec<(String, String, Option<i64>)> = entries_in(doc.get("strips"))
             .filter_map(|(id, s)| {
                 let sha = deep_canvas_media::doc::strip_asset(s)?.to_string();
                 Some((

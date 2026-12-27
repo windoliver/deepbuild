@@ -9,37 +9,24 @@
 // process-reader.mjs). It stops only the processes it started, by PID.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { openRecord } from '../packages/record/dist/index.js';
+import { CLI, envWithout, ready, startHub, stop } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
+import { DAY, END, recordIn, ulidAt } from './month-record.mjs';
 import { loadedModules, readCommand, startReading, unread } from './process-reader.mjs';
 
-const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
-const DAY = 86_400_000;
-const END = Date.now() - 60_000;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-let counter = 0n;
-/** A ULID at `ms`, with a counter for its random part: unique and ordered. */
-function ulidAt(ms) {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const p95 = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(0.95 * s.length) - 1)]; };
 const OPTIONS = [{ id: 'sqlite', label: 'SQLite', decision: 'none' }, { id: 'files', label: 'Plain files', decision: 'none' }];
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-mcp-bench-')));
+const dir = tempFolder('deep-mcp-bench-');
 const worktree = join(dir, 'work');
 mkdirSync(join(worktree, '.deepbuild'), { recursive: true });
 writeFileSync(join(worktree, '.deepbuild', 'done.yaml'), 'checks:\n  unit: { type: command, run: "true" }\n');
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE'))), HOME: dir, LC_ALL: 'C' };
-mkdirSync(join(dir, '.deepbuild'), { recursive: true, mode: 0o700 });
-const record = await openRecord({ path: join(dir, '.deepbuild', 'ledger.db'), now: () => END });
+const env = { ...envWithout(), HOME: dir, LC_ALL: 'C' };
+const record = await recordIn(dir);
 const appends = [];
 for (let d = 0; d < 30; d++) {
   for (let s = 0; s < 20; s++) {
@@ -61,10 +48,10 @@ await Promise.all(appends);
 await record.close();
 
 const started = [];
-const hub = spawn(process.execPath, ['--expose-gc', CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const hub = startHub(env, ['--expose-gc']);
 started.push(hub);
 try {
-  await new Promise((resolve, reject) => { hub.stdout.once('data', resolve); hub.once('exit', () => reject(Error('the hub did not start'))); });
+  await ready(hub);
   // A session established by hooks sent from children of this process, as deep-hook sends them from an agent's.
   const session = randomUUID();
   const transcript = join(dir, '.claude', 'projects', 'work', `${session}.jsonl`);
@@ -134,8 +121,7 @@ try {
     ...unread({ "deep mcp's instructions": own.instructions, "an empty Node program's instructions": empty.instructions, "deep mcp's peak footprint": own.peakFootprintBytes }) }));
 } finally {
   for (const child of started.reverse()) {
-    child.kill('SIGTERM');
-    await new Promise((resolve) => (child.exitCode !== null ? resolve() : child.once('exit', resolve)));
+    await stop(child);
   }
   rmSync(dir, { recursive: true, force: true });
 }

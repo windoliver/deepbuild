@@ -49,18 +49,24 @@ const patch = (oldStart: number, newStart: number, lines: string[]) => ({
   oldLines: lines.filter((l) => !l.startsWith('+')).length, newLines: lines.filter((l) => !l.startsWith('-')).length,
 });
 const until = () => Date.now() + 60_000;
+async function seen(siblings: Siblings, { drafts, meta }: ReturnType<typeof hook>): Promise<HookMeta> {
+  await siblings.hook(drafts, meta);
+  return meta;
+}
+function third(wa: string): string {
+  const wc = join(wa, '..', 'wc');
+  git(join(wa, '..', 'repo'), 'worktree', 'add', '-q', '-b', 'c/issue-7', wc);
+  return wc;
+}
 
 it("counts only the lines an edit changed, not the context lines Claude Code's structuredPatch carries around them", async () => {
   const { wa, wb } = world();
   const siblings = new Siblings(options());
   const edit = async (use: string, hunks: object[]) => {
-    const pre = hook('b', wb, 'PreToolUse', use);
-    await siblings.hook(pre.drafts, pre.meta);
-    const after = post('b', wb, use, hunks);
-    await siblings.hook(after.drafts, after.meta);
+    await seen(siblings, hook('b', wb, 'PreToolUse', use));
+    await seen(siblings, post('b', wb, use, hunks));
   };
-  const a = hook('a', wa, 'PreToolUse', 'a1');
-  await siblings.hook(a.drafts, a.meta);
+  await seen(siblings, hook('a', wa, 'PreToolUse', 'a1'));
   // Line 17 changed.
   await edit('b1', [patch(14, 14, [' l14', ' l15', ' l16', '-l17', '+L17', ' l18', ' l19', ' l20'])]);
   expect(siblings.row('b')?.files).toEqual([{ path: 'src/cart.js', lines: '17' }]);
@@ -83,8 +89,7 @@ it('a "hold" answer to the loop ask holds the pair\'s next prompts without askin
     ask: async (_s, _a, _c, _source, ask) => { asked.push(String(ask.question)); return `ask:0${asked.length}`; },
     raw: async (query) => (query.startsWith('SELECT status, answer FROM asks') ? [{ status, answer: status === 'open' ? null : 'hold' }] : []),
   }));
-  const start = hook('a', wa, 'PreToolUse', 'a1');
-  await siblings.hook(start.drafts, start.meta);
+  await seen(siblings, hook('a', wa, 'PreToolUse', 'a1'));
   const now = Date.now();
   for (let i = 0; i < 21; i++) siblings.turn('a', `p${i}`, 'session', now);
   const prompt = hook('a', wa, 'UserPromptSubmit', '').meta;
@@ -109,14 +114,11 @@ it('a session that starts hears who changed files, three of them named and the r
   const siblings = new Siblings(options());
   for (const n of [1, 2, 3, 4, 5]) {
     const file = join(wa, `src/part${n}.js`);
-    const edit = hook('a', wa, 'PostToolUse', `a${n}`, { tool_input: { file_path: file, old_string: 'x', new_string: 'y' }, tool_response: { filePath: file, structuredPatch: [patch(1, 1, ['-x', '+y'])] } });
-    await siblings.hook(edit.drafts, edit.meta);
+    await seen(siblings, hook('a', wa, 'PostToolUse', `a${n}`, { tool_input: { file_path: file, old_string: 'x', new_string: 'y' }, tool_response: { filePath: file, structuredPatch: [patch(1, 1, ['-x', '+y'])] } }));
   }
-  const idle = hook('c', join(wa, '..', 'repo'), 'SessionStart', '');
-  await siblings.hook(idle.drafts, idle.meta);
-  const start = hook('b', wb, 'SessionStart', '');
-  await siblings.hook(start.drafts, start.meta);
-  const told = await siblings.deliver(start.meta, until()) ?? '(nothing)';
+  await seen(siblings, hook('c', join(wa, '..', 'repo'), 'SessionStart', ''));
+  const start = await seen(siblings, hook('b', wb, 'SessionStart', ''));
+  const told = await siblings.deliver(start, until()) ?? '(nothing)';
   expect(told).toContain('session a (claude-code) is also in this repo, on issue #7; it changed src/part1.js, src/part2.js, src/part3.js and 2 more (a behavior change).');
   expect(told).not.toContain('session c');
   siblings.stop();
@@ -125,15 +127,11 @@ it('a session that starts hears who changed files, three of them named and the r
 it('an edit whose PostToolUse comes before its PreToolUse still tells this session which other session changed the file', async () => {
   const { wa, wb } = world();
   const siblings = new Siblings(options());
-  const a1 = hook('a', wa, 'PreToolUse', 'a1');
-  await siblings.hook(a1.drafts, a1.meta);
-  const b0 = hook('b', wb, 'SessionStart', '');
-  await siblings.hook(b0.drafts, b0.meta);
-  await siblings.deliver(b0.meta, until());
-  const ahead = post('b', wb, 'b1', [patch(1, 1, [' l1', '-l2', '+L2', ' l3'])]);
-  await siblings.hook(ahead.drafts, ahead.meta);
-  const late = hook('b', wb, 'PreToolUse', 'b1');
-  await siblings.hook(late.drafts, late.meta);
+  await seen(siblings, hook('a', wa, 'PreToolUse', 'a1'));
+  const b0 = await seen(siblings, hook('b', wb, 'SessionStart', ''));
+  await siblings.deliver(b0, until());
+  await seen(siblings, post('b', wb, 'b1', [patch(1, 1, [' l1', '-l2', '+L2', ' l3'])]));
+  await seen(siblings, hook('b', wb, 'PreToolUse', 'b1'));
   expect(await siblings.deliver(hook('b', wb, 'PreToolUse', 'b2').meta, until()) ?? '(nothing)').toContain('session a (claude-code) also changed src/cart.js');
   siblings.stop();
 });
@@ -166,8 +164,7 @@ async function restarted(asks: object[], prompts: object[], to: 'a' | 'b' = 'a')
     },
   }));
   await siblings.restore();
-  const start = hook('a', wa, 'PreToolUse', 'a1');
-  await siblings.hook(start.drafts, start.meta);
+  await seen(siblings, hook('a', wa, 'PreToolUse', 'a1'));
   const told = await siblings.held(hook(to, to === 'a' ? wa : wb, 'UserPromptSubmit', '').meta, 'session', async () => undefined);
   await new Promise((done) => setTimeout(done, 0));
   siblings.stop();
@@ -308,28 +305,22 @@ it("a notice handed in a hook's reply whose deep-hook was gone is handed again a
   const kinds: string[] = [];
   const siblings = new Siblings(options({ append: async (_s, _a, e) => { kinds.push(String((e as { kind: string }).kind)); } }));
   // b edits src/cart.js.
-  const pre = hook('b', wb, 'PreToolUse', 'b1');
-  await siblings.hook(pre.drafts, pre.meta);
-  const after = post('b', wb, 'b1', [patch(1, 1, [' l1', '-l2', '+L2', ' l3'])]);
-  await siblings.hook(after.drafts, after.meta);
+  await seen(siblings, hook('b', wb, 'PreToolUse', 'b1'));
+  await seen(siblings, post('b', wb, 'b1', [patch(1, 1, [' l1', '-l2', '+L2', ' l3'])]));
   // a's tool call is told, in a reply its deep-hook had already given up on: what no hook carried is handed again.
-  const first = hook('a', wa, 'PreToolUse', 'a1');
-  await siblings.hook(first.drafts, first.meta);
-  const told = await siblings.deliver(first.meta, until());
+  const first = await seen(siblings, hook('a', wa, 'PreToolUse', 'a1'));
+  const told = await siblings.deliver(first, until());
   expect(told).toContain('src/cart.js');
-  siblings.gone(first.meta.id);
-  const next = hook('a', wa, 'PreToolUse', 'a2');
-  await siblings.hook(next.drafts, next.meta);
-  expect(await siblings.deliver(next.meta, until()), 'handed again at the next hook').toBe(told);
+  siblings.gone(first.id);
+  const next = await seen(siblings, hook('a', wa, 'PreToolUse', 'a2'));
+  expect(await siblings.deliver(next, until()), 'handed again at the next hook').toBe(told);
   expect(kinds.filter((k) => k === 'notice.delivered'), 'each hand-off is in the record').toHaveLength(2);
   siblings.stop();
 });
 
 it('after a restart, a "keep which?" ask you answered is not asked again for the same pair', async () => {
   const { wa } = world();
-  const root = join(wa, '..');
-  const wc = join(root, 'wc');
-  git(join(root, 'repo'), 'worktree', 'add', '-q', '-b', 'c/issue-7', wc);
+  const wc = third(wa);
   let skew = 0;
   const asked: string[] = [];
   const fresh = (asks: object[]) => new Siblings(options({
@@ -340,7 +331,7 @@ it('after a restart, a "keep which?" ask you answered is not asked again for the
   }));
   // Before the restart: a and c both on issue 7, asked once.
   const one = fresh([]);
-  for (const [s, w] of [['a', wa], ['c', wc]] as const) { const h = hook(s, w, 'PreToolUse', `${s}1`); await one.hook(h.drafts, h.meta); }
+  for (const [s, w] of [['a', wa], ['c', wc]] as const) await seen(one, hook(s, w, 'PreToolUse', `${s}1`));
   skew = 6_000;
   await new Promise((done) => setTimeout(done, 5_400));
   expect(asked, 'the pair is asked once').toHaveLength(1);
@@ -356,9 +347,7 @@ it('after a restart, a "keep which?" ask you answered is not asked again for the
 
 it('two sessions on one issue are named by what each works on, with its agent and the start of its ID', async () => {
   const { wa } = world();
-  const root = join(wa, '..');
-  const wc = join(root, 'wc');
-  git(join(root, 'repo'), 'worktree', 'add', '-q', '-b', 'c/issue-7', wc);
+  const wc = third(wa);
   const [first, second] = ['3f2a9c1e-0000-4000-8000-000000000001', '7b0d4e22-0000-4000-8000-000000000002'];
   let skew = 0;
   type Asked = { question: string; options: { label: string }[] };
@@ -369,7 +358,7 @@ it('two sessions on one issue are named by what each works on, with its agent an
     ask: async (_s, _a, _c, _source, asked) => { ask(asked as unknown as Asked); return 'ask:13'; },
     raw: async (query) => (query.includes('FROM tasks') ? [{ thread: first, title: 'Cart totals' }, { thread: second, title: 'Fix issue #9 in the cart' }] : []),
   }));
-  for (const [s, w] of [[first, wa], [second, wc]] as const) { const h = hook(s, w, 'PreToolUse', `${s}1`); await siblings.hook(h.drafts, h.meta); }
+  for (const [s, w] of [[first, wa], [second, wc]] as const) await seen(siblings, hook(s, w, 'PreToolUse', `${s}1`));
   skew = 6_000;
   const asked = await raised;
   siblings.stop();
@@ -381,9 +370,7 @@ it('two sessions on one issue are named by what each works on, with its agent an
 
 it('a session DeepBuild started whose agent has ended, with no SessionEnd, is no peer: the next one on its issue raises no "keep which?"', async () => {
   const { wa } = world();
-  const root = join(wa, '..');
-  const wc = join(root, 'wc');
-  git(join(root, 'repo'), 'worktree', 'add', '-q', '-b', 'c/issue-7', wc);
+  const wc = third(wa);
   let skew = 0;
   const asked: string[] = [];
   const over = new Set(['a']);
@@ -392,15 +379,13 @@ it('a session DeepBuild started whose agent has ended, with no SessionEnd, is no
     ask: async (_s, _a, _c, _source, ask) => { asked.push(String(ask.question)); return 'ask:12'; },
     over: (session) => over.has(session),
   }));
-  for (const [s, w] of [['a', wa], ['c', wc]] as const) { const h = hook(s, w, 'PreToolUse', `${s}1`); await siblings.hook(h.drafts, h.meta); }
+  for (const [s, w] of [['a', wa], ['c', wc]] as const) await seen(siblings, hook(s, w, 'PreToolUse', `${s}1`));
   skew = 6_000;
-  const next = hook('c', wc, 'PreToolUse', 'c2');
-  await siblings.hook(next.drafts, next.meta);
+  await seen(siblings, hook('c', wc, 'PreToolUse', 'c2'));
   expect(asked, "a's agent is gone: c is alone on issue 7").toEqual([]);
   // The same pair while both live is asked, so the silence above is the map's reading of a, not a quiet map.
   over.clear();
-  const again = hook('c', wc, 'PreToolUse', 'c3');
-  await siblings.hook(again.drafts, again.meta);
+  await seen(siblings, hook('c', wc, 'PreToolUse', 'c3'));
   expect(asked, 'both live on issue 7').toHaveLength(1);
   siblings.stop();
 });

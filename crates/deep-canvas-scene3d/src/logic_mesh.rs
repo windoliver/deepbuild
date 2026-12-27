@@ -2,13 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::columns::baked::{Arrays, Baked, Steps};
-use deep_canvas::columns::{self, Read};
-use deep_canvas::document::Issue;
+use deep_canvas::columns::{self, Mapped, Read};
+use deep_canvas::document::{elements_in, entries_in, Issue};
+use deep_canvas::grammar::spread;
 use deep_canvas::registry::lists::SealedEntry;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
-use crate::geom::{add, cross, dot, spread, sub, unit, Chunk, Mesh, V3};
-use crate::spec::{p, Spec as KindSpec};
+use crate::geom::{add, box_of, cross, dot, sub, unit, Chunk, Mesh, V3};
+use crate::spec::{from_default, Spec as KindSpec};
 
 pub const KIND: &str = "mesh.logic@1";
 pub const OUT_OF_RANGE: &str = "mesh.out_of_range";
@@ -100,7 +101,7 @@ impl Spec {
         let by_chunk = material.and_then(|m| m.get("by_chunk"));
         let materials: Vec<String> = match material {
             Some(Value::String(m)) => vec![m.clone()],
-            Some(m) => (m.get("of").and_then(Value::as_array).into_iter().flatten())
+            Some(m) => elements_in(m.get("of"))
                 .filter_map(|m| m.as_str().map(str::to_string))
                 .collect(),
             None => Vec::new(),
@@ -148,9 +149,7 @@ impl Spec {
 }
 
 pub fn forms(doc: &Value) -> BTreeSet<String> {
-    let items = doc.get("items").and_then(Value::as_object);
-    (items.into_iter().flatten())
-        .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
+    meshes(doc)
         .filter_map(|(_, i)| Spec::read(i))
         .flat_map(|s| (0..ROLES.len()).filter_map(move |r| s.form(r)))
         .collect()
@@ -190,7 +189,7 @@ impl Bake {
         let pair = |r: &Value| Some([r.get(0)?.as_u64()? as usize, r.get(1)?.as_u64()? as usize]);
         let run = |run: &Value| {
             let mut flat = Vec::new();
-            for v in run.get(1).and_then(Value::as_array).into_iter().flatten() {
+            for v in elements_in(run.get(1)) {
                 let at = flat.len();
                 flat.resize(at + width, f64::NAN);
                 match v {
@@ -207,20 +206,8 @@ impl Bake {
         };
         let step = |s: &Value| Step {
             at: s.get("step").and_then(Value::as_i64).unwrap_or(0),
-            changed: (s
-                .get("changed")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten())
-            .filter_map(pair)
-            .collect(),
-            runs: (s
-                .get("values")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten())
-            .map(run)
-            .collect(),
+            changed: elements_in(s.get("changed")).filter_map(pair).collect(),
+            runs: elements_in(s.get("values")).map(run).collect(),
         };
         Some(Bake {
             ty: ty.to_string(),
@@ -516,13 +503,7 @@ fn built(spec: &Spec, data: &[Vec<f64>; 7], c: usize) -> Option<(Mesh, u64, [V3;
             .fold(mix(key, r as u64), |h, v| mix(h, v.to_bits()));
     }
     let positions: Vec<V3> = held.as_chunks::<3>().0.to_vec();
-    let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-    for p in &positions {
-        for k in 0..3 {
-            bounds[0][k] = bounds[0][k].min(p[k]);
-            bounds[1][k] = bounds[1][k].max(p[k]);
-        }
-    }
+    let bounds = box_of(positions.iter().copied());
     let normals: Vec<V3> = match rows(spec, data, c, NORMALS) {
         Some(given) => given.as_chunks::<3>().0.iter().map(|n| unit(*n)).collect(),
         None => {
@@ -585,8 +566,7 @@ pub fn excursions(spec: &Spec, bakes: &Bakes) -> Vec<(i64, Excursion)> {
 }
 
 fn meshes(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    let items = doc.get("items").and_then(Value::as_object);
-    (items.into_iter().flatten())
+    entries_in(doc.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(KIND))
 }
 
@@ -755,7 +735,13 @@ pub struct Skin {
     lattice: Option<Value>,
 }
 
-type Target = (String, Value, bool);
+type Target = (String, Value);
+
+const UNSKINNED: &str = "before_its_skin";
+
+fn before_its_skin(item: &Value) -> Value {
+    item.get(UNSKINNED).unwrap_or(item).clone()
+}
 
 impl Skin {
     pub fn read(id: &str, item: &Value) -> Option<Skin> {
@@ -773,6 +759,11 @@ impl Skin {
 
     pub fn form(&self) -> String {
         format!("{}.{}", self.logic, self.positions)
+    }
+
+    fn on(&self) -> String {
+        let own = || format!("{}.auto", self.own);
+        self.item.clone().unwrap_or_else(own)
     }
 
     fn first(array: &dyn Steps) -> Vec<V3> {
@@ -820,13 +811,11 @@ impl Skin {
     }
 
     fn target(&self, doc: &Value, array: &dyn Steps) -> Option<Target> {
-        match &self.item {
-            Some(id) => Some((id.clone(), doc.get("items")?.get(id)?.clone(), false)),
-            None => {
-                let built = self.built_for(doc, &Skin::first(array))?;
-                Some((format!("{}.auto", self.own), built, true))
-            }
-        }
+        let item = match &self.item {
+            Some(id) => before_its_skin(doc.get("items")?.get(id)?),
+            None => self.built_for(doc, &Skin::first(array))?,
+        };
+        Some((self.on(), item))
     }
 
     fn origin(item: &Value) -> V3 {
@@ -835,7 +824,7 @@ impl Skin {
         [part(0), part(1), part(2)]
     }
 
-    fn lattice(doc: &Value, (id, item, _): &Target) -> Option<(&'static str, u64)> {
+    fn lattice(doc: &Value, (id, item): &Target) -> Option<(&'static str, u64)> {
         let kind = LATTICES
             .into_iter()
             .find(|k| item.get("kind") == Some(&json!(k)))?;
@@ -897,8 +886,15 @@ pub fn skins(doc: &Value) -> BTreeSet<String> {
         .collect()
 }
 
-pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
-    let mut writes = Vec::new();
+pub type Folded = BTreeMap<String, Mapped>;
+
+pub fn skins_drawn(
+    doc: &Value,
+    logic: Option<&Arrays>,
+    when: impl Fn(&str, &Value) -> Option<i64>,
+    folded: &mut Folded,
+) -> Map<String, Value> {
+    let mut out = Map::new();
     for (id, item) in meshes(doc) {
         let Some(skin) = Skin::read(id, item) else {
             continue;
@@ -911,6 +907,9 @@ pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
                 None => continue,
             },
         };
+        let Some(t) = when(&skin.on(), &doc["arrays"][&form]) else {
+            continue;
+        };
         let Some(target) = skin.target(doc, array) else {
             continue;
         };
@@ -918,39 +917,56 @@ pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
             continue;
         };
         let read = Read::whole(&json!({"as": "f64"}), "vec3");
-        let Some(m) = read.and_then(|r| columns::mapped(&r, array, t, None)) else {
+        let last = folded.remove(&form);
+        let Some(m) = read.and_then(|r| columns::mapped(&r, array, t, last.as_ref())) else {
             continue;
         };
         let origin = Skin::origin(&target.1);
         let lost = m.hidden.iter().any(|h| *h);
         let hidden = lost || m.values.chunks(3).any(|p| far(p, origin).is_some());
         let positions: Vec<Value> = m.values.chunks(3).map(|p| json!(p)).collect();
-        writes.push((target, kind == "tube@1", hidden, positions));
-    }
-    let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) else {
-        return;
-    };
-    for ((id, built, auto), path, hidden, positions) in writes {
-        if auto {
-            items.entry(id.clone()).or_insert(built);
-        }
-        let Some(item) = items.get_mut(&id).and_then(Value::as_object_mut) else {
+        folded.insert(form, m);
+        let (id, own) = target;
+        let mut item = out.remove(&id).unwrap_or_else(|| own.clone());
+        let Some(fields) = item.as_object_mut() else {
             continue;
         };
+        fields.insert(UNSKINNED.into(), own);
         if hidden {
-            item.insert("visible".into(), Value::Bool(false));
-            continue;
-        }
-        item.remove("at");
-        item.remove("parent");
-        if path {
-            if let Some(params) = item.get_mut("params").and_then(Value::as_object_mut) {
+            fields.insert("visible".into(), Value::Bool(false));
+        } else {
+            fields.remove("at");
+            fields.remove("parent");
+            if kind != "tube@1" {
+                fields.insert("skin".into(), json!({ "positions": positions }));
+            } else if let Some(Value::Object(params)) = fields.get_mut("params") {
                 params.insert("path".into(), Value::Array(positions));
             }
-        } else {
-            item.insert("skin".into(), json!({ "positions": positions }));
         }
+        out.insert(id, item);
     }
+    out
+}
+
+pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
+    let drawn = skins_drawn(doc, logic, |_, _| Some(t), &mut Folded::new());
+    if let Some(items) = doc.get_mut("items").and_then(Value::as_object_mut) {
+        items.extend(drawn);
+    }
+}
+
+pub struct Skinned<'d> {
+    pub by: &'d str,
+    pub on: String,
+    pub form: String,
+}
+
+pub fn skinned(doc: &Value) -> impl Iterator<Item = Skinned<'_>> {
+    meshes(doc).filter_map(|(by, mesh)| {
+        let skin = Skin::read(by, mesh)?;
+        let (on, form) = (skin.on(), skin.form());
+        Some(Skinned { by, on, form })
+    })
 }
 
 pub fn drawn_at(doc: &Value, id: &str, item: &Value, t: i64) -> Vec<(u32, Vec<V3>, Vec<u32>)> {
@@ -986,27 +1002,10 @@ pub fn colliders(doc: &Value) -> Vec<(String, Value)> {
 }
 
 pub(crate) fn spec() -> KindSpec {
-    let name = |name: &'static str| {
-        p(
-            name,
-            "name",
-            "",
-            Value::Null,
-            "geometry",
-            Value::Null,
-            Value::Null,
-        )
-    };
+    let name =
+        |name: &'static str| from_default(name, "name", "", "geometry", Value::Null, Value::Null);
     let whole = |name: &'static str, ty: &'static str| {
-        p(
-            name,
-            ty,
-            "",
-            Value::Null,
-            "geometry",
-            Value::Null,
-            Value::Null,
-        )
+        from_default(name, ty, "", "geometry", Value::Null, Value::Null)
     };
     KindSpec {
         kind: KIND,

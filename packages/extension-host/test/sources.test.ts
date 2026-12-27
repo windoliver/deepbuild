@@ -6,28 +6,19 @@
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
-import { openRecord, type Event, type RecordStore } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { keychainStore, openExtensionHost, secretServiceStore, openTrust, packageDigest, type ExtensionHost, type HttpAnswer, type HttpClient, type HttpRequest, type SecretStore } from '../src/index.js';
+import type { Event, RecordStore } from '@deepbuild/record';
+import { keychainStore, secretServiceStore, packageDigest, type ExtensionHost, type HttpAnswer, type HttpClient, type HttpRequest, type SecretStore } from '../src/index.js';
 
 import { nodeHttp, Sources } from '../src/sources.js';
+import { cleanup, closing, openCore, openHost, running, temp } from './package.js';
 
-const dirs: string[] = [];
-const closing: { close(): Promise<void> }[] = [];
 afterAll(async () => {
-  for (const c of closing.reverse()) await c.close().catch(() => undefined);
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  for (const c of closing.splice(0).reverse()) await c.close().catch(() => undefined);
+  await cleanup();
 });
-const temp = (): string => {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), 'deep-src-test-')));
-  dirs.push(d);
-  return d;
-};
 
 const KEY = 'mk/test+51f0c9=';
 const MARKET = 'api.market.example';
@@ -78,25 +69,14 @@ const status = (s: number): HttpAnswer => ({ status: s, headers: {}, body: '' })
 
 interface World { h: ExtensionHost; record: RecordStore; store: ReturnType<typeof memory>; again(): Promise<ExtensionHost>; events(kind: string): Promise<Event[]> }
 async function world(pkg: { folder: string; digest: string }, options: { client: HttpClient; now?: () => number; browse?: (url: string) => Promise<void>; grant?: string[] }): Promise<World> {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  const trust = await openTrust({ record, now: Date.now });
-  const home = join(dir, 'home');
-  mkdirSync(home);
+  const core = await openCore();
+  const { record } = core;
   const store = memory();
   const manifest = JSON.parse(readFileSync(join(pkg.folder, 'deepbuild.json'), 'utf8')) as { id: string };
-  const open = async (): Promise<ExtensionHost> => {
-    const h = await openExtensionHost({
-      record, supervisor, trust, home, now: options.now ?? Date.now, release: [{ id: manifest.id, version: '1.0.0', digest: pkg.digest }],
-      secrets: store, http: options.client, ...(options.browse ? { browse: options.browse } : {}),
-    });
-    closing.push(h);
-    await h.ready();
-    return h;
-  };
+  const open = (): Promise<ExtensionHost> => openHost(core, {
+    now: options.now ?? Date.now, release: [{ id: manifest.id, version: '1.0.0', digest: pkg.digest }],
+    secrets: store, http: options.client, ...(options.browse ? { browse: options.browse } : {}),
+  });
   /** A host on this home, as after a restart of the hub, loading what is installed. */
   const again = async (): Promise<ExtensionHost> => {
     const h = await open();
@@ -104,9 +84,7 @@ async function world(pkg: { folder: string; digest: string }, options: { client:
     return h;
   };
   const h = await open();
-  const p = await h.install({ from: pkg.folder, builtBy: null, grant: { hosts: (options.grant ?? [MARKET]).map((host) => ({ host, quota: { calls: 1000, per_ms: 3_600_000 } })) } });
-  expect((await h.check(p)).passed).toBe(true);
-  expect((await h.load(p)).status).toBe('loaded');
+  await running(h, { from: pkg.folder, builtBy: null, grant: { hosts: (options.grant ?? [MARKET]).map((host) => ({ host, quota: { calls: 1000, per_ms: 3_600_000 } })) } });
   const events = async (kind: string) => (await record.read({ after: 0, limit: 10_000 })).filter((e) => e.kind === kind);
   return { h, record, store, again, events };
 }

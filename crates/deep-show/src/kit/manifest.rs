@@ -3,6 +3,7 @@
 //! document with a sidecar of existing check kinds and named oracles from the runner's closed
 //! list. A sidecar is data only: no formula, no code.
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
@@ -115,27 +116,19 @@ impl Entry {
 
     /// The sidecar's checks.
     pub fn checks(&self) -> Vec<&Map<String, Value>> {
-        self.sidecar
-            .get("checks")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        elements_in(self.sidecar.get("checks"))
             .filter_map(Value::as_object)
             .collect()
     }
 
     /// The exact codes it names, when it names them.
     pub fn codes(&self) -> Option<Vec<String>> {
-        let list = self.sidecar.get("codes")?.as_array()?;
-        Some(
-            list.iter()
-                .filter_map(|c| c.as_str().map(str::to_string))
-                .collect(),
-        )
+        let list = self.sidecar.get("codes").filter(|c| c.is_array())?;
+        Some(crate::strings_in(Some(list)))
     }
 
     pub fn oracles(&self) -> Vec<String> {
-        strings(self.sidecar.get("oracles"))
+        crate::strings_in(self.sidecar.get("oracles"))
     }
 
     fn to_json(&self) -> Value {
@@ -144,14 +137,6 @@ impl Entry {
             "profile": self.profile, "document": self.document, "sidecar": self.sidecar,
         })
     }
-}
-
-fn strings(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.as_str().map(str::to_string))
-        .collect()
 }
 
 /// The manifest: the categories, oracles and check kinds, every kind the build registers, and

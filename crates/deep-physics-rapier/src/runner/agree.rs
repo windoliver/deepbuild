@@ -57,34 +57,14 @@ fn gap_to(tris: &[[V3; 3]], p: V3) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-struct Grid {
-    name: &'static str,
-    dir: V3,
-}
-
-fn grids() -> [Grid; 5] {
+fn grids() -> [(&'static str, V3); 5] {
     let (s, c) = (0.5, 0.75f64.sqrt());
     [
-        Grid {
-            name: "down",
-            dir: [0.0, -1.0, 0.0],
-        },
-        Grid {
-            name: "slant_x+",
-            dir: [s, -c, 0.0],
-        },
-        Grid {
-            name: "slant_x-",
-            dir: [-s, -c, 0.0],
-        },
-        Grid {
-            name: "slant_z+",
-            dir: [0.0, -c, s],
-        },
-        Grid {
-            name: "slant_z-",
-            dir: [0.0, -c, -s],
-        },
+        ("down", [0.0, -1.0, 0.0]),
+        ("slant_x+", [s, -c, 0.0]),
+        ("slant_x-", [-s, -c, 0.0]),
+        ("slant_z+", [0.0, -c, s]),
+        ("slant_z-", [0.0, -c, -s]),
     ]
 }
 
@@ -99,14 +79,10 @@ impl Run {
 
     fn built_shapes(&self, call: &Value) -> Option<Value> {
         let (scene, doc) = world_of(call)?;
-        let (world, _) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let resolved = match shapes::resolve(Some(scene), doc, shapes::planted_lod()) {
-            Ok(r) => r,
-            Err(e) => return Some(refused(&e)),
-        };
+        let (world, _) = or_answer!(self.subject(call)?);
+        let resolved = or_answer!(
+            shapes::resolve(Some(scene), doc, shapes::planted_lod()).map_err(|e| refused(&e))
+        );
         let listed: Map<String, Value> = resolved
             .iter()
             .map(|r| (r.id.clone(), shapes::reply(r)))
@@ -115,14 +91,8 @@ impl Run {
     }
 
     fn active_edges(&self, call: &Value) -> Option<Value> {
-        let (doc, _) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let w = match super::laws::check(&doc, self) {
-            Ok(w) => w,
-            Err(e) => return Some(refused(&e)),
-        };
+        let (doc, _) = or_answer!(self.subject(call)?);
+        let w = or_answer!(super::laws::check(&doc, self).map_err(|e| refused(&e)));
         let reported = w.edges.iter().filter_map(|(id, rule)| {
             let s = crate::shared(&w.shapes, &w.shapes[id])?;
             let field = matches!(
@@ -177,20 +147,11 @@ impl Run {
             .get("tolerance")
             .map_or(Some(0.001), Value::as_f64)
             .filter(|t| *t >= 0.0)?;
-        let (world, _) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let (w, b) = match self.build(&world) {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let resolved = |lod| shapes::resolve(Some(scene), doc, lod);
-        let coarse = shapes::planted_lod().then(|| resolved(true)).transpose();
-        let (drawn, coarse) = match (resolved(false), coarse) {
-            (Ok(drawn), Ok(coarse)) => (drawn, coarse),
-            (Err(e), _) | (_, Err(e)) => return Some(refused(&e)),
-        };
+        let (world, _) = or_answer!(self.subject(call)?);
+        let (w, b) = or_answer!(self.build(&world));
+        let resolved = |lod| shapes::resolve(Some(scene), doc, lod).map_err(|e| refused(&e));
+        let drawn = or_answer!(resolved(false));
+        let coarse = or_answer!(shapes::planted_lod().then(|| resolved(true)).transpose());
         let made = coarse.as_ref().unwrap_or(&drawn);
         let mut failures = Vec::new();
         let mut rays = 0usize;
@@ -276,24 +237,19 @@ impl Run {
                 }
                 z
             };
-            for g in grids() {
-                let near = beside(&tris, g.dir, middle, [&xs, &zs]);
+            for (grid, dir) in grids() {
+                let near = beside(&tris, dir, middle, [&xs, &zs]);
                 for k in 0..n * n {
                     let (x, z) = (xs[k % n], zs[k / n]);
-                    let from = match g.name {
+                    let from = match grid {
                         "down" => [x, hi[1] + 1.0, z],
-                        _ => sub([x, middle, z], scaled(g.dir, reach)),
+                        _ => sub([x, middle, z], scaled(dir, reach)),
                     };
                     let max = 2.0 * reach + (hi[1] - lo[1]);
                     rays += 1;
-                    let drawn_hit = hit_of(near[k].iter().map(|t| &tris[*t]), from, g.dir);
-                    let shape_hit = ours(&Query::Ray {
-                        from,
-                        dir: g.dir,
-                        max,
-                    })
-                    .map(|h| h.distance);
-                    let at = |t: f64| add(from, scaled(g.dir, t));
+                    let drawn_hit = hit_of(near[k].iter().map(|t| &tris[*t]), from, dir);
+                    let shape_hit = ours(&Query::Ray { from, dir, max }).map(|h| h.distance);
+                    let at = |t: f64| add(from, scaled(dir, t));
                     let gap = match (drawn_hit, shape_hit) {
                         (None, None) => None,
                         (drawn, Some(s)) => {
@@ -328,7 +284,7 @@ impl Run {
                         largest = Some((gap, worst));
                     }
                     if failures.len() < REPORTED * names_len(call) {
-                        failures.push(json!({"shape": name, "ray": {"grid": g.name, "index": k, "from": from, "dir": g.dir},
+                        failures.push(json!({"shape": name, "ray": {"grid": grid, "index": k, "from": from, "dir": dir},
                                              "gap": gap, "side": side, "drawn": drawn_hit, "collided": shape_hit}));
                     }
                 }
@@ -369,13 +325,13 @@ mod tests {
             })
             .collect();
         let lines: Vec<f64> = (0..16).map(|i| f64::from(i) / 8.0 - 1.0).collect();
-        for g in grids() {
-            let near = beside(&tris, g.dir, 0.0, [&lines, &lines]);
+        for (grid, dir) in grids() {
+            let near = beside(&tris, dir, 0.0, [&lines, &lines]);
             for (k, few) in near.iter().enumerate() {
                 let at = [lines[k % 16], 0.0, lines[k / 16]];
-                let from = sub(at, scaled(g.dir, 4.0));
-                let found = hit_of(few.iter().map(|t| &tris[*t]), from, g.dir);
-                assert_eq!(found, hit_of(tris.iter(), from, g.dir), "{} {k}", g.name);
+                let from = sub(at, scaled(dir, 4.0));
+                let found = hit_of(few.iter().map(|t| &tris[*t]), from, dir);
+                assert_eq!(found, hit_of(tris.iter(), from, dir), "{grid} {k}");
             }
         }
     }

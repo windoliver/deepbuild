@@ -92,15 +92,7 @@ fn a_frame_draws_only_the_strokes_its_build_has_reached() {
                 "d": "M 0 10 L 90 10 M 0 30 L 90 30 M 0 50 L 90 50 M 0 70 L 90 70",
                 "build": {"progress": progress}, "paint": {"stroke": {"role": "ink", "width": 2}}}}},
         });
-        let doc = doc.as_object().unwrap();
-        let f = frame(
-            doc,
-            doc["items"].as_object().unwrap(),
-            &palette(),
-            &Record::default(),
-            1.0,
-        )
-        .unwrap();
+        let f = draw(&doc).unwrap();
         f.layers
             .iter()
             .flat_map(|l| &l.marks)
@@ -127,15 +119,7 @@ fn a_path_draws_its_fill_and_its_stroke_each_in_its_own_role() {
             "d": "M 10 90 L 90 90 L 70 10 L 30 10 Z",
             "paint": {"fill": {"role": "ground"}, "stroke": {"role": "ink", "width": 4}}}}},
     });
-    let doc = doc.as_object().unwrap();
-    let f = frame(
-        doc,
-        doc["items"].as_object().unwrap(),
-        &palette(),
-        &Record::default(),
-        1.0,
-    )
-    .unwrap();
+    let f = draw(&doc).unwrap();
     let painted: Vec<(&str, Fill)> = f
         .layers
         .iter()
@@ -216,6 +200,46 @@ fn a_rect_mask_clips_its_children_and_a_collection_to_its_box() {
         .iter()
         .flat_map(|l| &l.marks)
         .all(|d| !d.mark.item().starts_with('m')));
+}
+
+#[test]
+fn a_matte_covers_each_copy_a_band_makes_with_the_source_beside_it() {
+    let rect = |at: [f64; 4]| {
+        json!({"kind": "rect@1", "layer": "main", "parent": "band",
+            "params": {"box": at, "paint": {"fill": {"role": "ink"}}}})
+    };
+    let left = |drawn: &Drawn| drawn.mark.bounds().unwrap()[0];
+    let source = |scope: &Scope| match scope {
+        Scope::Matte { source, .. } => Some(left(&source[0])),
+        _ => None,
+    };
+    let covered = |repeated: bool| {
+        let mut spot = rect([20.0, 0.0, 10.0, 10.0]);
+        spot["visible"] = json!(false);
+        let mut matte = json!({"kind": "matte@1", "layer": "main", "parent": "band",
+            "params": {"mode": "alpha", "source": "spot", "applies_to": "wide"}});
+        if !repeated {
+            spot["parent"] = Value::Null;
+            matte["parent"] = Value::Null;
+        }
+        let frame = draw(&board(json!({
+            "band": {"kind": "group@1", "layer": "main",
+                "params": {"parallax": {"repeat": [100, 0], "repeat_count": 3}}},
+            "spot": spot, "wide": rect([0.0, 0.0, 90.0, 10.0]), "matte": matte,
+        })));
+        let frame = frame.unwrap();
+        let marks = frame.layers.iter().flat_map(|layer| &layer.marks);
+        let covered = marks.map(|drawn| {
+            let sources = drawn.scopes.iter().filter_map(source);
+            (left(drawn), sources.collect::<Vec<_>>())
+        });
+        let mut covered: Vec<(f64, Vec<f64>)> = covered.collect();
+        covered.sort_by(|a, b| a.0.total_cmp(&b.0));
+        covered
+    };
+    let copies = [-100.0, 0.0, 100.0];
+    assert_eq!(covered(true), copies.map(|at| (at, vec![at + 20.0])));
+    assert_eq!(covered(false), copies.map(|at| (at, vec![20.0])));
 }
 
 #[test]
@@ -552,10 +576,7 @@ fn an_italic_text_is_slanted_and_a_normal_run_inside_it_stays_upright() {
     );
     assert_eq!(
         text_glyphs(json!({"text": "Ink", "style": "oblique"})).unwrap_err(),
-        Refused {
-            code: "bad_doc",
-            path: "items/t/params/style".into()
-        }
+        Refused::new("bad_doc", "items/t/params/style")
     );
 }
 
@@ -588,6 +609,14 @@ fn a_template_of_words_wraps_at_its_box_and_one_showing_a_number_stays_on_one_li
         [4, 1],
         "lines a template of words and one of a number take in a 120 u box"
     );
+}
+
+#[test]
+fn a_frame_refuses_an_animation_layer_by_name_as_it_cannot_play_one() {
+    let doc = board(json!({"swell": {"kind": "anim.layer@1", "layer": "main", "params": {}}}));
+    let refused = draw(&doc).err().map(|refused| (refused.code, refused.path));
+    let named = "items/swell/kind: anim.layer@1".to_string();
+    assert_eq!(refused, Some(("module_missing", named)));
 }
 
 #[test]

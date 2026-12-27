@@ -11,10 +11,6 @@ impl Pixels {
     pub const ZERO: Pixels = Pixels(0.);
     pub const MAX: Pixels = Pixels(f32::MAX);
 
-    pub fn as_f32(self) -> f32 {
-        self.0
-    }
-
     pub fn floor(self) -> Pixels {
         Pixels(self.0.floor())
     }
@@ -130,12 +126,6 @@ arithmetic!(ScaledPixels);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DevicePixels(pub i32);
-
-impl From<i32> for DevicePixels {
-    fn from(v: i32) -> DevicePixels {
-        DevicePixels(v)
-    }
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
 pub struct Rems(pub f32);
@@ -312,10 +302,6 @@ pub fn size<T>(width: T, height: T) -> Size<T> {
 }
 
 impl<T> Size<T> {
-    pub fn new(width: T, height: T) -> Self {
-        Size { width, height }
-    }
-
     pub fn map<U>(self, f: impl Fn(T) -> U) -> Size<U> {
         Size {
             width: f(self.width),
@@ -325,13 +311,6 @@ impl<T> Size<T> {
 }
 
 impl Size<Pixels> {
-    pub fn full() -> Size<DefiniteLength> {
-        Size {
-            width: relative(1.),
-            height: relative(1.),
-        }
-    }
-
     pub fn scale(&self, factor: f32) -> Size<ScaledPixels> {
         Size {
             width: self.width.scale(factor),
@@ -384,20 +363,12 @@ where
         self.origin.y + self.size.height
     }
 
-    pub fn top_left(&self) -> Point<T> {
-        self.origin
-    }
-
     pub fn top_right(&self) -> Point<T> {
         point(self.right(), self.top())
     }
 
     pub fn bottom_left(&self) -> Point<T> {
         point(self.left(), self.bottom())
-    }
-
-    pub fn bottom_right(&self) -> Point<T> {
-        point(self.right(), self.bottom())
     }
 
     pub fn contains(&self, p: &Point<T>) -> bool {
@@ -486,13 +457,6 @@ impl Bounds<Pixels> {
         )
     }
 
-    pub fn centered_at(center: Point<Pixels>, size: Size<Pixels>) -> Self {
-        Bounds {
-            origin: point(center.x - size.width / 2., center.y - size.height / 2.),
-            size,
-        }
-    }
-
     pub fn dilate(&self, amount: Pixels) -> Self {
         Bounds {
             origin: point(self.origin.x - amount, self.origin.y - amount),
@@ -503,40 +467,11 @@ impl Bounds<Pixels> {
         }
     }
 
-    pub fn inset(&self, amount: Pixels) -> Self {
-        self.dilate(-amount)
-    }
-
     pub fn scale(&self, factor: f32) -> Bounds<ScaledPixels> {
         Bounds {
             origin: self.origin.scale(factor),
             size: self.size.scale(factor),
         }
-    }
-
-    pub fn to_device(&self, factor: f32) -> Bounds<DevicePixels> {
-        let l = (self.left().0 * factor).floor() as i32;
-        let t = (self.top().0 * factor).floor() as i32;
-        let r = (self.right().0 * factor).ceil() as i32;
-        let b = (self.bottom().0 * factor).ceil() as i32;
-        Bounds::from_corners(
-            point(DevicePixels(l), DevicePixels(t)),
-            point(DevicePixels(r), DevicePixels(b)),
-        )
-    }
-}
-
-impl Add for DevicePixels {
-    type Output = DevicePixels;
-    fn add(self, o: DevicePixels) -> DevicePixels {
-        DevicePixels(self.0 + o.0)
-    }
-}
-
-impl Sub for DevicePixels {
-    type Output = DevicePixels;
-    fn sub(self, o: DevicePixels) -> DevicePixels {
-        DevicePixels(self.0 - o.0)
     }
 }
 

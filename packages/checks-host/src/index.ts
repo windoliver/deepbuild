@@ -9,7 +9,7 @@ import { kitFor } from './kit.js';
 import { runHost } from './run.js';
 import type { HostFill, HostKind, HostLink, HostSpec, KitKind, TestHost } from './types.js';
 
-export type { HostFill, HostKind, HostLink, HostSpec, Listener, MachineAsk, MachineDraft, MachineSpec, Probe, RelaySpec, SettingSpec, TestHost } from './types.js';
+export type { HostFill, HostKind, HostLink, HostSpec, Listener, MachineAsk, MachineDraft, MachineSpec, Probe, SettingSpec, TestHost } from './types.js';
 export { draftMachine } from './draft.js';
 
 /** Each kind's budget per run: one SSH call, no cost; a machine check's restart, its endpoint answering again and its benchmark take the longest. */

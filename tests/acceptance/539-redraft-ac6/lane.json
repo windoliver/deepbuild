@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac6-taste.test.ts builds deep-show and #544's assembler with cargo and runs them, draws the app's window 15 times on macOS's GPU, and writes its pictures to docs/evidence/539-redraft-ac6/", "timed": [], "slow": ["ac6-taste.test.ts"] }

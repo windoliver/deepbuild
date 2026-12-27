@@ -26,21 +26,24 @@ use std::sync::Arc;
 use serde_json::{json, Map, Value};
 
 use crate::area::{held, within, Area};
+use crate::camera::three;
 use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
-use crate::document::member;
-use crate::kinds::with_defaults;
+use crate::document::{elements_in, entries_in, hidden_by, member};
 
 mod axes;
 mod depth;
 pub mod follow;
 mod glide;
 mod nav;
+mod page;
 mod picks;
 pub mod places;
 mod view;
 pub use axes::{axis_places, Marker, DOT};
 use depth::{face_depth, path_depth};
-pub use glide::{reset_keys, resets};
+pub use glide::{goes, reset_keys, resets};
+use page::{camera_of, size_in};
+pub use page::{flat_camera, roams, turned_flat};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 pub use view::Clamp;
 
@@ -125,6 +128,7 @@ pub enum Event {
     Pad,
     Motion,
     Device,
+    Behind,
     /// An entry on one of the canvas's view controls (Scope and input classes: view class), the
     /// value `null` to clear it: `filter` `{kinds, writers}`, `isolate` an item ID, `lens`
     /// `writer` or `changed`, `time` the flicks the view shows the record as of, `compare` the
@@ -233,7 +237,7 @@ pub fn region_about(c: [f64; 2], within: [f64; 4]) -> [f64; 4] {
     let side = |i: usize| {
         let (lo, len) = (within[i], within[i + 2]);
         let w = REGION.min(len.max(0.0));
-        let start = (c[i] - w / 2.0).clamp(lo, lo + len - w);
+        let start = (c[i] - w / 2.0).min(lo + len - w).max(lo);
         (start, w)
     };
     let ((x, w), (y, h)) = (side(0), side(1));
@@ -350,6 +354,7 @@ pub enum Hit {
 struct Press {
     at: [f64; 2],
     hit: Hit,
+    target: Option<PickTarget>,
     /// The content point under the press and the offsets then: a drag keeps it under the pointer.
     grabbed: [f64; 2],
     from: Offsets,
@@ -396,16 +401,12 @@ pub struct Scope {
     follow: Option<follow::Follow>,
     nav: nav::Nav,
     size: Option<[f64; 2]>,
+    roams: bool,
+    flat_page: bool,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
     crate::ops::hypot(a[0] - b[0], a[1] - b[1])
-}
-
-/// Three numbers of `value`, or `None`.
-fn three(value: Option<&Value>) -> Option<[f64; 3]> {
-    let a = value?.as_array().filter(|a| a.len() == 3)?;
-    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
 }
 
 /// The items a press can hit, in the order they stack, bottom first: in a flat view those with
@@ -414,13 +415,18 @@ fn three(value: Option<&Value>) -> Option<[f64; 3]> {
 /// added.
 fn targets(doc: &Value, flat: bool) -> Vec<Target> {
     let items = member(doc, "items").and_then(Value::as_object);
-    let pos = |item: &Value| three(member(item, "at").and_then(|a| member(a, "pos")));
+    let pos = |item: &Value| {
+        member(item, "at")
+            .and_then(|a| member(a, "pos"))
+            .and_then(three)
+    };
     let mut out: Vec<Target> = items
         .into_iter()
         .flatten()
         .filter_map(|(id, item)| {
             let params = member(item, "params");
-            let bounds = if flat {
+            let area = crate::area::read(params);
+            let bounds = if flat || area.is_some() {
                 let b = params.and_then(|p| member(p, "box"))?;
                 let at = pos(item).unwrap_or([0.0; 3]);
                 match b.as_array() {
@@ -452,13 +458,11 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
                     up = member(p, "parent").and_then(Value::as_str);
                 }
                 let size = params.and_then(|p| member(p, "size"));
-                let size = three(size).or_else(|| size?.as_f64().map(|s| [s; 3]));
-                let points: Vec<[f64; 3]> = params
-                    .and_then(|p| member(p, "points"))
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|q| three(Some(q)))
+                let size = size
+                    .and_then(three)
+                    .or_else(|| size?.as_f64().map(|s| [s; 3]));
+                let points: Vec<[f64; 3]> = elements_in(params.and_then(|p| member(p, "points")))
+                    .filter_map(three)
                     .map(|q| [0, 1, 2].map(|k| q[k] + centre[k]))
                     .collect();
                 match (points.len() >= 2, size) {
@@ -481,7 +485,7 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
                 order: text("order").unwrap_or_default(),
                 drawn: member(item, "drawn").and_then(Value::as_u64),
                 bounds,
-                area: crate::area::read(params.filter(|_| flat)),
+                area,
             })
         })
         .collect();
@@ -493,6 +497,11 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
     out
 }
 
+fn profile_of(doc: &Value) -> String {
+    let profile = member(doc, "profile").and_then(Value::as_str);
+    profile.unwrap_or_default().to_string()
+}
+
 impl Scope {
     /// The scope of a canvas showing `doc` in `panel` (window px) on a display of `display` px:
     /// the document's own camera, or a flat one over its page when it names none.
@@ -502,42 +511,13 @@ impl Scope {
         display: [f64; 2],
         planted: Planted,
     ) -> Result<Scope, Refused> {
-        let camera = member(doc, "camera")
-            .and_then(Value::as_str)
-            .and_then(|id| member(doc, "items")?.get(id))
-            .filter(|c| member(c, "kind").and_then(Value::as_str) == Some("camera@1"));
-        let (params, path) = match camera {
-            Some(c) => (
-                member(c, "params")
-                    .and_then(Value::as_object)
-                    .cloned()
-                    .unwrap_or_default(),
-                "camera/params".to_string(),
-            ),
-            None => {
-                let size = |i: usize| {
-                    member(doc, "size")
-                        .and_then(|s| s.get(i))
-                        .and_then(Value::as_f64)
-                        .unwrap_or(panel[2 + i])
-                };
-                let mut p = Map::new();
-                p.insert("projection".into(), json!("orthographic"));
-                p.insert("target".into(), json!([size(0) / 2.0, size(1) / 2.0, 0.0]));
-                p.insert("view_width".into(), json!(size(0)));
-                (p, "size".to_string())
-            }
-        };
-        let spec = Spec::read(&with_defaults("camera@1", &params), &path)?;
-        let rig = spec.rig(&path)?;
+        let eyed = camera_of(doc, panel, false).is_ok_and(|(_, rig)| !rig.flat);
+        let (spec, rig) = camera_of(doc, panel, !eyed)?;
         Ok(Scope {
             spec,
             rig,
             offsets: Offsets::default(),
-            profile: member(doc, "profile")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
+            profile: profile_of(doc),
             panel,
             display,
             full_screen: false,
@@ -556,11 +536,26 @@ impl Scope {
             glide: Default::default(),
             follow: None,
             nav: Default::default(),
-            size: member(doc, "size")
-                .and_then(Value::as_array)
-                .and_then(|s| Some([s.first()?.as_f64()?, s.get(1)?.as_f64()?]))
-                .filter(|s| s[0] > 0.0 && s[1] > 0.0),
+            size: size_in(doc),
+            roams: roams(doc),
+            flat_page: !eyed,
         })
+    }
+
+    pub fn revised(&mut self, doc: &Value, flat_page: bool) -> Result<(), Refused> {
+        let was = (self.flat_page, self.rig.flat);
+        self.flat_page = flat_page;
+        self.shot_camera(doc, None)?;
+        self.profile = profile_of(doc);
+        if (self.flat_page, self.rig.flat) != was {
+            self.offsets = Offsets::default();
+            self.levels.clear();
+            self.press = None;
+            self.glide = Default::default();
+            self.nav = Default::default();
+            self.unfollow();
+        }
+        Ok(())
     }
 
     /// #1498: the text selection, which the host copies on ⌘C and outlines.
@@ -600,18 +595,15 @@ impl Scope {
                 .map(|i| (id, i)),
             _ => None,
         };
-        let at = self.rig.flat.then(|| self.content(p, &self.offsets));
+        let at = self.page_point(p);
         let Some((id, item)) = item else {
-            let page = [0, 1].map(|i| {
-                member(doc, "size")
-                    .and_then(|s| s.get(i))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0)
-            });
+            let [wide, high] = size_in(doc).unwrap_or_default();
+            let shown = self.region().filter(|_| self.roaming());
+            let within = shown.unwrap_or([0.0, 0.0, wide, high]);
             return Pointed {
                 id: None,
                 precision: Precision::Region,
-                region: at.map(|c| region_about(c, [0.0, 0.0, page[0], page[1]])),
+                region: at.map(|c| region_about(c, within)),
                 quote: None,
             };
         };
@@ -647,8 +639,8 @@ impl Scope {
         }
     }
 
-    /// The items the view hides: those the filter names by kind or writer, and outside an
-    /// isolated item, its parents and its children, by ID. The document keeps them all.
+    /// The items the view hides, by ID: those its filter names with what they hold, and outside an
+    /// isolated item, its parents and its children. The document keeps them all.
     pub fn hidden(&self, doc: &Value) -> Vec<String> {
         // With no filter and no isolation, the usual state, nothing is hidden: no walk.
         let v = &self.view;
@@ -658,41 +650,24 @@ impl Scope {
         let Some(items) = member(doc, "items").and_then(Value::as_object) else {
             return Vec::new();
         };
-        let parent = |id: &str| {
-            items
-                .get(id)
-                .and_then(|i| member(i, "parent"))
-                .and_then(Value::as_str)
-        };
+        let parent = |id: &str| items.get(id).and_then(|i| member(i, "parent")?.as_str());
         // Whether `id` is `of` or nested under it.
         let under = |id: &str, of: &str| {
-            let mut at = Some(id);
-            let mut steps = 0;
-            while let Some(a) = at.filter(|_| steps <= items.len()) {
-                if a == of {
-                    return true;
-                }
-                at = parent(a);
-                steps += 1;
-            }
-            false
+            let around = std::iter::successors(Some(id), |at| parent(at));
+            around.take(items.len() + 1).any(|at| at == of)
+        };
+        let named = |item: &Value| {
+            let kind = member(item, "kind").and_then(Value::as_str).unwrap_or("");
+            let writer = writer_of(doc, item);
+            v.kinds.iter().any(|k| k == kind)
+                || writer.is_some_and(|writer| v.writers.iter().any(|w| w == writer))
         };
         items
             .iter()
             .filter(|(id, item)| {
-                if member(item, "kind").and_then(Value::as_str) == Some("camera@1") {
-                    return false;
-                }
-                let kind = member(item, "kind").and_then(Value::as_str).unwrap_or("");
-                let filtered = self.view.kinds.iter().any(|k| k == kind)
-                    || writer_of(doc, item)
-                        .is_some_and(|w| self.view.writers.iter().any(|x| x == w));
-                let outside = self
-                    .view
-                    .isolate
-                    .as_deref()
-                    .is_some_and(|keep| !under(id, keep) && !under(keep, id));
-                filtered || outside
+                let outside = |keep: &String| !under(id, keep) && !under(keep, id);
+                member(item, "kind").and_then(Value::as_str) != Some("camera@1")
+                    && (hidden_by(items, item, named) || v.isolate.as_ref().is_some_and(outside))
             })
             .map(|(id, _)| id.clone())
             .collect::<std::collections::BTreeSet<_>>()
@@ -710,10 +685,7 @@ impl Scope {
         let changed = before.map(|b| diff(b, doc)).unwrap_or_default();
         let roles: Map<String, Value> = match self.view.lens {
             None => Map::new(),
-            Some(lens) => member(doc, "items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
+            Some(lens) => entries_in(member(doc, "items"))
                 .map(|(id, item)| {
                     let role = match lens {
                         Lens::Changed if changed.contains_key(id) => "accent",
@@ -747,10 +719,7 @@ impl Scope {
     /// a digest of a record state a selected item shows (`verdict.made`'s `key.state_digests`,
     /// by the handle a bound value reads), in ID order.
     pub fn stale_if_changed(&self, doc: &Value, verdicts: &Map<String, Value>) -> Vec<String> {
-        let handles: Vec<&str> = member(doc, "bound_values")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let handles: Vec<&str> = entries_in(member(doc, "bound_values"))
             .filter(|(_, b)| {
                 let target = member(b, "target").and_then(Value::as_str).unwrap_or("");
                 self.selection
@@ -836,23 +805,13 @@ impl Scope {
         let Some(size) = self.size else {
             return room;
         };
-        let k = (room[0] / size[0]).min(room[1] / size[1]);
-        [size[0] * k, size[1] * k]
+        let scales = [room[0] / size[0], room[1] / size[1]];
+        let k = scales[0].min(scales[1]);
+        [0, 1].map(|i| if scales[i] == k { room[i] } else { size[i] * k })
     }
 
     pub fn pose(&self) -> Pose {
         self.spec.pose(&self.rig, &self.offsets)
-    }
-
-    pub fn shot_camera(&mut self, posed: Option<&Map<String, Value>>) -> Result<(), Refused> {
-        let Some(params) = posed else {
-            return Ok(());
-        };
-        let path = "camera/params";
-        let spec = Spec::read(&with_defaults("camera@1", params), path)?;
-        self.rig = spec.rig(path)?;
-        self.spec = spec;
-        Ok(())
     }
 
     /// The panel moved to `panel` (window px) on a display of `display` px: a view popped out
@@ -883,12 +842,12 @@ impl Scope {
 
     /// u per px across the canvas, for a flat view.
     fn u_per_px(&self, offsets: &Offsets) -> f64 {
-        self.rig.view_width / offsets.zoom / self.rect()[2]
+        self.rig.view_width / offsets.zoom / self.drawn()[2]
     }
 
     /// The page point under `p` with `offsets`, in a flat view.
     fn content(&self, p: [f64; 2], offsets: &Offsets) -> [f64; 2] {
-        let r = self.rect();
+        let r = self.drawn();
         let k = self.u_per_px(offsets);
         let t = self.spec.pose(&self.rig, offsets).target;
         [
@@ -899,7 +858,7 @@ impl Scope {
 
     /// The pan that puts the page point `c` under `p` at `zoom`.
     fn pan_to(&self, c: [f64; 2], p: [f64; 2], zoom: f64) -> [f64; 3] {
-        let r = self.rect();
+        let r = self.drawn();
         let k = self.rig.view_width / zoom / r[2];
         [
             c[0] - (p[0] - (r[0] + r[2] / 2.0)) * k - self.spec.target[0],
@@ -940,12 +899,7 @@ impl Scope {
             .into_iter()
             .map(|set| (set, Some(READING.to_string())))
             .collect();
-        for control in member(doc, "controls")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, _)| k)
-        {
+        for control in entries_in(member(doc, "controls")).map(|(k, _)| k) {
             out.push((control.clone(), None));
             out.extend(
                 targets
@@ -1010,16 +964,22 @@ impl Scope {
     /// The topmost of `all` under `p`, inside the canvas: in a flat view the last-stacked box
     /// that holds it, in 3D the box whose face under it is nearest.
     fn target_at<'t>(&self, all: &'t [Target], p: [f64; 2]) -> Option<&'t Target> {
-        if self.rig.flat {
-            let c = self.content(p, &self.offsets);
-            return all
-                .iter()
-                .rev()
-                .find(|t| matches!(t.bounds, Bounds::Rect(r) if within(r, c) && held(&t.area, c)));
+        let on_page = |c: [f64; 2]| {
+            let mut from_the_top = all.iter().rev();
+            from_the_top
+                .find(|t| matches!(t.bounds, Bounds::Rect(r) if within(r, c) && held(&t.area, c)))
+        };
+        if let Some(c) = self.page_point(p) {
+            return on_page(c);
         }
-        let r = self.rect();
-        let frame = self.fitted([r[2], r[3]]);
-        let view = Projector::new(&self.pose(), frame, frame);
+        let r = self.drawn();
+        if !within(r, p) {
+            return None;
+        }
+        if let Some(card) = on_page(self.over_scene(p)) {
+            return Some(card);
+        }
+        let view = Projector::new(&self.pose(), [r[2], r[3]], [r[2], r[3]]);
         let at = [p[0] - r[0], p[1] - r[1]];
         let mut best: Option<(f64, &Target)> = None;
         for t in all.iter().rev() {
@@ -1106,7 +1066,7 @@ impl Scope {
     /// 3D the distance at which the box's bounding sphere fits the narrower side. A camera that
     /// pivots about its eye never moves its eye, so it isn't framed.
     fn frame(&mut self, bounds: &Bounds) {
-        let r = self.rect();
+        let r = self.drawn();
         let [lo, hi] = self.spec.user.zoom;
         let rect = match (bounds, bounds.box3()) {
             (Bounds::Rect(rect), _) if self.rig.flat => *rect,
@@ -1201,9 +1161,9 @@ impl Scope {
 
     /// #1498: a text drag's focus moved to the caret nearest `p`, on whichever text item it is nearest.
     fn select_to(&mut self, p: [f64; 2], texts: Option<&dyn Texts>) {
-        let c = self.content(p, &self.offsets);
-        if let (Some(range), Some(focus)) = (self.text.as_mut(), texts.and_then(|t| t.at(c, None)))
-        {
+        let caret = texts.zip(self.page_point(p));
+        let caret = caret.and_then(|(texts, c)| texts.at(c, None));
+        if let (Some(range), Some(focus)) = (self.text.as_mut(), caret) {
             range.focus = focus;
         }
     }
@@ -1243,9 +1203,8 @@ impl Scope {
                 // ⌥ on text a control doesn't pick: a text selection starts at the caret under the press, within the
                 // hit margin.
                 let margin = TEXT_MARGIN * self.u_per_px(&self.offsets);
-                let caret = texts
-                    .filter(|_| *alt && self.rig.flat)
-                    .and_then(|t| t.at(self.content(*p, &self.offsets), Some(margin)))
+                let caret = (texts.filter(|_| *alt).zip(self.page_point(*p)))
+                    .and_then(|(texts, c)| texts.at(c, Some(margin)))
                     .filter(|(item, _)| self.target_hit(doc, &Hit::Item(item.clone())).is_none());
                 let text = caret.is_some();
                 if let Some(caret) = caret {
@@ -1270,6 +1229,7 @@ impl Scope {
                         [0.0, 0.0]
                     },
                     from: self.offsets,
+                    target: self.target_hit(doc, &hit),
                     hit,
                     dragging: false,
                     double: double && !text,
@@ -1311,9 +1271,12 @@ impl Scope {
                     self.drag(*p);
                 }
                 if let Some(press) = self.press.take() {
+                    let named = |pick: &PickTarget| {
+                        doc["controls"][&pick.control]["targets"][&pick.option] == *pick.item
+                    };
                     if press.dragging || press.text {
                         self.last_click = None;
-                    } else if let Some(pick) = self.target_hit(doc, &press.hit) {
+                    } else if let Some(pick) = press.target.filter(named) {
                         // A click on a target picks its option or stage and never selects the
                         // item or opens its panel (Control: targets).
                         if self.planted.pick_selects {
@@ -1389,7 +1352,12 @@ impl Scope {
                     query.push_str(text);
                 }
             }
-            Event::Paste(_) | Event::Ime(_) | Event::Pad | Event::Motion | Event::Device => {}
+            Event::Paste(_)
+            | Event::Ime(_)
+            | Event::Pad
+            | Event::Motion
+            | Event::Device
+            | Event::Behind => {}
             Event::Control { control, value } => {
                 if self.control(control, value) {
                     commit(&mut done);
@@ -1412,10 +1380,7 @@ impl Scope {
         let changed = before.map(|b| diff(b, doc));
         let hidden = self.hidden(doc);
         let lens = self.view.lens.map(|lens| {
-            let items = member(doc, "items").and_then(Value::as_object);
-            let key: Map<String, Value> = items
-                .into_iter()
-                .flatten()
+            let key: Map<String, Value> = entries_in(member(doc, "items"))
                 .filter(|(id, item)| {
                     hidden.binary_search(id).is_err()
                         && member(item, "kind").and_then(Value::as_str) != Some("camera@1")
@@ -1439,14 +1404,7 @@ impl Scope {
         });
         let view = &self.view;
         let mut camera = self.pose().to_json();
-        let Offsets {
-            azimuth,
-            elevation,
-            zoom,
-            pan,
-            turn,
-        } = self.offsets;
-        camera["user"] = json!({"azimuth": azimuth, "elevation": elevation, "zoom": zoom, "pan": pan, "turn": turn});
+        camera["user"] = self.user_json();
         camera["moves_at"] = json!(self.moves_at());
         json!({
             "view": {

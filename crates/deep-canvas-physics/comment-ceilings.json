@@ -4,7 +4,7 @@
   "crates/deep-canvas-physics/src/caps.rs": 35,
   "crates/deep-canvas-physics/src/check.rs": 46,
   "crates/deep-canvas-physics/src/cut.rs": 13,
-  "crates/deep-canvas-physics/src/doc.rs": 48,
+  "crates/deep-canvas-physics/src/doc.rs": 39,
   "crates/deep-canvas-physics/src/doc/centre.rs": 16,
   "crates/deep-canvas-physics/src/doc/character.rs": 19,
   "crates/deep-canvas-physics/src/doc/data.rs": 17,
@@ -24,7 +24,7 @@
   "crates/deep-canvas-physics/src/kit/centres.rs": 16,
   "crates/deep-canvas-physics/src/kit/chains.rs": 18,
   "crates/deep-canvas-physics/src/kit/fixtures.rs": 41,
-  "crates/deep-canvas-physics/src/kit/laws.rs": 26,
+  "crates/deep-canvas-physics/src/kit/laws.rs": 25,
   "crates/deep-canvas-physics/src/kit/scan.rs": 25,
   "crates/deep-canvas-physics/src/kit/sensors.rs": 10,
   "crates/deep-canvas-physics/src/kit/small.rs": 30,
@@ -39,11 +39,11 @@
   "crates/deep-canvas-physics/src/reading.rs": 40,
   "crates/deep-canvas-physics/src/ring.rs": 17,
   "crates/deep-canvas-physics/src/roles.rs": 16,
-  "crates/deep-canvas-physics/src/skin.rs": 28,
+  "crates/deep-canvas-physics/src/skin.rs": 25,
   "crates/deep-canvas-physics/src/small.rs": 19,
   "crates/deep-canvas-physics/src/through.rs": 87,
   "crates/deep-canvas-physics/src/through/solid.rs": 58,
   "crates/deep-canvas-physics/src/track.rs": 32,
   "crates/deep-canvas-physics/src/wind.rs": 30,
-  "crates/deep-canvas-physics/src/written.rs": 41
+  "crates/deep-canvas-physics/src/written.rs": 39
 }

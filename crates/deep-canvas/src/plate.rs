@@ -1,28 +1,7 @@
+use crate::camera::{add, cross, dot, length as len, scale as scaled, sub};
 use crate::geometry_audit::V3;
 use crate::ops::sqrt;
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn scaled(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn len(a: V3) -> f64 {
-    sqrt(dot(a, a))
-}
 fn unit(a: V3) -> Option<V3> {
     let l = len(a);
     (l > 1e-12).then(|| scaled(a, 1.0 / l))
@@ -90,7 +69,7 @@ pub fn of_box(c: V3, axes: &[V3; 3], half: V3) -> Hull {
     }
 }
 
-fn span(points: &[V3], l: V3) -> (f64, f64) {
+pub(crate) fn span(points: &[V3], l: V3) -> (f64, f64) {
     points
         .iter()
         .map(|q| dot(*q, l))

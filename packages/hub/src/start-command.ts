@@ -2,10 +2,9 @@
 // socket as the cli role, naming this process for the peer check: run inside an agent's process tree, a start acts as
 // that session and is refused.
 import { resolve } from 'node:path';
-import { call, notAnswered, UNDECIDED_CODES, type Reply } from './client.js';
-import { hubControl } from './paths.js';
+import { call, resultOrExit, UNDECIDED_CODES } from './client.js';
 import { visible } from './visible.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const USAGE = `Usage: deep start approve --repo <path> --issues <n>[,<n>...] --agents <agent>[,<agent>...] [--home <agent>=<folder>]...
@@ -69,18 +68,9 @@ export async function startCommand(args: readonly string[]): Promise<number> {
     process.stderr.write(`${USAGE}\n`);
     return 2;
   }
-  let reply: Reply;
-  try {
-    const { path: socket, token } = hubControl();
-    reply = await call(socket, token, approving ? 'start.approve' : 'start.session', params, { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
-  } catch (error) {
-    return notAnswered(error);
-  }
-  if ('error' in reply) {
-    process.stderr.write(`${reply.error.remediation}\n`);
-    return ['type', 'required', 'enum', 'not_found'].includes(reply.error.code) ? 2 : UNDECIDED_CODES.has(reply.error.code) ? 3 : 1;
-  }
-  const r = reply.result;
+  const r = await resultOrExit(async (socket, token) => call(socket, token, approving ? 'start.approve' : 'start.session', params, await thisProcess()),
+    (code) => ['type', 'required', 'enum', 'not_found'].includes(code) ? 2 : UNDECIDED_CODES.has(code) ? 3 : 1);
+  if (typeof r === 'number') return r;
   if (json) process.stdout.write(`${JSON.stringify(r)}\n`);
   if (approving) {
     if (!json) process.stdout.write(`${toApprove(r)}\n`);

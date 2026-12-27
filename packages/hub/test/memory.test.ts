@@ -1,16 +1,14 @@
 // Who said a direction was rejected (#111): only your own prompt or message, never words an agent can put in an option or a page.
-import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { captureRejected, dropKept, reaches, rejectedDirections, revives } from '../src/memory.js';
 import { ulid } from '../src/wire.js';
-import { hookLine, send, withHub } from './hub.js';
+import { hookLine, send, session, withHub } from './hub.js';
+import { idleAgent } from './stand-in.js';
 import type { Connection, Message, RecordStore } from '@deepbuild/record';
 
-const procs: ChildProcess[] = [];
-afterAll(() => { for (const p of procs) p.kill('SIGTERM'); });
 const SESSION = '5f1c2d3e-1111-4222-8333-444455556666';
 const key = (scope: string, d: string) => createHash('sha256').update(`rejected ${scope} ${d}`).digest('hex');
 const row = (id: string, k: string, answer: string, ask: string | null = null) => ({ id, key: k, answer: JSON.stringify(answer), scope: JSON.stringify('repo:p'), ask });
@@ -57,16 +55,10 @@ describe('rejected directions', () => {
   });
 
   it('what you reject in a prompt while a session runs is saved and reaches rules.json at once', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home) => {
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
-      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }, { ppid: claude.pid }));
+      const { payload, transcript } = session(home, SESSION);
+      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
       const file = join(root, 'rules.json');
       writeFileSync(file, JSON.stringify({ v: 1, entries: {} }));
       await hook('SessionStart', { source: 'startup' });

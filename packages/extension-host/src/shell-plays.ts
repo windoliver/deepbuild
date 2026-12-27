@@ -4,9 +4,8 @@
 /** A shell.journeys input's journeys, devices and sizes, and the level policy, pause and budget each run takes. */
 export interface ShellInput { journeys?: unknown; devices?: unknown; sizes?: unknown; level?: unknown; pause?: unknown; budget?: unknown; moves?: unknown; replay?: unknown }
 
-import { canonicalize, type JsonValue } from '@deepbuild/contracts';
+import { canonicalize, isRecord as isPlain, type JsonValue } from '@deepbuild/contracts';
 
-const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** A value as canonical JSON, so two values parsed apart compare; nothing (an absent field) as its own word. */
 const canonical = (v: unknown): string => (v === undefined ? 'undefined' : Buffer.from(canonicalize(v as JsonValue)).toString('utf8'));
 

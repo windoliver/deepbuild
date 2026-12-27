@@ -1,33 +1,25 @@
 // Messages you type while the agent works (#25): the Claude desktop app queues one in the transcript and fires no
 // hook for it until the call ends (#80), so the hub reads it from the transcript's queue at the session's next hook
 // and records it as a prompt you typed, once, whichever of the queue and its UserPromptSubmit shows it first.
-import { spawn, type ChildProcess } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
-import { hookLine, reply, send, withHub } from './hub.js';
+import { hookLine, reply, send, session, withHub } from './hub.js';
+import { idleAgent } from './stand-in.js';
 
-const procs: ChildProcess[] = [];
-afterAll(() => { for (const p of procs) p.kill('SIGTERM'); });
 const SESSION = '4f1c2d3e-1111-4222-8333-444455556666';
 const queued = (content: string) => ({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId: SESSION, content });
 
 describe('messages typed while the agent works', () => {
   it('records a queued message as your prompt at the next hook, once, whether the queue or its UserPromptSubmit shows it first', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home) => {
       // The session's transcript where Claude Code keeps it (facts: transcripts.path), so its hooks check against it.
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
+      const { payload, transcript } = session(home, SESSION);
       const entry = (line: object) => appendFileSync(transcript, `${JSON.stringify(line)}\n`);
-      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra }, { ppid: claude.pid }));
+      const hook = (event: string, extra: Record<string, unknown> = {}) => send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
       const call = (id: string) => ({ tool_name: 'Bash', tool_input: { command: 'sleep 60' }, tool_use_id: id });
 
       const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
@@ -71,19 +63,12 @@ describe('messages typed while the agent works', () => {
 
 describe('a message typed while the agent works', () => {
   it('is acknowledged at a later call, never in place of a guard\'s block on the next one', async () => {
-    const claude = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-    procs.push(claude);
+    const claude = idleAgent();
     await withHub(async (root, home) => {
       writeFileSync(join(root, 'rules.json'), JSON.stringify({ v: 1, entries: { blocked: { match: 'kill:by-name', scope: 'all_repos', mode: 'block', reason: 'REASON.', next_step: 'NEXT.', fail_closed: false } } }));
-      const work = join(home, 'work');
-      const projects = join(home, '.claude', 'projects', work.replace(/[^a-zA-Z0-9]/g, '-'));
-      mkdirSync(work, { recursive: true });
-      mkdirSync(projects, { recursive: true });
-      const transcript = join(projects, `${SESSION}.jsonl`);
-      writeFileSync(transcript, '');
+      const { payload, transcript } = session(home, SESSION);
       const socket = join(root, 'hub.sock');
       const entry = (line: object) => appendFileSync(transcript, `${JSON.stringify(line)}\n`);
-      const payload = (event: string, extra: Record<string, unknown> = {}) => ({ session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...extra });
       const hook = (event: string, extra: Record<string, unknown> = {}) => send(socket, hookLine(ulid(Date.now()), event, payload(event, extra), { ppid: claude.pid }));
       const call = (id: string) => ({ tool_name: 'Bash', tool_input: { command: 'sleep 60' }, tool_use_id: id });
       const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });

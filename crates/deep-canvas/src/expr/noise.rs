@@ -122,15 +122,7 @@ pub fn noise_bound(p: &[Iv], seed: Option<u32>) -> Iv {
     if p.iter().any(|v| !v.is_bounded()) {
         return global;
     }
-    let lo: Vec<i64> = p[..d].iter().map(|v| v.lo.floor() as i64).collect();
-    let hi: Vec<i64> = p[..d].iter().map(|v| v.hi.floor() as i64).collect();
-    let count: i64 = lo.iter().zip(&hi).map(|(a, b)| b - a + 1).product();
-    if count > 64 {
-        return global;
-    }
-    let mut out = Iv::EMPTY;
-    let mut cell = lo.clone();
-    loop {
+    let bound = over_cells(&p[..d], |cell| {
         // The box's part in this cell, as offsets in [0, 1].
         let f: Vec<Iv> = (0..d)
             .map(|k| {
@@ -140,14 +132,29 @@ pub fn noise_bound(p: &[Iv], seed: Option<u32>) -> Iv {
                     .meet(Iv::new(0.0, 1.0))
             })
             .collect();
-        if f.iter().all(|v| !v.is_empty()) {
-            out = out.hull(cell_bound(d, &cell, seed, &f));
+        (!f.iter().any(Iv::is_empty)).then(|| cell_bound(d, cell, seed, &f))
+    });
+    bound.map_or(global, |b| b.meet(global))
+}
+
+fn over_cells(p: &[Iv], bound: impl Fn(&[i64]) -> Option<Iv>) -> Option<Iv> {
+    let lo: Vec<i64> = p.iter().map(|v| v.lo.floor() as i64).collect();
+    let hi: Vec<i64> = p.iter().map(|v| v.hi.floor() as i64).collect();
+    let count: i64 = lo.iter().zip(&hi).map(|(a, b)| b - a + 1).product();
+    if count > 64 {
+        return None;
+    }
+    let mut out = Iv::EMPTY;
+    let mut cell = lo.clone();
+    loop {
+        if let Some(b) = bound(&cell) {
+            out = out.hull(b);
         }
         // The next cell, odometer style.
         let mut k = 0;
         loop {
-            if k == d {
-                return out.meet(global);
+            if k == p.len() {
+                return Some(out);
             }
             cell[k] += 1;
             if cell[k] <= hi[k] {
@@ -298,46 +305,28 @@ pub fn cells_bound(p: &[Iv], seed: Option<u32>) -> Iv {
     if d == 0 || p.iter().any(|v| !v.is_bounded()) {
         return global;
     }
-    let lo: Vec<i64> = p[..d].iter().map(|v| v.lo.floor() as i64).collect();
-    let hi: Vec<i64> = p[..d].iter().map(|v| v.hi.floor() as i64).collect();
-    let count: i64 = lo.iter().zip(&hi).map(|(a, b)| b - a + 1).product();
-    if count > 64 {
-        return global;
-    }
-    let mut out = Iv::EMPTY;
-    let mut cell = lo.clone();
-    loop {
+    let bound = over_cells(&p[..d], |cell| {
         let part: Vec<Iv> = (0..d)
             .map(|k| p[k].meet(Iv::new(cell[k] as f64, cell[k] as f64 + 1.0)))
             .collect();
-        if part.iter().all(|v| !v.is_empty()) {
-            let mut best = Iv::new(f64::INFINITY, f64::INFINITY);
-            for n in 0..3usize.pow(d as u32) {
-                let mut c = [0i64; 3];
-                let mut m = n;
-                for k in 0..d {
-                    c[k] = cell[k] + (m % 3) as i64 - 1;
-                    m /= 3;
-                }
-                let fp = feature(seed, &c[..d]);
-                let s = (0..d).fold(Iv::point(0.0), |acc, k| {
-                    acc.add(part[k].sub(Iv::point(fp[k])).sqr())
-                });
-                best = best.min(s);
-            }
-            out = out.hull(super::iv::sqrt(best));
+        if part.iter().any(Iv::is_empty) {
+            return None;
         }
-        let mut k = 0;
-        loop {
-            if k == d {
-                return out.widen(4);
+        let mut best = Iv::new(f64::INFINITY, f64::INFINITY);
+        for n in 0..3usize.pow(d as u32) {
+            let mut c = [0i64; 3];
+            let mut m = n;
+            for k in 0..d {
+                c[k] = cell[k] + (m % 3) as i64 - 1;
+                m /= 3;
             }
-            cell[k] += 1;
-            if cell[k] <= hi[k] {
-                break;
-            }
-            cell[k] = lo[k];
-            k += 1;
+            let fp = feature(seed, &c[..d]);
+            let s = (0..d).fold(Iv::point(0.0), |acc, k| {
+                acc.add(part[k].sub(Iv::point(fp[k])).sqr())
+            });
+            best = best.min(s);
         }
-    }
+        Some(super::iv::sqrt(best))
+    });
+    bound.map_or(global, |b| b.widen(4))
 }

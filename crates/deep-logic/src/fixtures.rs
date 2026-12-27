@@ -11,13 +11,10 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_canvas_sandbox::check::{self, Limits};
 use serde_json::{json, Map, Value};
 
+use crate::bad;
 use crate::links::{self, Lib, Pack};
 use crate::piece::Piece;
 use crate::Logic;
-
-fn bad(what: &str) -> Value {
-    json!({"ok": false, "code": "bad_input", "what": what})
-}
 
 /// The bytes a piece carries as asset `sha`, or the build's first-party packs do (#416).
 pub(crate) fn stored(piece_v: &Value, sha: &str) -> Option<Vec<u8>> {
@@ -38,6 +35,28 @@ fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
     }
 }
 
+pub(crate) fn expected(expect: &Value) -> Vec<(i64, &Map<String, Value>)> {
+    let mut steps: Vec<_> = deep_canvas::document::entries_in(expect.get("arrays"))
+        .filter_map(|(k, v)| Some((k.parse().ok()?, v.as_object()?)))
+        .collect();
+    steps.sort_by_key(|s| s.0);
+    steps
+}
+
+pub(crate) fn items_of(fixture: &Value, item: Value) -> Map<String, Value> {
+    let beside = fixture.get("items").and_then(Value::as_object);
+    let mut items = beside.cloned().unwrap_or_default();
+    items.insert("fixture".into(), item);
+    items
+}
+
+pub(crate) fn deep_hashes(bake: &Value) -> Map<String, Value> {
+    let kept = bake["checkpoints"]["fixture"].as_array();
+    (kept.into_iter().flatten())
+        .map(|c| (c["step"].to_string(), c["deep_hash"].clone()))
+        .collect()
+}
+
 /// One fixture's first difference from what it expects, as a refusal names it.
 pub(crate) fn differs(
     (role, label): (&str, &str),
@@ -45,14 +64,7 @@ pub(crate) fn differs(
     expect: &Value,
     bake: &Value,
 ) -> Option<Value> {
-    let mut steps: Vec<(i64, &Map<String, Value>)> = expect
-        .get("arrays")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(k, v)| Some((k.parse().ok()?, v.as_object()?)))
-        .collect();
-    steps.sort_by_key(|s| s.0);
+    let steps = expected(expect);
     let ran = bake["steps"].as_array().cloned().unwrap_or_default();
     for (step, arrays) in steps {
         let at = ran.iter().find(|s| s["step"] == json!(step));
@@ -71,12 +83,7 @@ pub(crate) fn differs(
         }
     }
     let hashes = &bake["checkpoints"]["fixture"];
-    for (step, want) in expect
-        .get("deep_hashes")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (step, want) in deep_canvas::document::entries_in(expect.get("deep_hashes")) {
         let got = hashes
             .as_array()
             .into_iter()
@@ -138,13 +145,8 @@ impl Logic {
                 .collect::<Vec<_>>()
         ])
         .to_string();
-        if let Some(done) = self.verified.get(&key) {
-            return done.clone().map(|mut r| {
-                for f in r.as_array_mut().into_iter().flatten() {
-                    f["ran"] = json!(false);
-                }
-                r
-            });
+        if let Some(done) = self.settled(&key) {
+            return done;
         }
         // A fixture item links its own library: its run doesn't wait on itself.
         if self.verifying.contains(&key) {
@@ -172,6 +174,14 @@ impl Logic {
                 Err(refusals)
             }
         }
+    }
+
+    pub(crate) fn settled(&self, key: &str) -> Option<Result<Value, Vec<Value>>> {
+        let mut done = self.verified.get(key)?.clone();
+        for f in done.iter_mut().filter_map(Value::as_array_mut).flatten() {
+            f["ran"] = json!(false);
+        }
+        Some(done)
     }
 
     /// Runs `lib`'s fixtures, or refuses: with `true` when a fixture's own run failed, `false`
@@ -202,15 +212,8 @@ impl Logic {
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .ok_or_else(|| (missing(), false))?;
             // The fixture's other items beside its own, such as a lane graph's floor paths (#981).
-            let mut items = fixture
-                .get("items")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            items.insert(
-                "fixture".into(),
-                fixture.get("item").cloned().unwrap_or(Value::Null),
-            );
+            let item = fixture.get("item").cloned().unwrap_or(Value::Null);
+            let items = items_of(&fixture, item);
             let piece = json!({"seed": 0, "packs": piece_v.get("packs").cloned().unwrap_or(json!([])),
                 "items": items, "assets": assets});
             let started = web_time::Instant::now();
@@ -241,12 +244,7 @@ impl Logic {
                     true,
                 ));
             }
-            let deep: Map<String, Value> = bake["checkpoints"]["fixture"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|c| (c["step"].to_string(), c["deep_hash"].clone()))
-                .collect();
+            let deep = deep_hashes(&bake);
             records.push(json!({"fixture": id, "verdict": "PASS", "ran": true, "ns": ns, "deep_hashes": deep}));
         }
         Ok(Value::Array(records))
