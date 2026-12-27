@@ -183,6 +183,7 @@ export class Run {
     const refs = ['heads/main:refs/remotes/origin/main', `heads/${plan.branch}:refs/remotes/origin/${plan.branch}`, 'tags/deep/approved/*:refs/tags/deep/approved/*', 'player/*:refs/player/*'];
     if (!(await this.longGit(['fetch', '-q', 'origin', ...refs.map((ref) => `+refs/${ref}`)], 600))) return `origin gave no main or no ${plan.branch} (_setup.log)`;
     const [main, head] = ['main', plan.branch].map((ref) => this.git(['rev-parse', `refs/remotes/origin/${ref}`]).text);
+    if (head !== plan.head) return `the branch ${plan.branch} is at ${short(head)} on origin, not at the plan's ${short(plan.head)}`;
     if (!this.git(['merge-base', '--is-ancestor', plan.main, main]).ok) return `main ${short(main)} does not hold the plan's main ${short(plan.main)}`;
     this.trees = { head, main, base: this.git(['merge-base', head, main]).text };
     if (!this.trees.base) return 'the head and main have no merge base';
@@ -190,7 +191,10 @@ export class Run {
       if (at === 'trial' && !this.trees.trial) {
         const tree = this.git(['merge-tree', '--write-tree', '--name-only', head, main]);
         if (![0, 1].includes(tree.status)) return `the trial merge with main ${short(main)} could not be tried (_setup.log)`;
-        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\n').slice(1, 6).join(' ')}`;
+        if (!tree.ok) {
+          this.trees.trial = '0'.repeat(40);
+          continue;
+        }
         this.trees.trial = this.git(['commit-tree', tree.text, '-p', head, '-p', main, '-m', `Part of #${plan.issue}: run-only trial merge of the head with main, never pushed`]).text;
         if (!this.trees.trial) return 'the trial merge commit could not be made (_setup.log)';
       }
