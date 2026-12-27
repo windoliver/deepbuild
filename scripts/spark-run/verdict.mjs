@@ -99,6 +99,6 @@ export function judge(step, record, output) {
   if ([126, 127].includes(code)) return ['BLOCKED', `exit ${code}: a command inside it could not be run`];
   const compiled = step.kind === 'build' || counterOf(step) === 'proof' ? [] : [...new Set([...text.matchAll(/^ *Compiling ([\w-]+)/gm)].map(([, name]) => name))];
   if (compiled.length) return ['INVALID', `exit ${code}, compiled outside a build step: ${compiled.slice(0, 5).join(' ')}`];
-  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, text) : exited(step, code, text);
+  const [state, says] = step.kind === 'test' && step.fails === undefined && code === 0 ? ['PASS', 'it exited 0'] : COUNTERS[counterOf(step)] ? counted(step, code, text) : exited(step, code, text);
   return [state, [`exit ${code}`, says].filter(Boolean).join(', ')];
 }
