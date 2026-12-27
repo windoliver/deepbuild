@@ -62,6 +62,8 @@ for (const [what, taken, refused] of [
   ['a proof lane under another spelling of its path', reads('lane', 'scripts/proof.mjs', 'guard'), reads('lane', 'scripts/./proof.mjs', 'before')],
   ['a whole suite under another spelling of its path', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts//affected.mjs')],
   ['a watch that merges and files issues', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/main-watch.mjs', 'tick')],
+  ['a script that reopens an issue', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/taste.mjs', 'reopen')],
+  ['an expected failure whose output no test holds', cargoPair(['--lib'], ['--lib', '--', '--nocapture']), cargoPair(['--lib'], ['--lib', '--', '--nocapture']).map((step) => (step.kind === 'test' ? { ...step, fails: 'one is not two' } : step))],
   ['a cargo test told to be quiet', cargoPair(['--lib'], ['--lib']), cargoPair(['--lib', '-q'], ['--lib', '-q'])],
   ['a whole suite run by npm', compiles('npm', 'run', 'build'), compiles('npm', 'run', 'preflight')],
   ['eight jobs behind another option', compiles('cargo', 'build', '--locked', '-j4'), compiles('cargo', 'build', '--locked', '-vj8')],
@@ -124,6 +126,16 @@ test('wait on a plan it refuses writes END', linux, async (t) => {
   await until(box, () => over(child), 60_000);
   assert.match(readFileSync(box.queue, 'utf8'), /^END refused \S+Z \(spark-run\.mjs\) exit 1; refused: .*\n$/, `a unit ended with no END${shown(box, child)}`);
   assert.equal(child.exitCode, 1);
+});
+
+test('a wait on a run that goes on writes no line, though the plan and a script were edited since', linux, async (t) => {
+  const box = repository(t, {}), folder = plan(box, 'goeson', [builds]);
+  mkdirSync(join(folder, 'out'));
+  writeFileSync(join(folder, 'plan'), '{}');
+  appendFileSync(join(box.checkout, 'scripts/spark-run/inside.mjs'), '\n');
+  const child = wait(box, 'goeson');
+  await until(box, () => over(child), 60_000);
+  assert.deepEqual([readFileSync(box.queue, 'utf8'), child.exitCode], ['', 1], shown(box, child));
 });
 
 for (const [what, run, change, why] of [
@@ -220,11 +232,18 @@ test('node steps read by what each test did, not by the words their output holds
     'tests/none.test.mjs': '',
     'tests/passes.test.mjs': "import { describe, test } from 'node:test';\ndescribe('a suite', () => test('passes', (t) => t.test('within', () => {})));\n",
     'tests/throws.test.mjs': "import test from 'node:test';\ntest('throws', () => { throw Error('no assertion'); });\n",
+    'tests/named.test.mjs': red.replace("'adds'", "'throws ETIMEDOUT'"),
+    'tests/nests.test.mjs': "import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('nests', () => assert.deepEqual({ a: { f() {} } }, {}));\n",
+    'tests/full.test.mjs': "import test from 'node:test';\ntest('writes', () => { throw Error('ENOSPC: no space left on device, write'); });\n",
+    'tests/halts.test.mjs': "import test from 'node:test';\ntest('passes', () => {});\ntest('halts', () => new Promise(() => setTimeout(() => process.exit(0), 50)));\ntest('never runs', () => { throw Error('it ran'); });\n",
+    'tests/killed.test.mjs': `${red}test('dies', () => new Promise(() => setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50)));\n`,
+    'tests/strays.test.mjs': `${red}test('strays', () => { setTimeout(() => { throw Error('late'); }, 0); });\ntest('waits', () => new Promise((done) => setTimeout(done, 50)));\n`,
   });
   const run = (...files) => ({ run: ['node', '--test', ...files.map((file) => `tests/${file}.test.mjs`)] }), fails = (...files) => ({ ...run(...files), fails: WORDS });
   await reading(box, 'nodes', {
     'n-passes': ['PASS', run('passes')], 'n-spec': ['PASS', { run: ['node', '--test', '--test-reporter=spec', 'tests/passes.test.mjs'] }], 'n-skips': ['INCONCLUSIVE', run('skips')], 'n-none': ['INCONCLUSIVE', run('passes', 'none')],
     'n-fails': ['FAIL', run('adds')], 'n-throws': ['INCONCLUSIVE', run('throws')], 'n-adds': ['RED', fails('adds')], 'n-script': ['RED', fails('script')], 'n-title': ['FAIL', fails('title')], 'n-quotes': ['FAIL', fails('quotes')],
+    'n-named': ['RED', fails('named')], 'n-nests': ['FAIL', run('nests')], 'n-full': ['INCONCLUSIVE', run('adds', 'full')], 'n-halts': ['INCONCLUSIVE', run('halts')], 'n-killed': ['INCONCLUSIVE', fails('killed')], 'n-strays': ['INCONCLUSIVE', fails('strays')],
     'n-dies': ['INCONCLUSIVE', fails('adds', 'dies')], 'n-globs': ['BLOCKED', fails('adds', 'absent-*')],
   }, [builds]);
 });
@@ -232,7 +251,7 @@ test('node steps read by what each test did, not by the words their output holds
 test('vitest steps read by what each test did, not by the words their output holds', linux, async (t) => {
   const one = (...lines) => `import { describe, expect, test } from 'vitest';\n${lines.join('\n')}\n`, adds = `test('adds', () => { expect(1, '${WORDS}').toBe(2); });`;
   const box = repository(t, {
-    'tools/build.mjs': `import { symlinkSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { root } from './note.mjs';\nsymlinkSync(${JSON.stringify(join(import.meta.dirname, '../node_modules'))}, join(root, 'node_modules'));\n`,
+    'tools/build.mjs': `import { mkdirSync, readdirSync, symlinkSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { root } from './note.mjs';\nconst from = ${JSON.stringify(join(import.meta.dirname, '../node_modules'))}, to = join(root, 'node_modules');\nmkdirSync(to);\nfor (const name of readdirSync(from)) if (!name.startsWith('.vite')) symlinkSync(join(from, name), join(to, name));\n`,
     'vitest.config.mjs': "export default { cacheDir: 'target/vite', test: { include: ['v/**/*.test.ts'] } };\n",
     'v/vitest.config.mjs': "export default { cacheDir: '../target/vite' };\n",
     'v/passes/x.test.ts': one("test('reads v/empty/ files', () => { expect(1).toBe(1); });"),
@@ -241,12 +260,20 @@ test('vitest steps read by what each test did, not by the words their output hol
     'v/title/x.test.ts': one("test('first', () => { expect(1, 'other words').toBe(2); });", `test('${WORDS}', () => { throw new TypeError('${WORDS}'); });`),
     'v/dies/x.test.ts': one("test('passes', () => {});", "throw new TypeError('it dies as it loads');"),
     'v/late/x.test.ts': one("test('passes', async () => { setTimeout(() => { throw Error('late'); }, 0); await new Promise((done) => setTimeout(done, 50)); });"),
+    'v/named/x.test.ts': one(adds.replace("'adds'", "'throws ETIMEDOUT'")),
+    'v/rejects/x.test.ts': one("test('rejects', async () => { await expect(Promise.resolve(1)).rejects.toThrow(); });"),
+    'v/resolves/x.test.ts': one(`test('resolves', async () => { await expect(Promise.resolve(1), '${WORDS}').resolves.toBe(2); });`),
+    'v/polls/x.test.ts': one(`test('polls', async () => { await expect.poll(() => 1, { timeout: 100, message: '${WORDS}' }).toBe(2); });`),
+    'v/wraps/x.test.ts': one("test('wraps', () => {", `  try { expect(1, '${WORDS}').toBe(2); } catch (cause) { throw new Error('Property failed after 1 tests', { cause }); }`, '});'),
+    'v/softly/x.test.ts': one(`test('softly', () => { expect.soft(1, 'other words').toBe(2); expect.soft(1, '${WORDS}').toBe(2); });`),
+    'v/extends/x.test.ts': one(`expect.extend({ toHold: () => ({ pass: false, message: () => '${WORDS}' }) });`, "test('extends', () => { (expect(1) as any).toHold(); });"),
     'v/empty/notes.ts': 'export const none = true;\n',
   });
   const run = (...folders) => ({ run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', ...folders.map((folder) => `v/${folder}/`)] }), fails = (...folders) => ({ ...run(...folders), fails: WORDS });
   const rooted = (root) => ({ run: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--reporter=verbose', `--root=${root}`, 'v/passes/'] });
   await reading(box, 'vitests', {
     'v-passes': ['PASS', run('passes')], 'v-rooted': ['PASS', rooted('v')], 'v-slash': ['PASS', rooted('v/')], 'v-skips': ['INCONCLUSIVE', run('skips')], 'v-empty': ['INCONCLUSIVE', run('passes', 'empty')], 'v-late': ['INCONCLUSIVE', run('late')],
+    'v-rejects': ['RED', { ...run('rejects'), fails: 'instead of rejecting' }], ...Object.fromEntries(['named', 'resolves', 'polls', 'wraps', 'softly', 'extends'].map((folder) => [`v-${folder}`, ['RED', fails(folder)]])),
     'v-fails': ['FAIL', run('adds')], 'v-adds': ['RED', fails('adds')], 'v-title': ['FAIL', fails('title')], 'v-dies': ['INCONCLUSIVE', fails('adds', 'dies')], 'v-beside': ['INCONCLUSIVE', fails('adds', 'late')],
   }, [builds]);
 });
@@ -348,7 +375,8 @@ test('runs cargo and keeps what it prints', () => {
 });
 `;
 
-function cargoOf(box, sccache) {
+function cargoOf(t, box, sccache) {
+  t.after(() => Object.assign(new Run({ folder: box.runs, plan: {} }), { cgroup: null, env: { TMPDIR: box.dir } }).running().forEach((pid) => process.kill(pid)));
   const bin = join(box.home, '.cargo/bin');
   mkdirSync(bin, { recursive: true });
   for (const name of ['cargo', 'rustc']) symlinkSync(join(toolchain(), name), join(bin, name));
@@ -362,27 +390,31 @@ const answers = (socket) => new Promise((done) => {
     done(true);
   }).on('error', () => done(false));
 });
-const stopServer = (box, run) => spawnSync(realSccache, ['--stop-server'], { env: { ...box.env, SCCACHE_SERVER_UDS: join(box.runs, run, 'out/_sccache.sock') } });
 
 test('cargo steps read by what each test did, not by the words their output holds', linux, async (t) => {
   const box = repository(t, {
     ...crate,
+    'Cargo.toml': `${crate['Cargo.toml']}\n[[test]]\nname = "plain"\nharness = false\n`,
+    'tests/plain.rs': 'fn main() {}\n',
+    'tests/fine.rs': '#[test]\nfn fine() {}\n',
+    'tests/halts.rs': '#[test]\nfn halts() {\n    std::process::exit(0);\n}\n',
     'tests/adds.rs': `#[test]\nfn adds() {\n    assert_eq!(1, 2, "${WORDS}");\n}\n`,
     'tests/title.rs': `#[test]\nfn first() {\n    panic!("other words");\n}\n#[test]\nfn second() {\n    panic!("others again");\n}\n#[test]\nfn third() -> Result<(), String> {\n    Err("${WORDS}".into())\n}\n`,
     'tests/leaves.rs': '#[test]\nfn passes() {}\n#[test]\n#[ignore]\nfn waits() {}\n',
     'tests/dies.rs': '#[test]\nfn dies() {\n    std::process::abort();\n}\n',
   });
-  cargoOf(box, (file) => symlinkSync(realSccache, file));
-  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies'].flatMap((name) => ['--test', name])];
-  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']] };
+  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
+  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies', 'plain', 'fine', 'halts'].flatMap((name) => ['--test', name])];
+  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']], 'c-plain': ['PASS', undefined, ['--test', 'plain', '--test', 'fine']], 'c-halts': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'halts']] };
   const built = Object.entries(cases).map(([name, [, , args]]) => ({ ...compile, name: `b${name}`, run: ['cargo', 'test', '--locked', '--no-run', ...args] }));
   const before = [{ ...compile, run: ['cargo', 'test', '--locked', '--no-run', ...all] }, ...built];
-  await reading(box, 'cargos', Object.fromEntries(Object.entries(cases).map(([name, [state, fails, args]]) => [name, [state, { needs: [`b${name}`], fails, run: ['cargo', 'test', '--locked', ...args] }]])), before);
+  await reading(box, 'cargos', Object.fromEntries(Object.entries(cases).map(([name, [state, fails, args]]) => [name, [state, { needs: [`b${name}`], fails, run: ['cargo', 'test', '--locked', ...args] }]]).concat([['c-shown', ['FAIL', { needs: ['bc-adds'], run: ['cargo', 'test', '--locked', '--test', 'adds', '--', '--nocapture'] }]]])), before);
+  assert.match(result(box, 'cargos'), /c-plain PASS \([^)]*1 test binary gave no result line/);
 });
 
 test('a stop while the first cargo build has not started the run\'s sccache reads INCONCLUSIVE', linux, async (t) => {
   const box = repository(t, crate);
-  cargoOf(box, (file) => writeFileSync(file, `#!/bin/sh\necho '{"what":"asked"}' >> '${box.notes}'\nexec sleep 300\n`, { mode: 0o755 }));
+  cargoOf(t, box, (file) => writeFileSync(file, `#!/bin/sh\necho '{"what":"asked"}' >> '${box.notes}'\nexec sleep 300\n`, { mode: 0o755 }));
   plan(box, 'early', [compile]);
   queue(box, ask('early', 60), go('early', 30));
   const child = wait(box, 'early');
@@ -394,13 +426,13 @@ test('a stop while the first cargo build has not started the run\'s sccache read
 
 test('a stop that takes the run\'s sccache with it leaves the stopped test INCONCLUSIVE', linux, async (t) => {
   const box = repository(t, { ...crate, 'tests/hangs.test.mjs': "import test from 'node:test';\nimport { note } from '../tools/note.mjs';\ntest('hangs', () => { note('hangs'); return new Promise(() => setInterval(() => {}, 1_000)); });\n" });
-  cargoOf(box, (file) => symlinkSync(realSccache, file));
+  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
   const steps = [compile, testStep('hangs', { needs: ['compiles'] })];
   plan(box, 'taken', steps);
   queue(box, ask('taken', 60), go('taken', 30));
   const child = wait(box, 'taken');
   const ran = await until(box, () => notes(box, 'hangs').length, 240_000);
-  stopServer(box, 'taken');
+  spawnSync(realSccache, ['--stop-server'], { env: { ...box.env, SCCACHE_SERVER_UDS: join(box.runs, 'taken/out/_sccache.sock') } });
   child.kill('SIGTERM');
   assert.ok(ran, `its test never ran${shown(box, child)}`);
   await until(box, () => over(child), 120_000);
@@ -419,10 +451,9 @@ test('a test that compiles a library or a program in a target folder of its own 
   const files = Object.entries({ library: ['build'], program: ['build', '--manifest-path', 'bin/Cargo.toml'], asks: ['tree', '--manifest-path', 'bin/Cargo.toml'] });
   const box = repository(t, { ...crate, ...program, ...Object.fromEntries(files.map(([name, args]) => [`tests/${name}.test.mjs`, quietly(toolchain(), 'CARGO_TARGET_DIR: apart', ...args)])) });
   const steps = [builds, ...files.map(([name]) => testStep(name))];
-  cargoOf(box, (file) => symlinkSync(realSccache, file));
+  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
   const child = await runThrough(box, 'apart', steps);
   const left = await answers(join(box.runs, 'apart/out/_sccache.sock'));
-  stopServer(box, 'apart');
   assert.deepEqual(states(box, 'apart', steps), { builds: 'PASS', library: 'INVALID', program: 'INVALID', asks: 'PASS' }, `a build outside the tree was not told from none${shown(box, child)}`);
   assert.equal(left, false, 'the run\'s own sccache still ran after its END');
 });
