@@ -46,7 +46,6 @@ deep_gpu::named! {
         CreateOverwrites = "create_overwrites",
         /// #1801: a refusal of a removal lists only the first row that names the removed item.
         RefusalNamesFirstRef = "refusal_names_first_ref",
-        /// #1801: `refs_to` walks only items' parents.
         RefsParentsOnly = "refs_parents_only",
         /// #1801: `refs_to` reads the caller's layer alone and answers as if it read the document.
         RefsReadOneLayer = "refs_read_one_layer",
