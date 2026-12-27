@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { LIMITS, isProof, pathsOf } from './plan.mjs';
@@ -45,7 +45,10 @@ export function gitIn(cwd, args, env = process.env) {
   const { status, stdout, stderr } = spawnSync('git', [...GIT, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 });
   return { ok: status === 0, status, text: (stdout ?? '').trimEnd(), says: (stderr ?? '').trim() };
 }
-export const runnerNow = () => gitIn(CHECKOUT, ['rev-parse', '--short=10', 'HEAD']).text + gitIn(CHECKOUT, ['status', '--porcelain', '--', 'scripts']).text;
+export const runnerNow = () => {
+  const read = [['rev-parse', '--short=10', 'HEAD'], ['status', '--porcelain', '--', 'scripts']].map((args) => gitIn(CHECKOUT, args));
+  return read.every(({ ok }) => ok) ? read.map(({ text }) => text).join('') : '';
+};
 const email = gitIn(CHECKOUT, ['config', 'user.email']).text;
 export const redact = (text) => {
   const clean = [HOME, LOGIN_HOME].reduce((said, home) => said.replaceAll(home, '~'), text).replace(new RegExp(`\\b${username}\\b`, 'g'), '<user>');
@@ -66,6 +69,10 @@ export class Run {
     Object.assign(this, { name, folder, queue, plan, planMd5, runner, readings: [], kept: [], testing: 0, halted: null, child: null, ended: false });
     Object.assign(this, { repo: join(folder, 'repo'), out: join(folder, 'out'), treesFolder: join(folder, 'trees'), issues: join(folder, 'issues') });
     this.cgroup = basename(cgroup) === `${name}.service` ? join('/sys/fs/cgroup', cgroup) : null;
+  }
+
+  caveats() {
+    return [!this.cgroup && 'it has no unit of its own, so no cap on its memory, CPUs or time', this.unnamed && 'its ASK does not name this plan and runner'].filter(Boolean).join(', and ');
   }
 
   say(word, text) {
@@ -305,7 +312,7 @@ export class Run {
     }, 20_000);
     try {
       const { plan } = this;
-      this.say('START', `runner ${short(gitIn(CHECKOUT, ['rev-parse', 'HEAD']).text)}, plan ${this.planMd5.slice(0, 8)}: ${plan.steps.length} steps, head ${short(plan.head)}, main ${short(plan.main)} or later; node ${process.version}, free ${orElse(freeGB, '?')}G, load ${loadavg()[0].toFixed(1)}`);
+      this.say('START', `runner ${short(gitIn(CHECKOUT, ['rev-parse', 'HEAD']).text)}, plan ${this.planMd5.slice(0, 8)}: ${plan.steps.length} steps, head ${short(plan.head)}, main ${short(plan.main)} or later; node ${process.version}, free ${orElse(freeGB, '?')}G, load ${loadavg()[0].toFixed(1)}${this.caveats() && `; ${this.caveats()}`}`);
       this.environment();
       const refused = this.unfit() ?? await this.prepare();
       if (refused) return this.finish(this.halted ? 'INCONCLUSIVE' : 'BLOCKED', this.halted ?? refused);
@@ -335,7 +342,11 @@ export class Run {
   }
 
   compiles() {
-    return existsSync(this.env.SCCACHE_SERVER_UDS) ? orElse(() => this.sccacheStats().requests_executed ?? NaN, NaN) : 0;
+    if (!existsSync(this.env.SCCACHE_SERVER_UDS)) return 0;
+    return orElse(() => {
+      const { requests_executed: cacheable, requests_not_cacheable: others, not_cached: reasons } = this.sccacheStats();
+      return cacheable + others - (reasons['-'] ?? 0);
+    }, NaN);
   }
 
   cached() {
@@ -356,15 +367,15 @@ export class Run {
     const found = worst([state, ...readings.map((reading) => reading.state), moved ? 'INVALID' : 'PASS']), overall = found === 'RED' ? 'PASS' : found;
     const code = overall === 'PASS' ? 0 : this.halted ? 143 : 1;
     const told = this.told('RESULT', [
-      `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`, why, moved,
+      `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`, this.caveats(), why, moved,
       ...Object.entries(trees).map(([at, sha]) => `${at === sha ? 'commit' : at} ${short(sha)}${at === 'main' && sha !== plan.main ? ` (moved from the plan's ${short(plan.main)})` : ''}`),
       ...readings.map(({ name, at, state: read, says, waited, ran: seconds }) => `${name} ${read}${at === 'head' ? '' : ` at ${short(at)}`} (${says}; waited ${waited} s, ran ${seconds} s)`),
       unsaid.length && `${this.halted ? 'INCONCLUSIVE' : 'BLOCKED'}, not run: ${unsaid.join(' ')}`, this.made && !this.halted && this.cached(),
       `builds ran ${ran(true)} s, tests and lanes ${ran(false)} s, ${Math.round(this.testing)} s of the testing hour used with waits; logs ${this.out}`,
     ].filter(Boolean).join('; '));
     const standing = Object.keys(trees).filter((at) => existsSync(this.folderAt(at))).map((at) => `${short(at)} ${orElse(() => this.dirty(at).length ? 'changed' : 'clean', 'unread')}`);
-    const ended = this.told('END', `exit ${told ? code : 1}; ${this.made ? `clone kept at ${this.repo}, its trees: ${standing.join(', ') || 'none'}` : 'no clone made'}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
-    for (const log of entries(this.out).filter((file) => file.endsWith('.log'))) writeFileSync(log, redact(readFileSync(log, 'utf8')));
+    const raw = entries(this.out).filter((file) => file.endsWith('.log') && !orElse(() => lstatSync(file).isFile() && (writeFileSync(file, redact(readFileSync(file, 'utf8'))), true), false));
+    const ended = this.told('END', `exit ${told ? code : 1}; ${this.made ? `clone kept at ${this.repo}, its trees: ${standing.join(', ') || 'none'}` : 'no clone made'}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}${raw.length ? `; logs not rewritten, so they may hold the home folder: ${raw.map((file) => basename(file)).join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
     if (told && ended) this.code = code;
   }
 }

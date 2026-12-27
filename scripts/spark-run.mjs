@@ -19,6 +19,8 @@ if (!plan) refuse(...errors);
 if (verb !== 'check' && process.platform !== 'linux') refuse(`${verb} runs on Linux only`);
 const usedBefore = ['out', 'repo', 'trees'].filter((made) => existsSync(join(folder, made)));
 const runner = runnerNow(), names = [['plan', planMd5.slice(0, 8)], ['runner', runner.slice(0, 10)]];
+if (verb !== 'check' && !runner) refuse('git gives no commit for the checkout this runs from');
+if (verb !== 'check' && runner.length > 10) refuse('the checkout\'s scripts are not those of its commit');
 const orders = () => ordersOf(name, readFileSync(queue, 'utf8'));
 const misnamed = (ask, needed) => names.some(([what, ours]) => {
   const named = ask?.match(new RegExp(`\\b${what} ([0-9a-f]{${ours.length}})\\b`))?.[1];
@@ -34,7 +36,6 @@ if (verb === 'arm') {
   const { ask, spent } = orders();
   if (usedBefore.length) refuse(`the run folder holds ${usedBefore.join(' and ')} of an earlier run; take a new name`);
   if (spent) refuse(`${name} had a GO before its newest ASK; take a new name`);
-  if (runner.length > 10) refuse('the checkout\'s scripts are not those of its commit');
   if (misnamed(ask, true)) refuse(`the newest ASK ${name} line does not name ${names.map((named) => named.join(' ')).join(' and ')}`);
   const properties = ['MemoryMax=24G', 'MemoryHigh=22G', 'MemorySwapMax=2G', 'OOMPolicy=continue', 'OOMScoreAdjust=600', 'AllowedCPUs=0-15', 'TasksMax=4096', 'KillMode=control-group', 'TimeoutStopSec=90', 'AppArmorProfile=claude-desktop', `RuntimeMaxSec=${unitSeconds(plan)}`];
   const unit = spawnSync('systemd-run', ['--user', '--collect', `--unit=${name}`, ...properties.flatMap((property) => ['-p', property]), '/usr/bin/taskset', '-c', '0-15', process.execPath, join(CHECKOUT, 'scripts/spark-run.mjs'), 'wait', folder, resolve(queue)], { encoding: 'utf8' });
@@ -65,6 +66,7 @@ if (verb === 'wait') {
     clearInterval(look);
     if (runnerNow() !== runner) close('the checkout this runs from changed while it waited', 1);
     started = true;
+    run.unnamed = misnamed(ask, true);
     await run.work();
     process.exit(run.code);
   }, 2000);
