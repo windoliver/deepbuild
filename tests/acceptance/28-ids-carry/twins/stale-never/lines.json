@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "  if (commit !== v.commit) return `the verdict covers commit ${v.commit}, and the claim is now at ${commit}`;"
+      ],
+      "wrong": [
+        "  if (commit !== v.commit && commit === '') return `the verdict covers commit ${v.commit}, and the claim is now at ${commit}`;"
+      ]
+    }
+  ]
+}
