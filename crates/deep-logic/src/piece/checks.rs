@@ -1,9 +1,8 @@
 use super::*;
 
 mod series_read;
-mod setting_read;
-pub(crate) use series_read::{reading_max, series_read};
-pub use setting_read::setting_read;
+use series_read::reading_max;
+pub(crate) use series_read::series_read;
 
 /// The fields each item declares, before its program is checked.
 pub(super) struct Declared {
@@ -786,6 +785,10 @@ pub fn region_maps(
         out.push((id.clone(), layout, d.emits.clone()));
     }
     Ok(out)
+}
+
+pub fn setting_read(name: &str) -> String {
+    format!("settings.{name}")
 }
 
 fn settings_of(v: Option<&Value>) -> Result<Vec<(String, f64)>, Value> {

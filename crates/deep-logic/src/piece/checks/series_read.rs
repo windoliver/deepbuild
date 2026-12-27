@@ -16,7 +16,7 @@ pub(crate) fn series_read(r: &str, sources: &Sources) -> Option<Read> {
     }
 }
 
-pub(crate) fn reading_max(r: &Read) -> u32 {
+pub(super) fn reading_max(r: &Read) -> u32 {
     match r {
         Read::Reading { max, .. } => *max,
         _ => 0,
