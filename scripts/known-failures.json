@@ -871,6 +871,14 @@
       "approval": "the owner, typed in the session that opened #3471 (local_29aef527), 2026-12-27 about 02:40Z, answering \"Retire the first-draft AC6 test for #3471, with redraft r2 holding AC6 and r1's fault disclosed in the PR?\": \"Retire it\".",
       "redraft": "tests/acceptance/3471/redraft-r2/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/3471/redraft-r1/starts-nothing.test.ts › #3471.92602bfd The reading starts nothing: answered ten times with no run approved, no session starts, no ask opens and no notification posts › #3471.92602bfd \"what's next?\" answered ten times from the reading in a session with no task leaves the record with no new session, attempt, run, ask or notification, your inbox as it was and no agent launched",
+      "note": "",
+      "reason": "retired by #3471: AC6 is held by the blind redraft tests/acceptance/3471/redraft-r2/, which passes on the work and fails on the base. This redraft's test fails on the work: at its line 70 it counts the asking session's own session.state and session.attention events as another session's, because the record writes that session's id without dashes and the test compares the dashed form. The file is kept unedited, and the fault is disclosed in PR 6385; its wrong-program test, which passes, stays.",
+      "approval": "the owner, typed in the session that opened #3471 (local_29aef527), 2026-12-27, answering \"Retire redraft r1's test for #3471, with redraft r2 holding AC6?\": \"Yes, retire r1\".",
+      "redraft": "tests/acceptance/3471/redraft-r2/",
+      "retired": true
     }
   ]
 }
