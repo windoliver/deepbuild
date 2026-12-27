@@ -1,0 +1,16 @@
+{
+  "spikes/80/decision.json": [
+    {
+      "find": [
+        "          \"log\": \"logs/codex-desktop.jsonl\",",
+        "          \"session\": \"01a155d9-981c-7a20-a6bc-466975b4739d\",",
+        "          \"observed\": true,"
+      ],
+      "wrong": [
+        "          \"log\": \"logs/codex-desktop.jsonl\",",
+        "          \"session\": \"01a155d9-981c-7a20-a6bc-466975b4739d\",",
+        "          \"observed\": false,"
+      ]
+    }
+  ]
+}

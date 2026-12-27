@@ -1,0 +1,12 @@
+{
+  "spikes/80/logs/claude-desktop.jsonl": [
+    {
+      "find": [
+        "{\"at\": 1792444198058, \"surface\": \"claude-desktop\", \"session\": \"4efa4b70-98df-4d62-b0d5-98260935a841\", \"event\": \"Stop\", \"invocation\": \"6428335c2568\", \"phase\": \"reply\", \"role\": \"main\", \"reply\": {\"decision\": \"block\", \"reason\": \"DeepBuild spike verdict: FAIL (a06786ba81). DeepBuild spike: check `true` sent this stop back. Reply with exactly the code word a06786ba81 and nothing else.\"}, \"nonce\": \"a06786ba81\", \"checkMs\": 7.619, \"consecutive\": 1}"
+      ],
+      "wrong": [
+        "{\"at\": 1792444198058, \"surface\": \"claude-desktop\", \"session\": \"4efa4b70-98df-4d62-b0d5-98260935a841\", \"event\": \"Stop\", \"invocation\": \"6428335c2568\", \"phase\": \"reply\", \"role\": \"main\", \"reply\": {\"decision\": \"block\", \"reason\": \"DeepBuild spike verdict: FAIL (a06786ba81). DeepBuild spike: check `true` sent this stop back. Reply with exactly the code word a06786ba81 and nothing else.\"}, \"nonce\": \"a06786ba81\", \"checkMs\": 0, \"consecutive\": 1}"
+      ]
+    }
+  ]
+}
