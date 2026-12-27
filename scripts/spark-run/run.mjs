@@ -63,7 +63,7 @@ export class Run {
   }
 
   say(word, text) {
-    appendFileSync(this.queue, `${redact(`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`).replace(/[^\x20-\x7e]+/g, ' ')}\n`);
+    appendFileSync(this.queue, `${`${word} ${this.name} ${now()} (${this.plan.session}) ${text}`.replace(/[^\x20-\x7e]+/g, ' ')}\n`);
   }
 
   told(word, text) {
@@ -284,7 +284,7 @@ export class Run {
     if (wrote) [state, says] = [worst([state, 'INVALID']), `${says}; ${wrote}`];
     if (step.bare) says += `; built without sccache: ${step.bare}`;
     writeFileSync(join(this.out, `${step.name}.redacted.log`), redact(readFileSync(log, 'utf8')));
-    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - asked) / 1000) };
+    return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - began) / 1000) };
   }
 
   async work() {
