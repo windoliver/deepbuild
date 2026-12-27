@@ -137,7 +137,7 @@ function binary(agent, given) {
 // What keeps a run from starting: the binary, a version its facts cover, the sign-in.
 function blockedBy(agent, bin, facts, env) {
   if (!bin) return `${agent} is not runnable at the given path or on PATH`;
-  const version = spawnSync(bin, ['--version'], { encoding: 'utf8', env, timeout: 30_000 }).stdout?.match(/\d+\.\d+\.\d+/)?.[0];
+  const version = spawnSync(bin, ['--version'], { encoding: 'utf8', env, timeout: 30_000 }).stdout?.match(/\d+\.\d+\.\d+(?:[-+][\w.]+)?/)?.[0];
   if (!facts.versions.includes(version)) return `${agent} ${version ?? '(no version)'} is outside the versions its facts cover (${facts.versions.join(', ')})`;
   const signIn = spawnSync(bin, facts.signIn.args, { encoding: 'utf8', env, timeout: 30_000 });
   let signedIn = signIn.status === 0;
