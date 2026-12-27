@@ -1,3 +1,5 @@
+import { normalize } from 'node:path/posix';
+
 export const LIMITS = {
   jobs: 4,
   buildCpus: '0-9',
@@ -65,17 +67,19 @@ function cargoErrors(args) {
   const [command, ...rest] = args, own = beforeDashes(rest), errors = [];
   if (!['build', 'test', 'clippy', 'fmt', 'fetch'].includes(command)) return [`cargo ${command} is not one of build, test, clippy, fmt, fetch`];
   if (command !== 'fmt' && !own.includes('--locked') && !own.includes('--frozen')) errors.push('cargo runs with --locked or --frozen');
-  const refused = own.find((arg) => /^(--config|--target-dir|--artifact-dir|-Z|-C)/.test(arg));
+  const refused = own.find((arg) => /^--(config|target-dir|artifact-dir)/.test(arg) || (/^-[^-]/.test(arg) && !/^-(p|F|q|v|j\d*)$/.test(arg)));
   if (refused) errors.push(`cargo ${refused} is refused`);
   if (command === 'clippy' && !(own.includes('--all-targets') && args.join(' ').endsWith('-- -D warnings'))) errors.push('cargo clippy runs with --all-targets and ends in -- -D warnings');
   if (valuesOf(own, '-j', '--jobs').some((jobs) => !/^[1-9]\d*$/.test(jobs) || Number(jobs) > LIMITS.jobs)) errors.push(`cargo runs at most ${LIMITS.jobs} jobs`);
   return errors;
 }
 
+const WHOLE = 'throttle|budget-window|affected|train|release|preflight', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, releases and merges are not this run\'s';
 const NPM_OPTION = /^(-w|--(no-audit|no-fund|workspaces|if-present))$/;
 function npmErrors([command, ...rest]) {
   const script = command === 'run' ? rest.shift() : undefined;
   if (command !== 'ci' && !/^[a-z][\w:-]*$/.test(script ?? '')) return ['npm runs ci, or run and the name of a script'];
+  if (new RegExp(`^(${WHOLE}|test)(:|$)`).test(script)) return [`npm run ${script} is not a step: ${NOT_THIS_RUNS}`];
   const refused = rest.find((arg, at) => !NPM_OPTION.test(arg) && !(rest[at - 1] === '-w' && !arg.startsWith('-')));
   return refused ? [`npm ${refused} is refused`] : [];
 }
@@ -99,7 +103,7 @@ function nodeErrors(args) {
     return errors;
   }
   if (program === TSC) return rest.includes('--noEmit') ? [] : ['tsc runs with --noEmit'];
-  if (/^scripts\/(throttle|budget-window|affected|train|release|preflight)\.mjs$/.test(program)) return [`${program} is not a step: the runner takes the grants, and whole suites, releases and merges are not this run's`];
+  if (new RegExp(`^scripts/(${WHOLE})\\.mjs$`).test(program)) return [`${program} is not a step: ${NOT_THIS_RUNS}`];
   if (!/^scripts\/.+\.mjs$/.test(program) || /\.test\./.test(program)) return [`node ${program} is not one of the checkout's scripts/*.mjs; a test file runs with node --test or vitest, in a test step`];
   return [];
 }
@@ -107,11 +111,14 @@ function nodeErrors(args) {
 export function pathsOf({ run: [program, ...args] }) {
   if (program !== 'node') return [];
   const at = args.findIndex((arg) => !arg.startsWith('-'));
-  if (args.slice(0, at).includes('--test')) return args.slice(at).filter((path) => !/[*?[{]/.test(path)).map((path) => [path]);
+  if (args.slice(0, at).includes('--test')) return args.slice(at).map((path) => [path]);
   if (args[at] !== VITEST) return [[args[at]]];
-  const root = valuesOf(args, '--root')[0] ?? '.';
-  return [[VITEST], ...args.slice(at + 2).filter((arg) => !arg.startsWith('-')).map((path) => [path, `${root}/${path}`])];
+  const root = rootOf(args);
+  return [[VITEST], ...vitestPaths(args).map((path) => [path, `${root}/${path}`])];
 }
+const rootOf = (args) => valuesOf(args, '--root')[0] ?? '.';
+const vitestPaths = (args) => args.slice(args.indexOf(VITEST) + 2).filter((arg) => !arg.startsWith('-'));
+export const collected = ({ run }) => vitestPaths(run).map((path) => [path, path.startsWith(`${rootOf(run)}/`) ? path.slice(rootOf(run).length + 1) : path]);
 export const proofLanes = (step) => (step.run[0] === 'node' && nodeProgram(step.run.slice(1)) === 'scripts/proof.mjs' ? step.run.slice(step.run.indexOf('scripts/proof.mjs') + 1) : null);
 export const isProof = (step) => (proofLanes(step) ?? []).some((lane) => lane !== 'guard');
 export function counterOf({ run: [program, ...args] }) {
@@ -130,14 +137,15 @@ function commandErrors(step) {
   const counted = ['cargo', 'node', 'vitest'].includes(counter);
   if (step.kind === 'build' && counted) errors.push('runs tests, so its kind is test');
   if (step.kind === 'lane' && (counted || program === 'npm' || nodeProgram(args) === TSC || (program === 'cargo' && args[0] !== 'fmt'))) errors.push('needs a grant, so its kind is build or test');
-  if (step.kind === 'test' && program === 'npm') errors.push('npm is a build step');
-  if (step.kind === 'test' && program === 'cargo' && !counted) errors.push('compiles, so its kind is build');
   if (counter === 'proof' && step.kind !== 'lane') errors.push('proof.mjs takes its own grants, so its kind is lane');
+  else if (step.kind === 'test' && !counted) errors.push('is no cargo test, node --test or vitest, whose tests the runner counts, so its kind is build, or lane for a script that needs no grant');
   if (step.fails !== undefined && !counted) errors.push('fails belongs to a test step that counts its tests');
   if (step.fails !== undefined && step.endsRun) errors.push('fails and endsRun do not go together: endsRun waits for a PASS');
   if (step.bare !== undefined && step.kind !== 'build') errors.push('bare belongs to a build step');
   if (step.noHelpers !== undefined && step.kind === 'build') errors.push('noHelpers belongs to a test or lane step');
   if (step.kind !== 'build' && step.bound > LIMITS.testingHour) errors.push(`its bound is past the testing hour, ${LIMITS.testingHour} s`);
+  const bent = errors.length ? undefined : args.flatMap((arg) => arg.split('=')).find((part) => part.includes('/') && normalize(part) !== part);
+  if (bent) errors.push(`${bent} is not spelled as ${normalize(bent)}`);
   return errors;
 }
 
@@ -152,9 +160,9 @@ function proofErrors(plan, step) {
   return errors;
 }
 
-const VALUED = ['-p', '--package', '--bin', '--test', '--example', '--exclude', '--features', '--manifest-path', '--profile'];
+const VALUED = ['-p', '--package', '--bin', '--test', '--example', '--bench', '--exclude', '-F', '--features', '--target', '--manifest-path', '--profile'];
 const cargoOptions = (step) => beforeDashes(step.run.slice(2)).filter((arg, at, all) => (arg.startsWith('-') ? !/^(-j\d*|--jobs(=.*)?|--no-run)$/.test(arg) : VALUED.includes(all[at - 1]))).join(' ');
-const hubSuite = (step) => step.run.some((arg) => /^(--root=)?(\.\/)?(packages\/hub|packages\/cli|tests\/acceptance)(\/|$)/.test(arg));
+const hubSuite = (step) => step.run.some((arg) => /^(--root=)?(packages\/hub|packages\/cli|tests\/acceptance)(\/|$)/.test(arg));
 const packagesOf = (step) => (step.run[0] === 'cargo' && step.run[1] === 'build' ? valuesOf(step.run, '-p', '--package') : []);
 
 function orderErrors(steps) {

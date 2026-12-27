@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { LIMITS, isProof, pathsOf } from './plan.mjs';
@@ -66,10 +66,12 @@ export const redact = (text) => {
 export function ordersOf(name, text) {
   const lines = text.split('\n'), asked = lines.findLastIndex((line) => line.startsWith(`ASK ${name} `));
   if (asked < 0) return { ask: null, order: null, go: null, spent: false };
-  const given = new RegExp(`^GO ${name} \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ coord-test-runs\\b`);
+  const given = new RegExp(`^GO ${name} \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ coord-test-runs(?![\\w-])`);
   const order = lines.slice(asked + 1).findLast((line) => /^(GO|HOLD|DEFER|WITHDRAW|WITHDRAWN|STOP) /.test(line) && line.split(' ')[1].split('+').includes(name)) ?? null;
   return { ask: lines[asked], order, go: order && given.test(order) ? order : null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
 }
+
+export const issueless = (folder, plan) => (plan.steps.some(isProof) && !existsSync(join(folder, 'issues', `${plan.issue}.md`)) ? `issues/${plan.issue}.md is missing from the run folder, and the proof reads the issue from it` : null);
 
 export class Run {
   constructor({ folder, queue, plan, planMd5, runner }) {
@@ -160,9 +162,9 @@ export class Run {
   }
 
   unfit() {
-    const { plan } = this, free = freeGB(), floor = LIMITS.diskGuardGB + plan.diskGB;
+    const { plan } = this, free = freeGB(), floor = LIMITS.diskGuardGB + plan.diskGB, lacking = issueless(this.folder, plan);
     if (free < floor) return `free ${free}G is under the ${floor}G this run needs (${plan.diskGB}G to write above the ${LIMITS.diskGuardGB}G guard)`;
-    if (plan.steps.some(isProof) && !existsSync(join(this.issues, `${plan.issue}.md`))) return `issues/${plan.issue}.md is missing from the run folder, and the proof reads the issue from it`;
+    if (lacking) return lacking;
     if (!plan.steps.some(({ run }) => run[0] === 'cargo')) return null;
     for (let at = this.folder; at !== HOME && at !== dirname(at); at = dirname(at)) {
       const config = CARGO_CONFIGS.map((file) => join(at, file)).find(existsSync);
@@ -191,7 +193,7 @@ export class Run {
       if (at === 'trial' && !this.trees.trial) {
         const tree = this.git(['merge-tree', '--write-tree', '--name-only', head, main]);
         if (![0, 1].includes(tree.status)) return `the trial merge with main ${short(main)} could not be tried (_setup.log)`;
-        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\n').slice(1, 6).join(' ')}`;
+        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\n\n')[0].split('\n').slice(1).join(' ')}`;
         this.trees.trial = this.git(['commit-tree', tree.text, '-p', head, '-p', main, '-m', `Part of #${plan.issue}: run-only trial merge of the head with main, never pushed`]).text;
         if (!this.trees.trial) return 'the trial merge commit could not be made (_setup.log)';
       }
@@ -271,7 +273,7 @@ export class Run {
     if (step.kind !== 'build' && left < 60) return ['INCONCLUSIVE', `the testing hour is spent (${Math.round(this.testing)} s used)`];
     const missing = (step.needs ?? []).filter((name) => this.readings.find((other) => other.name === name)?.state !== 'PASS');
     if (missing.length) return ['BLOCKED', `${missing.join(', ')} did not pass`];
-    const absent = pathsOf(step).find((places) => !places.some((path) => existsSync(join(this.folderAt(at), path))));
+    const tree = this.folderAt(at), absent = pathsOf(step).find((places) => !places.some((path) => existsSync(join(tree, path)) || globSync(path, { cwd: tree }).length));
     if (absent) return ['BLOCKED', `${absent[0]} is not in the tree`];
     if (!isProof(step)) return null;
     if (freeGB() < LIMITS.proofFloorGB) return ['BLOCKED', `free ${freeGB()}G is under the proof's ${LIMITS.proofFloorGB}G`];
@@ -303,13 +305,15 @@ export class Run {
     const marked = orElse(() => JSON.parse(readFileSync(mark, 'utf8')), {});
     const record = { ...marked.began >= asked ? marked : {}, ...outer, outOfMemory: this.outOfMemory() - memory }, began = record.began ?? ended;
     let [state, says] = judge(step, record, readFileSync(log, 'utf8'));
+    const invalid = (why) => { [state, says] = ['INVALID', `${says}; ${why}`]; };
     const swept = await this.sweep(step), wrote = this.keep(step, at);
-    if (step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) [state, says] = [worst([state, 'INVALID']), `${says}; this run's own sccache server never started, so what compiled is not known to have kept to its CPUs and memory`];
+    if (state === 'PASS' && step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) invalid('this run\'s own sccache server never started, so what compiled is not known to have kept to its CPUs and memory');
     if (swept) says += `; ${swept} processes it left were stopped by PID`;
-    if (wrote) [state, says] = [worst([state, 'INVALID']), `${says}; ${wrote}`];
+    if (wrote) invalid(wrote);
     const compiled = checked ? compiledIn(this.folderAt(at), began) : [], cached = checked ? this.compiles() - compiles : 0;
-    if (compiled.length) [state, says] = [worst([state, 'INVALID']), `${says}; compiled ${compiled.length} crates outside a build step: ${compiled.slice(0, 5).join(' ')}`];
-    if (cached !== 0) [state, says] = [worst([state, 'INVALID']), `${says}; ${cached > 0 ? `${cached} compiles outside a build step went through this run's sccache` : 'this run\'s sccache gives no count, so it is not known whether it compiled'}`];
+    if (compiled.length) invalid(`compiled ${compiled.length} crates outside a build step: ${compiled.slice(0, 5).join(' ')}`);
+    if (cached > 0) invalid(`${cached} compiles outside a build step went through this run's sccache`);
+    else if (cached !== 0 && ['PASS', 'RED'].includes(state)) invalid('this run\'s sccache gives no count, so it is not known whether it compiled');
     if (step.bare) says += `; built without sccache: ${step.bare}`;
     return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - began) / 1000) };
   }
@@ -382,6 +386,7 @@ export class Run {
       unsaid.length && `${this.halted ? 'INCONCLUSIVE' : 'BLOCKED'}, not run: ${unsaid.join(' ')}`, this.made && !this.halted && this.cached(),
       `builds ran ${ran(true)} s, tests and lanes ${ran(false)} s, ${Math.round(this.testing)} s of the testing hour used with waits; logs ${this.out}`,
     ].filter(Boolean).join('; '));
+    if (this.env && existsSync(this.env.SCCACHE_SERVER_UDS)) spawnSync(SCCACHE, ['--stop-server'], { env: this.env, stdio: 'ignore', timeout: 20_000 });
     const standing = Object.keys(trees).filter((at) => existsSync(this.folderAt(at))).map((at) => `${short(at)} ${orElse(() => this.dirty(at).length ? 'changed' : 'clean', 'unread')}`);
     const raw = entries(this.out).filter((file) => file.endsWith('.log') && !orElse(() => lstatSync(file).isFile() && (writeFileSync(file, redact(readFileSync(file, 'utf8'))), true), false));
     const ended = this.told('END', `exit ${told ? code : 1}; ${this.made ? `clone kept at ${this.repo}, its trees: ${standing.join(', ') || 'none'}` : 'no clone made'}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}${raw.length ? `; logs not rewritten, so they may hold the home folder: ${raw.map((file) => basename(file)).join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);

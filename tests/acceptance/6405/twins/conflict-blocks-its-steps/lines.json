@@ -2,7 +2,7 @@
   "scripts/spark-run/run.mjs": [
     {
       "find": [
-        "        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\\n').slice(1, 6).join(' ')}`;"
+        "        if (!tree.ok) return `the trial merge of the head with main ${short(main)} conflicts: ${tree.text.split('\\n\\n')[0].split('\\n').slice(1).join(' ')}`;"
       ],
       "wrong": [
         "        if (!tree.ok) {",

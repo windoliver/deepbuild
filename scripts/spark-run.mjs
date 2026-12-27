@@ -1,14 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { LIMITS, RUN_NAME, readPlan, unitSeconds } from './spark-run/plan.mjs';
-import { CHECKOUT, Run, md5, now, ordersOf, redact, runnerNow } from './spark-run/run.mjs';
+import { CHECKOUT, Run, issueless, md5, now, ordersOf, redact, runnerNow } from './spark-run/run.mjs';
 
 const [verb, given, queue] = process.argv.slice(2), folder = resolve(given ?? '.'), name = basename(folder), file = join(folder, 'plan');
+let signed = 'spark-run.mjs';
 const refuse = (...reasons) => {
   for (const reason of reasons) console.log(`REFUSED ${reason}`);
-  if (verb === 'wait' && queue && RUN_NAME.test(name)) appendFileSync(queue, `${redact(`END ${name} ${now()} (spark-run.mjs) exit 2; refused: ${reasons.join('; ')}; nothing started, nothing ran`).replace(/[^\x20-\x7e]+/g, ' ')}\n`);
-  process.exit(2);
+  if (verb === 'wait' && queue && RUN_NAME.test(name)) appendFileSync(queue, `${redact(`END ${name} ${now()} (${signed}) exit 1; refused: ${reasons.join('; ')}; nothing started, nothing ran`).replace(/[^\x20-\x7e]+/g, ' ')}\n`);
+  process.exit(verb === 'wait' ? 1 : 2);
 };
 
 if (!['check', 'arm', 'wait'].includes(verb) || !given || (verb !== 'check' && !queue)) refuse('usage: spark-run.mjs check <run folder> | arm <run folder> <queue file> | wait <run folder> <queue file>');
@@ -16,6 +17,7 @@ if (!RUN_NAME.test(name)) refuse(`the run folder's name ${name} is not 3 to 20 l
 if (!existsSync(file)) refuse(`${given}/plan does not exist`);
 const text = readFileSync(file, 'utf8'), planMd5 = md5(text), { plan, errors } = readPlan(text);
 if (!plan) refuse(...errors);
+signed = plan.session;
 if (verb !== 'check' && process.platform !== 'linux') refuse(`${verb} runs on Linux only`);
 const usedBefore = ['out', 'repo', 'trees'].filter((made) => existsSync(join(folder, made)));
 const runner = runnerNow(), names = [['plan', planMd5.slice(0, 8)], ['runner', runner.slice(0, 10)]];
@@ -34,10 +36,12 @@ if (verb === 'check') {
 
 if (verb === 'arm') {
   const { ask, spent } = orders();
+  const lacking = issueless(folder, plan);
+  if (lacking) refuse(lacking);
   if (usedBefore.length) refuse(`the run folder holds ${usedBefore.join(' and ')} of an earlier run; take a new name`);
   if (spent) refuse(`${name} had a GO before its newest ASK; take a new name`);
   if (misnamed(ask, true)) refuse(`the newest ASK ${name} line does not name ${names.map((named) => named.join(' ')).join(' and ')}`);
-  const properties = ['MemoryMax=24G', 'MemoryHigh=22G', 'MemorySwapMax=2G', 'OOMPolicy=continue', 'OOMScoreAdjust=600', 'AllowedCPUs=0-15', 'TasksMax=4096', 'KillMode=control-group', 'TimeoutStopSec=90', 'AppArmorProfile=claude-desktop', `RuntimeMaxSec=${unitSeconds(plan)}`];
+  const properties = ['Type=exec', 'MemoryMax=24G', 'MemoryHigh=22G', 'MemorySwapMax=2G', 'OOMPolicy=continue', 'OOMScoreAdjust=600', 'AllowedCPUs=0-15', 'TasksMax=4096', 'KillMode=control-group', 'TimeoutStopSec=90', 'AppArmorProfile=claude-desktop', `RuntimeMaxSec=${unitSeconds(plan)}`];
   const unit = spawnSync('systemd-run', ['--user', '--collect', `--unit=${name}`, ...properties.flatMap((property) => ['-p', property]), '/usr/bin/taskset', '-c', '0-15', process.execPath, join(CHECKOUT, 'scripts/spark-run.mjs'), 'wait', folder, resolve(queue)], { encoding: 'utf8' });
   if (unit.status !== 0) refuse(`systemd-run failed: ${unit.stderr.trim()}`);
   console.log(`ARMED ${name}: it waits for a GO after its newest ASK, at most ${LIMITS.gateSeconds / 3600} h`);
@@ -65,6 +69,11 @@ if (verb === 'wait') {
     if (!go) return Date.now() - since > LIMITS.gateSeconds * 1000 && close(`no GO in ${LIMITS.gateSeconds / 3600} h`, 1);
     clearInterval(look);
     if (runnerNow() !== runner) close('the checkout this runs from changed while it waited', 1);
+    try {
+      mkdirSync(run.out);
+    } catch (error) {
+      close(`the run's out folder could not be made, as when another wait has made it: ${error.message}`, 1);
+    }
     started = true;
     run.unnamed = misnamed(ask, true);
     await run.work();
