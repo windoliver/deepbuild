@@ -304,7 +304,7 @@ export class Run {
     if (outer.stopped?.endsWith('s limit')) outer.stopped = 'the testing hour ran out';
     const marked = orElse(() => JSON.parse(readFileSync(mark, 'utf8')), {});
     const record = { ...marked.began >= asked ? marked : {}, ...outer, outOfMemory: this.outOfMemory() - memory }, began = record.began ?? ended;
-    let [state, says] = judge(step, record, readFileSync(log, 'utf8'), { report: orElse(() => readFileSync(report, 'utf8'), ''), tree: this.folderAt(at) });
+    let [state, says] = judge(step, record, readFileSync(log, 'utf8'), orElse(() => readFileSync(report, 'utf8'), ''));
     const invalid = (why) => { [state, says] = ['INVALID', `${says}; ${why}`]; };
     const swept = await this.sweep(step), wrote = this.keep(step, at);
     if (state === 'PASS' && step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) invalid('this run\'s own sccache server never started, so what compiled is not known to have kept to its CPUs and memory');

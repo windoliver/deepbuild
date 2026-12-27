@@ -1,9 +1,9 @@
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { counterOf, pathsOf } from './plan.mjs';
 
 const ORDER = ['PASS', 'RED', 'INCONCLUSIVE', 'BLOCKED', 'INVALID', 'FAIL'];
 export const worst = (states) => states.reduce((found, state) => (ORDER.indexOf(state) > ORDER.indexOf(found) ? state : found), 'PASS');
-export const plain = (text) => text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '');
+const plain = (text) => text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '');
 
 const LOAD_ERROR = /Failed to load|failed to load config|Cannot find (module|package)|SyntaxError|ERR_MODULE_NOT_FOUND|Failed to resolve entry/;
 const SCRIPT_LOAD_ERROR = /ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|^SyntaxError.*/m;
@@ -11,46 +11,40 @@ const ENVIRONMENT = /could not execute process|--offline was specified|in the of
 const STATE_LINE = /^(PASS|FAIL|BLOCKED|INVALID|INCONCLUSIVE)\b.*$/gm;
 const brief = (line) => line.trim().replace(/\s+/g, ' ').slice(0, 180);
 
-const EVENTS = join(import.meta.dirname, 'events.mjs');
+const REPORTER = { node: join(import.meta.dirname, 'events.mjs'), vitest: join(import.meta.dirname, 'vitest-events.mjs') };
 export function reporting(step, report) {
   const [program, ...args] = step.run, counter = counterOf(step);
-  if (counter === 'vitest') return [...step.run, '--reporter=json', `--outputFile.json=${report}`];
+  if (counter === 'vitest') return [...step.run, `--reporter=${REPORTER.vitest}`, `--outputFile=${report}`];
   if (counter !== 'node') return step.run;
-  return [program, '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${EVENTS}`, `--test-reporter-destination=${report}`, ...args.filter((arg) => arg !== '--test-reporter=spec')];
+  return [program, '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${REPORTER.node}`, `--test-reporter-destination=${report}`, ...args.filter((arg) => arg !== '--test-reporter=spec')];
 }
 
-function tally(tests, lost) {
-  const [passed, failed, left] = ['passed', 'failed', 'left'].map((state) => tests.filter((one) => one.state === state));
-  return { passed: passed.length, failed: failed.length, unrun: left.length, names: failed.map(({ name }) => name), asserted: failed.flatMap(({ asserted }) => asserted ?? []), lost: lost.join(', '), says: `${passed.length} passed, ${failed.length} failed, ${left.length} skipped or todo` };
+function reported({ report, step }) {
+  const { tests, lost, files } = JSON.parse(report), [passed, failed, left] = ['passed', 'failed', 'left'].map((state) => tests.filter((one) => one.state === state));
+  const absent = files ? pathsOf(step).slice(1).filter((places) => !files.some((file) => places.some((place) => file === place || (place.endsWith('/') && file.startsWith(place))))) : [];
+  return {
+    passed: passed.length, failed: failed.length, unrun: left.length, names: failed.map(({ name }) => name), asserted: failed.flatMap(({ asserted }) => asserted ?? []), threw: failed.flatMap(({ threw }) => threw ?? []).join('\n'),
+    lost: [...lost, ...absent.map(([path]) => `no test of ${path} ran`)].join(', '), says: `${passed.length} passed, ${failed.length} failed, ${left.length} skipped or todo`,
+  };
 }
-function nodeCount({ report, tree }) {
-  const all = report.split('\n').filter(Boolean).map((line) => JSON.parse(line)), outside = all.filter(({ whole, suite, failed, within, left }) => (whole || suite) && failed && !within && !left);
-  const empty = all.filter(({ whole, failed }) => whole && !failed), tests = all.filter(({ whole, suite, left }) => !whole && (!suite || left));
-  const lost = [...outside.map(({ name, file, whole }) => `${whole ? '' : `${name} in `}${relative(tree, file)} failed outside its tests`), ...empty.map(({ name }) => `${name} holds no test`)];
-  return tally(tests.map(({ name, left, failed, asserted }) => ({ name, asserted, state: left ? 'left' : failed ? 'failed' : 'passed' })), lost);
-}
-function vitestCount({ report, tree, text, step }) {
-  const files = JSON.parse(report).testResults.map((file) => ({ ...file, path: relative(tree, file.name) }));
-  const tests = files.flatMap(({ assertionResults }) => assertionResults).map(({ fullName, status, failureMessages }) => ({
-    name: fullName, state: { passed: 'passed', failed: 'failed' }[status] ?? 'left', asserted: failureMessages.map((message) => message.split(/\n\s+at /)[0]).filter((message) => /^AssertionError|^Error: Snapshot .* mismatched/.test(message)),
-  }));
-  const absent = pathsOf(step).slice(1).filter((places) => !files.some(({ path }) => places.some((place) => path === place || (place.endsWith('/') && path.startsWith(place)))));
-  const outside = [/Failed Suites \d+/, /^ *Errors +\d+ error/m].flatMap((pattern) => text.match(pattern)?.[0].trim() ?? []);
-  return tally(tests, [...files.filter(({ message }) => message).map(({ path }) => `${path} failed outside its tests`), ...outside, ...absent.map(([path]) => `no test of ${path} ran`)]);
-}
-function cargoCount({ text }) {
+function cargoCount({ text, step }) {
   const lines = [...text.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; (\d+) filtered out/gm)];
   if (!lines.length) return null;
   const [passed, failed, ignored, filtered] = [1, 2, 3, 4].map((at) => lines.reduce((sum, line) => sum + Number(line[at]), 0));
-  const printed = text.split(/^---- .+ stdout ----$/m).slice(1).map((one) => one.split(/^failures:$/m)[0]);
-  const asserted = printed.flatMap((one) => one.split(/^thread .* panicked at .*$/m).slice(1)).map((message) => message.split(/^note: /m)[0]);
-  const silent = [...text.matchAll(/^ +(?:Running .+\(.+\)|Doc-tests .+)$/gm)].length - lines.length;
+  const listed = [...text.matchAll(/^failures:\n((?: {4}.+\n)+)/gm)].flatMap(([, names]) => names.trim().split(/\n */));
+  const names = [...new Set([...listed, ...[...text.matchAll(/^test (.+?)(?: - should panic)? \.\.\. FAILED$/gm)].map(([, name]) => name)])];
+  const blocks = text.split(/^---- (.+) stdout ----$/m), held = blocks.slice(1).filter((_, at) => at % 2 && names.includes(blocks[at])).map((block) => block.split(/^failures:$/m)[0]);
+  const own = blocks.length > 1 || step.fails !== undefined ? held : [text];
+  const without = (pattern) => [...text.matchAll(pattern)].length - lines.length, cut = without(/^running \d+ tests?$/gm), silent = without(/^ +(?:Running .+\(.+\)|Doc-tests .+)$/gm);
   return {
-    passed, failed, unrun: ignored, asserted, names: [...new Set([...text.matchAll(/^test (.+?) \.\.\. FAILED$/gm)].map(([, name]) => name))],
-    lost: failed && silent > 0 ? `${silent} test binaries gave no result` : '', says: `${passed} passed, ${failed} failed, ${ignored} ignored${filtered ? `, ${filtered} filtered out` : ''}`,
+    passed, failed, unrun: ignored, names, threw: own.join('\n'), asserted: own.flatMap((block) => block.split(/^thread .* panicked at .*$/m).slice(1)).map((message) => message.split(/^note: /m)[0]),
+    lost: cut > 0 ? `${binaries(cut)} ended before its tests did` : failed && silent > 0 ? `${binaries(silent)} gave no result` : '',
+    says: [`${passed} passed, ${failed} failed, ${ignored} ignored`, filtered && `${filtered} filtered out`, silent > 0 && `${binaries(silent)} gave no result line`].filter(Boolean).join(', '),
   };
 }
-const COUNTERS = { vitest: vitestCount, node: nodeCount, cargo: cargoCount };
+const binaries = (count) => `${count} test ${count === 1 ? 'binary' : 'binaries'}`;
+const COUNTERS = { vitest: reported, node: reported, cargo: cargoCount };
+const outside = (words) => (words.match(LOAD_ERROR) ?? words.match(ENVIRONMENT))?.[0];
 const namesOf = ({ names }) => (names.length ? `: ${names.slice(0, 6).map(brief).join(' | ')}${names.length > 6 ? ` | and ${names.length - 6} more in the log` : ''}` : '');
 
 function counted(step, code, seen) {
@@ -60,16 +54,17 @@ function counted(step, code, seen) {
   } catch (error) {
     unread = `; its report could not be read: ${error.message}`;
   }
-  const { text } = seen, load = (text.match(LOAD_ERROR) ?? text.match(ENVIRONMENT))?.[0], lost = tests?.lost ? `; ${tests.lost}` : '';
+  const load = outside(seen.text), lost = tests?.lost ? `; ${tests.lost}` : '';
   if (!tests || tests.passed + tests.failed === 0) return load ? ['BLOCKED', `no test ran: ${load}`] : ['INCONCLUSIVE', `no test ran${lost}${unread}`];
+  const beside = outside(tests.threw);
   if (step.fails !== undefined) {
-    if (tests.lost || load) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${tests.lost || load}`];
+    if (tests.lost || beside) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${tests.lost || beside}`];
     if (code === 0 || !tests.failed) return ['FAIL', `UNEXPECTED: it passes where it was to fail; ${tests.says}`];
     if (![1, 101].includes(code) || !tests.asserted.some((message) => message.includes(step.fails))) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
     return ['RED', `fails as the plan expects; ${tests.says}`];
   }
   const shown = `${tests.says}${namesOf(tests)}${lost}`;
-  if (tests.failed && load) return ['INCONCLUSIVE', `failures beside ${load}; ${shown}`];
+  if (tests.failed && beside) return ['INCONCLUSIVE', `failures beside ${beside}; ${shown}`];
   if (tests.failed) return tests.asserted.length ? ['FAIL', shown] : ['INCONCLUSIVE', `failures with no assertion among them; ${shown}`];
   if (code !== 0) return load ? ['BLOCKED', `${load}; ${shown}`] : ['INCONCLUSIVE', `no test failed, yet it exited ${code}; ${shown}`];
   if (tests.unrun || tests.lost) return ['INCONCLUSIVE', `not every test ran; ${shown}`];
@@ -95,7 +90,7 @@ function exited(step, code, text) {
   return ['FAIL', [tally, `${errors.length} error lines`, ...errors.slice(0, 2).map(brief)].filter(Boolean).join(': ')];
 }
 
-export function judge(step, record, output, { report, tree } = {}) {
+export function judge(step, record, output, report = '') {
   const text = plain(output), { began, code, signal } = record;
   if (!began) {
     if (record.stopped) return ['INCONCLUSIVE', `not run: ${record.stopped} while it waited for its grant`];
@@ -112,6 +107,6 @@ export function judge(step, record, output, { report, tree } = {}) {
   if ([126, 127].includes(code)) return ['BLOCKED', `exit ${code}: a command inside it could not be run`];
   const compiled = step.kind === 'build' || counterOf(step) === 'proof' ? [] : [...new Set([...text.matchAll(/^ *Compiling ([\w-]+)/gm)].map(([, name]) => name))];
   if (compiled.length) return ['INVALID', `exit ${code}, compiled outside a build step: ${compiled.slice(0, 5).join(' ')}`];
-  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, { text, report, tree }) : exited(step, code, text);
+  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, { text, report }) : exited(step, code, text);
   return [state, [`exit ${code}`, says].filter(Boolean).join(', ')];
 }

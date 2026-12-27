@@ -74,7 +74,7 @@ function cargoErrors(args) {
   return errors;
 }
 
-const WHOLE = 'throttle|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines, pushes and merges are not this run\'s';
+const WHOLE = 'throttle|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media|known-failures-record|racelib-pack|spine|taste', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines and changes on GitHub are not this run\'s';
 const NPM_OPTION = /^(-w|--(no-audit|no-fund|workspaces|if-present))$/;
 function npmErrors([command, ...rest]) {
   const script = command === 'run' ? rest.shift() : undefined;
@@ -137,6 +137,7 @@ function commandErrors(step) {
   if (counter === 'proof' && step.kind !== 'lane') errors.push('proof.mjs takes its own grants, so its kind is lane');
   else if (step.kind === 'test' && !counted) errors.push('is no cargo test, node --test or vitest, whose tests the runner counts, so its kind is build, or lane for a script that needs no grant');
   if (step.fails !== undefined && !counted) errors.push('fails belongs to a test step that counts its tests');
+  if (step.fails !== undefined && args.some((arg) => /^--no-?capture$/.test(arg))) errors.push('fails is read from the output cargo holds for each failed test, so it runs without --nocapture');
   if (step.fails !== undefined && step.endsRun) errors.push('fails and endsRun do not go together: endsRun waits for a PASS');
   if (step.bare !== undefined && step.kind !== 'build') errors.push('bare belongs to a build step');
   if (step.noHelpers !== undefined && step.kind === 'build') errors.push('noHelpers belongs to a test or lane step');

@@ -14,12 +14,17 @@ const refuse = (...reasons) => {
 
 if (!['check', 'arm', 'wait'].includes(verb) || !given || (verb !== 'check' && !queue)) refuse('usage: spark-run.mjs check <run folder> | arm <run folder> <queue file> | wait <run folder> <queue file>');
 if (!RUN_NAME.test(name)) refuse(`the run folder's name ${name} is not 3 to 20 lower-case letters and digits, a letter first`);
+const usedBefore = ['out', 'repo', 'trees'].filter((made) => existsSync(join(folder, made)));
+const leave = (why) => {
+  console.log(`REFUSED ${why}; the queue gets no line, since ${name} is another wait's`);
+  process.exit(1);
+};
+if (verb === 'wait' && usedBefore.length) leave(`the run folder holds ${usedBefore.join(' and ')} already`);
 if (!existsSync(file)) refuse(`${given}/plan does not exist`);
 const text = readFileSync(file, 'utf8'), planMd5 = md5(text), { plan, errors } = readPlan(text);
 if (!plan) refuse(...errors);
 signed = plan.session;
 if (verb !== 'check' && process.platform !== 'linux') refuse(`${verb} runs on Linux only`);
-const usedBefore = ['out', 'repo', 'trees'].filter((made) => existsSync(join(folder, made)));
 const runner = runnerNow(), names = [['plan', planMd5.slice(0, 8)], ['runner', runner.slice(0, 10)]];
 if (verb !== 'check' && !runner) refuse('git gives no commit for the checkout this runs from');
 if (verb !== 'check' && runner.length > 10) refuse('the checkout\'s scripts are not those of its commit');
@@ -60,11 +65,6 @@ if (verb === 'wait') {
     run.finish('BLOCKED', `the runner itself failed: ${error.message}`);
     process.exit(1);
   });
-  const leave = (why) => {
-    console.log(`REFUSED ${why}; the queue gets no line, since ${name} is another wait's`);
-    process.exit(1);
-  };
-  if (usedBefore.length) leave(`the run folder holds ${usedBefore.join(' and ')} already`);
   const named = !misnamed(orders().ask, true);
   console.log(`WAITING ${name}: for a GO after its newest ASK`);
   const look = setInterval(async () => {
