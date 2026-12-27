@@ -12,6 +12,7 @@ const SCCACHE = join(HOME, '.cargo/bin/sccache');
 const ADAPTER = '/usr/share/vulkan/icd.d/nvidia_icd.json';
 const GIT = ['-c', 'core.hooksPath=/dev/null', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'];
 const CARGO_CONFIGS = ['.cargo/config', '.cargo/config.toml'];
+const RUSTC_QUESTIONS = ['-', 'missing input'];
 const PROOF_LEFTOVER = /^(sh -c while kill -0 |rm -rf .*\/deep-proof-run-|sleep 1$)/;
 
 export const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
@@ -345,7 +346,7 @@ export class Run {
     if (!existsSync(this.env.SCCACHE_SERVER_UDS)) return 0;
     return orElse(() => {
       const { requests_executed: cacheable, requests_not_cacheable: others, not_cached: reasons } = this.sccacheStats();
-      return cacheable + others - (reasons['-'] ?? 0);
+      return cacheable + others - RUSTC_QUESTIONS.reduce((sum, reason) => sum + (reasons[reason] ?? 0), 0);
     }, NaN);
   }
 
