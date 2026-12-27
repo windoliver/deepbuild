@@ -4,7 +4,7 @@ import { appendFileSync, closeSync, existsSync, globSync, lstatSync, mkdirSync, 
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { LIMITS, isProof, pathsOf } from './plan.mjs';
-import { judge, worst } from './verdict.mjs';
+import { judge, reporting, worst } from './verdict.mjs';
 
 export const CHECKOUT = join(import.meta.dirname, '../..');
 const HOME = homedir(), { username, uid, homedir: LOGIN_HOME } = userInfo();
@@ -290,21 +290,21 @@ export class Run {
   }
 
   async read(step, at) {
-    const log = join(this.out, `${step.name}.log`), mark = join(this.out, `${step.name}.json`), asked = Date.now();
+    const log = join(this.out, `${step.name}.log`), report = join(this.out, `${step.name}.tests.log`), mark = join(this.out, `${step.name}.json`), asked = Date.now();
     const tested = step.kind !== 'build', left = Math.floor(LIMITS.testingHour - this.testing);
     const unready = this.unready(step, at, left);
     if (unready) return { state: unready[0], says: `not run: ${unready[1]}` };
-    const inside = [process.execPath, join(import.meta.dirname, 'inside.mjs'), mark, String(step.bound), 'taskset', '-c', tested ? LIMITS.testCpus : LIMITS.buildCpus, ...step.run];
+    const inside = [process.execPath, join(import.meta.dirname, 'inside.mjs'), mark, String(step.bound), 'taskset', '-c', tested ? LIMITS.testCpus : LIMITS.buildCpus, ...reporting(step, report)];
     const throttled = (kind, ...flags) => [process.execPath, join(CHECKOUT, 'scripts/throttle.mjs'), kind, '--wait', ...flags, '--', ...inside];
     const argv = { build: throttled('build', String(LIMITS.buildWaitMinutes), '--turns', '0'), test: throttled('test', String(Math.min(LIMITS.testWaitMinutes, Math.floor(left / 60)))), lane: inside }[step.kind];
     const checked = tested && !isProof(step), compiles = checked ? this.compiles() : 0;
-    rmSync(mark, { force: true });
+    for (const file of [mark, report]) rmSync(file, { force: true });
     const memory = this.outOfMemory(), outer = await this.command(argv, log, { cwd: this.folderAt(at), env: this.envOf(step), seconds: tested ? left : undefined }), ended = Date.now();
     if (tested) this.testing += (ended - asked) / 1000;
     if (outer.stopped?.endsWith('s limit')) outer.stopped = 'the testing hour ran out';
     const marked = orElse(() => JSON.parse(readFileSync(mark, 'utf8')), {});
     const record = { ...marked.began >= asked ? marked : {}, ...outer, outOfMemory: this.outOfMemory() - memory }, began = record.began ?? ended;
-    let [state, says] = judge(step, record, readFileSync(log, 'utf8'));
+    let [state, says] = judge(step, record, readFileSync(log, 'utf8'), { report: orElse(() => readFileSync(report, 'utf8'), ''), tree: this.folderAt(at) });
     const invalid = (why) => { [state, says] = ['INVALID', `${says}; ${why}`]; };
     const swept = await this.sweep(step), wrote = this.keep(step, at);
     if (state === 'PASS' && step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) invalid('this run\'s own sccache server never started, so what compiled is not known to have kept to its CPUs and memory');

@@ -1,4 +1,4 @@
-import { normalize } from 'node:path/posix';
+import { join, normalize } from 'node:path/posix';
 
 export const LIMITS = {
   jobs: 4,
@@ -67,14 +67,14 @@ function cargoErrors(args) {
   const [command, ...rest] = args, own = beforeDashes(rest), errors = [];
   if (!['build', 'test', 'clippy', 'fmt', 'fetch'].includes(command)) return [`cargo ${command} is not one of build, test, clippy, fmt, fetch`];
   if (command !== 'fmt' && !own.includes('--locked') && !own.includes('--frozen')) errors.push('cargo runs with --locked or --frozen');
-  const refused = own.find((arg) => /^--(config|target-dir|artifact-dir)/.test(arg) || (/^-[^-]/.test(arg) && !/^-(p|F|q|v|j\d*)$/.test(arg)));
+  const refused = own.find((arg) => /^--(config|target-dir|artifact-dir|quiet|verbose)/.test(arg) || (/^-[^-]/.test(arg) && !/^-(p|F|j\d*)$/.test(arg)));
   if (refused) errors.push(`cargo ${refused} is refused`);
   if (command === 'clippy' && !(own.includes('--all-targets') && args.join(' ').endsWith('-- -D warnings'))) errors.push('cargo clippy runs with --all-targets and ends in -- -D warnings');
   if (valuesOf(own, '-j', '--jobs').some((jobs) => !/^[1-9]\d*$/.test(jobs) || Number(jobs) > LIMITS.jobs)) errors.push(`cargo runs at most ${LIMITS.jobs} jobs`);
   return errors;
 }
 
-const WHOLE = 'throttle|budget-window|affected|train|release|preflight', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, releases and merges are not this run\'s';
+const WHOLE = 'throttle|budget-window|affected|train|release|preflight|main-watch|lane-remote|evidence-media', NOT_THIS_RUNS = 'the runner takes the grants, and whole suites, other machines, pushes and merges are not this run\'s';
 const NPM_OPTION = /^(-w|--(no-audit|no-fund|workspaces|if-present))$/;
 function npmErrors([command, ...rest]) {
   const script = command === 'run' ? rest.shift() : undefined;
@@ -113,12 +113,9 @@ export function pathsOf({ run: [program, ...args] }) {
   const at = args.findIndex((arg) => !arg.startsWith('-'));
   if (args.slice(0, at).includes('--test')) return args.slice(at).map((path) => [path]);
   if (args[at] !== VITEST) return [[args[at]]];
-  const root = rootOf(args);
-  return [[VITEST], ...vitestPaths(args).map((path) => [path, `${root}/${path}`])];
+  const root = valuesOf(args, '--root')[0] ?? '.';
+  return [[VITEST], ...args.slice(at + 2).filter((arg) => !arg.startsWith('-')).map((path) => [path, join(root, path)])];
 }
-const rootOf = (args) => valuesOf(args, '--root')[0] ?? '.';
-const vitestPaths = (args) => args.slice(args.indexOf(VITEST) + 2).filter((arg) => !arg.startsWith('-'));
-export const collected = ({ run }) => vitestPaths(run).map((path) => [path, path.startsWith(`${rootOf(run)}/`) ? path.slice(rootOf(run).length + 1) : path]);
 export const proofLanes = (step) => (step.run[0] === 'node' && nodeProgram(step.run.slice(1)) === 'scripts/proof.mjs' ? step.run.slice(step.run.indexOf('scripts/proof.mjs') + 1) : null);
 export const isProof = (step) => (proofLanes(step) ?? []).some((lane) => lane !== 'guard');
 export function counterOf({ run: [program, ...args] }) {
@@ -136,7 +133,7 @@ function commandErrors(step) {
   errors.push(...{ cargo: cargoErrors, npm: npmErrors, node: nodeErrors }[program](args));
   const counted = ['cargo', 'node', 'vitest'].includes(counter);
   if (step.kind === 'build' && counted) errors.push('runs tests, so its kind is test');
-  if (step.kind === 'lane' && (counted || program === 'npm' || nodeProgram(args) === TSC || (program === 'cargo' && args[0] !== 'fmt'))) errors.push('needs a grant, so its kind is build or test');
+  if (step.kind === 'lane' && (counted || program === 'npm' || nodeProgram(args) === TSC || (program === 'cargo' && args[0] !== 'fmt'))) errors.push(`needs a grant, so its kind is ${counted ? 'test' : 'build'}`);
   if (counter === 'proof' && step.kind !== 'lane') errors.push('proof.mjs takes its own grants, so its kind is lane');
   else if (step.kind === 'test' && !counted) errors.push('is no cargo test, node --test or vitest, whose tests the runner counts, so its kind is build, or lane for a script that needs no grant');
   if (step.fails !== undefined && !counted) errors.push('fails belongs to a test step that counts its tests');

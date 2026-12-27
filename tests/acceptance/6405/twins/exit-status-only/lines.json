@@ -2,10 +2,10 @@
   "scripts/spark-run/verdict.mjs": [
     {
       "find": [
-        "  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, text) : exited(step, code, text);"
+        "  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, { text, report, tree }) : exited(step, code, text);"
       ],
       "wrong": [
-        "  const [state, says] = step.kind === 'test' && step.fails === undefined && code === 0 ? ['PASS', 'it exited 0'] : COUNTERS[counterOf(step)] ? counted(step, code, text) : exited(step, code, text);"
+        "  const [state, says] = step.kind === 'test' && step.fails === undefined && code === 0 ? ['PASS', 'it exited 0'] : COUNTERS[counterOf(step)] ? counted(step, code, { text, report, tree }) : exited(step, code, text);"
       ]
     }
   ]

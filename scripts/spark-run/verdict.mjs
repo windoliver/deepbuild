@@ -1,4 +1,5 @@
-import { collected, counterOf } from './plan.mjs';
+import { join, relative } from 'node:path';
+import { counterOf, pathsOf } from './plan.mjs';
 
 const ORDER = ['PASS', 'RED', 'INCONCLUSIVE', 'BLOCKED', 'INVALID', 'FAIL'];
 export const worst = (states) => states.reduce((found, state) => (ORDER.indexOf(state) > ORDER.indexOf(found) ? state : found), 'PASS');
@@ -6,66 +7,72 @@ export const plain = (text) => text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replac
 
 const LOAD_ERROR = /Failed to load|failed to load config|Cannot find (module|package)|SyntaxError|ERR_MODULE_NOT_FOUND|Failed to resolve entry/;
 const SCRIPT_LOAD_ERROR = /ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|^SyntaxError.*/m;
-const ASSERTION = /AssertionError|ERR_ASSERTION|Snapshot .* mismatched|assertion .*failed|panicked at/;
 const ENVIRONMENT = /could not execute process|--offline was specified|in the offline mode|ENOSPC|No space left on device|ETIMEDOUT|ECONNRESET|EAI_AGAIN|Could not resolve host|failed to (download|get successful HTTP response)/;
 const STATE_LINE = /^(PASS|FAIL|BLOCKED|INVALID|INCONCLUSIVE)\b.*$/gm;
 const brief = (line) => line.trim().replace(/\s+/g, ' ').slice(0, 180);
-const lastOf = (text, pattern) => [...text.matchAll(pattern)].at(-1);
-const count = (line, word) => Number(line.match(new RegExp(`(\\d+) ${word}`))?.[1] ?? 0);
 
-function vitestCount(text, step) {
-  const line = lastOf(text, /^ *Tests +(.+)$/gm)?.[1];
-  if (!line) return null;
-  const shown = text.split('\n').filter((one) => /^ *[\u2713\u2717\u00d7\u2193] /.test(one)).join('\n').toLowerCase();
-  const absent = collected(step).filter((spelled) => !spelled.some((path) => shown.includes(path.toLowerCase()))).map(([path]) => path);
-  const lost = [/Failed Suites \d+/, /^ *Errors +\d+ error/m].map((pattern) => text.match(pattern)?.[0].trim()).filter(Boolean).join(', ');
-  return { passed: count(line, 'passed'), failed: count(line, 'failed'), unrun: count(line, 'skipped') + count(line, 'todo') + (/^ *↓/m.test(text) ? 1 : 0), says: `Tests ${brief(line)}`, lost: lost || (absent.length ? `no test of ${absent.join(' ')}` : '') };
+const EVENTS = join(import.meta.dirname, 'events.mjs');
+export function reporting(step, report) {
+  const [program, ...args] = step.run, counter = counterOf(step);
+  if (counter === 'vitest') return [...step.run, '--reporter=json', `--outputFile.json=${report}`];
+  if (counter !== 'node') return step.run;
+  return [program, '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${EVENTS}`, `--test-reporter-destination=${report}`, ...args.filter((arg) => arg !== '--test-reporter=spec')];
 }
-function nodeCount(text) {
-  const read = (word) => Number(lastOf(text, new RegExp(`^(?:\\u2139|#) ${word} (\\d+)$`, 'gm'))?.[1] ?? NaN);
-  const empty = [...text.matchAll(/^\u2714 \S+\.[mc]?[jt]s \([\d.]+ms\)$/gm)].length;
-  const marked = [...text.matchAll(/^ *(?:\ufe63 .*|\S+ .* \([\d.]+ms\) # (?!EXPECTED FAILURE$).*)$/gm)].length;
-  const lost = [...new Set([...text.matchAll(/^\u2716 (.+\.[mc]?[jt]s) \([\d.]+ms\)$/gm)].map(([, file]) => file))];
-  const passed = read('pass') - empty, failed = read('fail'), unrun = Math.max(read('skipped') + read('todo') + read('cancelled'), marked);
-  return [passed, failed, unrun].some(Number.isNaN) ? null : { passed, failed, lost: lost.length && `${lost.join(' ')} failed outside its tests`, unrun: unrun + empty, says: `${passed} passed, ${failed} failed, ${unrun} skipped, todo or cancelled${empty ? `, ${empty} files with no test` : ''}` };
+
+function tally(tests, lost) {
+  const [passed, failed, left] = ['passed', 'failed', 'left'].map((state) => tests.filter((one) => one.state === state));
+  return { passed: passed.length, failed: failed.length, unrun: left.length, names: failed.map(({ name }) => name), asserted: failed.flatMap(({ asserted }) => asserted ?? []), lost: lost.join(', '), says: `${passed.length} passed, ${failed.length} failed, ${left.length} skipped or todo` };
 }
-function cargoCount(text) {
+function nodeCount({ report, tree }) {
+  const all = report.split('\n').filter(Boolean).map((line) => JSON.parse(line)), outside = all.filter(({ whole, suite, failed, within, left }) => (whole || suite) && failed && !within && !left);
+  const empty = all.filter(({ whole, failed }) => whole && !failed), tests = all.filter(({ whole, suite, left }) => !whole && (!suite || left));
+  const lost = [...outside.map(({ name, file, whole }) => `${whole ? '' : `${name} in `}${relative(tree, file)} failed outside its tests`), ...empty.map(({ name }) => `${name} holds no test`)];
+  return tally(tests.map(({ name, left, failed, asserted }) => ({ name, asserted, state: left ? 'left' : failed ? 'failed' : 'passed' })), lost);
+}
+function vitestCount({ report, tree, text, step }) {
+  const files = JSON.parse(report).testResults.map((file) => ({ ...file, path: relative(tree, file.name) }));
+  const tests = files.flatMap(({ assertionResults }) => assertionResults).map(({ fullName, status, failureMessages }) => ({
+    name: fullName, state: { passed: 'passed', failed: 'failed' }[status] ?? 'left', asserted: failureMessages.map((message) => message.split(/\n\s+at /)[0]).filter((message) => /^AssertionError|^Error: Snapshot .* mismatched/.test(message)),
+  }));
+  const absent = pathsOf(step).slice(1).filter((places) => !files.some(({ path }) => places.some((place) => path === place || (place.endsWith('/') && path.startsWith(place)))));
+  const outside = [/Failed Suites \d+/, /^ *Errors +\d+ error/m].flatMap((pattern) => text.match(pattern)?.[0].trim() ?? []);
+  return tally(tests, [...files.filter(({ message }) => message).map(({ path }) => `${path} failed outside its tests`), ...outside, ...absent.map(([path]) => `no test of ${path} ran`)]);
+}
+function cargoCount({ text }) {
   const lines = [...text.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; (\d+) filtered out/gm)];
   if (!lines.length) return null;
   const [passed, failed, ignored, filtered] = [1, 2, 3, 4].map((at) => lines.reduce((sum, line) => sum + Number(line[at]), 0));
+  const printed = text.split(/^---- .+ stdout ----$/m).slice(1).map((one) => one.split(/^failures:$/m)[0]);
+  const asserted = printed.flatMap((one) => one.split(/^thread .* panicked at .*$/m).slice(1)).map((message) => message.split(/^note: /m)[0]);
   const silent = [...text.matchAll(/^ +(?:Running .+\(.+\)|Doc-tests .+)$/gm)].length - lines.length;
-  return { passed, failed, lost: failed && silent > 0 && `${silent} test binaries gave no result`, unrun: ignored, says: `${passed} passed, ${failed} failed${ignored ? `, ${ignored} ignored and not run` : ''}${filtered ? `, ${filtered} filtered out` : ''}` };
+  return {
+    passed, failed, unrun: ignored, asserted, names: [...new Set([...text.matchAll(/^test (.+?) \.\.\. FAILED$/gm)].map(([, name]) => name))],
+    lost: failed && silent > 0 ? `${silent} test binaries gave no result` : '', says: `${passed} passed, ${failed} failed, ${ignored} ignored${filtered ? `, ${filtered} filtered out` : ''}`,
+  };
 }
 const COUNTERS = { vitest: vitestCount, node: nodeCount, cargo: cargoCount };
+const namesOf = ({ names }) => (names.length ? `: ${names.slice(0, 6).map(brief).join(' | ')}${names.length > 6 ? ` | and ${names.length - 6} more in the log` : ''}` : '');
 
-const FAILED = { vitest: /^ *[\u00d7\u2717] (.+?)(?: \d+ ?ms)?$/gm, node: /^ *\u2716 (?!failing tests)(.+?)(?: \([\d.]+ms\))?$/gm, cargo: /^test (.+?) \.\.\. FAILED$/gm };
-function failedNames(step, text) {
-  const names = [...new Set([...text.matchAll(FAILED[counterOf(step)])].map(([, name]) => brief(name)))];
-  return names.length ? `: ${names.slice(0, 6).join(' | ')}${names.length > 6 ? ` | and ${names.length - 6} more in the log` : ''}` : '';
-}
-
-const PAST_MESSAGE = /^\s+at |^\s*\u276f |^note: /;
-const asserts = (text, words) => text.split('\n').some((line, at, lines) => {
-  if (!ASSERTION.test(line)) return false;
-  const rest = lines.slice(at + 1, at + 60), end = rest.findIndex((next) => PAST_MESSAGE.test(next));
-  return [line, ...rest.slice(0, end < 0 ? rest.length : end)].join('\n').includes(words);
-});
-
-function counted(step, code, text) {
-  const tests = COUNTERS[counterOf(step)](text, step);
-  const load = (text.match(LOAD_ERROR) ?? text.match(ENVIRONMENT))?.[0];
-  if (!tests || tests.passed + tests.failed === 0) return load ? ['BLOCKED', `no test ran: ${load}`] : ['INCONCLUSIVE', 'no test ran'];
+function counted(step, code, seen) {
+  let tests = null, unread = '';
+  try {
+    tests = COUNTERS[counterOf(step)]({ ...seen, step });
+  } catch (error) {
+    unread = `; its report could not be read: ${error.message}`;
+  }
+  const { text } = seen, load = (text.match(LOAD_ERROR) ?? text.match(ENVIRONMENT))?.[0], lost = tests?.lost ? `; ${tests.lost}` : '';
+  if (!tests || tests.passed + tests.failed === 0) return load ? ['BLOCKED', `no test ran: ${load}`] : ['INCONCLUSIVE', `no test ran${lost}${unread}`];
   if (step.fails !== undefined) {
-    if (load || tests.lost) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${load ?? tests.lost}`];
+    if (tests.lost || load) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${tests.lost || load}`];
     if (code === 0 || !tests.failed) return ['FAIL', `UNEXPECTED: it passes where it was to fail; ${tests.says}`];
-    if (![1, 101].includes(code) || !asserts(text, step.fails)) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}`];
+    if (![1, 101].includes(code) || !tests.asserted.some((message) => message.includes(step.fails))) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
     return ['RED', `fails as the plan expects; ${tests.says}`];
   }
-  const shown = `${tests.says}${failedNames(step, text)}`;
+  const shown = `${tests.says}${namesOf(tests)}${lost}`;
   if (tests.failed && load) return ['INCONCLUSIVE', `failures beside ${load}; ${shown}`];
-  if (tests.failed) return ASSERTION.test(text) ? ['FAIL', shown] : ['INCONCLUSIVE', `failures with no assertion in the output; ${shown}`];
-  if (code !== 0) return load ? ['BLOCKED', `${load}; ${tests.says}`] : ['INCONCLUSIVE', `no test failed, yet it exited ${code}; ${tests.says}`];
-  if (tests.unrun || tests.lost) return ['INCONCLUSIVE', `not every test ran${tests.lost ? `, ${tests.lost}` : ''}; ${tests.says}`];
+  if (tests.failed) return tests.asserted.length ? ['FAIL', shown] : ['INCONCLUSIVE', `failures with no assertion among them; ${shown}`];
+  if (code !== 0) return load ? ['BLOCKED', `${load}; ${shown}`] : ['INCONCLUSIVE', `no test failed, yet it exited ${code}; ${shown}`];
+  if (tests.unrun || tests.lost) return ['INCONCLUSIVE', `not every test ran; ${shown}`];
   return ['PASS', tests.says];
 }
 
@@ -88,7 +95,7 @@ function exited(step, code, text) {
   return ['FAIL', [tally, `${errors.length} error lines`, ...errors.slice(0, 2).map(brief)].filter(Boolean).join(': ')];
 }
 
-export function judge(step, record, output) {
+export function judge(step, record, output, { report, tree } = {}) {
   const text = plain(output), { began, code, signal } = record;
   if (!began) {
     if (record.stopped) return ['INCONCLUSIVE', `not run: ${record.stopped} while it waited for its grant`];
@@ -105,6 +112,6 @@ export function judge(step, record, output) {
   if ([126, 127].includes(code)) return ['BLOCKED', `exit ${code}: a command inside it could not be run`];
   const compiled = step.kind === 'build' || counterOf(step) === 'proof' ? [] : [...new Set([...text.matchAll(/^ *Compiling ([\w-]+)/gm)].map(([, name]) => name))];
   if (compiled.length) return ['INVALID', `exit ${code}, compiled outside a build step: ${compiled.slice(0, 5).join(' ')}`];
-  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, text) : exited(step, code, text);
+  const [state, says] = COUNTERS[counterOf(step)] ? counted(step, code, { text, report, tree }) : exited(step, code, text);
   return [state, [`exit ${code}`, says].filter(Boolean).join(', ')];
 }

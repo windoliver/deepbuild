@@ -60,7 +60,11 @@ if (verb === 'wait') {
     run.finish('BLOCKED', `the runner itself failed: ${error.message}`);
     process.exit(1);
   });
-  if (usedBefore.length) close(`the run folder holds ${usedBefore.join(' and ')} of an earlier run`, 1);
+  const leave = (why) => {
+    console.log(`REFUSED ${why}; the queue gets no line, since ${name} is another wait's`);
+    process.exit(1);
+  };
+  if (usedBefore.length) leave(`the run folder holds ${usedBefore.join(' and ')} already`);
   const named = !misnamed(orders().ask, true);
   console.log(`WAITING ${name}: for a GO after its newest ASK`);
   const look = setInterval(async () => {
@@ -72,7 +76,8 @@ if (verb === 'wait') {
     try {
       mkdirSync(run.out);
     } catch (error) {
-      close(`the run's out folder could not be made, as when another wait has made it: ${error.message}`, 1);
+      if (error.code === 'EEXIST') leave('another wait has started the run');
+      close(`the run's out folder could not be made: ${error.message}`, 1);
     }
     started = true;
     run.unnamed = misnamed(ask, true);
