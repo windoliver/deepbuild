@@ -28,7 +28,7 @@ function cargoCount(text) {
   const lines = [...text.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; (\d+) filtered out/gm)];
   if (!lines.length) return null;
   const [passed, failed, ignored, filtered] = [1, 2, 3, 4].map((at) => lines.reduce((sum, line) => sum + Number(line[at]), 0));
-  return { passed, failed, unrun: 0, says: `${passed} passed, ${failed} failed${ignored ? `, ${ignored} ignored and not run` : ''}${filtered ? `, ${filtered} filtered out` : ''}` };
+  return { passed, failed, unrun: ignored, says: `${passed} passed, ${failed} failed${ignored ? `, ${ignored} ignored and not run` : ''}${filtered ? `, ${filtered} filtered out` : ''}` };
 }
 const COUNTERS = { vitest: vitestCount, node: nodeCount, cargo: cargoCount };
 
@@ -94,6 +94,7 @@ export function judge(step, record, output) {
   if (record.timedOut) return ['INCONCLUSIVE', `did not finish in its ${step.bound} s bound`];
   if (record.outOfMemory) return ['INCONCLUSIVE', `${record.outOfMemory} of its processes were killed for memory`];
   if (record.signalled || signal || code === undefined) return ['INCONCLUSIVE', `ended by ${record.signalled ?? signal ?? 'a kill'}, not by its bound`];
+  if (record.outer !== code) return ['INCONCLUSIVE', `it recorded exit ${code} and ended with ${record.outer}`];
   if ([124, 137, 143].includes(code)) return ['INCONCLUSIVE', `exit ${code}: a time limit or a signal inside it`];
   if ([126, 127].includes(code)) return ['BLOCKED', `exit ${code}: a command inside it could not be run`];
   const compiled = step.kind === 'build' || counterOf(step) === 'proof' ? [] : [...new Set([...text.matchAll(/^ *Compiling ([\w-]+)/gm)].map(([, name]) => name))];

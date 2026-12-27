@@ -2,7 +2,7 @@
   "scripts/spark-run/plan.mjs": [
     {
       "find": [
-        "  const refused = flags.find((flag) => !/^(--test|--test-(reporter|concurrency|timeout|name-pattern)=.+|--experimental-transform-types|--no-warnings)$/.test(flag));",
+        "  const refused = flags.find((flag) => !/^(--test|--test-reporter=spec|--test-(concurrency|timeout|name-pattern)=.+|--experimental-transform-types|--no-warnings)$/.test(flag));",
         "  if (refused) return [`node ${refused} is refused: a step runs a file of the checkout`];"
       ],
       "wrong": [

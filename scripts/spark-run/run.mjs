@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { LIMITS, isProof, pathsOf } from './plan.mjs';
@@ -45,6 +45,7 @@ export function gitIn(cwd, args, env = process.env) {
   const { status, stdout, stderr } = spawnSync('git', [...GIT, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 });
   return { ok: status === 0, status, text: (stdout ?? '').trimEnd(), says: (stderr ?? '').trim() };
 }
+export const runnerNow = () => gitIn(CHECKOUT, ['rev-parse', '--short=10', 'HEAD']).text + gitIn(CHECKOUT, ['status', '--porcelain', '--', 'scripts']).text;
 const email = gitIn(CHECKOUT, ['config', 'user.email']).text;
 export const redact = (text) => {
   const clean = [HOME, LOGIN_HOME].reduce((said, home) => said.replaceAll(home, '~'), text).replace(new RegExp(`\\b${username}\\b`, 'g'), '<user>');
@@ -60,9 +61,9 @@ export function ordersOf(name, text) {
 }
 
 export class Run {
-  constructor({ folder, queue, plan, planMd5 }) {
+  constructor({ folder, queue, plan, planMd5, runner }) {
     const name = basename(folder), cgroup = readFileSync('/proc/self/cgroup', 'utf8').match(/^0::(.+)$/m)?.[1] ?? '';
-    Object.assign(this, { name, folder, queue, plan, planMd5, readings: [], kept: [], testing: 0, halted: null, child: null, ended: false });
+    Object.assign(this, { name, folder, queue, plan, planMd5, runner, readings: [], kept: [], testing: 0, halted: null, child: null, ended: false });
     Object.assign(this, { repo: join(folder, 'repo'), out: join(folder, 'out'), treesFolder: join(folder, 'trees'), issues: join(folder, 'issues') });
     this.cgroup = basename(cgroup) === `${name}.service` ? join('/sys/fs/cgroup', cgroup) : null;
   }
@@ -226,9 +227,9 @@ export class Run {
   }
 
   running() {
-    if (this.cgroup) return readFileSync(join(this.cgroup, 'cgroup.procs'), 'utf8').split('\n').filter(Boolean).map(Number);
-    const mine = `TMPDIR=${this.env.TMPDIR}`;
-    return readdirSync('/proc').filter((name) => /^\d+$/.test(name) && orElse(() => readFileSync(`/proc/${name}/environ`, 'utf8').split('\0').includes(mine), false)).map(Number);
+    const mine = `TMPDIR=${this.env.TMPDIR}`, held = this.cgroup ? readFileSync(join(this.cgroup, 'cgroup.procs'), 'utf8').split('\n').filter(Boolean) : [];
+    const ours = (name) => orElse(() => readFileSync(`/proc/${name}/environ`, 'utf8').split('\0').some((entry) => entry === mine || entry.startsWith(`${mine}/`)), false);
+    return [...new Set([...held, ...readdirSync('/proc').filter((name) => /^\d+$/.test(name) && ours(name))])].map(Number);
   }
 
   async sweep(step) {
@@ -278,19 +279,22 @@ export class Run {
     const inside = [process.execPath, join(import.meta.dirname, 'inside.mjs'), mark, String(step.bound), 'taskset', '-c', tested ? LIMITS.testCpus : LIMITS.buildCpus, ...step.run];
     const throttled = (kind, ...flags) => [process.execPath, join(CHECKOUT, 'scripts/throttle.mjs'), kind, '--wait', ...flags, '--', ...inside];
     const argv = { build: throttled('build', String(LIMITS.buildWaitMinutes), '--turns', '0'), test: throttled('test', String(Math.min(LIMITS.testWaitMinutes, Math.floor(left / 60)))), lane: inside }[step.kind];
+    const checked = tested && !isProof(step), compiles = checked ? this.compiles() : 0;
+    rmSync(mark, { force: true });
     const memory = this.outOfMemory(), outer = await this.command(argv, log, { cwd: this.folderAt(at), env: this.envOf(step), seconds: tested ? left : undefined }), ended = Date.now();
     if (tested) this.testing += (ended - asked) / 1000;
     if (outer.stopped?.endsWith('s limit')) outer.stopped = 'the testing hour ran out';
-    const record = { ...existsSync(mark) ? JSON.parse(readFileSync(mark, 'utf8')) : {}, ...outer, outOfMemory: this.outOfMemory() - memory }, began = record.began ?? ended;
+    const marked = orElse(() => JSON.parse(readFileSync(mark, 'utf8')), {});
+    const record = { ...marked.began >= asked ? marked : {}, ...outer, outOfMemory: this.outOfMemory() - memory }, began = record.began ?? ended;
     let [state, says] = judge(step, record, readFileSync(log, 'utf8'));
     const swept = await this.sweep(step), wrote = this.keep(step, at);
     if (step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) [state, says] = [worst([state, 'INVALID']), `${says}; this run's own sccache server never started, so what compiled is not known to have kept to its CPUs and memory`];
     if (swept) says += `; ${swept} processes it left were stopped by PID`;
     if (wrote) [state, says] = [worst([state, 'INVALID']), `${says}; ${wrote}`];
-    const compiled = tested && !isProof(step) ? compiledIn(this.folderAt(at), began) : [];
+    const compiled = checked ? compiledIn(this.folderAt(at), began) : [], cached = checked ? this.compiles() - compiles : 0;
     if (compiled.length) [state, says] = [worst([state, 'INVALID']), `${says}; compiled ${compiled.length} crates outside a build step: ${compiled.slice(0, 5).join(' ')}`];
+    if (cached !== 0) [state, says] = [worst([state, 'INVALID']), `${says}; ${cached > 0 ? `${cached} compiles outside a build step went through this run's sccache` : 'this run\'s sccache gives no count, so it is not known whether it compiled'}`];
     if (step.bare) says += `; built without sccache: ${step.bare}`;
-    writeFileSync(join(this.out, `${step.name}.redacted.log`), redact(readFileSync(log, 'utf8')));
     return { state, says, waited: Math.round((began - asked) / 1000), ran: Math.round((ended - began) / 1000) };
   }
 
@@ -307,6 +311,7 @@ export class Run {
       if (refused) return this.finish(this.halted ? 'INCONCLUSIVE' : 'BLOCKED', this.halted ?? refused);
       let over = null;
       for (const step of plan.steps) {
+        if (this.moved()) over ??= 'the checkout this runs from changed after its START';
         const at = step.at ?? 'head', wrong = this.halted ? null : over ?? await this.enter(at);
         const reading = { name: step.name, kind: step.kind, at, waited: 0, ran: 0, ...wrong ? { state: 'BLOCKED', says: `not run: ${wrong}` } : await this.read(step, at) };
         this.readings.push(reading);
@@ -320,11 +325,23 @@ export class Run {
     }
   }
 
+  moved() {
+    return runnerNow() !== this.runner;
+  }
+
+  sccacheStats() {
+    const { stdout } = spawnSync(SCCACHE, ['--show-stats', '--stats-format', 'json'], { env: this.env, encoding: 'utf8', timeout: 20_000 });
+    return JSON.parse(stdout).stats;
+  }
+
+  compiles() {
+    return existsSync(this.env.SCCACHE_SERVER_UDS) ? orElse(() => this.sccacheStats().requests_executed ?? NaN, NaN) : 0;
+  }
+
   cached() {
     if (!this.env || !existsSync(this.env.SCCACHE_SERVER_UDS)) return null;
-    const { stdout } = spawnSync(SCCACHE, ['--show-stats', '--stats-format', 'json'], { env: this.env, encoding: 'utf8', timeout: 20_000 });
     return orElse(() => {
-      const { stats } = JSON.parse(stdout), sum = ({ counts }) => Object.values(counts).reduce((all, one) => all + one, 0);
+      const stats = this.sccacheStats(), sum = ({ counts }) => Object.values(counts).reduce((all, one) => all + one, 0);
       return `sccache: ${stats.compile_requests} requests, ${sum(stats.cache_hits)} hits, ${sum(stats.cache_misses)} misses`;
     }, 'sccache gave no stats');
   }
@@ -333,12 +350,13 @@ export class Run {
     if (this.ended) return;
     this.ended = true;
     this.code = 1;
+    const moved = this.moved() && 'the checkout this runs from changed after its START, so it is not known that what ran is the runner that was read';
     const { plan, readings, trees = {} } = this, unsaid = plan.steps.slice(readings.length).map(({ name }) => name);
     const ran = (builds) => readings.filter(({ kind }) => (kind === 'build') === builds).reduce((sum, reading) => sum + reading.ran, 0);
-    const found = worst([state, ...readings.map((reading) => reading.state)]), overall = found === 'RED' ? 'PASS' : found;
+    const found = worst([state, ...readings.map((reading) => reading.state), moved ? 'INVALID' : 'PASS']), overall = found === 'RED' ? 'PASS' : found;
     const code = overall === 'PASS' ? 0 : this.halted ? 143 : 1;
     const told = this.told('RESULT', [
-      `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`, why,
+      `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`, why, moved,
       ...Object.entries(trees).map(([at, sha]) => `${at === sha ? 'commit' : at} ${short(sha)}${at === 'main' && sha !== plan.main ? ` (moved from the plan's ${short(plan.main)})` : ''}`),
       ...readings.map(({ name, at, state: read, says, waited, ran: seconds }) => `${name} ${read}${at === 'head' ? '' : ` at ${short(at)}`} (${says}; waited ${waited} s, ran ${seconds} s)`),
       unsaid.length && `${this.halted ? 'INCONCLUSIVE' : 'BLOCKED'}, not run: ${unsaid.join(' ')}`, this.made && !this.halted && this.cached(),
@@ -346,6 +364,7 @@ export class Run {
     ].filter(Boolean).join('; '));
     const standing = Object.keys(trees).filter((at) => existsSync(this.folderAt(at))).map((at) => `${short(at)} ${orElse(() => this.dirty(at).length ? 'changed' : 'clean', 'unread')}`);
     const ended = this.told('END', `exit ${told ? code : 1}; ${this.made ? `clone kept at ${this.repo}, its trees: ${standing.join(', ') || 'none'}` : 'no clone made'}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
+    for (const log of entries(this.out).filter((file) => file.endsWith('.log'))) writeFileSync(log, redact(readFileSync(log, 'utf8')));
     if (told && ended) this.code = code;
   }
 }
