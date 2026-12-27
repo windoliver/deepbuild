@@ -5,10 +5,12 @@
 //! nothing is refused with `session_frozen` or `session_closed`, never answered with success.
 
 use deep_canvas::document::{Issue, Patched};
-use deep_canvas::schedule::canonical;
+use deep_canvas::registry::Sealed;
+use deep_canvas::schedule::{canonical, written_alike};
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Body, Call as HubCall, Hub};
+use crate::shared::rewritten;
 
 /// A document session's state (Document session: `state`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,12 +197,12 @@ pub fn session_call(call: &HubCall) -> Option<(&str, Call)> {
 
 /// Whether a patch's ops left every item they wrote with the content key it had: its canonical
 /// bytes.
-pub fn keys_unchanged(patched: &Patched, doc: &Value) -> bool {
+pub fn keys_unchanged(patched: &Patched, doc: &Value, sealed: &Sealed) -> bool {
     patched
         .before
         .iter()
         .all(|(id, was)| match (was, doc["items"].get(id)) {
-            (Some(a), Some(b)) => canonical(a) == canonical(b),
+            (Some(a), Some(b)) => canonical(a) == canonical(b) && !rewritten(a, b, sealed),
             (was, now) => was.is_none() && now.is_none(),
         })
 }
@@ -352,7 +354,7 @@ impl Hub<'_> {
             self.sessions.insert(doc.to_string(), fresh);
         }
         let session = self.sessions.get_mut(doc).expect("made above");
-        if session.document() != Some(&form) {
+        if (session.document()).is_none_or(|held| !written_alike(held, &form)) {
             session.load(&mut self.sched, &form);
         }
         Some(rev)

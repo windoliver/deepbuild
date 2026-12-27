@@ -2,10 +2,9 @@
 // `session.state` and builds the list's rows from (rows.ts, #1463), and each session's detail deep status shows under
 // its row: a session whose turn finished, that turn's tool calls, failures and commits (#668), and a session with a
 // claim, its newest claim's line, the one its chat showed (#669). `deep numbers` reads the hub's readings.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
-import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { clockTime, codeWords } from '@deepbuild/contracts';
 import { billingMode } from '@deepbuild/readings';
 import { MODE_CODES, NOTED, readingCode, type ReadingCode } from './reading-codes.js';
@@ -14,11 +13,12 @@ import { call, notAnswered } from './client.js';
 import { rowReadings } from './codex-loops.js';
 import { numbersLines } from './numbers-port.js';
 import { hubControl } from './paths.js';
+import { factsNow } from './socket-adapters.js';
 import { activePlant } from './plant.js';
 import { elapsed } from './promises.js';
 import { say } from './row-sentences.js';
 import { resumeCommand, wakesIdle } from './socket-adapters.js';
-import { majorsApart, outsideContract, startOf } from './wire.js';
+import { majorsApart, outsideContract, thisProcess } from './wire.js';
 import { claimState } from './verdict-chat.js';
 import { visible } from './visible.js';
 import { watched, watchWords, type Watch } from './watch.js';
@@ -538,8 +538,7 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
   return out;
 }
 
-const testFacts = process.env.DEEP_HUB_TEST_FACTS;
-const allFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; usage?: { costFrom?: unknown }; process?: { commandLines?: unknown } }[];
+const allFacts = factsNow().map(([, facts]) => facts) as { agent?: unknown; usage?: { costFrom?: unknown }; process?: { commandLines?: unknown } }[];
 const costFromStatusLine = new Set(allFacts.filter((f) => typeof f.usage?.costFrom === 'string' && f.usage.costFrom.startsWith("the status line's")).map((f) => String(f.agent)));
 const usageFromStatusLine = (agent: string): boolean => !FOREIGN.has(agent) && costFromStatusLine.has(ADAPTERS[agent] ?? agent);
 const startChecked = new Set(allFacts.filter((f) => Array.isArray(f.process?.commandLines)).map((f) => String(f.agent)));
@@ -712,7 +711,7 @@ export async function numbersCommand(args: readonly string[]): Promise<number> {
   try {
     const { path: socket, token } = hubControl();
     // Named so the hub can refuse an agent's process tree what feeds your numbers.
-    const reply = await call(socket, token, asks[0], asks[1], { pid: process.pid, start: (await startOf(process.pid)) ?? '' });
+    const reply = await call(socket, token, asks[0], asks[1], await thisProcess());
     if (!('result' in reply)) {
       process.stderr.write(`deep numbers: ${reply.error.remediation}\n`);
       return 3;

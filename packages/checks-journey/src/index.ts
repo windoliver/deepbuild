@@ -36,7 +36,7 @@ export { reviewJourney } from './journey.js';
 export type { Box } from './png.js';
 export type { Delta, Difference, MaskAsk } from './screens.js';
 export type { Finding, FindingKind } from './layout.js';
-export type { KeysState, KeysStep } from './keys.js';
+export type { KeysStep } from './keys.js';
 
 /** The planted wrong programs the criteria name, selected per run; tests only. */
 export type Plant = 'end-state-only' | 'response-as-end-state' | 'deadline-under-expect' | 'checkout-as-asked' | 'reading-as-pass' | 'raw-url'

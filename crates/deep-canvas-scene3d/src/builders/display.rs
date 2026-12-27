@@ -1,12 +1,13 @@
 use serde_json::Value;
 
-use super::{bad, num, prism, v2s_one, Fault};
+use super::{prism, Fault};
 use crate::geom::{Mesh, V2};
+use crate::params::{bad, num, pair};
 
 pub(super) fn display_size(p: &Value) -> Result<(V2, f64), Fault> {
     let size = p
         .get("size")
-        .and_then(v2s_one)
+        .and_then(pair)
         .filter(|s| s[0] > 0.0 && s[1] > 0.0)
         .ok_or_else(|| bad("size"))?;
     let bezel = num(p, "bezel", 0.01)?;

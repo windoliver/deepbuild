@@ -139,8 +139,7 @@ path = "../../tests/acceptance/5365/unchanged.rs"
 
 ```sh
 export PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
-sh scripts/lease cargo test --locked -p deep-logic --test acceptance_5365_chains --test acceptance_5365_unchanged --no-run
-node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_5365_unchanged
+sh scripts/lease cargo test --locked -p deep-logic --test acceptance_5365_chains --no-run
 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_5365_chains -- --nocapture
 ```
 

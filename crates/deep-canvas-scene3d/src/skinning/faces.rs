@@ -136,13 +136,14 @@ pub fn occurrences(doc: &Map<String, Value>, item: &str) -> Vec<(i64, String)> {
 }
 
 pub fn muted(placed: &Placed, mouth: &[String]) -> impl Fn(&str) -> bool {
-    let (only, except, mouth) = (placed.only.clone(), placed.except.clone(), mouth.to_vec());
+    let kept = [placed.only.clone(), placed.mask.clone()];
+    let (except, mouth) = (placed.except.clone(), mouth.to_vec());
     let whole = !planted("except_mouth_ignored");
     move |t: &str| {
         let named = |list: &[String]| {
             (list.iter()).any(|n| n == t || (whole && n == "mouth" && mouth.iter().any(|m| m == t)))
         };
-        only.as_deref().is_some_and(|o| !named(o)) || named(&except)
+        kept.iter().flatten().any(|names| !named(names)) || named(&except)
     }
 }
 

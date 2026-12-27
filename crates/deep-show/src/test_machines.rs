@@ -7,8 +7,9 @@
 
 use std::sync::{Arc, OnceLock};
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{Manifest, Module, Raised, Range, Registrar, Semver};
+use deep_canvas::document::{elements_in, entries_in};
+use deep_canvas::kinds::{Entry, Param};
+use deep_canvas::registry::{Manifest, Module, Raised, Registrar};
 use deep_canvas::schedule::{OpError, Val, View};
 use deep_effects_render::compile::{compile, Compiled};
 use deep_gpu::device::{Backend, Device, Gpu};
@@ -78,13 +79,9 @@ fn device() -> Option<Arc<Device>> {
 
 /// The swatch's box as words, run through `op` on the GPU and read back.
 fn run(v: &mut View<'_>, op: &(Compiled, &'static str), array: &str) -> Result<(), OpError> {
-    let words: Vec<u32> = v
-        .item()?
-        .pointer("/params/box")
-        .and_then(Value::as_array)
-        .map(|b| b.iter().map(|n| n.as_f64().unwrap_or(0.0) as u32).collect())
-        .unwrap_or_default();
-    let mut words = words;
+    let mut words: Vec<u32> = elements_in(v.item()?.pointer("/params/box"))
+        .map(|n| n.as_f64().unwrap_or(0.0) as u32)
+        .collect();
     words.resize(WORDS as usize, 0);
     let device = device().ok_or_else(|| OpError::new("device_lost", v.path()))?;
     let out = deep_effects_render::runner::dispatch(&device, &op.0, &[words]);
@@ -96,13 +93,7 @@ fn needs(input: &Value, array: &str) -> Vec<(String, Raised)> {
     let read = input
         .pointer(&format!("/read/{array}"))
         .and_then(Value::as_object);
-    let ids: Vec<String> = input
-        .get("swatches")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str().map(str::to_string))
-        .collect();
+    let ids = crate::strings_in(input.get("swatches"));
     ids.into_iter()
         .filter(|id| read.and_then(|r| r.get(id)).is_none_or(Value::is_null))
         .map(|id| {
@@ -121,11 +112,7 @@ fn needs(input: &Value, array: &str) -> Vec<(String, Raised)> {
 
 /// The swatches of a lowered document, by ID.
 fn swatches(lowered: &Value) -> Vec<String> {
-    lowered
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(lowered.get("items"))
         .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some(SWATCH))
         .map(|(id, _)| id.clone())
         .collect()
@@ -138,28 +125,9 @@ fn with_swatches(lowered: &Value, input: &Value) -> Value {
 }
 
 fn register(r: &mut Registrar) {
-    let box_param = Param {
-        name: "box",
-        ty: ParamType::Json("[x, y, w, h]"),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let boxed = Param::json("box", "[x, y, w, h]", Value::Null);
     r.kind(
-        Entry {
-            family: "test",
-            name: "machines.swatch",
-            versions: vec![Version {
-                major: 1,
-                minor: 0,
-                params: vec![box_param],
-            }],
-            migrations: vec![],
-        },
+        Entry::first("test", "machines.swatch", vec![boxed]),
         &[],
         "rect@1",
     );
@@ -232,21 +200,8 @@ fn register(r: &mut Registrar) {
 pub fn module() -> Module {
     Module {
         manifest: Manifest {
-            name: "test.machines".into(),
-            version: Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: Range::parse("*").expect("a range"),
-            depends_on: Default::default(),
             feature: "test-machines".into(),
-            license: "Apache-2.0".into(),
-            implements: "test.machines@1".into(),
-            implementation: deep_canvas::registry::Implementation::reference(
-                "test.machines",
-                deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-            ),
+            ..Manifest::first("test.machines", &[], &[])
         },
         register,
     }

@@ -16,6 +16,7 @@ describe('deep kinds with no canvas core built (#2176)', () => {
     const packages = readdirSync(join(repo, 'packages')).filter((name) => existsSync(join(repo, 'packages', name, 'package.json')));
     for (const name of packages)
       cpSync(join(repo, 'packages', name), join(copy, 'packages', name), { recursive: true, filter: (from) => !['node_modules', 'test'].includes(basename(from)) });
+    cpSync(join(repo, 'adapters'), join(copy, 'adapters'), { recursive: true });
     mkdirSync(join(copy, 'node_modules', '@deepbuild'), { recursive: true });
     for (const name of readdirSync(join(repo, 'node_modules')))
       if (name !== '@deepbuild' && name !== '.bin') symlinkSync(join(repo, 'node_modules', name), join(copy, 'node_modules', name));

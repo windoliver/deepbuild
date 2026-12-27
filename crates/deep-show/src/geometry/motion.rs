@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use deep_canvas_motion::motion_readings::{self, KIND};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
+use super::judged;
 use crate::hub::{Claim, Hub};
 
 impl Hub<'_> {
@@ -50,28 +51,14 @@ impl Hub<'_> {
                 }
                 ms += start.elapsed().as_secs_f64() * 1e3;
             }
-            let result = if !refused.is_empty() {
-                "INVALID"
-            } else if !issues.is_empty() {
-                "FAIL"
-            } else if unknown {
-                "INCONCLUSIVE"
-            } else {
-                "PASS"
-            };
-            let mut row = Map::new();
-            row.insert("id".into(), json!(r.id));
-            row.insert("kind".into(), json!(KIND));
-            row.insert("machines".into(), json!("any"));
-            row.insert("determinism".into(), json!("exact"));
-            row.insert("issues".into(), Value::Array(issues));
-            row.insert("results".into(), Value::Array(results));
-            row.insert("timing".into(), json!({"check_ms": ms}));
-            row.insert("result".into(), json!(result));
-            if !refused.is_empty() {
-                row.insert("blocked".into(), Value::Array(refused));
-            }
-            out.insert(r.id.clone(), Value::Object(row));
+            let row = judged(
+                (&r.id, KIND),
+                (issues, results),
+                (refused, Vec::new()),
+                unknown,
+                Some(ms),
+            );
+            out.insert(r.id.clone(), row);
         }
         out
     }

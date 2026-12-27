@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::camera::leading_three;
 use deep_canvas_physics::nav::V3;
 use serde_json::{json, Value};
 
-use crate::grid_bot::Iface;
-use crate::piece::{h64, Piece};
+use crate::bad;
+use crate::grid_bot::{me, plays, Iface, Seat};
+use crate::piece::h64;
 use crate::sight::Level;
 use crate::track::Given;
-use crate::walker::{self, Walker};
+use crate::walker::{self, wrap, Walker};
 use crate::world::World;
 
 const F: i64 = 705_600_000;
@@ -47,26 +49,8 @@ pub struct Fighter {
     plants: Plants,
 }
 
-fn wrap(deg: f64) -> f64 {
-    let d = deg.rem_euclid(360.0);
-    if d > 180.0 {
-        d - 360.0
-    } else {
-        d
-    }
-}
-
 fn number(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_bool().map(f64::from))
-}
-
-fn vec3(v: &Value) -> Option<V3> {
-    let a = v.as_array()?;
-    Some([
-        a.first()?.as_f64()?,
-        a.get(1)?.as_f64()?,
-        a.get(2)?.as_f64()?,
-    ])
 }
 
 fn facing(yaw: f64, pitch: f64) -> V3 {
@@ -114,46 +98,28 @@ pub fn aim_error(seed: u64, n: i64, sd: f64) -> (f64, f64) {
 
 impl Fighter {
     pub fn of(
-        bot: &Value,
-        iface: Option<&Iface>,
-        play: Option<&Value>,
-        piece: &Piece,
-        seed: u64,
+        (bot, iface, play, piece, seed): Seat<'_>,
         plants: Plants,
     ) -> Result<Option<Fighter>, Value> {
         let Some(params) = bot.get("fighter") else {
             return Ok(None);
         };
-        let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
-        let (Some(iface), Some(space)) = (iface, play.and_then(|p| p.get("space"))) else {
-            return Err(refuse(
-                "the fighter bot plays the space form of a play interface, and the play gives none"
-                    .into(),
-            ));
-        };
+        let (iface, space) = plays("fighter", "space", iface, play)?;
         let combat = space.get("combat").unwrap_or(&Value::Null);
         let fire = combat
             .get("fire")
             .and_then(Value::as_str)
-            .ok_or_else(|| refuse("the fighter bot fires through the space form's combat.fire, and the interface declares none".into()))?;
-        let fire = iface
-            .actions
-            .iter()
-            .position(|a| a.name == fire)
-            .ok_or_else(|| refuse(format!("the space form's combat.fire names the action {fire}, which the interface doesn't declare")))?;
+            .ok_or_else(|| bad("the fighter bot fires through the space form's combat.fire, and the interface declares none"))?;
+        let fire = iface.action(fire).ok_or_else(|| bad(format!("the space form's combat.fire names the action {fire}, which the interface doesn't declare")))?;
         let sight = combat
             .get("sight")
-            .ok_or_else(|| refuse("the fighter bot sees through the space form's combat.sight, and the interface declares none".into()))?;
+            .ok_or_else(|| bad("the fighter bot sees through the space form's combat.sight, and the interface declares none"))?;
         let walker_params = json!({"walker": {"to": params.get("to").cloned().unwrap_or(json!([])), "max_turn": params.get("max_turn").cloned().unwrap_or(json!(30.0))}});
         let walker = Walker::of(
-            &walker_params,
-            Some(iface),
-            play,
-            piece,
-            seed,
+            (&walker_params, Some(iface), play, piece, seed),
             (&walker::Rides::default(), walker::Plants::default()),
         )?
-        .ok_or_else(|| refuse("the fighter bot walks as the walker does".into()))?;
+        .ok_or_else(|| bad("the fighter bot walks as the walker does"))?;
         let (item, graph) = walker::space_graph(iface, space, piece)?;
         let sha = sight
             .get("shapes")
@@ -164,8 +130,8 @@ impl Fighter {
             .iter()
             .find(|(s, _)| s == sha)
             .map(|(_, b)| b)
-            .ok_or_else(|| refuse(format!("combat.sight.shapes is {sha}, and the logic item {} that publishes units.pos names no such asset", piece.items[item].id)))?;
-        let level = Level::of(bytes).map_err(|w| refuse(format!("combat.sight.shapes: {w}")))?;
+            .ok_or_else(|| bad(format!("combat.sight.shapes is {sha}, and the logic item {} that publishes units.pos names no such asset", piece.items[item].id)))?;
+        let level = Level::of(bytes).map_err(|w| bad(format!("combat.sight.shapes: {w}")))?;
         let now = deep_canvas_physics::nav::graph_source(&graph);
         if level.source != now {
             return Err(
@@ -175,9 +141,7 @@ impl Fighter {
         }
         let turns = walker.turns();
         let rate = walker.look_rate().ok_or_else(|| {
-            refuse(
-                "the fighter bot aims with a look, and the space form's turn takes a stick".into(),
-            )
+            bad("the fighter bot aims with a look, and the space form's turn takes a stick")
         })?;
         let f = |k: &str, d: f64| params.get(k).and_then(Value::as_f64).unwrap_or(d);
         let m = |k: &str, d: f64| sight.get(k).and_then(Value::as_f64).unwrap_or(d);
@@ -198,7 +162,7 @@ impl Fighter {
             || fov <= 0.0
             || range <= 0.0
         {
-            return Err(refuse("a fighter bot's reaction, error and cadence are 0 or more, and its fire_cone, fov and range above 0".into()));
+            return Err(bad("a fighter bot's reaction, error and cadence are 0 or more, and its fire_cone, fov and range above 0"));
         }
         Ok(Some(Fighter {
             walker,
@@ -209,10 +173,7 @@ impl Fighter {
             turns,
             rate,
             pitched: iface.publisher("units.pitch").is_some(),
-            me: space
-                .pointer("/units/self")
-                .and_then(Value::as_u64)
-                .unwrap_or(0) as usize,
+            me: me(space),
             seed,
             reaction: {
                 let per = if plants.reaction_in_steps {
@@ -243,7 +204,7 @@ impl Fighter {
         let mine = side.get(self.me).and_then(number);
         let mut out = Vec::new();
         for (j, p) in pos.iter().enumerate() {
-            let Some(p) = vec3(p).filter(|_| j != self.me) else {
+            let Some(p) = leading_three(p).filter(|_| j != self.me) else {
                 continue;
             };
             let living = alive.get(j).and_then(number).is_none_or(|a| a != 0.0);
@@ -266,11 +227,7 @@ impl Fighter {
     }
 
     pub fn act(&mut self, k: i64, world: &World, iface: &Iface) -> Vec<(usize, Option<Given>)> {
-        let Some(p) = iface
-            .unit(world, "units.pos", self.me)
-            .as_ref()
-            .and_then(vec3)
-        else {
+        let Some(p) = iface.pos(world, self.me) else {
             return Vec::new();
         };
         let read = |label: &str| iface.unit(world, label, self.me).as_ref().and_then(number);

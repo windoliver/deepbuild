@@ -16,7 +16,7 @@ const LETS_ALL_THROUGH: Side = [0.0, 0.0, 0.0, 1.0];
 pub(super) const EVERYWHERE: [Side; 4] = [LETS_ALL_THROUGH; 4];
 pub(super) const ENDLESS: [Side; 2] = [LETS_ALL_THROUGH; 2];
 const NOWHERE: Bounds = [[f64::MAX; 3], [f64::MIN; 3]];
-const UNIT_CUBE: Bounds = [[-0.5; 3], [0.5; 3]];
+pub(super) const UNIT_CUBE: Bounds = [[-0.5; 3], [0.5; 3]];
 const FACES_OF_A_BOX: [[usize; 4]; 6] = [
     [0, 2, 6, 4],
     [1, 3, 7, 5],

@@ -1,8 +1,9 @@
 use deep_canvas_physics::nav::{self, V3};
-use serde_json::{json, Value};
+use serde_json::Value;
 
-use crate::grid_bot::{missing, Iface};
-use crate::piece::{h64, Piece};
+use crate::bad;
+use crate::grid_bot::{me, plays, Iface, Seat};
+use crate::piece::h64;
 use crate::track::Given;
 use crate::walker::{space_graph, tilt};
 use crate::world::World;
@@ -29,11 +30,7 @@ pub struct Roamer {
 
 impl Roamer {
     pub fn of(
-        bot: &Value,
-        iface: Option<&Iface>,
-        play: Option<&Value>,
-        piece: &Piece,
-        seed: u64,
+        (bot, iface, play, piece, seed): Seat<'_>,
         roam: Option<&Value>,
         writes_position: bool,
     ) -> Result<Option<Roamer>, Value> {
@@ -41,26 +38,11 @@ impl Roamer {
             return Ok(None);
         }
         let at = |k: &str| roam.and_then(|r| r.get(k));
-        let refuse = |what: &str| json!({"ok": false, "code": "bad_input", "what": what});
-        let (Some(iface), Some(space)) = (iface, play.and_then(|p| p.get("space"))) else {
-            return Err(refuse(
-                "the roamer bot plays the space form of a play interface, and the play gives none",
-            ));
-        };
-        if !iface.lists() {
-            return Err(missing(
-                "legal",
-                "the roamer bot acts only through listed rows, and the interface declares no legal list".into(),
-            ));
-        }
-        let named = |k: &str| {
-            space
-                .get(k)
-                .and_then(Value::as_str)
-                .and_then(|name| iface.actions.iter().position(|a| a.name == name))
-        };
+        let (iface, space) = plays("roamer", "space", iface, play)?;
+        iface.must_list("roamer")?;
+        let named = |k: &str| iface.action(space.get(k)?.as_str()?);
         let Some(moves) = named("move") else {
-            return Err(refuse(
+            return Err(bad(
                 "the roamer bot writes the space form's move action, and the interface declares none",
             ));
         };
@@ -75,10 +57,7 @@ impl Roamer {
             round: at("round").and_then(Value::as_u64).unwrap_or(0),
             from: at("from").and_then(Value::as_i64).unwrap_or(0),
             toward: at("toward").and_then(|t| Some([t.get(0)?.as_f64()?, t.get(1)?.as_f64()?])),
-            me: space
-                .pointer("/units/self")
-                .and_then(Value::as_u64)
-                .unwrap_or(0) as usize,
+            me: me(space),
             moves,
             move_right: iface.actions[moves].action.as_deref() == Some("right"),
             acts,

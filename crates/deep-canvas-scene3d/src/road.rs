@@ -4,12 +4,13 @@ use std::sync::{Arc, Mutex};
 use deep_canvas::geometry_audit::Shape;
 use deep_canvas::ops::{rad, tan};
 use deep_canvas::schedule::{canonical, Hasher, Key};
+use deep_canvas_marks::function::Formula;
 use serde_json::{json, Map, Value};
 
 use crate::builders::Fault;
 use crate::curve::Curve;
 use crate::geom::{Mesh, V3};
-use crate::surface::F;
+use crate::surface::formula;
 
 mod joint;
 mod lay;
@@ -85,7 +86,7 @@ pub(crate) struct Crossing {
 
 enum Bank {
     Even(f64),
-    Over(Box<F>, String),
+    Over(Box<Formula>, String),
 }
 
 pub(crate) struct Plan {
@@ -213,9 +214,9 @@ impl Plan {
 
 fn bank(v: Option<&Value>) -> Result<Bank, Fault> {
     match v {
-        Some(Value::String(text)) => F::compile(v, &["u"], &Map::new(), "bank")
-            .map(|f| Bank::Over(Box::new(f), text.clone()))
-            .map_err(|_| bad("bank")),
+        Some(Value::String(text)) => {
+            formula(v, &["u"], &Map::new(), "bank").map(|f| Bank::Over(Box::new(f), text.clone()))
+        }
         v => within(v, 0.0, [-MAX_BANK, MAX_BANK], "bank").map(|d| Bank::Even(tan(rad(d)))),
     }
 }

@@ -141,10 +141,7 @@ impl Run {
     /// physics.audit over `world` (with `scene`) for `steps` steps, its expectations at their
     /// defaults unless `expect` sets them.
     pub(super) fn audit(&self, call: &Value) -> Option<Value> {
-        let (world, scene) = match self.subject(call)? {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
+        let (world, scene) = or_answer!(self.subject(call)?);
         let steps = call.get("steps")?.as_u64()?;
         let expect = call.get("settings").cloned().unwrap_or_else(|| json!({}));
         let faults: Vec<String> = match expect.get("faults").and_then(Value::as_array) {
@@ -162,14 +159,8 @@ impl Run {
         );
         let max_through = expect.pointer("/soft/through/max").and_then(Value::as_u64);
         let max_through = max_through.unwrap_or(0);
-        let (w, mut b) = match self.build(&world).and_then(dims::solid("physics.audit")) {
-            Ok(x) => x,
-            Err(e) => return Some(e),
-        };
-        let track = match self.track(&w, call) {
-            Ok(t) => t,
-            Err(e) => return Some(e),
-        };
+        let (w, mut b) = or_answer!(self.build(&world).and_then(dims::solid("physics.audit")));
+        let track = or_answer!(self.track(&w, call));
         let expects = super::expect::Expect::of(&expect, w.step_rate);
         let mut failures = Vec::new();
         let starts = limits::past(&w, &b.joints());

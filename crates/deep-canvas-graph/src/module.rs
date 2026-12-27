@@ -2,9 +2,9 @@
 //! issue #388 lays R1's canvas out as canvas modules): each `graph@1` item's basic layered layout,
 //! kept by its layout memory, one node per item, for what draws or checks its positions.
 
-use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{Cost, Dependency, Manifest, Module, Range, Registrar, Semver};
-use deep_canvas::schedule::core_ops::{Datum, Edit, Edits, Fields};
+use deep_canvas::kinds::{Entry, Param, Version};
+use deep_canvas::registry::{Cost, Manifest, Module, Registrar};
+use deep_canvas::schedule::core_ops::{Datum, Edits, Fields};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
@@ -58,40 +58,7 @@ fn layout_cost(item: &Value) -> f64 {
 }
 
 fn manifest(implementation: &str) -> Manifest {
-    Manifest {
-        name: "graph".into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: [
-            (
-                "marks2d".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            ),
-            (
-                "motion".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: true,
-                },
-            ),
-        ]
-        .into_iter()
-        .collect(),
-        feature: "graph".into(),
-        license: "Apache-2.0".into(),
-        implements: "graph@1".into(),
-        implementation: deep_canvas::registry::Implementation::reference(
-            implementation,
-            deep_canvas::registry::Semver::parse("1.0.0").expect("a version"),
-        ),
-    }
+    Manifest::first("graph", &["marks2d"], &["motion"]).implemented_by(implementation)
 }
 
 fn register(
@@ -104,17 +71,7 @@ fn register(
     // Each field with the forms its reader takes (#1973): `read_graph`, `read_layout` (which
     // reads `spacing`'s fields only from an object), `read_memory`, and `groups` as `place` reads
     // it.
-    let field = |(name, form): (&'static str, &'static str)| Param {
-        name,
-        ty: ParamType::Json(form),
-        unit: "",
-        default: Value::Null,
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    };
+    let field = |(name, form)| Param::json(name, form, Value::Null);
     r.kind(
         Entry {
             family: "",
@@ -293,11 +250,7 @@ fn bands(v: &mut View<'_>) -> Result<(), OpError> {
     };
     v.write(
         "graph.bands",
-        Val::typed(Edits(vec![Edit {
-            add: false,
-            path: vec!["params".into(), "d".into()],
-            value: Datum::Text(d),
-        }])),
+        Val::typed(Edits::set(&["params", "d"], Datum::Text(d))),
     )
 }
 

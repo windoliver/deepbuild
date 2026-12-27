@@ -168,7 +168,7 @@ pub fn axes(doc: &Value) -> (Vec<Axis>, Vec<Value>) {
             id: id.clone(),
             kind: kind.into(),
             names,
-            view: crate::page::class_of(c) == "view",
+            view: variants::class_of(c) == "view",
             waited: waited.contains(id.as_str()),
             default: None,
             pressed,
@@ -254,7 +254,7 @@ pub fn rest(form: &Value, from: i64, frame: i64) -> Result<Rest, Value> {
                 program.evaluate(t + len, Validity::Full, &mut later);
                 bits(&state) == bits(&later)
             }
-            _ => state.valid_until.is_none(),
+            _ => program.rests(&state),
         };
         if rests {
             break;

@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use deep_canvas::document::entries_in;
 use deep_logic::world::{handed, track_of, Entry, Record, World};
 use serde_json::{json, Value};
 
@@ -22,10 +23,7 @@ pub(crate) struct Previewer {
 
 /// Whether `form` has a logic item with a preview.
 fn previews(form: &Value) -> bool {
-    form.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    entries_in(form.get("items"))
         .any(|(_, i)| i["kind"] == "logic@1" && i.pointer("/params/preview").is_some())
 }
 

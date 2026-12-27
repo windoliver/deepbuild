@@ -17,8 +17,6 @@ use std::rc::Rc;
 use deep_canvas_marks::look;
 use deep_shell::ui::layer_colorspace;
 use deep_shell::ui::*;
-use objc2_app_kit::{NSView, NSWindowOcclusionState};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
 
 use crate::chrome::{self, sizes, Typed as _};
@@ -57,7 +55,7 @@ pub fn open(png: Option<PathBuf>, cx: &mut App) {
         chrome::follow(window, cx);
         if let Some(png) = png {
             let placed = placed.clone();
-            shown(window, 0, move |window, frame, cx| {
+            shown(window, move |window, frame, cx| {
                 let written = match frame.map(|f| f.save(&png).map_err(|e| e.to_string())) {
                     Some(Ok(())) => json!(png.display().to_string()),
                     Some(Err(why)) => json!({"error": why}),
@@ -76,21 +74,12 @@ pub fn open(png: Option<PathBuf>, cx: &mut App) {
 /// its layer's drawable; with none when 120 more frames bring none.
 fn shown(
     window: &mut Window,
-    frames: u32,
     done: impl FnOnce(&mut Window, Option<image::RgbaImage>, &mut App) + 'static,
 ) {
-    window.on_next_frame(move |window, _| {
-        let visible = window_view(window)
-            .window()
-            .is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible));
-        if visible || frames > 240 {
-            layer_colorspace::read_next_frame();
-            window.refresh();
-            read_back(window, 0, done);
-        } else {
-            window.refresh();
-            shown(window, frames + 1, done);
-        }
+    crate::shown::once_visible(window, move |window, _| {
+        layer_colorspace::read_next_frame();
+        window.refresh();
+        read_back(window, 0, done);
     });
 }
 
@@ -107,15 +96,6 @@ fn read_back(
         }
         None => done(window, None, cx),
     });
-}
-
-fn window_view(window: &Window) -> &NSView {
-    let handle = HasWindowHandle::window_handle(window).expect("the window's handle");
-    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-        panic!("an AppKit window");
-    };
-    // SAFETY: gpui's AppKit handle wraps its NSView, alive while the gpui window is.
-    unsafe { handle.ns_view.cast::<NSView>().as_ref() }
 }
 
 /// The report line: the appearance drawn, the window's scale and content size, and each mark and icon at its size

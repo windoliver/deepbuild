@@ -1,10 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { ulid } from '../src/wire.js';
-import { client, hookLine, mcp, send, withHub } from './hub.js';
+import { client, mcp, rows, withHub } from './hub.js';
+import { typedSession } from './typed-session.js';
 
 type Obj = Record<string, any>;
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
@@ -20,13 +19,7 @@ async function agentIn(root: string, home: string, spec: string | undefined, fil
   git(work, 'add', '-A');
   git(work, 'commit', '-qm', 'work');
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
-  const transcript = join(home, '.claude', 'projects', 'work', `${SESSION}.jsonl`);
-  mkdirSync(join(home, '.claude', 'projects', 'work'), { recursive: true });
-  writeFileSync(transcript, '');
-  for (const event of ['SessionStart', 'UserPromptSubmit']) {
-    const payload = { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: event, ...(event === 'UserPromptSubmit' ? { prompt: 'fix it' } : {}) };
-    expect(await send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), event, payload, { ppid: process.pid }))).toContain('"ack"');
-  }
+  await typedSession(root, home, SESSION, work);
   const own = mcp(home, work, false);
   await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
   return own;
@@ -82,8 +75,7 @@ describe('what a tool call tells the agent next', () => {
       const own = await agentIn(root, home, 'checks:\n  slow: { type: command, run: "node --test slow.test.mjs" }\n', {
         'slow.test.mjs': `import test from 'node:test';\nimport { existsSync } from 'node:fs';\nimport { setTimeout as sleep } from 'node:timers/promises';\ntest('waits', async () => {\n  while (!existsSync(${JSON.stringify(go)})) await sleep(100);\n});\n`,
       });
-      const record = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      const count = (kind: string) => Number((record.prepare('SELECT COUNT(*) AS n FROM events WHERE kind = ?').get(kind) as { n: number }).n);
+      const count = (kind: string) => rows(root, 'SELECT id FROM events WHERE kind = ?', kind).length;
       try {
         const { value: { claim } } = await claimed(own);
         const first = (await own.call('deep_run', { check: 'slow', claim: null })).value;
@@ -98,7 +90,6 @@ describe('what a tool call tells the agent next', () => {
         const later = (await own.call('deep_run', { check: 'slow', claim })).value;
         expect(later.run, 'once its outcome is told, a call runs the check anew').not.toBe(first.run);
       } finally {
-        record.close();
         own.close();
       }
     }, ANSWERS_AT_ONCE);

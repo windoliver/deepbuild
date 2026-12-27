@@ -112,4 +112,4 @@ export interface Mutation { kind: MutationKind; path: string; code: string; valu
 export interface Drawn { valid: JsonValue; mutations: Mutation[] }
 
 export type JsonObject = { [key: string]: JsonValue };
-export const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
+export { isObject } from '@deepbuild/contracts/json';

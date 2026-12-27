@@ -166,11 +166,11 @@ export class HubControl {
 
   constructor(private readonly options: HubControlOptions) {
     const control: HumanControlPort = { trusted: (method, params, context, what, handle, revision) => this.authority.trusted(method, params, context, what, handle, revision), revisionOf: (handle, ask) => this.human.revisionOf(handle, ask) };
-    this.human = new HumanAnswers({ settings: options.settings, services: options.services, events: options.events,   delivery: options.delivery, control: () => control, judging: options.judging, state: options.state, memory: options.memory });
-    this.authority = new TrustedActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state, control: () => control });
-    this.evidence = new EvidenceAccess({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
-    this.readings = new HubReadings({ settings: options.settings, services: options.services, events: options.events, kernel: options.kernel,  judging: options.judging, transcripts: options.transcripts });
-    this.work = new WorkspaceActions({ settings: options.settings, services: options.services, events: options.events,   state: options.state });
+    this.human = new HumanAnswers({ ...options, control: () => control });
+    this.authority = new TrustedActions({ ...options, control: () => control });
+    this.evidence = new EvidenceAccess(options);
+    this.readings = new HubReadings(options);
+    this.work = new WorkspaceActions(options);
   }
 
   /** A promotion's drain (#1334), held only while renewed (#2974): no session starts while it holds. */

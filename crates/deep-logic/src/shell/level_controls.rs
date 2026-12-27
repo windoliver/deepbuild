@@ -1,3 +1,4 @@
+use deep_canvas::document::{elements_in, entries_in};
 use serde_json::Value;
 
 use super::focus::Box4;
@@ -13,30 +14,17 @@ pub struct Action {
 
 pub(super) fn actions_of(doc: &Value) -> Vec<Action> {
     let mut out = Vec::new();
-    for (id, c) in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (id, c) in entries_in(doc.get("controls")) {
         if c.get("kind").and_then(Value::as_str) != Some("actions") {
             continue;
         }
         let strs = |v: Option<&Value>| {
-            v.and_then(Value::as_array)
-                .into_iter()
-                .flatten()
+            elements_in(v)
                 .filter_map(Value::as_str)
                 .map(str::to_string)
                 .collect::<Vec<_>>()
         };
-        for (index, (name, a)) in c
-            .get("actions")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
+        for (index, (name, a)) in entries_in(c.get("actions")).enumerate() {
             out.push(Action {
                 control: id.clone(),
                 index,
@@ -50,46 +38,20 @@ pub(super) fn actions_of(doc: &Value) -> Vec<Action> {
 }
 
 pub(super) fn zones_of(doc: &Value, [w, h]: [f64; 2]) -> Vec<(String, Box4)> {
+    let number = |v: Option<&Value>, or: f64| v.and_then(Value::as_f64).unwrap_or(or);
     let mut out = Vec::new();
-    for c in doc
-        .get("controls")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(_, c)| c)
-    {
+    for c in entries_in(doc.get("controls")).map(|(_, c)| c) {
         if c.get("kind").and_then(Value::as_str) != Some("touch_zones") {
             continue;
         }
-        for (_, z) in c
-            .get("zones")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (_, z) in entries_in(c.get("zones")) {
             let Some(action) = z.pointer("/role/action").and_then(Value::as_str) else {
                 continue;
             };
-            let off = z
-                .get("offset")
-                .and_then(Value::as_array)
-                .map_or([0.0, 0.0], |a| {
-                    [
-                        a.first().and_then(Value::as_f64).unwrap_or(0.0),
-                        a.get(1).and_then(Value::as_f64).unwrap_or(0.0),
-                    ]
-                });
-            let (zw, zh) = match (
-                z.pointer("/shape/circle/radius").and_then(Value::as_f64),
-                z.pointer("/shape/rect"),
-            ) {
-                (Some(r), _) => (2.0 * r, 2.0 * r),
-                (None, Some(r)) => (
-                    r.get("w").and_then(Value::as_f64).unwrap_or(48.0),
-                    r.get("h").and_then(Value::as_f64).unwrap_or(48.0),
-                ),
-                _ => (48.0, 48.0),
-            };
+            let off = [0, 1].map(|i| number(z.get("offset").and_then(|o| o.get(i)), 0.0));
+            let side = |k: &str| number(z.pointer("/shape/rect").and_then(|r| r.get(k)), 48.0);
+            let radius = z.pointer("/shape/circle/radius").and_then(Value::as_f64);
+            let [zw, zh] = radius.map_or_else(|| ["w", "h"].map(side), |r| [2.0 * r; 2]);
             let at = match z
                 .get("anchor")
                 .and_then(Value::as_str)

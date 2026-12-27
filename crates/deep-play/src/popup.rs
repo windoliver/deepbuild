@@ -1,3 +1,4 @@
+use deep_canvas::camera::{cross, length, sub};
 use deep_canvas_motion::{eval, program::Program};
 use deep_canvas_popup::model::{book, Book, CARD, SPREAD};
 use serde_json::{json, Map, Value};
@@ -51,20 +52,8 @@ const PAGE_BOARD_M: f64 = 0.001;
 const PAGE_PAPER: [f64; 4] = [0.80, 0.78, 0.74, 1.0];
 const CARD_PAPER: [f64; 4] = [0.96, 0.95, 0.92, 1.0];
 
-fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
-    let l = deep_canvas::ops::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    let l = length(a);
     (l > 1e-12).then(|| a.map(|x| x / l))
 }
 
@@ -103,7 +92,7 @@ fn sheet(flat: &[[f64; 2]], stood: &[[f64; 3]], thick: f64, lift: f64) -> Option
                 .then_some(((a, b), [e[1] / det, -d[1] / det, -e[0] / det, d[0] / det]))
         })
     })?;
-    let (first, second) = (minus(stood[far.0], stood[0]), minus(stood[far.1], stood[0]));
+    let (first, second) = (sub(stood[far.0], stood[0]), sub(stood[far.1], stood[0]));
     let across = unit(std::array::from_fn(|k| {
         turned[0] * first[k] + turned[1] * second[k]
     }))?;
@@ -153,20 +142,12 @@ pub fn lowered(doc: &Value, t: i64) -> Option<Value> {
         .map(|(id, _)| format!("items/{id}/"))
         .collect();
     let reads_folded = |e: &Value| {
-        (e.get("vars")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten())
-        .any(|(_, v)| {
+        deep_canvas::document::entries_in(e.get("vars")).any(|(_, v)| {
             v.as_str()
                 .is_some_and(|s| folded_kinds.iter().any(|f| s.starts_with(f.as_str())))
         })
     };
-    let pinned: Vec<_> = doc
-        .get("drivers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let pinned: Vec<_> = deep_canvas::document::entries_in(doc.get("drivers"))
         .filter(|(_, e)| reads_folded(e))
         .filter_map(|(_, e)| {
             let path = e.get("target")?.as_str()?.strip_prefix("items/")?;

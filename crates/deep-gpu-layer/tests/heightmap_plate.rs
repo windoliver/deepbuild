@@ -1,8 +1,8 @@
 #![cfg(target_os = "macos")]
 
-use std::io::Write;
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder};
@@ -92,26 +92,6 @@ fn host(dir: &Path, name: &str, doc: &Value, assets: Value) -> Value {
            "size": SIZE, "frames": 1, "capture": [0], "targets": ["final"], "assets": assets})
 }
 
-fn run(dir: &Path, calls: Value) -> Vec<Value> {
-    let line = json!({"out": dir, "calls": calls}).to_string();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-gpu runs");
-    writeln!(child.stdin.take().expect("stdin"), "{line}").expect("the scenario is written");
-    let out = child.wait_with_output().expect("deep-gpu exits");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let answer: Value = serde_json::from_str(text.lines().last().expect("an answer"))
-        .unwrap_or_else(|e| panic!("the answer is JSON ({e}): {text}"));
-    assert_eq!(
-        answer["ok"], true,
-        "deep-gpu accepted the scenario: {answer}"
-    );
-    answer["replies"].as_array().expect("replies").clone()
-}
-
 fn reds(dir: &Path, reply: &Value) -> Vec<u8> {
     assert!(
         reply.get("code").is_none(),
@@ -155,7 +135,7 @@ fn ramp_frames(name: &str, call: Call) -> [Vec<u8>; 3] {
         call(&dir, "written", &written, json!({})),
         call(&dir, "flat", &flat, json!({})),
     ]);
-    let replies = run(&dir, calls);
+    let replies = common::run(&dir, &[], calls);
     let frames = [0, 1, 2].map(|k| reds(&dir, &replies[k]));
     let _ = std::fs::remove_dir_all(&dir);
     frames

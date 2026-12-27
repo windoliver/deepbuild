@@ -256,12 +256,17 @@ fn compose(g: &mut G, parts: &[&str]) -> String {
     g.s("compose@1", Value::Object(args))
 }
 
-fn sdf(g: &mut G, p: &str, rect: &str, r: &str) -> String {
+fn from_centre(g: &mut G, p: &str, rect: &str) -> (String, String) {
     let xy = g.split(rect, "xy");
     let wh = g.split(rect, "zw");
     let half = g.mulk(&wh, 0.5);
     let c = g.add(&xy, &half);
     let d = g.sub(p, &c);
+    (half, d)
+}
+
+fn sdf(g: &mut G, p: &str, rect: &str, r: &str) -> String {
+    let (half, d) = from_centre(g, p, rect);
     let d = f(g, "abs@1", &d);
     let inner = g.sub(&half, r);
     let q = g.sub(&d, &inner);
@@ -277,11 +282,7 @@ fn sdf(g: &mut G, p: &str, rect: &str, r: &str) -> String {
 }
 
 fn gradient(g: &mut G, p: &str, rect: &str, r: &str) -> (String, String) {
-    let xy = g.split(rect, "xy");
-    let wh = g.split(rect, "zw");
-    let half = g.mulk(&wh, 0.5);
-    let c = g.add(&xy, &half);
-    let d = g.sub(p, &c);
+    let (half, d) = from_centre(g, p, rect);
     let side = f(g, "sign@1", &d);
     let ad = f(g, "abs@1", &d);
     let inner = g.sub(&half, r);
@@ -308,11 +309,7 @@ fn gradient(g: &mut G, p: &str, rect: &str, r: &str) -> (String, String) {
 fn near_text(g: &mut G, p: &str) -> String {
     let mut b = G::named("t");
     let r = b.s("index@1", json!({"a": "texts", "i": "k"}));
-    let xy = b.split(&r, "xy");
-    let wh = b.split(&r, "zw");
-    let half = b.mulk(&wh, 0.5);
-    let c = b.add(&xy, &half);
-    let d = b.sub(p, &c);
+    let (half, d) = from_centre(&mut b, p, &r);
     let d = f(&mut b, "abs@1", &d);
     let q = b.sub(&d, &half);
     let out = b.s("max@1", json!({"a": q, "b": [0.0, 0.0]}));
@@ -408,11 +405,13 @@ fn shared(g: &mut G) {
     g.named_step("one4", "const@1", json!({"value": [1.0, 1.0, 1.0, 1.0]}));
 }
 
+fn vec4s(name: &str, len: usize) -> Value {
+    let zeros = Value::Array(vec![json!([0.0, 0.0, 0.0, 0.0]); len]);
+    let ty = format!("array<vec4<f32>, {len}>");
+    param(name, &ty, zeros, [-1e6, 1e6])
+}
+
 fn common_inputs() -> serde_json::Map<String, Value> {
-    let arr = |n: &str, len: usize| {
-        let d = Value::Array(vec![json!([0.0, 0.0, 0.0, 0.0]); len]);
-        param(n, &format!("array<vec4<f32>, {len}>"), d, [-1e6, 1e6])
-    };
     let mut m = serde_json::Map::new();
     m.insert(
         "scale".into(),
@@ -426,12 +425,12 @@ fn common_inputs() -> serde_json::Map<String, Value> {
         "ambient".into(),
         param("ambient", "f32", json!(0.0), [0.0, 1.0]),
     );
-    m.insert("lamp_a".into(), arr("lamp_a", LAMPS));
+    m.insert("lamp_a".into(), vec4s("lamp_a", LAMPS));
     m.insert(
         "lamps".into(),
         param("lamps", "f32", json!(0.0), [0.0, LAMPS as f64]),
     );
-    m.insert("lamp_b".into(), arr("lamp_b", LAMPS));
+    m.insert("lamp_b".into(), vec4s("lamp_b", LAMPS));
     m
 }
 
@@ -553,17 +552,8 @@ pub fn ground() -> Value {
         "count".into(),
         param("count", "f32", json!(0.0), [0.0, SURFACES as f64]),
     );
-    for (name, len) in [
-        ("rects_a", HALF),
-        ("rects_b", HALF),
-        ("shapes_a", HALF),
-        ("shapes_b", HALF),
-    ] {
-        let d = Value::Array(vec![json!([0.0, 0.0, 0.0, 0.0]); len]);
-        inputs.insert(
-            name.into(),
-            param(name, &format!("array<vec4<f32>, {len}>"), d, [-1e6, 1e6]),
-        );
+    for name in ["rects_a", "rects_b", "shapes_a", "shapes_b"] {
+        inputs.insert(name.into(), vec4s(name, HALF));
     }
     pass(
         GROUND,
@@ -789,15 +779,7 @@ pub fn face(glass: bool) -> Value {
         "text_count".into(),
         param("text_count", "f32", json!(0.0), [0.0, TEXTS as f64]),
     );
-    inputs.insert(
-        "texts".into(),
-        param(
-            "texts",
-            &format!("array<vec4<f32>, {TEXTS}>"),
-            Value::Array(vec![json!([0.0, 0.0, 0.0, 0.0]); TEXTS]),
-            [-1e6, 1e6],
-        ),
-    );
+    inputs.insert("texts".into(), vec4s("texts", TEXTS));
     if glass {
         inputs.insert("src".into(), texture("core", "color", "texture"));
     }
@@ -825,15 +807,7 @@ pub fn excess_on_cpu(params: &[f32], size: [u32; 2]) -> Result<Vec<[f64; 4]>, St
     let op = crate::graph::read(&face(false)).map_err(|e| format!("{e:?}"))?;
     let checked = crate::check::check(&op).map_err(|e| format!("{e:?}"))?;
     let named = named(FACE, &excess(params));
-    let env = crate::interp::Env {
-        t: 0.0,
-        seed: 0,
-        clip: [0.0; 16],
-        inverse_clip: [0.0; 16],
-        eye: [0.0; 4],
-        inputs: crate::interp::inputs(&checked, &named, &BTreeMap::new()),
-        textures: BTreeMap::new(),
-        normals: [[0.0; 3]; 3],
-    };
+    let inputs = crate::interp::inputs(&checked, &named, &BTreeMap::new());
+    let env = crate::interp::Env::new(0.0, 0, inputs, BTreeMap::new());
     Ok(crate::interp::pass(&checked, &env, size)?.px)
 }

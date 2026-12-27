@@ -115,13 +115,6 @@ impl FocusHandle {
     pub fn contains_focused(&self, window: &Window, _: &App) -> bool {
         window.focus_path().contains(&self.id)
     }
-
-    pub fn within_focused(&self, window: &Window, _: &App) -> bool {
-        match window.focus {
-            Some(focused) => window.focus_path_of(self.id).contains(&focused),
-            None => false,
-        }
-    }
 }
 
 pub trait Focusable: 'static {
@@ -167,10 +160,6 @@ impl Window {
         self.focus_step(true, cx);
     }
 
-    pub fn focus_prev(&mut self, cx: &mut App) {
-        self.focus_step(false, cx);
-    }
-
     pub fn focus_handle(&self) -> FocusHandle {
         FocusHandle::new(&self.focus_counts)
     }
@@ -184,11 +173,7 @@ impl Window {
     }
 
     pub fn focus(&mut self, handle: &FocusHandle, _: &mut App) {
-        if self.focus != Some(handle.id) {
-            self.focus = Some(handle.id);
-            self.pending_keys.clear();
-            self.refresh();
-        }
+        self.focus_id(handle.id);
     }
 
     pub fn blur(&mut self, _: &mut App) {
@@ -234,23 +219,5 @@ impl Window {
                 .collect(),
             None => Vec::new(),
         }
-    }
-
-    fn focus_path_of(&self, focus: FocusId) -> Vec<FocusId> {
-        let Some(start) = self.node_of(focus) else {
-            return Vec::new();
-        };
-        let mut below = Vec::new();
-        for (index, node) in self.rendered.dispatch.iter().enumerate() {
-            let mut at = Some(index);
-            while let Some(n) = at {
-                if n == start {
-                    below.extend(node.focus);
-                    break;
-                }
-                at = self.rendered.dispatch[n].parent;
-            }
-        }
-        below
     }
 }

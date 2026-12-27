@@ -6,6 +6,7 @@ use alloc::{
     vec::Vec,
 };
 use core::cell::Cell;
+use std::thread::ThreadId;
 
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_foundation::NSString;
@@ -22,6 +23,7 @@ pub struct Failed {
     pub poll: u32,
     pub label: Option<String>,
     pub error: String,
+    pub thread: Option<ThreadId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,6 +55,7 @@ struct State {
     armed: Option<Vec<PlantedBuffer>>,
     planted: Vec<(crate::FenceValue, Vec<Vec<Planted>>)>,
     polls: Vec<(crate::FenceValue, u32)>,
+    threads: Vec<(crate::FenceValue, ThreadId)>,
     reads: Reads,
 }
 
@@ -178,6 +181,8 @@ pub(super) fn scan<'a>(
             state.reported.push((*value, index));
             let of = pending.iter().filter(|(other, _)| other == value).count();
             let poll = state.poll(*value);
+            let thread = state.threads.iter().find(|(at, _)| at == value);
+            let thread = thread.map(|(_, thread)| *thread);
             state.failed.push(Failed {
                 value: *value,
                 index,
@@ -185,11 +190,13 @@ pub(super) fn scan<'a>(
                 poll,
                 label: buffer.label().map(|label| label.to_string()),
                 error: describe(buffer),
+                thread,
             });
         }
     }
     state.reported.retain(|(value, _)| pending_value(value));
     state.planted.retain(|(value, _)| pending_value(value));
+    state.threads.retain(|(value, _)| pending_value(value));
     (&pending[..cut], held)
 }
 
@@ -216,6 +223,7 @@ pub(super) fn push(
             planted.into_iter().map(|buffer| buffer.statuses).collect(),
         ));
     }
+    state.threads.push((value, std::thread::current().id()));
     pending.extend(earlier.iter().map(|buffer| (value, buffer.raw.clone())));
     pending.push((value, last.clone()));
     LAST.with(|at| at.set(value));

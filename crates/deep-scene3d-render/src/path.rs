@@ -925,8 +925,9 @@ impl Renderer {
             x * 4,
             wgpu::BufferUsages::STORAGE | copy,
         );
-        let mut encoder =
-            d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+        let begin =
+            || d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+        let mut encoder = begin();
         for (shape, &(fv, fx)) in &at {
             let Some(mesh) = self.meshes.peek(shape) else {
                 continue;
@@ -1198,8 +1199,7 @@ impl Renderer {
                      params: &wgpu::Buffer,
                      batches: &[([u32; 2], bool)],
                      cell: Cell| {
-            let mut encoder =
-                d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+            let mut encoder = begin();
             encoder.clear_buffer(&accum, 0, None);
             encoder.clear_buffer(&aux, 0, None);
             if let Some(caught) = &caught {
@@ -1209,8 +1209,7 @@ impl Renderer {
             submissions.complete(encoder, PASS, 0)?;
             let mut ran = 0;
             for &(batch, checked) in batches {
-                let mut encoder =
-                    d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+                let mut encoder = begin();
                 over(&mut encoder, (&built.path, 8), params, batch, cell);
                 if checked {
                     over(&mut encoder, (&built.stop, stop::TILE), params, batch, cell);
@@ -1237,8 +1236,7 @@ impl Renderer {
             traced.batches = traced.batches.max(ran);
             accumulators.read_into(device, cell, &mut traced)?;
             if let Some(aov) = &mut traced.aov {
-                let mut encoder =
-                    d.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(PASS) });
+                let mut encoder = begin();
                 over(&mut encoder, (&built.aov(d), 8), &params, [0, 0], cell);
                 submissions.complete(encoder, PASS, 0)?;
                 accumulators.read_aov(device, cell, size[0], aov)?;

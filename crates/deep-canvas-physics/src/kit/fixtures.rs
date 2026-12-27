@@ -11,13 +11,17 @@ pub const HZ: f64 = 120.0;
 
 /// A world of `parts` at the kit's gravity, rate and substeps.
 pub fn world(parts: Value) -> Value {
-    let mut w = json!({"kind": "physics.world@1", "dimensions": 3, "step_rate": HZ, "substeps": 4,
-                       "gravity": [0, -G, 0], "mode": "dynamic",
-                       "capacity": {"bodies": 32, "shapes": 32, "joints": 4, "contacts": 128, "particles": 0}});
-    for (k, v) in parts.as_object().into_iter().flatten() {
-        w[k] = v.clone();
+    let w = json!({"kind": "physics.world@1", "dimensions": 3, "step_rate": HZ, "substeps": 4,
+                   "gravity": [0, -G, 0], "mode": "dynamic",
+                   "capacity": {"bodies": 32, "shapes": 32, "joints": 4, "contacts": 128, "particles": 0}});
+    with(w, parts)
+}
+
+pub fn with(mut to: Value, more: Value) -> Value {
+    for (k, v) in more.as_object().into_iter().flatten() {
+        to[k] = v.clone();
     }
-    w
+    to
 }
 
 pub fn material(friction: f64, restitution: f64) -> Value {
@@ -30,12 +34,9 @@ pub fn floor(material: &str) -> Value {
 }
 
 pub fn dynamic(shape: &str, material: &str, pos: [f64; 3], extra: Value) -> Value {
-    let mut b = json!({"kind": "dynamic", "shapes": [{"shape": shape, "contact_material": material}],
-                       "pose": {"pos": pos}, "sleep": false});
-    for (k, v) in extra.as_object().into_iter().flatten() {
-        b[k] = v.clone();
-    }
-    b
+    let b = json!({"kind": "dynamic", "shapes": [{"shape": shape, "contact_material": material}],
+                   "pose": {"pos": pos}, "sleep": false});
+    with(b, extra)
 }
 
 pub fn fixture(
@@ -61,6 +62,19 @@ pub fn fixture(
         past: false,
         caps: Vec::new(),
     }
+}
+
+pub fn reads(
+    name: impl Into<String>,
+    world: Value,
+    step: usize,
+    output: &'static str,
+    answer: f64,
+    within: f64,
+) -> Fixture {
+    let read = Measure::Read { output, step };
+    let tolerance = Tolerance::Relative(within);
+    fixture(name, world, step as u64, read, answer, tolerance)
 }
 
 fn free_fall() -> Fixture {
@@ -219,14 +233,11 @@ fn slope_slide() -> Fixture {
 
 /// A 1 m bar from the world on a hinge about `axis`, `joint` its extra fields.
 fn hinged(axis: [f64; 3], joint: Value) -> Value {
-    let mut j = json!({"kind": "hinge", "a": "world", "b": "bar",
-                       "frame_a": {"anchor": [0, 2, 0], "axis": axis}, "frame_b": {"anchor": [-0.5, 0, 0], "axis": axis}});
-    for (k, v) in joint.as_object().into_iter().flatten() {
-        j[k] = v.clone();
-    }
+    let pin = json!({"kind": "hinge", "a": "world", "b": "bar",
+                     "frame_a": {"anchor": [0, 2, 0], "axis": axis}, "frame_b": {"anchor": [-0.5, 0, 0], "axis": axis}});
     world(
         json!({"contact_materials": {"m": material(0.0, 0.0)}, "shapes": {"bar": {"kind": "box", "half": [0.5, 0.05, 0.05]}},
-                 "bodies": {"bar": dynamic("bar", "m", [0.5, 2.0, 0.0], json!({}))}, "joints": {"pin": j}}),
+                 "bodies": {"bar": dynamic("bar", "m", [0.5, 2.0, 0.0], json!({}))}, "joints": {"pin": with(pin, joint)}}),
     )
 }
 
@@ -286,13 +297,14 @@ fn hinge_motor() -> Fixture {
 
 /// A 0.1 m ball whose lowest point falls 1 m to a floor, through a sensor slab whose top is 0.5 m
 /// below it.
-fn drop_world() -> Value {
-    world(json!({"contact_materials": {"m": material(0.5, 0.0)},
+fn dropped(name: &str, measure: Measure, answer: f64, tolerance: Tolerance) -> Fixture {
+    let w = world(json!({"contact_materials": {"m": material(0.5, 0.0)},
                  "shapes": {"ball": {"kind": "sphere", "radius": 0.1}, "floor": {"kind": "box", "half": [10, 0.1, 10]},
                             "gate": {"kind": "box", "half": [1, 0.05, 1]}},
                  "bodies": {"floor": floor("m"), "ball": dynamic("ball", "m", [0.0, 1.1, 0.0], json!({})),
                             "gate": {"kind": "static", "shapes": [{"shape": "gate", "contact_material": "m", "sensor": true}],
-                                     "pose": {"pos": [0, 0.45, 0]}}}}))
+                                     "pose": {"pos": [0, 0.45, 0]}}}}));
+    fixture(name, w, 120, measure, answer, tolerance)
 }
 
 fn first_contact() -> Fixture {
@@ -301,14 +313,8 @@ fn first_contact() -> Fixture {
         a: "ball",
         b: "floor",
     };
-    fixture(
-        "first_contact_time",
-        drop_world(),
-        120,
-        m,
-        ops::sqrt(2.0 / G),
-        Tolerance::Steps(1.0),
-    )
+    let answer = ops::sqrt(2.0 / G);
+    dropped("first_contact_time", m, answer, Tolerance::Steps(1.0))
 }
 
 fn contact_speed() -> Fixture {
@@ -318,14 +324,8 @@ fn contact_speed() -> Fixture {
         b: "floor",
         field: "speed",
     };
-    fixture(
-        "first_contact_speed",
-        drop_world(),
-        120,
-        m,
-        ops::sqrt(2.0 * G),
-        Tolerance::Relative(0.02),
-    )
+    let answer = ops::sqrt(2.0 * G);
+    dropped("first_contact_speed", m, answer, Tolerance::Relative(0.02))
 }
 
 fn sensor_entry() -> Fixture {
@@ -334,14 +334,8 @@ fn sensor_entry() -> Fixture {
         a: "ball",
         b: "gate",
     };
-    fixture(
-        "sensor_entry",
-        drop_world(),
-        120,
-        m,
-        ops::sqrt(1.0 / G),
-        Tolerance::Steps(1.0),
-    )
+    let answer = ops::sqrt(1.0 / G);
+    dropped("sensor_entry", m, answer, Tolerance::Steps(1.0))
 }
 
 /// A box dropped 0.5 m that settles, under a world whose sleep is `on`.

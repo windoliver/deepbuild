@@ -39,10 +39,9 @@ pub const SIZE: usize = 248;
 /// bit 0 set for a cell, x and y the cell's; none is 248 zero bytes.
 pub fn hover(cell: Option<[f64; 2]>) -> Vec<u8> {
     let mut b = vec![0u8; SIZE];
-    if let Some([cx, cy]) = cell {
-        b[3] = 1;
-        b[8..16].copy_from_slice(&cx.to_le_bytes());
-        b[16..24].copy_from_slice(&cy.to_le_bytes());
+    if let Some(cell) = cell {
+        b[3] = CELL;
+        put(&mut b, 8, &cell);
     }
     b
 }
@@ -256,7 +255,6 @@ impl Point {
         Value::Object(o)
     }
 
-    /// The 248 B record.
     /// Its 248 B record, then, after a release that holds unit keys, their tail.
     pub fn bytes(&self) -> Vec<u8> {
         let mut b = vec![0u8; SIZE];

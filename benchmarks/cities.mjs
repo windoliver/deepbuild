@@ -1,10 +1,15 @@
 // The cities' budgets on a release `deep-gpu`, the `occlusion` (#1637) and `many-lamps` (#1634) modes of
 // benchmarks/canvas.mjs.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { p95 } from './canvas-judge.mjs';
-import { FLARE_SIZE } from './stages.mjs';
+import { FLARE_SIZE, median, ordered, timeStages } from './stages.mjs';
+
+const cityLook = (issue, kind, tone_map, exposure, more) => ({ id: `look-${issue}-${kind}`, format: 1, basis: 'physical', license: 'Apache-2.0', description: `A #${issue} bench look.`,
+  palette: { night: '#101114', graphite: '#1b1d22', slate: '#8b8f97', stone: '#d9dde3', sand: '#e6d3a3' }, roles: { ground: 'night', ink: 'graphite', muted: 'slate', stone: 'stone', sand: 'sand' },
+  themes: { light: {}, dark: {} }, fonts: { body: { family: 'Inter', file: 'InterVariable.ttf', license: 'OFL-1.1', embed: true, single_line: false }, mono: { family: 'JetBrains Mono', file: 'JetBrainsMono-Regular.ttf', license: 'OFL-1.1', embed: true, single_line: false } },
+  tone_map, exposure, finish: [], deband: 'none', bloom: 'none', ...more, ground_3d: { kind: 'none' },
+  status: { pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#a44700', inconclusive: '#666600', running: '#0063b8', needs_you: '#8a5900', stale: '#326c6f', idle: '#636464' },
+  status_treatment: { core_min_px: 4, glyph: { pass: '✓', fail: '✗', invalid: '⊘', blocked: '■', inconclusive: '?', running: '↻', needs_you: '!', stale: '◇', idle: '○' } }, min_distance: 0.1,
+  attention_treatment: { line: 'dashed', role: 'ink', glyph: '⚠' }, legend: 'auto' });
 
 // #1637: occlusion from this frame's depth, at 1920 × 1080 on a release `deep-gpu`. The city of
 // tests/acceptance/1637/helpers.ts (20,000 building items on a 200 × 100 grid of 32 m blocks, 100,000 street items in
@@ -59,44 +64,24 @@ function occlusionCity() {
     const h = Math.round(100 + 200 * (b() / 4294967296)) / 10; const k = j * 200 + i;
     items[`b${String(k).padStart(5, '0')}`] = box([20, h, 20], [i * PITCH + 16, h / 2, j * PITCH + 16], `wall${k % 3}`);
   }
-  let order = 0;
-  for (const [id, item] of Object.entries(items)) Object.assign(item, { id, name: id, order: `a${String(order++).padStart(6, '0')}`, layer: 'main' });
   const at = (axis, x) => ({ target: `items/cam/params/${axis}/0`, type: 'f32', keys: { k0: { t: '0s', value: x, interp: 'linear' }, k1: { t: '10s', value: x + 14, interp: 'linear' } } });
   return { format: 1, id: 'city-1637-bench', profile: 'scene', title: 'city-1637-bench', description: 'The #1637 city walk.', size: FLARE_SIZE, camera: 'cam', transport: { span: '10s' },
-    requires: { modules: { scene3d: '^1' } }, layers: { main: { writer: 'agent:bench', title: 'main', order: 'a0' } }, items, channels: { cam_x: at('position', x0), aim_x: at('target', x0 + 100) } };
+    requires: { modules: { scene3d: '^1' } }, layers: { main: { writer: 'agent:bench', title: 'main', order: 'a0' } }, items: ordered(items, 6), channels: { cam_x: at('position', x0), aim_x: at('target', x0 + 100) } };
 }
-export function occlusion({ release, once, runs }) {
-  const fingerprint = release('deep-gpu-layer', 'deep-gpu');
-  const look = { id: 'look-1637-plain', format: 1, basis: 'physical', license: 'Apache-2.0', description: 'A #1637 bench look.',
-    palette: { night: '#101114', graphite: '#1b1d22', slate: '#8b8f97', stone: '#d9dde3', sand: '#e6d3a3' }, roles: { ground: 'night', ink: 'graphite', muted: 'slate', stone: 'stone', sand: 'sand' },
-    themes: { light: {}, dark: {} }, fonts: { body: { family: 'Inter', file: 'InterVariable.ttf', license: 'OFL-1.1', embed: true, single_line: false }, mono: { family: 'JetBrains Mono', file: 'JetBrainsMono-Regular.ttf', license: 'OFL-1.1', embed: true, single_line: false } },
-    tone_map: 'none', exposure: -Math.log2(1.2), finish: [], deband: 'none', bloom: 'none', ground_3d: { kind: 'none' },
-    status: { pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#a44700', inconclusive: '#666600', running: '#0063b8', needs_you: '#8a5900', stale: '#326c6f', idle: '#636464' },
-    status_treatment: { core_min_px: 4, glyph: { pass: '✓', fail: '✗', invalid: '⊘', blocked: '■', inconclusive: '?', running: '↻', needs_you: '!', stale: '◇', idle: '○' } }, min_distance: 0.1,
-    attention_treatment: { line: 'dashed', role: 'ink', glyph: '⚠' }, legend: 'auto' };
-  const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
-  try {
-    const doc = join(dir, 'city.json');
-    writeFileSync(doc, JSON.stringify(occlusionCity()));
-    const side = (off) => ({ call: 'view3d', doc, look, size: FLARE_SIZE, frames: 301, fps: 30, capture: [], timings: true, ...(off ? { occlusion: 'off' } : {}) });
-    const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-    const p95 = (xs) => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil(0.95 * xs.length) - 1)];
-    let k = 0;
-    const measured = runs(() => {
-      const offFirst = k++ % 2 === 1;
-      const answer = once('deep-gpu', ['run'], { out: dir, calls: offFirst ? [side(true), side(false)] : [side(false), side(true)] });
-      if (answer.ok !== true || answer.replies.some((r) => r.code)) throw Error(`deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
-      const [on, off] = offFirst ? [answer.replies[1], answer.replies[0]] : [answer.replies[0], answer.replies[1]];
-      const measuredMs = median(on.frames.map((f) => f.passes_ms['scene3d.depth_pyramid']));
-      const declaredMs = median(on.frames.map((f) => f.declared_ms['scene3d.depth_pyramid']));
-      return { shipped_p95_ms: p95(on.frames.map((f) => f.gpu_ms)), frustum_p95_ms: p95(off.frames.map((f) => f.gpu_ms)),
-        gpu_fall: p95(on.frames.map((f) => f.gpu_ms)) / p95(off.frames.map((f) => f.gpu_ms)),
-        pyramid_measured_ms: measuredMs, pyramid_declared_ms: declaredMs, pyramid_declared_error: Math.abs(declaredMs - measuredMs) / measuredMs };
-    });
-    console.log(JSON.stringify({ task: 'canvas-occlusion', fingerprint, runs: measured }));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+export function occlusion(bench) {
+  const look = cityLook(1637, 'plain', 'none', -Math.log2(1.2));
+  let k = 0;
+  timeStages('canvas-occlusion', bench, { city: occlusionCity() }, (draw, { city }) => {
+    const side = (off) => ({ call: 'view3d', doc: city, look, size: FLARE_SIZE, frames: 301, fps: 30, capture: [], timings: true, ...(off ? { occlusion: 'off' } : {}) });
+    const offFirst = k++ % 2 === 1;
+    const replies = draw(offFirst ? [side(true), side(false)] : [side(false), side(true)]);
+    const [on, off] = offFirst ? [replies[1], replies[0]] : replies;
+    const measuredMs = median(on.frames.map((f) => f.passes_ms['scene3d.depth_pyramid']));
+    const declaredMs = median(on.frames.map((f) => f.declared_ms['scene3d.depth_pyramid']));
+    return { shipped_p95_ms: p95(on.frames.map((f) => f.gpu_ms)), frustum_p95_ms: p95(off.frames.map((f) => f.gpu_ms)),
+      gpu_fall: p95(on.frames.map((f) => f.gpu_ms)) / p95(off.frames.map((f) => f.gpu_ms)),
+      pyramid_measured_ms: measuredMs, pyramid_declared_ms: declaredMs, pyramid_declared_error: Math.abs(declaredMs - measuredMs) / measuredMs };
+  });
 }
 
 // #1634: many lamps in raster light, at 1920 × 1080 on a release `deep-gpu`. The night city of
@@ -127,40 +112,21 @@ function manyLampsCity() {
       ? { kind: 'light.spot@1', params: { ...params, inner: 30, outer: 50 }, at: { pos, rot: [-90, 0, 0] } }
       : { kind: 'light.point@1', params, at: { pos } };
   }
-  let order = 0;
-  for (const [id, item] of Object.entries(items)) Object.assign(item, { id, name: id, order: `a${pad(order++, 5)}`, layer: 'main' });
   const spin = { target: 'items/cam/params/orbit/azimuth', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '10s', value: 360, interp: 'linear' } } };
   return { format: 1, id: 'night-city-bench', profile: 'scene', title: 'night-city-bench', description: 'The #1634 night city.', size: FLARE_SIZE, camera: 'cam', transport: { span: '20s' },
-    requires: { modules: { scene3d: '^1' } }, budget: { class: 'showpiece' }, layers: { main: { writer: 'agent:bench', title: 'main', order: 'a0' } }, channels: { spin }, items };
+    requires: { modules: { scene3d: '^1' } }, budget: { class: 'showpiece' }, layers: { main: { writer: 'agent:bench', title: 'main', order: 'a0' } }, channels: { spin }, items: ordered(items, 5) };
 }
-export function manyLamps({ release, once, runs }) {
-  const fingerprint = release('deep-gpu-layer', 'deep-gpu');
-  const look = { id: 'look-1634-filmic', format: 1, basis: 'physical', license: 'Apache-2.0', description: 'A #1634 bench look.',
-    palette: { night: '#101114', graphite: '#1b1d22', slate: '#8b8f97', stone: '#d9dde3', sand: '#e6d3a3' }, roles: { ground: 'night', ink: 'graphite', muted: 'slate', stone: 'stone', sand: 'sand' },
-    themes: { light: {}, dark: {} }, fonts: { body: { family: 'Inter', file: 'InterVariable.ttf', license: 'OFL-1.1', embed: true, single_line: false }, mono: { family: 'JetBrains Mono', file: 'JetBrainsMono-Regular.ttf', license: 'OFL-1.1', embed: true, single_line: false } },
-    tone_map: 'filmic', exposure: 2, finish: [], deband: 'none', bloom: 'none', ao: 'none', ground_3d: { kind: 'none' },
-    status: { pass: '#007429', fail: '#bf232b', invalid: '#8645b0', blocked: '#a44700', inconclusive: '#666600', running: '#0063b8', needs_you: '#8a5900', stale: '#326c6f', idle: '#636464' },
-    status_treatment: { core_min_px: 4, glyph: { pass: '✓', fail: '✗', invalid: '⊘', blocked: '■', inconclusive: '?', running: '↻', needs_you: '!', stale: '◇', idle: '○' } }, min_distance: 0.1,
-    attention_treatment: { line: 'dashed', role: 'ink', glyph: '⚠' }, legend: 'auto' };
-  const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
-  try {
-    const doc = join(dir, 'city.json');
-    writeFileSync(doc, JSON.stringify(manyLampsCity()));
-    const PASS = 'scene3d.light_clusters';
-    const mid = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-    const measured = runs(() => {
-      const answer = once('deep-gpu', ['run'], { out: dir, calls: [{ call: 'view3d', doc, look, size: FLARE_SIZE, frames: 300, fps: 30, capture: [], targets: [], timings: true }] });
-      if (answer.ok !== true || answer.replies.some((r) => r.code)) throw Error(`deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
-      const frames = answer.replies[0].frames;
-      const column = (read) => frames.map(read);
-      const [gpu, pass, scoring, bytes] = [column((f) => f.gpu_ms), column((f) => f.passes_ms[PASS]), column((f) => f.lights.scoring_ms), column((f) => f.lights.lists_bytes)];
-      const off = (estimate, got) => Math.abs(mid(estimate) - mid(got)) / mid(got);
-      const estimates = { gpu: off(column((f) => f.estimate.gpu_ms), gpu), pass: off(column((f) => f.declared_ms[PASS]), pass), scoring: off(column((f) => f.estimate.scoring_ms), scoring), bytes: off(column((f) => f.estimate.lists_bytes), bytes) };
-      return { frame_gpu_p95_ms: p95(gpu), cluster_pass_gpu_p95_ms: p95(pass), scoring_cpu_p95_ms: p95(scoring), light_lists_bytes: Math.max(...bytes), estimates, estimate_off: Math.max(...Object.values(estimates)),
-        medians: { gpu_ms: mid(gpu), pass_ms: mid(pass), scoring_ms: mid(scoring) } };
-    });
-    console.log(JSON.stringify({ task: 'canvas-many-lamps', fingerprint, runs: measured }));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+export function manyLamps(bench) {
+  const look = cityLook(1634, 'filmic', 'filmic', 2, { ao: 'none' });
+  const PASS = 'scene3d.light_clusters';
+  const mid = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  timeStages('canvas-many-lamps', bench, { city: manyLampsCity() }, (draw, { city }) => {
+    const [{ frames }] = draw([{ call: 'view3d', doc: city, look, size: FLARE_SIZE, frames: 300, fps: 30, capture: [], targets: [], timings: true }]);
+    const column = (read) => frames.map(read);
+    const [gpu, pass, scoring, bytes] = [column((f) => f.gpu_ms), column((f) => f.passes_ms[PASS]), column((f) => f.lights.scoring_ms), column((f) => f.lights.lists_bytes)];
+    const off = (estimate, got) => Math.abs(mid(estimate) - mid(got)) / mid(got);
+    const estimates = { gpu: off(column((f) => f.estimate.gpu_ms), gpu), pass: off(column((f) => f.declared_ms[PASS]), pass), scoring: off(column((f) => f.estimate.scoring_ms), scoring), bytes: off(column((f) => f.estimate.lists_bytes), bytes) };
+    return { frame_gpu_p95_ms: p95(gpu), cluster_pass_gpu_p95_ms: p95(pass), scoring_cpu_p95_ms: p95(scoring), light_lists_bytes: Math.max(...bytes), estimates, estimate_off: Math.max(...Object.values(estimates)),
+      medians: { gpu_ms: mid(gpu), pass_ms: mid(pass), scoring_ms: mid(scoring) } };
+  });
 }

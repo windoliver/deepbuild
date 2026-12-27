@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::registry::Frame;
 use serde_json::{json, Value};
 
@@ -25,10 +26,7 @@ pub(crate) enum Drawn {
 
 /// The times a check input's `at_times` names, in flicks, else the start.
 pub(crate) fn times(input: &Value) -> Vec<i64> {
-    let named: Vec<i64> = input["at_times"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let named: Vec<i64> = elements_in(input.get("at_times"))
         .filter_map(|t| {
             t.as_str()
                 .and_then(crate::hub::flicks)
@@ -69,6 +67,10 @@ fn ids_of(bytes: &[u8]) -> Vec<u32> {
         .iter()
         .map(|b| u32::from_le_bytes(*b))
         .collect()
+}
+
+pub(crate) fn unkept(u: &crate::snapshot::Unfit) -> Value {
+    json!({"code": "not_presented", "reason": u.code, "path": u.path})
 }
 
 impl Hub<'_> {
@@ -172,10 +174,15 @@ impl Hub<'_> {
             .iter()
             .flat_map(|&t| (0..i64::from(draws.max(1))).map(move |k| t + k * frame))
             .collect();
-        if crate::probe::draws_3d(document) {
-            self.frames_3d(document, &at, passes)
+        let document = self.expanded(document);
+        let drawn = if crate::probe::draws_3d(&document) {
+            self.frames_3d(&document, &at, passes)
         } else {
-            self.frames_2d(document, &at)
+            self.frames_2d(&document, &at)
+        };
+        match self.work_unfailed() {
+            Ok(()) => drawn,
+            Err(u) => Drawn::Blocked(unkept(&u)),
         }
     }
 
@@ -197,8 +204,6 @@ impl Hub<'_> {
         }
         let mut frames = Vec::new();
         let cost = self.light_cost.clone();
-        let expanded = self.expanded3d(document);
-        let document = expanded.as_ref().unwrap_or(document);
         for &t in at {
             // #493: a shot writes the camera's pose the frame is drawn through.
             let doc = crate::film::posed(document, t).unwrap_or_else(|| document.clone());
@@ -206,9 +211,9 @@ impl Hub<'_> {
             let frame = match self.evaluate3d(&doc, t, size) {
                 Ok(s) => s,
                 Err(u) => {
-                    return Drawn::Blocked(
-                        json!({"code": "not_presented", "reason": u.code, "path": u.path, "t": t}),
-                    )
+                    let mut why = unkept(&u);
+                    why["t"] = json!(t);
+                    return Drawn::Blocked(why);
                 }
             };
             let Some(gpu) = self.gpu3() else {
@@ -256,26 +261,20 @@ impl Hub<'_> {
         // #466: a film draws in its own look, captions and all, as a show of it does.
         let kept = self.with_look_of(document);
         let drawn = self.frames_2d_in_look(document, at);
-        if let Some((look, def)) = kept {
-            self.look = look;
-            self.look_def = def;
-        }
+        self.look_back(kept);
         drawn
     }
 
     fn frames_2d_in_look(&mut self, document: &Value, at: &[i64]) -> Drawn {
         let (_, fingerprint) = crate::kit::goldens::environment(self, "vello_cpu");
         let base = crate::shared::drawable(document);
-        let ground = self.look.light.get("ground").copied().unwrap_or([255; 3]);
+        let ground = self.look.ground_of(document);
         // #466: each caption, as its layer draws it once it has entered, is read as a text of
         // the frame too (Look `look@1`: captions: render.contrast still checks them).
         let jobs = self.caption_frames(&base, at);
         let mut frames = Vec::new();
         for (t, shown) in jobs {
-            let texts: Vec<String> = shown["items"]
-                .as_object()
-                .into_iter()
-                .flatten()
+            let texts: Vec<String> = entries_in(shown.get("items"))
                 .filter(|(_, i)| i["kind"] == deep_canvas_loop::contrast::TEXT_2D)
                 .map(|(id, _)| id.clone())
                 .collect();
@@ -375,10 +374,7 @@ impl Hub<'_> {
     /// #1938: a verdict read as `against`, another run's verdict on the claim, reads it here: a
     /// pixel row holds where that verdict's row names this run's fingerprint, and is INCONCLUSIVE
     pub(crate) fn read_against(&self, rows: &mut [Value], against: &Value) {
-        let theirs: BTreeMap<&str, &Value> = against["requirements"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let theirs: BTreeMap<&str, &Value> = elements_in(against.get("requirements"))
             .filter_map(|r| Some((r["id"].as_str()?, r)))
             .collect();
         let anywhere = self.planted(Planted::PixelChecksHoldAnywhere);
@@ -398,10 +394,7 @@ impl Hub<'_> {
                 Some(list) => list.push(elsewhere),
                 None => row["inconclusive"] = json!([elsewhere]),
             }
-            let anywhere = row["issues"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let anywhere = elements_in(row.get("issues"))
                 .any(|i| i["severity"] == "error" && i["actual"]["machines"] == "any");
             if row["result"] == "FAIL" && anywhere {
                 continue;
