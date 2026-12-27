@@ -1290,9 +1290,8 @@ export class Core {
     if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || childPrompt(meta) || !originJoined(meta.agent)) return false;
     // The wrong program assumes a person now, without waiting for the transcript's origin evidence.
     if (this.options.plant === 'unplaced-is-person') return false;
-    if (this.state.sessions.get(meta.session)?.prompts.has(id)) return false;
-    const written = await this.entryWritten(meta.transcript, id);
     const session = this.state.sessions.get(meta.session);
+    const written = session?.prompts.has(id) || await this.entryWritten(meta.transcript, id);
     if (written && fresh && session) session.entriesBeforeHooks = true;
     return !written;
   }
