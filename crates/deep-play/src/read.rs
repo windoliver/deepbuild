@@ -5,6 +5,8 @@ use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{Key, Scheduler, Session};
 use serde_json::{json, Map, Value};
 
+use crate::drawing::program_of;
+
 /// `items/<id>/<field…>` split at the item.
 pub fn item_path(path: &str) -> Option<(&str, &str)> {
     path.strip_prefix("items/")?.split_once('/')
@@ -77,7 +79,6 @@ pub fn values(
     s: &Session,
     paths: &[String],
     planted: Option<&str>,
-    rows_shown: &mut deep_canvas_motion::rows::Shown,
 ) -> Value {
     #[cfg(not(feature = "physics"))]
     let _ = planted;
@@ -87,7 +88,7 @@ pub fn values(
             .get_or_init(|| driven_values(sched, s, s.document()?))
             .as_ref()
     };
-    let mut read = |p: &String| {
+    let read = |p: &String| {
         #[cfg(feature = "physics")]
         if planted == Some("replay_reads_world_at_parent_time") {
             if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
@@ -130,17 +131,9 @@ pub fn values(
             let doc = shown().unwrap_or(doc);
             readout_text(doc, id, template.as_str()?).map(Value::String)
         };
-        let rows = || {
-            let held = s.value(sched, "motion.program", None)?;
-            let program =
-                held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
-            let params = deep_canvas_motion::rows::shown_params(&program, id, s.t(), rows_shown)?;
-            at_field(&params, field.strip_prefix("params/")?).cloned()
-        };
         #[cfg(feature = "vector")]
         let formula_parts = || {
-            let (fields, _) = s.read(sched, "core.fields", Some(id))?;
-            let fields = fields.as_typed::<Fields>()?.to_json();
+            let fields = crate::drawing::fields_of(sched, s, id)?;
             let (boxes, _) = s.read(sched, "vector.glyphs", Some(id))?;
             let (at, _) = item_value(sched, s, id, "at/pos")?;
             let at = [at.get(0)?.as_f64()?, at.get(1)?.as_f64()?];
@@ -153,7 +146,6 @@ pub fn values(
             .map(|(v, _)| v)
             .or_else(|| (field == "parts").then(formula_parts).flatten())
             .or_else(drawn)
-            .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())
             .or_else(|| (field == "params/text").then(readout).flatten())
     };
@@ -207,8 +199,7 @@ fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
 /// #5604: assembly `id`'s value as the frame moves it, held to its range; None for no assembly.
 fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value> {
     use deep_canvas_motion::eval::Validity;
-    let held = s.value(sched, "motion.program", None)?;
-    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let program = program_of(sched, s)?;
     let a = program.assemblies.iter().find(|a| a.id == id)?;
     let mut state = program.state();
     program.evaluate(s.t(), Validity::Full, &mut state);
@@ -216,10 +207,7 @@ fn assembly_value(sched: &Scheduler<'_>, s: &Session, id: &str) -> Option<Value>
 }
 
 pub fn remap_children(sched: &Scheduler<'_>, s: &Session, t: i64) -> Map<String, Value> {
-    let held = s.value(sched, "motion.program", None);
-    let program =
-        held.and_then(|v| v.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>());
-    let Some(program) = program else {
+    let Some(program) = program_of(sched, s) else {
         return Map::new();
     };
     let motion = &program.motion;
@@ -231,8 +219,7 @@ pub fn remap_children(sched: &Scheduler<'_>, s: &Session, t: i64) -> Map<String,
 
 fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {
     use deep_canvas_motion::eval::{shown_doc, Validity};
-    let held = s.value(sched, "motion.program", None)?;
-    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let program = program_of(sched, s)?;
     let mut state = program.state();
     program.evaluate(s.t(), Validity::Full, &mut state);
     Some(shown_doc(doc.as_object()?, &program, &state))

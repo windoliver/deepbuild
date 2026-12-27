@@ -9,21 +9,19 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::document::elements_in;
 use deep_canvas_media::analysis::{loudness, model};
+use deep_canvas_media::cut::{TRANSCRIBER, TRANSCRIPT};
 use deep_canvas_media::heard::{self, Expected};
 use deep_canvas_media::mix::Player;
 use deep_canvas_media::FLICKS;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
 use crate::evidence;
 use crate::hub::{Claim, Hub};
-use crate::mixdown::{planted_of, sample_at};
+use crate::mixdown::{pcm_bytes, pcm_of, planted_of, sample_at};
 use crate::narration::{Line, Script};
 
-/// The job kind and the pinned tool whose records hold transcripts.
-const TRANSCRIPT: &str = "narration.transcript";
-const ANALYZER: &str = "whisper-cpp@1.9.5";
 const ACTIVITY: &str = "bake.activity";
 const ASKED: &str = "narration.exception.asked";
 const ANSWERED: &str = "narration.exception.answered";
@@ -45,12 +43,23 @@ const SCRIPT_CODES: [&str; 14] = [
     "unknown_asset",
 ];
 
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn f32_bytes(pcm: &[f32]) -> Vec<u8> {
-    pcm.iter().flat_map(|x| x.to_le_bytes()).collect()
+fn activity(records: &[Value], pcm_sha256: &str) -> Option<Vec<(i64, i64)>> {
+    let r = records
+        .iter()
+        .find(|r| r["kind"] == ACTIVITY && r["pcm_sha256"] == pcm_sha256)?;
+    let read = |k: &str| {
+        r[k].as_array()?
+            .iter()
+            .map(Value::as_f64)
+            .collect::<Option<Vec<f64>>>()
+    };
+    let (f, b, frame) = (
+        read("speech")?,
+        read("speech_reversed")?,
+        r["frame"].as_i64()?,
+    );
+    let mean: Vec<f64> = f.iter().zip(&b).map(|(x, y)| (x + y) / 2.0).collect();
+    Some(model::spans(&mean, frame, 0.5))
 }
 
 fn seconds(t: i64) -> f64 {
@@ -63,15 +72,7 @@ pub(crate) fn heard_call(c: &serde_json::Map<String, Value>) -> Value {
     let (Some(expected), Some(said)) = (text("expected"), text("heard")) else {
         return json!({"code": "bad_input", "what": "expected and heard, as strings"});
     };
-    let texts = |k: &str| -> Vec<String> {
-        c.get(k)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect()
-    };
+    let texts = |k: &str| crate::strings_in(c.get(k));
     let (names, tags) = (texts("names"), texts("tags"));
     // The comparison alone, the same for every locale: a polyphonic character's reading is a
     // script line's say's to give, so here it matches any of its readings.
@@ -101,7 +102,7 @@ pub(crate) struct Scope {
 
 impl Scope {
     pub(crate) fn sha(&self) -> String {
-        hex(Sha256::digest(f32_bytes(&self.pcm)))
+        evidence::sha256_hex(&pcm_bytes(&self.pcm))
     }
 }
 
@@ -122,10 +123,7 @@ pub(crate) fn compared(
     extra: usize,
 ) -> heard::Compared {
     let phonemes = |k: &str| {
-        let list: Vec<(&str, Vec<String>)> = transcript[k]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let list: Vec<(&str, Vec<String>)> = elements_in(transcript.get(k))
             .filter_map(|w| {
                 Some((
                     w["text"].as_str()?,
@@ -152,7 +150,7 @@ pub(crate) fn compared(
 
 pub(crate) fn transcript_of<'a>(records: &'a [Value], pcm_sha256: &str) -> Option<&'a Value> {
     records.iter().find(|r| {
-        r["kind"] == TRANSCRIPT && r["pcm_sha256"] == pcm_sha256 && r["analyzer"] == ANALYZER
+        r["kind"] == TRANSCRIPT && r["pcm_sha256"] == pcm_sha256 && r["analyzer"] == TRANSCRIBER
     })
 }
 
@@ -222,10 +220,7 @@ impl Hub<'_> {
             return Err(json!({"code": "no_sound", "what": "the document's mix holds no sample"}));
         }
         let mut player = Player::new(mix, planted_of(self.scenario, false));
-        let mut pcm = vec![0f32; 2 * frames];
-        for chunk in pcm.chunks_mut(2 * 4096) {
-            player.read(chunk);
-        }
+        let pcm = pcm_of(&mut player, frames);
         let read = loudness::measure(&pcm, &[1.0, 1.0], rate, 8);
         let held = deep_canvas_media::delivery::Readings::of(&read);
         let mut readings = crate::export::readings(&read);
@@ -426,21 +421,17 @@ impl Hub<'_> {
         if first != 0 {
             player.seek(first);
         }
-        let mut pcm = vec![0f32; 2 * (last - first).max(0) as usize];
-        for chunk in pcm.chunks_mut(2 * 4096) {
-            player.read(chunk);
-        }
         Ok(Scope {
             name: "mix",
-            pcm,
+            pcm: pcm_of(&mut player, (last - first).max(0) as usize),
             rate,
             channels: 2,
         })
     }
 
     pub(crate) fn unheard(&self, scope: &Scope, sha: &str, locale: &str) -> Map<String, Value> {
-        let _ = evidence::put(&self.scenario.evidence, &f32_bytes(&scope.pcm));
-        let job = json!({"job": TRANSCRIPT, "analyzer": ANALYZER, "pcm_sha256": sha,
+        let _ = evidence::put(&self.scenario.evidence, &pcm_bytes(&scope.pcm));
+        let job = json!({"job": TRANSCRIPT, "analyzer": TRANSCRIBER, "pcm_sha256": sha,
             "sample_rate": scope.rate, "channels": scope.channels, "locale": locale});
         job.as_object().cloned().unwrap_or_default()
     }
@@ -466,27 +457,10 @@ impl Hub<'_> {
         };
         let own_sha = own.sha();
         if line.vocal {
-            let spans = records
-                .iter()
-                .find(|r| r["kind"] == ACTIVITY && r["pcm_sha256"] == own_sha.as_str())
-                .and_then(|r| {
-                    let read = |k: &str| {
-                        r[k].as_array()?
-                            .iter()
-                            .map(Value::as_f64)
-                            .collect::<Option<Vec<f64>>>()
-                    };
-                    let (f, b, frame) = (
-                        read("speech")?,
-                        read("speech_reversed")?,
-                        r["frame"].as_i64()?,
-                    );
-                    let mean: Vec<f64> = f.iter().zip(&b).map(|(x, y)| (x + y) / 2.0).collect();
-                    Some(model::spans(&mean, frame, 0.5))
-                });
+            let spans = activity(&records, &own_sha);
             match spans {
                 None => {
-                    let _ = evidence::put(&self.scenario.evidence, &f32_bytes(&own.pcm));
+                    let _ = evidence::put(&self.scenario.evidence, &pcm_bytes(&own.pcm));
                     j.blocked.push(json!({"code": "narration.activity_unbaked", "line": line.id, "doc": doc, "job": ACTIVITY, "pcm_sha256": own_sha,
                         "sample_rate": own.rate, "channels": own.channels}));
                 }
@@ -546,7 +520,7 @@ impl Hub<'_> {
         }
         let Some(issue) = failed else { return };
         // One exception ask per (line text, audio), never asked twice.
-        let text_sha = hex(Sha256::digest(line.text.as_bytes()));
+        let text_sha = evidence::sha256_hex(line.text.as_bytes());
         let id = format!(
             "{claim}/narration.transcript:{}/{text_sha}.{own_sha}",
             line.id
@@ -574,32 +548,8 @@ impl Hub<'_> {
                 continue;
             };
             let sha = own.sha();
-            let found = records
-                .iter()
-                .find(|r| r["kind"] == ACTIVITY && r["pcm_sha256"] == sha.as_str())
-                .and_then(|r| {
-                    let read = |k: &str| {
-                        r[k].as_array()?
-                            .iter()
-                            .map(Value::as_f64)
-                            .collect::<Option<Vec<f64>>>()
-                    };
-                    let (f, b, frame) = (
-                        read("speech")?,
-                        read("speech_reversed")?,
-                        r["frame"].as_i64()?,
-                    );
-                    Some(model::spans(
-                        &f.iter()
-                            .zip(&b)
-                            .map(|(x, y)| (x + y) / 2.0)
-                            .collect::<Vec<_>>(),
-                        frame,
-                        0.5,
-                    ))
-                });
-            let Some(found) = found else {
-                let _ = evidence::put(&self.scenario.evidence, &f32_bytes(&own.pcm));
+            let Some(found) = activity(&records, &sha) else {
+                let _ = evidence::put(&self.scenario.evidence, &pcm_bytes(&own.pcm));
                 j.blocked.push(json!({"code": "narration.activity_unbaked", "line": line.id, "doc": doc, "job": ACTIVITY, "pcm_sha256": sha,
                     "sample_rate": own.rate, "channels": own.channels}));
                 continue;
@@ -667,8 +617,7 @@ impl Hub<'_> {
                 let n = loudness::loudness_of(&[&bakes.energy[narration]], 2, rate, k0, k1);
                 let o = loudness::loudness_of(&others, 2, rate, k0, k1);
                 let r = n - o;
-                j.measure.push(json!({"line": line, "window": [wa, wb], "narration": n, "others": if o.is_finite() { json!(o) } else { json!(null) },
-                    "ratio": if r.is_finite() { json!(r) } else { json!(null) }}));
+                j.measure.push(json!({"line": line, "window": [wa, wb], "narration": n, "others": o, "ratio": r}));
                 if r < min {
                     j.issues.push(json!({"check": "mix.speech_ratio", "code": "mix.speech_low", "severity": "error", "doc": doc, "ids": [line],
                         "line": line, "span": [a, b], "window": [wa, wb], "narration": n, "others": o, "ratio": r, "min": min,

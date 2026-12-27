@@ -148,11 +148,7 @@ pub fn read(
         },
         tex.size(),
     );
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
     let slice = buf.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
     let _ = deep_gpu::wait::poll(&device.device, "reference::read");

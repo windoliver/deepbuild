@@ -20,10 +20,30 @@ use deep_shell::ui::{
 };
 use serde_json::{json, Value};
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub panel: Option<String>,
+    pub doc: String,
+}
+
+impl Page {
+    pub(crate) fn panel(&self) -> &str {
+        self.panel.as_deref().unwrap_or(crate::views::SESSION_PAGE)
+    }
+
+    pub(crate) fn aim(&self, call: &mut Value, session: Option<&str>) {
+        call["panel"] = json!(self.panel());
+        call["doc"] = json!(self.doc);
+        if let Some(session) = session {
+            call["session"] = json!(session);
+        }
+    }
+}
+
 /// A surface whose selection the core holds: a session page's documents, or its terminal grid.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Surface {
-    Page(Option<String>, Option<String>),
+    Page(Option<String>, Page),
     Grid(String),
 }
 
@@ -74,26 +94,25 @@ pub fn input(on: &Surface, event: Value) -> Option<Value> {
 
 /// The core's `input` call: an event on a surface, or on none, which only the router reads; `hid` when it is your
 /// hardware's.
-fn call(on: Option<&Surface>, mut event: Value, hid: bool) -> Option<Value> {
+fn call(on: Option<&Surface>, event: Value, hid: bool) -> Option<Value> {
+    crate::record::call("canvas.user", said(on, event, hid))
+}
+
+pub(crate) fn said(on: Option<&Surface>, mut event: Value, hid: bool) -> Value {
     let at = event.as_object_mut().and_then(|e| e.remove("at"));
     let mut call = json!({"call": "input", "event": event, "hid": hid});
     if let Some(at) = at {
         call["at"] = at;
     }
     match on {
-        Some(Surface::Page(session, panel)) => {
-            call["panel"] = json!(panel.as_deref().unwrap_or(crate::views::SESSION_PAGE));
-            if let Some(session) = session {
-                call["session"] = json!(session);
-            }
-        }
+        Some(Surface::Page(session, page)) => page.aim(&mut call, session.as_deref()),
         Some(Surface::Grid(session)) => {
             call["session"] = json!(session);
             call["tab"] = json!("terminal");
         }
         None => {}
     }
-    crate::record::call("canvas.user", json!({ "call": call }))
+    json!({ "call": call })
 }
 
 /// ⌘C: the kit's selection when it holds one, else what the core surface you pressed last holds, written to the
@@ -150,25 +169,6 @@ pub(crate) fn grid(
         Some([n(0)?, n(1)?, n(2)?])
     });
     Some(outline.collect())
-}
-
-/// #1498: the selected cells, outlined over the grid in `color`, a row's run at a time.
-pub(crate) fn grid_outline(outline: &[[u16; 3]], color: Hsla) -> Vec<Div> {
-    outline
-        .iter()
-        .map(|&[from, y, to]| {
-            let at = crate::cells::grid(f32::from(from), f32::from(y));
-            let size = crate::cells::grid(f32::from(to - from + 1), 1.);
-            div()
-                .absolute()
-                .left(at.width)
-                .top(at.height)
-                .w(size.width)
-                .h(size.height)
-                .border(crate::chrome::sizes().hairline)
-                .border_color(color)
-        })
-        .collect()
 }
 
 pub(crate) fn grid_selection(outline: &[[u16; 3]], color: Hsla) -> Canvas<()> {
@@ -304,10 +304,6 @@ impl Element for Outlined {
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
     }
 
     fn request_layout(

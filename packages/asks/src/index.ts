@@ -174,11 +174,7 @@ class AsksCore implements Asks {
     this.gate = new ResolverGate({
       get plant() { return options.plant; }, decision: (handle) => this.decisions.get(handle),
       uncovered: (decision, ask) => this.keys.uncovered(decision, ask) ?? this.keys.unplacedWhy(ask),
-      apply: async (ask, decision) => {
-        const now = this.options.now();
-        await this.options.record.append(asCore({ ...CORE, ...ask.who, session: ask.session }), { v: 1, id: ulid(now), kind: 'decision.applied', subject: ask.handle, ts: now, data: { decision, ask: ask.handle } });
-        await this.sync();
-      },
+      apply: (ask, decision) => this.write(asCore({ ...CORE, ...ask.who, session: ask.session }), 'decision.applied', ask.handle, { decision, ask: ask.handle }),
       hand: (ask, option, decision, budget) => this.hand(ask, option.id, null, false, option.decision, decision, null, budget ?? null),
     });
     this.deadlines = new Deadlines({ open: () => this.open(), settingsFor: (session) => this.settingsFor(session), sync: () => this.sync(), record: this.options.record, now: () => this.options.now() });
@@ -352,8 +348,7 @@ class AsksCore implements Asks {
       // The decision comes from the option you chose, never from the request.
       if ('decision' in input) throw new AskRefused('an answer carries no decision: it comes from the option you chose', { field: 'decision' });
       for (const key of Object.keys(input)) if (!ANSWER_FIELDS.has(key)) throw new AskRefused(`an answer has no field ${key}`, { field: key });
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.named(handle);
       const { option, words, image, plan_hash: planHash, token, steps } = input;
       if (option !== undefined && typeof option !== 'string') throw new AskRefused('the option is an ID', { field: 'option' });
       if (words !== undefined && (typeof words !== 'string' || !words)) throw new AskRefused('words are text', { field: 'words' });
@@ -448,16 +443,19 @@ class AsksCore implements Asks {
           return a !== ask && a.who.actor === ask.who.actor && a.who.scope === ask.who.scope && seen && a.data.kind !== 'unblock' && recommended && recommended.decision !== 'allow' ? [{ a, option: recommended }] : [];
         })
         : [];
-      // Each one is delivered as soon as it's recorded, so a write that fails partway leaves the rest open, not closed unheard.
-      for (const { a, option: o } of together) {
-        await this.options.record.append(asCore(connection), {
+      const also = async (a: Ask, taken: Option, held: boolean, plan: string | null = null, clicked: JsonValue = null): Promise<void> => {
+        await this.options.record.append(asCore({ ...connection, ...a.who }), {
           v, id: ulid(now), kind: 'ask.answered', subject: a.handle, ts: now,
-          data: { answer: o.id, option: o.id, plan_hash: null, decision: o.decision, via, verified: true, on: this.pinNow(a)!, token: null, words: null, image: null },
+          data: { answer: taken.id, option: taken.id, plan_hash: plan, decision: taken.decision, via, verified: true, on: this.pinNow(a)!, token: clicked, words: null, image: null },
         });
         await this.sync();
-        this.hand(a, o.id, null, false, o.decision);
+        const run = (): void => this.hand(a, taken.id, null, false, taken.decision);
+        if (held) await this.holdSteps(connection, a, until, run, null);
+        else run();
         ask.receiptAlso.push(a.handle);
-      }
+      };
+      // Each one is delivered as soon as it's recorded, so a write that fails partway leaves the rest open, not closed unheard.
+      for (const { a, option: o } of together) await also(a, o, false);
       // The same question from other threads, shown through this card, takes the same option.
       const riders = chosen ? this.open().filter((a) => this.showing.rides(a) === ask) : [];
       // An option you chose is saved as a decision for the ask's repo, or its session, whatever its words claim. A
@@ -477,29 +475,8 @@ class AsksCore implements Asks {
       // A held yes saves its decision once its step starts.
       if (holds.has(ask)) await this.holdSteps(connection, ask, until, give, scope);
       else give();
-      for (const rider of riders) {
-        await this.options.record.append(asCore({ ...connection, ...rider.who }), {
-          v, id: ulid(now), kind: 'ask.answered', subject: rider.handle, ts: now,
-          data: { answer: chosen!.id, option: chosen!.id, plan_hash: null, decision, via, verified: true, on: this.pinNow(rider)!, token: null, words: null, image: null },
-        });
-        await this.sync();
-        // The same question through this card is held with it.
-        const ride = (): void => this.hand(rider, chosen!.id, null, false, decision);
-        if (holds.has(ask)) await this.holdSteps(connection, rider, until, ride, null);
-        else ride();
-        ask.receiptAlso.push(rider.handle);
-      }
-      for (const { member, allow } of others) {
-        await this.options.record.append(asCore({ ...connection, ...member.who }), {
-          v, id: ulid(now), kind: 'ask.answered', subject: member.handle, ts: now,
-          data: { answer: allow.id, option: allow.id, plan_hash: member.plan?.hash ?? null, decision: allow.decision, via, verified: true, on: this.pinNow(member)!, token: token ?? null, words: null, image: null },
-        });
-        await this.sync();
-        const run = (): void => this.hand(member, allow.id, null, false, allow.decision);
-        if (holds.has(member)) await this.holdSteps(connection, member, until, run, null);
-        else run();
-        ask.receiptAlso.push(member.handle);
-      }
+      for (const rider of riders) await also(rider, chosen!, holds.has(ask));
+      for (const { member, allow } of others) await also(member, allow, holds.has(member), member.plan?.hash ?? null, token ?? null);
       await this.settle();
       return scope === null || holds.has(ask) ? null : String(ask.data.key);
     });
@@ -527,19 +504,15 @@ class AsksCore implements Asks {
 
   /** Your answered yes to `ask`, its steps held until `until` (#1101): recorded, and how they start kept for then. */
   private async holdSteps(connection: Connection, ask: Ask, until: number, give: () => void, save: string | null): Promise<void> {
-    const now = this.options.now();
-    await this.options.record.append(asCore({ ...connection, ...ask.who }), { v: 1, id: ulid(now), kind: 'approval.held', subject: ask.handle, ts: now, data: { until, steps: this.unrecoverable(ask) } });
-    await this.sync();
+    await this.write(asCore({ ...connection, ...ask.who }), 'approval.held', ask.handle, { until, steps: this.unrecoverable(ask) });
     if (ask.held) ask.held.run = { give, connection, save };
   }
 
   /** A held step withdrawn before it started (#1101), by your Undo or the hub starting again: its ask is open again. */
   private async withdraw(ask: Ask, restarted: boolean, connection?: Connection): Promise<void> {
-    const now = this.options.now();
     const as = connection ? asCore({ ...connection, ...ask.who }) : { ...CORE, ...ask.who, ...(ask.session ? { session: ask.session } : {}) };
     const steps = ask.held?.steps ?? this.unrecoverable(ask);
-    await this.options.record.append(as, { v: 1, id: ulid(now), kind: 'approval.withdrawn', subject: ask.handle, ts: now, data: { steps: steps.length ? steps : (ask.plan?.steps ?? []).map((s) => s.does), restarted } });
-    await this.sync();
+    await this.write(as, 'approval.withdrawn', ask.handle, { steps: steps.length ? steps : (ask.plan?.steps ?? []).map((s) => s.does), restarted });
   }
 
   /**
@@ -630,9 +603,7 @@ class AsksCore implements Asks {
   card(handle: string): Promise<Card> {
     return this.exclusive(async () => {
       await this.sync();
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
-      return this.cardOf(ask, true);
+      return this.cardOf(this.named(handle), true);
     });
   }
 
@@ -672,7 +643,7 @@ class AsksCore implements Asks {
     return this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`A hand-on counts only as a person's own action, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle)); if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.named(handle);
       const line = why.trim();
       if (!line || line.length > 500 || /[\r\n]/.test(line)) throw new AskRefused('Say why in one line of 1 to 500 characters', { field: 'why', ask: ask.handle });
       const refused = handRefusal(ask, connection.actor, to, people, approvers);
@@ -686,7 +657,19 @@ class AsksCore implements Asks {
   }
 
   private synced(handle: string): Promise<Ask> {
-    return this.exclusive(async () => { await this.sync(); const ask = this.asks.get(bare(handle)); if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle }); return ask; });
+    return this.exclusive(async () => { await this.sync(); return this.named(handle); });
+  }
+
+  private named(handle: string): Ask {
+    const ask = this.asks.get(bare(handle));
+    if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+    return ask;
+  }
+
+  private async write(as: Connection, kind: string, subject: string, data: JsonValue, v = 1): Promise<void> {
+    const now = this.options.now();
+    await this.options.record.append(as, { v, id: ulid(now), kind, subject, ts: now, data });
+    await this.sync();
   }
 
   private async handedWrong(ask: Ask, to: string, now: number): Promise<void> {
@@ -701,17 +684,14 @@ class AsksCore implements Asks {
   /** Later until `before` ms ahead of the ask's deadline, the earliest it could hide (#1462). */
   async laterBefore(connection: Connection, handle: string, before: number): Promise<void> {
     await this.sync();
-    const ask = this.asks.get(bare(handle));
-    if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
-    return this.later(connection, handle, Math.max(0, this.showing.dueBy(ask) - before));
+    return this.later(connection, handle, Math.max(0, this.showing.dueBy(this.named(handle)) - before));
   }
 
   later(connection: Connection, handle: string, until: number): Promise<void> {
     return this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`Later counts only on the trusted path, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.named(handle);
       if (ask.closed) throw new AskRefused(`${ask.handle} closed as ${ask.closed.outcome}`, { ask: ask.handle, outcome: ask.closed.outcome, closed_at: ask.closed.at });
       // Later hides an ask from the person it was raised for, so only they put it off.
       if (ask.who.actor !== connection.actor || ask.who.scope !== connection.scope) throw new AskRefused(`${ask.handle} was raised for ${ask.who.actor} in ${ask.who.scope}`, { field: 'ask', ask: ask.handle });
@@ -721,9 +701,7 @@ class AsksCore implements Asks {
       const deadline = this.showing.dueBy(ask);
       if (!Number.isSafeInteger(until) || until < 0) throw new AskRefused('Later takes a time in ms since the epoch', { field: 'until' });
       if (until >= deadline) throw new AskRefused(`Later can't pass ${ask.handle}'s deadline, ${clockTime(deadline)}`, { field: 'until', ask: ask.handle });
-      const now = this.options.now();
-      await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.later', subject: ask.handle, ts: now, data: { until } });
-      await this.sync();
+      await this.write(asCore(connection), 'ask.later', ask.handle, { until });
       await this.settle();
     });
   }
@@ -732,8 +710,7 @@ class AsksCore implements Asks {
     return this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`an undo counts only on the trusted path, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.named(handle);
       // Undo inside the hold (#1101): each step your yes on this card holds is withdrawn and never starts, and its ask is
       // open again; a step that already started stays as it ran.
       await this.endHolds();
@@ -907,8 +884,7 @@ class AsksCore implements Asks {
     const saved = await this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`a decision is saved only on the trusted path, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.named(handle);
       const answer = ask.closed?.outcome === 'answered' ? ask.closed.answer : undefined;
       if (answer === undefined || !ask.options.some((o) => o.id === answer)) throw new AskRefused(`${ask.handle} wasn't answered with an option, so there is no decision to save`, { ask: ask.handle });
       const alone = this.keys.alone(ask);
@@ -934,8 +910,7 @@ class AsksCore implements Asks {
     const saved = await this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`an overrule counts only on the trusted path, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.named(handle);
       const old = ask.closed?.outcome === 'decided_for_you' ? ask.closed.decision : undefined;
       if (old === undefined) throw new AskRefused(`${ask.handle} wasn't decided for you, so there's no automatic answer to overrule`, { ask: ask.handle });
       const option = ask.options.find((o) => o.id === input.option);
@@ -950,11 +925,7 @@ class AsksCore implements Asks {
       if (scope === null) throw new AskRefused(`${ask.handle} was raised in no session or repo to save your answer for`, { field: 'scope', ask: ask.handle });
       // The decision that answered is overruled at the ask's scope, whatever else covers it there.
       const decision = await this.saveAt(connection, ask, scope, option.id);
-      if (!this.decisions.get(old)?.overruled.has(scope)) {
-        const now = this.options.now();
-        await this.options.record.append(asCore(connection), { v: 2, id: ulid(now), kind: 'decision.overruled', subject: old, ts: now, data: { decision: old, at: scope } });
-        await this.sync();
-      }
+      if (!this.decisions.get(old)?.overruled.has(scope)) await this.write(asCore(connection), 'decision.overruled', old, { decision: old, at: scope }, 2);
       // The agent hears your answer, which undoes the one the decision gave.
       this.hand(ask, option.id, null, false, option.decision, null, ask.closed!.answer ?? null);
       return { decision, key: String(ask.data.key) };
@@ -967,8 +938,7 @@ class AsksCore implements Asks {
     const key = await this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`a wider scope is confirmed only on the trusted path, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.named(handle);
       if (ask.closed) throw new AskRefused(`${ask.handle} closed as ${ask.closed.outcome}`, { ask: ask.handle, outcome: ask.closed.outcome, closed_at: ask.closed.at });
       // Only an active decision of the ask's own key widens: wider, it then covers the ask. A frozen rule's evidence
       // can't decide yet, and a revoked one answers nothing.
@@ -981,9 +951,7 @@ class AsksCore implements Asks {
       const option = ask.options.find((o) => o.id === held.answer);
       if (!option) throw new AskRefused(`${ask.handle} has no option ${held.answer}`, { option: held.answer });
       const widened = await this.saveAt(connection, ask, 'all', held.answer, false);
-      const now = this.options.now();
-      await this.options.record.append(asCore({ ...connection, ...ask.who, session: ask.session }), { v: 1, id: ulid(now), kind: 'decision.applied', subject: ask.handle, ts: now, data: { decision: widened, ask: ask.handle } });
-      await this.sync();
+      await this.write(asCore({ ...connection, ...ask.who, session: ask.session }), 'decision.applied', ask.handle, { decision: widened, ask: ask.handle });
       this.hand(ask, option.id, null, false, option.decision, widened);
       await this.settle();
       return String(ask.data.key);
@@ -998,9 +966,7 @@ class AsksCore implements Asks {
       const decision = await this.heldOf(handle);
       if (!decision) throw new AskRefused(`${handle} is no decision`, { field: 'decision' });
       if (decision.state === 'revoked') throw new AskRefused(`${handle} is already revoked or overruled`, { field: 'decision' });
-      const now = this.options.now();
-      await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'decision.revoked', subject: handle, ts: now, data: { decision: handle } });
-      await this.sync();
+      await this.write(asCore(connection), 'decision.revoked', handle, { decision: handle });
     });
   }
 
@@ -1051,16 +1017,11 @@ class AsksCore implements Asks {
       if (!next) throw new AskRefused('a judgment says widen, undecided or FAIL', { field: 'verdict' });
       // Revoked is final; a judgment that leaves the state as it is records nothing.
       if (decision.state === 'revoked' || decision.state === next) return decision.state;
-      const now = this.options.now();
-      await this.options.record.append(asCore(connection), {
-        v: 1, id: ulid(now), kind: 'decision.judged', subject: handle, ts: now,
-        data: {
-          decision: handle, state: next, verdict: judgment.verdict,
-          rule: { cases: rule.cases, broke: rule.broke, lower: judgment.rule.lower, upper: judgment.rule.upper },
-          yours: { cases: yours.cases, broke: yours.broke, upper: judgment.yours }, margin, limit: judgment.limit, more: judgment.more,
-        },
+      await this.write(asCore(connection), 'decision.judged', handle, {
+        decision: handle, state: next, verdict: judgment.verdict,
+        rule: { cases: rule.cases, broke: rule.broke, lower: judgment.rule.lower, upper: judgment.rule.upper },
+        yours: { cases: yours.cases, broke: yours.broke, upper: judgment.yours }, margin, limit: judgment.limit, more: judgment.more,
       });
-      await this.sync();
       return decision.state;
     });
   }

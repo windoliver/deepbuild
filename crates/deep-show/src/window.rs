@@ -8,6 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use deep_canvas::document::entries_in;
 use deep_canvas::show::Band;
 use deep_canvas_marks::scene::Rgb;
 use deep_shell::ui::label::Label;
@@ -15,6 +16,7 @@ use deep_shell::ui::test::TestWindowExt;
 use deep_shell::ui::*;
 use serde_json::{json, Value};
 
+use crate::hub::presented::of_layer;
 use crate::hub::{Hub, Planted};
 use crate::snapshot::Unfit;
 
@@ -175,14 +177,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             };
             let card = bounds(*rect);
             // Opaque and on top: the shell draws it, and nothing covers it.
-            window.paint_quad(quad(
-                card,
-                px(8.),
-                hsla(scene.ground),
-                px(1.),
-                hsla(scene.ink),
-                BorderStyle::Solid,
-            ));
+            plate(scene, card, 8., scene.ink, window);
             let q = Label {
                 weight: 600,
                 width: Some(rect[2] as f32 - 32.),
@@ -202,14 +197,7 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
                     origin: card.origin + point(px(x), px(rect[3] as f32 - 48.)),
                     size: size(px(w), px(32.)),
                 };
-                window.paint_quad(quad(
-                    button,
-                    px(6.),
-                    hsla(scene.ground),
-                    px(1.),
-                    hsla(scene.muted),
-                    BorderStyle::Solid,
-                ));
+                plate(scene, button, 6., scene.muted, window);
                 deep_shell::ui::label::paint_label(
                     button.origin + point(px(12.), px(8.)),
                     &label,
@@ -220,6 +208,17 @@ fn paint_entry(scene: &Scene, entry: &Entry, window: &mut Window) {
             }
         }
     }
+}
+
+fn plate(scene: &Scene, at: Bounds<Pixels>, radius: f32, line: Rgb, window: &mut Window) {
+    window.paint_quad(quad(
+        at,
+        px(radius),
+        hsla(scene.ground),
+        px(1.),
+        hsla(line),
+        BorderStyle::Solid,
+    ));
 }
 
 fn name_tab(panel: Bounds<Pixels>, label: &Label) -> Bounds<Pixels> {
@@ -270,14 +269,7 @@ fn prompt_card(scene: &Scene, text: &str, word: &str, b: [f64; 4], window: &mut 
     };
     let button = (!word.text.is_empty()).then_some((bounds(b), 6.));
     for (r, radius) in [(card, 8.)].into_iter().chain(button) {
-        window.paint_quad(quad(
-            r,
-            px(radius),
-            hsla(scene.ground),
-            px(1.),
-            hsla(scene.ink),
-            BorderStyle::Solid,
-        ));
+        plate(scene, r, radius, scene.ink, window);
     }
     deep_shell::ui::label::paint_label(
         card.origin + point(px(16.), px(16.)),
@@ -314,14 +306,7 @@ fn overlay_card(
         origin: panel.origin + point(panel.size.width - px(width + 12.), px(below + 12.)),
         size: size(px(width), px(OVERLAY_ROW * labels.len() as f32 + 16.)),
     };
-    window.paint_quad(quad(
-        card,
-        px(6.),
-        hsla(scene.ground),
-        px(1.),
-        hsla(scene.muted),
-        BorderStyle::Solid,
-    ));
+    plate(scene, card, 6., scene.muted, window);
     for (row, label) in labels.iter().enumerate() {
         let at = card.origin + point(px(12.), px(8. + OVERLAY_ROW * row as f32));
         deep_shell::ui::label::paint_label(at, label, hsla(scene.ink), window);
@@ -330,14 +315,7 @@ fn overlay_card(
 
 /// The full-screen button (#383): a ground square outlined in muted, four ink corner ticks.
 fn full_screen_button(scene: &Scene, b: Bounds<Pixels>, window: &mut Window) {
-    window.paint_quad(quad(
-        b,
-        px(6.),
-        hsla(scene.ground),
-        px(1.),
-        hsla(scene.muted),
-        BorderStyle::Solid,
-    ));
+    plate(scene, b, 6., scene.muted, window);
     let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
     for (sx, sy) in [(0., 0.), (1., 0.), (0., 1.), (1., 1.)] {
         let c = b.origin
@@ -411,27 +389,33 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             keyed.push((CARD_ORDER.into(), Entry::Card));
             continue;
         };
+        let alone = |r: &crate::hub::Row| r.doc["layers"].as_object().is_none_or(|l| l.len() < 2);
         // A shared document draws one band row per writer layer: that layer's items that draw.
-        let stamped = match hub.shown(doc) {
-            Some(k) => {
-                let mut shown = crate::shared::drawable(&hub.shared[doc].at(k).0);
-                if let Some(Value::Object(items)) = shown.get_mut("items") {
-                    items.retain(|_, i| i["layer"].as_str() == Some(row.layer.as_str()));
-                }
-                shown.as_object().expect("a document is an object").clone()
+        let items_of_layer = |document: &Value| {
+            let mut own = crate::shared::drawable(document);
+            if let Some(Value::Object(items)) = own.get_mut("items") {
+                items.retain(|_, i| i["layer"].as_str() == Some(row.layer.as_str()));
             }
+            own
+        };
+        let stamped = match hub.shown(doc) {
+            Some(k) => items_of_layer(&hub.expanded(&hub.shared[doc].at(k).0)),
             None => {
-                let current = &hub
+                let current = hub
                     .current(doc)
-                    .expect("a layer on screen has a current revision")
-                    .doc;
-                let mut own =
-                    crate::hub::presented::only_layer(&hub.arranged(doc, current), &row.layer)
-                        .into_owned();
-                crate::packs::lengths_as_drawn(&mut own);
-                own.as_object().expect("a revision is an object").clone()
+                    .expect("a layer on screen has a current revision");
+                let expanded = hub.expanded(&current.doc);
+                let mut placed = hub.arranged(doc, &expanded).into_owned();
+                match alone(current) {
+                    true => crate::packs::lengths_as_drawn(&mut placed),
+                    false => placed = items_of_layer(&placed),
+                }
+                placed
             }
         };
+        let whole = hub.current(doc).is_some_and(alone);
+        let through_session =
+            hub.shown(doc).is_none() && (whole || !deep_canvas_scene3d::scene::has_3d(&stamped));
         let panel_id = hub.scenario.docs[doc].clone();
         let lowest = started.insert(panel_id.clone());
         let panel = hub
@@ -446,14 +430,16 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 Err(_) => (panel, None),
             },
         };
+        let in_window = |b: [f64; 4]| [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
         let size = crate::snapshot::px([panel[2] * scale, panel[3] * scale]);
-        // A document a session holds draws from it at `t` (its tables and vectors inlined, #1162);
-        // one of several writers' layers draws as a shared document's does.
-        let alone = |r: &crate::hub::Row| r.doc["layers"].as_object().is_none_or(|l| l.len() < 2);
-        let session_drawn = if hub.shown(doc).is_none() && hub.current(doc).is_some_and(alone) {
-            hub.window_drawn(doc, &panel_id, t)
-        } else {
-            None
+        let session_drawn = (through_session.then(|| hub.window_drawn(doc, &panel_id, t)))
+            .flatten()
+            .map(|drawn| match whole {
+                true => drawn,
+                false => of_layer(&drawn, &stamped, &row.layer),
+            });
+        let Value::Object(stamped) = stamped else {
+            unreachable!("a document is an object")
         };
         // #552: a copy `match` put on the panel draws through its own match.me, as it stood
         // after the match's last step; a shared piece no match has put there draws this copy
@@ -488,11 +474,11 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 return refused("unsupported_platform");
             }
             // #1729: its assets and maps from the evidence store, as render-back reads them.
-            let mut live = match current {
-                true => hub.with_outputs(doc, &Value::Object(stamped.clone())),
-                false => Value::Object(stamped.clone()),
-            };
-            hub.settle_camera(&panel_id, t);
+            let mut live = Value::Object(stamped.clone());
+            if current {
+                live = hub.with_outputs(doc, &live).into_owned();
+            }
+            hub.settle_camera(&panel_id, t, Some(t));
             if let Some(pose) = hub.turned_pose(&panel_id, &live, t) {
                 deep_canvas_scene3d::follow::posed(&mut live, &pose);
             }
@@ -501,7 +487,8 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             let badge = named
                 && hub.scenario.module_planted.as_deref()
                     != Some(crate::screen::BADGE_OVER_READOUT);
-            let drawn = hub.evaluate3d(&live, t, drawn_size).and_then(|mut frame| {
+            let drawn = hub.raising(|hub| {
+                let mut frame = hub.evaluate3d(&live, t, drawn_size)?;
                 if badge {
                     let edge = f64::from(NAME_TAB) * device;
                     frame.staged.scene.stack_below(&live, edge);
@@ -511,9 +498,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                     path: String::new(),
                 };
                 let gpu = hub.gpu3().ok_or_else(unsupported)?;
-                let _ = gpu.raised();
                 let drawn = gpu.draw(&frame).ok_or_else(unsupported)?;
-                gpu.raised()?;
                 Ok((frame, drawn))
             });
             match drawn {
@@ -524,8 +509,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                 Ok((frame, mut drawn)) => {
                     let scene = frame.staged.scene;
                     for (id, b) in scene.boxes().into_iter().chain(readout_boxes(&scene)) {
-                        let b = b.map(|v| v / device);
-                        let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                        let at = in_window(b.map(|v| v / device));
                         items.push(json!({"id": id, "layer": row.layer, "box": at}));
                     }
                     if session_drawn.is_some() {
@@ -534,7 +518,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                         let form = (!as_session)
                             .then(|| hub.window_form(doc, &panel_id, t))
                             .flatten()
-                            .map(|(form, _)| hub.with_outputs(doc, &form));
+                            .map(|(form, _)| hub.with_outputs(doc, &form).into_owned());
                         let own = form.and_then(|f| hub.items2d(&f, t).ok().flatten());
                         let over = match as_session {
                             true => session_drawn.as_ref(),
@@ -545,8 +529,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
                             crate::snapshot::over(&mut drawn, &over);
                             let to_points = d.scale(drawn_size) / device;
                             for (id, b) in d.boxes() {
-                                let b = b.map(|v| v * to_points);
-                                let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
+                                let at = in_window(b.map(|v| v * to_points));
                                 items.push(json!({"id": id, "layer": row.layer, "box": at}));
                             }
                         }
@@ -584,12 +567,7 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             };
             let scale = drawn.scale(size) / scale;
             for (id, b) in drawn.boxes() {
-                let at = [
-                    panel[0] + b[0] * scale,
-                    panel[1] + b[1] * scale,
-                    b[2] * scale,
-                    b[3] * scale,
-                ];
+                let at = in_window(b.map(|v| v * scale));
                 items.push(json!({"id": id, "layer": row.layer, "box": at}));
             }
             if lowest {
@@ -606,18 +584,11 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             return refused("no_picture");
         };
         // The order key the planted compositor sorts a layer by: its highest item order.
-        let key = stamped
-            .get("items")
-            .and_then(Value::as_object)
-            .map(|items| {
-                items
-                    .values()
-                    .filter_map(|i| i.get("order").and_then(Value::as_str))
-                    .max()
-                    .unwrap_or("")
-                    .to_string()
-            })
-            .unwrap_or_default();
+        let key = entries_in(stamped.get("items"))
+            .filter_map(|(_, i)| i.get("order").and_then(Value::as_str))
+            .max()
+            .unwrap_or("")
+            .to_string();
         let name = (row.band == Band::Agent && row.outline)
             .then(|| row.name.clone())
             .flatten();
@@ -630,10 +601,8 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         }
         // The app's own prompt, its button in window points: #552's Join while no one has
         // clicked it, or #278's Start while the first player may press it.
-        let prompt = hub.window_prompt(&panel_id).map(|(text, word, b)| {
-            let at = [panel[0] + b[0], panel[1] + b[1], b[2], b[3]];
-            (text, word, at)
-        });
+        let prompt =
+            (hub.window_prompt(&panel_id)).map(|(text, word, b)| (text, word, in_window(b)));
         let mut overlay = hub.window_overlay(&panel_id);
         if let Some(u) = reason {
             placeholders
@@ -666,7 +635,12 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
         entries: keyed.into_iter().map(|(_, e)| e).collect(),
         card: hub.card_slot(),
     });
-    let mut cx = deep_replica::headless_context();
+    let mut cx = match hub.gpu3().map(|gpu| gpu.device().clone()) {
+        Some(on) => deep_replica::headless_context_with(move || {
+            Ok(Some(Offscreen::on(&on.device, &on.queue, [1, 1])))
+        }),
+        None => deep_replica::headless_context(),
+    };
     let view = View {
         scene: scene.clone(),
     };
@@ -703,6 +677,9 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
     }) else {
         return refused("no_capture");
     };
+    if let Err(u) = hub.work_unfailed() {
+        return crate::with(refused(u.code), json!({"path": u.path}));
+    }
     let _ = cx.update_window(handle, |_, window, _| window.remove_window());
     if image.save(out).is_err() {
         return refused("not_written");

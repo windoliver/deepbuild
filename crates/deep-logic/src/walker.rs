@@ -1,11 +1,13 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use deep_canvas::camera::leading_three;
 use deep_canvas_physics::nav::{self, Graph, V3};
 use serde_json::{json, Value};
 
+use crate::bad;
 use crate::driver::{self, Act, Controls, Course, Wheel};
-use crate::grid_bot::{missing, Iface};
+use crate::grid_bot::{me, plays, Iface, Seat};
 use crate::piece::{h64, Piece};
 use crate::track::Given;
 use crate::world::World;
@@ -70,18 +72,15 @@ pub struct Region {
 
 impl Region {
     pub fn of(v: &Value) -> Option<Region> {
-        let corner = |k: &str| -> Option<V3> {
-            let a = v.get(k)?.as_array()?;
-            Some([
-                a.first()?.as_f64()?,
-                a.get(1)?.as_f64()?,
-                a.get(2)?.as_f64()?,
-            ])
-        };
         Some(Region {
-            lo: corner("min")?,
-            hi: corner("max")?,
+            lo: leading_three(v.get("min")?)?,
+            hi: leading_three(v.get("max")?)?,
         })
+    }
+
+    pub(crate) fn all(form: &Value) -> Vec<Region> {
+        let regions = form.get("regions").and_then(Value::as_object);
+        regions.map_or(Vec::new(), |m| m.values().filter_map(Region::of).collect())
     }
 
     pub fn holds(&self, p: V3) -> bool {
@@ -147,7 +146,7 @@ pub struct Walker {
     pub work: u64,
 }
 
-fn wrap(deg: f64) -> f64 {
+pub(crate) fn wrap(deg: f64) -> f64 {
     let d = deg.rem_euclid(360.0);
     if d > 180.0 {
         d - 360.0
@@ -161,22 +160,21 @@ pub(crate) fn space_graph(
     space: &Value,
     piece: &Piece,
 ) -> Result<(usize, Graph), Value> {
-    let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
     let item = iface
         .publisher("units.pos")
-        .ok_or_else(|| refuse("the space form names no units.pos".into()))?;
+        .ok_or_else(|| bad("the space form names no units.pos"))?;
     let sha = space.get("nav").and_then(Value::as_str);
     let bytes = sha
         .and_then(|sha| piece.items[item].assets.iter().find(|(s, _)| s == sha))
         .map(|(_, b)| b)
         .ok_or_else(|| {
-            refuse(format!(
+            bad(format!(
                 "the space form's nav is {}, and the logic item {} that publishes units.pos names no such asset",
                 sha.unwrap_or("no asset"),
                 piece.items[item].id
             ))
         })?;
-    let graph = nav::graph(bytes).map_err(|w| refuse(format!("the space form's nav: {w}")))?;
+    let graph = nav::graph(bytes).map_err(|w| bad(format!("the space form's nav: {w}")))?;
     Ok((item, graph))
 }
 
@@ -190,51 +188,25 @@ pub(crate) fn tilt(a: f64, b: f64) -> [i32; 2] {
 
 impl Walker {
     pub fn of(
-        bot: &Value,
-        iface: Option<&Iface>,
-        play: Option<&Value>,
-        piece: &Piece,
-        seed: u64,
+        (bot, iface, play, piece, seed): Seat<'_>,
         (rides, plants): (&Rides, Plants),
     ) -> Result<Option<Walker>, Value> {
         let Some(params) = bot.get("walker") else {
             return Ok(None);
         };
-        let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
-        let (Some(iface), Some(space)) = (iface, play.and_then(|p| p.get("space"))) else {
-            return Err(refuse(
-                "the walker bot plays the space form of a play interface, and the play gives none"
-                    .into(),
-            ));
-        };
-        if !iface.lists() {
-            return Err(missing(
-                "legal",
-                "the walker bot acts only through listed rows, and the interface declares no legal list".into(),
-            ));
-        }
-        let named = |k: &str| {
-            space
-                .get(k)
-                .and_then(Value::as_str)
-                .and_then(|name| iface.actions.iter().position(|a| a.name == name))
-        };
-        let linked = |k: &str| {
-            space
-                .pointer(&format!("/links/{k}"))
-                .and_then(Value::as_str)
-                .and_then(|name| iface.actions.iter().position(|a| a.name == name))
-        };
-        let (Some(moves), Some(turns)) = (named("move"), named("turn")) else {
-            return Err(refuse(
-                "the walker bot writes the space form's move and turn actions, and the interface declares them not both".into(),
+        let (iface, space) = plays("walker", "space", iface, play)?;
+        iface.must_list("walker")?;
+        let named = |at: &str| iface.action(space.pointer(at)?.as_str()?);
+        let (Some(moves), Some(turns)) = (named("/move"), named("/turn")) else {
+            return Err(bad(
+                "the walker bot writes the space form's move and turn actions, and the interface declares them not both",
             ));
         };
         let rate = space
             .get("rate")
             .and_then(Value::as_f64)
             .filter(|r| *r > 0.0)
-            .ok_or_else(|| refuse("the space form's rate is a turn above 0".into()))?;
+            .ok_or_else(|| bad("the space form's rate is a turn above 0"))?;
         let turn_action = &iface.actions[turns];
         let turn = match turn_action.args.as_str() {
             "look" => Turn::Look { rate },
@@ -247,7 +219,7 @@ impl Walker {
             space
                 .pointer(&format!("/regions/{name}"))
                 .and_then(Region::of)
-                .ok_or_else(|| refuse(format!("the walker bot goes to the region {name}, which the space form doesn't declare")))
+                .ok_or_else(|| bad(format!("the walker bot goes to the region {name}, which the space form doesn't declare")))
         };
         let ride = space.get("ride").map(|r| ride_of(r, iface)).transpose()?;
         let every = params.get("every").and_then(Value::as_i64).unwrap_or(1);
@@ -255,19 +227,14 @@ impl Walker {
         let step_rate = 705_600_000.0 / piece.items[item].step as f64;
         let mut courses = rides.courses.iter();
         let mut to = Vec::new();
-        for leg in params
-            .get("to")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for leg in deep_canvas::document::elements_in(params.get("to")) {
             let Some(d) = leg.get("drive") else {
                 to.push(Leg::Region(region(leg.as_str().unwrap_or_default())?));
                 continue;
             };
             let body = d.get("body").and_then(Value::as_str).unwrap_or_default();
             let (ride, form) = ride.as_ref().zip(space.get("ride")).ok_or_else(|| {
-                refuse(format!(
+                bad(format!(
                     "the walker bot drives {body}, and the space form declares no ride"
                 ))
             })?;
@@ -276,13 +243,13 @@ impl Walker {
                 .iter()
                 .position(|v| v == body)
                 .ok_or_else(|| {
-                    refuse(format!(
+                    bad(format!(
                         "the walker bot drives {body}, which isn't one of the ride's vehicles"
                     ))
                 })?;
             let until = region(d.get("until").and_then(Value::as_str).unwrap_or_default())?;
             let course = courses.next().ok_or_else(|| {
-                refuse(format!("the walker bot's drive of {body} has no course: its line and the body give none"))
+                bad(format!("the walker bot's drive of {body} has no course: its line and the body give none"))
             })?;
             let wheel = Wheel::of(
                 course,
@@ -293,7 +260,7 @@ impl Walker {
                 driver::Plants::default(),
             )
             .ok_or_else(|| {
-                refuse(format!(
+                bad(format!(
                     "the walker bot's drive of {body} has a line of no length"
                 ))
             })?;
@@ -318,8 +285,8 @@ impl Walker {
             .and_then(Value::as_i64)
             .unwrap_or(0);
         if every < 1 || jitter < 0 || max_turn <= 0.0 {
-            return Err(refuse(
-                "a walker bot's every is 1 or more steps, its max_turn above 0 and its jitter 0 or more".into(),
+            return Err(bad(
+                "a walker bot's every is 1 or more steps, its max_turn above 0 and its jitter 0 or more",
             ));
         }
         let centres = graph.nodes.iter().map(nav::floor_point).collect();
@@ -337,17 +304,14 @@ impl Walker {
             max_turn,
             jitter: jitter as u64,
             seed,
-            me: space
-                .pointer("/units/self")
-                .and_then(Value::as_u64)
-                .unwrap_or(0) as usize,
+            me: me(space),
             step_rate,
             moves,
             move_right: iface.actions[moves].action.as_deref() == Some("right"),
             turns,
             turn,
-            jumps: linked("jump"),
-            walls: linked("wall"),
+            jumps: named("/links/jump"),
+            walls: named("/links/wall"),
             next: 0,
             route: Vec::new(),
             planned: false,
@@ -466,14 +430,7 @@ impl Walker {
     }
 
     pub fn act(&mut self, k: i64, world: &World, iface: &Iface) -> Vec<(usize, Option<Given>)> {
-        let Some(p) = iface.unit(world, "units.pos", self.me).and_then(|v| {
-            let a = v.as_array()?;
-            Some([
-                a.first()?.as_f64()?,
-                a.get(1)?.as_f64()?,
-                a.get(2)?.as_f64()?,
-            ])
-        }) else {
+        let Some(p) = iface.pos(world, self.me) else {
             return Vec::new();
         };
         let yaw = iface
@@ -481,10 +438,7 @@ impl Walker {
             .and_then(|v| v.as_f64())
             .unwrap_or(0.0);
         self.work += 1;
-        let alive = iface
-            .unit(world, "units.alive", self.me)
-            .is_none_or(|v| v.as_f64().or(v.as_bool().map(f64::from)) != Some(0.0));
-        if k % self.every != 0 || !alive {
+        if k % self.every != 0 || !iface.alive(world, self.me) {
             return Vec::new();
         }
         let rows = iface.listed(world);
@@ -776,47 +730,33 @@ impl Walker {
     }
 }
 
+fn ride_action(r: &Value, k: &str, iface: &Iface) -> Result<usize, Value> {
+    let name = r.get(k).and_then(Value::as_str).unwrap_or_default();
+    iface.action(name).ok_or_else(|| {
+        bad(format!("the space form's ride.{k} names the action {name}, which the interface doesn't declare"))
+    })
+}
+
 fn ride_of(r: &Value, iface: &Iface) -> Result<Ride, Value> {
-    let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
-    let action = |k: &str| {
-        let name = r.get(k).and_then(Value::as_str).unwrap_or_default();
-        iface
-            .actions
-            .iter()
-            .position(|a| a.name == name)
-            .ok_or_else(|| refuse(format!("the space form's ride.{k} names the action {name}, which the interface doesn't declare")))
-    };
-    let vehicles: Vec<String> = r
-        .get("vehicles")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let vehicles: Vec<String> = deep_canvas::document::elements_in(r.get("vehicles"))
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect();
     Ok(Ride {
         vehicles,
-        board: action("board")?,
-        leave: action("leave")?,
+        board: ride_action(r, "board", iface)?,
+        leave: ride_action(r, "leave", iface)?,
     })
 }
 
 fn controls_of(r: &Value, iface: &Iface) -> Result<Controls, Value> {
-    let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
-    let action = |k: &str| {
-        let name = r.get(k).and_then(Value::as_str).unwrap_or_default();
-        iface
-            .actions
-            .iter()
-            .position(|a| a.name == name)
-            .ok_or_else(|| refuse(format!("the space form's ride.{k} names the action {name}, which the interface doesn't declare")))
-    };
+    let action = |k: &str| ride_action(r, k, iface);
     let steer = action("steer")?;
     let steer_full = r
         .get("steer_full")
         .and_then(Value::as_f64)
         .filter(|s| *s > 0.0)
-        .ok_or_else(|| refuse("the space form's ride.steer_full is an angle above 0".into()))?;
+        .ok_or_else(|| bad("the space form's ride.steer_full is an angle above 0"))?;
     Ok(Controls {
         throttle: action("throttle")?,
         brake: action("brake")?,

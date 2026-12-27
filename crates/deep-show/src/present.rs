@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::schedule::Scheduler;
+use deep_canvas::document::elements_in;
 use deep_canvas::scope::Event;
 use deep_canvas_input::track::{Entry, Writer, REWIND};
 use deep_canvas_media::mix::{Gain, Strip};
@@ -17,6 +17,7 @@ use deep_canvas_motion::program::Program;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use crate::snapshot::{Unfit, GPU_FAILED};
 
 /// The far end of a clock range that never closes.
 const OPEN: i64 = i64::MAX / 8;
@@ -261,23 +262,34 @@ impl Hub<'_> {
     /// The entry that ends the open hold at stop `k` from clock `t` with `value`, once the hold
     /// has lasted what the film audit's hold rule asks for the text shown there, whole bars with
     /// a tempo map.
-    fn ending(&mut self, doc: &Value, input: &Value, stop: &Stop, t: i64, value: Value) -> Value {
-        let need = self.hold_need(doc, input, t);
+    fn ending(
+        &mut self,
+        doc: &Value,
+        input: &Value,
+        stop: &Stop,
+        t: i64,
+        value: Value,
+    ) -> Result<Value, Unfit> {
+        let need = self.hold_need(doc, input, t)?;
         // The fold ends a hold on the beat at the fewest whole bars reaching past the entry.
         let at = match stop.bar {
             Some(bar) if bar > 0 => t + need.max(1) - 1,
             _ => t + need,
         };
         let control = stop.waits.as_ref().map_or("", |w| w.control.as_str());
-        json!({"t": at, "seq": 0, "control": control, "value": value})
+        Ok(json!({"t": at, "seq": 0, "control": control, "value": value}))
     }
 
     /// #507: the input tracks of every path `drawn`'s waits and branches make, each hold as long
     /// as the hold rule asks; `None` where nothing waits.
-    pub(crate) fn audit_tracks(&mut self, drawn: &Value, input: &Value) -> Option<Vec<Vec<Value>>> {
+    pub(crate) fn audit_tracks(
+        &mut self,
+        drawn: &Value,
+        input: &Value,
+    ) -> Result<Option<Vec<Vec<Value>>>, Unfit> {
         let first = path_of(&with_track_only(drawn, &[]));
         if !first.stops.iter().any(|s| s.waits.is_some()) {
-            return None;
+            return Ok(None);
         }
         let mut done = Vec::new();
         let mut open = vec![Vec::new()];
@@ -290,7 +302,7 @@ impl Hub<'_> {
             };
             for value in representatives(&path.stops[k]) {
                 let mut next = track.clone();
-                next.push(self.ending(&doc, input, &path.stops[k], t, value));
+                next.push(self.ending(&doc, input, &path.stops[k], t, value)?);
                 open.push(next);
             }
             if done.len() + open.len() > MOST_PATHS {
@@ -298,7 +310,7 @@ impl Hub<'_> {
             }
         }
         done.extend(open);
-        Some(done)
+        Ok(Some(done))
     }
 
     /// #507: the one path an export of `doc` (its recorded track inlined) renders over `range:
@@ -316,11 +328,7 @@ impl Hub<'_> {
         if recorded.pieces.is_empty() {
             return Ok(None);
         }
-        let entries: Vec<Value> = doc
-            .get("track")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        let entries: Vec<Value> = elements_in(doc.get("track"))
             .filter(|e| e.get("present").is_none())
             .cloned()
             .collect();
@@ -380,9 +388,13 @@ impl Hub<'_> {
                     "why": format!("the marker `{}` waits for `{}`, which has no entry there and no default", stop.marker, stop.waits.as_ref().map_or("", |w| w.control.as_str()))}));
             };
             let entry = self.ending(&played, &input, &stop, t, value);
-            track.push(entry);
+            track.push(entry.map_err(|u| undrawn(&u))?);
         }
     }
+}
+
+fn undrawn(u: &Unfit) -> Value {
+    json!({"code": u.code, "path": u.path})
 }
 
 /// Present mode as the shell runs it (Marker: present mode): the piece it shows, on which
@@ -495,6 +507,8 @@ const SHADOWED: [&str; 13] = [
 /// How long a notice shows.
 const NOTICE_FOR: i64 = 3 * deep_canvas::grammar::FLICKS_PER_SECOND;
 
+type Rgba = (Vec<u8>, [u16; 2]);
+
 /// The notice for a stage number that lies behind: only back goes back.
 const BEHIND: &str = "That stage is behind you: press back (←) to go back to it.";
 
@@ -576,24 +590,8 @@ impl Hub<'_> {
                 .unwrap_or_default(),
             self.now,
         );
-        let entry = Entry {
-            t: now,
-            seq: 0,
-            control: String::new(),
-            value,
-            samples: None,
-            writer: Writer::You,
-            serial: Some(serial as u32),
-            player: None,
-            device: None,
-        };
-        let track = self.tracks.entry(doc.clone()).or_default();
-        track.append(entry);
-        let written = track
-            .entries()
-            .last()
-            .map(Entry::to_json)
-            .unwrap_or(Value::Null);
+        let entry = Entry::new(now, "", value, Writer::You, Some(serial as u32));
+        let written = self.append_entry(&doc, entry);
         self.replay(&doc, now);
         written
     }
@@ -605,23 +603,9 @@ impl Hub<'_> {
         let doc = self.present.as_ref()?.doc.clone();
         self.forms.get(&doc)?.get("rewind")?;
         let now = self.now;
-        let track = self.tracks.entry(doc.clone()).or_default();
-        track.append(Entry {
-            t: now,
-            seq: 0,
-            control: REWIND.to_string(),
-            value: json!({"to": {"stop": 1}}),
-            samples: None,
-            writer: Writer::You,
-            serial: Some(serial as u32),
-            player: None,
-            device: None,
-        });
-        let written = track
-            .entries()
-            .last()
-            .map(Entry::to_json)
-            .unwrap_or(Value::Null);
+        let back = json!({"to": {"stop": 1}});
+        let entry = Entry::new(now, REWIND, back, Writer::You, Some(serial as u32));
+        let written = self.append_entry(&doc, entry);
         self.rebake(&doc, now);
         Some(written)
     }
@@ -755,15 +739,17 @@ impl Hub<'_> {
             .find(|s| s.stage.is_some() && s.stage > stage.stage)
             .cloned();
         let current = self.current_doc(&doc).ok();
-        let hash = match (&next, &current) {
-            (Some(n), Some(d)) => self
-                .frame_hashes(d, &[n.at])
-                .ok()
-                .and_then(|h| h.into_iter().next()),
-            _ => None,
-        };
+        let next_frame = next.as_ref().map(|n| {
+            let drawn = current.as_ref().map(|d| self.frame_hashes(d, &[n.at]));
+            let hash = drawn.as_ref().and_then(|h| h.as_ref().ok()?.first());
+            let mut frame = json!({"stage": n.marker, "hash": hash});
+            if let Some(Err(why)) = drawn {
+                frame["undrawn"] = why;
+            }
+            frame
+        });
         let mut out = json!({"presenter": {"display": display, "stage": stage.marker, "number": stage.stage, "name": stage.name, "notes": stage.notes,
-            "next": next.as_ref().map(|n| json!({"stage": n.marker, "hash": hash})), "elapsed": self.now - since,
+            "next": next_frame, "elapsed": self.now - since,
             "blank": blank, "notice": self.notice_now()}});
         if let (Some(size), Some(d)) = (pixels, &current) {
             let stages = path.stops.iter().filter(|s| s.stage.is_some()).count();
@@ -802,20 +788,20 @@ impl Hub<'_> {
     }
 
     /// `doc`'s frame at clock `t`, drawn at `size` as an export draws it, from a fresh session.
-    fn frame_at(&mut self, doc: &Value, t: i64, size: [u16; 2]) -> Option<(Vec<u8>, [u16; 2])> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session = self.new_session(doc);
-        session.load(&mut sched, doc);
-        self.export_frame(&mut sched, &mut session, doc, t, Some(size), true)
-            .ok()
+    fn frame_at(&mut self, doc: &Value, t: i64, size: [u16; 2]) -> Result<Option<Rgba>, Unfit> {
+        let (mut sched, mut session) = self.loaded(doc);
+        match self.export_frame(&mut sched, &mut session, doc, t, Some(size), true) {
+            Err(u) if u.code == GPU_FAILED => Err(u),
+            drawn => Ok(drawn.ok()),
+        }
     }
 
     /// RGBA rows stored as a PNG in the evidence store, as a snapshot names them.
-    fn stored_picture(&self, rgba: Vec<u8>, size: [u16; 2]) -> Value {
-        self.put_png(rgba, size).map_or(
-            Value::Null,
-            |sha| json!({"sha256": sha, "w": size[0], "h": size[1]}),
-        )
+    fn stored_picture(&mut self, rgba: Vec<u8>, size: [u16; 2]) -> Value {
+        match self.put_png(rgba, size) {
+            Ok(sha) => json!({"sha256": sha, "w": size[0], "h": size[1]}),
+            Err(u) => undrawn(&u),
+        }
     }
 
     /// The notice present mode shows now: one set in the last [`NOTICE_FOR`].
@@ -867,8 +853,11 @@ impl Hub<'_> {
             let Some(form) = self.played_form(&doc) else {
                 return Value::Null;
             };
-            let now = self.now;
-            if let Some((rgba, at)) = self.frame_at(&form, now, fit(&form, size)) {
+            let drawn = match self.frame_at(&form, self.now, fit(&form, size)) {
+                Ok(drawn) => drawn,
+                Err(u) => return undrawn(&u),
+            };
+            if let Some((rgba, at)) = drawn {
                 let (x, y) = ((size[0] - at[0]) / 2, (size[1] - at[1]) / 2);
                 paste(&mut out, size, &rgba, at, usize::from(x), usize::from(y));
             }
@@ -967,7 +956,11 @@ impl Hub<'_> {
                 (f64::from(size[0]) * 0.45) as u16,
                 (f64::from(size[1]) * 0.45) as u16,
             ];
-            if let Some((frame, at)) = self.frame_at(doc, n.at, fit(doc, room)) {
+            let drawn = match self.frame_at(doc, n.at, fit(doc, room)) {
+                Ok(drawn) => drawn,
+                Err(u) => return undrawn(&u),
+            };
+            if let Some((frame, at)) = drawn {
                 let (x, y) = (
                     (f64::from(size[0]) * 0.52) as usize,
                     (f64::from(size[1]) * 0.3) as usize,

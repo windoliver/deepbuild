@@ -7,7 +7,6 @@
 //! camera, draws nothing, and its frame never draws in place); then each `overlay.view@1`, the
 //! document drawn again from its camera at its rect's size, with every view overlay taken out.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use deep_canvas_scene3d::light::Texels;
@@ -18,7 +17,7 @@ use vello_cpu::kurbo::Affine;
 use crate::film_operator;
 use crate::hub::Hub;
 use crate::scene3d::{Frame3d, Layers};
-use crate::snapshot::{self, Drawn, Unfit};
+use crate::snapshot::{self, Drawn, Unfit, GPU_FAILED};
 use exposed::Sides;
 
 pub(crate) use exposed::{in_look, Class};
@@ -35,9 +34,8 @@ pub(crate) fn inset_refusals(doc: &Value) -> Vec<deep_canvas::document::Issue> {
                 Some("nested_view") => "nested_view",
                 _ => "bad_input",
             };
-            let ids = r["ids"].as_array().into_iter().flatten();
             deep_canvas::document::Issue {
-                ids: ids.filter_map(Value::as_str).map(str::to_string).collect(),
+                ids: crate::strings_in(r.get("ids")),
                 ..deep_canvas::document::Issue::envelope(
                     code,
                     text(&r, "path"),
@@ -75,6 +73,14 @@ pub(crate) fn unpin(drawn: Option<&mut Drawn>, doc: &Value) {
             .cloned()
             .collect();
     }
+}
+
+// #231: a layer with nothing to draw is neither rastered nor laid over: it is clear.
+pub(crate) fn clear(d: &Drawn) -> bool {
+    d.frame.layers.iter().all(|l| l.marks.is_empty())
+        && d.boxes.is_empty()
+        && d.status.marks.is_empty()
+        && d.status.legend.is_empty()
 }
 
 /// #298: `doc` with the view values its drivers read at t bound on it for a frame of `size`
@@ -246,15 +252,37 @@ impl Hub<'_> {
         })
     }
 
-    fn raising<T>(&mut self, draw: impl FnOnce(&mut Self) -> Result<T, Unfit>) -> Result<T, Unfit> {
-        if let Some(gpu) = self.gpu3() {
+    pub(crate) fn raising<T>(
+        &mut self,
+        draw: impl FnOnce(&mut Self) -> Result<T, Unfit>,
+    ) -> Result<T, Unfit> {
+        if let Some(Some(gpu)) = &self.gpu3 {
             let _ = gpu.raised();
         }
-        let drawn = draw(self)?;
-        if let Some(gpu) = self.gpu3() {
+        let drawn = draw(self);
+        self.work_unfailed()?;
+        let drawn = drawn?;
+        if let Some(Some(gpu)) = &self.gpu3 {
             gpu.raised()?;
         }
         Ok(drawn)
+    }
+
+    pub(crate) fn work_unfailed(&mut self) -> Result<(), Unfit> {
+        let exporting = self.media.sent.is_some();
+        let gpu = self.gpu3.as_ref().and_then(Option::as_ref);
+        let Some(failed) = gpu.filter(|_| !exporting).and_then(|gpu| {
+            deep_gpu::failed::claim(gpu.device(), |_| true)
+                .into_iter()
+                .next()
+        }) else {
+            return Ok(());
+        };
+        self.gpu3 = None;
+        Err(Unfit {
+            code: GPU_FAILED,
+            path: failed.label.unwrap_or_default(),
+        })
     }
 
     pub(crate) fn scene3d_at(
@@ -357,7 +385,7 @@ impl Hub<'_> {
         t: i64,
         size: [u16; 2],
     ) -> Result<(Vec<u8>, crate::scene3d::Shown, Scene), Unfit> {
-        let shown = self.checked3d(doc, t, size);
+        let shown = self.raising(|hub| hub.checked3d(doc, t, size));
         let plant = self.scenario.module_planted.as_deref();
         match shown {
             Err(_) if plant == Some(crate::scene3d::ERRORS_AS_TIMEOUT) => Err(Unfit {
@@ -377,7 +405,7 @@ impl Hub<'_> {
         use crate::scene3d::{Shown, AS_BOXES, BEFORE_CUTAWAY};
         let edged = edged(doc, t, size)?;
         let doc = edged.as_ref().unwrap_or(doc);
-        let (rgba, scene) = self.raising(|hub| hub.painted3d(doc, t, size, Class::Back))?;
+        let (rgba, scene) = self.painted3d(doc, t, size, Class::Back)?;
         self.keep_settled(doc);
         let plant = self.scenario.module_planted.clone();
         let plant = plant.as_deref();
@@ -403,37 +431,23 @@ impl Hub<'_> {
         Ok((rgba, shown, scene))
     }
 
-    /// #1722: `doc`'s 2D items as render-back, and a shared document's presenting, draw them over
-    /// its 3D frame, prepared from the revision itself in the look it names (a sole writer's
-    /// presenting draws its session's drawing of the same items); `None` when it has none.
-    pub(crate) fn items2d(&mut self, doc: &Value, t: i64) -> Result<Option<Drawn>, Unfit> {
-        let drawn: BTreeSet<String> = crate::shared::draws(doc).into_iter().collect();
-        let own = doc.get("items").and_then(Value::as_object);
-        let has_2d = own.into_iter().flatten().any(|(id, item)| {
-            let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
-            drawn.contains(id) && deep_canvas_marks::scene::KINDS.contains(&kind)
-        });
-        if !has_2d {
+    /// #1722: `doc`'s 2D items as its session's operators draw them over its 3D frame, in the look
+    /// it names; `None` when it has none.
+    pub(crate) fn items2d(&self, doc: &Value, t: i64) -> Result<Option<Drawn>, Unfit> {
+        if deep_canvas_scene3d::scene::holds_only_3d(doc) {
             return Ok(None);
         }
-        let flat = deep_canvas_marks::scene::items_2d(&crate::shared::drawable(doc), |_| true);
-        let record = self.record();
-        let named = self.look_of(doc);
-        let look = named.as_ref().unwrap_or(&self.look);
-        self.renderer
-            .prepare(
-                flat.as_object().expect("a document is an object"),
-                t,
-                look,
-                &record,
-                &self.scenario.evidence,
-            )
-            .map(Some)
+        let look = self.drawn_in(doc);
+        let shown = Arc::new(doc.clone());
+        match self.flat_drawn(shown, &look, t, self.renderer.videos.clone()) {
+            Err(u) if u.code == "no_drawing" => Ok(None),
+            drawn => drawn.map(Some),
+        }
     }
 
     /// `doc`'s frame at `t` and `size` with what #506 sets in and over it (see the module's note).
-    /// `drawing`, where given, is the 2D items as the session's operators drew them; else the
-    /// document's own 2D items are drawn.
+    /// `drawing`, where given, is the 2D items as the session's operators drew them; else
+    /// [`Hub::items2d`] draws them.
     pub(crate) fn frame3d(
         &mut self,
         doc: &Value,
@@ -466,35 +480,16 @@ impl Hub<'_> {
         let disclosed = self.disclosed(doc, t, size)?;
         let doc = disclosed.as_ref().map_or(doc, |(d, _)| d);
         let (mut rgba, scene) = self.painted3d(doc, t, size, class)?;
-        let shown = crate::shared::drawable(doc);
-        let overlays = deep_canvas_scene3d::views::framed(doc);
-        let inside: BTreeSet<String> = overlays
-            .iter()
-            .flat_map(|f| f.items.iter().cloned())
-            .collect();
-        let record = self.record();
-        let mut base = match drawing {
-            Some(d) => {
-                let mut drawn = self.renderer.prepare_drawing(d, &self.scenario.evidence)?;
-                unpin(Some(&mut drawn), doc);
-                drawn
-            }
-            None => {
-                let part = deep_canvas_marks::scene::items_2d(&shown, |id| !inside.contains(id));
-                let map: &Map<String, Value> = part.as_object().expect("a document is an object");
-                let look = self.drawn_in(doc);
-                let evidence = &self.scenario.evidence;
-                self.renderer.prepare(map, t, &look, &record, evidence)?
-            }
+        let flat = match drawing {
+            Some(d) => Some(self.renderer.prepare_drawing(d, &self.scenario.evidence)?),
+            None => self.items2d(doc, t)?,
         };
-        base.view = None;
-        // #231: a layer with nothing to draw is neither rastered nor laid over: it is clear.
-        let clear = base.frame.layers.iter().all(|l| l.marks.is_empty())
-            && base.boxes.is_empty()
-            && base.status.marks.is_empty()
-            && base.status.legend.is_empty();
-        if !clear {
-            snapshot::over(&mut rgba, &self.renderer.raster(&base, size, None));
+        if let Some(mut flat) = flat {
+            unpin(Some(&mut flat), doc);
+            flat.view = None;
+            if !clear(&flat) {
+                snapshot::over(&mut rgba, &self.renderer.raster(&flat, size, None));
+            }
         }
         self.overlaid3d(doc, t, size, &scene, &mut rgba, class)?;
         Ok(rgba)
@@ -510,7 +505,7 @@ impl Hub<'_> {
         let Some((doc, scene)) = over else {
             return Ok(());
         };
-        self.overlaid3d(doc, t, size, scene, rgba, Class::Back)
+        self.raising(|hub| hub.overlaid3d(doc, t, size, scene, rgba, Class::Back))
     }
 
     pub(crate) fn unfit_frame(

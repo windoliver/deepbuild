@@ -94,10 +94,6 @@ impl App {
         self.activate_requested.set(Some(ignoring_other_apps));
         self.wake();
     }
-
-    pub fn stop_active_drag(&mut self, _: &mut Window) -> bool {
-        false
-    }
 }
 
 impl Window {

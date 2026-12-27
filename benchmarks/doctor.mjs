@@ -2,21 +2,20 @@
 // In a temp HOME with stand-ins for claude and codex first on PATH (each answers --version and its sign-in at once),
 // it starts the hub, runs `deep setup`, and times five `deep doctor` runs after a warm-up, printing the median as one
 // JSON line. The issue's 2 s stays in tests/acceptance/19/status/budgets.test.ts. It stops only the hub it started.
-import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CLI, envWithout, median, ready, startHub, stop } from './cli-hub.mjs';
+import { tempFolder } from './folders.mjs';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
-const CLI = join(REPO, 'packages/cli/dist/main.js');
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const newest = (agent) => JSON.parse(readFileSync(join(REPO, 'adapters', `${agent}.facts.json`), 'utf8')).versions.filter((v) => /^\d+\.\d+\.\d+$/.test(v)).at(-1);
 
 // Setup's entries run deep-hook; a fresh checkout builds it once, with this process's own HOME.
 const built = spawnSync('cargo', ['build', '--locked', '-q', '-p', 'deep-hook'], { cwd: REPO, encoding: 'utf8' });
 if (built.status !== 0) throw Error(`cargo build -p deep-hook failed: ${built.stderr}`);
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-doctor-bench-')));
+const dir = tempFolder('deep-doctor-bench-');
 const bin = join(dir, 'bin');
 mkdirSync(bin);
 const stub = (name, text) => { writeFileSync(join(bin, name), `#!/bin/sh\n${text}\n`); chmodSync(join(bin, name), 0o755); };
@@ -24,13 +23,13 @@ stub('claude', `case "$1" in --version) echo '${newest('claude-code')} (Claude C
 stub('codex', `case "$1" in --version) echo 'codex-cli ${newest('codex')}' ;; esac`);
 for (const name of ['launchctl', 'systemctl']) stub(name, 'exit 0');
 const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DEEP_') && !k.startsWith('CLAUDE') && !k.startsWith('CODEX'))),
+  ...envWithout('CODEX'),
   HOME: join(dir, 'h'), PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, SHELL: '/bin/sh', LC_ALL: 'C',
 };
 mkdirSync(env.HOME, { recursive: true });
-const hub = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const hub = startHub(env);
 try {
-  await new Promise((resolve, reject) => { hub.stdout.once('data', resolve); hub.once('exit', () => reject(Error('the hub did not start'))); });
+  await ready(hub);
   const set = spawnSync(process.execPath, [CLI, 'setup'], { env, encoding: 'utf8' });
   if (set.status !== 0) throw Error(`deep setup exited ${set.status}: ${set.stderr}`);
   const runs = [];
@@ -44,7 +43,6 @@ try {
   }
   console.log(JSON.stringify({ doctorMs: median(runs) }));
 } finally {
-  hub.kill('SIGTERM');
-  await new Promise((resolve) => (hub.exitCode !== null ? resolve() : hub.once('exit', resolve)));
+  await stop(hub);
   rmSync(dir, { recursive: true, force: true });
 }

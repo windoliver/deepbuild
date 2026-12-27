@@ -3,7 +3,7 @@
 // reason, or gives nothing. A package inside DeepBuild's signed release gives its words as text; any other package
 // only fills the templates its manifest declares, with typed values: handles, numbers, values from a closed list and
 // its own name. Anything else in a reply is recorded as failed, and none of that reply reaches the agent.
-import { joinHookReplies, parseHandle, type HookContribution, type JoinedHookReply } from '@deepbuild/contracts';
+import { isRecord as isObject, joinHookReplies, parseHandle, type HookContribution, type JoinedHookReply } from '@deepbuild/contracts';
 
 /** A hook context template, as hook.template@1 declares one in a manifest's `templates`. */
 export interface Template {
@@ -15,7 +15,6 @@ export interface Template {
 interface Replier { id: string; firstParty: boolean; templates: readonly Template[] }
 type Checked = { ok: true; context: string[]; deny?: { reason: string } } | { ok: false; reason: string };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** A handle's id that carries no words: a record's ULID or a definition's SHA-256. */
 const BARE_ID = /^(?:[0-7][0-9A-HJKMNP-TV-Z]{25}|[0-9a-f]{64})$/;
 

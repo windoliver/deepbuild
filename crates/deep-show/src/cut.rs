@@ -17,8 +17,8 @@ use serde_json::{json, Map, Value};
 
 use crate::evidence;
 use crate::hub::{Claim, Hub};
-use crate::mixdown::{decode_job, decoded_from, planted_of, sample_at};
-use crate::narration::heard_back::{row, Judged};
+use crate::mixdown::{decode_job, decoded_from, pcm_bytes, pcm_of, planted_of, sample_at};
+use crate::narration::heard_back::{row, transcript_of, Judged};
 
 /// The reader the media module calls at check.
 struct HostReader {
@@ -163,17 +163,10 @@ impl Hub<'_> {
         };
         let end = plan.flicks(plan.runs.last().map_or(0, cut::Run::end));
         let mut player = Player::new(mix, planted_of(self.scenario, false));
-        let mut pcm = vec![0f32; 2 * sample_at(end, rate).max(0) as usize];
-        for chunk in pcm.chunks_mut(2 * 4096) {
-            player.read(chunk);
-        }
-        let bytes: Vec<u8> = pcm.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let pcm = pcm_of(&mut player, sample_at(end, rate).max(0) as usize);
+        let bytes = pcm_bytes(&pcm);
         let sha = evidence::sha256_hex(&bytes);
-        let record = plan.records.iter().find(|r| {
-            r["kind"] == cut::TRANSCRIPT
-                && r["analyzer"] == cut::TRANSCRIBER
-                && r["pcm_sha256"] == sha.as_str()
-        });
+        let record = transcript_of(&plan.records, &sha);
         let planted = module == Some("cut_heard_passes_empty");
         let said = match record {
             Some(r) => r["text"].as_str().unwrap_or_default().to_string(),

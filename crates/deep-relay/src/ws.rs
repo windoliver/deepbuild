@@ -11,6 +11,7 @@ pub const FRAME_HEAD_BYTES: usize = 14;
 
 const ACCEPT_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const READ_BYTES: usize = 4096;
+const REQUEST_READ_BYTES: usize = 1024;
 const CONTROL_BYTES: u64 = 125;
 
 pub enum Got {
@@ -296,6 +297,25 @@ pub fn base64(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+pub fn read_head(from: &mut impl Read, head: &mut Vec<u8>) -> io::Result<Option<usize>> {
+    let mut chunk = [0; REQUEST_READ_BYTES];
+    loop {
+        if let Some(end) = head_end(head) {
+            return Ok(Some(end));
+        }
+        if head.len() > HEAD_BYTES {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        match from.read(&mut chunk) {
+            Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+            Ok(n) => head.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(None),
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 pub fn head_end(bytes: &[u8]) -> Option<usize> {

@@ -272,10 +272,10 @@ impl Grooms {
         mesh
     }
 
-    pub(super) fn pose(
+    pub(super) fn pose<'a>(
         &mut self,
         device: &Device,
-        layers: &[Drawn],
+        layers: impl Iterator<Item = Drawn<'a>>,
         meshes: &deep_canvas::gauge::Kept<Shape, crate::mesh::Mesh>,
         skinners: &BTreeMap<Shape, Skinner>,
     ) {
@@ -299,9 +299,7 @@ impl Grooms {
             })
         });
         let mut work = Vec::new();
-        let solids = layers
-            .iter()
-            .flat_map(|(c, l)| l.solids.iter().map(move |s| (*c, s)));
+        let solids = layers.flat_map(|(c, l)| l.solids.iter().map(move |s| (c, s)));
         for (camera, s) in solids {
             let (Some(st), Some(g)) = (&s.strands, self.grooms.get_mut(&s.shape)) else {
                 continue;
@@ -378,10 +376,7 @@ impl Grooms {
 }
 
 fn model_scale(m: &[[f64; 4]; 3]) -> f64 {
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    det.abs().cbrt().max(1e-12)
+    crate::det::det(m).abs().cbrt().max(1e-12)
 }
 
 pub fn strands_a_ribbon_stands_for(camera: &Camera, s: &Solid, st: &Strands, drawn: f64) -> usize {

@@ -11,7 +11,7 @@
 
 use std::{cell::Cell, cell::RefCell, collections::HashMap, sync::Arc, time::Duration};
 
-use deep_shell::ui::dock::{register_panel, Panel, PanelEvent};
+use deep_shell::ui::dock::{register_panel, Panel, PanelRegistry};
 use deep_shell::ui::ObservedElement;
 use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
@@ -43,7 +43,7 @@ mod regions;
 #[path = "pages/wiki.rs"]
 mod rules_page;
 #[path = "pages/session.rs"]
-mod session_page;
+pub(crate) mod session_page;
 type Drawn = fn(
     Stateful<Div>,
     u64,
@@ -1114,15 +1114,6 @@ impl Shipped {
     }
 }
 
-/// The count as the window says it: the menu bar's line, in words.
-pub fn count_line() -> String {
-    let reach = crate::notify::reach();
-    if crate::setup::count().is_some() || !(reach.hub_down || crate::record::connected()) {
-        return crate::menu_bar_line();
-    }
-    reach.count(asks_need_you(count()))
-}
-
 /// The one count sentence, which Home, the list and the menu bar say (#1455), in words that agree with the number
 /// (#2026).
 pub fn asks_need_you(count: usize) -> String {
@@ -1132,11 +1123,11 @@ pub fn asks_need_you(count: usize) -> String {
 /// Teaches the panel registry every shipped view, so a layout can name them.
 pub fn register_views(cx: &mut App) {
     for kind in Kind::every() {
-        register_panel(cx, kind.name(), move |_, _, cx| {
+        register_panel(cx, kind.name(), move |_, cx| {
             Arc::new(cx.new(|cx| Shipped::new(kind, cx)))
         });
     }
-    register_panel(cx, EXTENSION, |_, _, cx| {
+    register_panel(cx, EXTENSION, |_, cx| {
         let view = crate::open::take_pending(cx);
         Arc::new(Slot::new(view, false, cx))
     });
@@ -1198,8 +1189,6 @@ impl Panel for Slot {
         EXTENSION
     }
 }
-
-impl EventEmitter<PanelEvent> for Slot {}
 
 impl Focusable for Slot {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -1269,8 +1258,6 @@ pub(crate) fn page_region(page: Option<crate::open::Page>, drawn: impl IntoEleme
         None => inner.into_any_element(),
     }
 }
-
-impl EventEmitter<PanelEvent> for Shipped {}
 
 impl Focusable for Shipped {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -1949,7 +1936,7 @@ impl Render for Shipped {
                                     div()
                                         .id("hub-older")
                                         .px(s.space(1))
-                                        .child(crate::hub_down::older_says(side))
+                                        .child(crate::hub::older_says(side))
                                         .into_any_element()
                                 }));
                                 // A view that replaces Needs you draws the section under its heading (#1461).
@@ -2314,7 +2301,7 @@ impl Shell {
         crate::open::set_shell(&regions, window.window_handle(), cx);
         // A view that replaces Needs you fills the list's first section (#1461).
         let replaced = (layout.needs_you != NEEDS_YOU)
-            .then(|| regions::build(&layout.needs_you, window, cx))
+            .then(|| PanelRegistry::build_panel(&layout.needs_you, window, cx))
             .flatten()
             .map(|panel| panel.view());
         NEEDS_YOU_VIEW.with(|view| *view.borrow_mut() = replaced);
@@ -2517,7 +2504,7 @@ impl Render for Shell {
                                 }),
                             )
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                                if event.click_count() == 2 {
+                                if event.click_count == 2 {
                                     this.list_width = chrome::at_actual(sizes().sidebar);
                                     this.resizing = false;
                                     let width = f32::from(this.list_width);

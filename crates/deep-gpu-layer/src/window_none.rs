@@ -22,13 +22,13 @@ pub fn unwatch(_: &Ui) {}
 pub struct RenderImage;
 
 impl RenderImage {
-    pub fn new(_: impl IntoIterator<Item = image::Frame>) -> Self {
+    pub fn new(_: impl IntoIterator<Item = image::RgbaImage>) -> Self {
         RenderImage
     }
 }
 
-pub fn frame(picture: image::RgbaImage) -> image::Frame {
-    image::Frame::new(picture)
+pub fn frame(picture: image::RgbaImage) -> image::RgbaImage {
+    picture
 }
 
 #[derive(Clone, Debug)]

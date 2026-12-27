@@ -2,17 +2,17 @@
 // and the CI runs of the GitHub repos its sessions worked in, with no setting. The forge is a fake of GitHub's Actions
 // REST routes on 127.0.0.1, named by DEEP_HUB_TEST_FORGE; nothing else is faked.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { openRecord } from '@deepbuild/record';
 import { ulid } from '../src/wire.js';
-import { hookLine, send, withHub } from './hub.js';
+import { rows, send, session, withHub } from './hub.js';
+import { lineOf } from './typed-session.js';
 import { transcriptReaders } from '@deepbuild/adapters';
 
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
@@ -42,29 +42,19 @@ describe('the archive in the hub', () => {
     const env = { GH_TOKEN: 'test-token-not-a-secret', DEEP_HUB_TEST_FORGE: fake.api };
     try {
       await withHub(async (root, home, { restart }) => {
-        const work = join(home, 'work');
-        mkdirSync(work, { recursive: true });
+        const { work, transcript } = session(home, SESSION);
+        writeFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'm1', message: { role: 'user', content: 'fix the checkout total' } })}\n`);
         execFileSync('git', ['init', '-q', work]);
         execFileSync('git', ['-C', work, 'remote', 'add', 'origin', 'git@github.com:octo/shop.git']);
-        const folder = join(home, '.claude', 'projects', work.replace(/[^0-9A-Za-z]/g, '-'));
-        mkdirSync(folder, { recursive: true });
-        const transcript = join(folder, `${SESSION}.jsonl`);
-        writeFileSync(transcript, `${JSON.stringify({ type: 'user', uuid: 'm1', message: { role: 'user', content: 'fix the checkout total' } })}\n`);
-        const payload = { session_id: SESSION, transcript_path: transcript, cwd: work, hook_event_name: 'SessionStart', source: 'startup' };
-        expect(await send(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'SessionStart', payload, { ppid: process.pid }))).toContain('"ack"');
+        expect(await send(join(root, 'hub.sock'), lineOf(home, SESSION, 'SessionStart', { source: 'startup' }))).toContain('"ack"');
         // The session's worktree is in the record now; the next start's pass reads its repo's runs.
         await restart(env);
-        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-        try {
-          const kinds = () => (db.prepare("SELECT kind, data FROM events WHERE kind IN ('transcript.archived', 'ci.archived')").all() as { kind: string; data: string }[]);
-          for (const until = Date.now() + 15_000; Date.now() < until && kinds().length < 2; await new Promise((r) => setTimeout(r, 100)));
-          const copies = kinds().map((r) => ({ kind: r.kind, data: JSON.parse(r.data) as Record<string, unknown> }));
-          expect(copies.find((c) => c.kind === 'transcript.archived')?.data.session, 'the transcript was archived by the hub').toBe(`session:${SESSION.replace(/-/g, '')}`);
-          const ci = copies.find((c) => c.kind === 'ci.archived')?.data;
-          expect(ci && [ci.repo, ci.run, ci.result], "the repo's CI run was copied, found from the session's worktree").toEqual(['octo/shop', '41', 'success']);
-        } finally {
-          db.close();
-        }
+        const kinds = () => rows<{ kind: string; data: string }>(root, "SELECT kind, data FROM events WHERE kind IN ('transcript.archived', 'ci.archived')");
+        for (const until = Date.now() + 15_000; Date.now() < until && kinds().length < 2; await new Promise((r) => setTimeout(r, 100)));
+        const copies = kinds().map((r) => ({ kind: r.kind, data: JSON.parse(r.data) as Record<string, unknown> }));
+        expect(copies.find((c) => c.kind === 'transcript.archived')?.data.session, 'the transcript was archived by the hub').toBe(`session:${SESSION.replace(/-/g, '')}`);
+        const ci = copies.find((c) => c.kind === 'ci.archived')?.data;
+        expect(ci && [ci.repo, ci.run, ci.result], "the repo's CI run was copied, found from the session's worktree").toEqual(['octo/shop', '41', 'success']);
       }, env);
     } finally {
       fake.close();

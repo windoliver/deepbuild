@@ -3,6 +3,7 @@
 //! camera, pushes in a row, accents, neighbours, jump cuts and the line.
 
 use deep_canvas::craft::{self as measure, Move};
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use super::{cam, framed, item_at, moved, num, raise, seconds, secs, time_of, Film, Found};
@@ -22,11 +23,7 @@ pub(super) fn shot_length(film: &Film, drawn: &Value, fields: &Map<String, Value
         )
     });
     // Montage spans: markers whose span lowers the minimum inside it, never under 0.25 s.
-    let montage: Vec<(i64, i64, f64)> = fields
-        .get("montage")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let montage: Vec<(i64, i64, f64)> = elements_in(fields.get("montage"))
         .filter_map(|m| {
             let id = m["span"].as_str()?;
             let mk = drawn.pointer(&format!("/markers/{id}"))?;
@@ -156,16 +153,7 @@ pub(super) fn camera_grammar(
     let size_min = cut_change
         .and_then(|c| c["size_min"].as_f64())
         .unwrap_or(1.4);
-    let keep = |id: &str| -> Vec<String> {
-        drawn
-            .pointer(&format!("/shots/{id}/frame/keep"))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect()
-    };
+    let keep = |id: &str| crate::strings_in(drawn.pointer(&format!("/shots/{id}/frame/keep")));
     let mut cuts = Vec::new();
     for &(t, a, b) in &film.cuts {
         let (sa, sb) = (&film.shots[a], &film.shots[b]);

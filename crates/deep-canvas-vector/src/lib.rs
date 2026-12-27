@@ -6,7 +6,7 @@
 use deep_fonts as _;
 use std::collections::BTreeMap;
 
-use deep_canvas::document::Issue;
+use deep_canvas::document::{elements_in, Issue};
 use serde_json::{json, Map, Value};
 
 pub mod formula;
@@ -103,16 +103,10 @@ pub fn check(
                     continue;
                 }
             };
-            let classes: Vec<String> = params
-                .get("parts")
-                .and_then(Value::as_array)
-                .map(|c| {
-                    c.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let classes: Vec<String> = elements_in(params.get("parts"))
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
             match svg::import(&found, &classes, twin) {
                 Ok(svg) => svg,
                 Err(r) => {

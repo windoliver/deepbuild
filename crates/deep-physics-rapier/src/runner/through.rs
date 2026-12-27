@@ -4,15 +4,7 @@ use deep_canvas_physics::through::Planted;
 
 use super::Run;
 
-/// The planted programs this file runs.
-pub const PLANTED: [&str; 4] = [
-    "through_reads_contact_pairs",
-    "through_in_world_frame",
-    "through_reads_one_step",
-    "through_counts_inside",
-];
-
-/// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
+/// Plants `name` in `run`; false for a name that is no plant here.
 pub fn planted(name: &str, run: &mut Run) -> bool {
     run.through = match name {
         "through_reads_contact_pairs" => Planted::ContactPairs,

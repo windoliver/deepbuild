@@ -5,23 +5,16 @@
 // `is_dir()`, `File::open`), since a frame reads what a tick kept, never the disk. One `FAIL render: <path>:<line>: ...`
 // line per read, or one `PASS render` line; exit 1 on a finding. `--root <dir>` checks the app's source under another
 // checkout.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { lintRoot } from './lint-root.mjs';
+import { code, rustFiles } from './rust-source.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const READS = /\bcurrent_state\s*\(|\bdecorations\b/;
 const DISK = /\.exists\s*\(\s*\)|\bfs::|\bread_to_string\b|\bread_dir\b|\.metadata\s*\(|\.is_file\s*\(\s*\)|\.is_dir\s*\(\s*\)|\bFile::open\b/;
 
 const { root, needs } = lintRoot('render', 'render-lint');
-
-const files = (dir) => readdirSync(dir).flatMap((name) => {
-  const path = join(dir, name);
-  return statSync(path).isDirectory() ? files(path) : name.endsWith('.rs') ? [path] : [];
-});
-
-/** A line with its comment and the insides of its strings gone, so neither counts as code or as a brace. */
-const code = (line) => line.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/\/\/.*$/, '');
 
 /** The lines, from 1, of every `fn render` body inside an `impl Render for`. */
 function renderLines(lines) {
@@ -46,7 +39,7 @@ function renderLines(lines) {
 
 let failed = false;
 needs(SOURCE);
-for (const path of files(join(root, SOURCE))) {
+for (const path of rustFiles(join(root, SOURCE))) {
   const lines = readFileSync(path, 'utf8').split('\n');
   for (const line of renderLines(lines)) {
     const text = code(lines[line]);

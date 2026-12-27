@@ -2,14 +2,14 @@
 // decides is what it decided when it held them all. Two paths read a stop after a newer one of its session arrived: a
 // continue the core recorded from a view that hadn't read that newer stop yet, and a task closed by its default that
 // an undo opens again.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
 import { openRecord, type Connection, type RecordStore } from '@deepbuild/record';
 import { openAsks, type Asks } from '../src/index.js';
-import { id as ulid, seq } from './ids.js';
+import { configured, id as ulid, seq, USAGE } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 10, 17, 12, 0, 0);
@@ -19,8 +19,6 @@ const who = { actor: 'you', scope: 'you' };
 const S1 = 'c41f0d2e-5b7a-4e63-9a18-2f6d3b9e7a51';
 const SUBJECT = `session:${S1.replace(/[^0-9A-Za-z]/g, '')}`;
 const hook: Connection = { writer: 'hook', ...who, session: S1, agent: 'claude-code' };
-
-const USAGE: Obj = { covers: 'turn', model: 'claude-haiku-5-5', input: { value: 2156, exact: true }, cached: { value: 0, exact: true }, output: { value: 118, exact: true }, context_fill: 0.08, cost: { usd: 0.01, basis: 'reported' } };
 
 let dir: string;
 let now: number;
@@ -33,11 +31,7 @@ const open = async () => {
 };
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'deep-asks-stops-held-'));
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ asks: {
-    deadline: { taste: '3d', authority: '1d', unblock: '2d', exception: '2d', choice: '2d', definition: '4h' },
-    default: { taste: 'recommended', authority: 'no', unblock: 'stay-blocked', exception: 'no-change', choice: 'recommended', definition: 'leave-out' },
-    fallback: ['change-owner'], fold: 5,
-  } }));
+  configured(dir);
   now = T0;
   turn = 0;
   await open();

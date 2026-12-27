@@ -6,8 +6,6 @@ use super::super::geometry::{Bounds, Pixels, Point, Size};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WindowBounds {
     Windowed(Bounds<Pixels>),
-    Maximized(Bounds<Pixels>),
-    Fullscreen(Bounds<Pixels>),
 }
 
 impl Default for WindowBounds {
@@ -18,11 +16,8 @@ impl Default for WindowBounds {
 
 impl WindowBounds {
     pub fn get_bounds(&self) -> Bounds<Pixels> {
-        match self {
-            WindowBounds::Windowed(b)
-            | WindowBounds::Maximized(b)
-            | WindowBounds::Fullscreen(b) => *b,
-        }
+        let WindowBounds::Windowed(bounds) = self;
+        *bounds
     }
 
     pub fn centered(display_id: Option<DisplayId>, size: Size<Pixels>, cx: &App) -> WindowBounds {

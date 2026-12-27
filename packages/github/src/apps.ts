@@ -4,11 +4,9 @@
 // PRs and comment, never post a status, and which the hub revokes when its session ends. An app's key stays in the
 // hub's process: it signs a JWT there, and only the tokens it mints leave it, a session's own to that session alone.
 import { createSign } from 'node:crypto';
-import { ForgeRefused } from './pushes.js';
+import { ForgeRefused, isObj, type Obj } from './pushes.js';
 import { forgeFetch } from './rest.js';
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 type Permissions = Record<string, 'read' | 'write'>;
 /** An app as your settings name it: its ID, and its private key (PEM) as the hub reads it, from the Keychain. */
 interface AppKey { app_id: number; key(): Promise<string | undefined> }

@@ -409,7 +409,7 @@ pub fn new_runtime() -> anyhow::Result<Rc<Runtime>> {
 /// box then sent its words once per binding (#4710).
 pub fn init(cx: &mut App) {
     views::register_views(cx);
-    card::init(cx);
+    card::init();
     commands::init(cx);
     actions::init(cx);
     select::init(cx);

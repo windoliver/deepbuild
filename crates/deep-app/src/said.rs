@@ -551,117 +551,68 @@ mod tests {
         }
     }
 
-    fn texts(lines: &VecDeque<Entry>) -> Vec<(u64, &str)> {
-        lines
-            .iter()
+    fn texts(said: &Said) -> Vec<(u64, &str)> {
+        (said.lines.iter())
             .map(|entry| (entry.line.at, entry.line.text.as_str()))
             .collect()
     }
 
+    fn joined(said: &mut Said, new: Change, now: u64, asks: usize) {
+        put(&mut said.lines, &mut said.seq, new, false, now, asks);
+    }
+
     #[::core::prelude::v1::test]
     fn changes_within_two_seconds_are_one_line_with_their_count_and_a_later_one_its_own() {
-        let (mut lines, mut seq) = (VecDeque::new(), 0);
-        put(
-            &mut lines,
-            &mut seq,
-            ask("ask:1", "First?"),
-            false,
-            1_000,
-            1,
-        );
+        let mut said = Said::default();
+        joined(&mut said, ask("ask:1", "First?"), 1_000, 1);
         assert_eq!(
-            texts(&lines),
+            texts(&said),
             [(1_000, "needs you · 1 ask needs you · First? · ⌘J")]
         );
         // 300 ms later, and 300 ms after that: the same line, at its first time, with the count of its changes.
-        put(
-            &mut lines,
-            &mut seq,
-            ask("ask:2", "Second?"),
-            false,
-            1_300,
-            2,
-        );
-        put(
-            &mut lines,
-            &mut seq,
-            ask("ask:3", "Third?"),
-            false,
-            1_600,
-            3,
-        );
+        joined(&mut said, ask("ask:2", "Second?"), 1_300, 2);
+        joined(&mut said, ask("ask:3", "Third?"), 1_600, 3);
         let three = "needs you · 3 changes · 3 asks need you · First? · Second? · Third? · ⌘J";
-        assert_eq!(texts(&lines), [(1_000, three)]);
+        assert_eq!(texts(&said), [(1_000, three)]);
         // The same change again takes its own place: no count grows.
-        put(
-            &mut lines,
-            &mut seq,
-            ask("ask:3", "Third?"),
-            false,
-            1_700,
-            3,
-        );
-        assert_eq!(texts(&lines), [(1_000, three)]);
+        joined(&mut said, ask("ask:3", "Third?"), 1_700, 3);
+        assert_eq!(texts(&said), [(1_000, three)]);
         // 2 s after the last change, the next is a line of its own, the newest.
-        put(
-            &mut lines,
-            &mut seq,
-            change("hub", "down".to_owned()),
-            false,
-            3_700,
-            3,
-        );
-        assert_eq!(texts(&lines), [(3_700, "down"), (1_000, three)]);
-        assert_eq!(seq, 2);
+        joined(&mut said, change("hub", "down".to_owned()), 3_700, 3);
+        assert_eq!(texts(&said), [(3_700, "down"), (1_000, three)]);
+        assert_eq!(said.seq, 2);
     }
 
     #[::core::prelude::v1::test]
     fn a_change_said_alone_joins_nothing_and_the_region_keeps_five_lines() {
-        let (mut lines, mut seq) = (VecDeque::new(), 0);
+        let mut said = Said::default();
         for n in 0..7 {
-            put(
-                &mut lines,
-                &mut seq,
-                change("doing", format!("step {n}")),
-                true,
-                1_000 + n,
-                0,
-            );
+            let step = change("doing", format!("step {n}"));
+            put(&mut said.lines, &mut said.seq, step, true, 1_000 + n, 0);
         }
         // A change that would join the newest line joins none said alone.
-        put(
-            &mut lines,
-            &mut seq,
-            change("hub", "down".to_owned()),
-            false,
-            1_010,
-            0,
-        );
-        let kept: Vec<&str> = lines.iter().map(|entry| entry.line.text.as_str()).collect();
+        joined(&mut said, change("hub", "down".to_owned()), 1_010, 0);
+        let kept: Vec<&str> = texts(&said).into_iter().map(|(_, text)| text).collect();
         assert_eq!(kept, ["down", "step 6", "step 5", "step 4", "step 3"]);
-        assert_eq!(lines.front().map(|entry| entry.line.seq), Some(8));
+        assert_eq!(said.lines.front().map(|entry| entry.line.seq), Some(8));
     }
 
     #[::core::prelude::v1::test]
     fn a_line_with_no_ask_has_no_needs_you_and_no_key() {
-        let (mut lines, mut seq) = (VecDeque::new(), 0);
-        put(
-            &mut lines,
-            &mut seq,
+        let mut said = Said::default();
+        joined(
+            &mut said,
             change("state", "Cart totals · sent back".to_owned()),
-            false,
             0,
             2,
         );
-        put(
-            &mut lines,
-            &mut seq,
+        joined(
+            &mut said,
             change("hub", "The hub isn't answering".to_owned()),
-            false,
             10,
             2,
         );
         let two = "2 changes · Cart totals · sent back · The hub isn't answering";
-        assert_eq!(texts(&lines), [(0, two)]);
+        assert_eq!(texts(&said), [(0, two)]);
     }
 }

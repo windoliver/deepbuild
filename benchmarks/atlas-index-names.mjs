@@ -1,16 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
-import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
+import { judgeOrMeasure, judgeRelease, timeRelease } from './release-task.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const TASK = 'atlas-index-names';
 const BIN = 'deep-canvas-render';
-const RUNS = 5;
 const N = 65_536;
 const ATLAS = 'a'.repeat(64);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -44,32 +43,13 @@ function once(store) {
 }
 
 function measure() {
-  const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', 'deep-marks-render', '--bin', BIN], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-  if (built.status !== 0) throw Error(`cargo build --release -p deep-marks-render --bin ${BIN} exited ${built.status}`);
-  const toolchain = spawnSync('rustc', ['-V'], { cwd: root, encoding: 'utf8' }).stdout.trim();
   const store = mkdtempSync(join(tmpdir(), 'deep-2387-names-'));
   try {
     writeFileSync(join(store, sha), index);
-    once(store);
-    const runs = Array.from({ length: RUNS }, () => once(store));
-    console.log(JSON.stringify({ task: TASK, fingerprint: { ...fingerprint(), build: { profile: 'release', toolchain } }, runs }));
+    timeRelease(TASK, ['-p', 'deep-marks-render', '--bin', BIN], () => once(store));
   } finally {
     rmSync(store, { recursive: true, force: true });
   }
 }
 
-function judge(current) {
-  const profile = current?.fingerprint?.build?.profile ?? null;
-  if (profile !== 'release') return { task: TASK, status: 'INVALID', profile, targets: {}, reason: 'only a release build is timed' };
-  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
-  const runs = current.runs ?? [];
-  const judged = judgeLimit({ limit: targets.resolve_ms, runs: runs.map((r) => r.resolve_ms), fingerprint: current.fingerprint, loads: runs.map((r) => ({ start: r.loadStart, end: r.loadEnd })), idle: runs.map((r) => r.idle) });
-  return { task: TASK, status: judged.status, profile, targets: { resolve_ms: judged }, ...(judged.reason ? { reason: `resolve_ms: ${judged.reason}` } : {}) };
-}
-
-if (process.argv[2] === 'judge') {
-  try { console.log(JSON.stringify(judge(JSON.parse(readFileSync(0, 'utf8'))?.current))); }
-  catch (error) { console.log(JSON.stringify({ task: TASK, status: 'BLOCKED', targets: {}, reason: `invalid judge input: ${error.message}` })); }
-} else {
-  measure();
-}
+judgeOrMeasure(TASK, (current) => judgeRelease(TASK, current), measure);

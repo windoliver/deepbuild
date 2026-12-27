@@ -19,7 +19,10 @@ import net from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ulid as ulidOf } from '../packages/record/src/ids.js';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { stamp } from './folders.mjs';
+import { eachLine, hook } from './hub-socket.mjs';
 import { readSinceStart } from './process-reader.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -357,26 +360,6 @@ export async function openCounts(pid, inspector) {
   return { ...least, timers };
 }
 
-/** One request and its reply on a connection of its own, as deep-hook makes them. */
-function hook(socket, request) {
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(socket);
-    let buffer = '';
-    sock.setEncoding('utf8');
-    sock.on('error', reject);
-    // Closed before it named a role, or refused: the caller tries again until the hub's own time is up.
-    sock.on('close', () => reject(Error('the hub closed the connection')));
-    sock.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify(request)}\n`);
-        else if ('exit' in line || 'error' in line) { sock.destroy(); resolve(line); }
-      }
-    });
-  });
-}
 /**
  * A connection under one role: `call` resolves with a reply, `onFrame` gets each stream frame. `to` is the hub's socket,
  * or a process that holds a connection of its own to it (#1866), its stdin and stdout the two ways.
@@ -386,7 +369,6 @@ function connect(to, hello) {
     const sock = typeof to === 'string' ? net.connect(to) : to.stdin;
     const heard = typeof to === 'string' ? sock : to.stdout;
     const waiting = new Map();
-    let buffer = '';
     let n = 0;
     const conn = {
       onFrame: () => undefined,
@@ -397,19 +379,13 @@ function connect(to, hello) {
       }), method),
       close: () => sock.destroy(),
     };
-    heard.setEncoding('utf8');
     sock.on('error', reject);
-    heard.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, ...hello })}\n`);
-        else if (line.role) { conn.role = line.role; resolve(conn); }
-        else if (line.error && !line.id) reject(Error(JSON.stringify(line.error)));
-        else if (line.event) conn.onFrame(line.event);
-        else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
-      }
+    eachLine(heard, (line) => {
+      if (line.hello) sock.write(`${JSON.stringify({ v: 1, ...hello })}\n`);
+      else if (line.role) { conn.role = line.role; resolve(conn); }
+      else if (line.error && !line.id) reject(Error(JSON.stringify(line.error)));
+      else if (line.event) conn.onFrame(line.event);
+      else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
     });
   });
 }
@@ -418,15 +394,8 @@ const within = (promise, what, ms = STEP_MS) => {
   const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Blocked(`${what}: nothing within ${ms / 1000} s`)), ms).unref(); });
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 };
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let counter = 0n;
-/** A ULID now, with a counter for its random part: unique and ordered. */
-function ulid() {
-  let s = '';
-  let value = (BigInt(Date.now()) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
+const ulid = () => ulidOf(Date.now(), (counter++).toString(16));
 
 /** The package each cycle installs again: it does nothing but load, in a process of its own. */
 async function churnPackage(cli, home) {
@@ -435,9 +404,7 @@ async function churnPackage(cli, home) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'index.ts'), 'export default function (): void {}\n');
   const manifest = { id: 'bench/churn', version: '1.0.0', digest: `d1:${'0'.repeat(64)}`, checks: [] };
-  writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(dir);
-  writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
+  stamp(dir, manifest, packageDigest);
   return dir;
 }
 
@@ -518,9 +485,7 @@ export default class Board extends View {
     ],
     requires: { preview: ['deep.registerSource', 'deep.registerView', 'deep.readNow', 'deep.registerAction'] },
   };
-  writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(dir);
-  writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
+  stamp(dir, manifest, packageDigest);
   return dir;
 }
 
@@ -581,9 +546,7 @@ async function sendsPackage(cli, home) {
 }
 `);
   const manifest = { id: 'bench/sends', version: '1.0.0', digest: `d1:${'0'.repeat(64)}`, access: { words: [] }, checks: [], actions: ['ext.sends.note', 'ext.sends.mark'], requires: { preview: ['deep.registerAction'] } };
-  writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(dir);
-  writeFileSync(join(dir, 'deepbuild.json'), JSON.stringify(manifest));
+  stamp(dir, manifest, packageDigest);
   return dir;
 }
 

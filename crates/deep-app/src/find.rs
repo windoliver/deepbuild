@@ -314,8 +314,18 @@ pub(crate) fn grid(screen: Option<&Screen>, color: Hsla) -> Option<Div> {
             found = Some([cell(range.start), y as u16, cell(range.end) - 1]);
         }
     }
-    let at = crate::select::grid_outline(&[found?], color).pop()?;
-    Some(at.border_0().child(boxed(color)))
+    let [from, y, to] = found?;
+    let at = crate::cells::grid(f32::from(from), f32::from(y));
+    let size = crate::cells::grid(f32::from(to - from + 1), 1.);
+    Some(
+        div()
+            .absolute()
+            .left(at.width)
+            .top(at.height)
+            .w(size.width)
+            .h(size.height)
+            .child(boxed(color)),
+    )
 }
 
 /// Moves the lane so `at`, in window points, is in its middle, unless it's in it already; the next frame draws it there.

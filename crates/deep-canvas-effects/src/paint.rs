@@ -311,12 +311,8 @@ pub fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     match layer_of(doc, id, item) {
         Ok(_) => Vec::new(),
         Err(r) => vec![Raised {
-            code: r.code,
-            severity: "error",
-            path: r.path,
-            what: r.what,
-            fix_ops: None,
             actual: r.actual,
+            ..Raised::error(r.code, r.path, r.what)
         }],
     }
 }

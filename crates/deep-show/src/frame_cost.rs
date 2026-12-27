@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
+use deep_canvas::stored::is_name;
 use deep_canvas_input::track::Track;
 use deep_canvas_marks::scene::{self, Palette, Type};
 use deep_canvas_motion::eval;
@@ -40,7 +41,7 @@ const BOARD_PASS: &str = "marks2d.frame";
 
 pub fn request(c: &Map<String, Value>) -> Option<Value> {
     let of = match c.get("of")? {
-        Value::String(track) if is_sha256(track) => json!({"track": track}),
+        Value::String(track) if is_name(track) => json!({"track": track}),
         Value::String(t) => time(t)?,
         Value::Object(o) if o.len() == 1 => time(o.get("t")?.as_str()?)?,
         _ => return None,
@@ -58,10 +59,7 @@ pub fn request(c: &Map<String, Value>) -> Option<Value> {
         None => Value::Null,
         Some(r) => json!(r.as_u64()?),
     };
-    let trace = match c.get("trace") {
-        None => false,
-        Some(t) => t.as_bool()?,
-    };
+    let trace = c.get("trace").map_or(Some(false), Value::as_bool)?;
     Some(json!({"of": of, "at": at, "window": window, "against": against, "trace": trace}))
 }
 
@@ -74,20 +72,17 @@ const STEP: i64 = deep_canvas::camera::FLICKS_PER_SECOND / 60;
 const STILL: f64 = 1e-4;
 const ESTIMATES: &str = "saves_ms, and an item row's share, are the cost model's estimates; every other time is measured";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Twin {
-    AnyMachine,
-    RanksByEstimate,
-    OtherTrack,
+deep_gpu::named! {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Twin {
+        AnyMachine = "frame_cost_any_machine",
+        RanksByEstimate = "frame_cost_ranks_by_estimate",
+        OtherTrack = "frame_cost_other_track",
+    }
 }
 
 pub(crate) fn planted(name: &str) -> Option<Planted> {
-    match name {
-        "frame_cost_any_machine" => Some(Planted::FrameCost(Twin::AnyMachine)),
-        "frame_cost_ranks_by_estimate" => Some(Planted::FrameCost(Twin::RanksByEstimate)),
-        "frame_cost_other_track" => Some(Planted::FrameCost(Twin::OtherTrack)),
-        _ => None,
-    }
+    Twin::named(name).map(Planted::FrameCost)
 }
 
 #[derive(Default)]
@@ -331,9 +326,9 @@ impl Hub<'_> {
         let track = track.iter().filter(|e| !rewinds(e) || at(e) <= end);
         let track = &track.cloned().collect::<Vec<Value>>()[..];
         let size = crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)));
-        let written = self.expanded3d(doc).unwrap_or_else(|| doc.clone());
+        let written = self.expanded(doc).into_owned();
         let board = (!deep_canvas_scene3d::scene::has_3d(&written)).then_some(written);
-        let (doc, _) = self.drawing_form(doc);
+        let doc = self.export_form(doc);
         let entries = track.iter().filter(|e| reads(&doc, e)).cloned();
         let mut doc = with_track(&doc, &entries.collect::<Vec<_>>());
         if doc.get("track").is_none() {
@@ -588,6 +583,8 @@ impl Hub<'_> {
             }
             (Posed::Board(_), None) => None,
         };
+        self.work_unfailed()
+            .map_err(|u| format!("the frame at {at} wasn't drawn: {} {}", u.code, u.path))?;
         ms.filter(|ms| !ms.is_empty())
             .ok_or_else(|| "the GPU gave no pass timings".into())
     }
@@ -859,10 +856,6 @@ fn frame_unit(a: &Value) -> Option<&'static str> {
         "flick" => Some("flick"),
         _ => None,
     }
-}
-
-fn is_sha256(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn paged(out: &mut Value, cursor: usize) {

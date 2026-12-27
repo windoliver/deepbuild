@@ -73,11 +73,10 @@ pub struct Encoded {
 
 /// A look's light theme as the 2D marks read it: its roles and its type.
 fn look_of(app: &App, def: &Value, doc: &Map<String, Value>) -> Result<(Palette, Type), Value> {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     // A film played on its own holds the status distance only where it shows status, which the
     // check judges (The status-color rule).
-    let resolved =
-        look::resolve_in(def, &bundled, Distance::WhereStatusShows).map_err(|r| r.to_json())?;
+    let resolved = look::resolve_in(def, &look::bundled(), Distance::WhereStatusShows)
+        .map_err(|r| r.to_json())?;
     let bare = drawn_type(app, def, doc)?;
     let ty = Type {
         drawn: bare.drawn,
@@ -311,9 +310,7 @@ fn render(app: &App, n: u64, encoded: &Encoded, hash: bool, keep: bool) -> Resul
 }
 
 pub fn film2d(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run(app, out, call))
 }
 
 fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
@@ -322,7 +319,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         .as_object()
         .cloned()
         .ok_or_else(|| bad("doc is an object"))?;
-    let held = crate::effects::authored::assets_of(call);
+    let held = crate::color_transform::assets_of(call);
     let read = |sha: &str| std::fs::read(held.get(sha)?).ok();
     deep_canvas_marks::data::geo::inlined(&mut doc, &read).map_err(|r| refused(r.code, r.path))?;
     let size = crate::view3d_args::pair(&doc["size"])
