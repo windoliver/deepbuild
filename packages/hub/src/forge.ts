@@ -10,13 +10,14 @@ export { closesIssue, isPrCreate, isPrEdit, parsePrUrl } from './pr-links.js';
 type Obj = Record<string, unknown>;
 /** How long one receipt may spend on the forge in all, in ms. */
 const BUDGET_MS = 5000;
+const READS_AT_ONCE = 8;
 const MERGED_READ = 30;
 const latestMerged = (merged: Obj[]): Obj[] => [...merged].sort((a, b) => Date.parse(String(b.merged_at)) - Date.parse(String(a.merged_at))).slice(0, MERGED_READ);
 const isPerson = (user: unknown, author: unknown): boolean => isObj(user) && typeof user.login === 'string' && user.login !== author && user.type !== 'Bot' && !user.login.endsWith('[bot]');
 
 type PrState = 'open' | 'checks running' | 'merged' | 'released';
 const closes = (body: string): number | undefined => closingIssues(body)[0];
-export interface Task { number: number; title: string; url: string; milestone: { number: number; title: string; due: number | null } | null; blockers: (number | string)[] | { unread: string } }
+export interface Task { number: number; title: string; url: string; milestone: { number: number; title: string; due: number | null } | null; blockers: (number | string)[] | { unread: string }; blocking: number }
 export interface Raw { open: Task[]; linked: [number, number][] }
 interface Issue { number: number; state: string; body: string; url: string; held: boolean }
 const issueOf = (i: Obj): Issue => ({
@@ -171,23 +172,28 @@ export class Forge {
   async issueState(repo: string, n: number): Promise<string | undefined> {
     return this.get(`/repos/${repo}/issues/${n}`).then((got) => (isObj(got) ? String(got.state) : undefined), () => undefined);
   }
-  async ready(repo: string): Promise<Raw | undefined> {
+  async ready(repo: string, closed: Set<number | string> = new Set()): Promise<Raw | undefined> {
     const root = `/repos/${repo}`;
     try {
       const listed = (await this.all(`${root}/issues?state=open&per_page=100`)).filter(isObj).filter((i) => !('pull_request' in i));
       const open = new Set(listed.map((x) => Number(x.number)));
-      const states = new Map<number | string, string>();
-      const stateOf = async (n: number | string): Promise<string> => {
-        if (typeof n === 'number' && open.has(n)) return 'open';
-        if (!states.has(n)) states.set(n, await this.get(typeof n === 'number' ? `${root}/issues/${n}` : n).then((got) => (isObj(got) ? String(got.state) : 'unknown'), (e: unknown) => { if (!/answered 404/.test(String(e))) throw e; return 'missing'; }));
+      const states = new Map<number | string, Promise<string>>();
+      const stateOf = (n: number | string): Promise<string> => {
+        if (typeof n === 'number' && open.has(n)) return Promise.resolve('open');
+        if (closed.has(n)) return Promise.resolve('closed');
+        if (!states.has(n)) states.set(n, this.get(typeof n === 'number' ? `${root}/issues/${n}` : n).then((got) => (isObj(got) ? String(got.state) : 'unknown'), (e: unknown) => {
+          const status = /answered (\d+)/.exec(String(e))?.[1];
+          if (!status) throw e;
+          return `answered ${status}`;
+        }).then((state) => { if (state === 'closed') closed.add(n); return state; }));
         return states.get(n)!;
       };
-      const tasks: Task[] = [];
-      for (const x of listed) {
+      const taskOf = async (x: Obj): Promise<Task> => {
         const i = issueOf(x);
         const m = isObj(x.milestone) ? x.milestone : null;
-        const summary = isObj(x.issue_dependencies_summary) ? x.issue_dependencies_summary.total_blocked_by : undefined;
-        const links = summary === 0 ? [] : await this.all(`${root}/issues/${i.number}/dependencies/blocked_by?per_page=100`).then((l) => l.filter(isObj), (e: unknown) => {
+        const summary = isObj(x.issue_dependencies_summary) ? x.issue_dependencies_summary : undefined;
+        const openLinks = summary ? Number(summary.blocked_by) : undefined;
+        const links = openLinks !== undefined ? [] : await this.all(`${root}/issues/${i.number}/dependencies/blocked_by?per_page=100`).then((l) => l.filter(isObj), (e: unknown) => {
           const status = /answered (\d+)/.exec(String(e))?.[1];
           if (!status) throw e;
           return `#${i.number}'s blocked-by links, which the forge answered ${status} for`;
@@ -195,25 +201,31 @@ export class Forge {
         const ours = (b: Obj) => typeof b.repository_url !== 'string' || b.repository_url.toLowerCase().endsWith(root.toLowerCase());
         const line = unreadDependency(i.body);
         let blockers: Task['blockers'] = typeof links === 'string' ? { unread: links } : line !== undefined ? { unread: `#${i.number}'s Depends on line "${line.trim()}", which names no issue` }
+          : openLinks ? [`#${i.number}'s ${openLinks} open blocked-by link${openLinks === 1 ? '' : 's'}`]
           : links.filter((b) => b.state !== 'closed').map((b) => (ours(b) ? Number(b.number) : String(b.html_url)));
         const { here, elsewhere } = dependsOn(i.body, repo);
         for (const d of [...here, ...elsewhere]) {
           if (!Array.isArray(blockers)) break;
           const state = await stateOf(d);
           const named = typeof d === 'number' ? `#${d}` : d.slice('/repos/'.length).replace('/issues/', '#');
-          if (state === 'missing') blockers = { unread: `#${i.number}'s Depends on ${named}, which the forge answered 404 for` };
+          if (state.startsWith('answered ')) blockers = { unread: `#${i.number}'s Depends on ${named}, which the forge ${state} for` };
           else if (state !== 'closed' && !blockers.includes(typeof d === 'number' ? d : named)) blockers.push(typeof d === 'number' ? d : named);
         }
-        tasks.push({
+        return {
           number: i.number, title: String(x.title ?? ''), url: i.url,
           milestone: m ? { number: Number(m.number), title: String(m.title ?? ''), due: typeof m.due_on === 'string' ? Date.parse(m.due_on) : null } : null,
-          blockers,
-        });
-      }
+          blockers, blocking: summary ? Number(summary.blocking) || 0 : 0,
+        };
+      };
+      const tasks: Task[] = [];
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(READS_AT_ONCE, listed.length) }, async () => {
+        while (next < listed.length) { const k = next++; tasks[k] = await taskOf(listed[k]!); }
+      }));
       const linked: [number, number][] = [];
       for (const p of (await this.all(`${root}/pulls?state=open&per_page=100`)).filter(isObj)) {
         const body = typeof p.body === 'string' ? p.body : '';
-        for (const n of new Set([...closingIssues(body), ...[partOfIssue(body) ?? []].flat()])) linked.push([n, Number(p.number)]);
+        for (const n of new Set([...closingIssues(body, repo), ...[partOfIssue(body) ?? []].flat()])) linked.push([n, Number(p.number)]);
       }
       return { open: tasks, linked };
     } catch { return undefined; }

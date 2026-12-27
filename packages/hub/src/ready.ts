@@ -17,6 +17,7 @@ interface ReadyOptions {
 
 const REFRESH_MS = 5 * 60_000;
 const OWN_MS = 30_000;
+const FIRST_MS = 5_000;
 const SHOWN = 3;
 const STARTS_FIRST = new Set(['reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready']);
 
@@ -58,7 +59,7 @@ function order(raw: Raw, worked: ReadonlyMap<number, string>, plant?: string): O
     if (!blockers) waiting.push((t.blockers as { unread: string }).unread);
     else if (!blockers.length) ready.push(t);
   }
-  const unblocks = (n: number): number => raw.open.filter((t) => Array.isArray(t.blockers) && t.blockers.includes(n)).length;
+  const unblocks = (n: number): number => raw.open.filter((t) => Array.isArray(t.blockers) && t.blockers.includes(n)).length + (raw.open.find((t) => t.number === n)?.blocking ?? 0);
   ready.sort((a, b) => (plant === 'reading-orders-by-number' ? 0 : byMilestone(a.milestone, b.milestone) || unblocks(b.number) - unblocks(a.number)) || a.number - b.number);
   return { ready, waiting, open: raw.open, held };
 }
@@ -76,6 +77,8 @@ export class Ready {
   private readonly held = new Map<string, { at: number; raw: Raw | undefined; pending?: Promise<Raw | undefined> }>();
   private readonly closed = new Set<string>();
   private readonly checked = new Map<string, number>();
+  private readonly gone = new Map<string, Set<number | string>>();
+  private ticking: ReturnType<typeof setInterval> | undefined;
   private readonly origins = new Map<string, string | undefined>();
   private planted = false;
   constructor(private readonly o: ReadyOptions) {}
@@ -90,7 +93,7 @@ export class Ready {
     if (h && this.o.now() - h.at < REFRESH_MS) return h.raw;
     const next: { at: number; raw: Raw | undefined; pending?: Promise<Raw | undefined> } = { at: this.o.now(), raw: h?.raw };
     this.held.set(repo, next);
-    next.pending = new Promise<Raw | undefined>((done) => setImmediate(() => void this.o.forge().then((f) => f.ready(repo)).then((raw) => {
+    next.pending = new Promise<Raw | undefined>((done) => setImmediate(() => void this.o.forge().then((f) => f.ready(repo, this.goneOf(repo))).then((raw) => {
       if (raw) next.raw = raw;
       done(next.raw);
     }, () => done(next.raw))));
@@ -118,8 +121,16 @@ export class Ready {
     return true;
   }
 
-  async first(repo: string): Promise<{ number: number; url: string } | null> {
-    const raw = this.reading(repo) ?? await this.held.get(repo)?.pending;
+  private goneOf(repo: string): Set<number | string> {
+    let gone = this.gone.get(repo);
+    if (!gone) this.gone.set(repo, (gone = new Set()));
+    return gone;
+  }
+
+  async first(asked: string, closes: readonly number[] = []): Promise<{ number: number; url: string } | null> {
+    const repo = [...this.held.keys()].find((k) => k.toLowerCase() === asked.toLowerCase()) ?? asked;
+    const held = this.reading(repo) ?? await Promise.race([this.held.get(repo)?.pending, new Promise<undefined>((done) => setTimeout(done, FIRST_MS))]);
+    const raw = held && closes.length ? { ...held, open: held.open.filter((t) => !closes.includes(t.number)).map((t) => (Array.isArray(t.blockers) ? { ...t, blockers: t.blockers.filter((b) => typeof b !== 'number' || !closes.includes(b)) } : t)) } : held;
     const t = raw ? order(raw, this.worked(repo), this.o.plant()).ready[0] : undefined;
     return t ? { number: t.number, url: t.url } : null;
   }
@@ -127,6 +138,8 @@ export class Ready {
   warm(cwd: string): void {
     const repo = this.repoOf(cwd);
     if (!repo) return;
+    this.ticking ??= setInterval(() => { for (const [, live] of this.o.live()) if (live.cwd) this.warm(live.cwd); }, REFRESH_MS);
+    this.ticking.unref?.();
     this.reading(repo);
     const own = issueOf(branchOf(cwd));
     if (own !== null) this.stillOpen(repo, own);

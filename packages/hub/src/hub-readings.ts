@@ -39,6 +39,7 @@ import { refuse, Refused, refusal, ulid, type CoreOptions } from './wire.js';
 import { DAY, ghToken, SECRETS_TTL, type Obj, isObj, misjudged } from "./hub-shared.js";
 
 const READING_MS = 60_000;
+const TOKEN_MS = 10 * 60_000;
 
 interface HubReadingsOptions {
  settings: CoreOptions & { forge: string };
@@ -67,9 +68,15 @@ state: () => Pick<SessionStatePort, "live">;
 
 export class HubReadings {
  constructor(private readonly options: HubReadingsOptions) {}
-  private token: Promise<string | undefined> | undefined;
+  private token: { at: number; value: string } | undefined;
+  private async tokenNow(): Promise<string | undefined> {
+    if (this.token && Date.now() - this.token.at < TOKEN_MS) return this.token.value;
+    const value = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken();
+    this.token = value ? { at: Date.now(), value } : undefined;
+    return value;
+  }
   private readonly ready = new Ready({
-    forge: async () => new Forge(this.options.settings.forge, await (this.token ??= Promise.resolve(process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? ghToken())), READING_MS),
+    forge: async () => new Forge(this.options.settings.forge, await this.tokenNow(), READING_MS),
     live: () => this.options.state().live, plant: () => this.options.settings.plant, now: () => this.options.services.now(),
     appendCore: (kind, data) => this.options.events.appendCore(kind, data as Obj),
   });
@@ -179,7 +186,7 @@ export class HubReadings {
       const forge = pr ? this.options.services.forge(this.options.settings.forge, process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken()) : undefined;
       const pulled = pr && forge ? await forge.pull(pr) : undefined;
       const files = state.session ? ((await this.options.services.record.raw(`SELECT path FROM session_files WHERE session = ? AND kind IN ('edit', 'write') ORDER BY last`, [state.session])) as { path: string }[]).map((r) => r.path) : [];
-      const next_issue = pr && forge && pulled?.closes !== undefined && state.state.outcome === 'PASS' ? await (this.options.settings.plant === 'receipt-lowest-in-epic' ? forge.nextIssue(pr, pulled.closes) : this.ready.first(`${pr.owner}/${pr.repo}`)) : null;
+      const next_issue = pr && forge && pulled?.closes !== undefined && state.state.outcome === 'PASS' ? await (this.options.settings.plant === 'receipt-lowest-in-epic' ? forge.nextIssue(pr, pulled.closes) : this.ready.first(`${pr.owner}/${pr.repo}`, [pulled.closes])) : null;
       // A forge that didn't answer leaves the state unknown, never a guess.
       const asks = [{ ask: state.task, pr: url ? { state: pulled?.state ?? 'unknown', url } : null }];
       const second = [
