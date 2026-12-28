@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: frame-cost.test.ts plays 120-frame frame_cost reads on the reference Mac's GPU under the GPU lease, which other GPU work skews; it builds deep-show in release with cargo through scripts/lease into this checkout's target/", "timed": ["frame-cost.test.ts"], "slow": ["frame-cost.test.ts"] }
