@@ -261,7 +261,7 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
       ended: async () => undefined,
     } as unknown as ReturnType<GateOptions['checkouts']>;
   }
-  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}) {
+  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}, early?: { joins: boolean; then: (dir: string) => void }) {
     let at = '';
     const checks = [{ ...check, command: 'npm test', ...own }];
     const { ends, gate, dir } = gateOn(checks, {
@@ -275,7 +275,12 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
       mkdirSync(dirname(join(dir, file)), { recursive: true });
       writeFileSync(join(dir, file), text);
     }
-    await gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: join(dir, claimedIn), base: 'b', requirements: [], checks, stopAt: Date.now() });
+    const stop = (r: Partial<Parameters<GateRunner['stop']>[0]>) => gate.stop({ session: 'S', claim: 'claim:A', task: 'task:1', cwd: join(dir, claimedIn), base: 'b', requirements: [], checks, stopAt: Date.now(), ...r });
+    if (early) {
+      await stop({ checks: [], definition: 'pending', joins: early.joins });
+      early.then(dir);
+    }
+    await stop(early ? { definition: 'locked', joins: true } : {});
     gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
     gate.recorded('run1', {
@@ -353,6 +358,18 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     const { dir, asked } = await failedOnce({}, { '.gitignore': 'node_modules/\n', 'sub/b.txt': 'b\n' }, 'sub');
     mkdirSync(join(dir, 'node_modules', 'dep'), { recursive: true });
     writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"version":"2.0.0"}');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it("carries from a claim whose definition's checks joined an early claim that had none to run", async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, { joins: false, then: () => undefined });
+    expect((await asked('npm test')).status).toBe('reused');
+  }, 30_000);
+
+  it('runs again once the installs go back to what an early claim read before its joined checks ran on others', async () => {
+    const dep = (dir: string, version: string) => writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), `{"version":"${version}"}`);
+    const { dir, asked } = await failedOnce({}, { '.gitignore': 'node_modules/\n', 'node_modules/dep/package.json': '{"version":"1.0.0"}' }, '', {}, { joins: true, then: (at) => dep(at, '2.0.0') });
+    dep(dir, '1.0.0');
     expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
 
