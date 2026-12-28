@@ -50,6 +50,7 @@ export interface Claim {
   entries: Map<string, Entry>;
   repo: Promise<string>;
   installs: Promise<string>;
+  rootInstalls?: Promise<string>;
   names: Promise<string>;
   programs: Map<string, string>;
   state?: StatePin | undefined;
