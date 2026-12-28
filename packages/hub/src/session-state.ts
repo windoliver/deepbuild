@@ -1352,9 +1352,7 @@ export class SessionState {
         if (reusedPids().includes(pid)) continue;
         // After a `/clear` the process's session is its newest one.
         const session = [...this.known().values()].filter((s) => s.pid === pid).at(-1);
-        // A start that can't be read (ps failing under load) proves nothing: the session's process still running counts.
-        const start = read.get(pid);
-        if (session && (start === undefined ? running(pid) : start === session.start)) return session.id;
+        if (session && read.get(pid) === session.start) return session.id;
       }
       return undefined;
     } };
