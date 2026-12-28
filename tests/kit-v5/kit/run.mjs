@@ -1,0 +1,445 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statfsSync, writeFileSync } from 'node:fs';
+import { loadavg, userInfo } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { LIMITS, isProof, pathsOf } from './plan.mjs';
+import { judge, worst } from './verdict.mjs';
+
+export const KIT = import.meta.dirname;
+export const VERSION = basename(KIT);
+export const QUEUE = '/var/tmp/prq/queue.txt';
+const URL_OF_REPO = 'https://github.com/windoliver/deepbuild';
+const HOME = userInfo().homedir;
+const { username } = userInfo();
+
+export const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
+export const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+export const folderOf = (name) => join(HOME, 'runs', name);
+const GIT = ['-c', 'core.hooksPath=/dev/null', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'];
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const email = spawnSync('git', ['config', '--global', 'user.email'], { encoding: 'utf8' }).stdout?.trim();
+export const redact = (text) => {
+  let clean = text.replaceAll(HOME, '~').replace(new RegExp(`\\b${username}\\b`, 'g'), '<user>');
+  if (email) clean = clean.replaceAll(email, '<email>');
+  return clean;
+};
+export const say = (text) => appendFileSync(QUEUE, `${redact(text).replace(/\u203a/g, '>').replace(/[^\x20-\x7e]+/g, ' ')}\n`);
+const SCCACHE = join(HOME, '.cargo/bin/sccache');
+const ADAPTER = '/usr/share/vulkan/icd.d/nvidia_icd.json';
+const orElse = (read, other) => {
+  try {
+    return read();
+  } catch {
+    return other;
+  }
+};
+const freeGB = () => {
+  const { bavail, bsize } = statfsSync(HOME);
+  return Math.floor((bavail * bsize) / 2 ** 30);
+};
+
+/** The newest ASK of a run and the last order after it, as the queue holds them. */
+export function ordersOf(name, text = readFileSync(QUEUE, 'utf8')) {
+  const lines = text.split('\n');
+  const asked = lines.findLastIndex((line) => line.startsWith(`ASK ${name} `));
+  if (asked < 0) return { ask: null, order: null, go: null, spent: false };
+  const given = new RegExp(`^GO ${name} \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ coord-test-runs\\b`);
+  const orders = lines.slice(asked + 1).filter((line) => /^(GO|HOLD|DEFER|WITHDRAW|WITHDRAWN|STOP) /.test(line) && line.split(' ')[1].split('+').includes(name));
+  const order = orders.at(-1) ?? null;
+  return { ask: lines[asked], order, go: order && given.test(order) ? order : null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
+}
+
+const processStart = (pid) => {
+  try {
+    const [state, ...rest] = readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').split(' ');
+    return state === 'Z' ? null : rest[18];
+  } catch {
+    return null;
+  }
+};
+/** Whether a bay grant's process is still that proof, of another run: it runs with the start time the grant has, as `node .../scripts/proof.mjs`, in an active user unit that is not this run's. */
+const isLiveProof = ({ pid, start }, own) => {
+  if (!Number.isSafeInteger(pid) || pid < 2) return false;
+  const [, state, began] = spawnSync('ps', ['-o', 'stat=,lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } }).stdout?.match(/^\s*(\S+)\s+(.+?)\s*$/) ?? [];
+  if (!state || state.startsWith('Z') || began !== start) return false;
+  const [program, script] = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
+  if (basename(program) !== 'node' || !/(^|\/)scripts\/proof\.mjs$/.test(script ?? '')) return false;
+  const unit = basename(readFileSync(`/proc/${pid}/cgroup`, 'utf8').match(/^0::(.+)$/m)?.[1] ?? '');
+  return unit !== '' && unit !== own && spawnSync('systemctl', ['--user', 'is-active', '-q', '--', unit], { env: { ...process.env, XDG_RUNTIME_DIR: `/run/user/${userInfo().uid}` } }).status === 0;
+};
+/** The bays that live proofs of other runs hold, by number, as the throttle's table gives them out. What cannot be read there holds no bay. */
+const heldBays = (table, own) => {
+  const grants = orElse(() => JSON.parse(readFileSync(table, 'utf8')).grants.filter((grant) => grant.class === 'bay-pair'), []);
+  return new Set(grants.filter((grant) => orElse(() => isLiveProof(grant, own), false)).map(({ index }) => index));
+};
+/** Whether a bay's record is there and does not name its processes as bays.mjs writes them. One gone since it was listed is not. */
+const unreadable = (file) => {
+  const named = (entry) => Number.isSafeInteger(entry?.pid) && entry.pid > 1 && typeof entry.start === 'string' && entry.start.trim() !== '';
+  try {
+    const record = JSON.parse(readFileSync(file, 'utf8'));
+    return !(basename(file) === 'command.json' ? [record] : [record?.owner, record?.supervisor, record?.group]).every(named);
+  } catch (error) {
+    return error.code !== 'ENOENT';
+  }
+};
+const commandOf = (pid) => {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').trim();
+  } catch {
+    return '';
+  }
+};
+
+export class Run {
+  constructor(name, plan, planMd5, kitMd5) {
+    Object.assign(this, { name, plan, planMd5, kitMd5 });
+    this.folder = folderOf(name);
+    this.repo = join(this.folder, 'repo');
+    this.out = join(this.folder, 'out');
+    this.treesFolder = join(this.folder, 'trees');
+    this.who = `(${plan.session})`;
+    this.readings = [];
+    this.kept = [];
+    this.testing = 0;
+    this.halted = null;
+    this.child = null;
+    this.ended = false;
+    const cgroup = readFileSync('/proc/self/cgroup', 'utf8').match(/^0::(.+)$/m)?.[1] ?? '';
+    this.cgroup = basename(cgroup) === `${name}.service` ? join('/sys/fs/cgroup', cgroup) : null;
+  }
+
+  line(kind, text) {
+    say(`${kind} ${this.name} ${now()} ${this.who}: ${text}`);
+  }
+
+  /** Writes one of the run's last lines, or gives it to the unit's journal when the queue takes no more. */
+  told(kind, text) {
+    try {
+      this.line(kind, text);
+      return true;
+    } catch (error) {
+      console.error(redact(`${kind} ${this.name} not written to the queue (${error.message}): ${text}`));
+      return false;
+    }
+  }
+
+  halt(reason) {
+    if (this.halted) return;
+    this.halted = reason;
+    this.stopChild(reason);
+  }
+
+  stopChild(reason) {
+    if (!this.child) return;
+    const { child } = this;
+    child.stopped ??= reason;
+    const signalGroup = (signal) => {
+      try {
+        process.kill(-child.pid, signal);
+      } catch {}
+    };
+    signalGroup('SIGTERM');
+    setTimeout(() => this.child === child && signalGroup('SIGKILL'), 20_000).unref();
+  }
+
+  command(argv, log, { cwd = this.repo, env, seconds }) {
+    return new Promise((done) => {
+      const fd = openSync(log, 'a');
+      const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ['ignore', fd, fd], detached: true });
+      closeSync(fd);
+      this.child = child;
+      if (this.halted) this.stopChild(this.halted);
+      const timer = seconds && setTimeout(() => this.stopChild(`its ${seconds} s limit`), seconds * 1000);
+      const end = (outer) => {
+        clearTimeout(timer);
+        this.child = null;
+        done({ outer, stopped: child.stopped });
+      };
+      child.on('error', (error) => end(error.code));
+      child.on('exit', (code, signal) => end(signal ?? code));
+    });
+  }
+
+  gitEnv() {
+    const own = { ...this.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+    for (const role of ['AUTHOR', 'COMMITTER']) Object.assign(own, { [`GIT_${role}_NAME`]: this.name, [`GIT_${role}_EMAIL`]: `${this.name}@example.invalid` });
+    return own;
+  }
+
+  longGit(args, seconds, cwd = this.repo) {
+    return this.command(['taskset', '-c', LIMITS.buildCpus, 'git', ...GIT, ...args], join(this.out, '_setup.log'), { cwd, env: this.gitEnv(), seconds });
+  }
+
+  git(args, cwd = this.made ? this.repo : this.folder) {
+    const { status, stdout, stderr } = spawnSync('git', [...GIT, ...args], { cwd, env: this.gitEnv(), encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 });
+    if (status !== 0) appendFileSync(join(this.out, '_setup.log'), `git ${args.join(' ')}: exit ${status}\n${stderr ?? ''}\n`);
+    return { ok: status === 0, status, text: (stdout ?? '').trimEnd() };
+  }
+
+  /** The folders, disk, pins, clone and trees; the reason in words when one of them doesn't hold. */
+  async prepare() {
+    const { plan } = this;
+    const earlier = [this.out, this.repo, this.treesFolder].filter(existsSync);
+    if (earlier.length) return `~/runs/${this.name} holds an earlier run's ${earlier.map((path) => basename(path)).join(' and ')}; nothing was written there`;
+    const scratch = join(this.out, '_tmp');
+    mkdirSync(scratch, { recursive: true });
+    const cargo = join(HOME, '.cargo/bin');
+    this.env = {
+      HOME, USER: username, LOGNAME: username, SHELL: '/bin/bash', LANG: 'C.UTF-8', TERM: 'dumb', NO_COLOR: '1',
+      PATH: [dirname(process.execPath), cargo, join(HOME, '.local/bin'), '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
+      XDG_RUNTIME_DIR: `/run/user/${userInfo().uid}`, DBUS_SESSION_BUS_ADDRESS: `unix:path=/run/user/${userInfo().uid}/bus`,
+      CARGO_BUILD_JOBS: String(LIMITS.jobs), CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0',
+      TMPDIR: scratch, RUSTC_WRAPPER: SCCACHE, SCCACHE_SERVER_UDS: join(this.out, '_sccache.sock'), SCCACHE_IDLE_TIMEOUT: '0', VK_ICD_FILENAMES: ADAPTER,
+    };
+    const config = ['runs', `runs/${this.name}`].flatMap((folder) => ['config', 'config.toml'].map((file) => join(folder, '.cargo', file))).find((file) => existsSync(join(HOME, file)));
+    if (config) return `~/${config} would change every cargo build here`;
+    const moved = ['config', 'config.toml'].map((file) => join(HOME, '.cargo', file)).find((file) => existsSync(file) && /target-dir/.test(readFileSync(file, 'utf8')));
+    if (moved) return '~/.cargo holds a config that moves the target folder';
+    if (!existsSync(SCCACHE)) return '~/.cargo/bin/sccache is missing';
+    const free = freeGB(), floor = LIMITS.diskGuardGB + plan.diskGB;
+    if (free < floor) return `free ${free}G is under the ${floor}G this run needs (${plan.diskGB}G to write above the ${LIMITS.diskGuardGB}G guard)`;
+    if (plan.steps.some(isProof) && !existsSync(this.issueFile())) return `~/runs/${this.name}/issues/${plan.issue}.md is missing, and the proof reads the issue from it`;
+
+    const listed = this.git(['ls-remote', URL_OF_REPO, 'refs/heads/main', `refs/heads/${plan.branch}`]);
+    const remote = (ref) => listed.text.split('\n').find((line) => line.endsWith(`\trefs/heads/${ref}`))?.slice(0, 40);
+    const main = remote('main'), head = remote(plan.branch);
+    if (!listed.ok || !main) return 'GitHub gave no main by ls-remote';
+    if (head !== plan.head) return `the branch ${plan.branch} is at ${head?.slice(0, 10) ?? 'no commit'} on GitHub, not at the plan's ${plan.head.slice(0, 10)}`;
+
+    const cloned = await this.longGit(['clone', '-q', '--no-checkout', join(HOME, 'deepbuild'), this.repo], 600, this.folder);
+    if (cloned.outer !== 0) return this.halted ?? 'the clone failed (_setup.log)';
+    this.made = true;
+    const pointed = [['remote', 'set-url', 'origin', URL_OF_REPO], ['remote', 'set-url', '--push', 'origin', 'no-push://a-run-pushes-nothing'], ['config', 'user.name', this.name], ['config', 'user.email', `${this.name}@example.invalid`]].every((args) => this.git(args).ok);
+    if (!pointed) return 'the clone could not be pointed at GitHub (_setup.log)';
+    const player = await this.longGit(['fetch', '-q', join(HOME, 'deepbuild'), '+refs/player/*:refs/player/*'], 600);
+    if (player.outer !== 0) return this.halted ?? 'the player refs could not be read from ~/deepbuild (_setup.log)';
+    const fetched = await this.longGit(['fetch', '-q', 'origin', `+${main}:refs/remotes/origin/main`, `+${head}:refs/remotes/origin/${plan.branch}`, '+refs/tags/deep/approved/*:refs/tags/deep/approved/*', '+refs/player/*:refs/player/*'], 600);
+    if (fetched.outer !== 0) return this.halted ?? 'the fetch failed (_setup.log)';
+    if (this.git(['rev-parse', 'refs/remotes/origin/main']).text !== main) return 'origin/main in the clone is not the main ls-remote read';
+    if (!this.git(['merge-base', '--is-ancestor', plan.main, main]).ok) return `main ${main.slice(0, 10)} does not hold the plan's main ${plan.main.slice(0, 10)}`;
+
+    this.trees = { head, main, base: this.git(['merge-base', head, main]).text };
+    if (!this.trees.base) return 'the head and main have no merge base';
+    for (const { name, at = 'head' } of plan.steps) {
+      if (at === 'trial' && !this.trees.trial) {
+        const tree = this.git(['merge-tree', '--write-tree', '--name-only', head, main]);
+        if (![0, 1].includes(tree.status)) return `the trial merge with main ${main.slice(0, 10)} could not be tried (_setup.log)`;
+        if (!tree.ok) return `the trial merge of the head with main ${main.slice(0, 10)} conflicts: ${tree.text.split('\n').slice(1, 6).join(' ')}`;
+        const commit = this.git(['commit-tree', tree.text, '-p', head, '-p', main, '-m', `Part of #${plan.issue}: run-only trial merge of the head with main, never pushed`]);
+        if (!commit.ok) return 'the trial merge commit could not be made (_setup.log)';
+        this.trees.trial = commit.text;
+      }
+      if (/^[0-9a-f]{40}$/.test(at)) {
+        if (!this.git(['merge-base', '--is-ancestor', at, head]).ok) return `step ${name} runs at ${at.slice(0, 10)}, which the head does not hold`;
+        this.trees[at] = at;
+      }
+    }
+    return null;
+  }
+
+  /** What this run's own sccache server did, or that it never started. */
+  cached() {
+    const { env } = this;
+    if (!env?.SCCACHE_SERVER_UDS || !existsSync(env.SCCACHE_SERVER_UDS)) return 'its sccache server never started';
+    const { stdout } = spawnSync(SCCACHE, ['--show-stats', '--stats-format', 'json'], { env, encoding: 'utf8', timeout: 20_000 });
+    const sum = (counts) => Object.values(counts?.counts ?? {}).reduce((all, one) => all + one, 0);
+    try {
+      const { stats } = JSON.parse(stdout);
+      return `its own sccache: ${stats.compile_requests} requests, ${sum(stats.cache_hits)} hits, ${sum(stats.cache_misses)} misses`;
+    } catch {
+      return 'its sccache server gave no stats';
+    }
+  }
+
+  toolchain() {
+    return `rust ${this.git(['show', `${this.trees.head}:rust-toolchain.toml`]).text.match(/^channel *= *"(.+)"/m)?.[1] ?? 'channel not named'}`;
+  }
+
+  issueFile() {
+    return join(this.folder, 'issues', `${this.plan.issue}.md`);
+  }
+
+  folderAt(at) {
+    return join(this.treesFolder, at.slice(0, 10));
+  }
+
+  dirty(at) {
+    const status = this.git(['status', '--porcelain'], this.folderAt(at));
+    return status.ok ? status.text.split('\n').filter(Boolean) : ['git status failed'];
+  }
+
+  /** Gives a tree its own worktree, so no build of another commit is in it, and says what is wrong when it is not exactly that commit. */
+  async enter(at) {
+    const sha = this.trees[at];
+    if (existsSync(this.folderAt(at))) return this.wrongAt(at);
+    const made = await this.longGit(['worktree', 'add', '-q', '--detach', this.folderAt(at), sha], 300);
+    return made.outer === 0 ? this.wrongAt(at) : `the checkout of ${at} ${sha.slice(0, 10)} failed (_setup.log)`;
+  }
+
+  wrongAt(at) {
+    const sha = this.trees[at];
+    if (this.git(['rev-parse', 'HEAD'], this.folderAt(at)).text !== sha) return `HEAD is not ${at} ${sha.slice(0, 10)} after the checkout`;
+    const changed = this.dirty(at);
+    return changed.length ? `the tree is not clean after the checkout of ${at}: ${changed.slice(0, 3).join(' ')}` : null;
+  }
+
+  /** Whatever a step wrote in the tree goes to a commit under refs/kept, and the tree back to its commit. */
+  keep(step, at) {
+    const changed = this.dirty(at), sha = this.trees[at], git = (...args) => this.git(args, this.folderAt(at));
+    if (!changed.length && git('rev-parse', 'HEAD').text === sha) return null;
+    const ref = `refs/kept/${this.name}/${step.name}`;
+    const committed = !changed.length || (git('add', '-A').ok && git('commit', '-q', '--no-verify', '-m', `${this.name}: what step ${step.name} wrote`).ok);
+    const kept = committed && git('update-ref', ref, 'HEAD').ok;
+    if (!kept) return this.halt(`what ${step.name} wrote in the tree could not be kept`), 'wrote in the tree, not kept';
+    this.kept.push(ref);
+    const back = git('checkout', '-q', '--detach', sha).ok ? this.wrongAt(at) : `the return to ${at} after ${step.name} failed (_setup.log)`;
+    if (back) this.halt(back);
+    return `it left the tree changed (${changed.slice(0, 3).map((line) => line.slice(3)).join(' ') || 'HEAD moved'}${changed.length > 3 ? ` and ${changed.length - 3} more` : ''}), kept at ${ref}`;
+  }
+
+  outOfMemory() {
+    if (!this.cgroup) return 0;
+    return Number(readFileSync(join(this.cgroup, 'memory.events'), 'utf8').match(/^oom_kill (\d+)$/m)?.[1] ?? 0);
+  }
+
+  /** Stops, by PID and start time, what a step left running in this run's own unit. */
+  async sweep(step) {
+    if (!this.cgroup) return 0;
+    const spared = (pid) => pid === process.pid || /(^|\/)sccache$/.test(commandOf(pid)) || /^(sh -c while kill -0 |rm -rf .*\/deep-proof-run-)/.test(commandOf(pid)) || commandOf(pid) === 'sleep 1';
+    const listed = () => readFileSync(join(this.cgroup, 'cgroup.procs'), 'utf8').split('\n').filter(Boolean).map(Number);
+    await sleep(1000);
+    const left = listed().filter((pid) => !spared(pid)).map((pid) => ({ pid, start: processStart(pid), command: commandOf(pid) })).filter(({ start }) => start);
+    const signalLeft = (signal) => {
+      const alive = left.filter(({ pid, start }) => processStart(pid) === start);
+      for (const { pid } of alive) try { process.kill(pid, signal); } catch {}
+      return alive.length;
+    };
+    for (const { pid, command } of left) appendFileSync(join(this.out, '_left-running.log'), `${now()} after ${step.name}: ${pid} ${command}\n`);
+    if (!signalLeft('SIGTERM')) return 0;
+    for (let look = 0; look < 10 && left.some(({ pid, start }) => processStart(pid) === start); look++) await sleep(1000);
+    signalLeft('SIGKILL');
+    return left.length;
+  }
+
+  /** The records in the bays that no live proof of another run answers for, and those that cannot be read, in a held bay too. */
+  bayRecords(root = join(HOME, 'deepbuild-bays'), table = join(HOME, '.deepbuild/throttle/table.json')) {
+    if (!existsSync(root)) return [];
+    const records = readdirSync(root).filter((name) => /^\d+$/.test(name)).flatMap((bay) => {
+      const builds = ['base', 'change'].map((role) => join(root, bay, role, 'target/.deep-proof-builds')).filter(existsSync);
+      const command = join(root, bay, 'command.json');
+      return [...existsSync(command) ? [{ bay, file: command, says: `bay ${bay} command.json` }] : [], ...builds.flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => ({ bay, file: join(folder, name), says: `bay ${bay} build record` })))];
+    }).map((record) => ({ ...record, broken: unreadable(record.file) }));
+    const held = records.length ? heldBays(table, `${this.name}.service`) : new Set();
+    return records.filter(({ bay, broken }) => broken || !held.has(Number(bay))).map(({ says, broken }) => `${says}${broken ? ', unreadable' : ''}`);
+  }
+
+  async read(step, at) {
+    const log = join(this.out, `${step.name}.log`), mark = join(this.out, `${step.name}.json`);
+    const tested = step.kind !== 'build', left = Math.floor(LIMITS.testingHour - this.testing);
+    const asked = Date.now(), reading = { name: step.name, kind: step.kind, at, waited: 0, ran: 0 };
+    const unread = (state, says) => Object.assign(reading, { state, says });
+    if (this.halted) return unread('INCONCLUSIVE', `not run: ${this.halted}`);
+    if (tested && left < 60) return unread('INCONCLUSIVE', `not run: the testing hour is spent (${Math.round(this.testing)} s used)`);
+    const missing = (step.needs ?? []).filter((name) => this.readings.find((other) => other.name === name)?.state !== 'PASS');
+    if (missing.length) return unread('BLOCKED', `not run: ${missing.join(', ')} did not pass`);
+
+    const absent = pathsOf(step).find((places) => !places.some((path) => existsSync(join(this.folderAt(at), path))));
+    if (absent) return unread('BLOCKED', `not run: ${absent[0]} is not in the tree`);
+
+    const offline = isProof(step) || (step.run[0] === 'cargo' && step.run[1] === 'fetch') ? {} : { CARGO_NET_OFFLINE: 'true' };
+    let env = { ...this.env, ...offline, ...step.bare ? { RUSTC_WRAPPER: '' } : {} };
+    if (isProof(step)) {
+      if (freeGB() < LIMITS.proofFloorGB) return unread('BLOCKED', `not run: free ${freeGB()}G is under the proof's ${LIMITS.proofFloorGB}G`);
+      const records = this.bayRecords();
+      if (records.length) return unread('INCONCLUSIVE', `not run: the shared bays hold records that no live proof answers for (${records.slice(0, 3).join(', ')})`);
+      const { CARGO_INCREMENTAL, CARGO_PROFILE_DEV_DEBUG, RUSTC_WRAPPER, ...rest } = env;
+      env = { ...rest, DEEP_BUILD_CACHE_BYTES: 'off', DEEP_PROOF_ISSUES: dirname(this.issueFile()) };
+    }
+    const cpus = step.kind === 'build' ? LIMITS.buildCpus : LIMITS.testCpus;
+    const inside = [process.execPath, join(KIT, 'inside.mjs'), mark, String(step.bound), 'taskset', '-c', cpus, ...step.run];
+    const wait = Math.min(LIMITS.testWaitMinutes, Math.floor(left / 60));
+    const throttle = [process.execPath, join(KIT, 'throttle.mjs')];
+    const argv = {
+      build: [...throttle, 'build', '--wait', String(LIMITS.buildWaitMinutes), '--turns', '0', '--', ...inside],
+      test: [...throttle, 'test', '--wait', String(wait), '--', ...inside],
+      lane: inside,
+    }[step.kind];
+    const memory = this.outOfMemory();
+    const outer = await this.command(argv, log, { cwd: this.folderAt(at), env, seconds: tested ? left : undefined });
+    const ended = Date.now();
+    if (tested) this.testing += (ended - asked) / 1000;
+    if (outer.stopped?.endsWith('s limit')) outer.stopped = 'the testing hour ran out';
+    const record = { ...existsSync(mark) ? JSON.parse(readFileSync(mark, 'utf8')) : {}, ...outer, outOfMemory: this.outOfMemory() - memory };
+    reading.waited = Math.round(((record.began ?? ended) - asked) / 1000);
+    reading.ran = Math.round((ended - (record.began ?? ended)) / 1000);
+    const [state, says] = judge(step, record, readFileSync(log, 'utf8'));
+    unread(state, says);
+    const swept = await this.sweep(step);
+    if (step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) unread(worst([state, 'INVALID']), `${reading.says}; this run's own sccache server never started, so what compiled is not known to have kept to its CPUs and memory`);
+    if (swept) reading.says += `; ${swept} processes it left were stopped by PID`;
+    const wrote = this.keep(step, at);
+    if (wrote) unread(worst([reading.state, 'INVALID']), `${reading.says}; ${wrote}`);
+    if (step.bare) reading.says += `; built without sccache: ${step.bare}`;
+    writeFileSync(join(this.out, `${step.name}.redacted.log`), redact(readFileSync(log, 'utf8')));
+    return reading;
+  }
+
+  async work() {
+    const guard = setInterval(() => {
+      const free = orElse(freeGB, NaN);
+      if (!(free >= LIMITS.diskGuardGB)) this.halt(`the disk guard: free ${free}G is under ${LIMITS.diskGuardGB}G`);
+    }, 20_000);
+    try {
+      const { plan } = this;
+      this.line('START', `kit ${VERSION} ${this.kitMd5.slice(0, 8)}, plan ${this.planMd5.slice(0, 8)}: ${plan.steps.length} steps, head ${plan.head.slice(0, 10)}, main ${plan.main.slice(0, 10)} or later; node ${process.version}, free ${orElse(freeGB, '?')}G, load ${loadavg()[0].toFixed(1)}`);
+      const refused = await this.prepare();
+      if (refused) return this.finish(this.halted ? 'INCONCLUSIVE' : 'BLOCKED', `${refused}; no step ran`);
+      const { head, main, base, trial } = this.trees;
+      this.ids = [`head ${head.slice(0, 10)}`, `main ${main.slice(0, 10)}${main === this.plan.main ? '' : ` (moved from the plan's ${this.plan.main.slice(0, 10)})`}`, `merge base ${base.slice(0, 10)}`, ...trial ? [`trial tree ${this.git(['rev-parse', `${trial}^{tree}`]).text.slice(0, 10)}`] : [], this.toolchain(), basename(ADAPTER)].join(', ');
+      let over = null;
+      for (const step of this.plan.steps) {
+        const at = step.at ?? 'head';
+        const wrong = this.halted ? null : over ?? await this.enter(at);
+        this.readings.push(wrong ? { name: step.name, kind: step.kind, at, waited: 0, ran: 0, state: 'BLOCKED', says: `not run: ${wrong}` } : await this.read(step, at));
+        if (step.endsRun && this.readings.at(-1).state !== 'PASS') over ??= `${step.name} did not pass, and it ends the run`;
+        writeFileSync(join(this.out, '_readings.json'), redact(JSON.stringify(this.readings, null, 1)));
+      }
+      this.finish(worst(this.readings.map(({ state }) => state)), '');
+    } catch (error) {
+      this.finish('BLOCKED', `the kit itself failed: ${error.message}`);
+    } finally {
+      clearInterval(guard);
+    }
+  }
+
+  finish(state, why) {
+    if (this.ended) return;
+    this.ended = true;
+    this.code = 1;
+    const { plan, readings } = this;
+    const said = new Set(readings.map(({ name }) => name));
+    const unsaid = plan.steps.filter(({ name }) => !said.has(name)).map(({ name }) => name);
+    const found = worst([state, ...readings.map((reading) => reading.state)]), overall = found === 'RED' ? 'PASS' : found;
+    const steps = readings.map(({ name, at, state: read, says, waited, ran }) => `${name} ${read}${at === 'head' ? '' : ` at ${at.slice(0, 10)}`} (${says}; waited ${waited} s, ran ${ran} s)`);
+    const seconds = (kind) => readings.filter((reading) => (kind === 'build') === (reading.kind === 'build')).reduce((sum, { ran }) => sum + ran, 0);
+    const parts = [
+      `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`,
+      this.ids, why, this.halted && !why.includes(this.halted) && `stopped: ${this.halted}`, ...steps,
+      unsaid.length && `${this.halted ? 'INCONCLUSIVE' : 'BLOCKED'}, not run: ${unsaid.join(' ')}`,
+      this.made && !this.halted && orElse(() => this.cached(), 'its sccache stats could not be read'),
+      `builds ran ${seconds('build')} s, tests and lanes ${seconds('test')} s, ${Math.round(this.testing)} s of the testing hour used with waits`,
+      `kit ${VERSION} ${this.kitMd5.slice(0, 8)}, plan ${this.planMd5.slice(0, 8)}, load ${loadavg()[0].toFixed(1)}, logs ~/runs/${this.name}/out`,
+    ].filter(Boolean);
+    const code = overall === 'PASS' ? 0 : this.halted ? 143 : 1;
+    const told = this.told('RESULT', parts.join('; '));
+    const standing = Object.keys(this.trees ?? {}).filter((at) => existsSync(this.folderAt(at))).map((at) => orElse(() => {
+      const changed = this.dirty(at).length;
+      return `${at.slice(0, 10)} at ${this.git(['rev-parse', '--short=10', 'HEAD'], this.folderAt(at)).text || 'no readable HEAD'} ${changed ? `with ${changed} paths changed` : 'clean'}`;
+    }, `${at.slice(0, 10)} unread`));
+    const clone = this.made ? `clone kept at ~/runs/${this.name}/repo, its trees beside it in trees: ${standing.join(', ') || 'none'}` : 'no clone made';
+    const ended = this.told('END', `exit ${told ? code : 1}; ${clone}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
+    if (told && ended) this.code = code;
+    if (this.env) for (const name of ['_setup', '_left-running']) if (existsSync(join(this.out, `${name}.log`))) writeFileSync(join(this.out, `${name}.redacted.log`), redact(readFileSync(join(this.out, `${name}.log`), 'utf8')));
+  }
+}
