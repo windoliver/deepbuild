@@ -318,6 +318,7 @@ export class Core {
   private readonly handlerFailures = new HandlerFailures({ appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who), appendReading: (session, agent, reading) => this.appendReading(session, agent, reading) });
   private stopping = false;
   private replaying: Promise<unknown> | undefined;
+  private readonly replayWaits = new Map<string, Promise<void>>();
   private replayRun: Promise<{ lines: Promise<void>; done: Promise<void> } | undefined> | undefined;
   /** Only the drops-post-tool-use and replay-appends-twice plants read them. */
   private dropped = false;
@@ -1225,12 +1226,12 @@ export class Core {
     const known = await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id]);
     const item = known.length ? undefined : this.promptItems.read(drafts, meta);
     let aside = false;
-    const prior = starting ? undefined : this.promptItems.ordering.get(meta.session);
-    const intake = Promise.all([prior && !this.promptItems.afterReplay.has(prior) ? prior : undefined, item]).then(() => this.queue(async () => {
+    const skips = !starting && this.replayWaits.has(meta.session);
+    const intake = Promise.all([starting || skips ? undefined : this.promptItems.ordering.get(meta.session), item]).then(() => this.queue(async () => {
       aside = starting && !known.length && await this.awaitsEntry(drafts, meta);
       return aside ? { settled: Promise.resolve() } : this.handleHook(drafts, meta, 'hook', true);
     }, starting));
-    await this.promptItems.keep(intake.then(({ settled }) => settled), meta, intake);
+    await this.promptItems.keep(intake.then(({ settled }) => settled), meta, skips ? undefined : intake);
     return aside;
   }
   unspooled(drafts: Draft[], meta: HookMeta): void {
@@ -1241,10 +1242,11 @@ export class Core {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
-    // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
+    // What deep-hook spooled goes before this hook: a replay's lines, or behind a running replay, the replays to its end.
     const behind = this.spool.keptBefore(meta.session, meta.id) || (this.replaying !== undefined && this.spool.waiting(false));
     this.replayLate();
-    const replayed = behind ? this.spooledDuringReplay() : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    const own = behind ? this.spooledDuringReplay() : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    const replayed = own || this.replayWaits.has(meta.session) ? this.afterEarlier(meta.session, own) : undefined;
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
@@ -1255,6 +1257,13 @@ export class Core {
     }).finally(() => { this.hooksIn--; });
     const handled = intake.then(({ settled }) => settled);
     return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
+  }
+  private afterEarlier(session: string, wait: Promise<unknown> | undefined): Promise<void> {
+    const chained = Promise.all([this.replayWaits.get(session), wait]).then(() => undefined);
+    this.replayWaits.set(session, chained);
+    const done = () => { if (this.replayWaits.get(session) === chained) this.replayWaits.delete(session); };
+    chained.then(done, done);
+    return chained;
   }
   private async spooledDuringReplay(): Promise<void> {
     await this.replaying;

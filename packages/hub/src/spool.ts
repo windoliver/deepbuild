@@ -46,7 +46,7 @@ export class Spool {
   }
 
   keptBefore(session: string, id: string): boolean {
-    const before = this.unspooled.filter((c) => c.meta.session === session && c.meta.id < id);
+    const before = session ? this.unspooled.filter((c) => c.meta.session === session && c.meta.id < id) : [];
     for (const copy of before) copy.due = true;
     return before.length > 0;
   }
@@ -145,7 +145,7 @@ export class Spool {
           }
           if (parsed?.kind === 'hook') {
             const { drafts, meta } = parsed;
-            await this.replayKept((c) => c.meta.session === meta.session && c.meta.id < meta.id);
+            if (meta.session) await this.replayKept((c) => c.meta.session === meta.session && c.meta.id < meta.id);
             if (!(await this.recorded(meta.id))) await this.o.tryNetwork(drafts, meta, tries);
             const kept = await this.o.replay(drafts, meta).catch((error: unknown) => {
               process.stderr.write(`deep hub: ${name} kept: ${meta.id} not replayed: ${error instanceof Error ? error.message : String(error)}\n`);

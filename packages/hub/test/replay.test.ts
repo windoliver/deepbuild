@@ -182,6 +182,24 @@ describe('a running hub', () => {
     });
   }, 30_000);
 
+  it('records a call it read from a deep-hook that hung up before the same session\'s next live call, with nothing spooled', async () => {
+    await withHub(async (root) => {
+      const [hung, next] = ['01K74FKZVKZGATTBZAEGPRETH0', '01K74FKZVKZGATTBZAEGPRETJ0'];
+      await sendAndHangUp(join(root, 'hub.sock'), request(hung, 'ls hung'));
+      expect(await send(join(root, 'hub.sock'), request(next, 'ls next'))).toContain('"ack"');
+      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+      let order: string[] = [];
+      try {
+        for (const until = Date.now() + 10_000; Date.now() < until && order.length < 2; await new Promise((r) => setTimeout(r, 50))) {
+          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
+        }
+      } finally {
+        db.close();
+      }
+      expect(order, 'the hung-up call, then the live one').toEqual([hung, next]);
+    });
+  }, 30_000);
+
   it('replays a kept file before the spool after it, whatever the clock says', async () => {
     await withHub(async (root) => {
       // A replay kept a file named in 2100, then the clock stepped back; a call spooled since comes after it.
