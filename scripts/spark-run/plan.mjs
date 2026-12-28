@@ -153,7 +153,6 @@ function proofErrors(plan, step) {
   if (!lanes.length || !lanes.every((lane, at) => ['guard', 'before', 'trace'].includes(lane) && lanes.indexOf(lane) === at)) return ['proof.mjs runs guard, before and trace, each at most once'];
   if (!isProof(step)) return [];
   const errors = [];
-  if (!plan.landing) errors.push('before and trace run only in a landing run');
   if (!['head', 'trial'].includes(step.at ?? 'head')) errors.push('before and trace run at the head or the trial merge');
   return errors;
 }
@@ -168,7 +167,7 @@ function orderErrors(steps) {
   const trees = new Map();
   for (const step of steps) {
     const at = step.at ?? 'head', where = `step ${step.name}`;
-    const earlier = trees.get('any') ?? trees.set('any', []).get('any');
+    const earlier = trees.get(at) ?? trees.set(at, []).get(at);
     const needed = (step.needs ?? []).map((name) => earlier.find((other) => other.name === name && other.kind === 'build'));
     if (needed.includes(undefined)) errors.push(`${where} needs a step that is not a build before it at the same tree`);
     const builds = needed.filter(Boolean), counter = counterOf(step);
