@@ -73,6 +73,29 @@ the worktree is recorded in the checkout, the hub counts the run, and the journe
 failure. The issue asks the core to read "each host process's working folder and the files it read"; the entry
 handles both (`served.test.ts`), but no record feeds them. (a) and `served.test.ts` are expected to pass on the base.
 
+## Round 2 (Spark i29t)
+
+On Linux, all three hub tests stopped with no `stack.served` within 120 s of the green stop, and the hub's stderr was
+empty. I read the path again statically: stop reply → `turnEnded` → `queueSlow` → `pump` → `runOwn` → `Runs.start`
+(`run.stack`, and only when `stacks.wanted(checkout)`) → `Stacks.serve` → env-local's `WarmStack.open`/`serve`. That
+reading names no single cause, and I found no Linux-only refusal on the path. So this round changes only the
+reporting:
+
+- "The stop starts a slow journey on a stack" is now an `expect`, the criterion's own value, not a setup `must`.
+- It waits up to 240 s, and stops waiting early on the journey's `run.finished` or a `verdict.made`.
+- Its message prints the stop's reply, the count of each event kind written after the stop, and the claim, lane,
+  run, stack, process, verdict and refusal events. It also prints the hub's stderr.
+
+From that message a next run can tell which case it was:
+
+- the reply sent the agent back, so the turn never ended;
+- no claim, or no journey check, was made;
+- the run ended `missing` with "its stack never came up: …" (env-local or the sandbox refused it);
+- no event of the run was written at all.
+
+This draft has not shown that a warm stack can start on Linux, and has not shown that it can't. If the message shows
+a stack refused for the platform, run this file on the Mac line.
+
 ## Not proven
 
 - Containers (bind mounts, an image's build) are not driven: env-local refuses a compose bind outside the checkout

@@ -12,8 +12,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  allEvents, childEnv, cleanup, CLI, draftFor, expectTask, lockedFor, makeWorld, must, NODE, parseObject, req, run, Session, settle, shown, startHub, stopHub,
-  type Draft, type Ev, type Hub, type Requirement, type World,
+  allEvents, childEnv, cleanup, CLI, draftFor, expectTask, lockedFor, makeWorld, NODE, parseObject, req, run, Session, settle, shown, startHub, stopHub,
+  type Draft, type Ev, type Hub, type Ran, type Requirement, type World,
 } from '../29/h-d.ts';
 import { commitFiles } from '../29/helpers.ts';
 
@@ -83,6 +83,21 @@ const isJourney = (e: Ev): boolean => e.kind === 'run.finished' && e.data.check 
 const journeyVerdicts = (events: readonly Ev[]): Ev[] => events.filter((e) => e.kind === 'verdict.made' && Array.isArray(e.data.requirements) && e.data.requirements.some((q: { check?: string }) => q.check === JOURNEY));
 const text = (e: Ev | undefined): string => JSON.stringify(e?.data ?? null);
 
+/** What the hub did after the stop, for a failure message: the stop's reply, the kinds it wrote, and the claim's, lane, run, stack, process, verdict and refusal events. */
+function diagnosis(events: readonly Ev[], stopPos: number, reply: Ran, hub: Hub): string {
+  const after = events.filter((e) => e.log_pos > stopPos);
+  const kinds = new Map<string, number>();
+  for (const e of after) kinds.set(e.kind, (kinds.get(e.kind) ?? 0) + 1);
+  const telling = after.filter((e) => /^(claim|run|stack|process|verdict|lane|check|hold|slow|queue|stop|agent\.stop|reading|open_item|seed)/.test(e.kind) || /refus|BLOCKED|never came up|cause/i.test(JSON.stringify(e.data ?? {})));
+  const lines = telling.slice(-40).map((e) => `${e.kind}#${e.log_pos} ${JSON.stringify(e.data ?? null).slice(0, 500)}`);
+  return [
+    `The stop's reply: ${shown(reply)}.`,
+    `Event kinds after the stop: ${[...kinds].map(([k, n]) => `${k}×${n}`).join(', ') || 'none'}.`,
+    `Its claim, lane, run, stack, process, verdict and refusal events: ${lines.join(' | ') || 'none'}.`,
+    `The hub's stderr: ${JSON.stringify(hub.stderr().slice(-1500))}.`,
+  ].join(' ').slice(0, 12_000);
+}
+
 interface Scene { w: World; runs: Ev[]; served: (run: Ev) => Ev | undefined; verdict: Ev | undefined; devBefore: string; devAfter: string; editedAt: number; events: Ev[] }
 
 /** The whole flow, on a hub of its own: setup that can't be made is BLOCKED, never an assertion. */
@@ -115,11 +130,12 @@ async function scene(planted: Planted, runsWanted: number): Promise<Scene> {
     const ref = expectTask(events, s, ASK, 'setup:');
     if (!lockedFor(events, ref).length) throw Error(`BLOCKED: the definition handed for "${ASK}" must lock before the stop`);
     const stopPos = events.at(-1)!.log_pos;
-    await s.stop('Done.');
+    const reply = await s.stop('Done.');
 
     // The slow journey's stack comes up once the turn has ended.
-    events = await settle(hub, (ev) => ev.some((e) => e.kind === 'stack.served' && e.log_pos > stopPos), 120_000);
-    must(events.some((e) => e.kind === 'stack.served' && e.log_pos > stopPos), `#29.3b6733d9: the green stop on claim A, whose reply ends the turn, must start its slow journey on a stack: no stack.served after the stop; the hub said ${hub.stderr().slice(-800)}`);
+    // Waits for the stack, or for anything that says the journey won't get one: its run's end, or a verdict.
+    events = await settle(hub, (ev) => ev.some((e) => e.log_pos > stopPos && (e.kind === 'stack.served' || isJourney(e) || e.kind === 'verdict.made')), 240_000);
+    expect(events.some((e) => e.kind === 'stack.served' && e.log_pos > stopPos), `#29.3b6733d9: the green stop on claim A, whose reply ends the turn, must start its slow journey on a stack: no stack.served after the stop. ${diagnosis(events, stopPos, reply, hub)}`).toBe(true);
     if (planted === 'worktree-first') writeFileSync(join(w.tmp, 'mode'), 'checkout\n');
 
     // The next turn, while the journey runs: the agent edits src/cart.ts in its worktree and its dev server reloads.
