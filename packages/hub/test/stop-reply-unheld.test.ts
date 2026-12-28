@@ -4,6 +4,7 @@ import { StopReply } from '../src/stop-reply.js';
 const SESSION = 'S';
 const OLDER = '01MAXQD5FE2N60RHGQWBYZ3H77';
 const NEWER = '01MAXQD7Z0NNQASYPKJJ6XMW7Q';
+const BETWEEN = '01MAXQD6Z0NNQASYPKJJ6XMW7Q';
 
 function replyWith(newest: string) {
   const ended: (string | null)[] = [];
@@ -18,7 +19,7 @@ function replyWith(newest: string) {
   const meta = (id: string) => ({ id, session: SESSION, agent: 'claude-code', event: 'Stop' }) as unknown as Parameters<StopReply['unheld']>[0];
   reply.claimedAt?.(meta(newest));
   const unheld = (id: string) => reply.unheld(meta(id), () => 0);
-  return { ended, unheld };
+  return { ended, unheld, claimAt: (id: string) => reply.claimedAt(meta(id)) };
 }
 
 describe("an unheld stop's turn end (#29)", () => {
@@ -51,6 +52,13 @@ describe("an unheld stop's turn end (#29)", () => {
     await newerHook;
     await older;
     expect(ended, "the older stop's judging, queued behind the newer hook, would read the newer stop's claim").toEqual([]);
+  });
+
+  it('keeps the newest claiming stop when an older one claims again, as a replay does', async () => {
+    const { ended, unheld, claimAt } = replyWith(NEWER);
+    claimAt(OLDER);
+    await unheld(BETWEEN);
+    expect(ended, "a stop older than the newest claiming one still leaves the judging to that one's reply").toEqual([]);
   });
 
   it('ends the turn on its claim when it is the latest stop of the session', async () => {
