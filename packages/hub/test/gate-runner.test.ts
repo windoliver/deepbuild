@@ -137,7 +137,12 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
 
   it("withdraws an older snapshot's slow run that has yet to start once a newer claim of the ask is made", async () => {
     const asked: Parameters<GateOptions['start']>[0][] = [];
-    const { dir, gate, stop } = gateOn([check], { start: async (r) => { asked.push(r); return `run${asked.length}`; } });
+    const { dir, gate, stop } = gateOn([check], {
+      start: async (r) => {
+        asked.push(r);
+        return `run${asked.length}`;
+      },
+    });
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     await until(() => asked.length > 0);
@@ -152,7 +157,13 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     const asked: Parameters<GateOptions['start']>[0][] = [];
     let newest: string | undefined;
     const raw = async (sql: string) => (sql.includes("'claim.made'") ? [{ newest_claim: newest ?? null }] : [{ ms: 60_000 }]);
-    const { gate, stop } = gateOn([check], { raw, start: async (r) => { asked.push(r); return `run${asked.length}`; } });
+    const { gate, stop } = gateOn([check], {
+      raw,
+      start: async (r) => {
+        asked.push(r);
+        return `run${asked.length}`;
+      },
+    });
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     await until(() => asked.length > 0);
@@ -164,7 +175,13 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
   it("leaves a withdrawn start's check never started for the newer claim, not missing", async () => {
     let release!: () => void;
     const admitted = new Promise<void>((done) => { release = done; });
-    const { dir, gate, stop } = gateOn([check], { start: async (r) => { await admitted; if (await r.wanted?.() === false) throw Error('withdrawn'); return 'run1'; } });
+    const { dir, gate, stop } = gateOn([check], {
+      start: async (r) => {
+        await admitted;
+        if (await r.wanted?.() === false) throw Error('withdrawn');
+        return 'run1';
+      },
+    });
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     writeFileSync(join(dir, 'a.txt'), 'two\n');
@@ -173,6 +190,24 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await newer;
     await until(() => gate.verdictOf('claim:A')?.checks[0]?.state === 'never_started');
     expect(gate.verdictOf('claim:A')?.checks.map((c) => [c.state, c.never_started])).toEqual([['never_started', 'newer_claim']]);
+  }, 30_000);
+
+  it("starts no merge-base run for a withdrawn start's check", async () => {
+    const started: string[] = [];
+    const { dir, gate, stop } = gateOn([check], {
+      start: async (r) => {
+        started.push(r.claim);
+        if (await r.wanted?.() === false) throw Error('withdrawn');
+        return `run${started.length}`;
+      },
+    });
+    await stop('claim:A');
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const newer = stop('claim:B');
+    await gate.turnEnded('claim:A');
+    await newer;
+    await until(() => !gate.atWork('claim:A'));
+    expect(started, "the older claim's one start, withdrawn, and nothing after it").toEqual(['claim:A']);
   }, 30_000);
 });
 
