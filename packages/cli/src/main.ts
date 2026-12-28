@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { nearest } from '@deepbuild/hub/nearest';
 import { endpoint, installedRoot } from '@deepbuild/hub/paths';
 import type { Verdict } from '@deepbuild/conformance';
-import { commandsOf, givenTwice } from './flags.js';
+import { commandsOf, givenTwice } from './flags.ts';
 const { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } = process.getBuiltinModule('node:fs');
 // The conformance table, the contracts and the telemetry doctor load only in the commands that use them, so
 // `deep inbox` starts without them (#24's budget).
