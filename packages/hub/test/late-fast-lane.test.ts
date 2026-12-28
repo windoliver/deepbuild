@@ -211,7 +211,7 @@ describe('#2075 late fast-lane handoff', () => {
   it("drops the turn end its fast lane waited on when a later stop's reply keeps the agent working (#29)", async () => {
     const w = await world();
     await w.end([], 'person');
-    w.gate.replied(CLAIM, true);
+    w.gate.keptWorking(CLAIM);
     w.release(); await w.fastDone();
     expect(w.gate.atWork(CLAIM), 'the reply kept the agent working, so its snapshot places no slow check').toBe(false);
     expect(w.slow(), 'and starts no slow run').toEqual([]);
@@ -220,7 +220,7 @@ describe('#2075 late fast-lane handoff', () => {
   it('starts the slow checks of a claim a reply kept working once a later stop really ends its turn (#29)', async () => {
     const w = await world();
     w.release(); await w.fastDone();
-    w.gate.replied(CLAIM, true);
+    w.gate.keptWorking(CLAIM);
     await w.end([], 'person');
     expect(w.gate.atWork(CLAIM), 'the turn ended with no reply keeping it going, so its slow check takes its place').toBe(true);
     await w.passed();

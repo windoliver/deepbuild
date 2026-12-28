@@ -142,7 +142,6 @@ export class GateRunner {
   private readonly pinned = new Map<string, { run: string; outcome: string; base: string | null; baseFrom?: Source }>();
   private readonly audits: Audits; private readonly readings: CarryReadings;
   private readonly idleOver = new Map<string, () => number | null>();
-  private readonly keptOn = new Set<string>();
   constructor(private readonly o: GateOptions) { this.audits = new Audits(o.audit ?? { rate: 0, seed: 0 }); this.readings = new CarryReadings(o); }
   private begun(e: Entry, run: string): string {
     const over = e.check.timing && this.o.idle?.();
@@ -1026,9 +1025,8 @@ export class GateRunner {
     });
   }
 
-  replied(claim: string, kept: boolean): void {
-    if (kept) this.keptOn.add(claim);
-    else this.keptOn.delete(claim);
+  keptWorking(claim: string): void {
+    this.turnEnds.delete(claim);
   }
   /**
    * A stop's reply let the turn end: once its fast lane has ended with none FAIL or INVALID, its slow checks take
@@ -1052,7 +1050,6 @@ export class GateRunner {
     if (claim) {
       // The definition placeholder is not a running check: spec checks still run while it drafts.
       if (!c?.ready || [...c.entries.values()].some((e) => e.check.check !== DEFINITION && e.lane === 'fast' && (e.running || e.waiting))) return;
-      if (this.keptOn.has(claim)) { this.turnEnds.delete(claim); return; }
       const fast = this.standing(claim).filter((e) => e.check !== DEFINITION && e.lane === 'fast');
       if (fast.some((e) => e.result === 'pending')) return;
       if (fast.some((e) => e.result === 'FAIL' || e.result === 'INVALID')) { this.turnEnds.delete(claim); return; }
@@ -1468,7 +1465,6 @@ export class GateRunner {
   /** The core forgot the session (#1866), or its landing ended: its claims go, each once it can't change. */
   forget(session: string): void {
     this.caps.delete(session);
-    for (const claim of this.keptOn) if (this.claimOf(claim)?.session === session) this.keptOn.delete(claim);
     this.graces.delete(session);
     // A turn's end still waiting on a fast lane that has ended places nothing any more.
     for (const [claim, end] of this.turnEnds) if (end.session === session && (this.awaitsLock(claim) || ![...this.claimOf(claim)?.entries.values() ?? []].some((e) => e.running || e.waiting))) this.turnEnds.delete(claim);
