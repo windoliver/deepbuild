@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "      if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;"
+      ],
+      "wrong": [
+        "      if (o.task && task_ref !== o.task) continue;"
+      ]
+    }
+  ]
+}
