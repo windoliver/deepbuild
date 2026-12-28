@@ -59,6 +59,15 @@ and `two-per-ask`, which fail there first for tests 2 to 5 (still an assertion, 
   after its `deep_claim` is a new snapshot, and its stop claiming anew is not tested here.
 - **No-work stop.** Tested on a turn another session's message began, so the answer rule cannot be what excludes it.
 
+## Round 2 (Spark reading i29s)
+
+- Tests 2 to 5 read `.ref` of turn 1's task while `firstTurn` answered a string (a test fault: the assertion compared
+  `undefined`); `firstTurn` now answers `{ ref }`.
+- Test 7 was BLOCKED in setup: the Closes rule (#322) cannot read `gh pr create --fill` on a repository whose commit is on
+  the base branch itself. The call is now `gh pr create --title … --body …`, whose body the rule reads from the line; the
+  expected value (one claim on the ask, at the PR's commit) is unchanged.
+- Test 6 failed at its own assertion with two `claim.made` on the ask, the gap predicted below; left as it is.
+
 ## Expected on the base (product gaps, reported, not hidden)
 
 Read from the code, not run:

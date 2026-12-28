@@ -12,6 +12,8 @@ const ID = '#29.f6b33c54';
 /** A prompt that asks for the change and names the pull request, so `gh pr create` is a call the thread asked for. */
 const WITH_PR = 'make the auth middleware reject expired tokens, then open a pull request';
 const PR_URL = 'https://github.com/example/shop/pull/12';
+/** A PR command whose title and body the Closes rule reads from the line itself, closing nothing. */
+const PR_CREATE = "gh pr create --title 'Reject expired tokens' --body 'The auth middleware rejects expired tokens.'";
 const AUTH = { from: 'return token.exp > 0;', to: 'return token.exp * 1000 > Date.now();' };
 const AUTH_AGAIN = { from: 'return token.exp * 1000 > Date.now();', to: 'return token.exp * 1000 >= Date.now();' };
 const USERS = { from: 'return { id };', to: 'return { id, resetEmail: true };' };
@@ -38,7 +40,7 @@ async function world(): Promise<{ w: World; hub: Hub; s: Session }> {
   return { w, hub, s };
 }
 /** Turn 1 of several tests: you ask for BEHAVIOR, the agent edits src/auth.ts and stops; answers the open ask's task. */
-async function firstTurn(h: Hub, s: Session): Promise<string> {
+async function firstTurn(h: Hub, s: Session): Promise<{ ref: string }> {
   await s.typed(BEHAVIOR);
   const a = await lockedTask(h, s, BEHAVIOR);
   const m = await mark(h);
@@ -47,7 +49,7 @@ async function firstTurn(h: Hub, s: Session): Promise<string> {
   await s.stop('Expired tokens are rejected now.');
   const { byTask } = await claimsSince(h, s, m);
   expect(byTask.get(a.ref)?.length, `${ID}: turn 1's stop did work on ${a.ref}, so it makes one claim on it (the ask is open and claimable before the turn under test): ${listed(byTask)}`).toBe(1);
-  return a.ref;
+  return { ref: a.ref };
 }
 
 describe(`${ID} each claim source creates exactly one claim per open ask it touched`, () => {
@@ -148,7 +150,7 @@ describe(`${ID} each claim source creates exactly one claim per open ask it touc
     await s.read('src/auth.ts');
     await s.edit('src/auth.ts', AUTH.from, AUTH.to);
     const head = await s.commit('Reject expired tokens');
-    await s.bash('gh pr create --fill', () => `${PR_URL}\n`);
+    await s.bash(PR_CREATE, () => `${PR_URL}\n`);
     await s.stop(`Opened ${PR_URL}.`);
     const { byTask } = await claimsSince(h, s, m);
     const made = byTask.get(a.ref) ?? [];
