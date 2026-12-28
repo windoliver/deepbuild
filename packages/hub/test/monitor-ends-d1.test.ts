@@ -32,7 +32,9 @@ async function armed(hub: Hub, s: Watching, command: string, timeoutMs: number):
   await s.call('Monitor', { command, description: 'the build log', timeout_ms: timeoutMs }, { response: { taskId: WATCH, timeoutMs, persistent: false } });
   await s.stop('I armed a monitor on the build log.');
   const events = await settle(hub, (e) => e.some((x) => x.kind === 'session.reading' && String(x.data.reading).startsWith('Waiting on its monitor')), 30_000);
-  expect(waiting(await rowOf(hub, s.id)), 'the row reads waiting on its monitor while the watch runs').toBe(true);
+  const row = await rowOf(hub, s.id);
+  const dump = waiting(row) ? '' : JSON.stringify({ settledHad: events.some((x) => x.kind === 'session.reading' && String(x.data.reading).startsWith('Waiting on its monitor')), row, rowAgain: await rowOf(hub, s.id), events: (await allEvents(hub)).filter((e) => e.session === s.id || !e.session).map((e) => [e.log_pos, e.ts, e.kind, JSON.stringify(e.data).slice(0, 240)]) });
+  expect(waiting(row), `the row reads waiting on its monitor while the watch runs DIAG6428 ${dump}`).toBe(true);
   expect(claims(events, s), 'the stop is not judged while the watch runs').toEqual([]);
 }
 /** Once the watch ended by `why`: the row reads the stop as `state`, and the stop is judged once. */
