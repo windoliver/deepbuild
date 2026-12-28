@@ -10,7 +10,7 @@ function stacksWith(keys: typeof KEYS, warm: { servicesKey: string; last: typeof
   const stacks = new Stacks({
     raw: async () => [{ steps }],
     environment: { wanted: () => true, keys: async () => keys },
-    leases: () => ({ kinds: async () => [] }),
+    leases: () => ({ kinds: async () => [{ name: 'stack.slot', match: '2' }] }),
   } as unknown as ConstructorParameters<typeof Stacks>[0]);
   if (warm) (stacks as unknown as { warm: Map<string, unknown> }).warm.set(WORKTREE, { stack: warm, worktree: WORKTREE, session: 'S', used: 0, slot: 'slot', earlier: [], folders: [], dirty: false });
   return stacks;
@@ -30,5 +30,12 @@ describe("a journey's expected stack start counts the start steps its stack will
   it("leaves the install out of a base run's stack on the warm stack holding the head run's install", async () => {
     const stacks = stacksWith({ ...KEYS, install: 'i2', migrate: 'm2', seed: 'd2' }, { servicesKey: KEYS.services, last: KEYS });
     expect(await stacks.expectedStart('/base', WORKTREE, { base: true })).toBe(MS.migrate + MS.seed + MS.clone + MS.app);
+  });
+
+  it("counts the install of a base run's stack that can't reuse the head run's, its services changed or no warm stack there", async () => {
+    const changed = { services: 's2', install: 'i2', migrate: 'm2', seed: 'd2' };
+    const all = MS.services + MS.install + MS.migrate + MS.seed + MS.clone + MS.app;
+    expect(await stacksWith(changed, { servicesKey: KEYS.services, last: KEYS }).expectedStart('/base', WORKTREE, { base: true }), 'the warm stack is torn down for its services').toBe(all);
+    expect(await stacksWith(changed, null).expectedStart('/base', WORKTREE, { base: true }), 'no warm stack holds an install').toBe(all);
   });
 });
