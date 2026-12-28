@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "      if (value.hello === 'app' ? !this.tokenMatches(value.token, this.appToken) : !this.tokenMatches(value.token)) {"
+      ],
+      "wrong": [
+        "      if (!this.tokenMatches(value.token)) {"
+      ]
+    }
+  ]
+}
